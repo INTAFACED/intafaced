@@ -1,14 +1,27 @@
 import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, Check, Plus, Search, X } from 'lucide-react';
-import { Button, ButtonLink, MarketTable, Pct, Popover, PopoverContent, PopoverTrigger, SearchField, ToggleChips } from '@intafaced/ui/lit';
+import {
+  Button,
+  ButtonLink,
+  MarketTable,
+  Menu,
+  Pct,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  SearchField,
+  ToggleChips,
+  type MenuItemSpec,
+} from '@intafaced/ui/lit';
+import { TextField } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { fmtPct, useVenueTickers, venuePrices } from '../../../data';
 import { useSession } from '../../../features/session/session';
 import { displayAmount } from '../../../shared/money';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
-import { useTableSort } from '../../../features/trade/venue/table-sort';
+import { useDeskTable } from '../../../features/trade/venue/table-view';
 import {
   addSymbol,
   createList,
@@ -16,25 +29,30 @@ import {
   hasSymbol,
   moveSymbol,
   removeSymbol,
+  renameList,
   symbolsOf,
   useWatchlists,
 } from '../../../features/watchlists';
 import { DeskIcon } from './desk-icons';
 import { BestPrice, DailyFigure, shownValue } from './market-figures';
 import { deskMarketsCopy } from './markets-copy';
+import { usePopover } from './popover';
 import {
+  DESK_ROW_KEYS,
   PERPS_LIST,
-  pressedSort,
+  SPOT_LIST,
+  deskPathOf,
+  isVenueList,
   readRecent,
   rememberRecent,
   rowsOf,
   searchGroups,
-  sortDeskRows,
   type DeskRow,
   type SearchFilter,
   type SearchHit,
   type Tickers,
 } from './markets-logic';
+import type { DeskKind } from './layouts';
 import './markets.css';
 
 type Lists = ReturnType<typeof useWatchlists>;
@@ -61,51 +79,61 @@ export function DeskMarkets({
   market,
   choose,
   keys = null,
-  list: listId = PERPS_LIST,
+  kind = 'perpetual',
+  list,
   showList: setListId,
 }: {
   status: VenueUp;
   listing: VenueMarket[];
+  /** The markets of the desk's kind, in the venue's order: its own list. */
   perps: readonly VenueMarket[];
   market: VenueMarket;
   choose: (symbol: string) => void;
   /** The place for the search key in the panel's row; absent, it sits beside the list's name. */
   keys?: HTMLElement | null;
-  /** The list the panel shows, kept with the layout; the venue's perpetuals when none was picked. */
+  /** The desk's market kind: a row of it opens on this desk, a row of the other kind on its own desk. */
+  kind?: DeskKind;
+  /** The list the panel shows, kept with the layout; the venue's markets of the desk's kind when none was picked. */
   list?: string;
   showList: (id: string) => void;
 }) {
   const { t } = deskMarketsCopy.useCopy();
+  const builtIn = kind === 'spot' ? SPOT_LIST : PERPS_LIST;
+  const builtInName = kind === 'spot' ? t('Spot') : t('Perpetuals');
+  const listId = list === undefined || isVenueList(list) ? builtIn : list;
   const { userId } = useSession();
   const lists = useWatchlists();
-  const [searching, setSearching] = useState(false);
+  const [searching, setSearching] = useState<'openFromHead' | 'addFromAddKey' | null>(null);
   const head = useRef<HTMLDivElement>(null);
   const [switching, setSwitching] = useState(false);
+  const { id: listMenu, key: listKey } = usePopover(switching, () => setSwitching(false));
   const [notice, setNotice] = useState<string | null>(null);
   const [recent, setRecent] = useState<string[]>(() => readRecent());
   const venue = status.venue.displayName;
 
   const saved = lists.status === 'ready' ? lists.value : [];
   const shown = saved.find((l) => l.id === listId) ?? null;
-  const [sort, setSort] = useTableSort(`watchlist:${shown?.id ?? PERPS_LIST}`);
-  const opening = listId !== PERPS_LIST && lists.status === 'loading';
-  const title = shown?.name ?? (opening ? t('New list name') : t('Perpetuals'));
+  const opening = listId !== builtIn && lists.status === 'loading';
+  const title = shown?.name ?? (opening ? t('New list name') : builtInName);
   const symbols = useMemo(() => (shown ? symbolsOf(shown) : opening ? [] : perps.map((m) => m.symbol)), [shown, opening, perps]);
   const read = useVenueTickers();
   const tickers = useMemo(() => {
     const prices = venuePrices(read);
     return prices.status === 'ready' ? prices.data : NO_TICKERS;
   }, [read]);
-  const rows = useMemo(() => sortDeskRows(rowsOf(symbols, listing, tickers), sort), [symbols, listing, tickers, sort]);
+  const listed = useMemo(() => rowsOf(symbols, listing, tickers), [symbols, listing, tickers]);
+  const arranged = useDeskTable(`watchlist:${shown?.id ?? builtIn}`, listed, DESK_ROW_KEYS, true, null, []);
+  const rows = arranged.rows;
+  const ownOrder = arranged.sorts.length === 0 && rows.length === listed.length;
   const addTarget = shown ?? saved[0] ?? null;
   const targetName = addTarget?.name ?? t('New list name');
 
   const pick = (symbol: string) => {
     const row = rows.find((r) => r.id === symbol) ?? rowsOf([symbol], listing)[0]!;
-    if (row.kind === 'perpetual') {
+    if (row.kind === kind) {
       choose(symbol);
       setRecent(rememberRecent(symbol));
-    } else if (row.kind === 'spot') navigate(`/trade/spot/${encodeURIComponent(symbol)}`);
+    } else if (row.kind !== 'unlisted') navigate(deskPathOf(row.kind, symbol));
     else setNotice(t('Not listed', { symbol, venue }));
   };
 
@@ -129,8 +157,47 @@ export function DeskMarkets({
     if (saved && added) setListId(added);
   };
 
-  const onList = (symbol: string) => (addTarget ? hasSymbol(addTarget, symbol) : false);
   const canAdd = userId !== null && lists.status === 'ready';
+  const addTo = (symbol: string, listId: string) =>
+    void save((latest) => {
+      const into = latest.find((l) => l.id === listId);
+      return into ? addSymbol(latest, into.id, defaultSectionOf(into).id, symbol) : latest;
+    });
+  const createNamed = async (name: string) => {
+    let made: string | null = null;
+    const ok = await save((latest) => {
+      const all = createList(latest, name);
+      made = all[all.length - 1]!.id;
+      return all;
+    });
+    if (ok && made) {
+      setListId(made);
+      setSwitching(false);
+    }
+    return ok;
+  };
+  const renameShown = async (name: string) => {
+    if (!shown) return false;
+    const ok = await save((latest) => renameList(latest, shown.id, name));
+    if (ok) setSwitching(false);
+    return ok;
+  };
+  const rowItems = (symbol: string): MenuItemSpec[] =>
+    !canAdd
+      ? [{ key: 'signed-out', label: t('Lists signed out'), disabled: true, onSelect: () => undefined }]
+      : saved.length === 0
+        ? [{ key: 'add', label: t('Add to named', { list: t('New list name') }), onSelect: () => void add(symbol) }]
+        : saved.map((l) =>
+            hasSymbol(l, symbol)
+              ? {
+                  key: `remove-${l.id}`,
+                  label: t('Remove from named', { list: l.name }),
+                  onSelect: () => void save((latest) => removeSymbol(latest, l.id, symbol)),
+                }
+              : { key: `add-${l.id}`, label: t('Add to named', { list: l.name }), onSelect: () => addTo(symbol, l.id) },
+          );
+
+  const onList = (symbol: string) => (addTarget ? hasSymbol(addTarget, symbol) : false);
 
   const searchKey = (
     <PopoverTrigger
@@ -139,14 +206,15 @@ export function DeskMarkets({
       title={t('Search markets')}
       data-testid="perps-market-search-open"
     >
-      <DeskIcon name="plus" />
+      <DeskIcon name="search" />
     </PopoverTrigger>
   );
   return (
-    <Popover open={searching} onOpenChange={(open) => setSearching(open)}>
+    <Popover open={searching !== null} onOpenChange={(open) => setSearching(open ? (searching ?? 'openFromHead') : null)}>
       <div className="pdm" data-testid="perps-watchlist">
         <div className="pdm-head" ref={head}>
           <Button
+            ref={listKey}
             tone="bare"
             className="watchlist-title"
             aria-haspopup="menu"
@@ -162,14 +230,18 @@ export function DeskMarkets({
         </div>
         {switching ? (
           <ListMenu
+            id={listMenu}
             lists={lists}
             signedIn={userId !== null}
-            current={shown?.id ?? PERPS_LIST}
+            current={shown?.id ?? builtIn}
+            builtIn={{ id: builtIn, name: builtInName }}
+            currentName={shown?.name ?? null}
+            onCreate={createNamed}
+            onRename={renameShown}
             onPick={(id) => {
               setListId(id);
               setSwitching(false);
             }}
-            close={() => setSwitching(false)}
           />
         ) : null}
         {notice ? (
@@ -259,22 +331,24 @@ export function DeskMarkets({
                 cell: (r) => <span className="lt-num">{shownValue(r.openInterest)}</span>,
               },
             ]}
-            sort={sort}
-            onSort={(asked) => setSort(pressedSort(sort, asked))}
-            action={
-              shown
-                ? (r) => (
-                    <RowKeys
-                      symbol={r.id}
-                      list={shown.name}
-                      up={sort === null && r.id !== symbols[0]}
-                      down={sort === null && r.id !== symbols[symbols.length - 1]}
-                      move={(by) => void save((latest) => moveSymbol(latest, shown.id, r.id, by))}
-                      remove={() => void save((latest) => removeSymbol(latest, shown.id, r.id))}
-                    />
-                  )
-                : undefined
-            }
+            view={arranged.tableProps.view}
+            action={(r) => (
+              <RowKeys
+                symbol={r.id}
+                own={
+                  shown
+                    ? {
+                        list: shown.name,
+                        up: ownOrder && r.id !== symbols[0],
+                        down: ownOrder && r.id !== symbols[symbols.length - 1],
+                        move: (by) => void save((latest) => moveSymbol(latest, shown.id, r.id, by)),
+                        remove: () => void save((latest) => removeSymbol(latest, shown.id, r.id)),
+                      }
+                    : null
+                }
+                menu={rowItems(r.id)}
+              />
+            )}
             actionLabel={t('Edit list')}
             selected={market.symbol}
             onSelect={pick}
@@ -293,7 +367,7 @@ export function DeskMarkets({
           tone="bare"
           className="pdm-add"
           aria-label={t('Add to list', { list: targetName })}
-          onClick={() => setSearching(true)}
+          onClick={() => setSearching('addFromAddKey')}
           data-testid="perps-watchlist-add"
         >
           <Plus aria-hidden="true" />
@@ -303,16 +377,21 @@ export function DeskMarkets({
           <MarketSearch
             anchor={head}
             listing={listing}
+            kind={kind}
             recent={recent}
             venue={venue}
             listName={canAdd ? targetName : null}
+            adding={canAdd && searching === 'addFromAddKey'}
             onList={onList}
             pick={(hit) => {
-              setSearching(false);
+              setSearching(null);
               pick(hit.symbol);
             }}
-            add={(hit) => void add(hit.symbol)}
-            close={() => setSearching(false)}
+            add={(hit) => {
+              if (searching === 'addFromAddKey') setSearching(null);
+              void add(hit.symbol);
+            }}
+            close={() => setSearching(null)}
           />
         ) : null}
       </div>
@@ -320,63 +399,92 @@ export function DeskMarkets({
   );
 }
 
-/** What a person does to a row of their own list: move it one place up or down, or take it off. */
+/** What a person does to a row: on their own list, move it one place up or down or take it off; on any list, its menu. */
 function RowKeys({
   symbol,
-  list,
-  up,
-  down,
-  move,
-  remove,
+  own,
+  menu,
 }: {
   symbol: string;
-  list: string;
-  up: boolean;
-  down: boolean;
-  move: (by: 1 | -1) => void;
-  remove: () => void;
+  own: { list: string; up: boolean; down: boolean; move: (by: 1 | -1) => void; remove: () => void } | null;
+  menu: readonly MenuItemSpec[];
 }) {
   const { t } = deskMarketsCopy.useCopy();
   return (
     <span className="pdm-row-keys">
-      <Button tone="quiet" size="sm" disabled={!up} aria-label={t('Move up', { symbol })} onClick={() => move(-1)}>
-        <ArrowUp aria-hidden="true" />
-      </Button>
-      <Button tone="quiet" size="sm" disabled={!down} aria-label={t('Move down', { symbol })} onClick={() => move(1)}>
-        <ArrowDown aria-hidden="true" />
-      </Button>
-      <Button tone="quiet" size="sm" aria-label={t('Remove symbol', { symbol, list })} onClick={remove}>
-        <X aria-hidden="true" />
-      </Button>
+      {own ? (
+        <>
+          <Button tone="quiet" size="sm" disabled={!own.up} aria-label={t('Move up', { symbol })} onClick={() => own.move(-1)}>
+            <ArrowUp aria-hidden="true" />
+          </Button>
+          <Button tone="quiet" size="sm" disabled={!own.down} aria-label={t('Move down', { symbol })} onClick={() => own.move(1)}>
+            <ArrowDown aria-hidden="true" />
+          </Button>
+          <Button tone="quiet" size="sm" aria-label={t('Remove symbol', { symbol, list: own.list })} onClick={own.remove}>
+            <X aria-hidden="true" />
+          </Button>
+        </>
+      ) : null}
+      <Menu
+        tone="quiet"
+        size="sm"
+        align="end"
+        triggerLabel={t('Row menu', { symbol })}
+        label={<DeskIcon name="kebab" />}
+        testId="perps-watchlist-row-menu"
+        items={menu}
+      />
     </span>
   );
 }
 
 /** The list switcher: the venue's perpetuals, then each saved watchlist; signed out, a way to sign in. */
 function ListMenu({
+  id,
   lists,
   signedIn,
   current,
+  builtIn,
+  currentName,
+  onCreate,
+  onRename,
   onPick,
-  close,
 }: {
+  id: string;
   lists: Lists;
   signedIn: boolean;
   current: string;
+  /** The venue's own list of the desk's kind, first in the menu. */
+  builtIn: { id: string; name: string };
+  /** The person's own list on screen, which can be renamed; null on the venue's perpetuals. */
+  currentName: string | null;
+  onCreate: (name: string) => Promise<boolean>;
+  onRename: (name: string) => Promise<boolean>;
   onPick: (id: string) => void;
-  close: () => void;
 }) {
   const { t } = deskMarketsCopy.useCopy();
+  const [naming, setNaming] = useState<'new' | 'rename' | null>(null);
+  const [name, setName] = useState('');
+  const editable = signedIn && lists.status === 'ready';
+  const startNaming = (kind: 'new' | 'rename') => {
+    setNaming(kind);
+    setName(kind === 'rename' ? (currentName ?? '') : '');
+  };
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (name.trim() === '' || naming === null) return;
+    if (await (naming === 'new' ? onCreate : onRename)(name)) setNaming(null);
+  };
   const here = typeof location === 'undefined' ? '/trade/perps' : location.pathname + location.search;
-  const items = [{ id: PERPS_LIST, name: t('Perpetuals') }, ...(lists.status === 'ready' ? lists.value : [])];
+  const items = [builtIn, ...(lists.status === 'ready' ? lists.value : [])];
   return (
     <div
+      id={id}
       className="pdm-menu"
       data-lit-keys="menu"
-      role="menu"
+      role={naming === null ? 'menu' : 'dialog'}
       aria-label={t('Watchlists')}
       data-testid="perps-watchlist-menu"
-      onKeyDown={escape(close)}
     >
       {items.map((item, i) => (
         <Button
@@ -391,6 +499,31 @@ function ListMenu({
           {item.name}
         </Button>
       ))}
+      {editable && naming === null ? (
+        <>
+          <Button tone="quiet" size="sm" role="menuitem" onClick={() => startNaming('new')} data-testid="perps-watchlist-new">
+            <Plus aria-hidden="true" /> {t('New list')}
+          </Button>
+          {currentName !== null ? (
+            <Button tone="quiet" size="sm" role="menuitem" onClick={() => startNaming('rename')} data-testid="perps-watchlist-rename">
+              {t('Rename list', { name: currentName })}
+            </Button>
+          ) : null}
+        </>
+      ) : null}
+      {editable && naming !== null ? (
+        <form className="pdm-name" data-lit-fields="fill" onSubmit={(event) => void submit(event)} data-testid="perps-watchlist-name">
+          <TextField label={t('List name')} value={name} onChange={setName} maxLength={40} autoFocus autoComplete="off" />
+          <span className="pdm-name-keys">
+            <Button tone="primary" size="sm" type="submit" disabled={name.trim() === ''}>
+              {t('Save name')}
+            </Button>
+            <Button tone="quiet" size="sm" type="button" onClick={() => setNaming(null)}>
+              {t('Cancel')}
+            </Button>
+          </span>
+        </form>
+      ) : null}
       {!signedIn ? (
         <p className="pdm-menu-note">
           {t('Lists signed out')}{' '}
@@ -412,15 +545,19 @@ function ListMenu({
 
 /**
  * The market search, from the redesign's symbol search: the search field, the All, Perps and Spot chips, then Recent and
- * Popular (or, once something is typed, every market it matches). A row opens its market; its add key puts it on the
- * list on screen (signed out, rows only open). Escape, a press outside and the magnifier close it (the kit's popover).
+ * Popular (or, once something is typed, every market it matches). Opened from + Add (signed in), pressing a row puts its
+ * market on the list on screen and closes; a market already on it is greyed out. Opened from the head's magnifier, a row
+ * opens its market and its add key puts it on the list (signed out, rows only open). Escape, a press outside and, with
+ * nothing typed, the field's one key close it, adding nothing (the kit's popover).
  */
 function MarketSearch({
   anchor,
   listing,
+  kind,
   recent,
   venue,
   listName,
+  adding,
   onList,
   pick,
   add,
@@ -429,10 +566,14 @@ function MarketSearch({
   /** The column's head: the popover opens under it, from its start. */
   anchor: React.RefObject<HTMLDivElement | null>;
   listing: readonly VenueMarket[];
+  /** The desk's market kind: a hit of it opens here, one of the other kind on its own desk. */
+  kind: DeskKind;
   recent: readonly string[];
   venue: string;
   /** The list an add key puts a market on; null: no add keys. */
   listName: string | null;
+  /** Opened from + Add: a row press adds its market and closes, never opens it. */
+  adding: boolean;
   onList: (symbol: string) => boolean;
   pick: (hit: SearchHit) => void;
   add: (hit: SearchHit) => void;
@@ -446,7 +587,29 @@ function MarketSearch({
   const typed = query.trim() !== '';
   const row = (hit: SearchHit) => (
     <li key={hit.symbol} className="pdm-hit" data-symbol={hit.symbol} data-kind={hit.kind}>
-      {hit.kind === 'perpetual' ? (
+      {adding && listName !== null ? (
+        onList(hit.symbol) ? (
+          <Button
+            tone="quiet"
+            size="sm"
+            className="pdm-hit-open"
+            disabled
+            aria-label={t('On list', { symbol: hit.symbol, list: listName })}
+          >
+            <HitName hit={hit} />
+          </Button>
+        ) : (
+          <Button
+            tone="quiet"
+            size="sm"
+            className="pdm-hit-open"
+            aria-label={t('Add symbol', { symbol: hit.symbol, list: listName })}
+            onClick={() => add(hit)}
+          >
+            <HitName hit={hit} />
+          </Button>
+        )
+      ) : hit.kind === kind ? (
         <Button
           tone="quiet"
           size="sm"
@@ -461,13 +624,13 @@ function MarketSearch({
           tone="quiet"
           size="sm"
           className="pdm-hit-open"
-          aria-label={t('Open spot', { symbol: hit.symbol })}
-          href={`/trade/spot/${encodeURIComponent(hit.symbol)}`}
+          aria-label={t(hit.kind === 'spot' ? 'Open spot' : 'Open perp', { symbol: hit.symbol })}
+          href={deskPathOf(hit.kind, hit.symbol)}
         >
           <HitName hit={hit} />
         </ButtonLink>
       )}
-      {listName === null ? null : onList(hit.symbol) ? (
+      {listName === null || adding ? null : onList(hit.symbol) ? (
         <Button tone="quiet" size="sm" disabled aria-label={t('On list', { symbol: hit.symbol, list: listName })}>
           <Check aria-hidden="true" />
         </Button>
@@ -493,7 +656,7 @@ function MarketSearch({
       anchor={anchor}
       side="bottom"
       align="start"
-      sideOffset={2}
+      sideOffset={4}
       initialFocus={() => field.current?.querySelector('input') ?? true}
       className="pdm-search"
       aria-label={t('Search markets')}
@@ -507,27 +670,25 @@ function MarketSearch({
           value={query}
           autoComplete="off"
           onChange={(e) => setQuery(e.target.value)}
+          after={
+            <Button tone="quiet" size="sm" aria-label={typed ? t('Clear search') : t('Close')} onClick={typed ? () => setQuery('') : close}>
+              <X aria-hidden="true" />
+            </Button>
+          }
         />
-        {typed ? (
-          <Button tone="quiet" size="sm" aria-label={t('Clear search')} onClick={() => setQuery('')}>
-            <X aria-hidden="true" />
-          </Button>
-        ) : null}
-        <Button tone="quiet" size="sm" aria-label={t('Close')} onClick={close}>
-          <X aria-hidden="true" />
-        </Button>
       </div>
-      <ToggleChips<SearchFilter>
-        className="pdm-chips"
-        label={t('Filter markets')}
-        value={filter}
-        onChange={(next) => setFilter(next ?? 'all')}
-        options={[
-          { value: 'all', label: t('All') },
-          { value: 'perpetual', label: t('Perps') },
-          { value: 'spot', label: t('Spot') },
-        ]}
-      />
+      <div className="pdm-chips" data-lit-keys="small">
+        <ToggleChips<SearchFilter>
+          label={t('Filter markets')}
+          value={filter}
+          onChange={(next) => setFilter(next ?? 'all')}
+          options={[
+            { value: 'all', label: t('All') },
+            { value: 'perpetual', label: t('Perps') },
+            { value: 'spot', label: t('Spot') },
+          ]}
+        />
+      </div>
       <div className="pdm-results">
         {typed ? (
           groups.matches.length > 0 ? (
@@ -560,9 +721,3 @@ function HitName({ hit }: { hit: SearchHit }) {
     </>
   );
 }
-
-const escape = (close: () => void) => (event: React.KeyboardEvent) => {
-  if (event.key !== 'Escape') return;
-  event.stopPropagation();
-  close();
-};

@@ -9,7 +9,13 @@
  * Only the chart's library options and line lists are made here; colours stay the app's own role tokens.
  */
 import { createContext } from 'react';
-import { DESK_CHART_ORDER_KINDS, type DeskChartLook, type DeskSettingsValue } from '@intafaced/contracts/desk-settings-preferences';
+import {
+  DESK_CANDLE_COLOURS,
+  DESK_CANDLE_PARTS,
+  DESK_CHART_ORDER_KINDS,
+  type DeskChartLook,
+  type DeskSettingsValue,
+} from '@intafaced/contracts/desk-settings-preferences';
 import type { Candle } from '../../data/types';
 import { parseAmount } from '../../shared/money';
 
@@ -23,6 +29,15 @@ export const ORDER_KINDS = DESK_CHART_ORDER_KINDS;
 export type DeskChartMode = NonNullable<DeskChartLook['mode']>;
 export type ChartColour = NonNullable<DeskChartLook['lineColour']>;
 export type BarColour = NonNullable<DeskChartLook['barColour']>;
+export type CandleColour = (typeof DESK_CANDLE_COLOURS)[number];
+export type CandlePart = (typeof DESK_CANDLE_PARTS)[number];
+export const CANDLE_COLOURS = DESK_CANDLE_COLOURS;
+const CANDLE_PARTS = DESK_CANDLE_PARTS;
+/** A part's up and down colour. */
+export interface CandlePair {
+  up: CandleColour;
+  down: CandleColour;
+}
 
 export interface ChartLook {
   /** The perp desk chart's type; the full chart keeps its own style control. */
@@ -50,11 +65,15 @@ export interface ChartLook {
   openOrders: boolean;
   orderKinds: Record<OrderKind, boolean>;
   openPositions: boolean;
+  /** Resting option orders drawn on their underlying's chart, each at its contract's strike. */
+  optionOrders: boolean;
   pnlUnit: PnlUnit;
   stackLabels: boolean;
   candleBody: boolean;
   candleBorder: boolean;
   candleWick: boolean;
+  /** Each candle part's up and down colour, and every other up-and-down chart type's; the app's own up and down by default. */
+  candleColours: Record<CandlePart, CandlePair>;
 }
 
 /** What a person who never chose sees. */
@@ -83,15 +102,24 @@ export const DEFAULT_CHART_LOOK: ChartLook = {
   openOrders: true,
   orderKinds: { market: true, limit: true, stopMarket: true, stopLimit: true, trailingStop: true },
   openPositions: true,
+  optionOrders: true,
   pnlUnit: 'amount',
   stackLabels: true,
   candleBody: true,
   candleBorder: false,
   candleWick: true,
+  candleColours: {
+    body: { up: 'up', down: 'down' },
+    border: { up: 'up', down: 'down' },
+    wick: { up: 'up', down: 'down' },
+    other: { up: 'up', down: 'down' },
+  },
 };
 
-export type ChartLookKey = Exclude<keyof ChartLook, 'orderKinds'>;
-const FLAT_KEYS = (Object.keys(DEFAULT_CHART_LOOK) as (keyof ChartLook)[]).filter((key): key is ChartLookKey => key !== 'orderKinds');
+export type ChartLookKey = Exclude<keyof ChartLook, 'orderKinds' | 'candleColours'>;
+const FLAT_KEYS = (Object.keys(DEFAULT_CHART_LOOK) as (keyof ChartLook)[]).filter(
+  (key): key is ChartLookKey => key !== 'orderKinds' && key !== 'candleColours',
+);
 
 /** The look the account keeps: each setting it holds, else the default. */
 export function chartLookOf(value: DeskSettingsValue): ChartLook {
@@ -106,13 +134,27 @@ export function chartLookOf(value: DeskSettingsValue): ChartLook {
     const held = chart.orderKinds?.[kind];
     if (held !== undefined) out.orderKinds[kind] = held;
   }
+  out.candleColours = candleColoursOf(chart.candleColours);
+  return out;
+}
+
+/** The colours as held, each one not picked yet the default; a held pair whose up and down are the same is ignored. */
+function candleColoursOf(held: DeskChartLook['candleColours']): Record<CandlePart, CandlePair> {
+  const out = { ...DEFAULT_CHART_LOOK.candleColours };
+  for (const part of CANDLE_PARTS) {
+    const pair = { ...out[part], ...held?.[part] };
+    if (pair.up !== pair.down) out[part] = pair;
+  }
   return out;
 }
 
 /** The record with these settings set; every other field kept as read. */
 export function withChartLook(
   value: DeskSettingsValue,
-  patch: Partial<Omit<ChartLook, 'orderKinds'>> & { orderKinds?: Partial<Record<OrderKind, boolean>> },
+  patch: Partial<Omit<ChartLook, 'orderKinds' | 'candleColours'>> & {
+    orderKinds?: Partial<Record<OrderKind, boolean>>;
+    candleColours?: DeskChartLook['candleColours'];
+  },
 ): DeskSettingsValue {
   const { orderKinds, ...flat } = patch;
   const chart = { ...value.chart, ...flat };
@@ -172,6 +214,29 @@ export function chartColourToken(look: ChartLook): string | null {
   return null;
 }
 
+/** The app's role token behind each colour a candle part can be picked in. */
+export const CANDLE_COLOUR_TOKEN: Readonly<Record<CandleColour, string>> = {
+  up: '--if-up',
+  down: '--if-down',
+  ...CHART_COLOUR_TOKEN,
+};
+
+/**
+ * The colours each part is drawn in, read through `read` (a role token to the colour the chart is given). With
+ * Accessible colours on, every part keeps the app's accessible up and down pair, whatever was picked.
+ */
+export function candleColoursIn(
+  look: ChartLook,
+  read: (token: string) => string,
+  accessible: boolean,
+): Record<CandlePart, { up: string; down: string }> {
+  const pair = (part: CandlePart) => {
+    const picked = accessible ? DEFAULT_CHART_LOOK.candleColours[part] : look.candleColours[part];
+    return { up: read(CANDLE_COLOUR_TOKEN[picked.up]), down: read(CANDLE_COLOUR_TOKEN[picked.down]) };
+  };
+  return { body: pair('body'), border: pair('border'), wick: pair('wick'), other: pair('other') };
+}
+
 /** A colour the library draws as nothing: a candle whose body is off keeps its border and wick. */
 const NO_FILL = 'transparent';
 
@@ -179,7 +244,11 @@ const NO_FILL = 'transparent';
  * The main series' options for these settings: its price line, its last-price label and its name on that label; for
  * candles, which of body, border and wick are drawn, in the given up and down colours (the app's own tokens).
  */
-export function mainSeriesLook(look: ChartLook, name: string, candles: { up: string; down: string } | null): Record<string, unknown> {
+export function mainSeriesLook(
+  look: ChartLook,
+  name: string,
+  candles: { up: string; down: string; parts?: Record<CandlePart, { up: string; down: string }> } | null,
+): Record<string, unknown> {
   const shown = look.mainMarkers;
   const options: Record<string, unknown> = {
     priceLineVisible: shown && look.mainPriceLine,
@@ -187,12 +256,19 @@ export function mainSeriesLook(look: ChartLook, name: string, candles: { up: str
     title: shown && look.mainName ? name : '',
   };
   if (candles) {
-    options.upColor = look.candleBody ? candles.up : NO_FILL;
-    options.downColor = look.candleBody ? candles.down : NO_FILL;
+    const body = candles.parts?.body ?? candles;
+    const border = candles.parts?.border ?? candles;
+    const wick = candles.parts?.wick ?? candles;
+    options.upColor = look.candleBody ? body.up : NO_FILL;
+    options.downColor = look.candleBody ? body.down : NO_FILL;
     options.borderVisible = look.candleBorder;
-    options.borderUpColor = candles.up;
-    options.borderDownColor = candles.down;
+    options.borderUpColor = border.up;
+    options.borderDownColor = border.down;
     options.wickVisible = look.candleWick;
+    if (candles.parts) {
+      options.wickUpColor = wick.up;
+      options.wickDownColor = wick.down;
+    }
   }
   return options;
 }

@@ -43,7 +43,7 @@ import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketCon
  *        /builder-fee-approval {account,builder}, /builder-totals {builder}, /builder-claims {builder},
  *        /builder-account-mode {builder}   the address's account mode and the mode required to accrue builder fees
  *        /leverage {account,symbol}, /leverage-change {account,symbol,leverageBps,marginMode},
- *        /isolated-margin {account,symbol}, /account-summary {account}, /account-history {account,range}, /account-mode {account}, /vaults, /vault-holdings {account}, /book {symbol,depth},
+ *        /isolated-margin {account,symbol}, /margin-change {account,nonce}, /account-summary {account}, /account-history {account,range}, /account-mode {account}, /vaults, /vault-holdings {account}, /book {symbol,depth},
  *        /position-mode {account,symbol}   the position mode the account holds one perpetual in (J-derivatives-05 #3)
  *        /fee-status {account?}   the published fee tiers, and with an account its tier, counted volume and rates
  *        /sub-accounts {account}, /transfer {account,nonce}   (UserVenueSubAccountReads, on the main account)
@@ -198,7 +198,11 @@ const makerKeys = new Map<string, ReturnType<typeof privateKeyToAccount>>();
 
 export interface TestVenueHttpOptions {
   readonly sim: TestVenueSimulator;
-  /** Where a wallet sends a token to fund its venue account on the TEST chain (chain-deposits.ts), or null when none. */
+  /**
+   * Where a wallet sends a token to fund its venue account on the TEST chain (chain-deposits.ts), or null when none. Its
+   * chain sender pays a withdrawal from that address on the route's chain, so `GET /venue` names the route's chain as
+   * where the venue pays a withdrawal (`withdrawalChainId`), and none with no route.
+   */
   readonly deposit?: UserVenueDepositRoute | null;
 }
 
@@ -737,7 +741,11 @@ export async function answerTestVenue(
   if (!path.startsWith('/test/')) recordRequest(sim, path, null);
   if (method === 'GET' && path === '/health')
     return [200, { ok: true, label: 'TEST', venue: sim.venue.id, chainId: sim.chainId, strict: sim.realVenue }];
-  if (method === 'GET' && path === '/venue') return [200, { label: 'TEST', venue: sim.venue, chainId: sim.chainId, deposit }];
+  if (method === 'GET' && path === '/venue')
+    return [
+      200,
+      { label: 'TEST', venue: deposit ? { ...sim.venue, withdrawalChainId: deposit.chainId } : sim.venue, chainId: sim.chainId, deposit },
+    ];
   if (method !== 'POST') return [405, { error: 'POST only' }];
   if (!path.startsWith('/test/')) {
     const budget = sim.spendWeight(requestWeightOf(path));
@@ -833,6 +841,8 @@ async function route(
       return sim.bestPrices(str(body, 'symbol'));
     case '/perpetual-prices':
       return sim.perpetualPrices();
+    case '/spot-days':
+      return sim.spotDays();
     case '/trades':
       return sim.trades(str(body, 'symbol'), readLimit(body));
     case '/candles': {
@@ -914,6 +924,8 @@ async function route(
     }
     case '/isolated-margin':
       return sim.isolatedMargin(account(body), str(body, 'symbol'));
+    case '/margin-change':
+      return sim.marginChange(account(body), str(body, 'nonce'));
     case '/account-summary':
       return sim.accountSummary(account(body));
     case '/account-history': {

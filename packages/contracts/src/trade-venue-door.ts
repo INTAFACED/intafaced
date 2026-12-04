@@ -76,12 +76,15 @@ export const venueStatusSchema = z.union([
     ordersPerAction: z.number().int().positive().optional(),
     // J-cex-spot-05: whether the venue lowers an order in place, and how many it cancels in one signed action (0: one each).
     amendsInPlace: z.boolean().optional(),
+    replacesCarryBuilderFee: z.boolean().optional(),
     // J-derivatives-32: whether a resting stop or target moves in place, so its chart line can be dragged.
     movesTriggersInPlace: z.boolean().optional(),
     cancelsPerAction: z.number().int().min(0).optional(),
     // Who signs the venue's orders, cancels and changes: the owner's wallet, or a trading session's key the wallet approved
     // once (a venue whose orders name a chain no wallet signs on). Absent from an older door: the owner's wallet.
     tradesSignedBy: z.enum(['owner_wallet', 'session_key']).optional(),
+    // INTAFACED/intafaced#13178: the chain the venue pays a withdrawal on (null: it declares none); absent from an older door.
+    withdrawalChainId: z.number().int().positive().nullable().optional(),
     // J-cex-spot-07: the venue's own scheduled cancel with the owner's published timeouts (null: blank); null where the
     // venue offers none.
     scheduledCancel: z
@@ -105,6 +108,8 @@ export const venueStatusSchema = z.union([
           positionModes: z.array(z.enum(['one_way', 'hedge'])).optional(),
           // J-derivatives-05 #7: true when the venue moves an open position between the main account and a sub-account.
           positionMoves: z.boolean().optional(),
+          // INTAFACED/intafaced#13178: the chain this venue pays a withdrawal on (null: it declares none).
+          withdrawalChainId: z.number().int().positive().nullable().optional(),
         }),
       )
       .optional(),
@@ -140,6 +145,7 @@ export const venueMarketSchema = z.object({
   marginModes: z.array(marginMode),
   maxLeverageBps: z.number().int().positive().nullable(),
   tickSize: decimalSchema,
+  priceSignificantFigures: z.number().int().positive().nullable().optional(),
   lotSize: decimalSchema,
   // The venue's published smallest order value (quote), price band (bps around the middle of its book) and open-order
   // cap per account, each null where the venue publishes none (J-cex-spot-04). Absent from an older door: not published.
@@ -214,7 +220,14 @@ export const venueMarketSchema = z.object({
   // The venue's published margin tiers, and what it takes as margin with each haircut (J-derivatives-02 #2 #3). Absent
   // from an older door: read as not published.
   marginTiers: maybeKnown(
-    z.array(z.object({ fromNotional: decimalSchema, maxLeverageBps: z.number().int().positive(), maintenanceRate: decimalSchema })),
+    z.array(
+      z.object({
+        fromNotional: decimalSchema,
+        maxLeverageBps: z.number().int().positive(),
+        maintenanceRate: decimalSchema,
+        maintenanceDeduction: decimalSchema.optional(),
+      }),
+    ),
   ).optional(),
   // A perpetual's one published maintenance rate, where the venue publishes no tiers (J-algo-dev-02 #5). Absent: not published.
   maintenanceMarginRate: maybeKnown(decimalSchema).optional(),
@@ -292,7 +305,8 @@ export const venueFundingPaymentSchema = z.object({
   symbol: z.string(),
   side: z.enum(['long', 'short']),
   size: decimalSchema,
-  markPrice: decimalSchema,
+  /** Null where the venue names no mark with the payment (Hyperliquid's `userFunding`). */
+  markPrice: decimalSchema.nullable(),
   rate: signedDecimalSchema,
   amount: signedDecimalSchema,
   asset: z.string(),
@@ -598,6 +612,8 @@ export const venueAccountSummarySchema = z.object({
   marginRatio: maybeKnown(decimalSchema),
   /** The most a withdrawal of `asset` may ask for now, as the venue reports it (J-derivatives-25 #10); absent: it reports none. */
   withdrawable: decimalSchema.optional(),
+  /** What the account's cross positions can lose before the venue liquidates them; absent: the venue reports none. */
+  crossAvailable: maybeKnown(signedDecimalSchema).optional(),
   /** The account's cross margin as the venue judges it (J-derivatives-26): null with no cross position open. */
   cross: z
     .object({
@@ -938,7 +954,8 @@ export const venueAnalyticsReadSchema = marketAnalyticsSchema.extend({
 export type VenueAnalyticsRead = z.infer<typeof venueAnalyticsReadSchema>;
 
 /**
- * Public venue ticker row (J-cex-spot-14 #8): a spot market's from the venue's own book and 24h trade tape; a
+ * Public venue ticker row (J-cex-spot-14 #8): a spot market's last print and best prices from the venue's own tape and
+ * book, and its day's high, low and volumes as the venue publishes them (never summed from a tape); a
  * perpetual's from the venue's own published prices (`mark`, its oracle `index`, `open` 24 hours ago, the move since
  * then as `change` and the ratio `changePct`), with no last print. A figure the venue does not publish is null.
  */

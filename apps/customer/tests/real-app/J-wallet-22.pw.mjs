@@ -7,6 +7,7 @@ import { api, journeyState, restartService, signOutBrowser, stackUrl, startServi
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
 import { venueForThisFile, venueInfo, venueRecord } from './venue.mjs';
 import { device, openRoom, recorded } from './embedded-wallet.mjs';
+import { moreOrderOptions } from './ticket-more.mjs';
 
 // J-wallet-22, in the running app: I get my own wallet when I sign up, without a seed phrase. One test per step, titled
 // "J-wallet-22 #<n>", run in order by one signed-up TEST person. The provider is the stack's labelled TEST embedded-wallet
@@ -883,9 +884,11 @@ test(`${J} outside: the wallet is a browser wallet for the rest of the app: Mone
     .first()
     .click();
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('button', { name: 'Limit', exact: true }).click();
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill('0.001');
   await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('59000');
+  await moreOrderOptions(ticket);
   const asset = ticket.getByRole('combobox', { name: 'Margin asset', exact: true });
   if (await asset.isVisible()) await asset.selectOption('USDC');
   await ticket.getByRole('button', { name: 'Review long', exact: true }).click();

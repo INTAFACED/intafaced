@@ -96,10 +96,13 @@ export const journalTradeFiguresSchema = z.object({
   realisedPnl: decimal.nullable(),
   venueFees: decimal,
   builderFees: decimal,
-  /** The funding the venue booked on the position while it was open (paid: below zero), and in how many payments. */
-  funding: decimal,
-  fundingPayments: z.number().int().min(0),
-  /** realisedPnl − venueFees − builderFees + funding; null with realisedPnl. */
+  /**
+   * The funding the venue booked on the position while it was open (paid: below zero), and in how many payments; both
+   * null when the venue offers no funding history, so the funding is not known.
+   */
+  funding: decimal.nullable(),
+  fundingPayments: z.number().int().min(0).nullable(),
+  /** realisedPnl − venueFees − builderFees + funding; null with realisedPnl or funding. */
   netPnl: decimal.nullable(),
   plannedStop: decimal.nullable(),
   plannedTarget: decimal.nullable(),

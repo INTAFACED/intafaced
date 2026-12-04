@@ -2,7 +2,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { COMPROMISE_NOTE_MAX, type CompromiseCase, type CompromiseChecklistItem } from '@intafaced/contracts/identity-compromise';
 import type { ApiResult } from '../../shared/api';
-import { useSession } from '../session';
+import { OwnerPasskey, useSession, type PasskeyAssertion } from '../session';
 import { useResource } from '../../shared/resource';
 import { usePreferences } from '../../shared/preferences';
 import { Button, Field } from '@intafaced/ui/lit';
@@ -102,10 +102,15 @@ function Start() {
     if (password.length === 0) return setProblem(true);
     setProblem(false);
     form.current?.reset();
+    await secure({ password });
+  }
+
+  async function secure(proof: { password: string } | { passkey: PasskeyAssertion }) {
+    if (busy) return;
     setBusy(true);
     setFailure(null);
     try {
-      const answer = await api.call(IDENTITY_ACCOUNT_COMPROMISED_START, { password });
+      const answer = await api.call(IDENTITY_ACCOUNT_COMPROMISED_START, proof);
       if (!answer.ok) return setFailure(answer);
       // This sign-in ended too, so the page says so and reads nothing more: the next sign-in shows the case.
       setSecured(true);
@@ -155,6 +160,7 @@ function Start() {
           <Button type="submit" tone="primary" disabled={busy}>
             {busy ? t('working') : t('start')}
           </Button>
+          <OwnerPasskey disabled={busy} onAnswer={(passkey) => void secure({ passkey })} />
         </div>
       </form>
     </section>

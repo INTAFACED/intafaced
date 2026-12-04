@@ -12,7 +12,8 @@ import { VenueSplitReview } from './VenueSplitReview';
 
 // The pre-trade checklist (J-derivatives-34 #5) holds an opening order on every review that sends one, not only the
 // single-order review: the split review (above the venue's cap) and the routed review (several venues) too.
-vi.mock('../../../features/trade/venue/shared-read', () => ({
+vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: () => ({ data: null, failure: null, reload: vi.fn() }),
 }));
 vi.mock('../../../features/trade/venue/VenueKit', async (original) => ({
@@ -100,6 +101,7 @@ function renderSplit(reduceOnly: boolean, onConfirm: () => void) {
         run={vi.fn<RunAction>()}
         result={null}
         checklist={CHECKLIST}
+        dailyLoss={null}
         onConfirm={onConfirm}
         onClose={vi.fn()}
       />,

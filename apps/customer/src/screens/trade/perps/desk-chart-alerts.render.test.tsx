@@ -29,7 +29,8 @@ const alert = (id: string, symbol: string, targetPrice: string, status = 'active
 const ITEMS = [alert('a', 'BTC-PERP', '61000'), alert('b', 'ETH-PERP', '3100'), alert('c', 'BTC-PERP', '62000', 'fired')];
 const call = vi.fn();
 vi.mock('../../../features/session/session', () => ({ useSession: () => ({ api: { call }, userId: 'u-1' }) }));
-vi.mock('../../../features/trade/venue/shared-read', () => ({
+vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: () => ({ data: { items: ITEMS }, failure: null, reload: vi.fn() }),
 }));
 
@@ -62,6 +63,7 @@ beforeEach(() => {
     main: fake<ChartHost['main']>({
       getPane: () => fake<Pane>({ paneIndex: () => 0 }),
       priceToCoordinate: () => 100,
+      coordinateToPrice: () => 100,
       createPriceLine: (options) => {
         const line = { price: Number(options.price) };
         lines.push(line);

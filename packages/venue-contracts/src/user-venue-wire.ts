@@ -86,6 +86,7 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   // UserVenueMarginTier (J-derivatives-02 #2): the notional a tier starts at and its maintenance rate
   'fromNotional',
   'maintenanceRate',
+  'maintenanceDeduction',
   // UserVenuePosition.maintenanceMargin and UserVenueLeverageChange (J-derivatives-05 #2 #4)
   'maintenanceMargin',
   'positionSize',
@@ -157,7 +158,8 @@ const AMOUNT_OR_OBJECT_FIELDS: ReadonlySet<string> = new Set([
 
 /**
  * Amount fields that may be `null` (`UserVenueFill.realisedPnl`, `UserVenueOrder.averagePrice`, an empty book side, a venue
- * market's `maxOrderQty` / `maxOrderNotional` when the venue reports none).
+ * market's `maxOrderQty` / `maxOrderNotional` when the venue reports none, a funding payment's `markPrice` when the venue
+ * names none with it).
  */
 const NULLABLE_AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'realisedPnl',
@@ -179,6 +181,7 @@ const NULLABLE_AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'leaderShare',
   // UserVenueValidator.totalStake (J-cex-spot-21 #1): null where not published
   'totalStake',
+  'markPrice',
 ]);
 
 const DATE_FIELDS: ReadonlySet<string> = new Set([
@@ -290,6 +293,7 @@ export function decodeVenueWire<T>(value: unknown): T {
  * not passed through as the venue's own word.
  */
 const MONEY_VALUE_PARENTS: ReadonlySet<string> = new Set([
+  'crossAvailable',
   'liquidationPrice',
   'maintenanceMargin',
   'marginRatio',

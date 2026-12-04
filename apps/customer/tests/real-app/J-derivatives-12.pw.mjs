@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { approverSessions, makeContext } from '../../../../tooling/scripts/local-test-gates.mjs';
-import { api, journeyState, restartWithSetting, toUnits } from './stack.mjs';
+import { api, fromUnits, journeyState, restartWithSetting, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { connectWhenAsked } from './dex.mjs';
@@ -394,7 +394,8 @@ test(`${J} #3 opens the account summary and account configuration: free plus loc
     ])
       await shows(async () => (await textOf(summary.locator(`[data-line="${line}"]`))()).split(' ')[0], sum[k], line);
     const ratio = summary.locator('[data-line="ratio"]');
-    if (sum.marginRatio.known) await shows(textOf(ratio), sum.marginRatio.value, 'margin ratio');
+    // The venue reports the ratio as a fraction; the desk shows it as a percent, exact to its last digit, as /trade/positions does.
+    if (sum.marginRatio.known) await expect(ratio).toHaveText(`${fromUnits(toUnits(sum.marginRatio.value) * 100n)}%`, { timeout: 20_000 });
     else await expect(ratio).toHaveText('not reported by the venue');
 
     // Each perpetual's margin mode and leverage as the venue holds them for the account, and the collateral it takes.

@@ -51,6 +51,11 @@ describe('RiskStrip', () => {
     expect(text('venue-risk-targets')).toBe('None set');
   });
 
+  it("names its open P&L as after fees, apart from the chart's before-fee one (#12978)", () => {
+    act(() => root.render(<RiskStrip positions={[position]} orders={[]} quote="USDC" netAt={net} />));
+    expect(host.querySelector('[data-testid="venue-risk-open"]')?.previousElementSibling?.textContent).toBe('Open P&L after fees');
+  });
+
   it('a resting stop is totalled at its trigger: 0.5 long from 96,000 stopped at 95,000 loses 500', () => {
     act(() => root.render(<RiskStrip positions={[position]} orders={[stop]} quote="USDC" netAt={net} />));
     expect(text('venue-risk-stops')).toBe('-500.00 USDC');

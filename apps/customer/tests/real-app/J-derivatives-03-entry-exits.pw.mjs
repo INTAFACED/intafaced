@@ -62,7 +62,8 @@ test(`${J} #4 attaches a take profit and a stop loss to an entry order on a venu
   // A limit long of 0.8 at 3000, inside the TEST ladder, so it rests unfilled.
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('button', { name: 'Limit', exact: true }).click();
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill('0.8');
   await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('3000');
   await ticket.getByRole('textbox', { name: 'Take profit (optional)', exact: true }).fill('3200');

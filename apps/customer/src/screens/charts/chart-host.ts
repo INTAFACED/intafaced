@@ -33,7 +33,7 @@ export interface ChartSeries {
   dataByIndex(index: number, mismatchDirection?: number): unknown;
   seriesType(): string;
   /** The price scale the series is on: its width in pixels, 0 while hidden. */
-  priceScale(): { width(): number };
+  priceScale(): { width(): number; applyOptions?(options: Record<string, unknown>): void };
   getPane(): { paneIndex(): number };
   options(): Record<string, unknown>;
   data(): readonly unknown[];
@@ -82,6 +82,8 @@ export interface ChartApi {
   unsubscribeClick(handler: (param: { time?: number; point?: { x: number; y: number }; logical?: number }) => void): void;
   applyOptions(options: Record<string, unknown>): void;
   options(): Record<string, unknown>;
+  /** A price scale by its side: whether it fits itself to the bars in view (the library turns that off on an axis drag). */
+  priceScale(id: 'left' | 'right'): { options(): { autoScale?: boolean } };
   takeScreenshot(): HTMLCanvasElement;
   remove(): void;
 }

@@ -205,7 +205,7 @@ export function createApiClient(
         } else if (response.status === 403) reason = 'forbidden';
         else if (response.status === 404) reason = 'not_mounted';
         else if (response.status === 501) reason = 'not_supported';
-        else if (response.status >= 500) reason = method === 'GET' ? 'unreachable' : 'uncertain';
+        else if (response.status >= 500) reason = method === 'GET' ? 'unreachable' : data?.sent === false ? 'error' : 'uncertain';
         return {
           ...(needsVerification(code, message)
             ? authoredRefusal(reason, { key: 'verifyFirst' }, response.status)

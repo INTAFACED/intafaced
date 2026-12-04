@@ -1,8 +1,10 @@
 /** The futures desk's venue ticket: direction, type, size (typed or from risk), leverage, exits, the pre-trade checklist and Review. */
 import { Fragment, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { limitTimeInForce, useBalance, useDeskView } from './desk-view';
-import { DecimalInput, KeyValue, TextField } from '@intafaced/ui/lit/templates';
+import { DecimalInput, Disclosure, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
 import { Button, Checkbox, Field, Segmented, Select, Switch } from '@intafaced/ui/lit';
+import { useLocation } from '../../../app/location';
+import { accountSheetHref } from '../perps/account-sheet-address';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
@@ -44,7 +46,7 @@ import { venueProtectCopy } from './venue-protect-copy';
 import { NotOfferedChips } from '../desk/VenueOrderOptions';
 import { ticketSummary } from './ticket-summary';
 import { sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './value-size';
-import { centsUp, marginShortfall } from './margin-short';
+import { centsUp, marginShortfall, openingShare, type OpeningOrder } from './margin-short';
 import { sizeFromRisk, type RiskFees, type RiskSize } from './risk-strip';
 import { ChecklistSettings, ChecklistTicks } from './PreTradeChecklist';
 import { deviceStore, firstUnticked, holdsOrder, readChecklist, type Checklist } from './pre-trade-checklist';
@@ -117,6 +119,7 @@ export function Ticket({
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const view = useDeskView();
+  const here = useLocation();
   const [chosenTif, setChosenTif] = useState<VenueTimeInForce | null>(null);
   const limitTif =
     chosenTif !== null && market.timeInForce.includes(chosenTif) ? chosenTif : limitTimeInForce(view.orders, market.timeInForce);
@@ -193,6 +196,7 @@ export function Ticket({
     /** The size worked out from the person's risk, with its stop and its loss there (J-derivatives-34 #1). */
     plan: { risk: string; stop: string; loss: string } | null;
     worth: string | null;
+    exits: ExitLeg[];
   } | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [last, setLast] = useState<ActionResult | null>(null);
@@ -217,7 +221,12 @@ export function Ticket({
     best.data && best.data.slippageCapBps.known
       ? slippageLimit(on, best.data.value, best.data.slippageCapBps.value, market.tickSize)
       : null;
-  const bookPrice = (on: 'buy' | 'sell') => (on === 'buy' ? best.data?.value.ask : best.data?.value.bid) ?? null;
+  const bookPrice = (on: 'buy' | 'sell') => {
+    const book = best.data?.value;
+    const meets = on === 'buy' ? book?.ask : book?.bid;
+    const rests = on === 'buy' ? book?.bid : book?.ask;
+    return (limitTif === 'ALO' ? rests : meets) ?? null;
+  };
   const untouched = !priceTyped && typedPrice === '';
   const price =
     type === 'market' && untouched
@@ -253,6 +262,7 @@ export function Ticket({
   const size = bought ? (bought.ok ? bought.size : '') : sizeOf(sized);
   const sizeId = useId();
   // Desk A's ticket summary: what this order would be, before the venue's own review; an unknown figure waits for it.
+  const heldPosition = account.positions.data?.value.find((x) => x.symbol === market.symbol);
   const summary = ticketSummary({
     market,
     side,
@@ -260,7 +270,9 @@ export function Ticket({
     book: best.data ? { bestBid: best.data.value.bid, bestAsk: best.data.value.ask } : null,
     size,
     entry,
-    position: account.positions.data?.value.find((x) => x.symbol === market.symbol) ?? leverageSet.data?.value ?? undefined,
+    position: heldPosition ?? leverageSet.data?.value ?? undefined,
+    held: heldPosition,
+    reduceOnly,
     builderFeeBps: status.builder?.feeBps ?? null,
   });
   const quoted = (value: string | null) => (value === null ? t('At review') : `${displayAmount(value)} ${market.quoteAsset}`);
@@ -277,7 +289,9 @@ export function Ticket({
   const marginPlusOpeningFee = summary?.margin != null && summary.fee !== null ? sumDecimals([summary.margin, summary.fee]) : null;
   const balances = account.balances.data?.value ?? null;
   const backing = marginAsset === market.quoteAsset ? (market.marginBalance ?? null) : marginAsset;
-  const free = balances === null || backing === null ? null : (balances.find((b) => b.asset === backing)?.free ?? null);
+  const marginAssetTaken = (takenAssets(market) ?? [market.quoteAsset]).includes(marginAsset);
+  const free =
+    !marginAssetTaken || balances === null || backing === null ? null : (balances.find((b) => b.asset === backing)?.free ?? null);
   const bestNow = best.data?.value ?? null;
   const short = marginShortfall({
     cost: marginPlusOpeningFee,
@@ -285,8 +299,16 @@ export function Ticket({
     reduceOnly,
     side,
     size,
-    position: account.positions.data?.value.find((x) => x.symbol === market.symbol),
+    position: heldPosition,
   });
+
+  /** A price typed for one order type is never carried into the other: a market order's worst price starts at the bound
+   * svc-trade puts on it (best price plus the slippage cap), a limit's at the best price it meets on the desk, else blank. */
+  function chooseType(x: 'limit' | 'market') {
+    if (x !== type) resetPrice(x === 'market' ? (marketBound(side) ?? '') : '');
+    setType(x);
+    clearChecks();
+  }
 
   function clearTicketKeepingSideAndType() {
     setSize('');
@@ -387,11 +409,14 @@ export function Ticket({
         if (!disabled) void openReview({ side: on, type: 'market', price: bound, size: sizeOf(from), sized: from, value });
         return;
       }
-      const book = best.data?.value ?? null;
-      const at = (on === 'buy' ? book?.ask : book?.bid) ?? null;
+      const at = bookPrice(on);
       setPrice(at ?? '');
       setPriceTyped(at !== null);
-      if (at === null) return setProblem(t(on === 'buy' ? 'Key no ask' : 'Key no bid'));
+      if (at === null) {
+        const missing =
+          limitTif === 'ALO' ? (on === 'buy' ? 'Key no bid to rest' : 'Key no ask to rest') : on === 'buy' ? 'Key no ask' : 'Key no bid';
+        return setProblem(t(missing));
+      }
       const from = fromRisk ? riskSized(on, at) : null;
       if (!disabled) void openReview({ side: on, type: 'limit', price: at, size: sizeOf(from), sized: from, value });
     },
@@ -465,7 +490,7 @@ export function Ticket({
     const freshBound =
       now?.ok && now.data.slippageCapBps.known ? slippageLimit(side, now.data.value, now.data.slippageCapBps.value, market.tickSize) : null;
     const typed = type === 'market' && !price.trim() ? (marketBound(side) ?? freshBound ?? '') : price;
-    if (typed !== typedPrice) {
+    if (type === 'market' && typed !== typedPrice) {
       writesOfThePress.current = true;
       setPrice(typed);
     }
@@ -533,6 +558,9 @@ export function Ticket({
       if (!split.splitable) {
         setProblemCode('trade.venue.order_above_venue_max');
         setProblem(r('Order above cap unsplit', { venue: status.venue.displayName, cap: split.capLabel }));
+      } else if (!reduceOnly && exits.length > 0) {
+        setProblemCode('trade.venue.order_above_venue_max');
+        setProblem(r('Split exits refused', { venue: status.venue.displayName, cap: split.capLabel, parts: String(split.parts.length) }));
       } else {
         setProblemCode('trade.venue.order_above_venue_max');
         setProblem(r('Order above cap', { venue: status.venue.displayName, cap: split.capLabel, parts: String(split.parts.length) }));
@@ -596,6 +624,7 @@ export function Ticket({
       priceCorrected: corrected,
       plan: sized?.ok ? { risk: canonicalDecimal(risk), stop: canonicalDecimal(stopLoss), loss: sized.lossAtStop } : null,
       worth,
+      exits: exits.map(([leg, at]): ExitLeg => [leg, at.trim()]),
     });
   }
 
@@ -698,17 +727,9 @@ export function Ticket({
     if (answer.kind === 'outcome' && answer.outcome.accepted) {
       const order = answer.outcome.order;
       const rests = order?.status === 'open' || order?.status === 'partially_filled';
-      await attach(review.intent, exitLegs(), order?.filled ?? '0', order?.venueClientOrderId ?? answer.clientOrderId, rests);
+      await attach(review.intent, review.exits, order?.filled ?? '0', order?.venueClientOrderId ?? answer.clientOrderId, rests);
     }
   }
-
-  const exitLegs = (): ExitLeg[] =>
-    (
-      [
-        ['stop_loss', stopLoss.trim()],
-        ['take_profit', takeProfit.trim()],
-      ] as const
-    ).filter(([, price]) => price !== '');
 
   /**
    * The ticket's take profit and stop loss, attached to the entry (J-derivatives-03 #4): each on the other side, and each a
@@ -766,7 +787,11 @@ export function Ticket({
   }
 
   const perp = review?.preview.value.perpetual ?? null;
-  const commit = review ? commitBreakdown(review.preview.value) : null;
+  const reviewOpens: OpeningOrder | null = review
+    ? { reduceOnly: review.intent.reduceOnly, side: review.intent.side, size: review.intent.amount, position: heldPosition }
+    : null;
+  const reviewMargin: PerpMargin | null = perp && reviewOpens ? openingMarginOf(perp.initialMargin, reviewOpens) : null;
+  const commit = review && reviewOpens ? commitBreakdown(review.preview.value, reviewOpens) : null;
   const total = commit?.total ?? null;
   const reviewTier =
     perp?.riskTier ??
@@ -786,6 +811,53 @@ export function Ticket({
   const riskRefused = problemCode?.startsWith('trade.risk_size.') === true;
   const lossRefused = result?.kind === 'refused' && result.code === 'trade.daily_loss_limit_reached';
   const Fields = deskTicket ? TicketFields : Fragment;
+  const riskFields = (
+    <>
+      <div className="xd-switch-row">
+        <span aria-hidden="true">{t('Size from my risk')}</span>
+        <Switch
+          label={t('Size from my risk')}
+          checked={fromRisk}
+          onChange={(on) => {
+            setFromRisk(on);
+            clearChecks();
+          }}
+        />
+      </div>
+      {fromRisk ? (
+        <Field
+          label={t('Risk amount', { asset: market.quoteAsset })}
+          inputMode="decimal"
+          value={risk}
+          onChange={(e) => {
+            setRisk(e.target.value);
+            clearChecks();
+          }}
+        />
+      ) : null}
+    </>
+  );
+  const slippageNote =
+    !reduceOnly && slippageCap !== null ? (
+      <p className="lt-note" data-testid="venue-slippage-cap" data-code={slippageCap.known ? undefined : 'trade.slippage_cap_unset'}>
+        <strong>{r('Slippage cap')}:</strong>{' '}
+        {slippageCap.known ? r('Slippage cap bps', { bps: slippageCap.value }) : r('Slippage cap unset')}
+      </p>
+    ) : null;
+  const orderExtras = (
+    <>
+      <TextField label={t('Label optional')} aria-label={t('Label optional')} value={label} onChange={setLabel} />
+      <Select label={t('Margin asset')} aria-label={t('Margin asset')} value={marginAsset} options={assets} onChange={setMarginAsset} />
+      <ChecklistSettings
+        owner={owner}
+        checklist={checklist}
+        onSaved={(next) => {
+          setChecklist(next);
+          setTicked(new Set());
+        }}
+      />
+    </>
+  );
   return (
     <section className="lt-panel" aria-label={t('Ticket')} data-testid="venue-ticket" data-lit-part="ticket">
       <h2 className="lt-panel-title">{t('Ticket')}</h2>
@@ -806,52 +878,40 @@ export function Ticket({
           label={t('Ticket')}
           marks={{ 'data-lit-part': 'sides' }}
         />
-        <div role="group" aria-label={t('Order types')} data-testid="venue-order-types" data-lit-part="types">
-          {deskTicket ? (
+        {deskTicket ? (
+          <div role="group" aria-label={t('Order types')} data-testid="venue-order-types" data-lit-part="types" data-value={type}>
             <span className="pdt-types-words" aria-hidden="true">
-              {t('Order types')}
+              {t('Order type')}
             </span>
-          ) : null}
-          {offered.map((x) => (
-            <Button
-              key={x}
-              tone={type === x ? 'secondary' : 'quiet'}
-              aria-pressed={type === x}
-              onClick={() => {
-                // A price typed for one order type is never carried into the other: a market order's worst price starts
-                // at the bound svc-trade puts on it (best price plus the slippage cap), a limit's price starts blank.
-                if (x !== type) resetPrice(x === 'market' ? (marketBound(side) ?? '') : '');
-                setType(x);
-                clearChecks();
-              }}
-            >
-              {word(v, 'type', x)}
-            </Button>
-          ))}
-          <NotOfferedChips types={RESTING_TYPES.filter((x) => !market.orderTypes.includes(x))} />
-        </div>
-        <div className="xd-switch-row">
-          <span aria-hidden="true">{t('Size from my risk')}</span>
-          <Switch
-            label={t('Size from my risk')}
-            checked={fromRisk}
-            onChange={(on) => {
-              setFromRisk(on);
-              clearChecks();
-            }}
-          />
-        </div>
-        {fromRisk ? (
-          <Field
-            label={t('Risk amount', { asset: market.quoteAsset })}
-            inputMode="decimal"
-            value={risk}
-            onChange={(e) => {
-              setRisk(e.target.value);
-              clearChecks();
-            }}
-          />
-        ) : null}
+            <ListSelect
+              label={t('Order type')}
+              size="sm"
+              value={type}
+              options={[
+                ...(['limit', 'market'] as const)
+                  .filter((x) => offered.includes(x))
+                  .map((x) => ({ value: x, label: word(v, 'type', x), data: { 'data-type': x } })),
+                ...RESTING_TYPES.filter((x) => !market.orderTypes.includes(x)).map((x) => ({
+                  value: x,
+                  label: `${word(v, 'type', x)}: ${v('Not offered')}`,
+                  disabled: true,
+                  data: { 'data-not-offered': x },
+                })),
+              ]}
+              onChange={(next) => chooseType(next as 'limit' | 'market')}
+            />
+          </div>
+        ) : (
+          <div role="group" aria-label={t('Order types')} data-testid="venue-order-types" data-lit-part="types">
+            {offered.map((x) => (
+              <Button key={x} tone={type === x ? 'secondary' : 'quiet'} aria-pressed={type === x} onClick={() => chooseType(x)}>
+                {word(v, 'type', x)}
+              </Button>
+            ))}
+            <NotOfferedChips types={RESTING_TYPES.filter((x) => !market.orderTypes.includes(x))} />
+          </div>
+        )}
+        {deskTicket ? null : riskFields}
         {deskTicket && !fromRisk ? (
           <Select
             label={t('Size in')}
@@ -931,7 +991,7 @@ export function Ticket({
         {short !== null ? (
           <p className="lt-note lt-note-bad" role="alert" data-testid="venue-margin-short" data-short={short}>
             {t('Margin short', { short: balance(`${displayAmount(centsUp(short), 2)} ${marginAsset}`) })}{' '}
-            <a className="lt-link" href="/trade/account">
+            <a className="lt-link" href={accountSheetHref(here, true)}>
               {t('Add money')}
             </a>
           </p>
@@ -1047,12 +1107,9 @@ export function Ticket({
               </div>
             ) : null}
           </div>
-        ) : !reduceOnly && slippageCap !== null ? (
-          <p className="lt-note" data-testid="venue-slippage-cap" data-code={slippageCap.known ? undefined : 'trade.slippage_cap_unset'}>
-            <strong>{r('Slippage cap')}:</strong>{' '}
-            {slippageCap.known ? r('Slippage cap bps', { bps: slippageCap.value }) : r('Slippage cap unset')}
-          </p>
-        ) : null}
+        ) : deskTicket ? null : (
+          slippageNote
+        )}
         <TextField
           label={p('Take profit optional')}
           inputMode="decimal"
@@ -1073,16 +1130,25 @@ export function Ticket({
         <Checkbox checked={reduceOnly} onCheckedChange={setReduceOnly}>
           {p('Reduce-only')}
         </Checkbox>
-        <TextField label={t('Label optional')} aria-label={t('Label optional')} value={label} onChange={setLabel} />
-        <Select label={t('Margin asset')} aria-label={t('Margin asset')} value={marginAsset} options={assets} onChange={setMarginAsset} />
-        <ChecklistSettings
-          owner={owner}
-          checklist={checklist}
-          onSaved={(next) => {
-            setChecklist(next);
-            setTicked(new Set());
-          }}
-        />
+        {deskTicket ? (
+          <Disclosure
+            items={[
+              {
+                value: 'more',
+                title: t('More order options'),
+                body: (
+                  <div className="lt-stack-tight" data-testid="venue-ticket-more">
+                    {riskFields}
+                    {type === 'market' ? slippageNote : null}
+                    {orderExtras}
+                  </div>
+                ),
+              },
+            ]}
+          />
+        ) : (
+          orderExtras
+        )}
       </Fields>
       {/* The summary and the one primary button stay pinned at the ticket column's foot, so a long ticket never hides them. */}
       <div className="xd-ticket-go" data-lit-part="go">
@@ -1205,6 +1271,7 @@ export function Ticket({
           run={run}
           result={splitResult}
           checklist={checklist}
+          dailyLoss={dailyLoss}
           onConfirm={() => void confirmSplit()}
           onClose={() => {
             setSplitReview(null);
@@ -1296,119 +1363,123 @@ export function Ticket({
             </>
           }
           extra={
-            perp ? (
-              <>
-                <SizeRows size={review.intent.amount} worth={review.worth} market={market} />
-                {reviewTier ? (
-                  <div>
-                    <dt>{r('Margin tier')}</dt>
-                    <dd data-line="margin-tier">
-                      {r('Margin tier value', {
-                        tier: String(reviewTier.projected),
-                        rate: percentOf(reviewTier.maintenanceRate),
-                        maxLeverage: String(reviewTier.maxLeverageBps / 10_000),
-                      })}
-                    </dd>
-                  </div>
-                ) : null}
-                {band ? (
-                  <div>
-                    <dt>{r('Price band')}</dt>
-                    <dd className="lt-num" data-line="price-band">
-                      {r('Price band range', {
-                        low: displayAmount(band.bandLow),
-                        high: displayAmount(band.bandHigh),
-                        quote: market.quoteAsset,
-                        width: bpsToPercent(band.widthBps),
-                      })}
-                      {band.widened
-                        ? ` · ${r('Price band widened', {
-                            width: bpsToPercent(band.widthBps),
-                            usual: bpsToPercent(band.usualWidthBps),
-                            reason: band.reason ?? '',
-                          })}`
-                        : ''}
-                    </dd>
-                  </div>
-                ) : null}
-                {review.plan ? (
-                  <div>
-                    <dt>{t('Loss at stop')}</dt>
-                    <dd className="lt-num" data-line="risk-loss" data-loss={review.plan.loss}>
-                      {t('Loss at stop value', {
-                        loss: displayAmount(review.plan.loss),
-                        risk: displayAmount(review.plan.risk),
-                        stop: displayAmount(review.plan.stop),
-                        asset: market.quoteAsset,
-                      })}
-                    </dd>
-                  </div>
-                ) : null}
-                <div>
-                  <dt>{t('Initial margin')}</dt>
-                  <dd className="lt-num" data-line="initial-margin">
-                    <Known value={perp.initialMargin} />
-                  </dd>
-                </div>
-                <div>
-                  <dt>{t('Liquidation price')}</dt>
-                  <dd className="lt-num" data-line="liquidation">
-                    <Known value={perp.liquidationPrice} />
-                  </dd>
-                </div>
-                <div>
-                  <dt>{t('Leverage and mode')}</dt>
-                  <dd data-line="leverage">
-                    {t('Leverage value', { times: String(leverageTimes(perp.leverageBps)), mode: t(`mode_${perp.marginMode}`) })}
-                  </dd>
-                </div>
-                <div>
-                  <dt>{t('Total to commit')}</dt>
-                  <dd className="lt-num">
-                    <span data-line="total">
-                      <Known value={total === null ? { known: false } : { known: true, value: total }} /> {review.preview.value.lock.asset}
-                    </span>
-                    {commit?.extraLock ? (
-                      <span className="lt-kv-note" data-line="total-note">
-                        {t('Total lock note', {
-                          extra: displayAmount(commit.extraLock),
-                          marginAndFees: displayAmount(commit.marginAndFees),
-                          asset: review.preview.value.lock.asset,
+            <>
+              <OrderRows intent={review.intent} exits={review.exits} market={market} />
+              {perp ? (
+                <>
+                  <SizeRows size={review.intent.amount} worth={review.worth} market={market} />
+                  {reviewTier ? (
+                    <div>
+                      <dt>{r('Margin tier')}</dt>
+                      <dd data-line="margin-tier">
+                        {r('Margin tier value', {
+                          tier: String(reviewTier.projected),
+                          rate: percentOf(reviewTier.maintenanceRate),
+                          maxLeverage: String(reviewTier.maxLeverageBps / 10_000),
                         })}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {band ? (
+                    <div>
+                      <dt>{r('Price band')}</dt>
+                      <dd className="lt-num" data-line="price-band">
+                        {r('Price band range', {
+                          low: displayAmount(band.bandLow),
+                          high: displayAmount(band.bandHigh),
+                          quote: market.quoteAsset,
+                          width: bpsToPercent(band.widthBps),
+                        })}
+                        {band.widened
+                          ? ` · ${r('Price band widened', {
+                              width: bpsToPercent(band.widthBps),
+                              usual: bpsToPercent(band.usualWidthBps),
+                              reason: band.reason ?? '',
+                            })}`
+                          : ''}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {review.plan ? (
+                    <div>
+                      <dt>{t('Loss at stop')}</dt>
+                      <dd className="lt-num" data-line="risk-loss" data-loss={review.plan.loss}>
+                        {t('Loss at stop value', {
+                          loss: displayAmount(review.plan.loss),
+                          risk: displayAmount(review.plan.risk),
+                          stop: displayAmount(review.plan.stop),
+                          asset: market.quoteAsset,
+                        })}
+                      </dd>
+                    </div>
+                  ) : null}
+                  <div>
+                    <dt>{t('Initial margin')}</dt>
+                    <dd className="lt-num" data-line="initial-margin">
+                      <Known value={reviewMargin ?? perp.initialMargin} />
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{t('Liquidation price')}</dt>
+                    <dd className="lt-num" data-line="liquidation">
+                      <Known value={perp.liquidationPrice} />
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{t('Leverage and mode')}</dt>
+                    <dd data-line="leverage">
+                      {t('Leverage value', { times: String(leverageTimes(perp.leverageBps)), mode: t(`mode_${perp.marginMode}`) })}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{t('Total to commit')}</dt>
+                    <dd className="lt-num">
+                      <span data-line="total">
+                        <Known value={total === null ? { known: false } : { known: true, value: total }} />{' '}
+                        {review.preview.value.lock.asset}
                       </span>
-                    ) : null}
-                  </dd>
-                </div>
-                {review.priceCorrected ? (
-                  <div>
-                    <dt>{r('Price moved')}</dt>
-                    <dd className="lt-num" data-line="price-moved">
-                      {r('Price moved value', {
-                        asked: review.priceCorrected.asked,
-                        applied: review.priceCorrected.applied,
-                        quote: market.quoteAsset,
-                      })}
+                      {commit?.extraLock ? (
+                        <span className="lt-kv-note" data-line="total-note">
+                          {t('Total lock note', {
+                            extra: displayAmount(commit.extraLock),
+                            marginAndFees: displayAmount(commit.marginAndFees),
+                            asset: review.preview.value.lock.asset,
+                          })}
+                        </span>
+                      ) : null}
                     </dd>
                   </div>
-                ) : null}
-                {review.intent.type === 'market' ? (
-                  <div>
-                    <dt>{t('Worst price')}</dt>
-                    <dd className="lt-num" data-line="worst-price">
-                      {t('Worst price value', { price: displayAmount(review.intent.price), quote: market.quoteAsset })}
-                    </dd>
-                  </div>
-                ) : null}
-                {review.intent.type === 'market' && !review.intent.reduceOnly && slippageCap?.known ? (
-                  <div>
-                    <dt>{r('Slippage cap')}</dt>
-                    <dd className="lt-num" data-line="slippage-cap">
-                      {r('Slippage cap bps', { bps: slippageCap.value })}
-                    </dd>
-                  </div>
-                ) : null}
-              </>
-            ) : null
+                  {review.priceCorrected ? (
+                    <div>
+                      <dt>{r('Price moved')}</dt>
+                      <dd className="lt-num" data-line="price-moved">
+                        {r('Price moved value', {
+                          asked: review.priceCorrected.asked,
+                          applied: review.priceCorrected.applied,
+                          quote: market.quoteAsset,
+                        })}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {review.intent.type === 'market' ? (
+                    <div>
+                      <dt>{t('Worst price')}</dt>
+                      <dd className="lt-num" data-line="worst-price">
+                        {t('Worst price value', { price: displayAmount(review.intent.price), quote: market.quoteAsset })}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {review.intent.type === 'market' && !review.intent.reduceOnly && slippageCap?.known ? (
+                    <div>
+                      <dt>{r('Slippage cap')}</dt>
+                      <dd className="lt-num" data-line="slippage-cap">
+                        {r('Slippage cap bps', { bps: slippageCap.value })}
+                      </dd>
+                    </div>
+                  ) : null}
+                </>
+              ) : null}
+            </>
           }
         />
       ) : null}
@@ -1422,6 +1493,41 @@ function riskFees(market: VenueMarket, builderBps: string | null): RiskFees {
   const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
   const higher = maker === null || taker === null ? null : parseAmount(maker) > parseAmount(taker) ? maker : taker;
   return { venueInBps: higher, venueOutBps: taker, builderBps };
+}
+
+/**
+ * What the order is, in the review's own rows: its side, a limit's price, and the stop loss and take profit that go with
+ * it, every one read from the order the review sends and the exits Confirm attaches, never from the ticket as it is now.
+ */
+function OrderRows({ intent, exits, market }: { intent: OrderIntent; exits: ExitLeg[]; market: VenueMarket }) {
+  const { t } = futuresVenueCopy.useCopy();
+  const p = venueProtectCopy.useCopy().t;
+  return (
+    <>
+      <div>
+        <dt>{t('Review side')}</dt>
+        <dd data-line="side" data-side={intent.side}>
+          {intent.side === 'buy' ? t('Long') : t('Short')}
+        </dd>
+      </div>
+      {intent.type === 'limit' ? (
+        <div>
+          <dt>{t('Limit price')}</dt>
+          <dd className="lt-num" data-line="limit-price" data-price={intent.price}>
+            {t('Worst price value', { price: displayAmount(intent.price), quote: market.quoteAsset })}
+          </dd>
+        </div>
+      ) : null}
+      {exits.map(([kind, at]) => (
+        <div key={kind}>
+          <dt>{p(`kind_${kind}`)}</dt>
+          <dd className="lt-num" data-line={kind} data-price={at} data-sent={intent.reduceOnly ? 'no' : 'yes'}>
+            {t(intent.reduceOnly ? 'Review exit reduce-only' : 'Review exit', { price: at, quote: market.quoteAsset })}
+          </dd>
+        </div>
+      ))}
+    </>
+  );
 }
 
 function SizeRows({ size, worth, market }: { size: string; worth: string | null; market: VenueMarket }) {
@@ -1553,13 +1659,28 @@ interface CommitBreakdown {
   readonly extraLock: string | null;
 }
 
-function commitBreakdown(p: VenuePreview): CommitBreakdown | null {
+type PerpMargin = NonNullable<VenuePreview['perpetual']>['initialMargin'];
+
+/** A known whole-size margin, cut to the part of the order that opens; unknown stays unknown. */
+function openingMarginOf(m: PerpMargin, opens: OpeningOrder): PerpMargin {
+  if (!m.known) return m;
+  const share = openingShare(m.value, opens);
+  return share === null ? { known: false } : { known: true, value: share };
+}
+
+/**
+ * Margin and fees for the part of the order that opens (all of it unless `opens` says otherwise), and what the venue
+ * locks for that part. The fees are the whole order's: a close pays its fee too.
+ */
+function commitBreakdown(p: VenuePreview, opens?: OpeningOrder): CommitBreakdown | null {
   const perp = p.perpetual;
   if (!perp || !perp.initialMargin.known || !p.venueFee.known || !p.builderFee.known) return null;
   if (p.venueFee.value.asset !== p.lock.asset || p.builderFee.value.asset !== p.lock.asset) return null;
-  const marginAndFeesUnits =
-    parseAmount(perp.initialMargin.value) + parseAmount(p.venueFee.value.amount) + parseAmount(p.builderFee.value.amount);
-  const lockUnits = parseAmount(p.lock.amount);
+  const margin = opens ? openingShare(perp.initialMargin.value, opens) : perp.initialMargin.value;
+  const lock = opens ? openingShare(p.lock.amount, opens) : p.lock.amount;
+  if (margin === null || lock === null) return null;
+  const marginAndFeesUnits = parseAmount(margin) + parseAmount(p.venueFee.value.amount) + parseAmount(p.builderFee.value.amount);
+  const lockUnits = parseAmount(lock);
   const marginAndFees = formatAmount(marginAndFeesUnits);
   if (lockUnits > marginAndFeesUnits) {
     return { marginAndFees, total: formatAmount(lockUnits), extraLock: formatAmount(lockUnits - marginAndFeesUnits) };
@@ -1567,8 +1688,8 @@ function commitBreakdown(p: VenuePreview): CommitBreakdown | null {
   return { marginAndFees, total: marginAndFees, extraLock: null };
 }
 
-export function totalToCommit(p: VenuePreview): string | null {
-  return commitBreakdown(p)?.total ?? null;
+export function totalToCommit(p: VenuePreview, opens?: OpeningOrder): string | null {
+  return commitBreakdown(p, opens)?.total ?? null;
 }
 
 /** Why the order was refused. `review` counts the presses of Review, so each refusal comes into view in the docked ticket. */

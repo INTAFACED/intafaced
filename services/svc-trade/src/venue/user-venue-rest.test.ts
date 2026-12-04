@@ -7,12 +7,14 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
 import { StepUpCheckError } from '@intafaced/contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
-import { venueClientOrderId } from '@intafaced/venue-contracts';
+import { VenueRefusalError, venueClientOrderId, type UserVenue } from '@intafaced/venue-contracts';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
-import { UserVenueDoor, type BuilderFeeValue } from './user-venue-door.js';
+import { UserVenueDoor, UserVenueDoorError, type BuilderFeeValue } from './user-venue-door.js';
+import { DailyLossGuard } from './daily-loss-limit.js';
+import { InMemoryDailyLossLimitStore } from './daily-loss-limit-store.js';
 import { attachUserVenueRoutes } from './user-venue-rest.js';
 import { UserVenueRouter } from './venue-router.js';
 import { TRADE_VENUE_DEMO } from '@intafaced/contracts/trade-venue-demo-procedures';
@@ -159,6 +161,8 @@ describe('/api/v1/venue/*', () => {
       label: 'TEST',
       chainId: 84532,
       builder: null,
+      // The in-process simulator names no chain it pays a withdrawal on.
+      withdrawalChainId: null,
     });
     const intent = { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'isolated' };
     const prep = await app.inject({
@@ -1159,5 +1163,152 @@ describe('/api/v1/venue/* requestDeadline (J-cex-spot-04 #7)', () => {
     });
     expect(replaySub.statusCode, replaySub.body).toBe(200);
     expect(replaySub.json().replayed).toBe(true);
+  });
+});
+
+describe('/api/v1/venue/submit refused before anything is sent (#13001)', () => {
+  // The TEST venue, its fills read and its send switchable per test: the door connects once, so the switches stay live.
+  const fault = { fillsDown: false, sendNoAnswer: false };
+  afterEach(() => {
+    fault.fillsDown = false;
+    fault.sendNoAnswer = false;
+  });
+  async function switchable(): Promise<UserVenue> {
+    const v = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+    return Object.assign(Object.create(v) as typeof v, {
+      fills: (...args: Parameters<typeof v.fills>) =>
+        fault.fillsDown ? Promise.reject(new Error('TEST: the fills read failed')) : v.fills(...args),
+      submit: (...args: Parameters<typeof v.submit>) =>
+        fault.sendNoAnswer
+          ? Promise.reject(new VenueRefusalError({ venueId: v.venue.id, code: 'venue_down', detail: 'TEST: no answer to the send' }))
+          : v.submit(...args),
+    });
+  }
+  /** A door whose person holds a blocking daily loss limit of 1000 USDC (TEST), far above today's loss of 0. */
+  async function blockingDoor() {
+    const limits = new InMemoryDailyLossLimitStore();
+    const at = new Date();
+    await limits.update({ userId: USER.userId, venueId: sim.venue.id, owner }, () => ({
+      userId: USER.userId,
+      venueId: sim.venue.id,
+      owner,
+      asset: 'USDC',
+      active: { mode: 'blocking', limit: parseAmount('1000') },
+      pending: null,
+      createdAt: at,
+      updatedAt: at,
+    }));
+    return new UserVenueDoor({
+      ...doorDeps(),
+      connect: switchable,
+      dailyLoss: new DailyLossGuard({ store: limits, now: () => new Date() }),
+    });
+  }
+  const account = () => ({ venueId: sim.venue.id, owner, subAccount: null });
+  async function prepareBid(tag: string) {
+    const intent = {
+      kind: 'place_order',
+      symbol: 'BTC-USDC',
+      side: 'buy',
+      type: 'limit',
+      amount: '0.001',
+      price: '59000',
+      timeInForce: 'GTC',
+      reduceOnly: false,
+      clientOrderKey: `order:${owner}:btc-usdc:not-sent-${tag}`,
+      builderFee: null,
+    };
+    const prep = await app.inject({
+      method: 'POST',
+      url: '/api/v1/venue/prepare',
+      payload: { owner, signer: { role: 'owner', address: owner }, intent },
+    });
+    expect(prep.statusCode, prep.body).toBe(200);
+    const p = prep.json();
+    const signature = await key.signTypedData(p.prepared.typedData as TestVenueTypedData as Parameters<typeof key.signTypedData>[0]);
+    return {
+      actionKey: p.actionKey as string,
+      cloid: p.prepared.venueClientOrderId as string,
+      signature: { digest: p.prepared.digest, signature, signedBy: owner },
+    };
+  }
+
+  it("the limit's fills unreadable at submit: a 503 that says nothing was sent, and the same signature goes through once they read", async () => {
+    sim.deposit(account(), 'USDC', parseAmount('500'), 'chain:rest-not-sent:1');
+    await mount(await blockingDoor());
+    const bid = await prepareBid('fills');
+    fault.fillsDown = true;
+    const refused = await app.inject({ method: 'POST', url: '/api/v1/venue/submit', payload: bid });
+    expect(refused.statusCode, refused.body).toBe(503);
+    expect(refused.json()).toMatchObject({ intafacedCode: 'trade.daily_loss_unreadable', sent: false });
+    expect(refused.json().message).toContain('daily loss limit of 1000 USDC');
+    expect((await sim.orderByClientId(account(), bid.cloid)).value).toBeNull();
+    // Pressed again once the fills read: the same signed bytes, under the same key, are sent and rest.
+    fault.fillsDown = false;
+    const again = await app.inject({ method: 'POST', url: '/api/v1/venue/submit', payload: bid });
+    expect(again.statusCode, again.body).toBe(200);
+    expect(again.json().outcome).toMatchObject({ definite: true, accepted: true });
+    expect((await sim.orderByClientId(account(), bid.cloid)).value).not.toBeNull();
+  });
+
+  it('one venue connect failing for two waiting submits marks only the never-sent one: the signed one may have been sent', async () => {
+    sim.deposit(account(), 'USDC', parseAmount('500'), 'chain:rest-not-sent:3');
+    const store = new InMemoryPreparedActionStore();
+    const sending = new UserVenueDoor({ ...doorDeps(), store, connect: switchable });
+    const prepare = (tag: string) =>
+      sending.prepare(USER, {
+        owner,
+        signer: { role: 'owner', address: owner },
+        intent: {
+          kind: 'place_order',
+          symbol: 'BTC-USDC',
+          side: 'buy',
+          type: 'limit',
+          amount: parseAmount('0.001'),
+          price: parseAmount('59000'),
+          timeInForce: 'GTC',
+          reduceOnly: false,
+          clientOrderKey: `order:${owner}:btc-usdc:shared-${tag}`,
+          builderFee: null,
+        },
+      });
+    const signOf = async (p: Awaited<ReturnType<typeof prepare>>) => ({
+      digest: p.prepared.digest,
+      signature: await key.signTypedData(p.prepared.typedData as TestVenueTypedData as Parameters<typeof key.signTypedData>[0]),
+      signedBy: owner,
+    });
+    // B is signed and sent, and the venue gives no answer: it may be live. A is prepared and never signed.
+    const b = await prepare('signed');
+    const bSignature = await signOf(b);
+    fault.sendNoAnswer = true;
+    await expect(sending.submit(USER, b.actionKey, bSignature)).rejects.toThrow(VenueRefusalError);
+    fault.sendNoAnswer = false;
+    const a = await prepare('unsigned');
+    const aSignature = await signOf(a);
+    // A second door on the same actions, its venue connect failing with one error object for every submit that waits on it.
+    const connecting = Promise.reject(new UserVenueDoorError('TEST: the venue connect failed', 'trade.public_agent_key_seed', 500));
+    connecting.catch(() => undefined);
+    await mount(new UserVenueDoor({ ...doorDeps(), store, connect: () => connecting }));
+    const both = Promise.all([
+      app.inject({ method: 'POST', url: '/api/v1/venue/submit', payload: { actionKey: a.actionKey, signature: aSignature } }),
+      app.inject({ method: 'POST', url: '/api/v1/venue/submit', payload: { actionKey: b.actionKey, signature: bSignature } }),
+    ]);
+    const [never, maybe] = await both;
+    expect(never.statusCode, never.body).toBe(500);
+    expect(never.json()).toMatchObject({ intafacedCode: 'trade.public_agent_key_seed', sent: false });
+    expect(maybe.statusCode, maybe.body).toBe(500);
+    expect(maybe.json().intafacedCode).toBe('trade.public_agent_key_seed');
+    expect(maybe.json()).not.toHaveProperty('sent');
+  });
+
+  it('a send the venue gave no answer to stays a 503 with no such word: it may have been sent', async () => {
+    sim.deposit(account(), 'USDC', parseAmount('500'), 'chain:rest-not-sent:2');
+    await mount(await blockingDoor());
+    const bid = await prepareBid('no-answer');
+    fault.sendNoAnswer = true;
+    const unknown = await app.inject({ method: 'POST', url: '/api/v1/venue/submit', payload: bid });
+    expect(unknown.statusCode, unknown.body).toBe(503);
+    expect(unknown.json().intafacedCode).toBe('trade.venue.venue_down');
+    expect(unknown.json()).not.toHaveProperty('sent');
   });
 });

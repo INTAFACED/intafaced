@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueGatedContract, VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
+import { flatFrame } from './flat-frame.test-util';
 import { deskCopy } from './desk-copy';
 import { ticketCopy } from './ticket-copy';
 import { tabsCopy } from './tabs-copy';
@@ -28,7 +29,8 @@ vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../../features/trade/risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
 }));
-vi.mock('../../../features/trade/venue/shared-read', () => ({
+vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
     if (key === 'venue-markets')
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.markets }, failure: null, reload: vi.fn() };
@@ -149,7 +151,7 @@ function render(node: React.ReactElement) {
 
 describe('/trade/futures compact gating layout and plain copy (#6177)', () => {
   it('omits the empty Contracts panel when perpetuals exist and renders the gated list as one compact strip above the desk', () => {
-    render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" />);
+    render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />);
 
     expect(host.querySelector('[data-testid="venue-contracts"]')).toBeNull();
 
@@ -173,7 +175,7 @@ describe('/trade/futures compact gating layout and plain copy (#6177)', () => {
 
   it('keeps the Contracts empty notice and gated list when no perpetuals are listed', () => {
     mockState.markets = [];
-    render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol={null} />);
+    render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol={null} frame={flatFrame} />);
 
     expect(host.querySelector('[data-testid="venue-contracts"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="venue-no-contract"]')?.textContent).toContain('No futures contract is listed');
@@ -218,7 +220,7 @@ describe('/trade/futures compact gating layout and plain copy (#6177)', () => {
   });
 });
 
-describe('a phone’s Long and Short bar brings the ticket into view and keeps it there while the desk loads (#12137)', () => {
+describe('the desk’s Long and Short bring the ticket into view and keep it there while the desk loads (#12137)', () => {
   // happy-dom lays nothing out: the ticket's place on the page is `ticketTop`, and the page's scroll is the root's.
   let ticketTop = 0;
   const scrolls: Element[] = [];
@@ -246,8 +248,8 @@ describe('a phone’s Long and Short bar brings the ticket into view and keeps i
   });
 
   function tapShort() {
-    render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="ETH-PERP" />);
-    const bar = host.querySelector('[data-testid="venue-phone-bar"]');
+    render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="ETH-PERP" frame={flatFrame} />);
+    const bar = host.querySelector('[data-testid="flat-sides"]');
     expect(bar).not.toBeNull();
     ticketEl = host.querySelector('[data-testid="venue-wallet"]')!.parentElement;
     const short = [...bar!.querySelectorAll('button')].find((b) => b.textContent === 'Short')!;

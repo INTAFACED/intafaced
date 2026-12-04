@@ -1030,10 +1030,10 @@ test('planted (U4): a journey step file whose step no longer checks its words fa
   assert.deepEqual(verdicts(), ['FAIL', 'PASS']);
 });
 
-test('U4 (#1819): the combined call with look-baseline images streams the same prompt and still reads both parts', async () => {
+test('U4 (#1819): the combined call with images streams the same prompt and still reads both parts', async () => {
   const dir = tmp();
   const loadWords = async () => ({ words: parseStepWords(WORDS_MD), ref: 'c'.repeat(40) });
-  const images = [{ path: 'apps/customer/look-baselines/home/phone.png', side: 'before', commit: BASE, data: 'iVBORw0KGgo=' }];
+  const images = [{ path: 'apps/customer/src/assets/home.png', side: 'before', commit: BASE, data: 'iVBORw0KGgo=' }];
   const said = await writeReviewInputs(dir, {
     diff: DIFF,
     base: BASE,

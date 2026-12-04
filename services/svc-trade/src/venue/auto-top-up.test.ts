@@ -4,7 +4,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import { add, formatAmount, parseAmount, sub, type Amount } from '@intafaced/ledger-client/money';
-import type { PreparedVenueAction } from '@intafaced/venue-contracts';
+import { VenueRefusalError, type PreparedVenueAction, type VenueSignature, type VenueSubmitOutcome } from '@intafaced/venue-contracts';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { InMemoryAutoTopUpStore } from './auto-top-up-store.js';
@@ -163,6 +163,50 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
 
   const view = () => engine.get(person, owner, ETH);
 
+  /**
+   * The venue as Hyperliquid answers a lost reply to the top-up under `changeKey`. `applied`: the first send lands and
+   * its answer is lost, and every re-send is answered only "duplicate nonce" (`already_submitted`, never definite).
+   * `silent`: no send reaches the venue and none is answered. `answers`: sends reach the venue and are answered.
+   * `ctl.record` makes the venue's record of the change refuse to be read: `venue_down` (down now) or `not_offered` (a
+   * venue that keeps none, as Hyperliquid's server answers a read its adapter leaves out).
+   */
+  function venueLosing(changeKey: string, mode: 'applied' | 'silent') {
+    const real = door.venue.bind(door);
+    const ctl: { mode: 'applied' | 'silent' | 'answers'; record: 'read' | 'venue_down' | 'not_offered'; sends: number } = {
+      mode,
+      record: 'read',
+      sends: 0,
+    };
+    const spy = vi.spyOn(door, 'venue').mockImplementation(async () => {
+      const v = await real();
+      const submit = async (prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome> => {
+        if (prepared.intent.kind !== 'update_isolated_margin' || prepared.intent.changeKey !== changeKey || ctl.mode === 'answers') {
+          return v.submit(prepared, signature);
+        }
+        ctl.sends += 1;
+        if (ctl.mode === 'silent') return { definite: false, reason: 'timeout' };
+        await v.submit(prepared, signature);
+        return ctl.sends === 1 ? { definite: false, reason: 'timeout' } : { definite: false, reason: 'already_submitted' };
+      };
+      const recordRefused = async () => {
+        throw new VenueRefusalError({
+          venueId: v.venue.id,
+          code: ctl.record as 'venue_down' | 'not_offered',
+          detail: 'TEST: the record is not read',
+        });
+      };
+      return new Proxy(v, {
+        get(target, prop) {
+          if (prop === 'submit') return submit;
+          if (prop === 'marginChange' && ctl.record !== 'read') return recordRefused;
+          const value: unknown = Reflect.get(target, prop, target);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+    });
+    return { ctl, restore: () => spy.mockRestore() };
+  }
+
   it('adds the set amount once each time margin falls to the level, and stops at its own cap', async () => {
     await isolatedLong();
     const start = await position();
@@ -282,6 +326,127 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     await engine.tick();
     expect(store.rows.map((r) => r.state)).toEqual(['added']);
     expect((await position()).margin).toBe(add(start.margin, a('10')));
+  });
+
+  it("settles a top-up whose answer was lost from the venue's record of the change, and the next crossing adds once", async () => {
+    await isolatedLong();
+    const start = await position();
+    const level = sub(start.withResult, a('20'));
+    await turnOn({ level, each: '10', cap: '50', permissionCap: '50' });
+    const lost = venueLosing(autoTopUpChangeKey(owner, ETH, 1), 'applied');
+
+    // Crossing 1: the venue applies the top-up and its answer is lost; every re-send is answered only "duplicate nonce".
+    await marginTo(sub(level, a('1')));
+    await engine.tick();
+    expect((await position()).margin).toBe(add(start.margin, a('10')));
+    // Settled from the venue's record of the change by its nonce, not left sending.
+    expect(store.rows.map((r) => [r.sequence, r.state])).toEqual([[1, 'added']]);
+
+    // The margin rises above the level and falls below it again: crossing 2 adds once.
+    await marginTo(add(level, a('5')));
+    await engine.tick();
+    await engine.tick();
+    await marginTo(sub(level, a('1')));
+    await engine.tick();
+    await engine.tick();
+    lost.restore();
+    expect(store.rows.map((r) => [r.sequence, r.state])).toEqual([
+      [1, 'added'],
+      [2, 'added'],
+    ]);
+    expect((await position()).margin).toBe(add(start.margin, a('20')));
+    expect((await view()).setting).toMatchObject({ added: '20', stopped: null });
+  });
+
+  it('settles a lost top-up the venue applied after the agent key was renewed, and the next crossing adds once with the new key', async () => {
+    let skew = 0;
+    engine = new VenueAutoTopUp({ door, store, keys, keySeed: SEED, freeze, now: () => new Date(Date.now() + skew) });
+    await isolatedLong();
+    const start = await position();
+    const level = sub(start.withResult, a('20'));
+    const first = await turnOn({ level, each: '10', cap: '50', permissionCap: '50' });
+    const lost = venueLosing(autoTopUpChangeKey(owner, ETH, 1), 'applied');
+
+    // Crossing 1: the venue applies it, its answer is lost, and its record cannot be read yet: the top-up stays sending.
+    lost.ctl.record = 'venue_down';
+    await marginTo(sub(level, a('1')));
+    await engine.tick();
+    lost.ctl.record = 'read';
+    expect(store.rows.map((r) => r.state)).toEqual(['sending']);
+    expect((await position()).margin).toBe(add(start.margin, a('10')));
+
+    // 77 days on, inside the renewal window, the wallet renews the permission onto a new agent key.
+    skew = 77 * 24 * 60 * 60 * 1000;
+    const due = await view();
+    expect(due.permission?.needsRenewal).toBe(true);
+    expect(due.next?.step).toBe('approve_agent');
+    const renewed = await engine.submitPermission(person, {
+      owner,
+      symbol: ETH,
+      actionKey: due.next!.actionKey,
+      signature: await signed(due.next!),
+    });
+    expect(renewed.permission).toMatchObject({ approved: true });
+    expect(renewed.permission!.agentAddress).not.toBe(first.permission!.agentAddress);
+
+    // The first top-up, signed by the old key, is settled from the venue's record; then crossing 2 adds once.
+    await marginTo(add(level, a('5')));
+    await engine.tick();
+    await engine.tick();
+    await marginTo(sub(level, a('1')));
+    await engine.tick();
+    await engine.tick();
+    lost.restore();
+    expect(store.rows.map((r) => [r.sequence, r.state])).toEqual([
+      [1, 'added'],
+      [2, 'added'],
+    ]);
+    expect((await position()).margin).toBe(add(start.margin, a('20')));
+    const second = await actions.find(person.userId, autoTopUpChangeKey(owner, ETH, 2));
+    expect(second?.prepared.signer).toEqual({ role: 'agent', address: renewed.permission!.agentAddress });
+  });
+
+  it('a top-up the venue never answers and holds no record of says auto top-up is not working, until it settles', async () => {
+    await isolatedLong();
+    const start = await position();
+    const level = sub(start.withResult, a('20'));
+    await turnOn({ level, each: '10', cap: '50', permissionCap: '50' });
+    const silent = venueLosing(autoTopUpChangeKey(owner, ETH, 1), 'silent');
+    await marginTo(sub(level, a('1')));
+    await engine.tick();
+    await engine.tick();
+    expect(store.rows.map((r) => r.state)).toEqual(['sending']);
+    expect((await position()).margin).toBe(start.margin);
+    expect((await view()).setting).toMatchObject({ on: true, stopped: 'unsettled' });
+
+    // The venue answers again: the same signed bytes land once, and the top-up settles.
+    silent.restore();
+    await engine.tick();
+    expect(store.rows.map((r) => r.state)).toEqual(['added']);
+    expect((await position()).margin).toBe(add(start.margin, a('10')));
+    expect((await view()).setting).toMatchObject({ stopped: null });
+  });
+
+  it('on a venue that keeps no record of the change, a lost top-up is still sent again and settles from its answer', async () => {
+    await isolatedLong();
+    const start = await position();
+    const level = sub(start.withResult, a('20'));
+    await turnOn({ level, each: '10', cap: '50', permissionCap: '50' });
+    const venue = venueLosing(autoTopUpChangeKey(owner, ETH, 1), 'silent');
+    venue.ctl.record = 'not_offered';
+    await marginTo(sub(level, a('1')));
+    await engine.tick();
+    await engine.tick();
+    expect(store.rows.map((r) => r.state)).toEqual(['sending']);
+    expect((await view()).setting).toMatchObject({ stopped: 'unsettled' });
+
+    // The venue answers sends again but still keeps no record: the same signed bytes are sent once more and settle.
+    venue.ctl.mode = 'answers';
+    await engine.tick();
+    venue.restore();
+    expect(store.rows.map((r) => r.state)).toEqual(['added']);
+    expect((await position()).margin).toBe(add(start.margin, a('10')));
+    expect((await view()).setting).toMatchObject({ stopped: null });
   });
 
   it('two workers on the same crossing send one top-up', async () => {

@@ -30,9 +30,9 @@ function RequestStatus({ row }: { row: Thread['ticket'] }) {
 }
 
 /** The plain sentence for a refusal of the guest path; every code is also shown as it is. */
-function GuestRefusal({ refusal, t }: { refusal: Refusal; t: GuestT }) {
+function GuestRefusal({ refusal, t, onRetry }: { refusal: Refusal; t: GuestT; onRetry: () => void }) {
   const off = serviceOffCopy.useCopy();
-  const words = guestRefusalWords(refusal);
+  const words = guestRefusalWords(refusal, 'readFailed');
   if (words.kind === 'not-connected')
     return (
       <div role="alert" data-testid="support-guest-not-connected" className="lt-stack">
@@ -45,9 +45,18 @@ function GuestRefusal({ refusal, t }: { refusal: Refusal; t: GuestT }) {
     );
   const sentence = words.key === 'unset' ? t('unset', { setting: words.setting }) : t(words.key);
   return (
-    <p role="alert" data-testid="support-guest-refusal" data-code={words.code ?? undefined}>
-      {sentence} {words.code ? <small lang="zxx">{words.code}</small> : null}
-    </p>
+    <div role="alert" className="lt-stack" data-testid="support-guest-refusal" data-code={words.code ?? undefined}>
+      <p>
+        {sentence} {words.code ? <small lang="zxx">{words.code}</small> : null}
+      </p>
+      {words.kind === 'failed' && words.retry ? (
+        <div className="lt-actions">
+          <Button onClick={onRetry} data-testid="support-guest-retry">
+            {t('retry')}
+          </Button>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -81,6 +90,11 @@ export function GuestRequestRoom() {
         : held<Thread>(),
     'support-guest-thread',
   );
+
+  function retry() {
+    setRefusal(null);
+    read.reload();
+  }
 
   async function send(event: FormEvent) {
     event.preventDefault();
@@ -136,7 +150,7 @@ export function GuestRequestRoom() {
               {t('notASignIn')}
             </p>
             {refusal ? (
-              <GuestRefusal refusal={refusal} t={t} />
+              <GuestRefusal refusal={refusal} t={t} onRetry={retry} />
             ) : !thread ? (
               <p role="status">{t('loading')}</p>
             ) : (

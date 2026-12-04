@@ -37,7 +37,6 @@ export const deskCopy = defineCopy('trade.futures.desk', {
   'Sign in title': 'Sign in to trade futures',
   'Sign in body': 'Positions, margin and orders belong to your account.',
   'Sign in': 'Sign in',
-  'Desk reconnecting': 'Reconnecting to the trading service. The desk opens when it answers.',
   'Plane off title': 'Futures trading is switched off',
   'Plane off reason':
     'Futures trading is currently paused. Open positions stay as they are. Nothing can be opened or changed until it resumes.',

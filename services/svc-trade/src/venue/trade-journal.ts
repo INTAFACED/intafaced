@@ -29,6 +29,7 @@ import type { JournalBook, KeptReplay, TradeJournalStore } from './trade-journal
 import { REPLAY_BARS_BEFORE_ENTRY, TRADE_JOURNAL_MAX_DAYS, TRADE_JOURNAL_MAX_TRADES } from '@intafaced/contracts/trade-journal-procedures';
 import {
   isTestVenue,
+  type AsOf,
   VENUE_CANDLE_INTERVALS,
   VenueRefusalError,
   type UserVenue,
@@ -313,7 +314,11 @@ export function candlesCover(trip: RoundTrip, candles: readonly VenueCandle[]): 
 export function journalTrade(
   trip: RoundTrip,
   levels: { stop: Amount | null; target: Amount | null; laterStops?: readonly Amount[] },
-  read: { readonly candles: readonly VenueCandle[]; readonly funding: readonly UserVenueFundingPayment[] } & Partial<RulesContext>,
+  read: {
+    readonly candles: readonly VenueCandle[];
+    /** Null when the venue offers no funding history: the trade's funding, and so its net result, are not known. */
+    readonly funding: readonly UserVenueFundingPayment[] | null;
+  } & Partial<RulesContext>,
 ): JournalTradeFigures {
   const { candles, funding } = read;
   const opens = trip.parts.filter((p) => p.opening);
@@ -332,7 +337,7 @@ export function journalTrade(
   const fees = add(venueFees, builderFees);
   const { openedAt, closedAt } = trip;
   // The funding the venue booked on this position while it was open: periods closed after it opened, up to its close.
-  const paid = funding.filter(
+  const paid = (funding ?? []).filter(
     (f) =>
       f.symbol === trip.symbol &&
       f.side === trip.side &&
@@ -341,7 +346,7 @@ export function journalTrade(
   );
   const fundingTotal = sum(paid.map((f) => f.amount));
   const realised = closes.some((p) => p.realisedPnl === null) ? null : sum(closes.map((p) => p.realisedPnl ?? ZERO));
-  const net = realised === null ? null : add(sub(realised, fees), fundingTotal);
+  const net = realised === null || funding === null ? null : add(sub(realised, fees), fundingTotal);
 
   // The 1-minute candles over the trade's time: from the minute it opened to the minute it closed.
   const fromEntry = candles.filter((c) => c.openAt.getTime() >= bucketOf(openedAt)).sort((a, b) => a.openAt.getTime() - b.openAt.getTime());
@@ -415,8 +420,8 @@ export function journalTrade(
     realisedPnl: realised === null ? null : formatAmount(realised),
     venueFees: formatAmount(venueFees),
     builderFees: formatAmount(builderFees),
-    funding: formatAmount(fundingTotal),
-    fundingPayments: paid.length,
+    funding: funding === null ? null : formatAmount(fundingTotal),
+    fundingPayments: funding === null ? null : paid.length,
     netPnl: net === null ? null : formatAmount(net),
     plannedStop: levels.stop === null ? null : formatAmount(levels.stop),
     plannedTarget: levels.target === null ? null : formatAmount(levels.target),
@@ -519,8 +524,8 @@ export async function workTradeJournal(
   const candlesOf = venue.candles?.bind(venue);
   const historyOf = venue.orderHistory?.bind(venue);
   const fundingOf = venue.fundingPayments?.bind(venue);
-  if (!historyOf || !candlesOf || !fundingOf)
-    throw new TradeJournalError('this venue publishes no order history, funding or candles to journal from', 'trade.journal_unavailable');
+  if (!historyOf || !candlesOf)
+    throw new TradeJournalError('this venue publishes no order history or candles to journal from', 'trade.journal_unavailable');
   // Only a wallet this person's own signature proved theirs is read or kept: another wallet's public history is never
   // stored under their read. Checked before the account is resolved, so nothing of it is read.
   const named = (input.owner ?? '').trim().toLowerCase();
@@ -536,7 +541,7 @@ export async function workTradeJournal(
     venue.fills(account, since),
     venue.positions(account),
     historyOf(account),
-    fundingOf(account, since),
+    fundingOrUnknown(fundingOf, account, since),
     deps.warned ? deps.warned({ userId, venueId: venue.venue.id, owner: account.owner }) : Promise.resolve([]),
   ]);
   const warnedBy = new Map(warnings.map((w) => [w.venueClientOrderId.toLowerCase(), w]));
@@ -570,7 +575,7 @@ export async function workTradeJournal(
           return w ? [w] : [];
         })[0] ?? null;
       const candles = await read;
-      const trade = journalTrade(trip, plannedLevels(trip, orders.value), { candles, funding: funding.value, warned });
+      const trade = journalTrade(trip, plannedLevels(trip, orders.value), { candles, funding: funding?.value ?? null, warned });
       replays.push({
         tradeId: trade.tradeId,
         complete: trade.excursion.complete,
@@ -614,6 +619,25 @@ export async function workTradeJournal(
     },
   };
   return { journal, book };
+}
+
+/**
+ * The account's funding payments, or null where the venue offers no funding history (no such read, or the venue refuses
+ * it as `not_offered`): its trades are still listed, their funding and net result named unknown. Any other
+ * refusal (down, unknown account) still makes the whole journal unavailable.
+ */
+async function fundingOrUnknown(
+  fundingOf: JournalVenue['fundingPayments'],
+  account: UserVenueAccount,
+  since: Date,
+): Promise<AsOf<readonly UserVenueFundingPayment[]> | null> {
+  if (!fundingOf) return null;
+  try {
+    return await fundingOf(account, since);
+  } catch (err) {
+    if (err instanceof VenueRefusalError && err.refusal.code === 'not_offered') return null;
+    throw err;
+  }
 }
 
 /** A venue refusal (down, unknown account) answers as the journal being unavailable, in the venue's words. */

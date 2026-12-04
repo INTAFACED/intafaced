@@ -77,8 +77,8 @@ describe('/trade/futures while the venue status read keeps failing (#13000)', ()
     }
     expect(venueStatus.mock.calls.length).toBeGreaterThan(6);
     expect(host.querySelector('[data-testid="perp-desk"]')).toBeNull();
-    expect(host.querySelector('[role="status"]')?.textContent).toContain(
-      'Reconnecting to the trading service. The desk opens when it answers.',
+    expect(host.querySelector('[data-venue-reconnecting]')?.textContent).toContain(
+      'Reconnecting to the trading service. This opens when it answers.',
     );
 
     venueStatus.mockResolvedValue({ ok: true, data: VENUE_UP });

@@ -17,27 +17,28 @@
  *   focus        a focused control hidden under a `data-obscures` bar (WCAG 2.4.11), over the first 25 tab stops;
  *   csp          any Content-Security-Policy violation (in-page events and report-uri reports);
  *   font         text drawn in a system fallback instead of the web font its font-family names first (a Geist→Arial
- *                swap, a font file that failed to load, a blocked font);
- *   baseline     a pixel difference from `<package>/look-baselines/<room>/<viewport>.png` (no baseline: reported, the
- *                shot is in the artifact to commit with a `Baseline-change:` line).
+ *                swap, a font file that failed to load, a blocked font).
+ * Each shot is kept in the artifact (`shots/<room>/<viewport>.png`); none is stored in the repository or compared with
+ * a stored one (#12937): a pull request's look is judged before and after, from its own builds (`--pr` below).
  * On the phone it also renders right-to-left, at 200% text size, in forced colours and with every string in
  * pseudo-English 130% long (@intafaced/i18n/fixtures: text, placeholders and button values; not aria labels or CSS
  * content), and reports axe, sideways overflow and obscured focus there, and for 130% copy any box that cuts off its
  * text at the phone's height.
  *
  * Reports for two weeks; then a failure on the kit gallery or on a page drawn in the new look blocks a pull request
- * that changes the kit, a baseline or a migrated room (policy.mjs). CI runs main's copy.
+ * that changes the kit or a migrated room (policy.mjs). CI runs main's copy.
  *
  * The key rooms are shot a second time with the venue on, as the beta runs it (`venue /trade`, `venue signed-out /`;
  * venueTargets): answered by the demo world `pnpm shots` draws on (apps/customer/tests/demo-world/page.mjs), at the
- * recording's time, with the seeded trader's TEST wallet; their baselines are `look-baselines/venue-<room>/`.
+ * recording's time, with the seeded trader's TEST wallet; their shots are `shots/venue-<room>/`. The perp desk is shot
+ * once more as a new tester opens it, signed in with no wallet (`venue new-tester /trade/perps`, NEW_TESTER_ROOMS).
  *
  * The founder console (apps/admin) is shot too, signed in as a TEST founder against a stand-in Edge (admin.mjs), at a
- * phone and a computer with no variants: its baselines catch a kit change that moves it. Rooms whose calls have no
+ * phone and a computer with no variants. Rooms whose calls have no
  * fixture in look-fixtures.mjs still show their refuse state, said so in every report.
  *
  *   node tooling/ci/look-gate/look-gate.mjs [--shard 1/4] [--out <dir>] [--only gallery|customer|admin] [--routes /a,/b]
- *        [--update-baselines] [--changed-from origin/main]
+ *        [--changed-from origin/main]
  *   node tooling/ci/look-gate/look-gate.mjs --pr --before <base's apps/customer/dist> [--after <dist>] [--shard 1/3]
  *        [--out <dir>] [--routes /a,/b] [--parent <the culprit's parent's dist, on main-bisect's revert>]
  *   node tooling/ci/look-gate/look-gate.mjs --self-test
@@ -88,7 +89,7 @@ const FROZEN = new Date('2026-10-21T12:00:00Z');
 const SEED = 20261026;
 const REPORT_PATH = '/__csp-report';
 // The gate's fixed ports: the app, the gallery, then the console and its stand-in Edge (admin.mjs). LOOK_GATE_PORT_BASE
-// moves them for a second run on the same machine; its shots then show other addresses, so no baseline comes from it.
+// moves them for a second run on the same machine; its shots then show other addresses.
 const PORT_BASE = Number(process.env.LOOK_GATE_PORT_BASE ?? 47300);
 const REFUSAL = { code: 'look_gate.no_services', message: 'The look gate renders rooms without services.' };
 
@@ -110,7 +111,7 @@ const MIME = {
 };
 
 function args(argv) {
-  const out = { shard: [1, 1], out: join(ROOT, 'look-gate-out'), only: null, routes: null, update: false, changedFrom: null, pr: false };
+  const out = { shard: [1, 1], out: join(ROOT, 'look-gate-out'), only: null, routes: null, changedFrom: null, pr: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--shard') {
@@ -122,7 +123,6 @@ function args(argv) {
       out.only = argv[++i];
       if (!['gallery', 'customer', 'admin'].includes(out.only)) throw new Error(`--only takes gallery, customer or admin, not ${out.only}`);
     } else if (a === '--routes') out.routes = argv[++i].split(',');
-    else if (a === '--update-baselines') out.update = true;
     else if (a === '--changed-from') out.changedFrom = argv[++i];
     else if (a === '--self-test') out.selfTest = true;
     else if (a === '--pr') out.pr = true;
@@ -140,8 +140,16 @@ export const customerRoutes = sweepRoutes;
 /** The kit page (apps/customer/src/app/App.tsx), shot on a pull request beside the rooms. */
 export const KIT_ROUTE = '/kit';
 
-/** The baseline room name of a route (policy.mjs, where a row's room decides what blocks). */
+/** The room name of a route (policy.mjs, where a row's room decides what blocks). */
 export const roomName = policy.roomName;
+
+/**
+ * The signed-in desk as a new tester opens it (#13124): on the demo world, signed in, with no wallet in the browser, as
+ * the desk's fit checks open it (perps-fit.pw.mjs openNewTester). The seeded trader's desk alone never draws what a new
+ * tester sees there (the account panel's next step, and on a phone the order of the stack around it), so a change to it
+ * (#13111) reached no picture and the CI review never saw it.
+ */
+export const NEW_TESTER_ROOMS = ['/trade/perps'];
 
 /**
  * The key rooms again on the demo world (apps/customer/tests/demo-world), with the venue on as the beta runs it: the
@@ -150,22 +158,28 @@ export const roomName = policy.roomName;
  * node the signed-in TEST wallet reads (startDemoNode).
  */
 export function venueTargets(routes, node) {
-  return DEMO_ROOMS.filter((r) => !routes || routes.includes(r.path)).map((r) => {
-    const name = `venue ${r.signedIn ? '' : 'signed-out '}${r.path}`;
-    return {
-      name,
-      path: r.path,
-      room: policy.placeOf(name).room,
-      baselines: 'apps/customer/look-baselines',
-      customer: true,
-      venue: { signedIn: r.signedIn, node },
-    };
-  });
+  const rooms = [
+    ...DEMO_ROOMS.map((r) => ({ ...r, kind: r.signedIn ? '' : 'signed-out ', wallet: r.signedIn })),
+    ...NEW_TESTER_ROOMS.map((path) => ({ path, signedIn: true, kind: 'new-tester ', wallet: false })),
+  ];
+  return rooms
+    .filter((r) => !routes || routes.includes(r.path))
+    .map((r) => {
+      const name = `venue ${r.kind}${r.path}`;
+      return {
+        name,
+        path: r.path,
+        room: policy.placeOf(name).room,
+        customer: true,
+        // A new tester has no wallet in the browser: none is installed, and none is connected on landing.
+        venue: { signedIn: r.signedIn, node: r.wallet ? node : null, wallet: r.wallet },
+      };
+    });
 }
 
 /** Signed in on the demo world, the room connects the TEST wallet where it asks, once it has loaded. */
 async function landed(page, target) {
-  if (target.venue) await connectDemoWallet(page, target.venue);
+  if (target.venue?.wallet) await connectDemoWallet(page, target.venue);
   await parkPointer(page);
 }
 
@@ -805,27 +819,10 @@ async function check(context, origin, target, vpName, opts) {
     );
     if (errors.length) row.notes.push(`page errors: ${errors.slice(0, 3).join(' | ')}`);
 
-    // baseline
+    // The shot, kept in the artifact.
     const shotPath = join(opts.out, 'shots', target.room, `${vpName}.png`);
     mkdirSync(dirname(shotPath), { recursive: true });
     writeFileSync(shotPath, seen);
-    const basePath = join(ROOT, target.baselines, target.room, `${vpName}.png`);
-    if (opts.update) {
-      mkdirSync(dirname(basePath), { recursive: true });
-      writeFileSync(basePath, seen);
-      row.notes.push('baseline written');
-    } else if (!existsSync(basePath)) row.notes.push(`no baseline (${target.baselines}/${target.room}/${vpName}.png)`);
-    else {
-      const a = decodePng(readFileSync(basePath));
-      const b = decodePng(seen);
-      const diff = new Uint8Array(b.data);
-      const d = a.width === b.width && a.height === b.height ? policy.pixelDiff(a.data, b.data, a, 2, diff) : { sizeChanged: true };
-      if (d.sizeChanged) add('baseline', [`size ${a.width}x${a.height} → ${b.width}x${b.height}`]);
-      else if (d.differing > 0) {
-        writeFileSync(shotPath.replace(/\.png$/, '.diff.png'), encodePng({ width: b.width, height: b.height, data: diff }));
-        add('baseline', [`${d.differing} pixels differ (diff in the artifact)`]);
-      }
-    }
   } catch (error) {
     row.findings.error = [
       String(error?.message ?? error)
@@ -1225,7 +1222,6 @@ async function main(opts) {
         path: `/?only=${id}`,
         scope: `[data-kit-section="${id}"]`,
         room: `kit-${id}`,
-        baselines: 'packages/ui/look-baselines',
       });
   }
   if (!opts.only || opts.only === 'customer') {
@@ -1239,7 +1235,6 @@ async function main(opts) {
         origin: c.origin,
         path: route,
         room: roomName(route),
-        baselines: 'apps/customer/look-baselines',
         customer: true,
       });
     const node = await startDemoNode();
@@ -1256,7 +1251,6 @@ async function main(opts) {
         origin: a.origin,
         path: route,
         room: `admin-${roomName(route)}`,
-        baselines: 'apps/admin/look-baselines',
         admin: true,
         cookie: a.cookie,
       });
@@ -1284,7 +1278,7 @@ async function main(opts) {
         out.push(await check(context, target.origin, target, vpName, opts));
         await context.close();
       }
-      // The console's baselines are what it checks; its variants belong to its own redesign.
+      // The console is checked at the phone and the computer only; its variants belong to its own redesign.
       if (!target.admin) out.push(...(await variants(browser, target.origin, target, opts)));
       perTarget[i] = out;
       process.stdout.write('.');
@@ -1366,7 +1360,7 @@ async function pool(items, fn) {
   return out;
 }
 
-/** Whether two pictures differ (any pixel past the baseline tolerance, a size change, or a shot that failed). */
+/** Whether two pictures differ (any pixel past pixelDiff's tolerance, a size change, or a shot that failed). */
 function picturesDiffer(a, b) {
   if (typeof a === 'string' || typeof b === 'string') return { differ: true, diff: null };
   const pa = decodePng(a);
@@ -1402,7 +1396,6 @@ async function prMain(opts) {
       name: route,
       path: route,
       room: roomName(route),
-      baselines: 'apps/customer/look-baselines',
       customer: true,
     })),
     ...venueTargets(opts.routes, node.url),
@@ -1497,7 +1490,7 @@ async function prMain(opts) {
               timezoneId: 'UTC',
               locale: 'en-GB',
             });
-            out.push(await check(context, origin, t, vpName, { ...opts, out: join(opts.out, side), update: false }));
+            out.push(await check(context, origin, t, vpName, { ...opts, out: join(opts.out, side) }));
             await context.close();
           }
           out.push(...(await variants(browser, origin, t, { ...opts, out: join(opts.out, side) })));
@@ -1812,54 +1805,22 @@ async function selfTest() {
     'report',
     'a Customer room does not block on a founder console row',
   );
-  eq(
-    policy.verdict({ failing: [{ target: '/' }], changed: ['apps/customer/look-baselines/root/phone.png'], today: '2026-12-01' }).mode,
-    'block',
-    'a baseline change blocks on its own room',
-  );
-  eq(
-    policy.verdict({ failing: statusRow, changed: ['apps/customer/look-baselines/root/phone.png'], today: '2026-12-01' }).mode,
-    'report',
-    'but not on another room',
-  );
-  eq(
-    policy.verdict({ failing: kitRow, changed: ['packages/ui/look-baselines/kit-table/phone.png'], today: '2026-12-01' }).mode,
-    'block',
-    'a kit baseline change blocks on its own kit row',
-  );
-  // Planted (CI review on 362d8a9c): a row the gate can't place blocks every blocking change, and a look-baselines path
-  // outside the runner's three folders still blocks on every row.
-  eq(
-    policy.verdict({ failing: [{ target: 'mystery page' }], changed: ['apps/customer/look-baselines/root/phone.png'], today: '2026-12-01' })
-      .mode,
-    'block',
-    'an unplaced row blocks a baseline change',
-  );
-  eq(
-    policy.verdict({ failing: kitRow, changed: ['packages/other/look-baselines/x/phone.png'], today: '2026-12-01' }).mode,
-    'block',
-    'a look-baselines path outside the three folders blocks on every row',
-  );
-  eq(
-    policy.verdict({ failing: kitRow, changed: ['apps/customer/look-baselines/root/phone.png'], today: '2026-12-01' }).mode,
-    'report',
-    'a Customer baseline does not block on a kit row',
-  );
-  eq(
-    policy.verdict({ failing: [{ target: 'admin /academy-ops' }], changed: ['apps/admin/look-baselines/README.md'], today: '2026-12-01' })
-      .mode,
-    'block',
-    'a file loose in a baseline folder answers for every row there',
-  );
+  // Planted (CI review on 362d8a9c): a row the gate can't place blocks every blocking change.
   eq(
     policy.verdict({
-      failing: statusRow,
-      changed: ['apps/customer/src/features/public/look-baselines/StatusPage.tsx'],
+      failing: [{ target: 'mystery page' }],
+      changed: ['apps/customer/src/features/public/StatusPage.tsx'],
       today: '2026-12-01',
       importsLit: lit,
     }).mode,
     'block',
-    'a look-baselines folder inside a migrated room is room code, and blocks on its rows',
+    'an unplaced row blocks a migrated room change',
+  );
+  // A stored picture decides nothing (#12937): a PNG committed anywhere is no blocking path.
+  eq(
+    policy.verdict({ failing: [{ target: '/' }], changed: ['apps/customer/shots/root/phone.png'], today: '2026-12-01' }).mode,
+    'report',
+    'a committed picture blocks nothing',
   );
   eq(policy.verdict({ failing: [], changed: ['packages/ui/src/lit/x.css'], today: '2026-12-01' }).mode, 'pass', 'nothing failing passes');
   eq(
@@ -1871,7 +1832,7 @@ async function selfTest() {
   eq(
     [policy.placeOf('kit table').room, policy.placeOf('admin /a/b').room, policy.placeOf('/trade/spot/BTC-USDT').room],
     ['kit-table', 'admin-a-b', 'trade-spot-btc-usdt'],
-    'a row names its room as the runner names its baselines',
+    'a row names its room as the runner names its shots',
   );
   eq(
     venueTargets(['/', '/trade'], 'http://127.0.0.1:1/demo-node').map((t) => [t.name, t.room, t.venue.signedIn]),
@@ -1883,12 +1844,12 @@ async function selfTest() {
     'the key rooms run again venue-on, each named and placed as its own room',
   );
   eq(
+    venueTargets(['/trade/perps'], 'http://127.0.0.1:1/demo-node').map((t) => [t.name, t.room, t.venue.node !== null, t.venue.wallet]),
     [
-      policy.owns('apps/customer/look-baselines/venue-trade/phone.png', 'venue /trade', () => false),
-      policy.owns('apps/customer/look-baselines/trade/phone.png', 'venue /trade', () => false),
+      ['venue /trade/perps', 'venue-trade-perps', true, true],
+      ['venue new-tester /trade/perps', 'venue-new-tester-trade-perps', false, false],
     ],
-    [true, false],
-    "a venue-on room's baseline answers for its own rows, not the venue-off room's",
+    'the signed-in desk is drawn as the seeded trader and as a new tester with no wallet',
   );
   eq(roomName('/'), 'root', 'root room');
   // The TEST account: signed in, its fixtures wrapped as tRPC results, at the frozen time, and nothing it has no fixture for.
@@ -1985,7 +1946,7 @@ async function selfTest() {
     {
       target: '/pay',
       viewport: 'phone',
-      findings: { contrast: ['p "Send" 3.10 < 4.5 (worst pixel under it rgb(1,2,3), box at 10,20)'], baseline: ['9 pixels differ'] },
+      findings: { contrast: ['p "Send" 3.10 < 4.5 (worst pixel under it rgb(1,2,3), box at 10,20)'] },
     },
     { target: '/old', viewport: 'phone', findings: {} },
   ];
@@ -1999,7 +1960,6 @@ async function selfTest() {
           'span.label "Fee" 2.00 < 4.5 (worst pixel under it rgb(9,9,9), box at 4,4)',
           '… 3 more',
         ],
-        baseline: ['900 pixels differ'],
       },
     },
     { target: '/old', viewport: 'phone', findings: { axe: ['color-contrast ×2: p'] } },
@@ -2018,7 +1978,7 @@ async function selfTest() {
       { target: '/old', viewport: 'phone', kind: 'axe', items: ['color-contrast ×2: p'] },
       { target: '/new', viewport: 'computer', kind: 'error', items: ['net::ERR_ABORTED'] },
     ],
-    'pr: a moved box or shifted ratio is the same finding; a new text, a new rule and a page the base never drew are new; baseline moves never block',
+    'pr: a moved box or shifted ratio is the same finding; a new text, a new rule and a page the base never drew are new',
   );
   eq(policy.newFindings(base, base), [], 'pr: a head that draws what the base drew adds nothing');
   eq(

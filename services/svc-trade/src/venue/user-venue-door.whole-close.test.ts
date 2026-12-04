@@ -216,4 +216,40 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
     expect(await refusal(sell('limit-whole-2'))).toBeNull();
     expect((await run(trigger('sl-whole-again', 'stop_loss'))).outcome).toMatchObject({ accepted: true });
   });
+
+  it('a resting stop is never amended or replaced as a plain limit: refused by name, nothing prepared, the stop untouched (#12954)', async () => {
+    // A long's stop below the mark, rebuilt as a plain sell limit, would fill at once and close the position.
+    const stop = (await resting()).find(
+      (o) => o.venueClientOrderId?.length && o.trigger?.role === 'stop_loss' && o.remaining === a('0.5'),
+    )!;
+    expect(stop.trigger).toMatchObject({ price: a('2800'), role: 'stop_loss', state: 'waiting' });
+    const before = await resting();
+    const changes = [
+      [
+        `amend:${owner}:stop`,
+        { kind: 'amend_order', symbol: 'ETH-PERP', venueClientOrderId: stop.venueClientOrderId!, amount: a('0.4'), price: stop.price },
+      ],
+      [
+        `replace:${owner}:stop`,
+        {
+          kind: 'replace_order',
+          symbol: 'ETH-PERP',
+          venueClientOrderId: stop.venueClientOrderId!,
+          order: sell('stop-as-limit', { amount: a('0.4'), price: a('2800') }),
+        },
+      ],
+    ] as const;
+    for (const [actionKey, intent] of changes) {
+      const refused = await d.prepare(principal, { owner, signer, intent, actionKey }).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(refused, intent.kind).toBeInstanceOf(UserVenueDoorError);
+      expect((refused as UserVenueDoorError).code).toBe('trade.venue_order_is_trigger');
+      expect((refused as UserVenueDoorError).status).toBe(409);
+      expect((refused as UserVenueDoorError).message).toContain('a stop loss changes only by moving its trigger');
+      expect(await store.find(USER, actionKey), actionKey).toBeNull();
+    }
+    expect(await resting()).toEqual(before);
+  });
 });

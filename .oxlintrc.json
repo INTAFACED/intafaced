@@ -56,6 +56,7 @@
     "garden/no-own-market-read": "error",
     "garden/no-read-only-use-owner": "error",
     "garden/no-duplicate-wallet-bar": "error",
+    "garden/no-hand-venue-answer": "error",
     "garden/no-switch-router": "error",
     "garden/no-bank-list": "error",
     "garden/no-cross-feature-import": "error",
@@ -100,6 +101,25 @@
           }
         ]
       }
+    },
+    {
+      "files": [
+        "apps/customer/src/screens/trade/perps/perps-fit.pw.mjs",
+        "apps/customer/src/screens/trade/perps/desk-fit/*.pw.mjs",
+        "apps/customer/src/screens/trade/perps/desk-render/*.test.tsx"
+      ],
+      "rules": { "max-lines": ["error", { "max": 350 }] }
+    },
+    {
+      "files": ["apps/customer/src/screens/trade/perps/perps-desk.render.test.tsx"],
+      "rules": { "max-lines": ["error", { "max": 923 }] }
+    },
+    {
+      "files": [
+        "apps/customer/src/screens/trade/perps/testing/*.test-util.mjs",
+        "apps/customer/src/screens/trade/perps/testing/*.test-util.tsx"
+      ],
+      "rules": { "max-lines": ["error", { "max": 600 }] }
     },
     {
       "files": ["apps/customer/src/screens/trade/desk/VenueSpotDesk.tsx"],

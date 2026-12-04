@@ -55,6 +55,27 @@ export const PERP_PANEL_TYPES = [
   'option-payoff',
 ] as const;
 export type PerpPanelType = (typeof PERP_PANEL_TYPES)[number];
+/**
+ * The panel types a spot desk draws: the scanner, asset, ladder, trades, P&L, closed trades and both options panels read
+ * perpetual figures or draw Long and Short, so a spot desk leaves them out.
+ */
+export const SPOT_PANEL_TYPES = [
+  'chart',
+  'order-entry',
+  'positions',
+  'orders',
+  'watchlist',
+  'account',
+] as const satisfies readonly PerpPanelType[];
+/** The spot desk's presets: it opens on Trade (one chart) and offers Chart focus; no Options, Two charts, Scanner or P&L. */
+export const DESK_SPOT_PRESET_IDS = ['trade', 'chart-focus'] as const satisfies readonly DeskPerpPresetId[];
+
+/** The market kinds a desk is for: the venue's perpetuals or its spot pairs. */
+export type DeskKind = 'perpetual' | 'spot';
+/** The panel types a desk of this kind draws, in the gallery's order. */
+export const panelTypesOf = (kind: DeskKind): readonly PerpPanelType[] => (kind === 'spot' ? SPOT_PANEL_TYPES : PERP_PANEL_TYPES);
+/** The presets a desk of this kind offers, the one it opens on first. */
+export const presetIdsOf = (kind: DeskKind): readonly DeskPerpPresetId[] => (kind === 'spot' ? DESK_SPOT_PRESET_IDS : DESK_PERP_PRESET_IDS);
 /** The panels on the whole venue account: no market of their own. */
 const ACCOUNT_SET: readonly string[] = ['account', 'pnl', 'closed-trades'];
 /** The order's panels: drawn on the desk's one market, always linked together, and once each. */
@@ -134,12 +155,56 @@ export function startFrom(from: DeskPerpPresetId | 'scratch', markets: Markets):
   return { ...desk, links: { members: { ...desk.links?.members }, groups } };
 }
 
-/** The layouts a device starts with: the presets. */
-export function firstLayouts(names: Record<DeskPerpPresetId, string>, markets: Markets): PerpLayouts {
+/** The layouts a device starts with: the presets (the perp desk's unless others are named), on the first of them. */
+export function firstLayouts(
+  names: Record<DeskPerpPresetId, string>,
+  markets: Markets,
+  presets: readonly DeskPerpPresetId[] = DESK_PERP_PRESET_IDS,
+): PerpLayouts {
   return {
-    layouts: DESK_PERP_PRESET_IDS.map((preset) => ({ id: preset, name: names[preset], desk: startFrom(preset, markets) })),
-    active: DESK_PERP_PRESET_IDS[0],
+    layouts: presets.map((preset) => ({ id: preset, name: names[preset], desk: startFrom(preset, markets) })),
+    active: presets[0] ?? DESK_PERP_PRESET_IDS[0],
   };
+}
+
+/**
+ * A preset's arrangements before its current one, each panel's grid by its id: a layout kept in one of them, which nobody
+ * arranged since, is drawn in the preset's current arrangement (`withCurrentPreset`). Trade's before issue 13097 kept its
+ * order ticket below the window.
+ */
+const RETIRED: Partial<Record<DeskPerpPresetId, readonly Record<string, { type: string; grid: DeskPanel['grid'] }>[]>> = {
+  trade: [
+    {
+      account: { type: 'account', grid: { x: 0, y: 0, w: 6, h: 10 } },
+      markets: { type: 'watchlist', grid: { x: 0, y: 10, w: 6, h: 14 } },
+      chart: { type: 'chart', grid: { x: 6, y: 0, w: 12, h: 24 } },
+      orders: { type: 'orders', grid: { x: 18, y: 0, w: 6, h: 11 } },
+      positions: { type: 'positions', grid: { x: 18, y: 11, w: 6, h: 13 } },
+      order: { type: 'order-entry', grid: { x: 18, y: 24, w: 6, h: 24 } },
+    },
+  ],
+};
+
+/**
+ * A desk still in one of its preset's retired arrangements, with each panel moved to where the preset has it now; its
+ * settings, links and markets kept. Any other desk, one the person arranged included, as it is.
+ */
+export function withCurrentPreset(desk: DeskWorkspaceV2): DeskWorkspaceV2 {
+  const preset = DESK_PERP_PRESET_IDS.find((one) => one === desk.preset);
+  if (!preset) return desk;
+  const current = DESK_PERP_PRESETS[preset];
+  const retired = RETIRED[preset]?.find(
+    (old) =>
+      desk.panels.length === Object.keys(old).length &&
+      desk.panels.every((panel) => {
+        const was = old[panel.id];
+        return was !== undefined && was.type === panel.type && sameGrid(was.grid, panel.grid);
+      }),
+  );
+  if (!retired) return desk;
+  const grids = new Map(current.panels.map((panel) => [panel.id, panel]));
+  if (!desk.panels.every((panel) => grids.get(panel.id)?.type === panel.type)) return desk;
+  return { ...desk, panels: desk.panels.map((panel) => ({ ...panel, grid: { ...grids.get(panel.id)!.grid } })) };
 }
 
 /**
@@ -158,7 +223,7 @@ export function readLayouts<T>(raw: string | null, first: () => T): PerpLayouts 
   if (!stored.success) return first();
   const layouts: PerpLayout[] = [];
   for (const one of stored.data.layouts) {
-    const desk = readDeskWorkspace(one.desk);
+    const desk = withCurrentPreset(readDeskWorkspace(one.desk));
     if (!drawable(desk) || layouts.some((kept) => kept.id === one.id || sameName(kept.name, one.name))) continue;
     layouts.push({ id: one.id, name: one.name, desk });
   }
@@ -187,6 +252,63 @@ export function drawable(desk: DeskWorkspaceV2): boolean {
 const isBelow = (panel: DeskPanel) => panel.grid.y >= DESK_PERP_ROWS;
 /** The panel below the window, a whole window high, that the last column scrolls to; null with none. */
 export const belowOf = (desk: DeskWorkspaceV2): DeskPanel | null => desk.panels.find(isBelow) ?? null;
+
+/** What comes after the layout's other panels on a phone, in this order. */
+const STACKED_AFTER = ['orders', 'order-entry', 'account', 'watchlist'];
+
+/**
+ * The panels one under another, as a phone draws them: the chart first, then the positions and orders, then the account and
+ * the markets. A person with a step to take before they can trade (verify, or a wallet: `stepFirst`) has no positions or
+ * orders yet, so the account panel, whose main key is that step, comes straight after the chart, in the first screen.
+ */
+export function stackOf(desk: DeskWorkspaceV2, stepFirst = false): DeskPanel[] {
+  const chart = desk.panels.find((panel) => panel.type === 'chart');
+  const account = desk.panels.find((panel) => panel.type === 'account');
+  const ahead = stepFirst && chart && account ? [chart, account] : [];
+  const place = (panel: DeskPanel) => (ahead.includes(panel) ? ahead.indexOf(panel) - ahead.length - 1 : STACKED_AFTER.indexOf(panel.type));
+  return [...desk.panels].sort((a, b) => place(a) - place(b) || a.grid.x - b.grid.x || a.grid.y - b.grid.y);
+}
+
+/** On a phone the desk shows one part of the layout at a time; these are the parts, in the order its bar lists them. */
+const PHONE_TABS = ['chart', 'order', 'book', 'positions', 'markets', 'options'] as const;
+export type PhoneTab = (typeof PHONE_TABS)[number];
+/** The part each panel type is shown in on a phone; a new panel type fails the type check here until it has one. */
+const TAB_OF = {
+  chart: 'chart',
+  'order-entry': 'order',
+  depth: 'book',
+  tape: 'book',
+  positions: 'positions',
+  orders: 'positions',
+  account: 'positions',
+  pnl: 'positions',
+  'closed-trades': 'positions',
+  watchlist: 'markets',
+  scanner: 'markets',
+  asset: 'markets',
+  'option-chain': 'options',
+  'option-payoff': 'options',
+} as const satisfies Record<PerpPanelType, PhoneTab>;
+const tabOfType = (type: string): PhoneTab => (TAB_OF as Partial<Record<string, PhoneTab>>)[type] ?? 'positions';
+
+/**
+ * The phone's parts that the layout has, in the bar's order, each with its panels in `stackOf`'s order. A person with a
+ * step to take before they can trade has the account panel, whose main key is that step, on the chart's part, under it.
+ */
+export function phoneTabs(desk: DeskWorkspaceV2, stepFirst = false): { tab: PhoneTab; panels: DeskPanel[] }[] {
+  const stack = stackOf(desk, stepFirst);
+  const chart = stack.find((panel) => panel.type === 'chart');
+  const tabOf = (panel: DeskPanel): PhoneTab => (stepFirst && chart && panel.type === 'account' ? 'chart' : tabOfType(panel.type));
+  return PHONE_TABS.map((tab) => ({ tab, panels: stack.filter((panel) => tabOf(panel) === tab) })).filter((one) => one.panels.length > 0);
+}
+
+/** The part a layout opens on: its chart, else its positions, else its first. */
+export const firstTab = (tabs: readonly { tab: PhoneTab }[]): PhoneTab =>
+  (['chart', 'positions'] as const).find((tab) => tabs.some((one) => one.tab === tab)) ?? tabs[0]?.tab ?? 'chart';
+
+/** The part a panel of this type is shown in. */
+export const phoneTabOf = (desk: DeskWorkspaceV2, type: string, stepFirst = false): PhoneTab =>
+  phoneTabs(desk, stepFirst).find((one) => one.panels.some((panel) => panel.type === type))?.tab ?? tabOfType(type);
 
 const has = (desk: DeskWorkspaceV2, type: string) => desk.panels.some((panel) => panel.type === type);
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -378,6 +500,8 @@ export function resetBorders(desk: DeskWorkspaceV2): DeskWorkspaceV2 {
 
 /** Whether a panel shows the whole account, so no market is chosen or linked in it. */
 export const onAccount = (panel: DeskPanel) => ACCOUNT_SET.includes(panel.type);
+/** Whether a layout holds the options chain, so its chart shows the contract picked there. */
+export const holdsOptions = (desk: DeskWorkspaceV2): boolean => has(desk, 'option-chain');
 /** Whether a layout's chart opens without its order book: the options chain and the scanner need the chart's whole width. */
 export const leavesBookShut = (desk: DeskWorkspaceV2): boolean => has(desk, 'option-chain') || has(desk, 'scanner');
 
@@ -587,14 +711,15 @@ function place(desk: DeskWorkspaceV2, type: string): { grid: Grid; panels: DeskP
 }
 
 /** Why a panel of this type can't be added now: it is on the desk already, or no panel has room to give. */
-export function addRefusal(desk: DeskWorkspaceV2, type: PerpPanelType): 'there' | 'full' | null {
+export function addRefusal(desk: DeskWorkspaceV2, type: PerpPanelType, oneChart = false): 'there' | 'full' | null {
   if (ORDER_SET.includes(type) && has(desk, type)) return 'there';
+  if (oneChart && type === 'chart' && has(desk, 'chart')) return 'there';
   return desk.panels.length >= DESK_PANELS_HARD_MAX || place(desk, type) === null ? 'full' : null;
 }
 
 /** A panel of this type added, in the order's link group; refused (`addRefusal`), nothing changes. */
-export function addPanel(desk: DeskWorkspaceV2, type: PerpPanelType, deskMarket: DeskLinkContext): DeskWorkspaceV2 {
-  const room = addRefusal(desk, type) ? null : place(desk, type);
+export function addPanel(desk: DeskWorkspaceV2, type: PerpPanelType, deskMarket: DeskLinkContext, oneChart = false): DeskWorkspaceV2 {
+  const room = addRefusal(desk, type, oneChart) ? null : place(desk, type);
   if (!room) return desk;
   const base = PANEL_ID[type] ?? type;
   let panelId = base;

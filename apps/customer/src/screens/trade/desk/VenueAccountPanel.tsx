@@ -9,7 +9,8 @@ import { withdrawStepUpCopy } from '../../../features/money/withdraw-step-up-cop
 import { useWallet } from '../../../features/protocol/wallet/WalletProvider';
 import { WalletAccountLink } from '../../../features/protocol';
 import { isHiddenPath } from './deps';
-import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { useBalance } from '../futures/desk-view';
+import { useFreshAsOf, useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   canonicalDecimal,
   draftId,
@@ -127,6 +128,8 @@ export function VenueAccountPanel({
   const v = venueCopy.useCopy().t;
   const owner = useOwner();
   const clock = useClock();
+  const balance = useBalance();
+  const balancesAt = useFreshAsOf(balances);
   const rowOf = (asset: string) => balances?.value.find((b) => b.asset === asset) ?? null;
   return (
     <section className="lt-panel" aria-label={t('Venue account')} data-testid="venue-account">
@@ -153,7 +156,7 @@ export function VenueAccountPanel({
                     {/* Only the figure keeps to one line: the asset wraps under it in a narrow column, so the panel never widens the desk. */}
                     <dd data-cell="free">
                       <span>
-                        <span className="lt-num">{displayAmount(row?.free ?? '0')}</span> {asset}
+                        <span className="lt-num">{balance(displayAmount(row?.free ?? '0'))}</span> {asset}
                       </span>
                     </dd>
                   </div>
@@ -161,13 +164,13 @@ export function VenueAccountPanel({
                     <dt>{t('Used')}</dt>
                     <dd data-cell="used">
                       <span>
-                        <span className="lt-num">{displayAmount(row?.locked ?? '0')}</span> {asset}
+                        <span className="lt-num">{balance(displayAmount(row?.locked ?? '0'))}</span> {asset}
                       </span>
                     </dd>
                   </div>
                   <div>
                     <dt>{t('As of')}</dt>
-                    <dd className="lt-num">{clock(balances.asOf)}</dd>
+                    <dd className="lt-num">{clock(balancesAt ?? balances.asOf)}</dd>
                   </div>
                 </dl>
                 {flattenAmount ? (
@@ -486,6 +489,7 @@ export function WithdrawalLine({ withdrawal, asOf }: { withdrawal: VenueWithdraw
   const v = venueCopy.useCopy().t;
   const { t } = spotVenueCopy.useCopy();
   const clock = useClock();
+  const balance = useBalance();
   return (
     <dl className="lt-kv" data-testid="venue-withdrawal" data-status={withdrawal.status} data-nonce={withdrawal.nonce}>
       <div>
@@ -495,13 +499,13 @@ export function WithdrawalLine({ withdrawal, asOf }: { withdrawal: VenueWithdraw
       <div>
         <dt>{v('Amount')}</dt>
         <dd className="lt-num">
-          {displayAmount(withdrawal.amount)} {withdrawal.asset}
+          {balance(displayAmount(withdrawal.amount))} {withdrawal.asset}
         </dd>
       </div>
       <div>
         <dt>{v('Withdrawal fee')}</dt>
         <dd className="lt-num" data-cell="fee">
-          <Known value={withdrawal.fee} />
+          <Known value={withdrawal.fee} render={(fee) => balance(displayAmount(fee))} />
         </dd>
       </div>
       <div>

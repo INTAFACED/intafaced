@@ -162,7 +162,7 @@ function SubAccountBalances({ owner, subAccount, name }: { owner: string; subAcc
       ) : read.data ? (
         <p className="lt-quiet">{t('No balances')}</p>
       ) : null}
-      <AsOfLine asOf={read.data?.asOf ?? null} />
+      <AsOfLine of={read.data} />
     </div>
   );
 }

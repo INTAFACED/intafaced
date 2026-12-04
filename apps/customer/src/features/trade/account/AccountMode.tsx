@@ -7,6 +7,8 @@ import { draftId, keys, type AsOf, type VenueAccountMode, type VenueAccountModeR
 import { VENUE_POLL_MS } from '../venue/poll';
 import { useTradingAddress, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { accountModeCopy } from './account-mode-copy';
+import { useBalance, useDeskView } from '../../../screens/trade/futures/desk-view';
+import { accountSheetHref } from '../../../screens/trade/perps/account-sheet-address';
 import { localeNumber, localeTime } from '@intafaced/i18n/display';
 
 /**
@@ -557,6 +559,8 @@ export function SpotShortOffer({
   onLanded: () => void;
 }) {
   const { t } = accountModeCopy.useCopy();
+  const balance = useBalance();
+  const { hideBalances } = useDeskView();
   const { run } = useVenueActions(owner);
   const [key] = useState(() => keys.spotPerpsMove(owner, 'perps_to_spot', draftId()));
   const [sent, setSent] = useState<{
@@ -583,16 +587,16 @@ export function SpotShortOffer({
       onLanded();
     };
     return (
-      <div role="status" data-testid="spot-short" data-state="landed" data-needed={sent.amount}>
+      <div role="status" data-testid="spot-short" data-state="landed" data-needed={hideBalances ? undefined : sent.amount}>
         <p data-testid="spot-short-landed">
           {sent.after
             ? t('moveDone', {
                 from: t('perpsTitle').toLowerCase(),
                 to: t('spotTitle').toLowerCase(),
-                fromBefore: sent.before.perps,
-                fromAfter: sent.after.perps,
-                toBefore: sent.before.spot,
-                toAfter: sent.after.spot,
+                fromBefore: balance(sent.before.perps),
+                fromAfter: balance(sent.after.perps),
+                toBefore: balance(sent.before.spot),
+                toAfter: balance(sent.after.spot),
                 venue: venueName,
               })
             : null}
@@ -624,8 +628,8 @@ export function SpotShortOffer({
   if (neededUnits > units(perpsFree))
     return (
       <div role="alert" className="lt-refusal" data-testid="spot-short" data-state="perps-short">
-        <p>{t('spotShortNoPerps', { free: spotFree, lock, perps: perpsFree })}</p>
-        <ButtonLink tone="primary" href="/trade/account" data-testid="spot-short-fund">
+        <p>{t('spotShortNoPerps', { free: balance(spotFree), lock, perps: balance(perpsFree) })}</p>
+        <ButtonLink tone="primary" href={accountSheetHref('/trade/futures', true)} data-testid="spot-short-fund">
           {t('spotShortFund')}
         </ButtonLink>
       </div>
@@ -640,10 +644,10 @@ export function SpotShortOffer({
     onLanded();
   };
   return (
-    <div role="alert" className="lt-refusal" data-testid="spot-short" data-state="offer" data-needed={needed}>
-      <p>{t('spotShort', { free: spotFree, lock, needed })}</p>
+    <div role="alert" className="lt-refusal" data-testid="spot-short" data-state="offer" data-needed={hideBalances ? undefined : needed}>
+      <p>{t('spotShort', { free: balance(spotFree), lock, needed: balance(needed) })}</p>
       <Button tone="primary" data-testid="spot-short-move" disabled={busy} onClick={() => void move()}>
-        {t('spotShortSign', { needed })}
+        {t('spotShortSign', { needed: balance(needed) })}
       </Button>
       {sent ? <p data-testid="spot-short-result">{resultLine(t, sent.result, venueName)}</p> : null}
     </div>

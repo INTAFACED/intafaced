@@ -33,7 +33,8 @@ vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../../features/trade/risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
 }));
-vi.mock('../../../features/trade/venue/shared-read', () => ({
+vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
     if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
     if (key === 'venue-gated-list')
@@ -215,6 +216,11 @@ async function type(label: string, value: string) {
 async function press(scope: ParentNode, text: string) {
   await act(async () => button(scope, text)!.click());
 }
+/** Chooses the order type from the ticket's Order type list, as a person does. */
+async function chooseType(name: 'Limit' | 'Market') {
+  await act(async () => typesGroup().querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
+  await act(async () => [...typesGroup().querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === name)!.click());
+}
 async function sizeIn(unit: 'base' | 'quote') {
   const select = host.querySelector<HTMLSelectElement>('[data-testid="perps-ticket-unit"]')!;
   await act(async () => {
@@ -231,7 +237,7 @@ const best = (bid: string, ask: string) =>
 describe('the perp ticket’s size typed in the quote currency', () => {
   it('sends the base size the review names, beside what it comes to', async () => {
     render();
-    await press(typesGroup(), 'Limit');
+    await chooseType('Limit');
     await type('Price', '90000');
     await sizeIn('quote');
     await type('Size (USDC)', '1000');
@@ -249,7 +255,7 @@ describe('the perp ticket’s size typed in the quote currency', () => {
   it('a price that moved before the review: the size is worked out again, never worth more than was typed', async () => {
     render();
     await press(ticket(), 'Short');
-    await press(ticket(), 'Market');
+    await chooseType('Market');
     await sizeIn('quote');
     await type('Size (USDC)', '1000');
     expect(host.querySelector('[data-testid="perps-ticket-value-size"]')!.getAttribute('data-size')).toBe('0.011');
@@ -262,7 +268,7 @@ describe('the perp ticket’s size typed in the quote currency', () => {
 
   it('under the venue’s smallest order: names it, and asks and sends nothing', async () => {
     render();
-    await press(typesGroup(), 'Limit');
+    await chooseType('Limit');
     await type('Price', '90000');
     await sizeIn('quote');
     await type('Size (USDC)', '50');
@@ -279,7 +285,7 @@ describe('the perp ticket’s size typed in the quote currency', () => {
     await sizeIn('quote');
     expect(field('Size (USDC)').value).toBe('');
     await type('Size (USDC)', '500');
-    await act(async () => desk.chartLayers.toTicket('buy', { price: '90010', size: '0.002' }));
+    await act(async () => desk.toTicketOn(desk.market)('buy', { price: '90010', size: '0.002' }));
     expect(field('Size (BTC)').value).toBe('0.002');
     expect(preview.mock.calls[0]![1]).toMatchObject({ amount: '0.002', price: '90010' });
     expect(line('order-value').dataset.value).toBe('180.02');

@@ -15,7 +15,7 @@ import type { AlertEngineHealth, AlertOpsReader, AlertSweepFailure, AlertSweepRe
 import type { AlertOwnerValues, AlertPlan } from './owner-values.js';
 import type { CreateResult, NotifyService } from '../notify-service.js';
 import { acceptAlertMark, outOfAppRequiredRefusal } from './accepted-mark.js';
-import { isValidPositivePrice } from './decimal.js';
+import { compareDecimalStrings, isValidPositivePrice } from './decimal.js';
 import {
   evaluatePortfolioAlert,
   evaluatePriceAlert,
@@ -337,8 +337,21 @@ const FIRE_COPY: Record<
  * at all is not something a deployment should be able to differ on quietly. An
  * operator who wants alerts stopped has the fan-out kill-switch, which stops the
  * write rather than the read.
+ *
+ * Three seconds, so the app's pop-up lands within 10 s of the cross, and a crossing alert sees the mark on its first side
+ * before it passes the level. A pass still running when the next is due is skipped (`serialSweep`, sweep-driver.ts).
  */
-export const ALERT_SWEEP_INTERVAL_MS = 60_000;
+export const ALERT_SWEEP_INTERVAL_MS = 3_000;
+
+/**
+ * The side of its level the mark that fired an alert is on, which its text names. Not the stored direction: a `crossing`
+ * alert stores `above` as a placeholder, and a fall through its level must read "crossed below". A mark exactly at the
+ * level is on the side the alert watches.
+ */
+function firedSide(markPrice: string, alert: Pick<PriceAlert, 'targetPrice' | 'direction'>): 'above' | 'below' {
+  const cmp = compareDecimalStrings(markPrice, alert.targetPrice);
+  return cmp === 0 ? alert.direction : cmp < 0 ? 'below' : 'above';
+}
 
 /** The founder console's alert engine read is not wired in this process. */
 const NOTIFY_ALERT_OPS_UNWIRED = 'notify.alert_ops_unwired' as const;
@@ -1181,7 +1194,7 @@ export class AlertService {
         alertId: alert.id,
         alertKind: alert.kind,
         marketId: alert.marketId,
-        direction: alert.direction,
+        direction: firedSide(markPrice, alert),
         condition: alert.condition,
         targetPrice: alert.targetPrice,
         markPrice,

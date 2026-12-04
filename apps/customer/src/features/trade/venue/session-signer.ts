@@ -60,20 +60,25 @@ export function signerOfSignature(owner: string, signedBy: string): DeskSigner {
 /** The desk's one line about the session, and the one control it offers. */
 export type SessionLine =
   | { readonly line: 'live'; readonly offer: 'end'; readonly validUntil: string | null }
-  | { readonly line: 'none' | 'pending' | 'expired' | 'ended' | 'replaced' | 'refused' | 'elsewhere'; readonly offer: 'start' };
+  | {
+      readonly line: 'none' | 'unsigned' | 'pending' | 'expired' | 'ended' | 'replaced' | 'refused' | 'elsewhere';
+      readonly offer: 'start';
+    };
 
 /**
  * What the desk says about this sign-in's session, from svc-trade's record and the key this tab holds (`keyFor`):
- * live and held here: on, with End; an approval still out for the key held here: the same Start again; a session the
- * venue lists live whose key this tab does not hold: on elsewhere, so this tab starts its own; ended, expired, replaced
- * or refused: says which, and offers a new start.
+ * live and held here: on, with End; an approval the wallet has not signed (its prompt closed or declined, or the page
+ * reloaded while it was open): nothing was sent, and Start asks the wallet again; an approval sent with no answer from
+ * the venue: Start sends the same approval again; a session the venue lists live whose key this tab does not hold (the
+ * key lives in the tab's memory, so a reload loses it): on elsewhere, so this tab starts its own; ended, expired,
+ * replaced or refused: says which, and offers a new start.
  */
 export function sessionLine(current: SessionView | null, held: HeldKey | null): SessionLine {
   const use = keyFor(current, held);
   if (current && use === 'use') return { line: 'live', offer: 'end', validUntil: current.validUntil };
   if (!current) return { line: 'none', offer: 'start' };
-  if (use === 'pending' || current.state === 'awaiting_signature' || current.state === 'approving')
-    return { line: 'pending', offer: 'start' };
+  if (current.state === 'awaiting_signature') return { line: 'unsigned', offer: 'start' };
+  if (use === 'pending' || current.state === 'approving') return { line: 'pending', offer: 'start' };
   if (current.state === 'live') return { line: 'elsewhere', offer: 'start' };
   if (current.state === 'expired' || current.state === 'ended' || current.state === 'replaced' || current.state === 'refused')
     return { line: current.state, offer: 'start' };

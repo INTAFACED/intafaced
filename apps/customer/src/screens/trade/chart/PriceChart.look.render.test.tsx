@@ -38,7 +38,11 @@ interface Series {
 }
 let series: Series[];
 let chartApplied: Record<string, unknown>[];
-let chartMade: { layout?: { background?: unknown } } = {};
+let chartMade: {
+  layout?: { background?: unknown; fontSize?: unknown };
+  rightPriceScale?: Record<string, unknown>;
+  timeScale?: Record<string, unknown>;
+} = {};
 
 function fakeSeries(kind: unknown): Series & Record<string, unknown> {
   const s: Series & Record<string, unknown> = {
@@ -161,6 +165,13 @@ describe('the desk chart draws the account’s chart look', () => {
     expect(chartMade.layout?.background).toEqual({ type: 'solid', color: 'rgb(77, 77, 77)' });
   });
 
+  it('its axes carry 13px labels and no border line on either scale, as the redesign draws them (issue 12921)', async () => {
+    await draw(DEFAULT_CHART_LOOK);
+    expect(chartMade.layout?.fontSize).toBe(13);
+    expect(chartMade.rightPriceScale?.borderVisible).toBe(false);
+    expect(chartMade.timeScale?.borderVisible).toBe(false);
+  });
+
   it('with the default look, draws as before: a free crosshair, both gridlines, zoom at the pointer, the price line and label', async () => {
     await draw(DEFAULT_CHART_LOOK);
     expect(lastChart()).toMatchObject({
@@ -178,6 +189,9 @@ describe('the desk chart draws the account’s chart look', () => {
       borderUpColor: UP,
       borderDownColor: DOWN,
       wickVisible: true,
+      // The wicks' colours, set when the series is made (chart-style.ts), are now named here too: the same pair.
+      wickUpColor: UP,
+      wickDownColor: DOWN,
     });
   });
 

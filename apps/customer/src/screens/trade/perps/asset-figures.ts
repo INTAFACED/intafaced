@@ -5,6 +5,11 @@
 import type { VenueCandle } from '../../../features/trade/venue-api';
 import { compare, dec, maxOf, minOf, ratio, SCALE, str, sub, sumOf, type Scaled } from '../../../data/decimal';
 
+/** Why a figure is missing: its read is still out, its read failed, or the venue answered and publishes none. */
+export type Missing = 'reading' | 'unread' | 'unpublished';
+export const missingOf = (status: string): Missing =>
+  status === 'loading' ? 'reading' : status === 'error' || status === 'refused' ? 'unread' : 'unpublished';
+
 export interface PriceRange {
   low: string;
   high: string;

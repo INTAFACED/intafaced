@@ -1,19 +1,26 @@
 /**
  * The perp desk's markets column, without React: the rows a watchlist shows from the venue's listing, their sort, the
  * search panel's groups (Recent and Popular, filtered by All, Perps or Spot), and the markets this browser picked last.
- * Every figure stays a decimal string: sorting compares scaled bigints (the kit's `sortRows`), never floats.
+ * Every figure stays a decimal string: sorting compares scaled bigints (the kit's `sortRowsBy`), never floats.
  */
 import { mul } from '@intafaced/money-math';
-import { sortRows, type SortState } from '@intafaced/ui/lit/templates';
 import type { MarketRow } from '@intafaced/ui/lit';
 import type { TickerRow } from '../../../data';
 import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { percentOf } from '../futures/venue-risk-logic';
+import type { DeskColumnKeys } from '../../../features/trade/venue/table-view';
 
 /** The list every person has: the perpetuals the venue lists here, in its order. Never stored, never edited. */
 export const PERPS_LIST = 'venue-perpetuals';
+/** The spot desk's own list: the spot pairs the venue lists here, in its order. Never stored, never edited. */
+export const SPOT_LIST = 'venue-spot';
+/** The venue's own lists, one per desk kind: a list id that is neither is a person's watchlist. */
+export const isVenueList = (id: string) => id === PERPS_LIST || id === SPOT_LIST;
+/** The desk a market of this kind opens on. */
+export const deskPathOf = (kind: 'perpetual' | 'spot', symbol: string) =>
+  `/trade/${kind === 'spot' ? 'spot' : 'futures'}/${encodeURIComponent(symbol)}`;
 
 /** One watchlist row: the kit's market row, with the venue's own figures behind it (plain decimals, for the sort). */
 export interface DeskRow extends MarketRow {
@@ -71,30 +78,16 @@ export function rowsOf(symbols: readonly string[], listing: readonly VenueMarket
   return symbols.map((symbol) => rowOf(symbol, listing, tickers));
 }
 
-/** The sortable columns: the market by its symbol, the figures by their exact values. */
-const SORTABLE = [
-  { id: 'market', sortType: 'text' as const, sortValue: (r: DeskRow) => r.id },
-  { id: 'dayChange', sortType: 'decimal' as const, sortValue: (r: DeskRow) => r.dayChange },
-  { id: 'dayChangePct', sortType: 'decimal' as const, sortValue: (r: DeskRow) => r.dayChangePct },
-  { id: 'price', sortType: 'decimal' as const, sortValue: (r: DeskRow) => r.mark },
-  { id: 'dayVolume', sortType: 'decimal' as const, sortValue: (r: DeskRow) => r.dayVolume },
-  { id: 'funding', sortType: 'decimal' as const, sortValue: (r: DeskRow) => r.fundingPct },
-  { id: 'openInterest', sortType: 'decimal' as const, sortValue: (r: DeskRow) => r.openInterest },
-];
-
-/** The rows in the sort asked for; with none, the list's own order. An unknown figure stays last both ways. */
-export function sortDeskRows(rows: readonly DeskRow[], sort: SortState | null): DeskRow[] {
-  return sortRows(rows, SORTABLE, sort);
-}
-
-/**
- * The sort after a press on a column's header, given the one in force and the one the kit asks for next: the first press
- * sorts, the second turns it round, and the third (the kit asking for the first way again) gives the list's own order back.
- */
-export function pressedSort(current: SortState | null, asked: SortState): SortState | null {
-  const first = asked.columnId === 'market' ? 'asc' : 'desc';
-  return current?.columnId === asked.columnId && asked.direction === first ? null : asked;
-}
+/** The sortable and filterable columns: the market by its symbol, the figures by their exact values. */
+export const DESK_ROW_KEYS: DeskColumnKeys<DeskRow> = {
+  market: { type: 'text', value: (r) => r.id },
+  dayChange: { type: 'decimal', value: (r) => r.dayChange },
+  dayChangePct: { type: 'decimal', value: (r) => r.dayChangePct },
+  price: { type: 'decimal', value: (r) => r.mark },
+  dayVolume: { type: 'decimal', value: (r) => r.dayVolume },
+  funding: { type: 'decimal', value: (r) => r.fundingPct },
+  openInterest: { type: 'decimal', value: (r) => r.openInterest },
+};
 
 const DAY_MS = 86_400_000;
 const AVERAGE_DAYS = 30;

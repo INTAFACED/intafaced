@@ -34,7 +34,7 @@ const RESULTS_REPORTER = fileURLToPath(new URL('../ci/test-results-reporter.mjs'
  * reads it). Naming any reporter replaces vitest's defaults, so they are named too, as vitest picks them: `default`, and
  * `github-actions` on GitHub's runners. Unset, nothing: vitest picks its own.
  */
-export function testResults(env = process.env) {
+function testResults(env = process.env) {
   if (!env[RESULTS_ENV]) return {};
   return { reporters: ['default', ...(env.GITHUB_ACTIONS === 'true' ? ['github-actions'] : []), RESULTS_REPORTER] };
 }

@@ -1,9 +1,9 @@
-import { useVenueRead } from './shared-read';
+import { reloadVenueReads, useFreshAsOf, useVenueRead } from './shared-read';
 import { createContext, useCallback, useContext, useRef, type ReactNode } from 'react';
 import { EmailProofNotice } from '../../account';
 import { Button, Checkbox, HIDDEN_MASK, Tag } from '@intafaced/ui/lit';
-import { Table, sortRows, type Column, type SortType } from '@intafaced/ui/lit/templates';
-import { useTableSort } from './table-sort';
+import { Table, type Column } from '@intafaced/ui/lit/templates';
+import { useDeskTable, type DeskColumnKeys } from './table-view';
 import type { ApiResult } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
 import { WalletProvider, signWithSessionKey, useConnectWallet, useEmbeddedWalletAddress, useWallet } from '../../protocol';
@@ -28,6 +28,7 @@ import { feeShown } from './fee-rates';
 import { READ_STALE, VENUE_POLL_MS } from './poll';
 import { useAsOfText, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
+import { useDeskView } from '../../../screens/trade/futures/desk-view';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
 export { VENUE_POLL_MS, fillTotal, readAllVenueOrders };
@@ -51,12 +52,18 @@ export function Known({ value, render = (v) => displayAmount(v) }: { value: Mayb
   return <>{value.known ? render(value.value) : t('Not known')}</>;
 }
 
-export function AsOfLine({ asOf }: { asOf: string | null }) {
+/**
+ * When the venue answered: `of` an answer, the newest time it was read (a shared read that answers the same isn't published
+ * again, so the answer's own `asOf` is when it last changed; useFreshAsOf); `asOf` a time as it is.
+ */
+export function AsOfLine({ asOf, of }: { asOf?: string | null; of?: { asOf: string } | null }) {
   const text = useAsOfText();
-  if (!asOf) return null;
+  const fresh = useFreshAsOf(of);
+  const at = of === undefined ? asOf : fresh;
+  if (!at) return null;
   return (
     <p className="lt-quiet" data-testid="venue-as-of">
-      {text(asOf)}
+      {text(at)}
     </p>
   );
 }
@@ -97,6 +104,7 @@ export function VenueHeader({ status, title, feeLine }: { status: VenueUp; title
 
 // The wallet panel is drawn from the Volt kit in its own file, so a room that shows it draws only from the kit.
 export { WalletBar } from './WalletBar';
+export { useOwnMadeWalletConnectedOnEveryDevice } from './own-wallet';
 
 /** The connected wallet's address, lowercase, which is the venue account's owner; null until connected on the right network. */
 export function useOwner(): string | null {
@@ -201,21 +209,22 @@ const FILLS_WINDOW_MS = 7 * 24 * 3_600_000;
 export function useVenueAccount(owner: string | null, { positions = false }: { positions?: boolean } = {}) {
   const venue = useVenueApi();
   const since = useRef(new Date(Date.now() - FILLS_WINDOW_MS).toISOString()).current;
-  const balances = useVenueRead((signal) => (owner ? venue.balances(owner, signal) : Promise.resolve(null)), `b:${owner}`, VENUE_POLL_MS);
+  const key = accountKeys(owner, positions);
+  const balances = useVenueRead((signal) => (owner ? venue.balances(owner, signal) : Promise.resolve(null)), key.balances, VENUE_POLL_MS);
   const openOrders = useVenueRead(
     (signal) => (owner ? venue.openOrders(owner, signal) : Promise.resolve(null)),
-    `o:${owner}`,
+    key.openOrders,
     VENUE_POLL_MS,
   );
-  const fills = useVenueRead((signal) => (owner ? venue.fills(owner, since, signal) : Promise.resolve(null)), `f:${owner}`, VENUE_POLL_MS);
+  const fills = useVenueRead((signal) => (owner ? venue.fills(owner, since, signal) : Promise.resolve(null)), key.fills, VENUE_POLL_MS);
   const held = useVenueRead(
     (signal) => (owner && positions ? venue.positions(owner, signal) : Promise.resolve(null)),
-    `p:${owner}:${positions}`,
+    key.positions,
     VENUE_POLL_MS,
   );
   const approval = useVenueRead(
     (signal) => (owner ? venue.builderFeeApproval(owner, signal) : Promise.resolve(null)),
-    `a:${owner}`,
+    key.approval,
     VENUE_POLL_MS,
   );
   const reload = useCallback(() => {
@@ -228,6 +237,22 @@ export function useVenueAccount(owner: string | null, { positions = false }: { p
   return { balances, openOrders, fills, positions: held, approval, reload };
 }
 export type VenueAccount = ReturnType<typeof useVenueAccount>;
+
+/** The shared reads' keys of one account's record: one builder, so a panel that reads it and one that reloads it agree. */
+function accountKeys(owner: string | null, positions: boolean) {
+  return {
+    balances: `b:${owner}`,
+    openOrders: `o:${owner}`,
+    fills: `f:${owner}`,
+    positions: `p:${owner}:${positions}`,
+    approval: `a:${owner}`,
+  };
+}
+
+/** Reads the account's record again now, for every panel showing it, as `useVenueAccount(owner, { positions })`'s `reload` does. */
+export function reloadVenueAccount(owner: string | null, { positions = false }: { positions?: boolean } = {}) {
+  reloadVenueReads(...Object.values(accountKeys(owner, positions)));
+}
 
 /** What one signed action came to, in words the desk shows. */
 export type ActionResult =
@@ -503,11 +528,21 @@ export function ReadProblem({ failure, venueName }: { failure: { message: string
 }
 
 /**
- * Free, used and total per asset, as the venue reads them; each row and figure marked for the room's tests. `hidden`
- * (a desk's privacy mode) draws each figure as the mask, the asset still named.
+ * Whether a venue table draws its figures as the mask: as its caller says, else as the desk around it says (privacy
+ * mode, `useDeskView`); a page with no desk around it hides nothing.
  */
-export function BalanceTable({ label, rows, hidden = false }: { label: string; rows: readonly VenueBalance[]; hidden?: boolean }) {
+function useHidden(hidden: boolean | undefined): boolean {
+  const desk = useDeskView();
+  return hidden ?? desk.hideBalances;
+}
+
+/**
+ * Free, used and total per asset, as the venue reads them; each row and figure marked for the room's tests. `hidden`
+ * (a desk's privacy mode, the desk's own when not given) draws each figure as the mask, the asset still named.
+ */
+export function BalanceTable({ label, rows, hidden: hiddenProp }: { label: string; rows: readonly VenueBalance[]; hidden?: boolean }) {
   const { t } = venueCopy.useCopy();
+  const hidden = useHidden(hiddenProp);
   const amount = (v: string) => (hidden ? HIDDEN_MASK : displayAmount(v));
   return (
     <Table
@@ -527,15 +562,7 @@ export function BalanceTable({ label, rows, hidden = false }: { label: string; r
   );
 }
 
-export function BalancesPanel({
-  balances,
-  test,
-  hidden = false,
-}: {
-  balances: AsOf<VenueBalance[]> | null;
-  test: boolean;
-  hidden?: boolean;
-}) {
+export function BalancesPanel({ balances, test, hidden }: { balances: AsOf<VenueBalance[]> | null; test: boolean; hidden?: boolean }) {
   const { t } = venueCopy.useCopy();
   return (
     <section className="lt-panel" aria-label={t('Balances')} data-testid="venue-balances">
@@ -547,45 +574,24 @@ export function BalancesPanel({
       ) : balances ? (
         <p className="lt-quiet">{t('No balances')}</p>
       ) : null}
-      <AsOfLine asOf={balances?.asOf ?? null} />
+      <AsOfLine of={balances} />
     </section>
   );
 }
 
 /**
- * The new perp desk's look for a venue table (screens/trade/perps): its headers sort the rows, and its
- * own empty state stands in for the quiet line. Absent, the table is today's.
+ * The new perp desk's look for a venue table (screens/trade/perps): the person arranges it (columns, sort, filters:
+ * `useDeskTable`), and its own empty state stands in for the quiet line. Absent, the table is today's.
  */
 export interface DeskTableLook {
   empty: ReactNode;
-}
-
-/** A table's sortable columns, by column key: how each compares, and the value it compares. */
-export type DeskSortKeys<Row> = Readonly<Record<string, { type: SortType; value: (row: Row) => string | null }>>;
-
-/**
- * Sorting for a desk table: off, the rows and columns as given; on, the rows in the header's order (money compared as
- * decimals, never floats) and each listed column given its header button. The desk remembers the order by `table`.
- */
-export function useDeskSort<Row>(table: string, rows: readonly Row[], keys: DeskSortKeys<Row>, on: boolean) {
-  const [sort, setSort] = useTableSort(table);
-  const sorted = on
-    ? sortRows(
-        rows,
-        Object.entries(keys).map(([id, k]) => ({ id, sortType: k.type, value: k.value })),
-        sort,
-      )
-    : rows;
-  const columns = (cols: readonly Column<Row>[]): Column<Row>[] =>
-    cols.map((c) => (on && keys[c.key] ? { ...c, sortType: keys[c.key]!.type } : c));
-  return { rows: sorted, columns, sortProps: on ? { sort, onSort: setSort } : {} };
 }
 
 type FillTableRow = { kind: 'fill'; fill: VenueFill; ofOrder: string | null } | { kind: 'order'; group: VenueFillGroup; first: VenueFill };
 
 const fillOf = (r: FillTableRow): VenueFill => (r.kind === 'fill' ? r.fill : r.first);
 /** The fills table's sortable columns on the new perp desk. */
-const FILL_SORT: DeskSortKeys<FillTableRow> = {
+const FILL_SORT: DeskColumnKeys<FillTableRow> = {
   time: { type: 'text', value: (r) => fillOf(r).filledAt },
   market: { type: 'text', value: (r) => fillOf(r).symbol },
   side: { type: 'text', value: (r) => fillOf(r).side },
@@ -603,7 +609,7 @@ export function FillsTable({
   orders,
   groupByOrder = false,
   desk,
-  hidden = false,
+  hidden: hiddenProp,
 }: {
   fills: AsOf<VenueFill[]> | null;
   test: boolean;
@@ -621,6 +627,7 @@ export function FillsTable({
   hidden?: boolean;
 }) {
   const { t } = venueCopy.useCopy();
+  const hidden = useHidden(hiddenProp);
   const shown = (text: string) => (hidden ? HIDDEN_MASK : text);
   const asOfText = useAsOfText();
   const rows = (fills?.value ?? []).filter((f) => !symbol || f.symbol === symbol);
@@ -641,7 +648,7 @@ export function FillsTable({
         ];
       })
     : rows.map((fill): FillTableRow => ({ kind: 'fill', fill, ofOrder: null }));
-  const sorting = useDeskSort('fills', tableRows, FILL_SORT, Boolean(desk) && !groupByOrder);
+  const sorting = useDeskTable('fills', tableRows, FILL_SORT, Boolean(desk) && !groupByOrder);
   return (
     <div data-testid="venue-fills">
       <TestMark test={test} />
@@ -652,7 +659,7 @@ export function FillsTable({
           caption={t('Trade history')}
           dense
           scroll
-          {...sorting.sortProps}
+          {...sorting.tableProps}
           columns={sorting.columns([
             {
               key: 'time',
@@ -793,7 +800,7 @@ export function FillsTable({
           }
         />
       )}
-      <AsOfLine asOf={fills?.asOf ?? null} />
+      <AsOfLine of={fills} />
     </div>
   );
 }
@@ -816,7 +823,7 @@ function VenueFeeCell({ amount }: { amount: string }) {
 }
 
 /** The orders table's sortable columns on the new perp desk. */
-const ORDER_SORT: DeskSortKeys<VenueOrder> = {
+const ORDER_SORT: DeskColumnKeys<VenueOrder> = {
   market: { type: 'text', value: (o) => o.symbol },
   side: { type: 'text', value: (o) => o.side },
   type: { type: 'text', value: (o) => o.type },
@@ -855,7 +862,7 @@ export function OrdersTable({
   onEdit,
   select,
   desk,
-  hidden = false,
+  hidden: hiddenProp,
 }: {
   orders: AsOf<VenueOrder[]> | null;
   test: boolean;
@@ -873,12 +880,13 @@ export function OrdersTable({
   hidden?: boolean;
 }) {
   const { t } = venueCopy.useCopy();
+  const hidden = useHidden(hiddenProp);
   const amount = (v: string) => (hidden ? HIDDEN_MASK : displayAmount(v));
   const open = orders?.value ?? [];
   const listed = (o: VenueOrder, rows: VenueOrder[]) => rows.some((r) => r.venueClientOrderId === o.venueClientOrderId);
   const rows = [...open, ...cancelled.filter((c) => !listed(c, open))];
   rows.push(...filled.filter((f) => f.status === 'filled' && !listed(f, rows)));
-  const sorting = useDeskSort('orders', rows, ORDER_SORT, Boolean(desk));
+  const sorting = useDeskTable('orders', rows, ORDER_SORT, Boolean(desk), null, ['select', 'market']);
   return (
     <div data-testid="venue-open-orders">
       <TestMark test={test} />
@@ -889,7 +897,7 @@ export function OrdersTable({
           caption={t('Open orders')}
           dense
           scroll
-          {...sorting.sortProps}
+          {...sorting.tableProps}
           columns={sorting.columns([
             ...(select
               ? [
@@ -1010,7 +1018,7 @@ export function OrdersTable({
           rowMarks={(o) => ({ 'data-client-order-id': o.venueClientOrderId ?? '' })}
         />
       )}
-      <AsOfLine asOf={orders?.asOf ?? null} />
+      <AsOfLine of={orders} />
     </div>
   );
 }

@@ -14,6 +14,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Fee bps': '{bps} bps',
   'Fee line spot': 'Fees on {symbol}: maker {maker}, taker {taker} (the venue’s); our builder fee on a sell: {builder}; a buy carries none',
   'Builder fee blank spot': 'not published, so no sell can be placed',
+  Reconnecting: 'Reconnecting to the trading service. This opens when it answers.',
 
   // Wallet
   'Your wallet': 'Your wallet',
@@ -121,6 +122,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Builder approved': 'Signed, up to {bps} bps',
   'Builder approval not needed': 'Not needed: this order carries no builder fee',
   'Builder none spot buy': 'None: the venue charges no builder fee on a spot buy',
+  'Builder none no fill': 'None: at this price the order would fill nothing now',
   'Builder fee discount': 'Builder fee discount',
   'Builder discount coupon': 'Coupon {code}: {pct}% off our builder fee, never the venue’s',
   'Builder discount rank': 'Your rank: {pct}% off our builder fee, never the venue’s',
@@ -135,6 +137,9 @@ export const venueCopy = defineCopy('trade.venue', {
   'Outcome partly': 'Partly filled on the venue.',
   'Outcome cancelled': 'Cancelled on the venue; its lock is released.',
   'Outcome done': 'The venue accepted it.',
+  'Outcome fee approved': 'Our builder fee is approved. Your order is not sent: press {confirm} to send it.',
+  'Outcome fee approved plain': 'Our builder fee is approved. Your order is not sent.',
+  'Outcome fee refused': 'The venue refused the builder fee approval: {detail}. Your order is not sent.',
   'Outcome refused': 'The venue refused it: {detail}',
   'Outcome id conflict':
     'Refused before your wallet was asked: this client order id was already used for a different order. That order is untouched; nothing was signed or sent.',
@@ -202,10 +207,12 @@ export const venueCopy = defineCopy('trade.venue', {
   'Session line none': 'No trading session is on, so no order can be sent.',
   'Session line live': 'Trading session on until {time}. Orders are signed on this device with no wallet prompt.',
   'Session line live open': 'Trading session on. Orders are signed on this device with no wallet prompt.',
+  'Session line unsigned':
+    "Your wallet hasn't signed this session's approval, so nothing was sent. Start trading session asks your wallet again.",
   'Session line pending':
     'Your approval for this session has no answer from the venue. Start trading session sends the same approval again.',
   'Session line elsewhere':
-    'A trading session is on for this wallet, but its key is not in this tab (it was started in another tab or before a sign-in). Start one here to trade from this tab.',
+    "A trading session is on for this wallet, but its key isn't in this tab: the page was reloaded, or the session was started in another tab or before a sign-in. Start one here to trade from this tab.",
   'Session line expired': 'Your trading session ended at its expiry. Start a new one to trade.',
   'Session line ended': 'Your trading session was ended. Start a new one to trade.',
   'Session line replaced': 'A newer trading session, started in another tab or device, replaced this one. Start a new one here to trade.',

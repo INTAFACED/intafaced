@@ -4,15 +4,18 @@
  */
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { AccountStudies } from '../../charts/studies/StudiesBar';
-import type { StudyStore } from '../../charts/studies/model';
+import { EMPTY_STORE, type StudyStore } from '../../charts/studies/model';
 import { readStudies } from '../../charts/templates';
 import { studiesOf, withStudies } from './desk-chart-record';
 import { useDeskSettingsRecord } from './desk-settings';
 
-/** `deviceKey`: where this device keeps the desk's indicators, carried over until the account keeps some. */
+/**
+ * `deviceKey`: where this device keeps the desk's indicators, carried over until the account keeps some. A desk starts with
+ * none: its chart draws the volume itself.
+ */
 export function useDeskStudies(deviceKey: string): { account: AccountStudies | undefined; refused: string | null } {
   const { record, change: write } = useDeskSettingsRecord();
-  const device = useMemo(() => readStudies(deviceKey), [deviceKey]);
+  const device = useMemo(() => readStudies(deviceKey, EMPTY_STORE), [deviceKey]);
   const value = record.status === 'ready' ? record.value : null;
   const held = useMemo(() => (value ? studiesOf(value, device) : null), [value, device]);
   const [ahead, setAhead] = useState<StudyStore | null>(null);

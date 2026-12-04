@@ -6,7 +6,9 @@ import { DecimalInput, KeyValue } from '@intafaced/ui/lit/templates';
 import { placesOf } from '../desk/text';
 import { optionsCopy } from '../options/copy';
 import { kvRows, useFigure } from '../options/shared';
-import { useOptionTicket, type TicketProps } from '../options/Ticket';
+import { compareDecimal } from '../../../data/decimal';
+import type { Side } from '../options/model';
+import { useOptionTicket, type TicketEntry, type TicketProps } from '../options/Ticket';
 import type { ListedMarket, OptionQuote } from '../rooms/api';
 import { Refusal } from '../rooms/RoomNotices';
 import { fmtAmount, UNKNOWN } from '../rooms/ui';
@@ -23,6 +25,18 @@ export function useContractName() {
     const day = localeDate(new Date(market.expiryDatetime), { day: 'numeric', month: 'short', timeZone: 'UTC' });
     return `${market.base} ${day} ${fmtAmount(market.strike)} ${market.optionType === 'call' ? t('Call') : t('Put')}`;
   };
+}
+
+/** The contract's price for taking `side`: the ask to buy, the bid to sell. */
+const quotedFor = (side: Side, quote: OptionQuote | undefined) => (side === 'buy' ? quote?.ask : quote?.bid);
+
+/**
+ * The entry on the other side, as the chain's Buy/Sell and the ticket's both switch it: a price left blank or at the
+ * old side's quote moves to the new side's (the bid to sell, the ask to buy); a price the person typed stays.
+ */
+export function switchSide(held: TicketEntry, side: Side, quote: OptionQuote | undefined): TicketEntry {
+  const untouched = held.price === '' || compareDecimal(held.price, quotedFor(held.side, quote)) === 0;
+  return { ...held, side, price: untouched ? (quotedFor(side, quote) ?? held.price) : held.price };
 }
 
 /** One step of `step` up or down from what is typed; a blank or half-typed field steps up to one step, never below one. */
@@ -57,7 +71,7 @@ export function OptionTicket({
   const ticket = useOptionTicket({ market, ...order });
   const { side, size, price } = ticket.entry;
   const quoted = useFigure();
-  const sideQuote = side === 'buy' ? quote?.ask : quote?.bid;
+  const sideQuote = quotedFor(side, quote);
   const mark = quote?.bid && quote.ask ? midPrice(quote.bid, quote.ask) : null;
   const lot = market.precision.amount;
   const tick = market.precision.price;
@@ -114,7 +128,11 @@ export function OptionTicket({
                 tone="bare"
                 className={one === side ? 'lo-seg-btn is-active' : 'lo-seg-btn'}
                 aria-pressed={one === side}
-                onClick={() => ticket.setSide(one)}
+                onClick={() => {
+                  const next = switchSide(ticket.entry, one, quote);
+                  ticket.setSide(next.side);
+                  ticket.setPrice(next.price);
+                }}
               >
                 {one === 'buy' ? o('Buy') : o('Sell')}
               </Button>

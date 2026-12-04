@@ -76,7 +76,8 @@ function Trades({ journal, picked, t }: { journal: TradeJournal; picked: string 
             {' · '}
             {t('Journal builder fee')} <span data-cell="builder-fee">{inAsset(r.builderFees, r.feeAsset)}</span>
             {' · '}
-            {t('Journal funding column')} <span data-cell="funding">{inAsset(r.funding, r.feeAsset)}</span>
+            {t('Journal funding column')}{' '}
+            <span data-cell="funding">{r.funding === null ? t('Journal funding unknown') : inAsset(r.funding, r.feeAsset)}</span>
           </span>
         </span>
       ),
@@ -172,8 +173,13 @@ function TradeDetail({ trade, journal, t }: { trade: JournalTrade; journal: Trad
         <Line part="builder-fee" label={t('Journal builder fee')}>
           {inAsset(trade.builderFees, a)}
         </Line>
-        <Line part="funding" label={t('Journal funding', { count: String(trade.fundingPayments) })}>
-          {inAsset(trade.funding, a)}
+        <Line
+          part="funding"
+          label={
+            trade.fundingPayments === null ? t('Journal funding column') : t('Journal funding', { count: String(trade.fundingPayments) })
+          }
+        >
+          {trade.funding === null ? t('Journal funding unknown') : inAsset(trade.funding, a)}
         </Line>
         <Line part="net" label={t('Journal net')}>
           {trade.netPnl === null ? t('Journal not reported') : inAsset(trade.netPnl, a)}

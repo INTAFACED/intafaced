@@ -108,7 +108,8 @@ const row = (page) => page.getByTestId('venue-positions').locator(`tr[data-symbo
 async function openLong(page, size, extra = async () => {}) {
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('button', { name: 'Market', exact: true }).click();
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (ETH)' }).fill(size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill('3100');
   await extra(ticket);
@@ -293,7 +294,8 @@ test(`${J} #4 attaches a take profit and a stop loss to an entry order: the entr
   // with a take profit at 3200 and a stop loss at 2850 attached to it.
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('button', { name: 'Limit', exact: true }).click();
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill('0.8');
   await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('3000');
   await ticket.getByRole('textbox', { name: 'Take profit (optional)', exact: true }).fill('3200');
@@ -735,7 +737,8 @@ test(`${J} #8 uses reduce-only and a linked take profit and stop loss: reduce-on
   const ticket = page.getByTestId('venue-ticket');
   const reduce = async (size) => {
     await ticket.getByRole('button', { name: 'Short', exact: true }).click();
-    await ticket.getByRole('button', { name: 'Market', exact: true }).click();
+    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+    await ticket.getByRole('option', { name: 'Market', exact: true }).click();
     await ticket.getByRole('textbox', { name: 'Size (ETH)' }).fill(size);
     await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill('2900');
     // A reduce-only exit carries no take profit or stop loss of its own.

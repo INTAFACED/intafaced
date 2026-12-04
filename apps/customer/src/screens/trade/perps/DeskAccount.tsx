@@ -1,18 +1,30 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { ButtonLink, Menu, Segmented } from '@intafaced/ui/lit';
 import { TimeLine, subtractDecimals } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { loadTradingAccountSheet } from '../../../features/trade';
+import { navigate, useLocation } from '../../../app/location';
+import { useUnverified } from '../../../features/trade/venue/public-reads';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueUp } from '../../../features/trade/venue-api';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { displayAmount } from '../../../shared/money';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { useBalance } from '../futures/desk-view';
+import { DeskDailyLoss } from '../../../features/trade/risk/DailyLossParts';
+import { counted, useDailyLoss } from '../../../features/trade/risk/daily-loss-source';
 import { ACCOUNT_RANGES, READ_OF, cutRange, type AccountRange } from './account-ranges';
+import { accountSheetAsked, accountSheetHref } from './account-sheet-address';
 import { DeskIcon } from './desk-icons';
 import { deskMarketsCopy } from './markets-copy';
 
 export type Range = 'day' | 'week' | 'month' | 'all';
+
+/**
+ * The unit of a perp account's figures: the venue names its perpetual account's USDC apart from spot's (`USDC-PERP`, the
+ * adapter's `marginBalance`), and the panel's heading already says which account it is, so the figures read in USDC.
+ */
+export const perpUnit = (asset: string): string => asset.replace(/-PERP$/, '');
 /** A venue that publishes no account history: the chart says so in its empty line, not as a read problem. */
 export const NOT_OFFERED = 'trade.venue.not_offered';
 export const RANGES: readonly Range[] = ['day', 'week', 'month', 'all'];
@@ -43,26 +55,79 @@ export function AccountEdit({ container }: { container: React.RefObject<HTMLElem
   );
 }
 
+const TradingAccountSheet = lazy(() => loadTradingAccountSheet().then((m) => ({ default: m.TradingAccountSheet })));
+
+/**
+ * The trading account's move-money sheet over the desk (deposit, withdraw, and moves between spot and perps, each with its
+ * own review), open while the address asks for it. It waits for the connected wallet: the desk's own wallet bar, under it,
+ * connects one, and the Account panel says so meanwhile. Closing it takes the ask off the address.
+ */
+export function AccountSheet({ status, owner }: { status: VenueUp; owner: string | null }) {
+  const here = useLocation();
+  if (!accountSheetAsked(here) || !owner) return null;
+  return (
+    <Suspense fallback={null}>
+      <TradingAccountSheet status={status} onClose={() => navigate(accountSheetHref(location.pathname + location.search, false), true)} />
+    </Suspense>
+  );
+}
+
 /**
  * The desk's account panel, the redesign's: the venue account's equity large, today's change, `figures` (the desk's risk
  * totals and the flatten hold, seen with nothing scrolled), its value over a range, then the overview (what it can still
  * use). Every figure is the venue's own; one it doesn't publish says so. Privacy mode masks every figure; the line keeps its shape.
  */
-export function AccountInfo({ status, owner, figures }: { status: VenueUp; owner: string | null; figures?: React.ReactNode }) {
+export function AccountInfo({
+  status,
+  owner,
+  nextStep,
+  figures,
+  warning,
+}: {
+  status: VenueUp;
+  owner: string | null;
+  /** What the person does next before they can trade, the panel's main key. */
+  nextStep?: React.ReactNode;
+  figures?: React.ReactNode;
+  /** The daily loss limit's warning (AccountDailyLoss), under the next step. */
+  warning?: React.ReactNode;
+}) {
   const { t } = deskMarketsCopy.useCopy();
+  const unverified = useUnverified();
+  const here = useLocation();
   return (
     <>
       <div className="account-head">
         <h2>
-          {t('Venue account')} <TestMark test={status.test} />
+          {t('Perp account')} <TestMark test={status.test} />
         </h2>
-        <ButtonLink tone="quiet" size="sm" className="deposit" href="/trade/account">
+        <ButtonLink tone="quiet" size="sm" className="deposit" href={accountSheetHref(here, true)}>
           {t('Deposit')}
         </ButtonLink>
       </div>
-      {owner ? <Summary status={status} owner={owner} figures={figures} /> : <p className="account-note">{t('No wallet')}</p>}
+      <div className="account-step">{nextStep}</div>
+      {warning}
+      {accountSheetAsked(here) && !owner && !unverified ? (
+        <p className="account-note" role="status" data-testid="perps-account-move-waits">
+          {t('Move waits for wallet')}
+        </p>
+      ) : null}
+      {owner ? (
+        <Summary status={status} owner={owner} figures={figures} />
+      ) : unverified ? null : (
+        <p className="account-note">{t('No wallet')}</p>
+      )}
     </>
   );
+}
+
+/**
+ * The Account panel's daily loss limit warning once today's loss has reached it (J-derivatives-35), as the ticket shows
+ * it: the ticket's read, shared, so it asks nothing more.
+ */
+export function AccountDailyLoss({ owner }: { owner: string | null }) {
+  const read = useDailyLoss(owner, { terms: true });
+  return <DeskDailyLoss view={read.status === 'ready' ? counted(read.data) : null} where="account" />;
 }
 
 export function useAccountSummary(owner: string | null) {
@@ -99,7 +164,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
   const whole = all.data?.value.accountValue;
   const ranges = ACCOUNT_RANGES.filter((r) => READ_OF[r] !== 'all' || r === 'ALL' || (whole?.known && cutRange(whole.value, r, now)));
   const points = history?.accountValue.known ? (cutRange(history.accountValue.value, range, now) ?? []) : [];
-  const asset = history?.asset ?? equity?.asset ?? '';
+  const asset = perpUnit(history?.asset ?? equity?.asset ?? '');
   const rows = equity
     ? [
         [t('Free to trade'), equity.free],
@@ -111,11 +176,21 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
     <>
       <p className="account-balance lt-num">
         <span className="lt-sr">{t('Equity')} </span>
-        <span data-testid="perps-account-equity">{equity ? `${shown(displayAmount(equity.equity, 2))} ${equity.asset}` : '—'}</span>
+        <span data-testid="perps-account-equity">
+          {equity ? `${shown(displayAmount(equity.equity, 2))} ${perpUnit(equity.asset)}` : '—'}
+        </span>
       </p>
       {today === null ? (
         <p className="account-change" data-testid="perps-account-today">
-          <span className="muted">{t('Today unknown')}</span>
+          <span className="muted">
+            {t(
+              day.failure && day.failure.code !== NOT_OFFERED
+                ? 'Today unread'
+                : !day.data && !day.failure
+                  ? 'Today reading'
+                  : 'Today unknown',
+            )}
+          </span>
         </p>
       ) : (
         <p className="account-change" data-testid="perps-account-today" data-sign={today.startsWith('-') ? 'down' : 'up'}>

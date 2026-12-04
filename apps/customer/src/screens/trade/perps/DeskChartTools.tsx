@@ -15,7 +15,7 @@ import type { DrawingsApi } from '../../charts/drawings/useDrawings';
 import { FEATURESETS } from '../../charts/featureset';
 import { ownerValue, useChartOwnerCounts } from '../../charts/owner-values';
 import { StudiesBar } from '../../charts/studies/StudiesBar';
-import { storeKey } from '../../charts/studies/model';
+import { EMPTY_STORE, storeKey } from '../../charts/studies/model';
 import { TemplatesMenu } from '../../charts/TemplatesMenu';
 import { planTemplate, readStudies, type ChartTemplate, type TemplateRefusal } from '../../charts/templates';
 import { ChartLookContext, withChartLook } from '../../charts/chart-look';
@@ -189,6 +189,7 @@ export function DeskChartTools({
                 bars={bars}
                 workbench={STUDIES_AT}
                 account={studies}
+                fresh={EMPTY_STORE}
                 menu={{
                   managing,
                   rows: (studies, add) => (
@@ -211,7 +212,7 @@ export function DeskChartTools({
               <div className="pdc-fly-more" hidden={!managing}>
                 <TemplatesMenu
                   current={() => ({
-                    studies: studies?.store ?? readStudies(studiesKey),
+                    studies: studies?.store ?? readStudies(studiesKey, EMPTY_STORE),
                     style: mode,
                     scheme: 'standard',
                     drawings: kept ? { symbol, doc: drawingsOf(kept, symbol) } : undefined,

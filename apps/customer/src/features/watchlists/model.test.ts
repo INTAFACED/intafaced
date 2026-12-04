@@ -11,11 +11,13 @@ import {
   nextSort,
   quoteState,
   removeSymbol,
+  renameList,
   rowsOf,
   searchMarkets,
   setSectionCollapsed,
   slugId,
   sortRows,
+  symbolsOf,
   type WatchRow,
 } from './model';
 import { exportFileName, exportListCsv, importSummary, readImportCsv, splitCsvLine } from './csv';
@@ -72,6 +74,16 @@ describe('watchlist lists', () => {
     expect(hasSymbol(lists[0]!, 'ETH/USDT')).toBe(true);
     lists = removeSymbol(lists, 'majors', 'BTC/USDT');
     expect(lists[0]!.sections[0]!.symbols).toEqual([]);
+  });
+
+  it('renames a list, trimmed, keeping its id and its rows', () => {
+    let lists: WatchlistsValue = addSymbol(createList(createList([], 'Majors'), 'Alts'), 'majors', 'main', 'BTC/USDT');
+    lists = renameList(lists, 'majors', '  Core  ');
+    expect(lists.map((list) => [list.id, list.name])).toEqual([
+      ['majors', 'Core'],
+      ['alts', 'Alts'],
+    ]);
+    expect(symbolsOf(lists[0]!)).toEqual(['BTC/USDT']);
   });
 
   it('minimises a section without touching its rows', () => {

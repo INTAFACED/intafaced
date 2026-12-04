@@ -15,6 +15,7 @@ export type ReadMarketTerm =
   | 'marginModes'
   | 'maxLeverageBps'
   | 'tickSize'
+  | 'priceSignificantFigures'
   | 'lotSize'
   | 'minOrderNotional'
   | 'maxOpenOrders'
@@ -25,7 +26,9 @@ export type ReadMarketTerm =
   | 'triggerSources'
   | 'contractSize'
   | 'mark'
-  | 'funding';
+  | 'funding'
+  | 'openInterest'
+  | 'marginTiers';
 
 export type ReadMarketTerms = Pick<UserVenueMarket, ReadMarketTerm>;
 
@@ -80,9 +83,8 @@ export function unreadMarketTerms(): Omit<UserVenueMarket, ReadMarketTerm> {
     tradingHours: { known: false },
     feed: { known: false },
     session: { known: false },
-    // A HIP-3 deployer's own margin account and its open-interest cap are not read by this adapter yet: not known.
+    // A HIP-3 deployer's own margin account is not read by this adapter yet: not known.
     marginAccount: { known: false },
-    openInterest: { known: false },
     // A deployer's halt or a split, with the settlement it made, is not read by this adapter yet: not known.
     lastEvent: { known: false },
     // Its self-trade rule is not read from the venue by this adapter: not known, never guessed.

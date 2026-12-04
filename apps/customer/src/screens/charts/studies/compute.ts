@@ -15,7 +15,7 @@ import { fractionDigits } from '../../../data/decimal';
 import type { Candle, Loadable } from '../../../data/types';
 import { toSeconds } from '../../trade/chart/chart-data';
 import type { ChartInterval } from '../../trade/chart/candles';
-import { RATING_SIGNALS, type PaletteToken } from './catalogue';
+import { RATING_SIGNALS, weightKey, type PaletteToken } from './catalogue';
 import {
   DAY_MS,
   bollinger,
@@ -594,7 +594,7 @@ function computeOn(study: StudyInstance, ctx: StudyContext): StudyResult {
       const signals = ratingSignals(bars);
       const counts = countSignals(signals);
       const weights: Record<string, number | null> = {};
-      for (const s of RATING_SIGNALS) weights[s.id] = readWeight(i[`w.${s.id}`]);
+      for (const s of RATING_SIGNALS) weights[s.id] = readWeight(i[weightKey(s.id)]);
       const score = ratingScore(signals, weights);
       const facts: Fact[] = signals.map((s) => ({ name: s.label, text: signalWord(s.value) }));
       facts.push(

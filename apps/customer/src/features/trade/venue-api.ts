@@ -392,7 +392,10 @@ function walletReaderOf(api: ApiClient): Promise<WalletReader | null> {
       undefined,
       async (owner) => {
         const read = await api.call(VENUE_ORDER_LABELS_LIST, { owner });
-        return read.ok ? { ok: true, data: new Map(read.data.labels.map((l) => [l.venueClientOrderId.toLowerCase(), l.label])) } : read;
+        if (!read.ok) return read;
+        const labels = new Map(read.data.labels.map((l) => [l.venueClientOrderId.toLowerCase(), l.label] as const));
+        const types = new Map((read.data.types ?? []).map((t) => [t.venueClientOrderId.toLowerCase(), t.type] as const));
+        return { ok: true, data: { labels, types } };
       },
     );
   });

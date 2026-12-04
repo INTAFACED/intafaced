@@ -45,6 +45,8 @@ export const venueRiskCopy = defineCopy('trade.futures.venue.risk', {
   'Order above cap unsplit': 'Order exceeds {venue}’s max order limit ({cap}) and cannot be split into valid lots. Nothing was sent.',
   'Split title': 'Place as smaller orders',
   'Split body': 'One order can be at most {cap}. This one can go as {parts} orders ({sizes}) at {price} {quote}, signed once.',
+  'Split exits refused':
+    'Order exceeds {venue}’s max order limit ({cap}). It could go as {parts} orders, but a split order carries no stop loss or take profit, so it is not offered while one is typed. Clear them to place it as {parts} orders and protect the position afterwards, or lower the size to the limit. Nothing was sent.',
   'Split too many': 'Splitting requires {parts} orders, but {venue} takes at most {max} orders in one signed action.',
   'Split button': 'Place as {parts} orders',
   'Split review title': 'Review split: {parts} orders ({side})',

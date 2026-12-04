@@ -22,6 +22,7 @@ export { useWallet, waitMined, WalletProvider, type MinedOutcome, type SequenceR
 export { isFactoryUnset, toWei, utcTime } from './wallet/wallet-text';
 export { EmbeddedWalletAnnouncer } from './embedded-wallet/EmbeddedWalletAnnouncer';
 export { useEmbeddedWalletAddress } from './embedded-wallet/use-embedded-wallet-address';
+export { EMBEDDED_WALLET_RDNS } from './embedded-wallet/embedded-provider';
 export {
   answerSessionKeyAsks,
   bindLiveKey,

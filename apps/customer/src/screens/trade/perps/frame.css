@@ -8,6 +8,18 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   gap: 0.8571rem;
 }
+/* A window too narrow for the venue's name at its middle beside every layout: the tabs take what room they need first. */
+@container room (max-width: 1850px) {
+  :where(.rd) .topbar {
+    grid-template-columns: fit-content(100%) auto minmax(max-content, 1fr);
+  }
+}
+:where(.rd) .topbar-rest {
+  display: contents;
+}
+:where(.rd) .topbar-rest[hidden] {
+  display: none;
+}
 /* The venue's name takes its own column, so long layout tabs never run under it. */
 :where(.rd) .market-closed {
   position: static;
@@ -49,11 +61,7 @@
 :where(.rd) .topbar-place {
   display: contents;
 }
-:where(.rd) .topbar-icon:hover,
-:where(.rd) .topbar-icon[aria-expanded='true'],
-:where(.rd) .chrome-btn:hover,
-:where(.rd) .plus-btn:hover,
-:where(.rd) .tab-glyph:hover {
+:where(.rd) .topbar-icon[aria-expanded='true'] {
   color: var(--text);
 }
 /* Add panel: its words on a computer, its icon on a phone. */
@@ -144,6 +152,12 @@
 }
 :where(.rd) .account-change .triangle {
   width: 0.5714rem;
+}
+:where(.rd) .account-step {
+  margin: 0.5714rem 1rem;
+}
+:where(.rd) .account-step:empty {
+  display: none;
 }
 :where(.rd) .account-note {
   margin: 0.5714rem 1rem;

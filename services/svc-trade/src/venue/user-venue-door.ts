@@ -12,7 +12,7 @@ import {
 import { createHash } from 'node:crypto';
 import { hashTypedData, type Hex, type TypedDataDefinition } from 'viem';
 import { recoverInThread, type RecoverSigner } from './signer-recovery.js';
-import { add, compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { AuthError, isApiKeyPrincipal, requireTradeTier, TIER_ORDER, tradeTier, type Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { upcomingMaintenanceFor } from '@intafaced/contracts/market-maintenance';
@@ -34,15 +34,19 @@ import {
   type ReplaceUserOrderIntent,
   type CancelUserOrdersIntent,
   type ScheduleCancelIntent,
+  type SignedScheduledCancels,
+  signedScheduledCancelsOf,
   type AgentCapPending,
   type PendingAgentOrder,
   venueClientOrderId,
   ordersTakenTogether,
   cancelsTakenTogether,
   tradesSignedByOf,
+  withdrawalChainOf,
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
+  type UserVenueDescriptor,
   type UserVenueOrder,
   type UserVenueDepositRoute,
   type UserVenueWithdrawalTerms,
@@ -60,12 +64,14 @@ import {
   VENUE_CANDLE_INTERVALS,
   type VenueCandleInterval,
   withOwnOrderLabel,
+  triggerChangeRule,
+  type VenueOrderType,
 } from '@intafaced/venue-contracts';
 import { requireMarketSlippageCapBps } from '../spot/risk.js';
 import { TradeError, type PublicTapePrint } from '../spot/types.js';
 import { ANALYTICS_MAX_PRINTS, computeAnalytics, parseAnalyticsWindow } from '../spot/market-analytics.js';
 import type { MarketMaintenanceBoard } from '../market-maintenance-read.js';
-import type { PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
+import type { OwnOrderNotes, PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
 import { VenueRouteRefusal, type ListedVenueMarket, type VenueRouteRefusalCode, type VenueRoutingGate } from './venue-listing.js';
 import { BuilderFeeVersionError, builderFeeOf, type BuilderFeeBook } from './builder-fee-versions.js';
 import { requireCloseSlippageBps } from './close-slippage.js';
@@ -181,8 +187,11 @@ export const AGENT_ACCOUNT_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set<V
  * A perpetual's ticker row from the venue's published prices: its mark, its index, its price 24 hours ago and the move
  * since then (mark minus that price, and that over it as a ratio). It has no last print, high, low, bid or ask here.
  */
+/** A figure the venue published, as text; null where it published none. */
+const published = (value: Amount | undefined): string | null => (value === undefined ? null : formatAmount(value));
+
 function perpetualTicker(p: VenuePerpetualPrice): VenueTickerRow {
-  const fmt = (value: Amount | undefined) => (value === undefined ? null : formatAmount(value));
+  const fmt = published;
   const change = p.openPrice === undefined ? undefined : sub(p.markPrice, p.openPrice);
   const changePct = change === undefined || p.openPrice === undefined || p.openPrice === ZERO ? undefined : div(change, p.openPrice);
   return {
@@ -321,6 +330,9 @@ export type UserVenueDoorCode =
   | 'trade.venue_together_owner_only'
   | 'trade.venue_order_not_resting'
   | 'trade.venue_order_amount_raise'
+  | 'trade.venue_order_price_change'
+  | 'trade.replace_not_offered'
+  | 'trade.venue_order_is_trigger'
   // J-derivatives-04 #6: a whole-position take profit and stop loss rest, and another whole close was asked for.
   | 'trade.venue_whole_close_taken'
   | 'trade.equity_licence_unset'
@@ -430,6 +442,26 @@ export class UserVenueDoorError extends Error {
     super(message);
     this.name = 'UserVenueDoorError';
   }
+}
+
+/**
+ * Errors thrown by a submit's checks on an action never sent (`send`, while it has no stored signature): nothing reached
+ * the venue, whatever the error's status. The REST reply says so (`sent: false`, user-venue-rest.ts `venueRefusalReply`),
+ * so the app reads even a 503 there as a refusal, never as an order that may have been sent.
+ */
+const thrownBeforeSending = new WeakSet<object>();
+export function refusedBeforeSending(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && thrownBeforeSending.has(err);
+}
+/**
+ * This request's own copy of the error, marked: an error object several waiting requests share (the one venue connect,
+ * `venue()`) is never marked for a request that may have sent its action.
+ */
+function markedBeforeSending(error: unknown): unknown {
+  if (typeof error !== 'object' || error === null) return error;
+  const own: object = Object.create(Object.getPrototypeOf(error), Object.getOwnPropertyDescriptors(error));
+  thrownBeforeSending.add(own);
+  return own;
 }
 
 /** A sent action the venue definitely refused: it did nothing, and its key only ever replays that refusal. */
@@ -976,6 +1008,15 @@ function assertTogetherIntent(intent: PlaceUserOrdersIntent, signer: { role?: un
   }
 }
 
+/**
+ * How many orders the desk may sign together on `venue` (status `ordersPerAction`). Only the owner's wallet signs orders
+ * together (`assertTogetherIntent`), so on a venue whose orders a trading session's key signs (Hyperliquid), the desk
+ * signs each order on its own, whatever the venue takes in one action: it never offers what this door would refuse.
+ */
+function deskOrdersTogether(venue: UserVenueDescriptor): number {
+  return tradesSignedByOf(venue) === 'session_key' ? 1 : ordersTakenTogether(venue);
+}
+
 const CLIENT_ID_RE = /^\S{1,128}$/;
 
 /**
@@ -1143,16 +1184,18 @@ export class UserVenueDoor {
       enabled: true,
       available: true,
       venue: { id: venue.venue.id, displayName: venue.venue.displayName, proofLevel: venue.venue.proofLevel },
-      // How many orders the venue takes in one signed action (J-derivatives-03 #9): above 1, a reverse is signed once.
-      ordersPerAction: ordersTakenTogether(venue.venue),
+      // How many orders the desk may sign together (J-derivatives-03 #9): 1 where a session key signs (`deskOrdersTogether`).
+      ordersPerAction: deskOrdersTogether(venue.venue),
       // How the venue changes and cancels resting orders (J-cex-spot-05): in place or by cancel-and-replace signed once,
       // and how many it cancels in one signed action (0: one cancel per signature).
       amendsInPlace: venue.venue.amendsInPlace === true,
+      replacesCarryBuilderFee: venue.venue.replacesCarryBuilderFee !== false,
       // Whether a resting stop or target moves in place (J-derivatives-32): dragged on the chart only where it does.
       movesTriggersInPlace: venue.venue.movesTriggersInPlace === true,
       cancelsPerAction: cancelsTakenTogether(venue.venue),
       // Who signs the venue's orders, cancels and changes: the owner's wallet, or a trading session's key it approved once.
       tradesSignedBy: tradesSignedByOf(venue.venue),
+      withdrawalChainId: withdrawalChainOf(venue.venue),
       // The venue's own scheduled cancel (J-cex-spot-07), with the owner's published timeouts (null: blank); null where the
       // venue offers none.
       scheduledCancel: venue.venue.scheduledCancel
@@ -1233,6 +1276,26 @@ export class UserVenueDoor {
           (r.prepared.account.subAccount ?? null) === (account.subAccount ?? null),
       )
       .map((r) => r.prepared.nonce);
+  }
+
+  /**
+   * The scheduled cancels this person signed for `account` through this door, and the venue's answers, from the store
+   * (J-cex-spot-07): what a venue that publishes no read of its schedule answers the read from, so a restart or a
+   * second instance reads the same schedule.
+   */
+  async signedScheduledCancels(principal: Principal, account: UserVenueAccount): Promise<SignedScheduledCancels> {
+    const rows = await this.deps.store.signedScheduledCancels(principal.userId, {
+      venueId: account.venueId,
+      owner: account.owner,
+      subAccount: account.subAccount ?? null,
+    });
+    return signedScheduledCancelsOf(
+      rows.flatMap((r) =>
+        r.prepared.intent.kind === 'schedule_cancel'
+          ? [{ preparedAt: r.createdAt, intent: r.prepared.intent, outcome: r.lastOutcome }]
+          : [],
+      ),
+    );
   }
 
   async account(owner: string, subAccount?: string | null): Promise<UserVenueAccount> {
@@ -1924,48 +1987,42 @@ export class UserVenueDoor {
   }
 
   /**
-   * Public venue tickers (J-cex-spot-14 #8): every listed spot market's from the venue's own book and 24h prints, and
-   * every listed perpetual's from the venue's own published prices, read once for all of them (`perpetualPrices`). A
-   * venue that publishes none leaves the perpetuals out, and their rows show no price.
+   * Public venue tickers (J-cex-spot-14 #8): every listed spot market's last print and best prices from the venue's own
+   * tape and book, and its day's figures as the venue publishes them (`spotDays`); every listed perpetual's from the
+   * venue's own published prices (`perpetualPrices`); each published read once for all of them. A day's figure is never
+   * summed from the tape, which may answer only the newest trades (Hyperliquid's answers 10): a venue that
+   * publishes none, or a read that fails, leaves it null. A venue that publishes no perpetual prices leaves the
+   * perpetuals out, and their rows show no price.
    */
   async publicTickers() {
     const venue = await this.venue();
     const listed = await this.markets();
     const spots = listed.value.filter((m) => m.kind === 'spot');
-    const cutoffMs = listed.asOf.getTime() - 24 * 60 * 60_000;
     const rows: Record<string, VenueTickerRow> = {};
     let asOf = listed.asOf;
+    const days = spots.length > 0 && venue.spotDays ? await venue.spotDays().catch(() => null) : null;
+    if (days && days.asOf.getTime() > asOf.getTime()) asOf = days.asOf;
+    const dayOf = new Map((days?.value ?? []).map((d) => [d.symbol, d]));
     await Promise.all(
       spots.map(async (m) => {
         const [best, tape] = await Promise.all([
           venue.bestPrices ? venue.bestPrices(m.symbol) : Promise.resolve(null),
-          venue.trades ? venue.trades(m.symbol, ANALYTICS_MAX_PRINTS) : Promise.resolve(null),
+          venue.trades ? venue.trades(m.symbol, 1) : Promise.resolve(null),
         ]);
         if (best && best.asOf.getTime() > asOf.getTime()) asOf = best.asOf;
         if (tape && tape.asOf.getTime() > asOf.getTime()) asOf = tape.asOf;
         const bid = best?.value.bid ?? null;
         const ask = best?.value.ask ?? null;
         const spread = bid !== null && ask !== null ? sub(ask, bid) : null;
-        const prints = tape?.value ?? [];
-        const last = prints[0]?.price ?? null;
-        let high: Amount | null = null;
-        let low: Amount | null = null;
-        let baseVol: Amount = ZERO;
-        let quoteVol: Amount = ZERO;
-        for (const p of prints) {
-          if (p.tradedAt.getTime() < cutoffMs) continue;
-          if (high === null || compare(p.price, high) > 0) high = p.price;
-          if (low === null || compare(p.price, low) < 0) low = p.price;
-          baseVol = add(baseVol, p.amount);
-          quoteVol = add(quoteVol, mul(p.price, p.amount, 'floor'));
-        }
+        const last = tape?.value[0]?.price ?? null;
+        const day = dayOf.get(m.symbol);
         rows[m.symbol] = {
           symbol: m.symbol,
           last: last === null ? null : formatAmount(last),
-          high: high === null ? null : formatAmount(high),
-          low: low === null ? null : formatAmount(low),
-          baseVolume: formatAmount(baseVol),
-          quoteVolume: formatAmount(quoteVol),
+          high: published(day?.highPrice),
+          low: published(day?.lowPrice),
+          baseVolume: published(day?.baseVolume),
+          quoteVolume: published(day?.volume),
           bid: bid === null ? null : formatAmount(bid),
           ask: ask === null ? null : formatAmount(ask),
           spread: spread === null ? null : formatAmount(spread),
@@ -2191,8 +2248,8 @@ export class UserVenueDoor {
 
   /**
    * A change never raises an order's amount (J-cex-spot-05 #3): the amount left after it is at most what rests on the
-   * venue now, read from the venue's own record, and the side is the resting order's. Refused before the wallet is
-   * asked, so the order and its lock are untouched.
+   * venue now, read from the venue's own record, and the side is the resting order's. An amend also keeps the
+   * resting price: only a replacement gets every new-order check. Refused before the wallet is asked, so the order and its lock are untouched.
    */
   private async assertNoRaise(
     venue: UserVenue,
@@ -2207,11 +2264,25 @@ export class UserVenueDoor {
         409,
       );
     }
+    if (resting.trigger) {
+      throw new UserVenueDoorError(
+        `${triggerChangeRule(resting.trigger.role)}. Order ${intent.venueClientOrderId} and its lock are untouched`,
+        'trade.venue_order_is_trigger',
+        409,
+      );
+    }
     const amount = intent.kind === 'amend_order' ? intent.amount : intent.order.amount;
     if (amount > resting.remaining) {
       throw new UserVenueDoorError(
         `raising an order's amount is refused: ${formatAmount(resting.remaining)} rests and ${formatAmount(amount)} was asked; place a new order for more. This order and its lock are untouched`,
         'trade.venue_order_amount_raise',
+        409,
+      );
+    }
+    if (intent.kind === 'amend_order' && intent.price !== resting.price) {
+      throw new UserVenueDoorError(
+        `an order's price is not changed in place: ${formatAmount(resting.price)} rests and ${formatAmount(intent.price)} was asked; cancel and replace the order. This order and its lock are untouched`,
+        'trade.venue_order_price_change',
         409,
       );
     }
@@ -2587,6 +2658,13 @@ export class UserVenueDoor {
     }
     let finalIntent: VenueIntent = intent;
     finalIntent = await eachOrder(finalIntent, (order) => this.withBuilderFee(venue, order));
+    if (finalIntent.kind === 'replace_order' && finalIntent.order.builderFee && venue.venue.replacesCarryBuilderFee === false) {
+      throw new UserVenueDoorError(
+        `${venue.venue.displayName} takes no builder fee on a one-action replacement: cancel the order, then place the new one. Nothing was signed or sent`,
+        'trade.replace_not_offered',
+        409,
+      );
+    }
     await this.assertEligible(principal, venue, finalIntent);
     if (intent.kind === 'approve_builder_fee') {
       // An approval needs our fee published; a revoke (zero) needs only our address, so a person can always withdraw it.
@@ -2965,23 +3043,23 @@ export class UserVenueDoor {
     // An action never sent yet is checked again: a wallet disconnected or sanctioned since it was prepared refuses it,
     // a restriction identity set since then refuses it, and a stop or limit approved since then applies to it.
     if (!row.signature) {
-      await this.assertWalletConnectionLive({
-        userId: principal.userId,
-        owner: row.prepared.account.owner,
-        intent: row.prepared.intent,
-        caller,
-      });
-    }
-    if (!row.signature) await this.assertIdentityAdmits(principal.userId, row.prepared.intent);
-    if (!row.signature) await eachOrder(row.prepared.intent, (order) => this.admitPlace(row.prepared.venueId, order));
-    if (!row.signature) {
-      const venue = await this.venue();
-      await this.dailyLossAdmits({ principal, venue, account: row.prepared.account, intent: row.prepared.intent, caller });
-    }
-    if (!row.signature) {
-      assertSignatureMatches(row.prepared, signature);
-      await assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread);
-      signed = await this.deps.store.signOnce(principal.userId, key, signature, this.deps.now());
+      try {
+        await this.assertWalletConnectionLive({
+          userId: principal.userId,
+          owner: row.prepared.account.owner,
+          intent: row.prepared.intent,
+          caller,
+        });
+        await this.assertIdentityAdmits(principal.userId, row.prepared.intent);
+        await eachOrder(row.prepared.intent, (order) => this.admitPlace(row.prepared.venueId, order));
+        const venue = await this.venue();
+        await this.dailyLossAdmits({ principal, venue, account: row.prepared.account, intent: row.prepared.intent, caller });
+        assertSignatureMatches(row.prepared, signature);
+        await assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread);
+        signed = await this.deps.store.signOnce(principal.userId, key, signature, this.deps.now());
+      } catch (error) {
+        throw markedBeforeSending(error);
+      }
     }
     const p = signed.prepared;
     const readBackOf = (o: VenueSubmitOutcome): SubmitAnswer['readBack'] =>
@@ -3115,9 +3193,9 @@ export class UserVenueDoor {
     return { orders, nextCursor: rows.length > size ? encodeCursor(page[page.length - 1]!) : null };
   }
 
-  /** Attach resolved origin, originRef and this person's own label to a venue order. */
-  private enrichOrder(order: UserVenueOrder, labels: ReadonlyMap<string, string>): UserVenueOrder {
-    return withOwnOrderLabel(order, labels);
+  /** Attach resolved origin, originRef, this person's own label and the type they placed it as to a venue order. */
+  private enrichOrder(order: UserVenueOrder, notes: OwnOrderNotes): UserVenueOrder {
+    return withOwnOrderLabel(order, notes.labels, notes.types);
   }
 
   /** Open orders on `account`, enriched with origin and this person's own order labels (J-derivatives-04 #1 #2). */
@@ -3131,10 +3209,16 @@ export class UserVenueDoor {
    * This person's own labels on the orders they signed for `owner`'s main account (J-derivatives-04 #2), from our record
    * only: nothing is read from the venue. A browser that reads its own orders from the venue adds them from this.
    */
-  async orderLabelsOf(principal: Principal, owner: string): Promise<{ labels: { venueClientOrderId: string; label: string }[] }> {
+  async orderLabelsOf(
+    principal: Principal,
+    owner: string,
+  ): Promise<{ labels: { venueClientOrderId: string; label: string }[]; types: { venueClientOrderId: string; type: VenueOrderType }[] }> {
     const account = await this.account(owner);
-    const labels = await this.deps.store.orderLabels(principal.userId, account);
-    return { labels: [...labels].map(([venueClientOrderId, label]) => ({ venueClientOrderId, label })) };
+    const notes = await this.deps.store.orderLabels(principal.userId, account);
+    return {
+      labels: [...notes.labels].map(([venueClientOrderId, label]) => ({ venueClientOrderId, label })),
+      types: [...notes.types].map(([venueClientOrderId, type]) => ({ venueClientOrderId, type })),
+    };
   }
 
   /** One order by client id on `account`, enriched with origin and this person's own label (J-derivatives-04 #2). */

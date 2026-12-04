@@ -11,7 +11,7 @@ import type { OrderBook } from '@intafaced/exchange-contract/schemas';
 import type { Loadable } from '../../../data/types';
 import type { ApiResult } from '../../../shared/api';
 import type { Preferences } from '../../../shared/preferences';
-import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { useFreshAsOf, useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueMarket, VenueOrder } from '../../../features/trade/venue-api';
 import { TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { ownerValue, useChartOwnerCounts } from '../../charts/owner-values';
@@ -21,6 +21,7 @@ import { OrderFlowView, type LadderPick } from './OrderFlow';
 import { RowCancelView, type CancelOutcome } from './OneClick';
 import type { DomSetting, FlowMarket, TapePrint } from './order-flow';
 import { placesOf } from './text';
+import { useBalance, useDeskView } from '../futures/desk-view';
 import { flowMarketOf, printsReach, venueBookAsOrderBook, venuePrintsAsTape, venueQueueEstimate } from './venue-flow';
 
 /** The levels a side the DOM reads (the door's most), and the prints the tape and the queue estimate read (its most). */
@@ -94,6 +95,7 @@ export function VenueOrderFlow({
   );
   const book = useMemo(() => loadableOf(bookRead, venueBookAsOrderBook), [bookRead]);
   const tape = useMemo<Loadable<readonly TapePrint[]>>(() => loadableOf(tapeRead, (read) => venuePrintsAsTape(read.value)), [tapeRead]);
+  const tapeAt = useFreshAsOf(tapeRead.data);
   const mine = useMemo<VenueRow[]>(
     () =>
       (openOrders ?? [])
@@ -104,7 +106,7 @@ export function VenueOrderFlow({
   const renderCancel = (orders: VenueRow[]) => (
     <RowCancelView market={flow} orders={orders} instant={instant} onDone={onCancelled} cancelOne={(row) => cancelOne(row.order)} />
   );
-  const tapeAsOf = tapeRead.data ? Date.parse(tapeRead.data.asOf) : null;
+  const tapeAsOf = tapeAt ? Date.parse(tapeAt) : null;
   return (
     <OrderFlowView
       market={flow}
@@ -193,11 +195,14 @@ function VenueQueueRow({
   const { t } = flowCopy.useCopy();
   const amountPlaces = placesOf(market.lotSize);
   const size = (value: string) => fmtAmount(value, { places: amountPlaces });
+  const balance = useBalance();
+  const { hideBalances } = useDeskView();
+  const mine = (value: string | undefined) => (hideBalances ? undefined : value);
   const head = t('My queue order', {
     side: row.side === 'buy' ? t('My queue side buy') : t('My queue side sell'),
-    amount: size(row.remaining),
+    amount: balance(size(row.remaining)),
     asset: market.base,
-    price: fmtPrice(row.price, market.tickSize),
+    price: balance(fmtPrice(row.price, market.tickSize)),
   });
   if (!book || !prints || tapeAsOfMs === null || (!fillWindow.ok && fillWindow.why === 'loading'))
     return (
@@ -236,9 +241,9 @@ function VenueQueueRow({
       data-state="ready"
       data-order-id={row.id}
       data-side={row.side}
-      data-price={row.price}
+      data-price={mine(row.price)}
       data-level-total={q.levelTotal}
-      data-remaining={q.remaining}
+      data-remaining={mine(q.remaining)}
       data-size-ahead={q.sizeAheadAtMost}
       data-as-of={book.datetime}
       data-tape-as-of={new Date(tapeAsOfMs).toISOString()}
@@ -247,7 +252,7 @@ function VenueQueueRow({
       data-window={chance?.windowSeconds ?? ''}
       data-window-start={chance ? new Date(chance.windowStartMs).toISOString() : ''}
       data-traded={chance?.tradedThrough ?? ''}
-      data-to-fill={chance?.sizeToFill ?? ''}
+      data-to-fill={mine(chance?.sizeToFill ?? '')}
       data-complete={chance ? String(chance.complete) : ''}
     >
       <span className="lt-strong">{head}</span>
@@ -263,7 +268,7 @@ function VenueQueueRow({
               traded: size(chance.tradedThrough),
               asset: market.base,
               seconds: chance.windowSeconds,
-              toFill: size(chance.sizeToFill),
+              toFill: balance(size(chance.sizeToFill)),
             })
           : !fillWindow.ok && fillWindow.why === 'unavailable'
             ? t('My queue venue window unread')

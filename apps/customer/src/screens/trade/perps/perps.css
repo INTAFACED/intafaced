@@ -11,6 +11,11 @@
   gap: 0;
 }
 
+/* The desk is calm as the redesign's is: overlays move, data does not, so its loading bars stand still. */
+.pd .lt-ghost .lt-ghost-item {
+  animation: none;
+}
+
 /* The frame fills the window below where it starts, less the space the page keeps under it (PerpsFrame's fitToWindow sets
    --pd-top and --pd-below); each panel scrolls alone. */
 .pd-room {
@@ -25,6 +30,34 @@
   flex: 1;
   min-block-size: 0;
 }
+/* The redesign's frame: each panel its own tile with 2px corners, the tiles 4px apart and 4px in from the
+   window's sides, the page's glow between them. The border between two tiles is the 1px track the kit draws, clear here,
+   with 1.5px either side of it; it still takes the drag, and its hover tint stays. */
+.pd-room > .pd-frame {
+  padding: 0 0.285714286rem 0.214285714rem;
+}
+.pd-frame.lt-split,
+.pd-frame .lt-split {
+  gap: 0.107142857rem;
+}
+.pd-frame[data-hairline] > .lt-split-border:not(:hover, :focus-visible),
+.pd-frame [data-hairline] > .lt-split-border:not(:hover, :focus-visible) {
+  background: transparent;
+}
+/* The redesign draws a computer's desk only: a phone keeps its solid bar over a flat page. */
+@container room (max-width: 1023px) {
+  .pd-room.rd {
+    background: var(--bg);
+  }
+  /* Stacked, a panel shows all it holds: nothing in it is cut at its edge. */
+  .pd-room .pd-panel {
+    overflow: visible;
+  }
+  :where(.pd-room) > .topbar {
+    background: var(--panel);
+    border-block-end: 1px solid var(--border);
+  }
+}
 .pd-frame .lt-split,
 .pd-frame .lt-split-cell {
   min-block-size: 0;
@@ -37,6 +70,11 @@
 .pd-frame .lt-split-cell > :is(.pd-slot, .pd-column) {
   flex: 1 1 0;
   min-block-size: 0;
+}
+@media (max-width: 767px) {
+  .pd-room {
+    --pd-foot: calc(var(--lit-dock-h, 0rem) + env(safe-area-inset-bottom, 0rem));
+  }
 }
 /* A panel's place, and the box it is drawn in: both the size of the cell. While a panel is dragged over it, the part it
    would take is lit. */
@@ -66,7 +104,7 @@
   min-block-size: 0;
 }
 .pd-column-window + .pd-column-window {
-  border-block-start: 1px solid var(--border);
+  margin-block-start: 0.285714286rem;
 }
 .pd-slot[data-drop]::after {
   content: '';
@@ -102,6 +140,7 @@
 }
 .workspace-tabs {
   overflow-x: auto;
+  padding-inline-end: 0.0714rem;
 }
 /* A strip longer than its room shows that it continues: a shade over its far end while there is more (the kit's .lt-tabs
    shade), drawn without an animation so reduced motion keeps it. Elsewhere lt-scroll-row's fade stands in. */
@@ -213,24 +252,54 @@
   flex-direction: column;
   block-size: 100%;
   min-block-size: 0;
+  overflow: hidden;
+  border-radius: 0.142857143rem;
   background: var(--panel);
+}
+/* The panel in use is ringed along its tile's edge (its cell clips anything outside it). */
+.pd-panel:focus-within {
+  outline: 1px solid var(--lit-line-strong);
+  outline-offset: -1px;
 }
 [data-type='order-entry'] > .widget-title,
 [data-type='scanner'] > .widget-title {
   margin-block-end: 0.5714rem;
 }
-/* The row's market search: the redesign's magnifier, opening into a field when it has focus. On the chart the field is
-   the market's name itself. */
-.pd-panel-head:where(:not(.chart-header)) > .pd-panel-search {
+/* The orders title's TEST mark hangs a pixel below its line: room enough to keep it off the note under it, the table
+   still starting where chart-fills-panel-until-book-fits expects it. */
+[data-type='orders'] > .widget-title {
+  margin-block-end: 0.2857rem;
+}
+/* The head's cells, as the redesign draws them: the link square in a cell 45 wide, its square 17 in from the tile's
+   edge, then the market search in a cell as wide as what it shows; each closed by a divider the head's full height. */
+.pd-panel-head > .pd-head-cell {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: stretch;
+  box-sizing: border-box;
+  border-inline-end: 1px solid var(--lit-line);
+}
+.pd-panel-head > .pd-head-link {
+  inline-size: 3.2143rem;
+  padding-inline-start: 1.2143rem;
+}
+.pd-panel-head > .pd-head-search {
   flex: 0 1 auto;
   min-inline-size: 0;
-  margin-inline-start: 2.4286rem;
+  padding-inline: 0.6429rem 0.8571rem;
+}
+/* The row's market search: the redesign's magnifier, opening into a field when it has focus. On the chart the field is
+   the market's name itself. */
+.pd-panel-head:where(:not(.chart-header)) .pd-panel-search {
+  flex: 0 1 auto;
+  min-inline-size: 0;
 }
 .pd .pd-panel-search [data-part='box'] {
-  inline-size: 1.7143rem;
+  inline-size: 1rem;
   min-block-size: 1.7143rem;
-  padding-inline: 0.3571rem;
-  gap: 0.3571rem;
+  padding-inline: 0;
+  gap: 0.5rem;
   border-color: transparent;
   background: transparent;
   color: var(--muted);
@@ -246,10 +315,12 @@
 .pd :is([data-type='asset'], [data-type='option-chain']) .pd-panel-search [data-part='box'] input {
   padding: 0;
   color: var(--text);
-  font-weight: 600;
+  font-size: 0.9286rem;
+  font-weight: 700;
 }
 .pd .pd-panel-search:focus-within [data-part='box'] {
   inline-size: 9rem;
+  padding-inline: 0.3571rem;
   border-color: var(--border);
 }
 .pd-panel-search [data-part='before'] {
@@ -303,10 +374,56 @@
   block-size: 8rem;
 }
 
+/* The top bar and, on a phone, the bar of the desk's parts under it: one head. A computer draws only the top bar. */
+.pd-head {
+  display: contents;
+}
+
 /* A phone, or a narrow window: the panels stack and the page scrolls. */
 @container room (max-width: 1023px) {
   .pd-room {
     block-size: auto;
+    --pd-foot: env(safe-area-inset-bottom, 0rem);
+  }
+  /* One part of the layout at a time: the head stays at the top, the shown part under it, Long and Short at the foot. */
+  .pd-head {
+    position: sticky;
+    inset-block-start: var(--if-banner-offset, 0rem);
+    z-index: 45;
+    display: block;
+    background: var(--panel);
+  }
+  :where(.rd) .pd-head > .topbar {
+    position: relative;
+    inset-block-start: auto;
+  }
+  /* A layout with more parts than the window is wide scrolls its bar, never the page. */
+  .pd-phone-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .pd-phone-part[hidden] {
+    display: none !important;
+  }
+  .pd-room:has(> .pd-foot-pair) {
+    padding-block-end: 5rem;
+  }
+  .pd-room > .pd-foot-pair {
+    position: fixed;
+    inset-inline: 0.75rem;
+    inset-block-end: calc(var(--pd-foot) + 0.5rem);
+    z-index: 44;
+    margin-inline: 0;
+  }
+  .pd-room:has(:is(input, textarea, select, [contenteditable='true']):focus) > .pd-foot-pair {
+    display: none;
+  }
+  /* A panel not drawn yet holds a panel's height, so the ones after it stay below the screen until it is drawn. */
+  .pd-later {
+    min-block-size: 20rem;
+  }
+  .pd-later[data-tall] {
+    min-block-size: 28rem;
   }
   .pd-frame,
   .pd-split {
@@ -340,19 +457,40 @@
     height: auto;
     flex-wrap: wrap;
   }
-  /* The recent orders come after the positions: as cards they are long. */
-  .pd-split > .lt-split-cell:has([data-type='orders']):not(:has([data-type='positions'])) {
-    order: 1;
-  }
-  /* The bar takes two rows: the layouts, then the keys; the venue's name folds away after its mark. */
+  /* The bar is one row, kept in view: the app's links, the layouts and the menu that holds the rest. */
   :where(.rd) .topbar {
+    position: sticky;
+    inset-block-start: var(--if-banner-offset, 0rem);
+    z-index: 45;
     display: flex;
     flex: none;
-    flex-wrap: wrap;
     height: auto;
-    justify-content: space-between;
-    column-gap: 0.2857rem;
+    gap: 0.2857rem;
     padding-block: 0.2857rem;
+    padding-inline: 0.5714rem;
+  }
+  :where(.rd) .topbar-left {
+    flex: 1;
+  }
+  :where(.rd) .topbar-more {
+    flex: none;
+  }
+  :where(.rd) .topbar-rest {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.2857rem;
+    padding-block: 0.2857rem;
+    padding-inline: 1rem 0.5714rem;
+    border-block-end: 1px solid var(--border);
+    background: var(--panel);
+  }
+  :where(.rd) .topbar-account {
+    margin-inline-start: 0.2857rem;
   }
   :where(.rd) .plus-btn {
     margin-inline-start: 0;

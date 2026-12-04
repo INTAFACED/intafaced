@@ -7,21 +7,24 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
+import { flatFrame } from './flat-frame.test-util';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { ASOF, mockState, run, bestPrices } = vi.hoisted(() => ({
+const { ASOF, mockState, run, bestPrices, preview } = vi.hoisted(() => ({
   ASOF: '2026-12-01T00:00:00Z',
   mockState: { markets: [], positions: [] } as { markets: unknown[]; positions: unknown[] },
   run: vi.fn(),
   bestPrices: vi.fn(),
+  preview: vi.fn(),
 }));
 
 vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../../features/trade/risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
 }));
-vi.mock('../../../features/trade/venue/shared-read', () => ({
+vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
     if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
     if (key === 'venue-gated-list')
@@ -49,7 +52,7 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
       reload: vi.fn(),
     }),
     useVenueActions: () => ({ run, resend: vi.fn() }),
-    useVenueApi: () => ({ preview: vi.fn(), bestPrices }),
+    useVenueApi: () => ({ preview, bestPrices }),
   };
 });
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
@@ -131,7 +134,35 @@ beforeEach(() => {
     ok: true,
     data: { asOf: ASOF, value: { symbol, bid: '2999', ask: '3000' }, slippageCapBps: { known: true, value: '50' } },
   }));
+  preview.mockReset();
+  preview.mockImplementation(async (_owner: string, intent: { symbol: string }) => ({
+    ok: true,
+    data: {
+      venueId: 'hyperliquid',
+      asOf: ASOF,
+      value: {
+        symbol: intent.symbol,
+        kind: 'perpetual',
+        lock: { asset: 'USDC', amount: '0' },
+        role: 'taker',
+        venueFee: { known: true, value: { asset: 'USDC', amount: '0.018837' } },
+        builderFee: { known: true, value: { asset: 'USDC', amount: '0.006279' } },
+        perpetual: null,
+      },
+    },
+  }));
 });
+
+/** The ETH-PERP row's Close button, as the percent field names it now. */
+function closeButton(row: HTMLElement, name: string) {
+  return [...row.querySelectorAll<HTMLButtonElement>('[data-testid="venue-close"] button')].find((b) => b.textContent?.trim() === name)!;
+}
+/** The close review sheet's Confirm close button. */
+function confirmButton() {
+  return [...document.querySelectorAll<HTMLButtonElement>('[data-testid="venue-close-review"] button')].find(
+    (b) => b.textContent?.trim() === 'Confirm close',
+  )!;
+}
 
 afterEach(() => {
   if (root) {
@@ -146,14 +177,16 @@ describe('a position row closes on its own contract while the desk shows another
   it('Close 40% on the ETH-PERP row, with the desk on BTC-PERP, sends 0.021 ETH-PERP and names the close in ETH', async () => {
     root = createRoot(host);
     const mounted = root;
-    act(() => mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" />));
+    act(() =>
+      mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />),
+    );
     const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
     expect(row).not.toBeNull();
-    const close = [...row.querySelectorAll<HTMLButtonElement>('[data-testid="venue-close"] button')].find(
-      (b) => b.textContent?.trim() === 'Close 40%',
-    )!;
     await act(async () => {
-      close.click();
+      closeButton(row, 'Close 40%').click();
+    });
+    await act(async () => {
+      confirmButton().click();
     });
     expect(run).toHaveBeenCalledTimes(1);
     // 40% of 0.053 is 0.0212, rounded down to ETH-PERP's lot of 0.001.
@@ -168,5 +201,122 @@ describe('a position row closes on its own contract while the desk shows another
     // The size column names no single asset: the ETH row never sits under "Size (BTC)".
     const sizeHead = [...host.querySelectorAll('[data-testid="venue-positions"] th')].map((th) => th.textContent);
     expect(sizeHead).not.toContain('Size (BTC)');
+  });
+});
+
+// Close sends nothing on its own press. It opens a review of the exact order (size, side, worst price and fees,
+// from svc-trade's preview of it); only Confirm close sends it, once however often it is pressed. Cancel sends nothing.
+describe('a position close is sent only after its review is confirmed', () => {
+  it('Close 40% opens a review naming the size, side, worst price and fees, and sends nothing until Confirm close', async () => {
+    root = createRoot(host);
+    const mounted = root;
+    act(() =>
+      mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />),
+    );
+    const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
+    await act(async () => {
+      closeButton(row, 'Close 40%').click();
+    });
+    // Pressed, nothing sent: the review is open, previewed by svc-trade with the very order Confirm would send.
+    expect(run).not.toHaveBeenCalled();
+    expect(preview).toHaveBeenCalledTimes(1);
+    const review = document.querySelector<HTMLElement>('[data-testid="venue-close-review"]')!;
+    expect(review).not.toBeNull();
+    const line = (name: string) => review.querySelector<HTMLElement>(`[data-line="${name}"]`)!;
+    // 40% of 0.053 ETH is 0.0212, down to the lot: 0.021. A long closes with a sell. The worst price shown is the one sent.
+    expect(line('close-size').dataset.value).toBe('0.021');
+    expect(line('close-size').textContent).toContain('0.021 ETH');
+    expect(line('close-side').dataset.value).toBe('sell');
+    expect(line('close-side').textContent).toContain('Sell, reduce-only, at the market');
+    const sent = preview.mock.calls[0]![1] as { price: string; amount: string; side: string; reduceOnly: boolean };
+    expect(sent).toMatchObject({ amount: '0.021', side: 'sell', reduceOnly: true, symbol: 'ETH-PERP' });
+    expect(line('worst-price').dataset.value).toBe(sent.price);
+    expect(line('worst-price').textContent).toContain('USDC');
+    expect(line('venue-fee').textContent).toContain('0.018837 USDC');
+    expect(line('builder-fee').textContent).toContain('0.006279 USDC');
+
+    // Confirm close pressed twice in the same moment: the reviewed order, sent once.
+    run.mockResolvedValue({ kind: 'outcome', outcome: { definite: true, accepted: true }, reused: false, clientOrderId: null, nonce: 1 });
+    let resolve: (v: unknown) => void = () => {};
+    run.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+    await act(async () => {
+      const confirm = confirmButton();
+      confirm.click();
+      confirm.click();
+    });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0]![0]).toEqual(sent);
+    await act(async () => resolve({ kind: 'refused', code: 'test', message: 'TEST', beforeWallet: true }));
+    expect(document.querySelector('[data-testid="venue-close-review"]')).toBeNull();
+  });
+
+  it('Cancel on the review sends nothing, and a refused preview names its reason and sends nothing', async () => {
+    root = createRoot(host);
+    const mounted = root;
+    act(() =>
+      mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />),
+    );
+    const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
+    await act(async () => {
+      closeButton(row, 'Close 40%').click();
+    });
+    const cancel = [...document.querySelectorAll<HTMLButtonElement>('[data-testid="venue-close-review"] button')].find(
+      (b) => b.textContent?.trim() === 'Cancel',
+    )!;
+    await act(async () => {
+      cancel.click();
+    });
+    expect(document.querySelector('[data-testid="venue-close-review"]')).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+
+    preview.mockResolvedValueOnce({ ok: false, code: 'trade.close_slippage_unset', message: 'TEST close tolerance is blank' });
+    await act(async () => {
+      closeButton(row, 'Close 40%').click();
+    });
+    expect(document.querySelector('[data-testid="venue-close-review"]')).toBeNull();
+    expect(row.querySelector('[data-testid="venue-close-refused"]')?.textContent).toBe(
+      'The close was not sent: TEST close tolerance is blank',
+    );
+    expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Close key is off, with the reason beside it, unless the percent is a whole number from 1 to 100', () => {
+  const RANGE = 'Enter a whole number from 1 to 100.';
+  async function typed(value: string) {
+    root = createRoot(host);
+    const mounted = root;
+    act(() =>
+      mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />),
+    );
+    const close = host.querySelector<HTMLElement>(
+      '[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"] [data-testid="venue-close"]',
+    )!;
+    const box = close.querySelector('input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, value);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    return { close, box };
+  }
+
+  it.each(['0', '150', 'abc', '', '1.5', '-5', '1e1'])('"%s": the key is off and the box says why', async (value) => {
+    const { close, box } = await typed(value);
+    const key = close.querySelector('button')!;
+    expect(key.disabled).toBe(true);
+    expect(key.textContent?.trim()).toBe('Close');
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(box.getAttribute('aria-describedby')!)?.textContent).toBe(RANGE);
+  });
+
+  it.each(['1', '100'])('"%s": the key is on and opens the review', async (value) => {
+    const { close } = await typed(value);
+    const key = closeButton(close.parentElement!, `Close ${value}%`);
+    expect(key.disabled).toBe(false);
+    expect(close.textContent).not.toContain(RANGE);
+    await act(async () => {
+      key.click();
+    });
+    expect(preview).toHaveBeenCalledTimes(1);
   });
 });

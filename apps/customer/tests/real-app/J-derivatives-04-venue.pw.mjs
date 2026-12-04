@@ -18,6 +18,7 @@ import {
 } from './venue.mjs';
 import { venueBook } from './venue-reads.mjs';
 import { doorCalls, ledgerUntouched, ledgerView } from './venue-door.mjs';
+import { moreOrderOptions } from './ticket-more.mjs';
 
 // J-derivatives-04's venue steps on the person's own venue account (the launch money model: the venue holds the margin
 // and the orders, the ledger posts nothing), in the running app against the stack's TEST venue simulator
@@ -126,9 +127,11 @@ async function restFromDesk(page, owner, size, price, label = '', side = 'long')
   const t = ticket(page);
   const Side = side === 'long' ? 'Long' : 'Short';
   await t.getByRole('button', { name: Side, exact: true }).click();
-  await t.getByRole('button', { name: 'Limit', exact: true }).click();
+  await t.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await t.getByRole('option', { name: 'Limit', exact: true }).click();
   await t.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill(size);
   await t.getByRole('textbox', { name: 'Price', exact: true }).fill(price);
+  await moreOrderOptions(t);
   await t.getByRole('textbox', { name: 'Label (optional)', exact: true }).fill(label);
   await t.getByRole('button', { name: `Review ${side}`, exact: true }).click();
   const sheet = page.getByTestId('venue-review');

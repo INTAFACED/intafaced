@@ -72,6 +72,12 @@ export const RATING_SIGNALS = [
   { id: 'macd', label: 'MACD 12 26 9' },
 ] as const;
 
+/**
+ * A rating signal's weight input, named as the account's chart records accept an input name (letters and digits only):
+ * `wSma20`. The old name (`w.sma20`) is carried over once by `currentKeys` in `model.ts`.
+ */
+export const weightKey = (id: string): string => `w${id.charAt(0).toUpperCase()}${id.slice(1)}`;
+
 const period = (key: string, label: string, value: string): InputDef => ({ key, label, kind: 'period', default: value });
 const source: InputDef = { key: 'source', label: 'Source', kind: 'source', default: 'close' };
 
@@ -199,7 +205,7 @@ export const STUDIES: readonly StudyDef[] = [
     short: 'Rating',
     category: 'analytics',
     aliases: ['rating', 'technical rating', 'summary', 'signals', 'counts'],
-    inputs: RATING_SIGNALS.map((s) => ({ key: `w.${s.id}`, label: `Weight: ${s.label}`, kind: 'weight' as const, default: '' })),
+    inputs: RATING_SIGNALS.map((s) => ({ key: weightKey(s.id), label: `Weight: ${s.label}`, kind: 'weight' as const, default: '' })),
     needs: 'bars',
   },
   {

@@ -23,6 +23,7 @@ import { computeStudy, type Refusal, type SeriesOut, type StudyContext, type Stu
 import {
   FRESH_STORE,
   addStudy,
+  currentKeys,
   isStudyStore,
   removeStudy,
   shownOn,
@@ -45,6 +46,7 @@ import { IndicatorDialog, StudySettings, type StudyChanges } from './StudyDialog
 import { useStudyDraw } from './useStudyDraw';
 import { useWords, type StudiesWords } from './words';
 import type { Print } from './math';
+import { PaneLabels } from './PaneLabels';
 import './studies.css';
 
 export interface StudiesBarProps {
@@ -66,6 +68,8 @@ export interface StudiesBarProps {
   treeSlot?: HTMLElement | null;
   /** Kept with the account instead of on this device (the perp desk): the studies as it holds them, and a change to them. */
   account?: AccountStudies;
+  /** What a chart nobody has studied yet starts with; absent, Volume. */
+  fresh?: StudyStore;
   /** The perp desk's Indicators menu: its own rows in place of the bar's keys; the values and panes show while managing. */
   menu?: {
     managing: boolean;
@@ -332,14 +336,20 @@ export function StudiesBar({
   group,
   treeSlot = null,
   account,
+  fresh = FRESH_STORE,
   menu,
 }: StudiesBarProps) {
   const words = useWords();
   const { t, word } = words;
   const { userId } = useSession();
-  const [deviceStore, setDeviceStore] = useDeviceSetting<StudyStore>(storeKey(userId, workbench), FRESH_STORE, isStudyStore);
-  const store = account?.store ?? deviceStore;
-  const setStore = account?.change ?? setDeviceStore;
+  const [deviceStore, setDeviceStore] = useDeviceSetting<StudyStore>(storeKey(userId, workbench), fresh, isStudyStore);
+  const deviceCurrent = useMemo(() => currentKeys(deviceStore), [deviceStore]);
+  const store = account?.store ?? deviceCurrent;
+  const changeDevice = useCallback(
+    (update: (now: StudyStore) => StudyStore) => setDeviceStore((now) => update(currentKeys(now))),
+    [setDeviceStore],
+  );
+  const setStore = account?.change ?? changeDevice;
   const [adding, setAdding] = useState(false);
   // A group command is applied once per chart. The grid keeps the nonce each chart has applied, so a chart whose studies
   // bar mounts after the command fired still applies it, and a remount does not add it again.
@@ -651,6 +661,27 @@ export function StudiesBar({
           </div>,
           treeSlot,
         )}
+      {menu && host ? (
+        <PaneLabels
+          element={host.element}
+          heights={() => host.chart.panes().map((pane) => pane.getHeight())}
+          labels={paneOrder.flatMap((id) => {
+            const study = store.studies.find((x) => x.id === id);
+            const result = resultFor(id);
+            if (!study || result?.status !== 'ready') return [];
+            const at = cursor ?? lastTime;
+            return [
+              {
+                id,
+                name: chipText(study, word),
+                values: result.series
+                  .filter((x) => x.pane === 'sub')
+                  .map((x) => ({ name: word(x.name), text: (at === null ? null : valueAt(x, at)) ?? '—' })),
+              },
+            ];
+          })}
+        />
+      ) : null}
       {menu?.rows(
         store.studies.map((s) => ({ id: s.id, name: nameOf(s), open: () => setEditing(s.id) })),
         () => setAdding(true),

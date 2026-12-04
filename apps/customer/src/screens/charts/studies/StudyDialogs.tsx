@@ -9,6 +9,7 @@ import type { ChartInterval } from '../../trade/chart/candles';
 import {
   PALETTE,
   RATING_SIGNALS,
+  weightKey,
   groupByCategory,
   searchStudies,
   studyDef,
@@ -129,10 +130,10 @@ export function StudySettings({
   const toggle = (interval: ChartInterval) =>
     setHidden((now) => (now.includes(interval) ? now.filter((i) => i !== interval) : [...now, interval]));
 
-  const fieldLabel = (input: { key: string; label: string }) =>
-    input.key.startsWith('w.')
-      ? t('Weight for {signal}', { signal: RATING_SIGNALS.find((s) => `w.${s.id}` === input.key)?.label ?? input.key })
-      : word(input.label);
+  const fieldLabel = (input: { key: string; label: string }) => {
+    const signal = RATING_SIGNALS.find((s) => weightKey(s.id) === input.key);
+    return signal ? t('Weight for {signal}', { signal: signal.label }) : word(input.label);
+  };
 
   return (
     <Dialog title={word(def.name)} closeLabel={t('Cancel')} onClose={onClose}>

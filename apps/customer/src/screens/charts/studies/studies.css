@@ -4,6 +4,28 @@
  */
 @layer theme, base, components, utilities;
 @layer components {
+  /* Each indicator pane's name and values, at its top start corner over the chart's own positioned box. */
+  .st-pane-labels {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .st-pane-label {
+    position: absolute;
+    inset-inline-start: var(--if-space-2);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--if-space-2);
+    margin: 0;
+    padding-block-start: var(--if-space-1);
+    font: 500 var(--if-text-xs)/var(--if-leading-xs) var(--if-font-ui);
+    color: var(--if-fg-2);
+  }
+  .st-pane-label-name {
+    color: var(--if-fg);
+  }
+
   .st {
     display: flex;
     flex-direction: column;

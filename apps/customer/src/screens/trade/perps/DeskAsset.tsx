@@ -1,38 +1,37 @@
 import { useMemo, useState } from 'react';
+import { useWhenSet } from '../../../shared/outside';
 import { Button } from '@intafaced/ui/lit';
 import { direction, fmtAmount, fmtPct, fmtPrice, UNKNOWN, useVenueDays, useVenueTickers, useVenueYear, venuePrices } from '../../../data';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
-import type { DeskParts } from '../futures/VenueFuturesDesk';
+import type { ChartLayers } from '../futures/VenueFuturesDesk';
 import { assetName, marketsCopy } from '../markets/copy';
 import { assetCopy } from './asset-copy';
-import { averageSwing, averageVolume, largestMoves, rangeOf, spanOf, type PriceRange } from './asset-figures';
+import { averageSwing, averageVolume, largestMoves, missingOf, rangeOf, spanOf, type Missing, type PriceRange } from './asset-figures';
 import { DeskIcon } from './desk-icons';
 import { hourlyFunding } from './markets-logic';
+import { stepAt } from './price-step';
+import { useDeskPlace } from './places';
+import { WhosTrading } from './WhosTrading';
 import './redesign-panels.css';
 import './scanner.css';
 
-const TABS = ['Summary', 'Volatility', 'Contract'] as const;
+const TABS = ['Summary', 'Volatility', 'Contract', 'Whos trading'] as const;
 type Tab = (typeof TABS)[number];
 
 /**
  * The market the scanner's panels are on (the redesign's asset panel): its price and change, the venue's best bid and ask
  * under them (the same read as the ticket's), keys that bring the order
- * ticket up on a side, its 24-hour and 52-week ranges and its volume; then how much it moves, and its contract.
+ * ticket up on a side, its 24-hour and 52-week ranges and its volume; then how much it moves, its contract, and who is
+ * trading it (WhosTrading.tsx), the tab `/trade/analytics/:pair` opens for a perpetual (places.ts).
  */
-export function DeskAsset({
-  test,
-  market,
-  toTicket,
-}: {
-  test: boolean;
-  market: VenueMarket;
-  toTicket: DeskParts['chartLayers']['toTicket'];
-}) {
+export function DeskAsset({ test, market, toTicket }: { test: boolean; market: VenueMarket; toTicket: ChartLayers['toTicket'] }) {
   const { t } = assetCopy.useCopy();
   const names = marketsCopy.useCopy();
-  const [tab, setTab] = useState<Tab>('Summary');
+  const whos = useDeskPlace() === 'whos-trading';
+  const [tab, setTab] = useState<Tab>(whos ? 'Whos trading' : 'Summary');
+  useWhenSet<Tab>(whos ? 'Whos trading' : null, setTab);
   const { symbol } = market;
   const read = useVenueTickers();
   const tickers = useMemo(() => venuePrices(read), [read]);
@@ -46,7 +45,9 @@ export function DeskAsset({
   const year = yearRead.status === 'ready' ? yearRead.data : [];
   const mark = market.mark.known ? market.mark.value : null;
   const price = (value: string | null) => fmtPrice(value, market.tickSize);
-  const amount = (value: string | null | undefined) => (value ? fmtAmount(value, { compact: true, places: 2 }) : UNKNOWN);
+  const inBaseAsset = (value: string | null | undefined) =>
+    value ? t('In base', { amount: fmtAmount(value, { compact: true, places: 2 }), base: market.baseAsset }) : UNKNOWN;
+  const step = stepAt(market.tickSize, market.priceSignificantFigures, mark);
   const change = ticker?.changePct24h ?? null;
   const span = spanOf(year);
   const moves = largestMoves(year);
@@ -60,7 +61,7 @@ export function DeskAsset({
         <div className="scan-price lt-num">{price(mark)}</div>
         <div className="scan-change lt-num" data-sign={direction(change) ?? undefined}>
           {change === null ? (
-            t('Change unknown')
+            t(`Change ${missingOf(tickers.status)}`)
           ) : (
             <>
               <DeskIcon name="triangle" />
@@ -104,16 +105,21 @@ export function DeskAsset({
         </div>
         {tab === 'Summary' ? (
           <>
-            <Range title={t('Day')} range={rangeOf(day?.low ?? null, day?.high ?? null, mark)} price={price} />
-            <Range title={t('Year')} range={rangeOf(span.low, span.high, mark)} price={price} year />
+            <Range
+              title={t('Day')}
+              range={rangeOf(day?.low ?? null, day?.high ?? null, mark)}
+              missing={missingOf(days.status)}
+              price={price}
+            />
+            <Range title={t('Year')} range={rangeOf(span.low, span.high, mark)} missing={missingOf(yearRead.status)} price={price} year />
             <div className="scan-divider" />
             <Figures
               title={t('Volume')}
               rows={[
-                [t('Volume day'), amount(ticker?.baseVolume24h)],
-                [t('Volume month'), amount(averageVolume(year, 30))],
-                [t('Volume week'), amount(averageVolume(year, 7))],
-                [t('Open interest'), amount(market.openInterest?.known ? market.openInterest.value.size : null)],
+                [t('Volume day'), inBaseAsset(ticker?.baseVolume24h)],
+                [t('Volume month'), inBaseAsset(averageVolume(year, 30))],
+                [t('Volume week'), inBaseAsset(averageVolume(year, 7))],
+                [t('Open interest'), inBaseAsset(market.openInterest?.known ? market.openInterest.value.size : null)],
               ]}
             />
           </>
@@ -138,6 +144,8 @@ export function DeskAsset({
               ]}
             />
           </>
+        ) : tab === 'Whos trading' ? (
+          <WhosTrading market={market} />
         ) : (
           <Figures
             title={t('Contract')}
@@ -147,7 +155,7 @@ export function DeskAsset({
                 t('Most leverage'),
                 market.maxLeverageBps === null ? UNKNOWN : t('Times', { n: fmtAmount(String(market.maxLeverageBps / 10_000)) }),
               ],
-              [t('Tick size'), fmtAmount(market.tickSize)],
+              [t('Tick size'), step === null ? UNKNOWN : fmtAmount(step)],
               [t('Lot size'), fmtAmount(market.lotSize)],
               [t('Least order'), market.minOrderNotional ? `${fmtAmount(market.minOrderNotional)} ${market.quoteAsset}` : UNKNOWN],
             ]}
@@ -162,11 +170,14 @@ export function DeskAsset({
 function Range({
   title,
   range,
+  missing,
   price,
   year = false,
 }: {
   title: string;
   range: PriceRange | null;
+  /** Why the range is missing when it is: a read still out or failed is never called a range the venue doesn't publish. */
+  missing: Missing;
   price: (value: string) => string;
   year?: boolean;
 }) {
@@ -175,7 +186,7 @@ function Range({
     <section className={year ? 'scan-section scan-section--52w' : 'scan-section'}>
       <h3 className="scan-section-head">{title}</h3>
       {range === null ? (
-        <p className="pds-note">{t('Range unknown')}</p>
+        <p className="pds-note">{t(`Range ${missing}`)}</p>
       ) : (
         <>
           <div className="range-bar">

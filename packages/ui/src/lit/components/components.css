@@ -629,9 +629,10 @@
   height: 12px;
   border-radius: 50%;
   background: var(--lit-text-1);
+  /* The knob slides as the redesign's does: 200ms on the medium curve, 0ms under reduced motion. */
   transition:
-    transform var(--lit-t-quick) var(--lit-ease),
-    background-color var(--lit-t-quick) var(--lit-ease);
+    transform var(--if-dur-200) var(--if-ease-medium),
+    background-color var(--if-dur-200) var(--if-ease-medium);
 }
 .lit-switch[aria-checked='true']::before {
   background: var(--lit-text-1);
@@ -697,8 +698,9 @@
   outline: none;
 }
 /* The new look's overlay measure (redesign, 1 Dec): an 8px panel on the raised surface with its hairline and the deep
-   shadow, 13px words, a 14px title; a popover drops in 3px while it fades, a tooltip only fades, both over the quick
-   duration (0ms under reduced motion). */
+   shadow, 13px words, a 14px title. It moves as the redesign's does: a popover fades in while it drops the
+   enter distance into place and leaves the same way, over 100ms on the medium curve; a tooltip only fades, over 200ms
+   (it opens after 500ms and closes after 200ms, TooltipProvider). Every duration is 0ms under reduced motion. */
 .lt-pop {
   min-inline-size: 12rem;
   max-inline-size: min(22rem, calc(100vw - 2rem));
@@ -715,12 +717,12 @@
   box-shadow: var(--lit-glass-shadow);
   outline: none;
   transition:
-    opacity var(--lit-t-quick) var(--lit-ease),
-    translate var(--lit-t-quick) var(--lit-ease);
+    opacity var(--if-dur-100) var(--if-ease-medium),
+    translate var(--if-dur-100) var(--if-ease-medium);
 }
 .lt-pop:is([data-starting-style], [data-ending-style]) {
   opacity: 0;
-  translate: 0 -3px;
+  translate: 0 calc(-1 * var(--if-enter-drop));
 }
 .lt-pop[data-size='wide'] {
   inline-size: min(26rem, calc(100vw - 2rem));
@@ -742,7 +744,7 @@
   font-size: var(--lit-type-micro-size);
   line-height: 1.35;
   box-shadow: var(--lit-glass-shadow);
-  transition: opacity var(--lit-t-quick) var(--lit-ease);
+  transition: opacity var(--if-dur-200) var(--if-ease-medium);
 }
 .lt-tip:is([data-starting-style], [data-ending-style]) {
   opacity: 0;
@@ -755,8 +757,9 @@
 }
 
 /* ---- Menu (controls.tsx) ---- The menu in the new look's overlay measure (redesign, 1 Dec): an 8px panel with 5px above and below, full-bleed 13px
-   rows 34px tall from a computer's width up (40px on a phone, today's touch size), 12px sides, a 10px gap; it drops in
-   3px while it fades, over the quick duration (0ms under reduced motion). */
+   rows 34px tall from a computer's width up (40px on a phone, today's touch size), 12px sides, a 10px gap. It fades in
+   while it drops the enter distance into place and leaves the same way, over 200ms on the medium curve (0ms under
+   reduced motion). */
 .lt-menu {
   display: flex;
   flex-direction: column;
@@ -773,13 +776,13 @@
   line-height: var(--lit-type-label-line);
   outline: none;
   transition:
-    opacity var(--lit-t-quick) var(--lit-ease),
-    translate var(--lit-t-quick) var(--lit-ease);
+    opacity var(--if-dur-200) var(--if-ease-medium),
+    translate var(--if-dur-200) var(--if-ease-medium);
 }
 
 .lt-menu:is([data-starting-style], [data-ending-style]) {
   opacity: 0;
-  translate: 0 -3px;
+  translate: 0 calc(-1 * var(--if-enter-drop));
 }
 
 .lt-menu > .lt-note {
@@ -3349,6 +3352,22 @@ a.lit-button {
   padding-inline: 0.75rem;
   white-space: nowrap;
 }
+/* Small keys (the desk's lists, redesign of 1 Dec): an empty list's key and a search's filter chips 24px tall in the
+   body size, bold; the chips 4px apart. */
+[data-lit-keys='small'] .lit-button[data-size='sm'] {
+  min-block-size: 24px;
+  padding-inline: 8px;
+}
+[data-lit-keys='small'] :is(.lit-button[data-size='sm'], .lit-chips button) {
+  font-size: var(--lit-type-body-size);
+  font-weight: 700;
+}
+[data-lit-keys='small'] .lit-chips {
+  gap: 4px;
+}
+[data-lit-keys='small'] .lit-chips button {
+  min-block-size: 24px;
+}
 /* Step keys stacked at a field's end (a price's + and −): two to the field's height. */
 [data-lit-keys='step'] .lit-button {
   min-block-size: 0;
@@ -3456,8 +3475,9 @@ a.lit-button {
 [data-lit-segmented='title'] > .lit-segmented {
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 0 0.7143rem;
+  gap: 0 0.4286rem;
   padding: 0;
+  padding-inline-end: 1.7857rem;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -3503,10 +3523,9 @@ a.lit-button {
   font-weight: 600;
   letter-spacing: 0.0071rem;
 }
+/* The chosen range is the text colour with no edge or fill, never lime: lime is for keys. */
 [data-lit-segmented='ranges'] > .lit-segmented > button[aria-pressed='true'] {
-  border-color: color-mix(in srgb, var(--lit-up) 80%, transparent);
-  background: color-mix(in srgb, var(--lit-up) 4%, transparent);
-  color: var(--lit-up);
+  color: var(--lit-text-1);
 }
 /* Fields with their words beside the control: the words in a 5rem column (or --fields-words), the control filling the rest, the hint under
    the words, an error across both. In a narrow room each field stacks, its words above its control. */
@@ -3553,22 +3572,28 @@ a.lit-button {
 
 /* A dense order ticket (the perps desk's, in Lime A): `data-lit-ticket='dense'` on the ticket's panel. The ticket marks
    its parts with `data-lit-part` (ticket, sides, types, go); the marks draw nothing without the panel's attribute. */
-/* Long and Short: two equal keys, the chosen one filled in its side's colour, the other quiet. */
+/* Long and Short: one raised track holding two equal halves, the chosen one filled in its side's colour and bold, the
+   other quiet on the track. */
 [data-lit-ticket='dense'] .lit-segmented[data-lit-part='sides'] {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.25rem;
-  padding: 0;
-  background: none;
+  gap: 0;
+  padding: 0.2857rem;
+  border-radius: 0.2857rem;
+  background: var(--lit-solid-bg-raised);
   box-shadow: none;
 }
 [data-lit-ticket='dense'] .lit-segmented[data-lit-part='sides'] button {
-  min-block-size: 2.15rem;
-  border-radius: 0.375rem;
-  background: var(--lit-solid-bg-raised);
+  min-block-size: 1.7143rem;
+  padding-block: 0;
+  border-radius: 0.2143rem;
+  background: none;
   color: var(--lit-text-2);
-  font-weight: 600;
+  font-weight: 400;
   box-shadow: none;
+}
+[data-lit-ticket='dense'] .lit-segmented[data-lit-part='sides'] button[aria-pressed='true'] {
+  font-weight: 700;
 }
 [data-lit-ticket='dense'] .lit-segmented[data-lit-part='sides'] button:first-child[aria-pressed='true'] {
   background: var(--lit-up);
@@ -3588,9 +3613,9 @@ a.lit-button {
 /* Small keys throughout the ticket. The doubled class lifts this to (0,5,0), above the app's primary key rule
    (`:root [data-slot='button'][data-variant='primary']...`, 999px), which the room rule it replaces beat by order. */
 [data-lit-ticket='dense'] .lit-button.lit-button[data-size='md'][data-tone] {
-  min-block-size: 2.15rem;
+  min-block-size: 2.2857rem;
   padding-inline: 0.85rem;
-  border-radius: 0.375rem;
+  border-radius: 0.2857rem;
   font-size: 0.93rem;
 }
 /* A row that opens more (the checklist's settings) keeps its key at the start. */
@@ -3598,9 +3623,40 @@ a.lit-button {
 [data-lit-ticket='dense'] [data-lit-part='fields'] > .lt-stack-tight:has(> .lit-button[aria-expanded]) {
   align-items: flex-start;
 }
-/* The foot's one action: at the end, wide enough to find. */
+/* The foot's keys: bold, as wide as their words; a lone action sits at the end. */
 [data-lit-ticket='dense'] [data-lit-part='go'] > .lit-button {
   justify-self: end;
-  min-inline-size: 8rem;
-  font-weight: 600;
+}
+[data-lit-ticket='dense'] [data-lit-part='go'] .lit-button {
+  font-weight: 700;
+}
+
+/* A room that reacts with one layer (data-lit-react='layer' on its wrapper, the perp desk): the room lays a see-through
+   layer of text 1 over a control under the pointer and pressed, so a part's own hover gives way and keeps its fill, edge
+   and words as at rest. Last in the file, so it wins over each part's own hover. */
+[data-lit-react='layer'] .lit-button[data-tone='primary']:hover:not(:disabled) {
+  background-color: var(--lit-primary-bg);
+}
+[data-lit-react='layer'] .lit-button[data-tone='secondary']:hover:not(:disabled) {
+  background-color: var(--lit-secondary-bg);
+  box-shadow: inset 0 0 0 1px var(--lit-line-strong);
+}
+[data-lit-react='layer'] .lit-button[data-tone='quiet']:hover:not(:disabled) {
+  background-color: transparent;
+}
+[data-lit-react='layer'] .lit-button[data-tone='up']:hover:not(:disabled) {
+  background-color: var(--lit-up);
+}
+[data-lit-react='layer'] .lit-button[data-tone='down']:hover:not(:disabled) {
+  background-color: var(--lit-down);
+}
+[data-lit-react='layer'] .lit-segmented button:not([aria-pressed='true'], [aria-selected='true']):hover,
+[data-lit-react='layer'] .lit-chips button:not([aria-pressed='true']):hover {
+  color: var(--lit-text-2);
+}
+[data-lit-react='layer'] .lit-chips button:hover {
+  box-shadow: inset 0 0 0 1px var(--lit-line-strong);
+}
+[data-lit-react='layer'] [data-lit-segmented='ranges'] > .lit-segmented > button:not([aria-pressed='true']):hover {
+  color: var(--lit-text-3);
 }

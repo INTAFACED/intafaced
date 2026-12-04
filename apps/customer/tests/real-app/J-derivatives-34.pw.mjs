@@ -19,6 +19,7 @@ import { displayedAmount, openExitOrders } from './venue-exits.mjs';
 import { venueStatus } from './venue-reads.mjs';
 import { ledgerUntouched, ledgerView } from './venue-door.mjs';
 import { connectWhenAsked } from './dex.mjs';
+import { moreOrderOptions } from './ticket-more.mjs';
 
 // J-derivatives-34, "I size a trade from what I am willing to lose and tick my checklist before I open it", in the running
 // app against the stack's TEST venue simulator. One test per step, titled "J-derivatives-34 #<n>", run in order on one
@@ -135,7 +136,9 @@ const row = (page) => page.getByTestId('venue-positions').locator(`tr[data-symbo
 async function sizeFromRisk(page, { risk = RISK, stop = STOP } = {}) {
   const t = ticket(page);
   await t.getByRole('button', { name: 'Long', exact: true }).click();
-  await t.getByRole('button', { name: 'Market', exact: true }).click();
+  await t.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await t.getByRole('option', { name: 'Market', exact: true }).click();
+  await moreOrderOptions(t);
   const on = t.getByRole('switch', { name: 'Size from my risk', exact: true });
   if ((await on.getAttribute('aria-checked')) !== 'true') await on.click();
   await expect(on).toHaveAttribute('aria-checked', 'true');
@@ -162,10 +165,12 @@ async function review(page, name) {
 /** The ticket filled for a TEST limit long of `size` ETH at `price` (an opening order resting under the book). */
 async function reviewLimitLong(page, size, price) {
   const t = ticket(page);
+  await moreOrderOptions(t);
   const risk = t.getByRole('switch', { name: 'Size from my risk', exact: true });
   if ((await risk.getAttribute('aria-checked')) === 'true') await risk.click();
   await t.getByRole('button', { name: 'Long', exact: true }).click();
-  await t.getByRole('button', { name: 'Limit', exact: true }).click();
+  await t.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await t.getByRole('option', { name: 'Limit', exact: true }).click();
   await t.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill(size);
   await t.getByRole('textbox', { name: 'Price', exact: true }).fill(price);
   await t.getByRole('textbox', { name: 'Stop loss (optional)', exact: true }).fill('');
@@ -375,6 +380,7 @@ test(`${J} #4 opens the ticket's checklist settings, writes three items and turn
   const { owner } = state();
   await openDesk(page);
   const tk = ticket(page);
+  await moreOrderOptions(tk);
   await tk.getByRole('button', { name: 'Checklist settings', exact: true }).click();
   const settings = tk.getByTestId('checklist-settings');
   for (const [i, item] of ITEMS.entries()) await settings.getByRole('textbox', { name: `Checklist item ${i + 1}`, exact: true }).fill(item);
@@ -509,10 +515,12 @@ test(`${J} #6 closes part of the position, moves its stop and cancels a resting 
   const half = fromUnits((toUnits(before.size) / 2n / toUnits(LOT)) * toUnits(LOT));
   mark = { signed: signatures(wallet), sent: sent.length };
   const tk = ticket(page);
+  await moreOrderOptions(tk);
   const risk = tk.getByRole('switch', { name: 'Size from my risk', exact: true });
   if ((await risk.getAttribute('aria-checked')) === 'true') await risk.click();
   await tk.getByRole('button', { name: 'Short', exact: true }).click();
-  await tk.getByRole('button', { name: 'Market', exact: true }).click();
+  await tk.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await tk.getByRole('option', { name: 'Market', exact: true }).click();
   await tk.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill(half);
   await tk.getByRole('textbox', { name: 'Worst price (slippage limit)', exact: true }).fill('2800');
   await tk.getByRole('textbox', { name: 'Stop loss (optional)', exact: true }).fill('');

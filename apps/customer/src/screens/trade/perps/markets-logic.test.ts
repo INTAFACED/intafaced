@@ -2,7 +2,25 @@
 // search's Recent and Popular groups and its filters, and the recent picks kept in this browser.
 import { describe, expect, it } from 'vitest';
 import type { VenueMarket } from '../../../features/trade/venue-api';
-import { dailyFigures, pressedSort, readRecent, rememberRecent, rowOf, rowsOf, searchGroups, sortDeskRows } from './markets-logic';
+import { pressSort, sortRowsBy, type SortState } from '@intafaced/ui/lit/templates';
+import { sortableOf } from '../../../features/trade/venue/table-view';
+import {
+  dailyFigures,
+  DESK_ROW_KEYS,
+  deskPathOf,
+  isVenueList,
+  PERPS_LIST,
+  SPOT_LIST,
+  readRecent,
+  rememberRecent,
+  rowOf,
+  rowsOf,
+  searchGroups,
+  type DeskRow,
+} from './markets-logic';
+
+/** The list's rows in one sort, through the desk tables' one pipe. */
+const sortDeskRows = (rows: readonly DeskRow[], sort: SortState | null) => sortRowsBy(rows, sortableOf(DESK_ROW_KEYS), sort ? [sort] : []);
 
 function market(symbol: string, kind: 'perpetual' | 'spot', fig: { mark?: string; rate?: string; oi?: string } = {}): VenueMarket {
   return {
@@ -73,12 +91,12 @@ describe('the sort', () => {
       { columnId: 'price', direction: 'desc' as const },
       { columnId: 'price', direction: 'asc' as const },
     ];
-    expect(pressedSort(null, down)).toEqual(down);
-    expect(pressedSort(down, up)).toEqual(up);
-    expect(pressedSort(up, down)).toBeNull();
+    expect(pressSort([], { columnId: 'price', type: DESK_ROW_KEYS.price!.type })).toEqual([down]);
+    expect(pressSort([down], { columnId: 'price', type: DESK_ROW_KEYS.price!.type })).toEqual([up]);
+    expect(pressSort([up], { columnId: 'price', type: DESK_ROW_KEYS.price!.type })).toEqual([]);
     const name = { columnId: 'market', direction: 'asc' as const };
-    expect(pressedSort(up, name)).toEqual(name);
-    expect(pressedSort({ ...name, direction: 'desc' }, name)).toBeNull();
+    expect(pressSort([up], { columnId: 'market', type: DESK_ROW_KEYS.market!.type })).toEqual([name]);
+    expect(pressSort([{ ...name, direction: 'desc' }], { columnId: 'market', type: DESK_ROW_KEYS.market!.type })).toEqual([]);
   });
 });
 
@@ -173,5 +191,17 @@ describe('recent picks', () => {
         },
       }),
     ).toEqual(['A-PERP']);
+  });
+});
+
+describe('the desk a market opens on (#12915)', () => {
+  it('a perpetual on the futures desk, a spot pair on its spot desk', () => {
+    expect(deskPathOf('perpetual', 'BTC-PERP')).toBe('/trade/futures/BTC-PERP');
+    expect(deskPathOf('spot', 'PURR/USDC')).toBe('/trade/spot/PURR%2FUSDC');
+  });
+  it('each desk kind has its own venue list, and neither is a person’s watchlist', () => {
+    expect(isVenueList(PERPS_LIST)).toBe(true);
+    expect(isVenueList(SPOT_LIST)).toBe(true);
+    expect(isVenueList('my-list')).toBe(false);
   });
 });

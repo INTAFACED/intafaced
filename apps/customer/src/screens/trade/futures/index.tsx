@@ -49,6 +49,7 @@ import {
 import { deskCopy } from './desk-copy';
 import { isPlaneOff } from './refusals';
 import { useVenueMode } from '../../../features/trade/use-venue-mode';
+import { VenueReconnecting } from '../../../features/trade/venue-loading';
 import PerpsScreen from '../perps';
 import { PublicVenueDesk } from './PublicVenueDesk';
 import { useVenueMarketStates } from '../../../data/venue-market-states';
@@ -61,15 +62,16 @@ type Tab = 'positions' | 'orders' | 'history' | 'funding' | 'adl' | 'calls' | 't
  * the venue's perpetuals on the customer's own venue account (../perps); with the door off it is today's desk unchanged.
  */
 export default function FuturesScreen(props: ScreenProps) {
-  const { t } = deskCopy.useCopy();
   const venue = useVenueMode();
   // While venue mode is still being read, a neutral skeleton: never today's desk, which could take an order in that window.
   if (venue.mode === 'checking') {
     return (
-      <div role="status" aria-busy="true">
-        {venue.retrying ? <p className="lt-hint">{t('Desk reconnecting')}</p> : null}
-        <Skeleton shape="chart" />
-      </div>
+      <>
+        <div role="status" aria-busy="true">
+          <Skeleton shape="chart" />
+        </div>
+        <VenueReconnecting mode={venue} />
+      </>
     );
   }
   if (venue.mode === 'on') return <PerpsScreen {...props} venue={venue} />;

@@ -7,11 +7,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WatchlistsValue } from '@intafaced/contracts/watchlists-preferences';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
-import { TableSortsProvider } from '../../../features/trade/venue/table-sort';
+import { TableViewsProvider, type TableViews } from '../../../features/trade/venue/table-view';
 import { DeskMarkets } from './DeskMarkets';
-import { tableSortsOf, type DeskSettingsRecord, type DeskSettingsValue } from './desk-settings';
+import type { TableView } from '@intafaced/ui/lit/templates';
+import { DeskIcon } from './desk-icons';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from '../futures/desk-view';
+import { accountSheetAsked, accountSheetHref } from './account-sheet-address';
 import { AccountInfo, todayChange } from './DeskAccount';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -23,6 +25,7 @@ const state = vi.hoisted(() => ({
   commits: [] as unknown[],
   commitOutcome: { ok: true } as { ok: true } | { ok: false; code: string },
   navigated: [] as string[],
+  here: '/trade/futures' as string,
   layoutList: undefined as string | undefined,
   tickers: {} as Record<string, unknown>,
   polled: {} as Record<string, unknown>,
@@ -30,7 +33,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../features/session/session', () => ({ useSession: () => state.session }));
-vi.mock('../../../app/location', () => ({ navigate: (to: string) => state.navigated.push(to) }));
+vi.mock('../../../app/location', () => ({ navigate: (to: string) => state.navigated.push(to), useLocation: () => state.here }));
 vi.mock('../../../features/watchlists', async (original) => {
   const real = await original<typeof import('../../../features/watchlists')>();
   return {
@@ -53,7 +56,8 @@ vi.mock('../../../data', async (original) => ({
   ...(await original<typeof import('../../../data')>()),
   useVenueTickers: () => ({ status: 'ready', asOf: 0, data: { value: state.tickers } }),
 }));
-vi.mock('../../../features/trade/venue/shared-read', () => ({
+vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_load: unknown, key: string) => ({
     data: state.polled[key] ?? null,
     failure: state.polledFailure[key] ?? null,
@@ -231,6 +235,16 @@ describe('the watchlist', () => {
     expect($$('th[aria-sort]').every((th) => th.getAttribute('aria-sort') === 'none')).toBe(true);
   });
 
+  it('a press outside closes the watchlist menu', () => {
+    render(column());
+    const menu = () => $('[data-testid="perps-watchlist-menu"]');
+    click($('[data-testid="perps-watchlist-switch"]'));
+    act(() => void menu()!.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true })));
+    expect(menu()).not.toBeNull();
+    act(() => void document.body.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true })));
+    expect(menu()).toBeNull();
+  });
+
   it('gives the list’s own order back on a header’s third press', () => {
     render(column());
     const press = () => click(button('Sort by Open interest'));
@@ -243,22 +257,20 @@ describe('the watchlist', () => {
     expect($$('th[aria-sort]').every((th) => th.getAttribute('aria-sort') === 'none')).toBe(true);
   });
 
-  it('forgets the account’s kept sort on that third press, so a reload keeps the list’s own order', () => {
-    let kept: DeskSettingsValue = {};
-    const settings: DeskSettingsRecord = {
-      record: { status: 'ready', value: kept },
-      change: async (next) => {
-        kept = next(kept);
-        return { ok: true };
-      },
-    };
-    render(<TableSortsProvider value={tableSortsOf(settings)}>{column()}</TableSortsProvider>);
+  it('keeps the sort with the layout, and on that third press keeps it cleared, so a reload keeps the list’s own order', () => {
+    const kept: Record<string, TableView> = {};
+    const views: TableViews = { of: (table) => kept[table] ?? null, keep: (table, view) => void (kept[table] = view) };
+    render(<TableViewsProvider value={views}>{column()}</TableViewsProvider>);
     const press = () => click(button('Sort by Open interest'));
     press();
     press();
-    expect(kept.sorts).toEqual({ 'watchlist:venue-perpetuals': { columnId: 'openInterest', direction: 'asc' } });
+    expect(kept).toEqual({ 'watchlist:venue-perpetuals': { sort: ['openInterest'] } });
     press();
-    expect(kept.sorts).toEqual({});
+    expect(kept).toEqual({ 'watchlist:venue-perpetuals': { sort: [] } });
+    // A reload: the column drawn again from what was kept.
+    act(() => root!.unmount());
+    render(<TableViewsProvider value={views}>{column()}</TableViewsProvider>);
+    expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
   });
 
   it('shows each market’s day, signed, and a missing figure as missing', () => {
@@ -280,6 +292,7 @@ describe('the watchlist', () => {
       '52-week range',
       'Funding',
       'Open interest',
+      'Market actions',
     ]);
     expect(['24h chg', '24h %', 'Mark', 'Volume'].map((c) => cell('BTC-PERP', c))).toEqual(['−3,813.5', '−3.78%', '97,000.5', '1.3B']);
     expect(['24h chg', '24h %', 'Mark', 'Volume'].map((c) => cell('ETH-PERP', c))).toEqual(['+12.5', '+0.40%', '3,100', '—']);
@@ -529,6 +542,84 @@ describe('the market search', () => {
     expect($('[data-testid="perps-market-search"]')).toBeNull();
   });
 
+  it('holds one key in its field: Close with nothing typed, Clear search once something is, which empties the field', () => {
+    render(column());
+    open();
+    const keys = () => [...search().querySelectorAll('.pdm-search-field button')].map((b) => b.getAttribute('aria-label'));
+    expect(keys()).toEqual(['Close']);
+    type(search().querySelector('input')!, 'eth');
+    expect(keys()).toEqual(['Clear search']);
+    click(button('Clear search'));
+    expect(search().querySelector('input')?.value).toBe('');
+    expect(keys()).toEqual(['Close']);
+    click(button('Close'));
+    expect($('[data-testid="perps-market-search"]')).toBeNull();
+  });
+
+  it('from + Add, pressing a market puts it on the list and closes; the desk keeps its market (#13057)', async () => {
+    state.lists = [
+      { id: 'mine', name: 'Majors', flag: null, sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: ['BTC-PERP'] }] },
+    ] satisfies WatchlistsValue;
+    state.layoutList = 'mine';
+    render(column());
+    click($('[data-testid="perps-watchlist-add"]'));
+    const eth = search().querySelector<HTMLButtonElement>('section[aria-label="Popular"] li[data-symbol="ETH-PERP"] .pdm-hit-open')!;
+    expect(eth.getAttribute('aria-label')).toBe('Add ETH-PERP to Majors');
+    // A market already on the list is greyed out, never opened from here.
+    const btc = search().querySelector<HTMLButtonElement>('section[aria-label="Popular"] li[data-symbol="BTC-PERP"] .pdm-hit-open')!;
+    expect(btc.disabled).toBe(true);
+    expect(btc.getAttribute('aria-label')).toBe('BTC-PERP is on Majors');
+    click(eth);
+    await flush();
+    expect(chosen).toEqual([]);
+    expect($('[data-testid="perps-market-search"]')).toBeNull();
+    act(() => root!.render(column()));
+    expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
+  });
+
+  it('from + Add, a spot pair is added too, not opened on its desk', async () => {
+    state.lists = [
+      { id: 'mine', name: 'Majors', flag: null, sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: [] }] },
+    ] satisfies WatchlistsValue;
+    state.layoutList = 'mine';
+    render(column());
+    click($('[data-testid="perps-watchlist-add"]'));
+    expect(search().querySelector('a')).toBeNull();
+    click(button('Add PURR-USDC to Majors'));
+    await flush();
+    expect(state.navigated).toEqual([]);
+    expect($('[data-testid="perps-market-search"]')).toBeNull();
+    act(() => root!.render(column()));
+    expect(rowIds()).toEqual(['PURR-USDC']);
+  });
+
+  it('from + Add, Escape closes the search and adds nothing', () => {
+    render(column());
+    click($('[data-testid="perps-watchlist-add"]'));
+    act(() => search().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect($('[data-testid="perps-market-search"]')).toBeNull();
+    expect(state.commits).toEqual([]);
+    expect(chosen).toEqual([]);
+  });
+
+  it('the head’s key shows a magnifier, and its search still opens a market', () => {
+    render(column());
+    expect($('[data-testid="perps-market-search-open"] svg')?.outerHTML).toBe(
+      (() => {
+        const probe = document.createElement('div');
+        const r = createRoot(probe);
+        act(() => r.render(<DeskIcon name="search" />));
+        const html = probe.innerHTML;
+        act(() => r.unmount());
+        return html;
+      })(),
+    );
+    open();
+    click(button('Open ETH-PERP'));
+    expect(chosen).toEqual(['ETH-PERP']);
+    expect(state.commits).toEqual([]);
+  });
+
   it('closes on Escape', () => {
     render(column());
     open();
@@ -584,14 +675,14 @@ describe('the account panel', () => {
   const summary = {
     venueId: 'test-venue',
     asOf: '2026-12-01T08:00:00Z',
-    value: { asset: 'USDC', equity: '1769.417', free: '1', usedMargin: '0', maintenanceMargin: '0', marginRatio: { known: false } },
+    value: { asset: 'USDC-PERP', equity: '1769.417', free: '1', usedMargin: '0', maintenanceMargin: '0', marginRatio: { known: false } },
   };
   const history = (range: string, value: string[] | null, pnl: string[] | null) => ({
     venueId: 'test-venue',
     asOf: '2026-12-01T08:00:00Z',
     value: {
       range,
-      asset: 'USDC',
+      asset: 'USDC-PERP',
       accountValue: value ? { known: true, value: value.map((v, i) => ({ at: `2026-12-01T0${i}:00:00Z`, value: v })) } : { known: false },
       pnl: pnl ? { known: true, value: pnl.map((v, i) => ({ at: `2026-12-01T0${i}:00:00Z`, value: v })) } : { known: false },
     },
@@ -612,7 +703,8 @@ describe('the account panel', () => {
     expect(panel.querySelector('[aria-label^="Account value over"]')?.getAttribute('aria-label')).toBe('Account value over One week');
     expect(panel.querySelector('figure')?.getAttribute('data-empty')).toBeNull();
     expect($$('.overview-row').map((row) => row.textContent)).toEqual(['Free to trade1.00 USDC', 'Margin in use0.00 USDC']);
-    expect(button('Deposit')?.getAttribute('href')).toBe('/trade/account');
+    // Deposit opens the trading account's move-money sheet over the desk: the desk's own address, asking for it.
+    expect(button('Deposit')?.getAttribute('href')).toBe('/trade/futures?open=account');
   });
 
   it('offers 3M, YTD and 1Y only where the venue’s whole history shows them truly', () => {
@@ -651,10 +743,56 @@ describe('the account panel', () => {
     for (const figure of ['1,769.417', '1769.417', '69.417', '1,700', '1700']) expect(text).not.toContain(figure);
   });
 
+  it('names the perpetual account it shows, its figures in USDC, never the venue account whole in USDC-PERP (#12978)', () => {
+    state.polled[`perps-account-summary:${OWNER}`] = { ...summary, value: { ...summary.value, asset: 'USDC-PERP', equity: '0' } };
+    state.polled[`perps-account-history:${OWNER}:day`] = {
+      ...history('day', ['0', '0'], ['0', '0']),
+      value: { ...history('day', ['0', '0'], ['0', '0']).value, asset: 'USDC-PERP' },
+    };
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    expect(host.querySelector('h2')?.textContent).toBe('Perp account TEST');
+    expect($('[data-testid="perps-account-equity"]')?.textContent).toBe('0.00 USDC');
+    expect(host.textContent).not.toContain('USDC-PERP');
+  });
+
+  it('today’s change still being read, or not read, never says the venue publishes none (#12978)', () => {
+    state.polled[`perps-account-summary:${OWNER}`] = summary;
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Reading today’s change…');
+    state.polledFailure[`perps-account-history:${OWNER}:day`] = { ok: false, code: 'trade.venue.venue_down', message: 'down' };
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Today’s change was not read from the venue.');
+  });
+
   it('with no wallet it says what would show', () => {
     render(<AccountInfo status={STATUS} owner={null} />);
     expect(host.textContent).toContain('Connect the wallet your venue account belongs to');
     expect($('[data-testid="perps-account-equity"]')).toBeNull();
+  });
+
+  it('Deposit keeps the desk’s market and asks for the move-money sheet; with no wallet yet the panel says the sheet waits for one', () => {
+    state.here = '/trade/futures?symbol=ETH-PERP';
+    render(<AccountInfo status={STATUS} owner={null} />);
+    expect(button('Deposit')?.getAttribute('href')).toBe('/trade/futures?symbol=ETH-PERP&open=account');
+    expect($('[data-testid="perps-account-move-waits"]')).toBeNull();
+    state.here = '/trade/futures?symbol=ETH-PERP&open=account';
+    render(<AccountInfo status={STATUS} owner={null} />);
+    expect($('[data-testid="perps-account-move-waits"]')?.textContent).toBe(
+      'Connect the wallet your venue account belongs to, and your trading account opens to move money.',
+    );
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    expect($('[data-testid="perps-account-move-waits"]')).toBeNull();
+    state.here = '/trade/futures';
+  });
+
+  it('the move-money sheet is asked for by `?open=account` alone, and closing it takes only that off the address', () => {
+    expect(accountSheetAsked('/trade/futures?open=account')).toBe(true);
+    expect(accountSheetAsked('/trade/futures?symbol=BTC-PERP&open=account')).toBe(true);
+    expect(accountSheetAsked('/trade/futures?open=alerts')).toBe(false);
+    expect(accountSheetAsked('/trade/futures')).toBe(false);
+    expect(accountSheetHref('/trade/futures', true)).toBe('/trade/futures?open=account');
+    expect(accountSheetHref('/trade/futures?symbol=BTC-PERP&open=account', false)).toBe('/trade/futures?symbol=BTC-PERP');
+    expect(accountSheetHref('/trade/futures?open=account', false)).toBe('/trade/futures');
   });
 
   it('today’s change is the P&L since 00:00 UTC of the series’ own last day, exact; no point near the start, no figure (#12971)', () => {

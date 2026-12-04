@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { z } from 'zod';
 import { localeDate } from '@intafaced/i18n/display';
 import { Button, EmptyState, Select, StateBlock, formatAsOf } from '@intafaced/ui/lit';
 import { direction, fmtPct, fmtPrice, useVenueTickers, venuePrices } from '../../../data';
@@ -9,7 +10,7 @@ import { isComplete, isOpen } from '../options/ChainTab';
 import { useCheckStatus } from '../options/check';
 import { optionsCopy } from '../options/copy';
 import { useOptionMarkets, useOptionOrders, useOptionQuotes, useOptionsPolicy } from '../options/data';
-import { analyse, policyGaps, timeLeft, type Right } from '../options/model';
+import { analyse, policyGaps, timeLeft, type Right, type Side } from '../options/model';
 import { OrdersTab } from '../options/OrdersTab';
 import { PayoffResult } from '../options/PayoffResult';
 import { RefusedRegion, useFigure } from '../options/shared';
@@ -22,7 +23,7 @@ import { useRoomWriter } from '../rooms/write';
 import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
 import { keptSettings, useDeskSettingsRecord } from './desk-settings';
-import { OptionTicket, useContractName } from './OptionTicket';
+import { OptionTicket, switchSide, useContractName } from './OptionTicket';
 import { deskOptionsCopy } from './options-copy';
 import './redesign-panels.css';
 import './options.css';
@@ -33,10 +34,23 @@ import './options.css';
  */
 export function useDeskOptions() {
   const [contract, setContract] = useState<string | null>(null);
+  const [ticket, setTicket] = useState(false);
   const entry = useState(BLANK_ENTRY);
-  return { contract, setContract, entry };
+  return { contract, setContract, ticket, setTicket, entry };
 }
 export type DeskOptions = ReturnType<typeof useDeskOptions>;
+
+/**
+ * Opens the ticket on `symbol` for `side`: another contract, or another side, starts on one contract (or the size typed)
+ * at its quote's price for that side, the ask to buy and the bid to sell; the same contract and side keep what was typed.
+ */
+export function openTicket(options: DeskOptions, symbol: string, side: Side, quote: OptionQuote | undefined) {
+  const [held, setEntry] = options.entry;
+  if (symbol !== options.contract || side !== held.side)
+    setEntry({ side, size: held.size === '' ? '1' : held.size, price: (side === 'buy' ? quote?.ask : quote?.bid) ?? '' });
+  options.setContract(symbol);
+  options.setTicket(true);
+}
 
 /** The desk trades paper contracts only: whatever the policy says of live orders, a live contract's ticket stays disabled. */
 function paperOnly(policy: Loadable<OptionsPolicy>): Loadable<OptionsPolicy> {
@@ -45,6 +59,19 @@ function paperOnly(policy: Loadable<OptionsPolicy>): Loadable<OptionsPolicy> {
 }
 
 const VIEWS = ['Chain', 'Returns', 'Orders'] as const;
+/**
+ * What an options chain panel keeps in its own layout settings, so a layout switch or a reload draws it as it was left: its
+ * view, call or put, expiry and strike order. Each panel keeps its own; a value that does not read counts as absent.
+ */
+const chainKeptSchema = z
+  .object({ view: z.enum(VIEWS), right: z.enum(['call', 'put']), day: z.string().max(10).nullable(), falling: z.boolean() })
+  .partial()
+  .strict();
+export type ChainKept = z.infer<typeof chainKeptSchema>;
+const keptChain = (value: unknown): ChainKept => {
+  const read = chainKeptSchema.safeParse(value);
+  return read.success ? read.data : {};
+};
 const dayOf = (m: ListedMarket) => m.expiryDatetime?.slice(0, 10) ?? null;
 
 /**
@@ -59,6 +86,8 @@ export function OptionChain({
   choose,
   bar,
   layer,
+  kept,
+  keep,
 }: {
   options: DeskOptions;
   under: VenueMarket;
@@ -67,6 +96,10 @@ export function OptionChain({
   /** Where the panel's row takes the chain's views. */
   bar: HTMLElement | null;
   layer: React.RefObject<HTMLDivElement | null>;
+  /** The view and choices this panel kept in its layout settings (`keptChain` reads them); absent, it starts on the chain. */
+  kept?: unknown;
+  /** Keeps the view and choices in the panel's layout settings, on every change to them. */
+  keep?: (chain: ChainKept) => void;
 }) {
   const { t } = deskOptionsCopy.useCopy();
   const { t: o } = optionsCopy.useCopy();
@@ -78,26 +111,14 @@ export function OptionChain({
   const writer = useRoomWriter();
   const { record } = useDeskSettingsRecord();
   const { check, note } = useCheckStatus(writer, options.contract);
-  const [view, setView] = useState<(typeof VIEWS)[number]>('Chain');
-  const [ticket, setTicket] = useState(false);
+  const [view, setView] = useState<(typeof VIEWS)[number]>(() => keptChain(kept).view ?? 'Chain');
+  const keepChain = (next: ChainKept) => keep?.({ ...keptChain(kept), view, ...next });
   const bySymbol = useMemo(() => new Map((markets.status === 'ready' ? markets.data : []).map((m) => [m.symbol, m])), [markets]);
   const symbols = useMemo(() => new Set(bySymbol.keys()), [bySymbol]);
   const orders = useOptionOrders(symbols, view === 'Orders');
   const market = options.contract === null ? null : (bySymbol.get(options.contract) ?? null);
   const quotes = useOptionQuotes(under.baseAsset);
-  const [, setEntry] = options.entry;
-  const pick = (symbol: string) => {
-    if (symbol !== options.contract) {
-      const quote = quotes.get(symbol);
-      setEntry((held) => ({
-        ...held,
-        size: held.size === '' ? '1' : held.size,
-        price: (held.side === 'buy' ? quote?.ask : quote?.bid) ?? '',
-      }));
-    }
-    options.setContract(symbol);
-    setTicket(true);
-  };
+  const pick = (symbol: string) => openTicket(options, symbol, options.entry[0].side, quotes.get(symbol));
   const notice = (
     <>
       <WriteNotice writer={writer} onCheck={(id) => void check(id)} done={o('Request done')} />
@@ -108,7 +129,7 @@ export function OptionChain({
       ) : null}
     </>
   );
-  const open = ticket && market !== null;
+  const open = options.ticket && market !== null;
   return (
     <div className="rd pd-own pdo">
       {bar
@@ -128,7 +149,10 @@ export function OptionChain({
                   tone="bare"
                   className={one === view ? 'chain-tab is-active' : 'chain-tab'}
                   aria-pressed={one === view}
-                  onClick={() => setView(one)}
+                  onClick={() => {
+                    setView(one);
+                    keepChain({ view: one });
+                  }}
                 >
                   {t(one)}
                 </Button>
@@ -147,7 +171,17 @@ export function OptionChain({
           <OrdersTab open={orders.open} closed={orders.closed} markets={bySymbol} writer={writer} />
         </div>
       ) : (
-        <Chain options={options} under={under} choose={choose} markets={markets} policy={policy} quotes={quotes} pick={pick} />
+        <Chain
+          options={options}
+          under={under}
+          choose={choose}
+          markets={markets}
+          policy={policy}
+          quotes={quotes}
+          pick={pick}
+          kept={keptChain(kept)}
+          keep={keepChain}
+        />
       )}
       {open ? (
         <OptionTicket
@@ -158,7 +192,7 @@ export function OptionChain({
           entry={options.entry}
           startTif={keptSettings(record).orders?.option?.timeInForce}
           layer={layer}
-          close={() => setTicket(false)}
+          close={() => options.setTicket(false)}
           notice={notice}
         />
       ) : null}
@@ -174,6 +208,8 @@ function Chain({
   policy,
   quotes,
   pick,
+  kept = {},
+  keep = () => undefined,
 }: {
   options: DeskOptions;
   under: VenueMarket;
@@ -183,14 +219,17 @@ function Chain({
   /** Each contract's figures, by symbol, when the service has any. */
   quotes: ReadonlyMap<string, OptionQuote>;
   pick: (symbol: string) => void;
+  /** Call or put, expiry and strike order as the panel kept them. */
+  kept?: ChainKept;
+  keep?: (chain: ChainKept) => void;
 }) {
   const { t } = deskOptionsCopy.useCopy();
   const { t: o } = optionsCopy.useCopy();
   const now = useNow(30_000);
   const [{ side }, setEntry] = options.entry;
-  const [right, setRight] = useState<Right>('call');
-  const [day, setDay] = useState<string | null>(null);
-  const [falling, setFalling] = useState(true);
+  const [right, setRight] = useState<Right>(kept.right ?? 'call');
+  const [day, setDay] = useState<string | null>(kept.day ?? null);
+  const [falling, setFalling] = useState(kept.falling ?? true);
   const [shown, setShown] = useState<string | null>(null);
   if (markets.status === 'refused') return <RefusedRegion code={markets.code} />;
   if (markets.status === 'loading' || markets.status === 'empty') return <StateBlock kind="loading" rows={3} />;
@@ -253,11 +292,9 @@ function Chain({
             ['buy', o('Buy')],
             ['sell', o('Sell')],
           ]}
-          onPick={(next) => {
-            const picked = options.contract === null ? undefined : quotes.get(options.contract);
-            const price = next === 'buy' ? picked?.ask : picked?.bid;
-            setEntry((held) => ({ ...held, side: next, price: price ?? held.price }));
-          }}
+          onPick={(next) =>
+            setEntry((held) => switchSide(held, next, options.contract === null ? undefined : quotes.get(options.contract)))
+          }
         />
         <Pair
           label={o('Call or put')}
@@ -266,14 +303,20 @@ function Chain({
             ['call', o('Call')],
             ['put', o('Put')],
           ]}
-          onPick={setRight}
+          onPick={(next) => {
+            setRight(next);
+            keep({ right: next });
+          }}
         />
         <span className="lo-select-wrap">
           <Select
             label={o('Expiry')}
             value={expiry ?? ''}
             options={days.map((one) => ({ value: one, label: formatDay(one) }))}
-            onChange={setDay}
+            onChange={(next) => {
+              setDay(next);
+              keep({ day: next });
+            }}
           />
           <span className="lo-select-chev">
             <DeskIcon name="chevron" />
@@ -289,7 +332,10 @@ function Chain({
               className="pdo-sort"
               data-falling={falling || undefined}
               aria-label={t('Sort strikes')}
-              onClick={() => setFalling(!falling)}
+              onClick={() => {
+                setFalling(!falling);
+                keep({ falling: !falling });
+              }}
             >
               {o('Strike')} <DeskIcon name="sortUp" />
             </Button>

@@ -5784,7 +5784,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "enum": ["cap", "permission_cap"]
+                        "enum": ["cap", "permission_cap", "unsettled"]
                       },
                       {
                         "type": "null"
@@ -6106,7 +6106,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "enum": ["cap", "permission_cap"]
+                        "enum": ["cap", "permission_cap", "unsettled"]
                       },
                       {
                         "type": "null"
@@ -6474,7 +6474,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "enum": ["cap", "permission_cap"]
+                        "enum": ["cap", "permission_cap", "unsettled"]
                       },
                       {
                         "type": "null"
@@ -6825,7 +6825,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "enum": ["cap", "permission_cap"]
+                        "enum": ["cap", "permission_cap", "unsettled"]
                       },
                       {
                         "type": "null"
@@ -19948,13 +19948,27 @@
                   "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
                 },
                 "funding": {
-                  "type": "string",
-                  "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "fundingPayments": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 9007199254740991
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "netPnl": {
                   "anyOf": [
@@ -20503,13 +20517,27 @@
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
               },
               "funding": {
-                "type": "string",
-                "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "fundingPayments": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "netPnl": {
                 "anyOf": [
@@ -25754,6 +25782,23 @@
                 }
               },
               "required": ["venueClientOrderId", "label"],
+              "additionalProperties": false
+            }
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "venueClientOrderId": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": ["limit", "market"]
+                }
+              },
+              "required": ["venueClientOrderId", "type"],
               "additionalProperties": false
             }
           }

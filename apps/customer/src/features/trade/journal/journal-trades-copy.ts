@@ -29,6 +29,7 @@ export const journalTradesCopy = defineCopy('trade.journal.trades', {
   'Journal builder fee': 'Our builder fee',
   'Journal funding column': 'Funding',
   'Journal funding': 'Funding ({count} payments)',
+  'Journal funding unknown': 'Not known: the venue offers no funding history',
   'Journal entry average': 'Entry (size-weighted average)',
   'Journal exit average': 'Exit (size-weighted average)',
   'Journal largest size': 'Largest size held',

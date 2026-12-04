@@ -286,7 +286,7 @@ function AccountPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
             name="ratio"
             balance={false}
             label={t('Margin ratio')}
-            value={s.marginRatio.known ? s.marginRatio.value : t('Not reported')}
+            value={s.marginRatio.known ? `${percentOf(s.marginRatio.value)}%` : t('Not reported')}
           />
         </dl>
       ) : null}

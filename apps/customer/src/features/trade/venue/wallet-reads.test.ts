@@ -116,6 +116,11 @@ const VENUE: Record<string, unknown> = {
 
 /** The person's own labels, as the door's record answers them (TEST). */
 const LABELS = [{ venueClientOrderId: '0x000000000000000000000000000000ab', label: 'my-dip-buy' }];
+/** The type the person placed each order as, from the door's record: the venue recorded 0x…13, a market order, as a limit. */
+const TYPES = [
+  { venueClientOrderId: '0x000000000000000000000000000000ab', type: 'limit' },
+  { venueClientOrderId: '0x00000000000000000000000000000013', type: 'market' },
+];
 
 /** A door that answers its status and counts every other read it is asked. */
 function door(status: unknown) {
@@ -126,7 +131,7 @@ function door(status: unknown) {
       if (path === '/venue/status') return Response.json(status);
       if (path === '/venue/submit') return Response.json({});
       asked.push(path);
-      if (path === '/api/trade/trpc/venueOrderLabels.list') return Response.json({ result: { data: { labels: LABELS } } });
+      if (path === '/api/trade/trpc/venueOrderLabels.list') return Response.json({ result: { data: { labels: LABELS, types: TYPES } } });
       return Response.json({ venueId: 'hyperliquid-testnet', value: [], asOf: new Date(0).toISOString() });
     },
   });
@@ -183,7 +188,10 @@ describe("the desk's own-wallet reads", () => {
     const { api, asked } = door({ ...STATUS, walletReads: NAMED });
     const read = await venueApi(api).accountSummary(OWNER);
     expect(asked).toEqual([]);
-    expect(sent.map((s) => s.body)).toEqual([{ type: 'clearinghouseState', user: OWNER.toLowerCase() }]);
+    expect(sent.map((s) => s.body)).toEqual([
+      { type: 'clearinghouseState', user: OWNER.toLowerCase() },
+      { type: 'userAbstraction', user: OWNER.toLowerCase() },
+    ]);
     expect(read.ok && read.data.value).toMatchObject({ equity: '125.5', free: '100.25', usedMargin: '0', maintenanceMargin: '12.55' });
     const plain = door(STATUS);
     await venueApi(plain.api).accountSummary(OWNER);
@@ -280,10 +288,13 @@ describe("the desk's own-wallet reads", () => {
     const venue = venueApi(api);
     const first = await venue.orderHistory(OWNER, { limit: '20' });
     expect(sent.map((s) => s.body)).toContainEqual({ type: 'historicalOrders', user: OWNER.toLowerCase() });
-    expect(first.ok && first.data.orders.map((r) => [r.order.venueClientOrderId, r.order.status, r.order.label, r.placedAt])).toEqual([
-      ['0x00000000000000000000000000000013', 'filled', null, new Date(1795435180000).toISOString()],
-      ['0x00000000000000000000000000000012', 'filled', null, new Date(1795435150000).toISOString()],
-      ['0x000000000000000000000000000000ab', 'canceled', 'my-dip-buy', new Date(1795435100000).toISOString()],
+    // Each order in the type the person placed it as, from the door's record; one placed elsewhere keeps the venue's word.
+    expect(
+      first.ok && first.data.orders.map((r) => [r.order.venueClientOrderId, r.order.status, r.order.type, r.order.label, r.placedAt]),
+    ).toEqual([
+      ['0x00000000000000000000000000000013', 'filled', 'market', null, new Date(1795435180000).toISOString()],
+      ['0x00000000000000000000000000000012', 'filled', 'limit', null, new Date(1795435150000).toISOString()],
+      ['0x000000000000000000000000000000ab', 'canceled', 'limit', 'my-dip-buy', new Date(1795435100000).toISOString()],
     ]);
     expect(first.ok && first.data.next).toBeNull();
     // A filter, and a page marker naming the order the page before ended on.

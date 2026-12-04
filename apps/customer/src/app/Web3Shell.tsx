@@ -14,6 +14,7 @@ import { SessionNotice } from './SessionNotice';
 import { isHiddenPath } from './feature-registry';
 import { shellCopy } from './shell-copy';
 import '../features/protocol/web3-shell.css';
+import { AlertPopups } from '../screens/notifications/AlertPopups';
 
 /** Web3 nav (IA-SPEC 2.8): label key, route, and the path prefixes that mark it current. */
 const NAV = [
@@ -66,6 +67,7 @@ function Web3Frame({ path, children }: { path: string; children: ReactNode }) {
     <HideBalancesProvider hidden={false}>
       <TooltipProvider>
         <ToastProvider closeLabel={shell('Dismiss')}>
+          <AlertPopups />
           <div className="if-app web3-app" data-shell="web3">
             <a href="#main" className="skip-link">
               {t('skip')}

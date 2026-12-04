@@ -1,7 +1,6 @@
 import { useId, useImperativeHandle, useState, type Ref } from 'react';
-import { Button, ButtonLink, Field, Segmented } from '@intafaced/ui/lit';
+import { Field, Segmented } from '@intafaced/ui/lit';
 import { KeyValue } from '@intafaced/ui/lit/templates';
-import { useWallet } from '../../../features/protocol';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import { VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
@@ -10,6 +9,7 @@ import { ticketSummary } from './ticket-summary';
 import { bpsToPercent } from './venue-risk-logic';
 import { futuresVenueCopy } from './venue-copy';
 import { ticketPreviewCopy } from './ticket-preview-copy';
+import { WalletStep } from './NextStep';
 import type { TicketHandle } from './VenueTicket';
 
 /**
@@ -34,7 +34,6 @@ export function TicketPreview({
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const p = ticketPreviewCopy.useCopy().t;
-  const wallet = useWallet();
   const venue = useVenueApi();
   const best = useVenueRead((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
   const [size, setSize] = useState('');
@@ -92,6 +91,8 @@ export function TicketPreview({
     size,
     entry,
     position: usable === null ? undefined : { leverageBps: usable * 10_000, marginMode: 'cross' },
+    held: undefined,
+    reduceOnly: false,
     builderFeeBps: status.builder?.feeBps ?? null,
   });
   const quoted = (value: string | null) => (value === null ? p('At review') : `${displayAmount(value)} ${market.quoteAsset}`);
@@ -99,8 +100,6 @@ export function TicketPreview({
     market.takerFeeBps.known && market.makerFeeBps.known
       ? p('Venue fees', { taker: bpsToPercent(market.takerFeeBps.value), maker: bpsToPercent(market.makerFeeBps.value) })
       : p('Venue fees by tier');
-  const first = wallet.wallets[0];
-  const connectedOnOtherNetwork = wallet.status === 'connected' && wallet.guard !== null && !wallet.guard.ok;
   return (
     <section className="lt-panel" aria-label={t('Ticket')} data-testid="venue-ticket-preview">
       <h2 className="lt-panel-title">{t('Ticket')}</h2>
@@ -162,24 +161,7 @@ export function TicketPreview({
         {fees}
       </p>
       <p className="lt-hint">{status.tradesSignedBy === 'session_key' ? p('Next step') : p('Next step wallet')}</p>
-      {connectedOnOtherNetwork ? (
-        <Button tone="primary" data-testid="venue-ticket-preview-go" onClick={() => void wallet.switchNetwork()}>
-          {p('Switch go')}
-        </Button>
-      ) : first ? (
-        <Button
-          tone="primary"
-          data-testid="venue-ticket-preview-go"
-          disabled={wallet.status === 'connecting'}
-          onClick={() => void wallet.connect(first)}
-        >
-          {p('Connect go', { name: first.info.name })}
-        </Button>
-      ) : (
-        <ButtonLink tone="primary" href="/wallet/embedded" data-testid="venue-ticket-preview-go">
-          {p('Make wallet go')}
-        </ButtonLink>
-      )}
+      <WalletStep testId="venue-ticket-preview-go" />
     </section>
   );
 }

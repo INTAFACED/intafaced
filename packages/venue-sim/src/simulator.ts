@@ -96,6 +96,7 @@ import {
   type UserVenueSubAccountReads,
   type UserVenueTransfer,
   type UserVenueWithdrawal,
+  type UserVenueMarginChange,
   type VenueAssetAmount,
   type VenueIntent,
   type VenueBook,
@@ -107,6 +108,7 @@ import {
   type VenueOtherFee,
   type VenueBestPrices,
   type VenuePerpetualPrice,
+  type VenueSpotDay,
   type VenueMarginMode,
   type VenueRefusalCode,
   type VenueSignature,
@@ -571,6 +573,11 @@ export interface SimOptions {
   readonly ordersPerAction?: number;
   /** True when this TEST venue lowers a resting order's amount in place (`amend_order`), as its descriptor declares it. */
   readonly amendsInPlace?: boolean;
+  /**
+   * False when this TEST venue's cancel-and-replace (`replace_order`) carries no builder fee, as its descriptor declares
+   * it: a replacement that carries one is refused, as Hyperliquid's `modify` is. Default: none declared.
+   */
+  readonly replacesCarryBuilderFee?: boolean;
   /** The most orders this TEST venue cancels in one signed action (`cancel_orders`). Default: none declared. */
   readonly cancelsPerAction?: number;
   /**
@@ -609,6 +616,8 @@ interface AccountState {
   readonly valueAtFills: UserVenueHistoryPoint[];
   readonly positions: Map<string, PositionState>;
   readonly withdrawals: Map<string, UserVenueWithdrawal>; // by nonce
+  /** Every signed isolated margin change the venue applied, by its nonce (`marginChange`). */
+  readonly marginChanges: Map<string, UserVenueMarginChange>;
   readonly builderApprovals: Map<string, Amount>;
   readonly agents: Map<string, UserVenueAgent>;
   readonly deposits: Set<string>;
@@ -702,6 +711,8 @@ interface OrderState {
   readonly marginMode: VenueMarginMode | null;
   /** What the order locks per unit of size: the quote notional (spot buy), 1 (spot sell), or margin plus the most fees (perp). */
   readonly lockPerUnit: Amount;
+  readonly closeLockPerUnit?: Amount;
+  closing?: Amount;
   /** The deployer margin account the order's lock sits in (a market with `marginAccount`), or `null`: the main balances. */
   readonly marginAccount: string | null;
   /** A trigger order attached to an entry: the entry, and the size the person asked for (it arms on what the entry filled). */
@@ -738,6 +749,8 @@ function truncate(value: Amount, drop: number): Amount {
 const PRINTS_KEPT = 5_000;
 /** The most prints one read answers. */
 const MARKET_READ_MAX = 500;
+/** The day a spot market's published figures cover: the last 24 hours on the simulator's clock (`spotDays`). */
+const SPOT_DAY_MS = 24 * 60 * 60 * 1000;
 /** The most candles one read answers (matches the chart workbench's 720-bar history depth). */
 const CANDLE_READ_MAX = 720;
 
@@ -955,6 +968,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       ...(options.positionMoves ? { positionMoves: true } : {}),
       ...(options.ordersPerAction !== undefined ? { ordersPerAction: options.ordersPerAction } : {}),
       ...(options.amendsInPlace ? { amendsInPlace: true } : {}),
+      ...(options.replacesCarryBuilderFee === false ? { replacesCarryBuilderFee: false } : {}),
       // The TEST venue moves a resting trigger order's price in place (J-derivatives-32); Hyperliquid's adapter does not
       // offer it, as its modify carries no builder fee (venue-hyperliquid not-offered.ts).
       movesTriggersInPlace: true,
@@ -1706,6 +1720,48 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   }
 
   /**
+   * Every listed spot market's last 24 hours on the simulator's own clock, from the prints it keeps: the day's high, low
+   * and volumes, the quote volume each print's price times its amount, cut down to the unit. A market with no print in the
+   * day has zero volume and no high or low. TEST: once the simulator has let go of a print from within the day (it keeps
+   * `PRINTS_KEPT` a market), that day is not whole, so its figures are left out, never a part of one.
+   */
+  async spotDays(): Promise<AsOf<readonly VenueSpotDay[]>> {
+    this.up();
+    const nowMs = this.clock().getTime();
+    const fromMs = nowMs - SPOT_DAY_MS;
+    const list: VenueSpotDay[] = [];
+    for (const m of this.marketsBySymbol.values()) {
+      if (m.kind !== 'spot') continue;
+      const kept = this.prints.get(m.symbol) ?? [];
+      const oldest = kept[0];
+      if (kept.length >= PRINTS_KEPT && oldest !== undefined && oldest.tradedAt.getTime() >= fromMs) {
+        list.push({ symbol: m.symbol });
+        continue;
+      }
+      let highPrice: Amount | undefined;
+      let lowPrice: Amount | undefined;
+      let baseVolume: Amount = ZERO;
+      let volume: Amount = ZERO;
+      for (const p of kept) {
+        const t = p.tradedAt.getTime();
+        if (t < fromMs || t > nowMs) continue;
+        if (highPrice === undefined || compare(p.price, highPrice) > 0) highPrice = p.price;
+        if (lowPrice === undefined || compare(p.price, lowPrice) < 0) lowPrice = p.price;
+        baseVolume = add(baseVolume, p.amount);
+        volume = add(volume, mul(p.price, p.amount, 'floor'));
+      }
+      list.push({
+        symbol: m.symbol,
+        baseVolume,
+        volume,
+        ...(highPrice === undefined || lowPrice === undefined ? {} : { highPrice, lowPrice }),
+      });
+    }
+    list.sort((a, b) => a.symbol.localeCompare(b.symbol));
+    return this.asOf(list);
+  }
+
+  /**
    * The funding the venue published on the perpetual `symbol` at each whole interval since `since`, oldest first
    * (J-charts-desk-04 #6). TEST: the simulator's history is its configured rate at every settled interval of the last
    * `FUNDING_HISTORY_MS` on its own clock (it settles none), capped at `FUNDING_HISTORY_ROWS` rows.
@@ -1842,7 +1898,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     const perp = market.kind === 'perpetual';
     const setting = perp ? state.leverage.get(market.symbol) : undefined;
     const builderFee = intent.builderFee ? { builder: intent.builderFee.builder.toLowerCase(), feeBps: intent.builderFee.feeBps } : null;
-    const { lockAsset, lockAmount } = this.orderLock(market, intent, setting, builderFee, state);
+    const { lockAsset, lockAmount, closing } = this.orderLock(market, intent, setting, builderFee, state);
 
     // Walk the contra book as `place` matches it: other accounts' resting orders that cross, best price first, then
     // time (this account's own crossing orders are cancelled first by self-trade prevention, so they are not met).
@@ -1904,12 +1960,29 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
     let perpetual: VenueOrderPreview['perpetual'] = null;
     if (perp && setting) {
-      const initialMargin = mul(this.marginPerUnit(intent, setting), intent.amount, QUOTE_ROUND);
+      const opening = sub(intent.amount, closing);
+      const initialMargin = mul(this.marginPerUnit(intent, setting), opening, QUOTE_ROUND);
       const held = state.positions.get(market.symbol);
+      const against = held && held.size !== ZERO && (held.side === 'long') !== (intent.side === 'buy');
       let after: PositionState | null;
       if (intent.reduceOnly) {
         // A partial close releases margin pro rata (`settle`), so the rest keeps its liquidation price.
         after = held && compare(held.size, intent.amount) > 0 ? { ...held, size: sub(held.size, intent.amount) } : null;
+      } else if (against && compare(held.size, intent.amount) > 0) {
+        const size = sub(held.size, intent.amount);
+        after = { ...held, size, margin: sub(held.margin, div(mul(held.margin, intent.amount), held.size, QUOTE_ROUND)) };
+      } else if (against) {
+        after =
+          intent.amount === held.size
+            ? null
+            : {
+                side: intent.side === 'buy' ? 'long' : 'short',
+                size: sub(intent.amount, held.size),
+                entryPrice: intent.price,
+                margin: initialMargin,
+                leverageBps: setting.leverageBps,
+                marginMode: setting.marginMode,
+              };
       } else if (held && held.size !== ZERO) {
         const size = add(held.size, intent.amount);
         after = {
@@ -1945,7 +2018,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
             };
           }
         } else {
-          const notional = mul(add(same ? held.size : ZERO, intent.amount), intent.price, 'ceil');
+          const notional = mul(add(same ? held.size : ZERO, opening), intent.price, 'ceil');
           const tier = tierOf(market.marginTiers, notional);
           const projected = market.marginTiers.indexOf(tier) + 1;
           riskTier = {
@@ -2166,6 +2239,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
           refuse(this.venue.id, 'not_offered', 'a trigger order is not placed as a replacement');
         if (venueClientOrderId(this.venue.id, intent.order.clientOrderKey) === intent.venueClientOrderId)
           refuse(this.venue.id, 'venue_rejected', 'the replacement has a client id of its own');
+        if (this.venue.replacesCarryBuilderFee === false && intent.order.builderFee)
+          refuse(this.venue.id, 'not_offered', 'a replacement carries no builder fee on this venue');
         this.market(intent.symbol);
         this.validate(account, signer, intent.order);
         return;
@@ -2773,6 +2848,11 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   async withdrawal(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueWithdrawal | null>> {
     this.up();
     return this.asOf(this.account(account).withdrawals.get(nonce) ?? null);
+  }
+
+  async marginChange(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueMarginChange | null>> {
+    this.up();
+    return this.asOf(this.account(account).marginChanges.get(nonce) ?? null);
   }
 
   /**
@@ -3997,6 +4077,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         valueAtFills: [],
         positions: new Map(),
         withdrawals: new Map(),
+        marginChanges: new Map(),
         builderApprovals: new Map(),
         agents: new Map(),
         deposits: new Set(),
@@ -4478,7 +4559,16 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         const resting = this.restingOrder(state, intent.symbol, intent.venueClientOrderId);
         const o = resting.order;
         const cut = sub(o.remaining, intent.amount);
-        const freed = min(o.locked, mul(resting.lockPerUnit, cut, 'floor'));
+        const opening = sub(o.remaining, resting.closing ?? ZERO);
+        const cutClosing = sub(cut, min(cut, opening));
+        const freed = min(
+          o.locked,
+          add(
+            mul(resting.lockPerUnit, sub(cut, cutClosing), 'floor'),
+            mul(resting.closeLockPerUnit ?? resting.lockPerUnit, cutClosing, 'floor'),
+          ),
+        );
+        if (cutClosing !== ZERO) resting.closing = sub(resting.closing ?? ZERO, cutClosing);
         const balance = this.lockBalance(state, resting.marginAccount, o.lockedAsset);
         balance.locked = sub(balance.locked, freed);
         balance.free = add(balance.free, freed);
@@ -4565,6 +4655,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
           usdc.free = add(usdc.free, intent.amount);
           position.margin = sub(position.margin, intent.amount);
         }
+        state.marginChanges.set(prepared.nonce, {
+          nonce: prepared.nonce,
+          symbol: intent.symbol,
+          direction: intent.direction,
+          amount: intent.amount,
+          appliedAt: this.clock(),
+        });
         return accepted(prepared.nonce, null);
       }
       case 'approve_builder_fee':
@@ -4894,7 +4991,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     if (intent.timeInForce === 'ALO' && contra().some((o) => o.account !== state && crossesPrice(o)))
       return refused('venue_rejected', 'post-only order would take liquidity');
 
-    const { lockAsset, lockPerUnit, lockAmount } = this.orderLock(market, intent, setting, builderFee, state);
+    const { lockAsset, lockPerUnit, lockAmount, closeLockPerUnit, closing } = this.orderLock(market, intent, setting, builderFee, state);
     // A market with its deployer's own margin account locks there, never on the main account; a spot order in standard
     // mode locks in the spot balance (J-derivatives-29).
     const marginAccount =
@@ -4922,6 +5019,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       leverageBps: setting?.leverageBps ?? null,
       marginMode: setting?.marginMode ?? null,
       lockPerUnit,
+      ...(closing !== ZERO ? { closeLockPerUnit, closing } : {}),
       marginAccount,
       order: {
         venueOrderId: `sim-${this.venueOrderCounter}`,
@@ -4983,7 +5081,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     setting: { leverageBps: number } | undefined,
     builderFee: PreparedVenueAction['builderFee'],
     state: AccountState,
-  ): { lockAsset: string; lockPerUnit: Amount; lockAmount: Amount } {
+  ): { lockAsset: string; lockPerUnit: Amount; lockAmount: Amount; closeLockPerUnit: Amount; closing: Amount } {
     // A perp order also locks the most it can pay in fees: the fee charged, even when the venue does not publish it.
     const maxFeeBps = add(this.chargedFeeBps(market, 'taker', state), builderFee?.feeBps ?? ZERO);
     const feeBuffer = (notional: Amount) => div(mul(notional, maxFeeBps, QUOTE_ROUND), BPS, QUOTE_ROUND);
@@ -4992,6 +5090,12 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     if (market.kind === 'perpetual') {
       lockAsset = market.marginAccount?.collateralAsset ?? market.quoteAsset;
       lockPerUnit = add(this.marginPerUnit(intent, setting), feeBuffer(intent.price));
+      const closing = this.closingPart(state, market, intent);
+      if (closing !== ZERO) {
+        const closeLockPerUnit = feeBuffer(intent.price);
+        const lockAmount = add(mul(lockPerUnit, sub(intent.amount, closing), QUOTE_ROUND), mul(closeLockPerUnit, closing, QUOTE_ROUND));
+        return { lockAsset, lockPerUnit, lockAmount, closeLockPerUnit, closing };
+      }
     } else if (intent.side === 'buy') {
       lockAsset = market.quoteAsset;
       lockPerUnit = intent.price;
@@ -4999,7 +5103,56 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       lockAsset = market.baseAsset;
       lockPerUnit = parseAmount('1');
     }
-    return { lockAsset, lockPerUnit, lockAmount: mul(lockPerUnit, intent.amount, QUOTE_ROUND) };
+    return {
+      lockAsset,
+      lockPerUnit,
+      lockAmount: mul(lockPerUnit, intent.amount, QUOTE_ROUND),
+      closeLockPerUnit: lockPerUnit,
+      closing: ZERO,
+    };
+  }
+
+  private closingPart(state: AccountState, market: SimMarketConfig, intent: PlaceUserOrderIntent): Amount {
+    if (intent.reduceOnly) return ZERO;
+    const held = state.positions.get(market.symbol);
+    if (!held || held.size === ZERO || (held.side === 'long') === (intent.side === 'buy')) return ZERO;
+    let claimed = ZERO;
+    for (const o of state.orders.values())
+      if (o.order.symbol === market.symbol && o.order.side === intent.side && isLive(o)) claimed = add(claimed, o.closing ?? ZERO);
+    return min(intent.amount, max(ZERO, sub(held.size, claimed)));
+  }
+
+  /**
+   * A resting order's closing share is fixed when it is placed (`closingPart`), locked at its fees alone. When the
+   * position it closes has shrunk since (a reduce-only fill, a liquidation), the part of this fill the position no longer
+   * holds opens instead, and needs its margin: it moves from free into the order's lock now, or, when free can't cover
+   * it, the order can't fill (false).
+   */
+  private coverClosing(market: SimMarketConfig, side: OrderState, qty: Amount): boolean {
+    const closing = side.closing ?? ZERO;
+    if (market.kind !== 'perpetual' || side.order.reduceOnly || closing === ZERO) return true;
+    const held = side.account.positions.get(market.symbol);
+    const against = held && held.size !== ZERO && (held.side === 'long') !== (side.order.side === 'buy') ? held.size : ZERO;
+    const closes = min(qty, closing);
+    const excess = sub(closes, min(closes, against));
+    if (excess === ZERO) return true;
+    const remaining = side.order.remaining;
+    const lockAt = (c: Amount) =>
+      add(mul(side.lockPerUnit, sub(remaining, c), QUOTE_ROUND), mul(side.closeLockPerUnit ?? side.lockPerUnit, c, QUOTE_ROUND));
+    const topUp = max(ZERO, sub(lockAt(sub(closing, excess)), lockAt(closing)));
+    const balance = this.lockBalance(side.account, side.marginAccount, side.order.lockedAsset);
+    if (compare(balance.free, topUp) < 0) return false;
+    balance.free = sub(balance.free, topUp);
+    balance.locked = add(balance.locked, topUp);
+    side.closing = sub(closing, excess);
+    side.order = { ...side.order, locked: add(side.order.locked, topUp) };
+    return true;
+  }
+
+  private lockOfNext(o: OrderState, qty: Amount, round: 'floor' | typeof QUOTE_ROUND): { lock: Amount; closing: Amount } {
+    const closing = min(qty, o.closing ?? ZERO);
+    const lock = add(mul(o.lockPerUnit, sub(qty, closing), round), mul(o.closeLockPerUnit ?? o.lockPerUnit, closing, round));
+    return { lock, closing };
   }
 
   private marginPerUnit(intent: PlaceUserOrderIntent, setting: { leverageBps: number } | undefined): Amount {
@@ -5138,6 +5291,11 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
   /** One fill between a resting maker and an incoming taker at the maker's price. */
   private fill(market: SimMarketConfig, maker: OrderState, taker: OrderState, qty: Amount, price: Amount): void {
+    for (const side of [maker, taker])
+      if (!this.coverClosing(market, side, qty)) {
+        this.release(side, 'canceled', 'margin');
+        return;
+      }
     const now = this.clock();
     for (const [side, role] of [
       [maker, 'maker'],
@@ -5489,7 +5647,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   ): { realisedPnl: Amount | null; uncharged: Amount } {
     const state = side.account;
     const o = side.order;
-    const lockForQty = min(o.locked, mul(side.lockPerUnit, qty, QUOTE_ROUND));
+    const next = this.lockOfNext(side, qty, QUOTE_ROUND);
+    if (next.closing !== ZERO) side.closing = sub(side.closing ?? ZERO, next.closing);
+    const lockForQty = min(o.locked, next.lock);
     const lockBalance = this.lockBalance(state, side.marginAccount, o.lockedAsset);
     lockBalance.locked = sub(lockBalance.locked, lockForQty);
     side.order = { ...o, locked: sub(o.locked, lockForQty) };
@@ -5519,7 +5679,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       const closeQty = min(qty, held.size);
       const openQty = sub(qty, closeQty);
       const [closeFee = ZERO, openFee = ZERO] = openQty === ZERO ? [fees, ZERO] : proRata(fees, [closeQty, openQty]);
-      const [closeLock = ZERO, openLock = ZERO] = openQty === ZERO ? [lockForQty, ZERO] : proRata(lockForQty, [closeQty, openQty]);
+      const closeLock =
+        openQty === ZERO ? lockForQty : min(lockForQty, mul(side.closeLockPerUnit ?? side.lockPerUnit, closeQty, QUOTE_ROUND));
+      const openLock = sub(lockForQty, closeLock);
       const closed = this.closePart(usdc, held, { price, qty: closeQty, lockForQty: closeLock, fees: closeFee });
       const opened =
         openQty === ZERO
@@ -5798,7 +5960,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private release(
     order: OrderState,
     status: UserVenueOrder['status'],
-    cancelReason: 'position_closed' | 'linked' | 'scheduled_cancel' | 'self_trade' | null = null,
+    cancelReason: 'position_closed' | 'linked' | 'scheduled_cancel' | 'self_trade' | 'margin' | null = null,
   ): void {
     const o = order.order;
     if (o.locked !== ZERO) {

@@ -59,7 +59,7 @@ import { createNotifyRouter, type NotifyRouter } from './router.js';
 import { subscribeNotificationEvents } from './events.js';
 import { SqlReconAlertFeedStore } from './reconciliation-alert-feed/feed.js';
 import { ALERT_SWEEP_INTERVAL_MS, AlertService, type AlertSweepReport } from './alerts/service.js';
-import { runAlertSweepPass } from './alerts/sweep-driver.js';
+import { runAlertSweepPass, serialSweep } from './alerts/sweep-driver.js';
 import { AlertOpsReader } from './alerts/ops-health.js';
 import { AlertOwnerValues, parseAccountPlans } from './alerts/owner-values.js';
 import { PostgresAlertStore } from './alerts/store.js';
@@ -712,10 +712,11 @@ const alertSweepRecorder = {
 
 // Boot pass — an interval-only driver made `/ready` read "never ran" and left
 // watches blind until the first tick.
-void runAlertSweepPass(alerts, alertSweepRecorder, watchRules);
+const alertSweepOnce = serialSweep(() => runAlertSweepPass(alerts, alertSweepRecorder, watchRules));
+void alertSweepOnce();
 
 const alertSweep = setInterval(() => {
-  void runAlertSweepPass(alerts, alertSweepRecorder, watchRules);
+  void alertSweepOnce();
 }, ALERT_SWEEP_INTERVAL_MS);
 alertSweep.unref();
 

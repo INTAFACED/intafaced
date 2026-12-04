@@ -309,6 +309,8 @@ export const stackEnv = (paths, env = process.env, hasAnvil = fs.existsSync(path
   LOCAL_STACK_QUANT_LAKE_CAPTURE_SECONDS: String(BETA_CADENCE_SECONDS),
   // The beta's Customer build shows only rooms finished in Volt (apps/customer/src/app/beta-volt.ts).
   INTAFACED_BETA_VOLT_ONLY: '1',
+  // Its builds run in their own scope at a builder's weight, not the unit's 1000 (#12926; build-scope.mjs).
+  LOCAL_STACK_BUILD_SCOPE: 'low',
   ...stackSettings(paths, ceiling),
 });
 

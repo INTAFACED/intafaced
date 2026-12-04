@@ -23,17 +23,38 @@
   flex-direction: column;
   min-inline-size: 0;
   min-block-size: 0;
+  container: pdc / inline-size;
+}
+/* A chart narrower than 40rem (a 1440 window, the book beside it): the footer's ranges, interval and auto-scale take the
+   smaller type, slimmer gaps and shorter ends, so the row stays whole inside the chart. Wider, the redesign's 13px bold. */
+@container pdc (max-width: 40rem) {
+  /* The gaps stay wide of the full-chart key's own negative margins, so its target keeps its room. */
+  .pdc-main .chart-footer {
+    gap: 1.142857143rem;
+    padding-inline: 0.857142857rem 0.571428571rem;
+  }
+  .pdc-main .chart-footer > .autoscale {
+    flex: none;
+  }
+  .pdc-main .chart-footer :is(.tf, .interval, .interval-btn, .autoscale) {
+    font-size: 0.857142857rem;
+    font-weight: 600;
+  }
 }
 
-/* The header: one slim row of 40, and the market is a field in the redesign's symbol, as wide as its name. */
+/* The header: one slim row of 44, and the market is a field in the redesign's symbol, as wide as its name. */
 .chart-header {
-  flex-basis: 2.857142857rem;
-  block-size: 2.857142857rem;
+  flex-basis: 3.142857143rem;
+  block-size: 3.142857143rem;
 }
 .chart-header > * {
   flex: none;
 }
-.chart-header > .pd-panel-search {
+/* The link and search cells sit flush, one divider between them; the price starts the row's usual gap after. */
+.chart-header > .pd-head-search {
+  margin-inline-start: -0.714285714rem;
+}
+.chart-header .pd-panel-search {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -114,15 +135,29 @@
   text-transform: uppercase;
 }
 
-/* The link to the full chart sits in the space the redesign leaves before the interval. */
+/* The link to the full chart sits in the space the redesign leaves before the interval, a whole 24px target. */
 .chart-footer > .position-pill {
   flex: none;
-  inline-size: 1.571428571rem;
-  block-size: 1.571428571rem;
-  margin-inline: -0.857142857rem;
+  inline-size: 1.714285714rem;
+  block-size: 1.714285714rem;
+  margin-inline: -0.928571429rem;
 }
 .chart-footer > .position-pill + .interval {
   margin-inline-start: 0;
+}
+
+/* The range buttons, or on a chart too narrow for their row (a phone) one Range menu in their place (S13): exactly one
+   of the two shows. A 1440 window's chart, the book beside it, keeps the row in the smaller type above. */
+.chart-footer > .range-menu {
+  display: none;
+}
+@container pdc (max-width: 30rem) {
+  .chart-footer > .chart-timeframes {
+    display: none;
+  }
+  .chart-footer > .range-menu {
+    display: flex;
+  }
 }
 
 /* Our chart fills the redesign's chart body. */
@@ -141,6 +176,39 @@
   flex: 1;
   min-block-size: 12rem;
 }
+/* The Volume line at the plot's top corner, with the key that folds the volume pane away and brings it back (S01). */
+.chart-body > .volume-line {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 0.428571429rem;
+  inset-inline-start: 0.714285714rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.285714286rem;
+  color: var(--text);
+  font-size: 0.857142857rem;
+  font-weight: 500;
+  pointer-events: none;
+}
+.chart-body > .volume-line > span {
+  padding-inline: 0.285714286rem;
+  border-radius: var(--lit-radius-key);
+  background: var(--lit-solid-bg-raised);
+}
+.chart-body > .volume-line > .volume-fold {
+  display: grid;
+  place-items: center;
+  inline-size: 1.571428571rem;
+  block-size: 1.571428571rem;
+  border-radius: var(--lit-radius-key);
+  background: var(--lit-solid-bg-raised);
+  color: var(--muted);
+  pointer-events: auto;
+}
+.volume-fold[aria-expanded='false'] .icon {
+  transform: rotate(180deg);
+}
 .pdc-main > [data-testid='exit-lines'] {
   padding-inline: 0.75rem;
 }
@@ -156,9 +224,6 @@
 /* The interval list is placed by its positioner. */
 .lo-root .cc-interval-menu {
   position: static;
-}
-.cc-interval-option[data-highlighted] {
-  background: var(--hover);
 }
 /* The workbench's studies bar is the menu's own rows here, not a band with its own rule and spacing. */
 .lo-flyover .st {
@@ -354,13 +419,18 @@
     block-size: auto;
     min-block-size: 2rem;
   }
+  /* One Long and Short on a phone: the book's, under the chart with its size. The bar's own two show only
+     while the book is hidden. */
+  .pdc[data-book='open'] .order-bar > :is(.buy-btn, .short-btn) {
+    display: none;
+  }
   /* The readout has its own row, with every figure. */
   .order-bar > .ohlc {
     flex: 1 0 100%;
     block-size: auto;
   }
   .chart-body > .lt-stack-tight {
-    min-block-size: 22rem;
+    min-block-size: 20.5rem;
   }
   .chart-footer {
     flex: none;

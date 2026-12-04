@@ -66,6 +66,7 @@ import { IDENTITY_AUTH_LOGOUT_ALL } from '@intafaced/contracts/identity-auth-pro
 import { callAs } from '../../shared/api';
 import { useMounted, useEventListener, useWhenSet } from '../../shared/outside';
 import { useLifetime } from '../../shared/lifetime';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Problem = 'changed' | 'keyChanged' | 'setupChanged' | 'storage' | 'another' | 'locks' | 'unsupported' | 'cancelled' | 'ceremonyFailed';
 type Original = {
@@ -566,15 +567,18 @@ export function Security() {
     if (setupFocus.current?.intent === intent) setupFocus.current.pending = true;
     void coordinated(intent, () => dispatch(intent));
   }
-  function references(owner: string, request?: string, credential?: string) {
+  function references(owner: string | undefined, request?: string, credential?: string) {
+    if (!owner && !request && !credential) return null;
     return (
       <dl className="lt-kv">
-        <div>
-          <dt>
-            <Copy k="owner" />
-          </dt>
-          <dd lang="zxx">{owner}</dd>
-        </div>
+        {owner && (
+          <div>
+            <dt>
+              <Copy k="owner" />
+            </dt>
+            <dd lang="zxx">{owner}</dd>
+          </div>
+        )}
         {credential && (
           <div>
             <dt>
@@ -930,11 +934,7 @@ export function Security() {
                       result={currentResponse.unconfirmed ? { ...currentResponse.answer, reason: 'uncertain' } : currentResponse.answer}
                     />
                   )}
-                  {currentResponse.answer.code && (
-                    <p data-testid="security__ref" className="lt-ref" lang="zxx">
-                      {currentResponse.answer.code}
-                    </p>
-                  )}
+                  {currentResponse.answer.code && <RefusalReference code={currentResponse.answer.code} />}
                 </div>
               ))}
             {stepUp && sameActor(stepUp.original) && (
@@ -981,7 +981,7 @@ export function Security() {
                       }
                     />
                   </p>
-                  {references(review.owner, undefined, review.credential?.credentialId)}
+                  {references(undefined, undefined, review.credential?.credentialId)}
                   <Button tone="primary" disabled={blocked(review.kind)} onClick={confirmReview}>
                     <Copy
                       k={
