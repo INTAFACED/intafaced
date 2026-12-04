@@ -139,6 +139,7 @@ async function flatten(page, owner, exits) {
   const close = row(page).getByTestId('venue-close');
   await close.getByRole('textbox').fill('100');
   await close.getByRole('button', { name: 'Close 100%', exact: true }).click();
+  await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
   await signed(page);
   await expect.poll(async () => positionOf(owner), { timeout: 30_000, message: 'the position closed' }).toBeNull();
 }
