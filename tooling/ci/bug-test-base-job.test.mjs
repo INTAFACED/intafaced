@@ -7,6 +7,16 @@ import { test } from 'node:test';
 import { mainRuleSteps, otherRedJobs } from './ci-jobs-seal.mjs';
 
 const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+// Read without throwing, so this file loads on the code before it, where the replay does not exist yet, and fails there
+// by its own assertion (#4322: CI's Bug test on the base runs it there).
+const readOr = (path) => {
+  try {
+    return readFileSync(new URL(path, import.meta.url), 'utf8');
+  } catch {
+    return '';
+  }
+};
+const merged = readOr('../../.github/workflows/bug-test-merged.yml');
 const job = (name) => {
   const at = ci.indexOf(`\n  ${name}:\n`);
   assert.notEqual(at, -1, `ci.yml has no job ${name}`);
@@ -23,6 +33,81 @@ test('a pull request that closes a bug runs its tests on the code before the fix
   assert.match(bug, /pull-requests: read/);
   assert.match(bug, /if: steps\.bug\.outputs\.issue != ''\n\s+env:\n\s+ISSUE: \$\{\{ steps\.bug\.outputs\.issue \}\}/);
   assert.match(bug, /run: node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1/);
+});
+
+/**
+ * Whether the merged-fix replay (bug-test-merged.yml) runs main's rules alone: started by hand, on the default branch
+ * only, its tie and its judging from main's copy, nothing of the fix run as a step of its own (the test databases come
+ * before the checkout moves, the install inside the judge), the judge the last step, and no write.
+ */
+export function replayFromMain(text) {
+  const on = /\non:\n([\s\S]*?)\n\S/.exec(text)?.[1] ?? '';
+  const steps = text
+    .slice(text.indexOf('\n    steps:\n'))
+    .split(/\n {6}- /)
+    .slice(1);
+  const at = (re) => steps.findIndex((s) => re.test(s));
+  const which = at(/node "\$script" --merged "\$PR" --issue "\$ISSUE"/);
+  const move = at(/git checkout -q --detach "\$SHA"/);
+  const judge = at(/^name: The test for issue \$\{\{ inputs\.issue \}\} on the code before the fix\n/);
+  return (
+    /^ {2}workflow_dispatch:$/m.test(on) &&
+    !/^ {2}(?:pull_request|pull_request_target|push|schedule|workflow_run)\b/m.test(on) &&
+    text.includes("\nrun-name: 'Bug test on the base: #${{ inputs.issue }} by #${{ inputs.pr }}'\n") &&
+    /\n {4}name: Bug test on the base\n {4}if: github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)\n/.test(
+      text,
+    ) &&
+    /git worktree add --detach "\$RUNNER_TEMP\/rules" HEAD\n\s+script="\$RUNNER_TEMP\/rules\/tooling\/ci\/bug-test-base\.mjs"/.test(text) &&
+    which >= 0 &&
+    which < move &&
+    move < judge &&
+    judge === steps.length - 1 &&
+    /SCRIPT: \$\{\{ steps\.fix\.outputs\.script \}\}\n\s+run: node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1 --install\n?$/.test(
+      steps[judge],
+    ) &&
+    !/pnpm install/.test(text) &&
+    // No database, bus or chain: they would hold today's schemas under the code before the fix.
+    !/test-infra/.test(text) &&
+    !/\n {4}services:\n/.test(text) &&
+    !/\n\s+cache: pnpm\n/.test(text) &&
+    !/node tooling\/ci\/bug-test-base\.mjs/.test(text) &&
+    !/run:[^\n]*\$\{\{ inputs\./.test(text) &&
+    !/: write\b/.test(text) &&
+    // The merged code reads .git/config: the checkout keeps no token there (CI review note on #13088).
+    /uses: actions\/checkout@[0-9a-f]{40}[^\n]*\n\s+with:\n(?:\s+#[^\n]*\n)*\s+persist-credentials: false\n/.test(text) &&
+    (text.match(/uses: actions\/checkout@/g) ?? []).length === 1
+  );
+}
+
+test("a merged fix's replay runs main's rules on its merge commit, started by hand on main alone, its code fenced in the judge", () => {
+  assert.equal(replayFromMain(merged), true);
+});
+
+test("fails (planted): a replay that runs the branch's copy, runs on a pull request, may write, or runs the fix outside the judge", () => {
+  const planted = [
+    merged.replace('run: node "$SCRIPT" --issue', 'run: node tooling/ci/bug-test-base.mjs --issue'),
+    merged.replace('git worktree add --detach "$RUNNER_TEMP/rules" HEAD', 'true'),
+    merged.replace("    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)\n", ''),
+    merged.replace('on:\n  workflow_dispatch:\n', 'on:\n  pull_request:\n  workflow_dispatch:\n'),
+    merged.replace('      contents: read\n', '      contents: write\n'),
+    merged.replace(/\nrun-name: .*\n/, '\nrun-name: replay\n'),
+    merged.replace('node "$script" --merged "$PR" --issue "$ISSUE"', 'echo "sha=$PR" >> "$GITHUB_OUTPUT"'),
+    // The fix's install as a step of its own, before the judge (as this workflow's first draft had it).
+    merged.replace('      - name: Restore turbo', '      - run: pnpm install --frozen-lockfile\n      - name: Restore turbo'),
+    merged.replace(' --base HEAD^1 --install', ' --base HEAD^1'),
+    // GPT's third read on project-state#4324: test databases set up from today's schemas, under the code before the fix.
+    merged.replace('      - name: Restore turbo', '      - uses: ./.github/actions/test-infra\n      - name: Restore turbo'),
+    merged.replace('    steps:\n', '    services:\n      postgres:\n        image: postgres:16-alpine\n    steps:\n'),
+    merged.replace('          node-version-file: .node-version\n', '          node-version-file: .node-version\n          cache: pnpm\n'),
+    `${merged}      - run: echo done\n`,
+    // A checkout that leaves the job's token in .git/config, where the merged code under test can read it.
+    merged.replace('          persist-credentials: false\n', ''),
+    merged.replace('persist-credentials: false', 'persist-credentials: true'),
+  ];
+  for (const text of planted) {
+    assert.notEqual(text, merged);
+    assert.equal(replayFromMain(text), false);
+  }
 });
 
 /** Whether ci.yml's text runs main's copy of the bug test for both of its decisions: which bug, and the test. */
