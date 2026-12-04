@@ -63,20 +63,25 @@
   font-size: 0.857rem;
 }
 
-/* The list: an 11px header row, 41px rows, the rank quiet, the picked row tinted with a bar at its start. */
+/* The list: a 13px bold header row and 40px rows with no rules, the rank quiet, the picked row tinted with a bar
+   at its start. */
 .pdm-table {
   flex: 1 1 auto;
   min-block-size: 0;
   overflow-y: auto;
 }
 .pdm-table .lt-table thead th {
-  color: var(--lit-text-3);
-  font-size: 0.786rem;
-  font-weight: 400;
+  border-block-end: 0;
+  color: var(--lit-text-2);
+  font-size: 0.9286rem;
+  font-weight: 700;
   white-space: nowrap;
 }
+.pdm-table .lt-table tbody td {
+  border-block-end: 0;
+}
 .pdm-table .lt-table tbody tr {
-  block-size: 2.93rem;
+  block-size: 2.8571rem;
   cursor: pointer;
 }
 .pdm-table .lt-table tbody tr:hover {
@@ -122,10 +127,6 @@
 /* At a computer's width, the redesign's list: one line a market, its header line lower, rules from edge to edge, the TEST
    mark beside the list's name. */
 @container room (min-width: 1024px) {
-  [data-type='watchlist'] > .widget-chrome {
-    flex-basis: 2.4286rem;
-    height: 2.4286rem;
-  }
   .pdm-head {
     min-block-size: 2.1429rem;
   }
@@ -156,7 +157,7 @@
     min-inline-size: 16.8cqi;
   }
   .pdm-table .lt-table-dense :is(th, td):nth-child(6) {
-    padding-inline-end: 0.75rem;
+    padding-inline-end: 0.25rem;
   }
   .pdm-table .lt-table-dense :is(th, td):first-child {
     padding-inline-start: 1rem;
@@ -164,18 +165,13 @@
   .pdm-table .lt-table-dense :is(th, td):last-child {
     padding-inline-end: 1rem;
   }
-  .pdm-table tbody::before {
-    content: '';
-    display: block;
-    block-size: 1.1429rem;
-  }
   .pdm-table .lt-market-name > :not(.lt-market-text),
   .pdm-table .lt-market-symbol {
     display: none;
   }
   .pdm-table .lt-market-full {
     color: var(--lit-text-1);
-    font-weight: 500;
+    font-weight: 700;
   }
   .pdm-test {
     position: absolute;

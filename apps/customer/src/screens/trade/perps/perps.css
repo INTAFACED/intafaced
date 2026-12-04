@@ -25,6 +25,30 @@
   flex: 1;
   min-block-size: 0;
 }
+/* The redesign's frame: each panel its own tile with 2px corners, the tiles 4px apart and 4px in from the
+   window's sides, the page's glow between them. The border between two tiles is the 1px track the kit draws, clear here,
+   with 1.5px either side of it; it still takes the drag, and its hover tint stays. */
+.pd-room > .pd-frame {
+  padding: 0 0.285714286rem 0.214285714rem;
+}
+.pd-frame.lt-split,
+.pd-frame .lt-split {
+  gap: 0.107142857rem;
+}
+.pd-frame[data-hairline] > .lt-split-border:not(:hover, :focus-visible),
+.pd-frame [data-hairline] > .lt-split-border:not(:hover, :focus-visible) {
+  background: transparent;
+}
+/* The redesign draws a computer's desk only: a phone keeps its solid bar over a flat page. */
+@container room (max-width: 1023px) {
+  .pd-room.rd {
+    background: var(--bg);
+  }
+  :where(.pd-room) > .topbar {
+    background: var(--panel);
+    border-block-end: 1px solid var(--border);
+  }
+}
 .pd-frame .lt-split,
 .pd-frame .lt-split-cell {
   min-block-size: 0;
@@ -66,7 +90,7 @@
   min-block-size: 0;
 }
 .pd-column-window + .pd-column-window {
-  border-block-start: 1px solid var(--border);
+  margin-block-start: 0.285714286rem;
 }
 .pd-slot[data-drop]::after {
   content: '';
@@ -184,7 +208,14 @@
   flex-direction: column;
   block-size: 100%;
   min-block-size: 0;
+  overflow: hidden;
+  border-radius: 0.142857143rem;
   background: var(--panel);
+}
+/* The panel in use is ringed along its tile's edge (its cell clips anything outside it). */
+.pd-panel:focus-within {
+  outline: 1px solid var(--lit-line-strong);
+  outline-offset: -1px;
 }
 [data-type='order-entry'] > .widget-title,
 [data-type='scanner'] > .widget-title {

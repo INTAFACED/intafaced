@@ -1259,9 +1259,10 @@ test('desk at 1440x900: the chart head keeps the market, price, change and every
   const middle = (b) => (b.top + b.bottom) / 2;
   const line = middle(row.search);
   const parts = [...row.figures, ...row.keys];
-  // One line: every part's middle within a few pixels of the market's, and the head no taller than a slim row.
+  // One line: every part's middle within a few pixels of the market's, and the head no taller than a slim row: the
+  // redesign's panel head, 44 with its rule.
   for (const part of parts) expect(Math.abs(middle(part) - line), JSON.stringify(row)).toBeLessThanOrEqual(4);
-  expect(row.head.bottom - row.head.top, JSON.stringify(row.head)).toBeLessThanOrEqual(40);
+  expect(row.head.bottom - row.head.top, JSON.stringify(row.head)).toBeLessThanOrEqual(44);
   // Nothing past the panel's end: the last key (the panel's menu) ends inside the head.
   expect(row.keys.at(-1).right).toBeLessThanOrEqual(row.head.right + 0.5);
   // The keys sit after the figures, at the row's end.

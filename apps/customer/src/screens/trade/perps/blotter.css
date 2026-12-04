@@ -6,11 +6,16 @@
  */
 
 /* Headers: small, quiet words; a sortable one is a key with its arrow, the sorted one in the first text colour. */
+/* Headers: the redesign's 13px bold in the second text colour, with no rule under them. */
 .pd-blotter .lt-table thead th {
-  border-block-end-color: var(--lit-line);
-  color: var(--lit-text-3);
-  font-size: 0.7857rem;
+  border-block-end: 0;
+  color: var(--lit-text-2);
+  font-size: 0.9286rem;
+  font-weight: 700;
   white-space: nowrap;
+}
+.pd-blotter .lt-table tbody td {
+  border-block-end: 0;
 }
 .pd-blotter .lt-table thead th[aria-sort='ascending'] .lt-sort,
 .pd-blotter .lt-table thead th[aria-sort='descending'] .lt-sort {
@@ -111,11 +116,11 @@
   .pd-blotter .lt-table-scroll .lt-table tbody td {
     block-size: auto;
     padding-block: 0;
-    font-size: 0.8929rem;
+    font-size: 0.9286rem;
     vertical-align: middle;
   }
   .pd-blotter .lt-table-scroll .lt-table tbody tr {
-    block-size: 2.7143rem;
+    block-size: 2.8571rem;
   }
   .pd-blotter [data-testid='venue-positions'] .lt-table,
   .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) {
@@ -123,7 +128,7 @@
   }
   .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) tr {
     display: grid;
-    grid-auto-rows: minmax(2.7143rem, auto);
+    grid-auto-rows: minmax(2.8571rem, auto);
     grid-template-columns: 5.5rem 3.5rem 4.5rem 5.5rem 5.5rem 7.5rem 5.5rem 7rem 7rem;
     align-items: center;
     inline-size: max-content;
@@ -205,6 +210,10 @@
       padding-inline-start: 1rem;
       text-align: start;
     }
+    /* A heading, at the redesign's 13px bold, wraps between its words, never inside one ("Sid e"). */
+    .pd-blotter [data-testid='venue-positions'] .lt-table thead th {
+      overflow-wrap: normal;
+    }
   }
 }
 @container blotter (max-width: 32rem) {
@@ -257,5 +266,5 @@
   max-inline-size: 16rem;
   margin: 0;
   color: var(--lit-text-3);
-  font-size: 0.929rem;
+  font-size: 1.0714rem;
 }

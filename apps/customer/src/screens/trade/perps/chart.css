@@ -27,8 +27,8 @@
 
 /* The header: one slim row of 40, and the market is a field in the redesign's symbol, as wide as its name. */
 .chart-header {
-  flex-basis: 2.857142857rem;
-  block-size: 2.857142857rem;
+  flex-basis: 3.142857143rem;
+  block-size: 3.142857143rem;
 }
 .chart-header > * {
   flex: none;
