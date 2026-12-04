@@ -65,8 +65,8 @@ const SWEEP = {
   // Status components and support hours are set by other journeys on the shared stack; no journey publishes a rulebook.
   'owner-blank-pages': { at: '/rulebook', shows: 'The venue has not published its rules, so none are shown here.' },
   'more-rooms': { proof: 'its reason is that it is not a first-release customer path' },
-  // The pool connection is set on this TEST stack; J-more-catalogue-05 #2 blanks it and sees mining.connection_unset.
-  mining: { proof: 'its reason is that the pool connection is not set where it is hidden, the beta' },
+  // This TEST stack runs the pool; the beta's launch-desk profile does not (tooling/scripts/local-stack-profile.mjs).
+  mining: { proof: 'its reason is that the beta, where it is hidden, does not run the mining pool service' },
   'promotions-dividends': { proof: 'its reason is that the room is not redesigned' },
   'strategy-subaccounts': { noRoute: true },
   'public-extras': { at: '/lab', shows: 'No Lab entry is published' },

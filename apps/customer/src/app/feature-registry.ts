@@ -555,8 +555,8 @@ export const features: readonly Feature[] = [
     label: 'Mining',
     paths: ['/mining', '/mining/workers', '/mining/shares', '/mining/rewards', '/mining/status', '/mining/workers/:workerId', '/mining/*'],
     status: 'blocked',
-    reason: "Its main action, connecting a rig to the pool, can't finish: the pool's connection is not set (mining.connection_unset)",
-    unlock: 'the pool connection is set and a rig connects on the beta',
+    reason: "Its main action, connecting a rig to the pool, can't finish: the beta does not run the mining pool service",
+    unlock: 'the beta runs the mining pool service and a rig connects there',
     tab: 'more',
   },
   {
