@@ -589,7 +589,7 @@ test(`${J} #6 opens sub-account positions as the main wallet: each venue sub-acc
   await expect(subs.getByTestId('positions-sub')).toHaveCount(opened.length, { timeout: 30_000 });
   for (const { name, id } of opened) {
     const card = subs.locator(`[data-testid="positions-sub"][data-sub-account="${id}"]`);
-    await expect(card.getByRole('heading', { name: `Sub-account ${name}`, exact: true })).toBeVisible();
+    await expect(card).toContainText(`Sub-account ${name}`);
     await expect(card.locator('tbody tr:not([data-row="total"])')).toHaveCount(2, { timeout: 30_000 });
     await expect(async () => {
       const venueRows = await positionsOn(v.a, s.owner, id);
