@@ -1,4 +1,4 @@
-import { node, useDemoNode } from './fit.testkit.mjs';
+import { node, useDemoNode } from './fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, deskState, host, root, render, today, perps } from './desk.testkit';
+import { mockState, deskState, host, root, render, today, perps } from './desk.test-util';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act } from 'react';

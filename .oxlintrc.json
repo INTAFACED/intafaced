@@ -116,8 +116,8 @@
     },
     {
       "files": [
-        "apps/customer/src/screens/trade/perps/desk-fit/*.testkit.mjs",
-        "apps/customer/src/screens/trade/perps/desk-render/*.testkit.tsx"
+        "apps/customer/src/screens/trade/perps/desk-fit/*.test-util.mjs",
+        "apps/customer/src/screens/trade/perps/desk-render/*.test-util.tsx"
       ],
       "rules": { "max-lines": ["error", { "max": 600 }] }
     },

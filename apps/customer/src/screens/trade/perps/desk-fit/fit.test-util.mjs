@@ -10,7 +10,7 @@ export const LEAST_PLOT = 12 * 16;
  * a funding rate (one paid each way) and open interest, each as wide as a live list shows them: the figures, not the
  * headers, are what widen the table.
  */
-export const LIVE_FIGURES = {
+const LIVE_FIGURES = {
   'BTC-PERP': { mark: '59990', rate: '0.0000125', openInterest: '28412.53', change: '-3813', changePct: '-0.0598', volume: '2845123456.7' },
   'ETH-PERP': { mark: '3000', rate: '-0.0000125', openInterest: '612345.8', change: '112.35', changePct: '0.0389', volume: '912345678.9' },
 };
@@ -19,7 +19,7 @@ export const LIVE_FIGURES = {
  * More perpetuals, as the TEST venue simulator lists them: longer symbols than the demo world's in the Market column, and
  * enough rows for a two-digit rank.
  */
-export const MORE_PERPS = ['XSTK', 'XSTD', 'XRSK', 'XLIQ', 'XFND', 'XBIL', 'XCRS', 'XTGM', 'XDEV'].map((base) => ({
+const MORE_PERPS = ['XSTK', 'XSTD', 'XRSK', 'XLIQ', 'XFND', 'XBIL', 'XCRS', 'XTGM', 'XDEV'].map((base) => ({
   symbol: `${base}-PERP`,
   baseAsset: base,
   mark: '100',

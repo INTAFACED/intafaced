@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, host, root, render, today, perps, typeInto, setRoot } from './desk.testkit';
+import { mockState, host, root, render, today, perps, typeInto, setRoot } from './desk.test-util';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';

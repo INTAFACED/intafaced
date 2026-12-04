@@ -1,4 +1,4 @@
-import { openDesk, useDemoNode } from './fit.testkit.mjs';
+import { openDesk, useDemoNode } from './fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { DEMO_NOW, demoAnswer } from '../../../../../tests/demo-world/index.mjs';
 

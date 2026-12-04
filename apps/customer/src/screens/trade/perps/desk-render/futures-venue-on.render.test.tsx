@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, host, render, found } from './desk.testkit';
+import { mockState, host, render, found } from './desk.test-util';
 import { afterEach, describe, expect, it } from 'vitest';
 import FuturesScreen from '../../futures';
 

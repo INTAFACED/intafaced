@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, host, root, render, perps, press, key, pick, typeInto, setRoot } from './desk.testkit';
+import { mockState, host, root, render, perps, press, key, pick, typeInto, setRoot } from './desk.test-util';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import PerpsScreen from '..';

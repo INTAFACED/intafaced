@@ -15,7 +15,7 @@ import {
   setRoot,
   rowOrder,
   ETH_SHORT,
-} from './desk-render/desk.testkit';
+} from './desk-render/desk.test-util';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act } from 'react';

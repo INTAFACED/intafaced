@@ -246,7 +246,7 @@ vi.mock('../../options/data', async (original) => {
   };
 });
 
-export const STATUS: VenueUp = {
+const STATUS: VenueUp = {
   enabled: true,
   available: true,
   venue: { id: 'hyperliquid', displayName: 'TEST Venue', proofLevel: 'simulator' },
@@ -256,7 +256,7 @@ export const STATUS: VenueUp = {
   routes: false,
 };
 
-export function makePerp(symbol: string): VenueMarket {
+function makePerp(symbol: string): VenueMarket {
   return {
     symbol,
     kind: 'perpetual',
@@ -379,10 +379,9 @@ export const perps = () => <PerpsScreen path="/trade/perps" search="?symbol=BTC-
 export type Entry = { kind: string; name?: string; role?: string };
 
 /** Drawn: not inside a hidden tab, a `hidden` element or one set to display none. */
-export const drawn = (el: Element) => !el.closest('[hidden], [aria-hidden="true"], [style*="display: none"], [style*="display:none"]');
+const drawn = (el: Element) => !el.closest('[hidden], [aria-hidden="true"], [style*="display: none"], [style*="display:none"]');
 
-export const has = (text: string | null | undefined, name: string) =>
-  (text ?? '').replace(/\s+/g, ' ').toLowerCase().includes(name.toLowerCase());
+const has = (text: string | null | undefined, name: string) => (text ?? '').replace(/\s+/g, ' ').toLowerCase().includes(name.toLowerCase());
 
 export const textOf = (el: Element) => el.textContent ?? '';
 
@@ -401,7 +400,7 @@ export function labelOf(el: Element): string {
   return el.getAttribute('title') ?? el.getAttribute('placeholder') ?? '';
 }
 
-export const ROLE: Record<string, string> = {
+const ROLE: Record<string, string> = {
   button: 'button, [role="button"], summary',
   link: 'a[href], [role="link"]',
   textbox:
@@ -443,7 +442,7 @@ export const ROLE: Record<string, string> = {
   main: 'main, [role="main"]',
 };
 
-export const NAMED_BY_CONTENT = new Set([
+const NAMED_BY_CONTENT = new Set([
   'button',
   'link',
   'heading',
@@ -484,7 +483,7 @@ export function found(scope: Element, e: Entry): boolean {
   }
 }
 
-export const drawnText = (scope: Element) =>
+const drawnText = (scope: Element) =>
   [...scope.querySelectorAll('*')]
     .filter((el) => el.children.length === 0 && drawn(el))
     .map(textOf)
