@@ -2670,9 +2670,7 @@
       { "n": 5, "slices": [], "noSlice": true },
       { "n": 6, "slices": [], "noSlice": true },
       { "n": 7, "slices": [], "noSlice": true }
-    ],
-    "parked": true,
-    "parkedUntil": "the new futures desk opens to testers (intafaced #11379)"
+    ]
   },
   {
     "id": "J-charts-desk-25",
@@ -2689,9 +2687,7 @@
       { "n": 5, "slices": [], "noSlice": true },
       { "n": 6, "slices": [], "noSlice": true },
       { "n": 7, "slices": [], "noSlice": true }
-    ],
-    "parked": true,
-    "parkedUntil": "the new futures desk opens to testers (intafaced #11379)"
+    ]
   },
   {
     "id": "J-copy-bots-otc-01",
@@ -8853,6 +8849,25 @@
       { "n": 4, "slices": [], "noSlice": true },
       { "n": 5, "slices": [], "noSlice": true },
       { "n": 6, "slices": [], "noSlice": true }
+    ]
+  },
+  {
+    "id": "J-wallet-27",
+    "title": "I turn on a post-quantum account, so only my post-quantum signature can move my money out",
+    "module": "wallet",
+    "persona": "pro-trader",
+    "tier": "advanced",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": [], "noSlice": true },
+      { "n": 2, "slices": [], "noSlice": true },
+      { "n": 3, "slices": [], "noSlice": true },
+      { "n": 4, "slices": [], "noSlice": true },
+      { "n": 5, "slices": [], "noSlice": true },
+      { "n": 6, "slices": [], "noSlice": true },
+      { "n": 7, "slices": [], "noSlice": true },
+      { "n": 8, "slices": [], "noSlice": true },
+      { "n": 9, "slices": [], "noSlice": true }
     ]
   }
 ]
