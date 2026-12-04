@@ -1806,7 +1806,7 @@ button.lt-tab:focus-visible {
 .lt-table :is(th, td) {
   white-space: normal;
 }
-/* A cell marked to stay on one line keeps it (a figure, a market's name): its table scrolls in its region instead (#13532). */
+/* A cell marked to stay on one line keeps it (a figure, a market's name): its table scrolls in its region instead. */
 .lt-table .lt-nowrap {
   white-space: nowrap;
 }

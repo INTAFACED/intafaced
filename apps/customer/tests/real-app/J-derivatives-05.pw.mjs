@@ -180,7 +180,7 @@ async function totalsAddUp(table, rows) {
 }
 
 /** Each row's figures and market name, and each line of the totals, as the browser lays them out: how many lines each
- * takes, and whether the market's name sits inside the table's own region and the window (#13532). */
+ * takes, and whether the market's name sits inside the table's own region and the window. */
 async function cellLayout(table) {
   return table.evaluate((root) => {
     const region = root.querySelector('[role="region"]');
@@ -264,7 +264,7 @@ test(`${J} #1 opens /trade/positions: positions on every connected venue with pr
     await totalsAddUp(table, await shownRows(table));
   }).toPass({ timeout: 20_000 });
   // At 1440x900 (the config's window) no figure and no market's name breaks over two lines: the table scrolls in its
-  // region instead, and the market's name stays in view (#13532).
+  // region instead, and the market's name stays in view.
   expect(page.viewportSize()).toEqual({ width: 1440, height: 900 });
   const layout = await cellLayout(table);
   expect(layout.filter((c) => c.cell === 'market')).toHaveLength(3);

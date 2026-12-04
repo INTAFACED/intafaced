@@ -229,7 +229,6 @@ const entryOf = (m: Listed): VenueMarket | undefined => (m && m !== 'unread' ? m
 function PositionCells({ row, market }: { row: Row; market: Listed }) {
   const { t } = positionsCopy.useCopy();
   const p = row.position;
-  // A figure or a market's name never breaks over two lines (#13532): the table scrolls in its region instead.
   return (
     <>
       <td className="lt-nowrap" data-cell="venue">
