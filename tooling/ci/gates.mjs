@@ -107,6 +107,16 @@ export const GATES = [
       'their visible TEST/DEMO markup stays present; refuses when either surface is missing or empty.',
   },
   {
+    id: 'venue-offers',
+    script: 'tooling/ci/venue-offer-scan.mjs',
+    doctrine: 'AGENTS.md floor 8, honest product: no control a real venue refuses partway through (#13125)',
+    why:
+      'every intent kind a real venue adapter refuses before signing (its NOT_OFFERED) that a customer screen sends: the ' +
+      "screen must check the venue's descriptor (or the feature's own venue read) before offering the control, or say " +
+      '"not offered". The journeys run on the simulator, which builds every kind, so only this catches a control the ' +
+      'beta refuses partway through. Names the screen, the kind and the fix.',
+  },
+  {
     id: 'custody',
     script: 'tooling/ci/custody-scan.mjs',
     doctrine: '§16.10',

@@ -44,6 +44,7 @@ let volumeColours: string[] = [];
 const VOLUME = { kind: 'volume' };
 const volumeSeries = {
   update: () => undefined,
+  applyOptions: () => undefined,
   setData: (bars: Array<{ color: string }>) => void (volumeColours = bars.map((bar) => bar.color)),
 };
 const chartApi = new Proxy(

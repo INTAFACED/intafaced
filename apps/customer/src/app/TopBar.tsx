@@ -1,4 +1,4 @@
-import { Suspense, lazy, useId, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 import { BrandBar, BrandMark, Button, Segmented, Tooltip, TooltipContent, TooltipTrigger } from '@intafaced/ui/lit';
@@ -20,6 +20,7 @@ import { TopSearch } from './TopSearch';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { groups } from '../features/pay/portal/home-layout/groups';
 import { ShellSwitch } from '../features/protocol/ShellSwitch';
+import { lazyRoom } from '../shared/lazy-room';
 
 /** Marks generic menu clicks to the default spot pair so VenueSpotGate opens the active venue's default spot market. */
 const DEFAULT_SPOT_HREF = `/trade/spot/${defaultDeskPair}`;
@@ -29,8 +30,8 @@ const onSpotMenuClick = (href: string) => {
 
 // The merchant portal's chrome and menu load only when a merchant page or the Pay menu needs them.
 export const preloadMerchantChrome = () => import('../features/pay/portal/chrome/Chrome').then((m) => ({ default: m.MerchantTopBar }));
-const MerchantTopBar = lazy(preloadMerchantChrome);
-const GroupedMenu = lazy(() => import('../features/pay/portal/home-layout/Navigation').then((m) => ({ default: m.GroupedMenu })));
+const MerchantTopBar = lazyRoom(preloadMerchantChrome);
+const GroupedMenu = lazyRoom(() => import('../features/pay/portal/home-layout/Navigation').then((m) => ({ default: m.GroupedMenu })));
 
 /** Closes a popup on Escape, an outside press and focus leaving it. */
 function usePopup() {

@@ -1618,8 +1618,10 @@ button.lt-tab:focus-visible {
 }
 
 /* The sheet and the dialog in the new look's overlay measure (redesign, 1 Dec): 12px corners, a 16px title, 13px
-   words and a compact close key from a computer's width up (a phone keeps the 44px touch size); both fade in over the
-   quick duration, which is 0ms under reduced motion. The sheet keeps its glass: it is one of the two layers allowed it. */
+   words and a compact close key from a computer's width up (a phone keeps the 44px touch size). The sheet fades in over
+   the quick duration; the dialog moves as the redesign's does: it fades in while it drops the enter distance
+   into place and leaves the same way, over 200ms on the medium curve, and its backdrop appears and goes at once. Every
+   duration is 0ms under reduced motion. The sheet keeps its glass: it is one of the two layers allowed it. */
 .lt-sheet {
   background: var(--lit-glass-bg);
   backdrop-filter: var(--lit-glass-blur);
@@ -1668,10 +1670,36 @@ button.lt-tab:focus-visible {
 }
 
 .lt-sheet[open],
-.lt-dialog[open],
-.lt-sheet[open]::backdrop,
-.lt-dialog[open]::backdrop {
+.lt-sheet[open]::backdrop {
   animation: lt-overlay-fade var(--lit-t-quick) var(--lit-ease);
+}
+
+/* The dialog's way in and out: the browser keeps it drawn and in the top layer while it leaves. */
+.lt-dialog {
+  opacity: 0;
+  translate: 0 calc(-1 * var(--if-enter-drop));
+  transition:
+    opacity var(--if-dur-200) var(--if-ease-medium),
+    translate var(--if-dur-200) var(--if-ease-medium),
+    display var(--if-dur-200) allow-discrete,
+    overlay var(--if-dur-200) allow-discrete;
+}
+.lt-dialog[open] {
+  opacity: 1;
+  translate: none;
+}
+@starting-style {
+  .lt-dialog[open] {
+    opacity: 0;
+    translate: 0 calc(-1 * var(--if-enter-drop));
+  }
+}
+/* While it leaves it takes no press, and its backdrop goes at once, as it came. */
+.lt-dialog:not([open]) {
+  pointer-events: none;
+}
+.lt-dialog:not([open])::backdrop {
+  background: transparent;
 }
 
 @keyframes lt-overlay-fade {
@@ -1762,9 +1790,7 @@ button.lt-tab:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .lt-sheet[open],
-  .lt-dialog[open],
-  .lt-sheet[open]::backdrop,
-  .lt-dialog[open]::backdrop {
+  .lt-sheet[open]::backdrop {
     animation: none;
   }
 }
@@ -3776,7 +3802,10 @@ td > :is(.lt-stack-tight, .lt-lines) > * {
   box-shadow: none;
   padding: 0;
 }
-.lt-grid-settings .lt-region[data-region='sections']:not([data-held], [data-holds-state]):not(:has(> .lt-ghost, > .lt-locked)) > * {
+/* A dialog placed in the slot keeps the browser's own centring (margin: auto): a zero margin opened it in the top corner. */
+.lt-grid-settings
+  .lt-region[data-region='sections']:not([data-held], [data-holds-state]):not(:has(> .lt-ghost, > .lt-locked))
+  > :not(dialog) {
   margin: 0;
 }
 .lt-grid-settings

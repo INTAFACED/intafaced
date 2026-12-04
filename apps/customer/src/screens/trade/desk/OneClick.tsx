@@ -26,6 +26,7 @@ import { flowCopy } from './order-flow-copy';
 import { placesOf } from './text';
 import type { Preferences } from '../../../shared/preferences';
 import { dayTime } from './time';
+import { useBalance, useDeskView } from '../futures/desk-view';
 
 type Zone = Preferences['timeZone'];
 
@@ -160,6 +161,8 @@ export function OneClickBar({
   onCloseAll: (amount: string, price: string) => void;
 }) {
   const { t } = flowCopy.useCopy();
+  const balance = useBalance();
+  const { hideBalances } = useDeskView();
   const amountPlaces = placesOf(market.lotSize);
   const canClose = market.open && free !== null && free !== '' && bestBid !== null;
   return (
@@ -190,14 +193,14 @@ export function OneClickBar({
         tone="secondary"
         size="sm"
         data-testid="of-close-all"
-        data-amount={free ?? ''}
+        data-amount={hideBalances ? undefined : (free ?? '')}
         data-price={bestBid ?? ''}
         disabled={!canClose}
         onClick={() => free && bestBid && onCloseAll(free, bestBid)}
       >
         {canClose && free && bestBid
           ? t('Close all', {
-              amount: fmtAmount(free, { places: amountPlaces }),
+              amount: balance(fmtAmount(free, { places: amountPlaces })),
               asset: market.base,
               price: fmtPrice(bestBid, market.tickSize),
             })

@@ -49,6 +49,11 @@ export function readDeveloperKeys(api: ApiClient, signal: AbortSignal): Promise<
   return api.call(IDENTITY_DEVELOPER_KEYS_LIST, { limit: LIST_LIMIT }, { signal });
 }
 
+export function capRefusal(cap: ApiKeyList['cap']): 'capUnset' | 'capFull' | null {
+  if (cap.limit === null) return 'capUnset';
+  return cap.live >= cap.limit ? 'capFull' : null;
+}
+
 export function readKeyScopes(api: ApiClient, signal: AbortSignal): Promise<ApiResult<{ scopes: ApiKeyScopeEntry[] }>> {
   return api.call(IDENTITY_DEVELOPER_KEYS_SCOPES, undefined, { signal });
 }

@@ -46,13 +46,15 @@
     0 1.2857rem 3.5714rem color-mix(in srgb, var(--lit-page) 65%, transparent),
     0 0.1429rem 0.5714rem color-mix(in srgb, var(--lit-page) 40%, transparent);
 }
+/* The desk's own popovers come in as the kit's popover does: a fade while they drop the enter distance into
+   place, over 100ms on the medium curve (0ms under reduced motion). */
 :where(.pd) .lo-menu {
-  animation: lo-pop 0.1s ease-out;
+  animation: lo-pop var(--if-dur-100) var(--if-ease-medium);
 }
 @keyframes lo-pop {
   from {
     opacity: 0;
-    transform: translateY(-0.2143rem);
+    transform: translateY(calc(-1 * var(--if-enter-drop)));
   }
   to {
     opacity: 1;
@@ -768,7 +770,7 @@
   flex: 0 0 auto;
   border-radius: 0.6429rem;
   background: color-mix(in srgb, var(--lit-text-1) 10%, var(--lit-solid-bg-raised));
-  transition: background 0.12s ease;
+  transition: background var(--if-dur-200) var(--if-ease-medium);
 }
 :where(.pd) .lo-switch-row[aria-checked='true'] .lo-switch-track {
   background: color-mix(in srgb, var(--lit-text-1) 89%, var(--lit-solid-bg-raised));
@@ -781,9 +783,10 @@
   height: 0.8571rem;
   border-radius: 50%;
   background: color-mix(in srgb, var(--lit-text-1) 89%, var(--lit-solid-bg-raised));
+  /* The knob slides as the redesign's does: 200ms on the medium curve, 0ms under reduced motion. */
   transition:
-    inset-inline-start 0.12s ease,
-    background 0.12s ease;
+    inset-inline-start var(--if-dur-200) var(--if-ease-medium),
+    background var(--if-dur-200) var(--if-ease-medium);
 }
 :where(.pd) .lo-switch-row[aria-checked='true'] .lo-switch-knob {
   inset-inline-start: 1.2143rem;
@@ -1024,7 +1027,7 @@
   overflow: visible;
 }
 .pd .lo-ticket [data-testid='perps-ticket'] {
-  --pdt-control-w: 11.4286rem;
+  --pdt-control-w: 10rem;
 }
 .pd .lo-ticket [data-testid='perps-ticket'] [data-testid='venue-ticket'] {
   padding-block-start: 0;
@@ -1080,5 +1083,66 @@
   }
   .pd .lo-nav-group + .lo-nav-group {
     margin-block-start: 0;
+  }
+}
+
+/* The what's-new list hangs from its key at the bar's end edge; on a phone, from the bar's menu, inside the window. */
+.pd-news {
+  position: relative;
+  flex: none;
+}
+.pd .lo-news {
+  inset-block-start: calc(100% + 0.4rem);
+  inset-inline-end: 0;
+  inline-size: 24rem;
+  max-block-size: min(44rem, calc(100dvh - 6rem));
+  padding-block: 0.5714rem;
+  padding-inline: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.pd .lo-news-title {
+  margin: 0;
+  padding-block: 0.2857rem 0.5714rem;
+  padding-inline: 1.1429rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.pd .lo-news-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pd .lo-news-entry {
+  padding-block: 0.7143rem;
+  padding-inline: 1.1429rem;
+  border-block-start: 1px solid var(--lo-border);
+}
+.pd .lo-news-date {
+  color: var(--lo-muted);
+  font-size: 0.8214rem;
+}
+.pd .lo-news-name {
+  margin: 0;
+  margin-block-start: 0.1429rem;
+  font-size: 0.9286rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pd .lo-news-body {
+  margin: 0;
+  margin-block-start: 0.1429rem;
+  color: var(--lo-soft);
+  overflow-wrap: anywhere;
+}
+@container room (max-width: 1023px) {
+  .pd-news {
+    position: static;
+  }
+  .pd .lo-news {
+    inset-inline: 0.5rem;
+    inline-size: auto;
+    max-block-size: calc(100dvh - 12rem);
   }
 }

@@ -129,7 +129,15 @@
   font-family: var(--lit-font-ui);
   font-size: 0.892857143rem;
   line-height: 1.35;
-  animation: cc-pop 0.1s ease-out;
+  /* The chart's menu moves as the kit's menu does: it fades in while it drops the enter distance into place and
+     leaves the same way, over 200ms on the medium curve (0ms under reduced motion). */
+  transition:
+    opacity var(--if-dur-200) var(--if-ease-medium),
+    translate var(--if-dur-200) var(--if-ease-medium);
+}
+:where(.rd) .cc-interval-menu:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  translate: 0 calc(-1 * var(--if-enter-drop));
 }
 :where(.rd) .cc-interval-option {
   display: flex;
@@ -153,16 +161,6 @@
 :where(.rd) .cc-interval-option[aria-checked='true']::after {
   content: '✓';
   font-size: 0.857142857rem;
-}
-@keyframes cc-pop {
-  from {
-    opacity: 0;
-    transform: translateY(0.142857143rem);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 :where(.rd) .cc-comp-picker {
   display: flex;
@@ -198,6 +196,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   :where(.rd) .cc-interval-menu {
-    animation: none;
+    transition: none;
   }
 }

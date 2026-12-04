@@ -18,6 +18,8 @@ pub mod reconcile;
 pub mod venue;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -524,6 +526,9 @@ pub struct MatchingEngine {
     /// keeps failing (a full disk, a permission error) would otherwise show only as a journal that keeps growing.
     failed_cuts: u64,
     last_cut_error: Option<String>,
+    /// The venue halt as the door reads it without the engine's lock (#12973): stored with every switch and replay,
+    /// so `/health` answers it while a slow book write holds the lock. The engine's own refusal still reads `modes`.
+    venue_halt_flag: Arc<AtomicBool>,
 }
 
 impl MatchingEngine {
@@ -554,7 +559,19 @@ impl MatchingEngine {
             unannounced: false,
             failed_cuts: 0,
             last_cut_error: None,
+            venue_halt_flag: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    /// The venue halt, readable without the engine's lock: the same value [`is_venue_halted`](Self::is_venue_halted)
+    /// reads, stored each time a switch or a replay sets it.
+    pub fn venue_halt_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.venue_halt_flag)
+    }
+
+    fn store_venue_halt(&self) {
+        self.venue_halt_flag
+            .store(self.modes.venue_halted, Ordering::SeqCst);
     }
 
     // ── spreads ─────────────────────────────────────────────────────────
@@ -1815,6 +1832,7 @@ impl MatchingEngine {
         }
         self.books = into.books;
         self.modes = replay_modes(&control);
+        self.store_venue_halt();
         self.spreads = spreads;
         self.evidence = venue::Evidence::from_journal(&control);
         for market in self.markets() {

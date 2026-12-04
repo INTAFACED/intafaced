@@ -3,16 +3,8 @@ import { defineCopy } from '../../../shared/i18n';
 // The trade journal (J-portfolio-19: what I made beside keeping my rules). English source; curly apostrophes on purpose.
 // No venue brand is written here: a venue's name is the one its own status names. Every figure is the venue's own.
 export const journalCopy = defineCopy('trade.journal', {
-  title: 'Journal',
-  lead: 'Your closed futures trades on your own venue account, read from the venue’s own fills, orders and prices. Nobody enters anything by hand.',
   explain:
     'Each trade runs from flat to flat on one market. The rules line changes only a trade that broke a rule you set before it: it never guesses a better entry or exit, and never credits a widened stop that happened to win.',
-  signedOutTitle: 'Sign in to see your journal',
-  signedOutBody: 'Your journal belongs to your account.',
-  signIn: 'Sign in',
-  venueOff: 'Trading on your own venue account isn’t switched on here, so there are no venue trades to journal.',
-  connectFirst: 'Connect the wallet that owns your venue account to see its journal.',
-  deskLink: 'Open the futures desk',
   tabsLabel: 'Journal views',
   tabTrades: 'Trades',
   tabEquity: 'Equity',
