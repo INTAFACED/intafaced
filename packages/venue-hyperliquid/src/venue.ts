@@ -58,7 +58,7 @@ import {
   type UserSignedPrimaryType,
   type UserSignedTypedData,
 } from './signing.js';
-import { bpsToPercentString, bpsToTenths, priceProblem, rateToBps, sizeProblem, toWire } from './wire.js';
+import { bpsToPercentString, bpsToTenths, priceProblem, rateToBps, sizeProblem, toWire, usdIntOf, USD_INT_DECIMALS } from './wire.js';
 
 /** "The expiration can be at most 180 days in the future." */
 const AGENT_EXPIRY_MAX_MS = 180 * 24 * 60 * 60 * 1000;
@@ -697,6 +697,29 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         if (intent.marginMode === 'cross' && m.onlyIsolated)
           throw refusal(venueId, 'not_offered', `${m.symbol} offers isolated margin only`);
         return l1({ type: 'updateLeverage', asset: m.asset, isCross: intent.marginMode === 'cross', leverage });
+      }
+      case 'update_isolated_margin': {
+        // isBuy is true: "this parameter won't have any effect until hedge mode is introduced", and ntli is signed millionths
+        // https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint#update-isolated-margin
+        const m = await this.market(intent.symbol);
+        if (m.kind !== 'perpetual') throw refusal(venueId, 'not_offered', `${m.symbol} is spot: it has no position margin`);
+        const remove = intent.direction === 'remove';
+        if (intent.direction !== 'add' && !remove) throw refusal(venueId, 'venue_rejected', 'a margin change adds or takes out');
+        const ntli = usdIntOf(intent.amount, remove);
+        if (ntli === null)
+          throw refusal(
+            venueId,
+            'venue_rejected',
+            `a margin change is a positive amount of at most ${USD_INT_DECIMALS} decimal places, got ${toWire(intent.amount)}`,
+          );
+        const now = (await this.isolatedMargin(account, intent.symbol)).value;
+        if (remove && compare(intent.amount, now.removable) > 0)
+          throw refusal(
+            venueId,
+            'venue_rejected',
+            `taking out ${toWire(intent.amount)} would leave ${toWire(sub(now.margin, intent.amount))} margin, below the ${toWire(now.minimumMargin)} the venue keeps on this position; at most ${toWire(now.removable)} can be taken out`,
+          );
+        return l1({ type: 'updateIsolatedMargin', asset: m.asset, isBuy: true, ntli });
       }
       case 'withdraw': {
         if (account.subAccount !== null)
