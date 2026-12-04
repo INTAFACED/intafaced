@@ -128,7 +128,7 @@ export function ReviewDialog({
           {t('Approve in wallet')}
         </Button>
       ) : null}
-      <OutcomeLine result={approving} owner={owner} />
+      <OutcomeLine result={approving} owner={owner} approval={{ confirm: confirmLabel }} />
       {beforeConfirm}
       <div className="lt-row">
         <Button

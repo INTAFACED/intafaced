@@ -135,6 +135,9 @@ export const venueCopy = defineCopy('trade.venue', {
   'Outcome partly': 'Partly filled on the venue.',
   'Outcome cancelled': 'Cancelled on the venue; its lock is released.',
   'Outcome done': 'The venue accepted it.',
+  'Outcome fee approved': 'Our builder fee is approved. Your order is not sent: press {confirm} to send it.',
+  'Outcome fee approved plain': 'Our builder fee is approved. Your order is not sent.',
+  'Outcome fee refused': 'The venue refused the builder fee approval: {detail}. Your order is not sent.',
   'Outcome refused': 'The venue refused it: {detail}',
   'Outcome id conflict':
     'Refused before your wallet was asked: this client order id was already used for a different order. That order is untouched; nothing was signed or sent.',

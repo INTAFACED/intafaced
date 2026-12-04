@@ -711,7 +711,7 @@ export function VenueSideForm({
               {v('Approve in wallet')}
             </Button>
           ) : null}
-          <OutcomeLine result={approving} owner={owner} />
+          <OutcomeLine result={approving} owner={owner} approval={{ confirm: side === 'buy' ? t('Confirm buy') : t('Confirm sell') }} />
         </Sheet>
       ) : null}
     </form>
