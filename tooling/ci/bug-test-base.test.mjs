@@ -12,11 +12,6 @@ import {
   bugCandidates,
   bugOf,
   buildFilter,
-  closerOf,
-  closerQuery,
-  commandData,
-  agreed,
-  isDependencyFile,
   generatedProof,
   importProblems,
   isTestPath,
@@ -25,10 +20,28 @@ import {
   kindOf,
   linkedCandidates,
   linkQuery,
-  mergedFix,
   verdict,
   vitestConfigs,
 } from './bug-test-base.mjs';
+import * as script from './bug-test-base.mjs';
+
+// The functions this change adds, looked up when called: so this file loads on the code before them (CI's Bug test on
+// the base runs it there) and fails there by its own assertion, not by an import (#4322).
+const added =
+  (name) =>
+  (...args) => {
+    assert.equal(typeof script[name], 'function', `bug-test-base.mjs has no ${name}`);
+    return script[name](...args);
+  };
+const [agreed, closerOf, closerQuery, commandData, isDependencyFile, judgeVitestRuns, mergedFix] = [
+  'agreed',
+  'closerOf',
+  'closerQuery',
+  'commandData',
+  'isDependencyFile',
+  'judgeVitestRuns',
+  'mergedFix',
+].map(added);
 
 const SCRIPT = fileURLToPath(new URL('./bug-test-base.mjs', import.meta.url));
 
@@ -759,6 +772,9 @@ test('a report counts only beside a run that failed: one a passing run wrote pro
   assert.deepEqual(agreed(caught, [0, 1]), caught);
   assert.equal(agreed(caught, [0]).state, 'other-error');
   assert.equal(agreed(caught, []).state, 'other-error');
+  // GPT's third read: a run with no exit status (killed, timed out) is no evidence that it failed.
+  assert.equal(agreed(caught, [null]).state, 'other-error');
+  assert.equal(agreed(caught, [undefined, 0]).state, 'other-error');
   assert.deepEqual(agreed({ state: 'passes', why: '1 test(s) passed' }, [0]), { state: 'passes', why: '1 test(s) passed' });
 });
 
@@ -863,4 +879,30 @@ test("a skipped or TODO test's failed assertion is not its file's own check", ()
   };
   assert.notEqual(judgeNode(file, [todo]).state, 'caught');
   assert.equal(judgeNode(file, [{ ...todo, skipped: false }]).state, 'caught');
+});
+
+test("vitest: each config's report is held to its own config's run; one config's red never vouches for another's report", () => {
+  const file = '/r/packages/a/src/a.test.ts';
+  const rep = (status, assertionResults) => ({ testResults: [{ name: file, status, message: '', assertionResults }] });
+  const red = rep('failed', [{ fullName: 'a', status: 'failed', failureMessages: ['AssertionError: expected 1 to be 2\n  at x'] }]);
+  const green = rep('passed', [{ fullName: 'a', status: 'passed', failureMessages: [] }]);
+  assert.equal(judgeVitestRuns(file, [{ report: red, status: 1 }]).state, 'caught');
+  assert.equal(
+    judgeVitestRuns(file, [
+      { report: null, status: 0 },
+      { report: red, status: 1 },
+    ]).state,
+    'caught',
+  );
+  // Planted: config A's run passed yet its report says a check failed; config B's run failed for its own reasons.
+  assert.equal(
+    judgeVitestRuns(file, [
+      { report: red, status: 0 },
+      { report: green, status: 1 },
+    ]).state,
+    'other-error',
+  );
+  assert.equal(judgeVitestRuns(file, [{ report: red, status: null }]).state, 'other-error', 'a run with no exit status');
+  assert.equal(judgeVitestRuns(file, [{ report: green, status: 0 }]).state, 'passes');
+  assert.equal(judgeVitestRuns(file, [{ report: null, status: 0 }]).state, 'no-tests');
 });

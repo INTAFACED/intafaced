@@ -8,9 +8,11 @@
 # (`--merged`; its body and branch are never read), and refuses a fix that changes `.github/`. The same run as the open
 # pull request's then judges the merge commit against its first parent.
 #
-# Nothing of the fix runs as a step of this job: the test databases come from main's own action before the checkout
-# moves to the merge commit, and the merge commit's install, build and tests run only inside the judge's step, their
-# output fenced (#12345), so every notice of this job is main's script's own. The job keeps the open pull request's job
+# Nothing of the fix runs as a step of this job: the merge commit's install, build and tests run only inside the judge's
+# step, their output fenced (#12345). There is no database, bus or chain: the test databases would come from today's
+# schemas, not the code before the fix, so a test that needs one is not replayed. With CI=true, the one sanctioned
+# probe (packages/db/src/testing.ts postgresAvailable) throws a plain Error where Postgres is missing, never an
+# assertion, so such a test is never shown failing here. The job keeps the open pull request's job
 # name, and the run is named after the bug and the pull request, so a reader of its notices can tell what it proved. A
 # run on any other branch does nothing: the code that judges is main's, never a branch's.
 name: Bug test on a merged fix
@@ -35,32 +37,11 @@ jobs:
     name: Bug test on the base
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30 # as ci.yml's bug-test: the install, the test databases and one package's tests, about 5 min
+    timeout-minutes: 30 # as ci.yml's bug-test: the install and one package's tests, about 5 min
     permissions:
       contents: read
       issues: read # the bug's labels and its close
       pull-requests: read # the merged pull request and its files
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: intafaced
-          POSTGRES_PASSWORD: intafaced
-          POSTGRES_DB: intafaced
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U intafaced"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
-      redis:
-        image: redis:7-alpine
-        ports: ['6379:6379']
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -80,10 +61,6 @@ jobs:
           script="$RUNNER_TEMP/rules/tooling/ci/bug-test-base.mjs"
           echo "script=$script" >> "$GITHUB_OUTPUT"
           node "$script" --merged "$PR" --issue "$ISSUE"
-      # Main's own action, run from main's checkout, before anything of the fix is on disk.
-      - uses: ./.github/actions/test-infra
-        with:
-          save-cache: 'false' # the fix's code runs after it: it must leave no cache a main job restores
       - name: Restore turbo's cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

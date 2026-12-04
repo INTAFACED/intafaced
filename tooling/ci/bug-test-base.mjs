@@ -247,8 +247,27 @@ export function judgeNode(absFile, lines) {
  * it show a check failing. Pure.
  */
 export function agreed(result, statuses) {
-  if (result.state !== 'caught' || statuses.some((s) => s !== 0)) return result;
+  // A status that is not a number (a run killed or timed out: null) is no evidence either way.
+  if (result.state !== 'caught' || statuses.some((s) => Number.isInteger(s) && s !== 0)) return result;
   return { state: 'other-error', why: `its report says ${result.why}, but its test run passed, so the report is not the run's own` };
+}
+
+/**
+ * A vitest file's outcome over its package's configs, each report held to its own config's run (GPT's third read on
+ * project-state#4324): one config's failed run never vouches for another config's report. `runs`: [{ report, status }].
+ * Shown failing when one config's report says so and that config's run failed; else as all reports read together,
+ * where a failure no single run vouches for is not shown failing. Pure.
+ */
+export function judgeVitestRuns(absFile, runs) {
+  const caught = runs.map((r) => agreed(judgeVitest(absFile, [r.report]), [r.status])).find((r) => r.state === 'caught');
+  if (caught) return caught;
+  return agreed(
+    judgeVitest(
+      absFile,
+      runs.map((r) => r.report),
+    ),
+    [],
+  );
 }
 
 /**
@@ -417,8 +436,7 @@ function runVitestPackage(pkg, files, out) {
         rmSync(probe, { force: true });
       }
     }
-    const statuses = [];
-    const reports = configs.map((config, i) => {
+    const runs = configs.map((config, i) => {
       const report = join(out, `${file.replaceAll('/', '_')}.${i}.json`);
       const r = run(
         'pnpm',
@@ -434,10 +452,9 @@ function runVitestPackage(pkg, files, out) {
         ],
         pkg.dir,
       );
-      statuses.push(r.status);
-      return readJson(report);
+      return { report: readJson(report), status: r.status };
     });
-    results.push({ file, ...agreed(judgeVitest(join(ROOT, file), reports), statuses) });
+    results.push({ file, ...judgeVitestRuns(join(ROOT, file), runs) });
   }
   return results;
 }

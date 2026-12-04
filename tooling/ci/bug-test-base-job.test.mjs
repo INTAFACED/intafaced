@@ -7,8 +7,16 @@ import { test } from 'node:test';
 import { mainRuleSteps, otherRedJobs } from './ci-jobs-seal.mjs';
 
 const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
-const merged = readFileSync(new URL('../../.github/workflows/bug-test-merged.yml', import.meta.url), 'utf8');
-const infra = readFileSync(new URL('../../.github/actions/test-infra/action.yml', import.meta.url), 'utf8');
+// Read without throwing, so this file loads on the code before it, where the replay does not exist yet, and fails there
+// by its own assertion (#4322: CI's Bug test on the base runs it there).
+const readOr = (path) => {
+  try {
+    return readFileSync(new URL(path, import.meta.url), 'utf8');
+  } catch {
+    return '';
+  }
+};
+const merged = readOr('../../.github/workflows/bug-test-merged.yml');
 const job = (name) => {
   const at = ci.indexOf(`\n  ${name}:\n`);
   assert.notEqual(at, -1, `ci.yml has no job ${name}`);
@@ -40,7 +48,6 @@ export function replayFromMain(text) {
     .slice(1);
   const at = (re) => steps.findIndex((s) => re.test(s));
   const which = at(/node "\$script" --merged "\$PR" --issue "\$ISSUE"/);
-  const infra = at(/^uses: \.\/\.github\/actions\/test-infra\n\s+with:\n\s+save-cache: 'false'/);
   const move = at(/git checkout -q --detach "\$SHA"/);
   const judge = at(/^name: The test for issue \$\{\{ inputs\.issue \}\} on the code before the fix\n/);
   return (
@@ -52,14 +59,16 @@ export function replayFromMain(text) {
     ) &&
     /git worktree add --detach "\$RUNNER_TEMP\/rules" HEAD\n\s+script="\$RUNNER_TEMP\/rules\/tooling\/ci\/bug-test-base\.mjs"/.test(text) &&
     which >= 0 &&
-    which < infra &&
-    infra < move &&
+    which < move &&
     move < judge &&
     judge === steps.length - 1 &&
     /SCRIPT: \$\{\{ steps\.fix\.outputs\.script \}\}\n\s+run: node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1 --install\n?$/.test(
       steps[judge],
     ) &&
     !/pnpm install/.test(text) &&
+    // No database, bus or chain: they would hold today's schemas under the code before the fix.
+    !/test-infra/.test(text) &&
+    !/\n {4}services:\n/.test(text) &&
     !/\n\s+cache: pnpm\n/.test(text) &&
     !/node tooling\/ci\/bug-test-base\.mjs/.test(text) &&
     !/run:[^\n]*\$\{\{ inputs\./.test(text) &&
@@ -81,17 +90,11 @@ test("fails (planted): a replay that runs the branch's copy, runs on a pull requ
     merged.replace(/\nrun-name: .*\n/, '\nrun-name: replay\n'),
     merged.replace('node "$script" --merged "$PR" --issue "$ISSUE"', 'echo "sha=$PR" >> "$GITHUB_OUTPUT"'),
     // The fix's install as a step of its own, before the judge (as this workflow's first draft had it).
-    merged.replace(
-      '      - uses: ./.github/actions/test-infra\n',
-      '      - run: pnpm install --frozen-lockfile\n      - uses: ./.github/actions/test-infra\n',
-    ),
+    merged.replace('      - name: Restore turbo', '      - run: pnpm install --frozen-lockfile\n      - name: Restore turbo'),
     merged.replace(' --base HEAD^1 --install', ' --base HEAD^1'),
-    // The test databases' action saving its caches after the fix's code ran (GPT's second read, the shared cache).
-    merged.replace("          save-cache: 'false'", "          save-cache: 'true'"),
-    // Main's test databases set up from the fix's checkout: the action moved after the checkout does.
-    merged
-      .replace('      - uses: ./.github/actions/test-infra\n', '')
-      .replace('      - name: The test for issue', '      - uses: ./.github/actions/test-infra\n      - name: The test for issue'),
+    // GPT's third read on project-state#4324: test databases set up from today's schemas, under the code before the fix.
+    merged.replace('      - name: Restore turbo', '      - uses: ./.github/actions/test-infra\n      - name: Restore turbo'),
+    merged.replace('    steps:\n', '    services:\n      postgres:\n        image: postgres:16-alpine\n    steps:\n'),
     merged.replace('          node-version-file: .node-version\n', '          node-version-file: .node-version\n          cache: pnpm\n'),
     `${merged}      - run: echo done\n`,
   ];
@@ -164,35 +167,4 @@ test('a red bug test holds the merge: the seal fails on a red job it does not ot
   const red = otherRedJobs([{ id: 1, name, status: 'completed', conclusion: 'failure' }]);
   assert.deepEqual(red, [`${name} was failure (a job that ran red stays red)`]);
   assert.deepEqual(otherRedJobs([{ id: 1, name, status: 'completed', conclusion: 'skipped' }]), []);
-});
-
-/**
- * Whether test-infra's text saves no cache in a job that asks it not to: no combined `actions/cache` step (which saves at
- * the job's end, after any code the job ran), and every save step behind `inputs.save-cache`.
- */
-export function infraSavesOnlyWhenAsked(text) {
-  const steps = text.split(/\n {4}- /).slice(1);
-  const saves = steps.filter((st) => /uses: actions\/cache\/save@/.test(st));
-  return (
-    /\n {2}save-cache:\n[\s\S]*?default: 'true'\n/.test(text) &&
-    !/uses: actions\/cache@/.test(text) &&
-    saves.length > 0 &&
-    saves.every((st) => /\n\s+if: inputs\.save-cache == 'true' && /.test(st))
-  );
-}
-
-test("test-infra saves its caches only when asked, and never at the job's end", () => {
-  assert.equal(infraSavesOnlyWhenAsked(infra), true);
-});
-
-test('fails (planted): the archives cached by the combined action, or saved whatever the job asked', () => {
-  const combined = infra.replace(
-    'uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n      with:\n        path: ${{ runner.temp }}/java-archives',
-    'uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n      with:\n        path: ${{ runner.temp }}/java-archives',
-  );
-  const always = infra.replace("if: inputs.save-cache == 'true' && steps.java-archives", 'if: steps.java-archives');
-  for (const text of [combined, always]) {
-    assert.notEqual(text, infra);
-    assert.equal(infraSavesOnlyWhenAsked(text), false);
-  }
 });
