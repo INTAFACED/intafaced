@@ -175,21 +175,23 @@ test(`${J} #6 A second key named BOT-1 is refused: the name is taken`, async () 
   await expect(await keysInList()).toHaveCount(1);
 });
 
-test(`${J} #8 The fourth key is refused at the cap of three, and every key while the cap is blank`, async ({ stepPicture }) => {
+test(`${J} #8 The fourth key is refused at the cap of three, and every key while the cap is blank`, async ({ browser, stepPicture }) => {
   test.setTimeout(300_000);
   await openForm();
   await fill({ name: 'bot-2', preset: 'Read only', passkey: true });
-  await expect(page.getByRole('heading', { name: 'Your new key' })).toBeVisible();
-  // A second tab opens the form while there is still room for a key, so it can ask for the fourth.
-  const early = await page.context().newPage();
+  await expect(page.getByRole('heading', { name: 'Your new key', exact: true })).toBeVisible();
+  // The person's other device opens the form while there is still room for a key, so it can ask for the fourth.
+  const early = await (await browser.newContext({ baseURL: PASSKEY_ORIGIN })).newPage();
+  await signIn(early, who);
   await openForm(early);
   await openForm();
   await fill({ name: 'bot-3', preset: 'Read only', passkey: true });
-  await expect(page.getByRole('heading', { name: 'Your new key' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your new key', exact: true })).toBeVisible();
   await expect(await keysInList()).toHaveCount(3);
   await expect(
     page.getByText(
       '3 of 3 keys in use. Revoked and ended keys do not count. This account holds as many keys as it may. Revoke one to make another.',
+      { exact: true },
     ),
   ).toBeVisible();
   await createHeldBack(/This account holds as many keys as it may\. Revoke one to make another\.$/);
@@ -220,5 +222,6 @@ test(`${J} #8 The fourth key is refused at the cap of three, and every key while
     await expect(await keysInList()).toHaveCount(3);
   } finally {
     identityKeyCap(true);
+    await early.context().close();
   }
 });
