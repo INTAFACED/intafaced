@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { components, roleNames, typeRoles } from '../contracts.js';
 import * as sheet from './index.js';
+import { TooltipProvider } from './b2-controls.js';
 import {
   Gate,
   Button,
@@ -821,5 +822,12 @@ describe('a disabled main action', () => {
     const body = css.slice(at, css.indexOf('}', at));
     expect(body).toContain('background: none;');
     expect(body).toContain('box-shadow: inset 0 0 0 1px var(--lit-accent-fill);');
+  });
+});
+
+describe('a tooltip’s timing', () => {
+  it('opens after 500ms and closes after 200ms, as the redesign’s do', () => {
+    const provider = TooltipProvider({ children: null }) as unknown as { props: { delay: number; closeDelay: number } };
+    expect(provider.props).toMatchObject({ delay: 500, closeDelay: 200 });
   });
 });
