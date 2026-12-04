@@ -478,6 +478,18 @@
     {
       "kind": "role",
       "role": "button",
+      "name": "Confirm close",
+      "from": [
+        "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-27.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-35.pw.mjs",
+        "apps/customer/tests/real-app/J-portfolio-18.pw.mjs"
+      ]
+    },
+    {
+      "kind": "role",
+      "role": "button",
       "name": "Confirm open long",
       "from": [
         "apps/customer/tests/real-app/J-derivatives-01-custodial.pw.mjs",
@@ -2289,6 +2301,17 @@
       "kind": "testid",
       "name": "venue-close-outcome",
       "from": ["apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs", "apps/customer/tests/real-app/J-derivatives-35.pw.mjs"]
+    },
+    {
+      "kind": "testid",
+      "name": "venue-close-review",
+      "from": [
+        "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-27.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-35.pw.mjs",
+        "apps/customer/tests/real-app/J-portfolio-18.pw.mjs"
+      ]
     },
     { "kind": "testid", "name": "venue-collateral", "from": ["apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs"] },
     { "kind": "testid", "name": "venue-connection-expires", "from": ["apps/customer/tests/real-app/venue-wallet-room.mjs"] },
