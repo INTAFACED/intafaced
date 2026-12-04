@@ -50,6 +50,7 @@ import { ControlError } from './control/errors.js';
 import { toTrpcError as controlToTrpcError } from './namespaces/control-errors.js';
 import { PayError, type PayService } from './payment-service.js';
 import { openingTxIdFromDetail } from './payment-service/internal.js';
+import { assertSandboxKeyDoesNotLookLive, refuseSandboxKey } from './sandbox-key-routing.js';
 import { merchantFeeView, type MerchantStarterFee } from './starter-fee.js';
 import { DestinationKindError } from './payout-destination.js';
 import {
@@ -726,6 +727,7 @@ export function createPayRouter(
         PAY_MERCHANT_CREATE_LINK,
         ({ ctx, input }) =>
           wrap(async () => {
+            refuseSandboxKey(ctx.principal?.key_env);
             await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.merchant.createLink');
             if (input.idempotencyKey !== undefined) {
               const key = input.idempotencyKey.trim();
@@ -759,6 +761,7 @@ export function createPayRouter(
         PAY_MERCHANT_LIST_LINKS,
         ({ ctx, input }) =>
           wrap(async () => {
+            refuseSandboxKey(ctx.principal?.key_env);
             await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.merchant.listLinks');
             return pay.listPaymentLinks(input.merchantId, input);
           }),
@@ -774,6 +777,7 @@ export function createPayRouter(
         PAY_MERCHANT_GET_LINK,
         ({ ctx, input }) =>
           wrap(async () => {
+            refuseSandboxKey(ctx.principal?.key_env);
             await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.merchant.getLink');
             return pay.getPaymentLink(input.merchantId, input.linkId);
           }),
@@ -784,6 +788,7 @@ export function createPayRouter(
         PAY_MERCHANT_DEACTIVATE_LINK,
         ({ ctx, input }) =>
           wrap(async () => {
+            refuseSandboxKey(ctx.principal?.key_env);
             await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.merchant.deactivateLink');
             return pay.deactivatePaymentLink(input.merchantId, input.linkId, input.message);
           }),
@@ -801,6 +806,7 @@ export function createPayRouter(
         PAY_MERCHANT_BALANCES,
         ({ ctx, input }) =>
           wrap(async () => {
+            refuseSandboxKey(ctx.principal?.key_env);
             await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.merchant.balances');
             return {
               clearing: formatAmount(await pay.clearingBalance(input.merchantId, input.assetId)),
@@ -1006,6 +1012,7 @@ export function createPayRouter(
             // the caller has the object. Attempts are read only after that.
             const payment = await pay.getPayment(input.paymentId);
             const audience = await assertPaymentRead(ctx.principal.userId, input.paymentId, payment.merchantId);
+            assertSandboxKeyDoesNotLookLive(ctx.principal.key_env, payment.railAdapter);
             const [attempts, confirmations] = await Promise.all([
               pay.listPaymentAttempts(input.paymentId),
               payment.status === 'created' ? pay.paymentConfirmations(input.paymentId) : null,
@@ -1022,7 +1029,11 @@ export function createPayRouter(
         ({ ctx, input }) =>
           wrap(async () => {
             const audience = await assertRead(ctx.principal.userId, input.merchantId, 'trpc.payment.list', 'payments.read');
-            const page = await pay.listPayments({ ...input, searchRailRef: seesClearRailRef(audience) });
+            const page = await pay.listPayments({
+              ...input,
+              ...(ctx.principal.key_env === 'sandbox' ? { railMode: 'sandbox' as const } : {}),
+              searchRailRef: seesClearRailRef(audience),
+            });
             // M-adv-payments-core-01: the payer email is masked for every role (`payment.unmask` shows one clear value,
             // audited), and a role that cannot unmask reads the rail reference masked (`railRefFor`).
             const emails = paymentPrivacy
@@ -1061,6 +1072,7 @@ export function createPayRouter(
             // A team role gets the allowlisted projection. The owner keeps the payload.
             const payment = await pay.getPayment(input.paymentId);
             const audience = await assertPaymentRead(ctx.principal.userId, input.paymentId, payment.merchantId);
+            assertSandboxKeyDoesNotLookLive(ctx.principal.key_env, payment.railAdapter);
             const events = await pay.history(input.paymentId, input.limit);
             if (audience === 'owner') {
               return events.map((e) => ({
@@ -2578,6 +2590,8 @@ export function toTrpcError(err: unknown): unknown {
       case 'pay.merchant_forbidden':
       case 'pay.destination_step_up_required':
       case 'pay.destination_api_key_refused':
+      case 'pay.sandbox_key_refused':
+      case 'pay.sandbox_looks_live':
       case 'pay.destination_session_required':
       case 'pay.destination_role_forbidden':
       case 'pay.submerchant_permission_denied':

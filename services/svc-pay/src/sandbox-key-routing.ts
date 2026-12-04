@@ -59,6 +59,19 @@ export function assertSandboxKeyDoesNotLookLive(keyEnv: KeyEnv | undefined, rail
 }
 
 /**
+ * The sandbox fence on a merchant record that has no sandbox mode: balances, payment links, webhook endpoints and
+ * deliveries, PayFac grants. The edge serves a sandbox key on the pay door's sandbox host, so svc-pay is the one place
+ * that keeps it off live records. A session or a live key passes; a sandbox key is refused before anything is read.
+ */
+export function refuseSandboxKey(keyEnv: string | undefined): void {
+  if (keyEnv !== 'sandbox') return;
+  throw new PayError(
+    'A sandbox API key cannot read or change this merchant record: it is live, and has no sandbox mode. Use a live key. NOTHING WAS ATTEMPTED.',
+    'pay.sandbox_key_refused',
+  );
+}
+
+/**
  * Resolve which rail a merchant REST createPayment may use, given the
  * principal's key environment and the rail the body named.
  *

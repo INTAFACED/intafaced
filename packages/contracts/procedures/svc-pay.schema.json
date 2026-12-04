@@ -21614,7 +21614,8 @@
         "module": "pay"
       },
       "refusals": {
-        "pay.merchant_not_found": "NOT_FOUND"
+        "pay.merchant_not_found": "NOT_FOUND",
+        "pay.sandbox_key_refused": "FORBIDDEN"
       },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -23227,6 +23228,7 @@
         "module": "pay"
       },
       "refusals": {
+        "pay.sandbox_key_refused": "FORBIDDEN",
         "pay.idempotency_conflict": "CONFLICT",
         "pay.idempotency_required": "BAD_REQUEST",
         "pay.link_price_not_one_time": "BAD_REQUEST",
@@ -23399,7 +23401,9 @@
         "scope": "pay:write",
         "module": "pay"
       },
-      "refusals": {},
+      "refusals": {
+        "pay.sandbox_key_refused": "FORBIDDEN"
+      },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -23459,7 +23463,8 @@
       },
       "refusals": {
         "pay.link_not_found": "NOT_FOUND",
-        "pay.merchant_not_found": "NOT_FOUND"
+        "pay.merchant_not_found": "NOT_FOUND",
+        "pay.sandbox_key_refused": "FORBIDDEN"
       },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -23660,7 +23665,8 @@
       },
       "refusals": {
         "pay.merchant_not_found": "NOT_FOUND",
-        "pay.payment_link_list_limit_unset": "PRECONDITION_FAILED"
+        "pay.payment_link_list_limit_unset": "PRECONDITION_FAILED",
+        "pay.sandbox_key_refused": "FORBIDDEN"
       },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -43857,7 +43863,8 @@
         "module": "pay"
       },
       "refusals": {
-        "pay.payment_not_found": "NOT_FOUND"
+        "pay.payment_not_found": "NOT_FOUND",
+        "pay.sandbox_looks_live": "FORBIDDEN"
       },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -44217,7 +44224,8 @@
       },
       "refusals": {
         "pay.payment_history_limit_unset": "PRECONDITION_FAILED",
-        "pay.payment_not_found": "NOT_FOUND"
+        "pay.payment_not_found": "NOT_FOUND",
+        "pay.sandbox_looks_live": "FORBIDDEN"
       },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",

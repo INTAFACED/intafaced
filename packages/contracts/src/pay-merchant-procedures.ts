@@ -108,7 +108,7 @@ export const PAY_MERCHANT_BALANCES = defineProcedure({
   kind: 'query',
   path: 'merchant.balances',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: { 'pay.merchant_not_found': 'NOT_FOUND' },
+  refusals: { 'pay.merchant_not_found': 'NOT_FOUND', 'pay.sandbox_key_refused': 'FORBIDDEN' },
   input: z.object({ merchantId: z.string().guid(), assetId: assetIdSchema }),
   output: z.object({ clearing: amountSchema, available: amountSchema }),
   samples: [
@@ -123,7 +123,11 @@ export const PAY_MERCHANT_LIST_LINKS = defineProcedure({
   kind: 'query',
   path: 'merchant.listLinks',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: { 'pay.merchant_not_found': 'NOT_FOUND', 'pay.payment_link_list_limit_unset': 'PRECONDITION_FAILED' },
+  refusals: {
+    'pay.merchant_not_found': 'NOT_FOUND',
+    'pay.payment_link_list_limit_unset': 'PRECONDITION_FAILED',
+    'pay.sandbox_key_refused': 'FORBIDDEN',
+  },
   input: payLinkListInputSchema,
   output: payLinkListPageSchema,
   samples: [
@@ -138,7 +142,7 @@ export const PAY_MERCHANT_DEACTIVATE_LINK = defineProcedure({
   kind: 'mutation',
   path: 'merchant.deactivateLink',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
-  refusals: {},
+  refusals: { 'pay.sandbox_key_refused': 'FORBIDDEN' },
   input: z.object({
     merchantId: z.string().guid(),
     linkId: z.string().guid(),
@@ -163,7 +167,7 @@ export const PAY_MERCHANT_GET_LINK = defineProcedure({
   kind: 'query',
   path: 'merchant.getLink',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: { 'pay.link_not_found': 'NOT_FOUND', 'pay.merchant_not_found': 'NOT_FOUND' },
+  refusals: { 'pay.link_not_found': 'NOT_FOUND', 'pay.merchant_not_found': 'NOT_FOUND', 'pay.sandbox_key_refused': 'FORBIDDEN' },
   input: payGetLinkInputSchema,
   output: payLinkListItemSchema,
   samples: [
@@ -300,6 +304,7 @@ export const PAY_MERCHANT_CREATE_LINK = defineProcedure({
   path: 'merchant.createLink',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
   refusals: {
+    'pay.sandbox_key_refused': 'FORBIDDEN',
     'pay.idempotency_conflict': 'CONFLICT',
     'pay.idempotency_required': 'BAD_REQUEST',
     'pay.link_price_not_one_time': 'BAD_REQUEST',

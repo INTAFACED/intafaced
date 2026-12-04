@@ -63,6 +63,7 @@ async function ctx(
     userId?: string;
     apiKeyId?: string;
     stepUpScopes?: string[];
+    keyEnv?: 'live' | 'sandbox';
   } = {},
 ): Promise<Context> {
   const region = opts.region ?? 'DE';
@@ -77,6 +78,7 @@ async function ctx(
       mfa: opts.mfa ?? true,
       ...(opts.apiKeyId ? { apiKeyId: opts.apiKeyId } : {}),
       ...(opts.stepUpScopes ? { stepUpScopes: opts.stepUpScopes } : {}),
+      ...(opts.keyEnv ? { keyEnv: opts.keyEnv } : {}),
     },
     authConfig,
   );
@@ -2209,5 +2211,59 @@ describe('a stored pay scope is rechecked against the live owner grant', () => {
       },
     });
     await expect(team.merchant.me()).resolves.toMatchObject({ id: MERCHANT });
+  });
+});
+
+describe('the sandbox fence (#12767): a sandbox key never reaches a live merchant record', () => {
+  const sandboxKey = () => caller(['pay:read', 'pay:write'], { apiKeyId: 'k-sandbox-fence', keyEnv: 'sandbox' });
+  const LINK = '66666666-6666-4666-8666-666666666666';
+  const refusal = (p: Promise<unknown>) =>
+    p.then(
+      () => 'served',
+      (err: { code?: string; message?: string }) => `${err.code} ${err.message?.split(':')[0]}`,
+    );
+
+  it('refuses a sandbox key on balances and every payment-link call, reading nothing', async () => {
+    const api = await sandboxKey();
+    const answers = {
+      balances: await refusal(api.merchant.balances({ merchantId: MERCHANT, assetId: 'USDT' })),
+      listLinks: await refusal(api.merchant.listLinks({ merchantId: MERCHANT, limit: 50 })),
+      getLink: await refusal(api.merchant.getLink({ merchantId: MERCHANT, linkId: LINK })),
+      createLink: await refusal(api.merchant.createLink({ merchantId: MERCHANT, label: 'TEST link' })),
+      deactivateLink: await refusal(api.merchant.deactivateLink({ merchantId: MERCHANT, linkId: LINK })),
+    };
+    expect(answers).toEqual({
+      balances: 'FORBIDDEN pay.sandbox_key_refused',
+      listLinks: 'FORBIDDEN pay.sandbox_key_refused',
+      getLink: 'FORBIDDEN pay.sandbox_key_refused',
+      createLink: 'FORBIDDEN pay.sandbox_key_refused',
+      deactivateLink: 'FORBIDDEN pay.sandbox_key_refused',
+    });
+    expect(stub.calls).toEqual([]);
+  });
+
+  it('refuses a sandbox key a live payment and its history, and lists sandbox payments only', async () => {
+    const read = stub.service.getPayment.bind(stub.service);
+    const livePayment: PayService = Object.assign(Object.create(stub.service) as PayService, {
+      getPayment: async (id: string) => ({ ...(await read(id)), railAdapter: 'crypto-native' }),
+    });
+    router = createPayRouter(livePayment, rails, money.service);
+    const api = await sandboxKey();
+    expect(await refusal(api.payment.get({ paymentId: PAYMENT }))).toBe('FORBIDDEN pay.sandbox_looks_live');
+    expect(await refusal(api.payment.history({ paymentId: PAYMENT, limit: 50 }))).toBe('FORBIDDEN pay.sandbox_looks_live');
+    expect(stub.calls.some((c) => c.method === 'history')).toBe(false);
+
+    await api.payment.list({ merchantId: MERCHANT, limit: 25 });
+    const listed = stub.calls.find((c) => c.method === 'listPayments')!.args[0] as { railMode?: string };
+    expect(listed.railMode).toBe('sandbox');
+  });
+
+  it('still serves a live key', async () => {
+    router = createPayRouter(stub.service, rails, money.service);
+    const live = await caller(['pay:read'], { apiKeyId: 'k-live-fence', keyEnv: 'live' });
+    expect(await live.merchant.balances({ merchantId: MERCHANT, assetId: 'USDT' })).toEqual({ clearing: '100.5', available: '97.5' });
+    await live.payment.list({ merchantId: MERCHANT, limit: 25 });
+    const listed = stub.calls.find((c) => c.method === 'listPayments')!.args[0] as { railMode?: string };
+    expect(listed.railMode).toBeUndefined();
   });
 });
