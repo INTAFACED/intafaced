@@ -547,8 +547,8 @@ function ListMenu({
  * The market search, from the redesign's symbol search: the search field, the All, Perps and Spot chips, then Recent and
  * Popular (or, once something is typed, every market it matches). Opened from + Add (signed in), pressing a row puts its
  * market on the list on screen and closes; a market already on it is greyed out. Opened from the head's magnifier, a row
- * opens its market and its add key puts it on the list (signed out, rows only open). Escape, a press outside and the
- * close key close it, adding nothing (the kit's popover).
+ * opens its market and its add key puts it on the list (signed out, rows only open). Escape, a press outside and, with
+ * nothing typed, the field's one key close it, adding nothing (the kit's popover).
  */
 function MarketSearch({
   anchor,
@@ -656,7 +656,7 @@ function MarketSearch({
       anchor={anchor}
       side="bottom"
       align="start"
-      sideOffset={2}
+      sideOffset={4}
       initialFocus={() => field.current?.querySelector('input') ?? true}
       className="pdm-search"
       aria-label={t('Search markets')}
@@ -670,27 +670,25 @@ function MarketSearch({
           value={query}
           autoComplete="off"
           onChange={(e) => setQuery(e.target.value)}
+          after={
+            <Button tone="quiet" size="sm" aria-label={typed ? t('Clear search') : t('Close')} onClick={typed ? () => setQuery('') : close}>
+              <X aria-hidden="true" />
+            </Button>
+          }
         />
-        {typed ? (
-          <Button tone="quiet" size="sm" aria-label={t('Clear search')} onClick={() => setQuery('')}>
-            <X aria-hidden="true" />
-          </Button>
-        ) : null}
-        <Button tone="quiet" size="sm" aria-label={t('Close')} onClick={close}>
-          <X aria-hidden="true" />
-        </Button>
       </div>
-      <ToggleChips<SearchFilter>
-        className="pdm-chips"
-        label={t('Filter markets')}
-        value={filter}
-        onChange={(next) => setFilter(next ?? 'all')}
-        options={[
-          { value: 'all', label: t('All') },
-          { value: 'perpetual', label: t('Perps') },
-          { value: 'spot', label: t('Spot') },
-        ]}
-      />
+      <div className="pdm-chips" data-lit-keys="small">
+        <ToggleChips<SearchFilter>
+          label={t('Filter markets')}
+          value={filter}
+          onChange={(next) => setFilter(next ?? 'all')}
+          options={[
+            { value: 'all', label: t('All') },
+            { value: 'perpetual', label: t('Perps') },
+            { value: 'spot', label: t('Spot') },
+          ]}
+        />
+      </div>
       <div className="pdm-results">
         {typed ? (
           groups.matches.length > 0 ? (

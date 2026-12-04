@@ -44,6 +44,16 @@
  *
  *   node tooling/ci/bug-test-base.mjs --issue <n> [--base <rev>]      (default base: HEAD^1)
  *   node tooling/ci/bug-test-base.mjs --which                         (CI: which bug issue the pull request fixes)
+ *
+ * A fix that merged before this job existed, or whose pull request was not linked to its bug, was never shown so. The
+ * Bug test on a merged fix workflow (.github/workflows/bug-test-merged.yml) replays one, started by hand on the default
+ * branch with the bug and the merged pull request: `--merged` ties them only by records nobody can edit later (the
+ * bug's last close names the pull request or its merge commit), and the same run then judges the merge commit against
+ * its first parent, the code before the fix, installing it with `--install` so that nothing of the fix's runs outside
+ * this script's fenced output:
+ *
+ *   node tooling/ci/bug-test-base.mjs --merged <pr> --issue <n>       (CI: the merge commit a merged fix replays)
+ *   node tooling/ci/bug-test-base.mjs --issue <n> --base HEAD^1 --install
  */
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -216,7 +226,8 @@ export function judgeVitest(absFile, reports) {
 export function judgeNode(absFile, lines) {
   const events = lines.filter((e) => !e.file || e.file === absFile);
   const own = (e) => e.error && (e.error.code === 'ERR_ASSERTION' || OWN_CHECK.test(e.error.name));
-  const caught = events.find((e) => !e.passed && own(e));
+  // A skipped or TODO test's failure is not a check: node:test lets it fail and the run pass.
+  const caught = events.find((e) => !e.passed && !e.skipped && own(e));
   if (caught) return { state: 'caught', why: `${caught.name}: ${caught.error.name}: ${caught.error.message}` };
   const failed = events.filter((e) => !e.passed && !e.skipped);
   // A file that could not load is one failure named after the file, and no test of it ran.
@@ -232,6 +243,35 @@ export function judgeNode(absFile, lines) {
     };
   if (!events.some((e) => e.passed && !e.skipped)) return { state: 'no-tests', why: 'every test in it was skipped' };
   return { state: 'passes', why: `${events.filter((e) => e.passed && !e.skipped).length} test(s) passed` };
+}
+
+/**
+ * A test file's outcome held to its run's exit statuses (#4322): a report saying a check failed counts only when a run
+ * that wrote it failed too. A report is a file any process the tests start can write, so a run that passed cannot have
+ * it show a check failing. Pure.
+ */
+export function agreed(result, statuses) {
+  // A status that is not a number (a run killed or timed out: null) is no evidence either way.
+  if (result.state !== 'caught' || statuses.some((s) => Number.isInteger(s) && s !== 0)) return result;
+  return { state: 'other-error', why: `its report says ${result.why}, but its test run passed, so the report is not the run's own` };
+}
+
+/**
+ * A vitest file's outcome over its package's configs, each report held to its own config's run (GPT's third read on
+ * project-state#4324): one config's failed run never vouches for another config's report. `runs`: [{ report, status }].
+ * Shown failing when one config's report says so and that config's run failed; else as all reports read together,
+ * where a failure no single run vouches for is not shown failing. Pure.
+ */
+export function judgeVitestRuns(absFile, runs) {
+  const caught = runs.map((r) => agreed(judgeVitest(absFile, [r.report]), [r.status])).find((r) => r.state === 'caught');
+  if (caught) return caught;
+  return agreed(
+    judgeVitest(
+      absFile,
+      runs.map((r) => r.report),
+    ),
+    [],
+  );
 }
 
 /**
@@ -333,6 +373,8 @@ function run(cmd, args, cwd) {
   // A run started from inside a node:test file (this script's own test) must not tell node:test it is nested.
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
+  // Nor are the runner's command files named to it: what it runs reaches the job only through the fenced output.
+  for (const name of ['GITHUB_ENV', 'GITHUB_PATH', 'GITHUB_OUTPUT', 'GITHUB_STATE', 'GITHUB_STEP_SUMMARY']) delete env[name];
   const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8', maxBuffer: 256 << 20, timeout: 15 * 60_000 });
   process.stdout.write(fenced(`${r.stdout ?? ''}${r.stderr ?? ''}`));
   console.log('::endgroup::');
@@ -398,9 +440,9 @@ function runVitestPackage(pkg, files, out) {
         rmSync(probe, { force: true });
       }
     }
-    const reports = configs.map((config, i) => {
+    const runs = configs.map((config, i) => {
       const report = join(out, `${file.replaceAll('/', '_')}.${i}.json`);
-      run(
+      const r = run(
         'pnpm',
         [
           'exec',
@@ -414,9 +456,9 @@ function runVitestPackage(pkg, files, out) {
         ],
         pkg.dir,
       );
-      return readJson(report);
+      return { report: readJson(report), status: r.status };
     });
-    results.push({ file, ...judgeVitest(join(ROOT, file), reports) });
+    results.push({ file, ...judgeVitestRuns(join(ROOT, file), runs) });
   }
   return results;
 }
@@ -424,7 +466,7 @@ function runVitestPackage(pkg, files, out) {
 function runNode(file, out) {
   const reporter = join(out, 'reporter.mjs');
   const report = join(out, `${file.replaceAll('/', '_')}.node.jsonl`);
-  run(
+  const r = run(
     'node',
     [
       '--test',
@@ -442,7 +484,7 @@ function runNode(file, out) {
         .filter(Boolean)
         .map((l) => JSON.parse(l))
     : [];
-  return { file, ...judgeNode(join(ROOT, file), lines) };
+  return { file, ...agreed(judgeNode(join(ROOT, file), lines), [r.status]) };
 }
 
 /**
@@ -495,6 +537,130 @@ async function which() {
   );
   console.log(bug ? `this pull request fixes bug #${bug}` : 'this pull request closes no `bug` issue: nothing to check');
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `issue=${bug}\n`);
+}
+
+/**
+ * Whether merged pull request `pr` (GitHub's pull request record) is bug `issue`'s fix, read only from records nobody can
+ * edit later: the issue's last close, as GitHub recorded it when it happened, names that pull request or its merge commit
+ * in this repository (`closer`: `{ commit, pr, repo }`, the commit from the closed event or the pull request from the
+ * close's own link, and the repository GitHub names for it). Its body, its branch and links added since are not read.
+ * `files`: GitHub's list of its changed files (`{ filename, previous_filename }`), whole (`pr.changed_files` of them).
+ * A fix that changes `.github/` (a rename's old path too) is not judged by a run of CI it changed, and one that changes
+ * the dependencies is not judged at all: the replay installs the merge commit's, and the code before the fix would run
+ * on them (DEPENDENCY_FILES). Pure: `{ sha }` or `{ refusal }`.
+ */
+export function mergedFix({ pr, issue, files = [], closer = {}, main = 'main', repo = 'INTAFACED/intafaced' }) {
+  const n = pr?.number;
+  if (!pr?.merged_at || !pr.merge_commit_sha) return { refusal: `#${n} is not merged` };
+  if (pr.base?.ref !== main) return { refusal: `#${n} merged into ${pr.base?.ref}, not ${main}` };
+  if (!issue || issue.pull_request) return { refusal: `#${issue?.number} is not an issue` };
+  if (!(issue.labels ?? []).some((l) => (l.name ?? l) === 'bug')) return { refusal: `#${issue.number} is not a \`bug\` issue` };
+  if (issue.state !== 'closed') return { refusal: `#${issue.number} is open: only its close ties a fix to it` };
+  const here = closer.repo === repo;
+  const byCommit = here && Boolean(closer.commit) && closer.commit === pr.merge_commit_sha;
+  const byPr = here && closer.pr != null && Number(closer.pr) === n;
+  if (!byCommit && !byPr) {
+    const named = closer.commit
+      ? `commit ${String(closer.commit).slice(0, 12)}`
+      : closer.pr != null
+        ? `#${closer.pr}`
+        : 'no commit or pull request';
+    if (closer.repo !== repo && (closer.commit || closer.pr != null))
+      return { refusal: `#${issue.number}'s last close names ${named} of ${closer.repo ?? 'no named repository'}, not of ${repo}` };
+    return { refusal: `#${issue.number}'s last close names ${named}, not #${n} or its merge commit, so #${n} is not shown to be its fix` };
+  }
+  if (files.length !== Number(pr.changed_files))
+    return { refusal: `GitHub listed ${files.length} of #${n}'s ${pr.changed_files} changed files, so its change is not read whole` };
+  const paths = files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean));
+  const deps = paths.filter(isDependencyFile);
+  if (deps.length)
+    return {
+      refusal: `#${n} changes ${deps.map((f) => `\`${f}\``).join(', ')}: its tests would run the code before it on the dependencies it brought, so it is not replayed`,
+    };
+  const ci = paths.filter((f) => f.startsWith('.github/'));
+  if (ci.length)
+    return { refusal: `#${n} changes ${ci.map((f) => `\`${f}\``).join(', ')}: a fix that changes CI is not judged by a run of it` };
+  return { sha: pr.merge_commit_sha };
+}
+
+/** The files that set what an install puts in place: a change to one makes the merge commit's install not the base's. */
+const DEPENDENCY_FILES = /(?:^|\/)(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|\.pnpmfile\.cjs)$/;
+export const isDependencyFile = (path) => DEPENDENCY_FILES.test(path);
+
+/** The GraphQL query for what GitHub recorded as closing issue `number` the last time it closed. */
+export function closerQuery(repo, number) {
+  const [owner, name] = String(repo).split('/');
+  return `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { issue(number: ${Number(number)}) { timelineItems(itemTypes: [CLOSED_EVENT], last: 1) { nodes { ... on ClosedEvent { closer { __typename ... on PullRequest { number repository { nameWithOwner } } ... on Commit { oid repository { nameWithOwner } } } } } } } } }`;
+}
+
+/** closerQuery's answer as `{ commit, repo }` or `{ pr, repo }`, empty where GitHub names neither. Pure. */
+export function closerOf(data) {
+  const c = data?.repository?.issue?.timelineItems?.nodes?.at(-1)?.closer;
+  const repo = c?.repository?.nameWithOwner;
+  if (c?.__typename === 'PullRequest') return { pr: Number(c.number), repo };
+  if (c?.__typename === 'Commit') return { commit: c.oid, repo };
+  return {};
+}
+
+/**
+ * The merge commit a merged fix replays, written to GITHUB_OUTPUT as `sha=<sha>`: main's copy of this script reads the
+ * pull request, its files, the bug and its close, and refuses (`mergedFix`) unless the close ties them and the merge
+ * commit is on the default branch's history. A record it can't read stops it: nothing is judged on a guess.
+ */
+async function merged(prNumber, issueNumber) {
+  const repo = process.env.GITHUB_REPOSITORY ?? 'INTAFACED/intafaced';
+  const main = process.env.DEFAULT_BRANCH || 'main';
+  const headers = { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json' };
+  const get = async (path) => {
+    const res = await githubFetch(`https://api.github.com/repos/${repo}/${path}`, { headers });
+    if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${path}`);
+    return res.json();
+  };
+  const all = async (path) => {
+    const out = [];
+    for (let page = 1; ; page += 1) {
+      const got = await get(`${path}?per_page=100&page=${page}`);
+      out.push(...got);
+      if (got.length < 100) return out;
+    }
+  };
+  const pr = await get(`pulls/${prNumber}`);
+  const issue = await get(`issues/${issueNumber}`);
+  const files = (await all(`pulls/${prNumber}/files`)).map((f) => ({ filename: f.filename, previous_filename: f.previous_filename }));
+  const closed = (await all(`issues/${issueNumber}/events`)).filter((e) => e.event === 'closed').at(-1);
+  let link = {};
+  try {
+    const res = await githubFetch('https://api.github.com/graphql', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ query: closerQuery(repo, issueNumber) }),
+    });
+    if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+    const answer = await res.json();
+    if (!answer?.data) throw new Error(answer?.errors?.[0]?.message ?? 'no data');
+    link = closerOf(answer.data);
+  } catch (e) {
+    console.log(
+      `::warning::could not read what GitHub recorded as closing #${issueNumber} (${e.message}); only its closed event's commit can tie it`,
+    );
+  }
+  // The closed event's commit, in the repository its own address names; else the close's link, with its repository.
+  const commitRepo = /^https:\/\/api\.github\.com\/repos\/([^/]+\/[^/]+)\/commits\//.exec(closed?.commit_url ?? '')?.[1];
+  const closer = closed?.commit_id ? { commit: closed.commit_id, repo: commitRepo } : link;
+  const fix = mergedFix({ pr, issue, files, closer, main, repo });
+  if (fix.refusal) throw new Error(fix.refusal);
+  const onMain = await get(`compare/${main}...${fix.sha}`);
+  if (!['behind', 'identical'].includes(onMain.status))
+    throw new Error(`#${prNumber}'s merge commit ${fix.sha.slice(0, 12)} is not on ${main}'s history (${onMain.status})`);
+  console.log(
+    `#${prNumber} merged as ${fix.sha.slice(0, 12)} on ${main}, and #${issueNumber}'s last close names it: its tests are judged there`,
+  );
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sha=${fix.sha}\n`);
+}
+
+/** A workflow command's message as the runner reads it: a test's name or error may hold `%` or a line break (#4322). */
+export function commandData(text) {
+  return String(text).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
 }
 
 /** A comment a tool reads (a lint or type directive, a scan's allowance, a bundler's hint): code here. */
@@ -591,7 +757,7 @@ function check(issue, base) {
   const v = verdict({ issue, results, testOnly, generated: proof && { files: changed.map((c) => c.path), checks: proof } });
   const summary = [`### A test for #${issue}, run on the code before the fix`, ''];
   for (const l of v.lines) {
-    console.log(`::${l.level}::${l.text}`);
+    console.log(`::${l.level}::${commandData(l.text)}`);
     summary.push(`- ${l.level === 'notice' && !testOnly && !proof ? 'shown failing' : l.level}: ${l.text}`);
   }
   summary.push(
@@ -605,7 +771,8 @@ function check(issue, base) {
           : 'Not shown failing on the base.',
   );
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join('\n')}\n`);
-  console.log(summary.join('\n'));
+  // The summary holds test names and errors: fenced, so none of their lines is read as a command (#4322).
+  process.stdout.write(fenced(summary.join('\n')));
   return v.ok;
 }
 
@@ -616,13 +783,30 @@ async function main(argv) {
     return i >= 0 ? argv[i + 1] : undefined;
   };
   const issue = arg('--issue');
-  if (!/^\d+$/.test(issue ?? '')) throw new Error('usage: node tooling/ci/bug-test-base.mjs --issue <n> [--base <rev>] | --which');
+  if (!/^\d+$/.test(issue ?? ''))
+    throw new Error(
+      'usage: node tooling/ci/bug-test-base.mjs --issue <n> [--base <rev>] [--install] | --which | --merged <pr> --issue <n>',
+    );
+  if (argv.includes('--merged')) {
+    const pr = arg('--merged');
+    if (!/^\d+$/.test(pr ?? '')) throw new Error("--merged takes the merged pull request's number");
+    return merged(Number(pr), Number(issue));
+  }
+  // A merged fix's install runs here, its output fenced, never as a step of its own that could write the job's commands.
+  if (argv.includes('--install')) {
+    // Its install is the merge commit's: the code before the fix runs on it only when the two share every dependency.
+    const deps = git(['diff', '--name-only', '--no-renames', arg('--base') ?? 'HEAD^1', 'HEAD'])
+      .split('\n')
+      .filter(isDependencyFile);
+    if (deps.length) throw new Error(`the fix changes ${deps.join(', ')}: the code before it would run on the fix's dependencies`);
+    if (run('pnpm', ['install', '--frozen-lockfile'], ROOT).status !== 0) throw new Error("the fix's merge commit does not install");
+  }
   if (!check(Number(issue), arg('--base') ?? 'HEAD^1')) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main(process.argv.slice(2)).catch((e) => {
-    console.log(`::error::bug-test-base: ${e.message}`);
+    console.log(`::error::bug-test-base: ${commandData(e.message)}`);
     process.exitCode = 1;
   });
 }

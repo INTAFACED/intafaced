@@ -1,6 +1,7 @@
 import { ActionLimitWarning } from '../../../features/trade';
 import { useMemo, useRef, useState } from 'react';
 import './exchange-desk.css';
+import './venue-widgets.css';
 import { usePreferences } from '../../../shared/preferences';
 import { maintenanceOf } from '../../../shared/market-maintenance';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';

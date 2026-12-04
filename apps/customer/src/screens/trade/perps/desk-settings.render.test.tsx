@@ -371,6 +371,28 @@ describe('the settings dialog’s Chart pages', () => {
     expect(held.chart?.alertLevels).toBe(false);
   });
 
+  it('each page is drawn as the redesign’s: no notes under its sections, and a choice under its switch has no heading of its own', () => {
+    draw();
+    const legend = (name: string) => testId(`perps-settings-chart-${name}`)!.querySelector('legend')!;
+    for (const page of ['display', 'price', 'data', 'trading'] as const) {
+      if (page === 'display') openChart(page);
+      else act(() => testId(`perps-settings-tab-chart-${page}`)!.click());
+      const shown = testId(`perps-settings-chart-${page}`)!;
+      expect(shown.querySelectorAll('.lo-disclosure, .lo-field-label'), page).toHaveLength(0);
+      if (page === 'display') {
+        // Zoom heads its own section first (S07a); the snap target and the gridlines drawn follow their switches,
+        // named only for a screen reader; the chart type, set from the chart itself in the redesign, stays, last.
+        const fieldsets = [...shown.querySelectorAll<HTMLElement>('fieldset[data-testid]')].map((f) => f.dataset.testid);
+        expect(fieldsets[0]).toBe('perps-settings-chart-zoom');
+        expect(fieldsets.at(-1)).toBe('perps-settings-chart-mode');
+        expect(legend('zoom').className).toBe('lo-section-title');
+        expect([legend('snapTo').className, legend('gridMode').className]).toEqual(['lit-sr', 'lit-sr']);
+        expect(legend('snapTo').textContent).toBe('Snap to');
+      }
+      if (page === 'trading') expect(legend('pnlUnit').className).toBe('lit-sr');
+    }
+  });
+
   it('Display: the chart type is picked, then its own colour', () => {
     draw();
     openChart('display');
@@ -441,6 +463,21 @@ describe('the settings dialog’s Chart pages', () => {
     draw();
     expect(square('body', 'up').dataset.colour).toBe('up');
     expect(square('other', 'down').dataset.colour).toBe('down');
+  });
+
+  it('Chart colours heads its own section with no note under it, and with Accessible colours on its squares are off and say why', () => {
+    draw();
+    openChart('display');
+    const section = testId('perps-settings-chart-colours')!;
+    expect(section.querySelector('legend')!.className).toBe('lo-section-title');
+    expect(section.querySelector('.lo-order-sublabel')).toBeNull();
+    act(() => savePreferences({ ...currentPreferences(), accessibleColours: true }));
+    draw();
+    openChart('display');
+    const square = testId<HTMLButtonElement>('perps-settings-colour-body-up')!;
+    expect(square.disabled).toBe(true);
+    const why = document.getElementById(square.getAttribute('aria-describedby')!)!;
+    expect(why.textContent).toContain('Accessible colours is on');
   });
 
   it('a refused write names its code, and the switch keeps what the account holds', async () => {

@@ -168,6 +168,46 @@ export function firstLayouts(
 }
 
 /**
+ * A preset's arrangements before its current one, each panel's grid by its id: a layout kept in one of them, which nobody
+ * arranged since, is drawn in the preset's current arrangement (`withCurrentPreset`). Trade's before issue 13097 kept its
+ * order ticket below the window.
+ */
+const RETIRED: Partial<Record<DeskPerpPresetId, readonly Record<string, { type: string; grid: DeskPanel['grid'] }>[]>> = {
+  trade: [
+    {
+      account: { type: 'account', grid: { x: 0, y: 0, w: 6, h: 10 } },
+      markets: { type: 'watchlist', grid: { x: 0, y: 10, w: 6, h: 14 } },
+      chart: { type: 'chart', grid: { x: 6, y: 0, w: 12, h: 24 } },
+      orders: { type: 'orders', grid: { x: 18, y: 0, w: 6, h: 11 } },
+      positions: { type: 'positions', grid: { x: 18, y: 11, w: 6, h: 13 } },
+      order: { type: 'order-entry', grid: { x: 18, y: 24, w: 6, h: 24 } },
+    },
+  ],
+};
+
+/**
+ * A desk still in one of its preset's retired arrangements, with each panel moved to where the preset has it now; its
+ * settings, links and markets kept. Any other desk, one the person arranged included, as it is.
+ */
+export function withCurrentPreset(desk: DeskWorkspaceV2): DeskWorkspaceV2 {
+  const preset = DESK_PERP_PRESET_IDS.find((one) => one === desk.preset);
+  if (!preset) return desk;
+  const current = DESK_PERP_PRESETS[preset];
+  const retired = RETIRED[preset]?.find(
+    (old) =>
+      desk.panels.length === Object.keys(old).length &&
+      desk.panels.every((panel) => {
+        const was = old[panel.id];
+        return was !== undefined && was.type === panel.type && sameGrid(was.grid, panel.grid);
+      }),
+  );
+  if (!retired) return desk;
+  const grids = new Map(current.panels.map((panel) => [panel.id, panel]));
+  if (!desk.panels.every((panel) => grids.get(panel.id)?.type === panel.type)) return desk;
+  return { ...desk, panels: desk.panels.map((panel) => ({ ...panel, grid: { ...grids.get(panel.id)!.grid } })) };
+}
+
+/**
  * The layouts kept on this device, or the first ones when nothing usable is kept. A stored layout this desk cannot draw
  * (a panel type it does not know, neither an order ticket nor the positions, a border that crosses a panel) is left out, never redrawn as another.
  */
@@ -183,7 +223,7 @@ export function readLayouts<T>(raw: string | null, first: () => T): PerpLayouts 
   if (!stored.success) return first();
   const layouts: PerpLayout[] = [];
   for (const one of stored.data.layouts) {
-    const desk = readDeskWorkspace(one.desk);
+    const desk = withCurrentPreset(readDeskWorkspace(one.desk));
     if (!drawable(desk) || layouts.some((kept) => kept.id === one.id || sameName(kept.name, one.name))) continue;
     layouts.push({ id: one.id, name: one.name, desk });
   }

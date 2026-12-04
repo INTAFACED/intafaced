@@ -156,8 +156,14 @@
   clip-path: polygon(0 0, 14% 0, 50% 72%, 86% 0, 100% 0, 50% 100%);
   pointer-events: none;
 }
+/* The value keeps clear of the mark: its end padding is the mark's own width and inset plus the field's inline
+   padding, and a value longer than the box ends in an ellipsis before the mark. */
 .pd [data-testid='perps-ticket'] .lt-field > select {
   grid-row: 1;
+  padding-inline-end: calc(0.7857rem + 0.5714rem + 0.5714rem);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .pd [data-testid='perps-ticket'] .lt-field input[inputmode] {
   text-align: start;
@@ -324,5 +330,36 @@
 @container room (max-width: 1023px) {
   .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+}
+
+/* A phone, or a narrow window: every control a finger uses takes a press 44px tall (3.1429rem at the desk's 14px root)
+   and is drawn at the size it was (issue 13112). Each row of the ticket's fields is that tall with its control centred
+   and no gap between rows, so no two rows' areas meet; a field's words and box take the press across the row. A key
+   drawn shorter takes it in an unseen box that tall over itself (the desk's --pd-touch, frame-wide in blotter.css). */
+@container room (max-width: 1023px) {
+  .pd [data-testid='perps-ticket'] .pdt-fields {
+    row-gap: 0;
+  }
+  .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) {
+    grid-template-rows: minmax(var(--pd-touch), auto);
+  }
+  .pd [data-testid='perps-ticket'] .lt-field:has(> input:is([type='checkbox'], [type='radio'])),
+  .pd [data-testid='perps-ticket'] :is([data-testid='venue-order-types'], .xd-switch-row) {
+    min-block-size: var(--pd-touch);
+  }
+  /* The Long/Short switch keeps its drawn pill and the kit's own styles: the row after it stands off by the room its
+     keys' unseen boxes reach under it (above it, the section's own gap gives that room). */
+  .pd [data-testid='perps-ticket'] .pdt-fields > [data-lit-part='sides'] + * {
+    margin-block-start: calc((var(--pd-touch) - var(--pdt-control-h)) / 2);
+  }
+  /* The size and price steppers' unseen boxes reach past their row's rounded box, which therefore no longer clips: the
+     end key rounds its own end corners as the box did. */
+  .pd [data-testid='perps-ticket'] .lt-field > .lt-field-row:has(> .lt-field-steps) {
+    overflow: visible;
+  }
+  .pd [data-testid='perps-ticket'] .lt-field-steps > button:first-child {
+    border-start-end-radius: var(--pdt-radius);
+    border-end-end-radius: var(--pdt-radius);
   }
 }
