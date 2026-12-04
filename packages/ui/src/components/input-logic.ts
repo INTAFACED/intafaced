@@ -2,11 +2,14 @@
  * Pure logic for the decimal kind of Input: what a keystroke, a paste, a blur
  * or an arrow key does to the value. The value is ALWAYS a canonical decimal
  * string ("1234.5"); there is no float anywhere. This is a thin layer over
- * amount-input-logic.ts so Input and AmountInput agree on every rule.
+ * amount-input-logic.ts so Input, DecimalInput and AmountField agree on every rule.
  *
- * Rules (the same as AmountInput): a second decimal mark or more decimals than
- * `precision` is refused (value unchanged); letters are dropped; a minus sign is
- * dropped, because parseTyped has no negative amounts; paste is cleaned by
+ * Typing (readTypedDecimal): a "," and a "." are the same decimal mark, so "0,02"
+ * is 0.02. Text that is not an amount the field takes (a second mark, more decimals
+ * than `precision`, a mark where only whole numbers go, a letter or a minus sign)
+ * is never turned into a different number: the box keeps it as typed, says why,
+ * and holds no value until it is fixed. Dropping the one key and letting the next
+ * digits join on made "0,02" an order for 2 (issue 13397). Paste is cleaned by
  * parsePasted and cut DOWN to `precision`.
  */
 import { parsePasted, parseTyped, stepDecimal, toDisplay, type DecimalSeparator } from './amount-input-logic.js';
@@ -23,17 +26,37 @@ export function displayDecimal(value: string, decimalSeparator: DecimalSeparator
   return toDisplay(value, decimalSeparator);
 }
 
+/** Why typed text is not an amount the field takes. */
+export type DecimalRefusal = 'decimals' | 'whole' | 'marks' | 'characters';
+
+/** The canonical value typed text stands for, or why the field does not take it. */
+export type TypedDecimal = { value: string } | { refused: DecimalRefusal };
+
 /**
- * Called with the text in the box after a keystroke. Returns the new canonical
- * value, or `prevValue` when the keystroke is refused.
+ * Reads the text in the box after a keystroke. Either mark is the decimal point;
+ * anything else that is not a digit refuses the whole text, never one key of it.
  */
-export function nextDecimalValue(prevValue: string, raw: string, opts: DecimalOptions): string {
-  // The other mark is refused, not read as a decimal point: on a "." keyboard "1,000" must never become 1.000.
-  // Paste still accepts group separators (pastedDecimalValue cleans them).
-  const otherMark = (opts.decimalSeparator ?? '.') === '.' ? ',' : '.';
-  if (raw.includes(otherMark)) return prevValue;
-  const next = parseTyped(raw, opts);
-  return next === null ? prevValue : next;
+export function readTypedDecimal(raw: string, opts: DecimalOptions): TypedDecimal {
+  if (/[^0-9.,]/.test(raw)) return { refused: 'characters' };
+  const marks = raw.length - raw.replace(/[.,]/g, '').length;
+  if (marks > 1) return { refused: 'marks' };
+  if (marks === 1 && opts.precision === 0) return { refused: 'whole' };
+  const value = parseTyped(raw, opts);
+  return value === null ? { refused: 'decimals' } : { value };
+}
+
+/** The words a field shows for a refusal when its caller gives none. */
+export function decimalRefusalWords(refused: DecimalRefusal, precision: number): string {
+  switch (refused) {
+    case 'decimals':
+      return precision === 1 ? 'Up to 1 decimal place' : `Up to ${precision} decimal places`;
+    case 'whole':
+      return 'Whole numbers only';
+    case 'marks':
+      return 'One decimal point only';
+    case 'characters':
+      return 'Numbers only';
+  }
 }
 
 /** Called with pasted text. Returns the cleaned value, or `prevValue` when it cannot be read as an amount. */
