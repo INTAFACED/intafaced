@@ -4,10 +4,7 @@
  */
 @layer theme, base, components, utilities;
 @layer components {
-  /* Each indicator pane's name and values, at its top start corner over the chart. */
-  :has(> .st-pane-labels) {
-    position: relative;
-  }
+  /* Each indicator pane's name and values, at its top start corner over the chart's own positioned box. */
   .st-pane-labels {
     position: absolute;
     inset: 0;

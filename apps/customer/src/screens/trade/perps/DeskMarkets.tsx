@@ -143,6 +143,7 @@ export function DeskMarkets({
     if (saved && added) setListId(added);
   };
 
+  const canAdd = userId !== null && lists.status === 'ready';
   const addTo = (symbol: string, listId: string) =>
     void save((latest) => {
       const into = latest.find((l) => l.id === listId);
@@ -183,7 +184,6 @@ export function DeskMarkets({
           );
 
   const onList = (symbol: string) => (addTarget ? hasSymbol(addTarget, symbol) : false);
-  const canAdd = userId !== null && lists.status === 'ready';
 
   const searchKey = (
     <PopoverTrigger
