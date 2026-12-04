@@ -1,7 +1,6 @@
 import { div, mul } from '@intafaced/money-math';
 import { add, dec, SCALE, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
-import { parseAmount } from '../../../shared/money';
-import type { VenueMarket, VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
+import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 
 // Desk A's risk strip: what the open positions make or lose now, and if every stop or every target on them fills at its
 // trigger, after the venue's fee and ours in and out (J-derivatives-32 #1). Exact decimals from the venue's own
@@ -156,14 +155,6 @@ const ceilLots = (value: Scaled, lot: Scaled): Scaled => {
   const whole = lots / SCALE + (lots % SCALE === ZERO ? 0n : 1n);
   return whole * lot;
 };
-
-/** The fee rates a size from risk is worked out with: the venue's own published rates and our builder fee. */
-export function riskFees(market: Pick<VenueMarket, 'makerFeeBps' | 'takerFeeBps'>, builderBps: string | null): RiskFees {
-  const maker = market.makerFeeBps.known ? market.makerFeeBps.value : null;
-  const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
-  const higher = maker === null || taker === null ? null : parseAmount(maker) > parseAmount(taker) ? maker : taker;
-  return { venueInBps: higher, venueOutBps: taker, builderBps };
-}
 
 /**
  * Desk B's "size from my risk", in desk A's ticket (J-derivatives-34 #1 #2): the size that loses no more than `risk` (in
