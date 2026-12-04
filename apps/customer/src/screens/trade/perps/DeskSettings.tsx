@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useWhenSet } from '../../../shared/outside';
 import { Button, Menu } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
@@ -60,9 +60,12 @@ export function DeskSettingsKey({ container, owner = null }: { container?: React
   const [shortcuts, setShortcuts] = useState(false);
   useSettingsKey(() => setOpen('display'));
   useShortcutsKey(shortcuts, setShortcuts);
+  const key = useRef<HTMLButtonElement | null>(null);
+  const keyBack = useCallback(() => key.current, []);
   return (
     <>
       <Menu
+        triggerRef={key}
         label={<DeskIcon name="gear" size={18} />}
         triggerLabel={t('Settings key')}
         tone="bare"
@@ -102,8 +105,8 @@ export function DeskSettingsKey({ container, owner = null }: { container?: React
           },
         ]}
       />
-      {open ? <SettingsDialog page={open} setPage={setOpen} onClose={close} record={record} owner={owner} /> : null}
-      {shortcuts ? <ShortcutsDialog onClose={() => setShortcuts(false)} /> : null}
+      {open ? <SettingsDialog page={open} setPage={setOpen} onClose={close} record={record} owner={owner} returnTo={keyBack} /> : null}
+      {shortcuts ? <ShortcutsDialog onClose={() => setShortcuts(false)} returnTo={keyBack} /> : null}
     </>
   );
 }
@@ -137,16 +140,25 @@ function SettingsDialog({
   onClose,
   record,
   owner,
+  returnTo,
 }: {
   page: Page;
   setPage: (p: Page) => void;
   onClose: () => void;
   record: DeskSettingsRecord;
   owner: string | null;
+  returnTo: () => HTMLElement | null;
 }) {
   const { t } = perpsSettingsCopy.useCopy();
   return (
-    <Dialog title={t('Dialog title')} closeLabel={t('Close')} onClose={onClose} pressOutside data-testid="perps-settings">
+    <Dialog
+      title={t('Dialog title')}
+      closeLabel={t('Close')}
+      onClose={onClose}
+      pressOutside
+      returnTo={returnTo}
+      data-testid="perps-settings"
+    >
       <div className="lo-settings-body">
         <nav className="lo-settings-nav" aria-label={t('Pages')}>
           {PAGES.map((group) => (
@@ -211,7 +223,7 @@ function DisplayPage() {
   return (
     <div data-testid="perps-settings-display">
       <div className="lo-field">
-        <div className="lo-field-label">{t('Theme')}</div>
+        <div className="lo-section-title">{t('Theme')}</div>
         <OverlaySelect
           label={t('Theme')}
           value="dark"

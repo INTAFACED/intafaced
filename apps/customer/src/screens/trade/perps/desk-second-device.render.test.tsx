@@ -2,17 +2,14 @@
 // What the perp desk keeps with the account, set on one device and read back as a second one would: nothing carried over
 // but the account's record, which a stand-in for identity's door keeps as the real one does (its schema, compare-and-set).
 import { deskSettingsValueSchema } from '@intafaced/contracts/desk-settings-preferences';
-import { Table } from '@intafaced/ui/lit/templates';
 import { act, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useDeskSort } from '../../../features/trade/venue/VenueKit';
-import { TableSortsProvider } from '../../../features/trade/venue/table-sort';
 import { FRESH_STORE, storeKey } from '../../charts/studies/model';
 import type { DeskMarket } from '../desk/market';
 import { DeskChartTools, type DeskChartMenu } from './DeskChartTools';
 import { DeskSettingsKey } from './DeskSettings';
-import { DeskSettingsProvider, keptSettings, tableSortsOf, useDeskSettings } from './desk-settings';
+import { DeskSettingsProvider, keptSettings, useDeskSettings } from './desk-settings';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -48,38 +45,14 @@ const BTC: DeskMarket = {
   open: true,
   state: 'OPEN',
 };
-const ROWS = [
-  { id: 'a', pnl: '1' },
-  { id: 'b', pnl: '3' },
-  { id: 'c', pnl: '2' },
-];
-
-function Sorted({ table }: { table: string }) {
-  const sorting = useDeskSort(table, ROWS, { pnl: { type: 'decimal', value: (row) => row.pnl } }, true);
-  return (
-    <div data-table={table}>
-      <Table
-        caption={table}
-        {...sorting.sortProps}
-        columns={sorting.columns([{ key: 'pnl', label: 'PnL', cell: (row) => <i>{row.id}</i> }])}
-        rows={sorting.rows}
-        rowKey={(row) => row.id}
-      />
-    </div>
-  );
-}
-
 function Desk({ menu }: { menu: DeskChartMenu }) {
   const settings = useDeskSettings();
   const layer = useRef<HTMLDivElement>(null);
   return (
     <DeskSettingsProvider value={settings}>
-      <TableSortsProvider value={tableSortsOf(settings)}>
+      <>
         <output>{JSON.stringify(keptSettings(settings.record))}</output>
         <DeskSettingsKey />
-        {['positions', 'orders', 'watchlist:venue-perpetuals'].map((table) => (
-          <Sorted key={table} table={table} />
-        ))}
         <DeskChartTools
           idPrefix="t"
           root={layer}
@@ -91,7 +64,7 @@ function Desk({ menu }: { menu: DeskChartMenu }) {
           open={{ id: menu, at: {} }}
           onClose={() => undefined}
         />
-      </TableSortsProvider>
+      </>
     </DeskSettingsProvider>
   );
 }
@@ -122,7 +95,6 @@ async function ordersPage() {
   await press(q('[data-testid="perps-menu-settings"]'));
   await press(q('[data-testid="perps-settings-tab-orders"]'));
 }
-const order = (table: string) => [...document.querySelectorAll(`[data-table="${table}"] tbody i`)].map((el) => el.textContent).join('');
 const indicators = () => [...document.querySelectorAll('[data-testid="perps-fly-studies"] .lo-fly-row--plain')].map((el) => el.textContent);
 
 beforeEach(() => {
@@ -164,14 +136,6 @@ describe('what the desk keeps with the account, on a second device', () => {
     expect(q('[data-testid="perps-studies-not-saved"]').textContent).toContain('identity.preferences_value_too_large');
   });
 
-  it('the sorting of positions, orders and the watchlist, each its own', async () => {
-    await open();
-    for (const table of ['positions', 'orders', 'watchlist:venue-perpetuals']) await press(q(`[data-table="${table}"] th button`));
-    await press(q('[data-table="orders"] th button'));
-    await open();
-    expect(['positions', 'orders', 'watchlist:venue-perpetuals'].map(order)).toEqual(['bca', 'acb', 'bca']);
-  });
-
   it('the drawing tools’ snap to data', async () => {
     await open();
     expect(q('[data-draw="Snap to data"]').getAttribute('aria-pressed')).toBe('false');
@@ -191,39 +155,43 @@ describe('what the desk keeps with the account, on a second device', () => {
     expect(q('[data-testid="perps-settings-tif-option"]').dataset.value).toBe('FOK');
   });
 
-  it('an account’s older settings still open, and a change keeps them', async () => {
-    door.value = { orders: { perpetual: { timeInForce: 'ALO', sizeUnit: 'contracts' } }, chart: { interval: '4h', gridLines: false } };
+  it('an account’s older settings still open, and a change keeps them, a table sorting kept in an older shape too', async () => {
+    const sorts = { positions: { columnId: 'mark', direction: 'desc' } };
+    door.value = {
+      orders: { perpetual: { timeInForce: 'ALO', sizeUnit: 'contracts' } },
+      chart: { interval: '4h', gridLines: false },
+      sorts,
+    };
     door.version = 7;
     await open();
     await press(q('[data-draw="Snap to data"]'));
     expect(door.value).toEqual({
       orders: { perpetual: { timeInForce: 'ALO', sizeUnit: 'contracts' } },
       chart: { interval: '4h', gridLines: false, drawingSnap: true },
+      sorts,
     });
   });
 
   it('changes made at once are all kept', async () => {
     await open();
+    await ordersPage();
+    await press(q('[data-testid="perps-settings-tif-option"] [role="combobox"]'));
     await act(async () => {
-      for (const table of ['positions', 'orders', 'watchlist:venue-perpetuals'])
-        q<HTMLElement>(`[data-table="${table}"] th button`).click();
+      q<HTMLElement>('[data-testid="perps-settings-tif-option"] [role="option"][data-value="FOK"]').click();
       q<HTMLElement>('[data-draw="Snap to data"]').click();
     });
-    expect(Object.keys((door.value as { sorts: object }).sorts)).toHaveLength(3);
-    expect(door.value).toMatchObject({ chart: { drawingSnap: true } });
+    expect(door.value).toEqual({ orders: { option: { timeInForce: 'FOK' } }, chart: { drawingSnap: true } });
   });
 });
 
 it('signed out, they stay on this device and reach no account', async () => {
   session.userId = null;
   await open();
-  await press(q('[data-table="positions"] th button'));
   await press(q('[data-draw="Snap to data"]'));
   await ordersPage();
   await choose('perps-settings-unit-perpetual', 'quote');
   await choose('perps-settings-tif-option', 'IOC');
   await open('drawings', true);
-  expect(order('positions')).toBe('bca');
   expect(q('[data-draw="Snap to data"]').getAttribute('aria-pressed')).toBe('true');
   expect(JSON.parse(q('output').textContent!).orders).toEqual({ perpetual: { sizeUnit: 'quote' }, option: { timeInForce: 'IOC' } });
   expect(door.version).toBe(0);

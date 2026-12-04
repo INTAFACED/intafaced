@@ -149,7 +149,7 @@
     "apps/customer/src/features/trade/orders/FuturesOrdersRoom.tsx": 2,
     "apps/customer/src/features/trade/orders/OrderHistoryRoom.tsx": 1,
     "apps/customer/src/features/trade/orders/VenueOrders.tsx": 1,
-    "apps/customer/src/features/trade/positions/PositionsRoom.tsx": 7,
+    "apps/customer/src/features/trade/positions/AllVenuesPositions.tsx": 7,
     "apps/customer/src/features/trade/PriceAlerts.tsx": 2,
     "apps/customer/src/features/trade/TradeRoutes.tsx": 1,
     "apps/customer/src/features/trade/TradingTools.tsx": 7,
