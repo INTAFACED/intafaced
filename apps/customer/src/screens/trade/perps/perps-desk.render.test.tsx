@@ -1952,7 +1952,6 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     }
   });
 
-  // #12914: a positions read with no answer is never shown as no positions, and Flatten never counts from it.
   it('a failed, a slow and an empty positions read each say something different; a failed one never offers Flatten (#12914)', async () => {
     mockState.orders = [];
     const recorded = (await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 3 })).positions;

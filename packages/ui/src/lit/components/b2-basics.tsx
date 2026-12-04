@@ -488,6 +488,9 @@ export function Disclosure({
   );
 }
 
+/** What had focus as each open dialog opened: it gets it back once the dialog is gone. */
+const dialogOpeners = new WeakMap<HTMLDialogElement, HTMLElement | null>();
+
 /**
  * A modal dialog in the middle of the screen: a review before a step that cannot be undone, or one short task. It is
  * open while it is drawn (the caller decides when it shows and owns its own submission), keeps focus inside, and closes
@@ -519,15 +522,12 @@ export function Dialog({
 }) {
   const ref = React.useRef<HTMLDialogElement>(null);
   const titleId = React.useId();
-  const back = React.useRef(returnTo);
-  back.current = returnTo;
-  const had = React.useRef<HTMLElement | null>(null);
   React.useEffect(() => {
     const d = ref.current;
     if (!d) return;
     if (!d.open) {
       const now = document.activeElement;
-      had.current = now instanceof HTMLElement && now !== document.body ? now : null;
+      dialogOpeners.set(d, now instanceof HTMLElement && now !== document.body ? now : null);
       // A host without modal dialogs (an older engine, a test DOM) still shows it, in the flow.
       if (typeof d.showModal === 'function') d.showModal();
       else d.setAttribute('open', '');
@@ -535,10 +535,10 @@ export function Dialog({
     return () => {
       const stillShown = d.isConnected;
       if (stillShown) return;
-      const target = back.current?.current ?? had.current;
+      const target = returnTo?.current ?? dialogOpeners.get(d) ?? null;
       if (target?.isConnected) target.focus();
     };
-  }, []);
+  }, [returnTo]);
   return (
     <dialog
       ref={ref}
