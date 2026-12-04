@@ -41,12 +41,11 @@ import {
   type RunAction,
   type VenueAccount,
   useAsOfText,
-  useDeskSort,
-  type DeskSortKeys,
   ReadProblem,
 } from '../../../features/trade/venue/VenueKit';
 import { groupVenueFillsByOrder, type VenueFillGroup, type VenueOrderHistoryEntry } from '../../../features/trade/venue/venue-fill-groups';
 import { closedPositionsOf, type ClosedPosition } from './venue-history-logic';
+import { useDeskTable, type DeskColumnKeys } from '../../../features/trade/venue/table-view';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { slippageLimit } from '../desk/venue-desk';
@@ -332,7 +331,7 @@ function PositionsTable({
   const [open, setOpen] = useState<{ kind: 'protect' | 'reverse'; position: VenuePosition } | null>(null);
   const liveOf = (symbol: string) => rows.find((r) => r.symbol === symbol && parseAmount(r.size) > 0n) ?? null;
   const dialogMarket = open && open.position.symbol === market.symbol ? market : null;
-  const sorting = useDeskSort('positions', rows, POSITION_SORT, true);
+  const sorting = useDeskTable('positions', rows, POSITION_SORT, true);
   const actions = (row: VenuePosition) => (
     <>
       <CloseControl
@@ -417,7 +416,7 @@ function PositionsTable({
           caption={t('Positions')}
           dense
           scroll
-          {...sorting.sortProps}
+          {...sorting.tableProps}
           columns={sorting.columns(deskColumns)}
           rows={sorting.rows}
           rowKey={(row) => row.symbol}
@@ -454,7 +453,7 @@ function PositionsTable({
 }
 
 /** The positions table's sortable columns on the new perp desk. */
-const POSITION_SORT: DeskSortKeys<VenuePosition> = {
+const POSITION_SORT: DeskColumnKeys<VenuePosition> = {
   market: { type: 'text', value: (row) => row.symbol },
   side: { type: 'text', value: (row) => row.side },
   size: { type: 'decimal', value: (row) => row.size },
@@ -663,7 +662,7 @@ function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test:
   const { hideBalances } = useDeskView();
   const v = venueCopy.useCopy().t;
   const closed: ClosedRow[] = useMemo(() => closedPositionsOf(fills?.value ?? []), [fills]);
-  const sorting = useDeskSort('closed', closed, CLOSED_SORT, true);
+  const sorting = useDeskTable('closed', closed, CLOSED_SORT, true);
   return (
     <div data-testid="venue-history">
       {closed.length > 0 ? (
@@ -671,7 +670,7 @@ function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test:
           caption={t('Closed positions')}
           dense
           scroll
-          {...sorting.sortProps}
+          {...sorting.tableProps}
           columns={sorting.columns([
             { key: 'market', label: v('Market'), cell: (r) => r.symbol },
             {
@@ -789,7 +788,7 @@ export function RecentOrders({
   }, [fills]);
   const rows: VenueOrderHistoryEntry[] = read.data?.value ?? [];
   const sortKeys = useMemo(() => recentOrderSortKeys(fillsByOrder), [fillsByOrder]);
-  const sorting = useDeskSort('recent-orders', rows, sortKeys, true);
+  const sorting = useDeskTable('recent-orders', rows, sortKeys, true);
   if (rows.length === 0 && panel)
     return read.data ? (
       <DeskEmpty kind="recent" text={t('No recent orders')} asset={panel.asset} onTrade={panel.onTrade} />
@@ -804,7 +803,7 @@ export function RecentOrders({
         caption={t('Recent orders')}
         dense
         scroll
-        {...sorting.sortProps}
+        {...sorting.tableProps}
         columns={sorting.columns([
           { key: 'market', label: v('Market'), cell: (r) => r.order.symbol },
           {
@@ -884,7 +883,7 @@ export function RecentOrders({
 }
 
 /** The recent orders' sortable columns on the new perp desk. */
-function recentOrderSortKeys(fillsByOrder: ReadonlyMap<string, VenueFillGroup>): DeskSortKeys<VenueOrderHistoryEntry> {
+function recentOrderSortKeys(fillsByOrder: ReadonlyMap<string, VenueFillGroup>): DeskColumnKeys<VenueOrderHistoryEntry> {
   return {
     time: { type: 'text', value: (r) => r.placedAt },
     market: { type: 'text', value: (r) => r.order.symbol },
@@ -901,7 +900,7 @@ function recentOrderSortKeys(fillsByOrder: ReadonlyMap<string, VenueFillGroup>):
 type ClosedRow = ClosedPosition;
 
 /** The closed positions' sortable columns on the new perp desk. */
-const CLOSED_SORT: DeskSortKeys<ClosedRow> = {
+const CLOSED_SORT: DeskColumnKeys<ClosedRow> = {
   market: { type: 'text', value: (r) => r.symbol },
   realised: { type: 'decimal', value: (r) => r.realised },
   'venue-fees': { type: 'decimal', value: (r) => r.venueFee },
@@ -922,51 +921,77 @@ function Settlements({ owner, test }: { owner: string; test: boolean }) {
   const since = useMemo(() => new Date(Date.now() - SETTLEMENTS_WINDOW_MS).toISOString(), []);
   const read = useVenueRead((signal) => venue.settlements(owner, since, signal), `settlements:${owner}`, VENUE_POLL_MS);
   const rows: VenueSettlement[] = read.data?.value ?? [];
+  const sorting = useDeskTable('settlements', rows, SETTLEMENT_SORT, true);
   if (rows.length === 0) return null;
   return (
     <div data-testid="venue-settlements">
-      <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={t('Settlements')}>
-        <table className="lt-table lt-table-dense">
-          <thead>
-            <tr>
-              <th scope="col">{t('Settlement market')}</th>
-              <th scope="col">{t('Settlement why')}</th>
-              <th scope="col">{t('Settlement position')}</th>
-              <th scope="col">{t('Settlement price')}</th>
-              <th scope="col">{t('Settlement result')}</th>
-              <th scope="col">{t('Settlement cancelled')}</th>
-              <th scope="col">{t('Settlement time')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((s) => (
-              <tr key={`${s.symbol}:${s.settledAt}`} data-settled={s.symbol} data-kind={s.kind} data-at={s.settledAt}>
-                <td>
-                  {s.symbol} <TestMark test={test} />
-                </td>
-                <td data-cell="why">{t(`settlement_${s.kind}`)}</td>
-                <td className="lt-num" data-cell="position">
-                  {s.side === null
-                    ? t('Settlement no position')
-                    : t('Settlement position value', { side: t(`side_${s.side}`), size: shown(s.size) })}
-                </td>
-                <td className="lt-num" data-cell="price">
-                  {shown(s.price)}
-                </td>
-                <td className="lt-num" data-cell="realised">
-                  {shown(s.realisedPnl)}
-                </td>
-                <td className="lt-num" data-cell="cancelled">
-                  {String(s.cancelledOrders.length)}
-                </td>
-                <td data-cell="time">
-                  <time dateTime={s.settledAt}>{s.settledAt}</time>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table
+        caption={t('Settlements')}
+        dense
+        scroll
+        {...sorting.tableProps}
+        columns={sorting.columns([
+          {
+            key: 'market',
+            label: t('Settlement market'),
+            cell: (s) => (
+              <>
+                {s.symbol} <TestMark test={test} />
+              </>
+            ),
+          },
+          { key: 'why', label: t('Settlement why'), cell: (s) => t(`settlement_${s.kind}`), cellMarks: () => ({ 'data-cell': 'why' }) },
+          {
+            key: 'position',
+            label: t('Settlement position'),
+            align: 'end',
+            cell: (s) =>
+              s.side === null
+                ? t('Settlement no position')
+                : t('Settlement position value', { side: t(`side_${s.side}`), size: shown(s.size) }),
+            cellMarks: () => ({ 'data-cell': 'position' }),
+          },
+          {
+            key: 'price',
+            label: t('Settlement price'),
+            align: 'end',
+            cell: (s) => shown(s.price),
+            cellMarks: () => ({ 'data-cell': 'price' }),
+          },
+          {
+            key: 'realised',
+            label: t('Settlement result'),
+            align: 'end',
+            cell: (s) => shown(s.realisedPnl),
+            cellMarks: () => ({ 'data-cell': 'realised' }),
+          },
+          {
+            key: 'cancelled',
+            label: t('Settlement cancelled'),
+            align: 'end',
+            cell: (s) => String(s.cancelledOrders.length),
+            cellMarks: () => ({ 'data-cell': 'cancelled' }),
+          },
+          {
+            key: 'time',
+            label: t('Settlement time'),
+            cell: (s) => <time dateTime={s.settledAt}>{s.settledAt}</time>,
+            cellMarks: () => ({ 'data-cell': 'time' }),
+          },
+        ])}
+        rows={sorting.rows}
+        rowKey={(s) => `${s.symbol}:${s.settledAt}`}
+        rowMarks={(s) => ({ 'data-settled': s.symbol, 'data-kind': s.kind, 'data-at': s.settledAt })}
+      />
     </div>
   );
 }
+
+/** The settlements' sortable and filterable columns on the new perp desk. */
+const SETTLEMENT_SORT: DeskColumnKeys<VenueSettlement> = {
+  market: { type: 'text', value: (s) => s.symbol },
+  why: { type: 'text', value: (s) => s.kind },
+  price: { type: 'decimal', value: (s) => s.price },
+  realised: { type: 'decimal', value: (s) => s.realisedPnl },
+  time: { type: 'text', value: (s) => s.settledAt },
+};

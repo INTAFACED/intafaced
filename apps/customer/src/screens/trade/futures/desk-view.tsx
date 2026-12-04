@@ -1,7 +1,6 @@
 /**
  * What a desk around the venue widgets asks of them, set once by the desk that draws them: whether balances are hidden
- * (privacy mode) and the order defaults the account keeps for perpetuals. Today's /trade/futures sets nothing, so its
- * widgets draw as they always have; the new perp desk (/trade/perps) provides both.
+ * (privacy mode) and the order defaults the account keeps for perpetuals. The perp desk provides both.
  */
 import { createContext, useContext } from 'react';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';

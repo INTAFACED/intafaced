@@ -83,7 +83,7 @@ export const TILES: readonly Tile[] = [
   { id: 'futures', href: '/trade/futures', icon: CalendarClock, title: 'Futures tile', line: 'Futures line', section: 'Your trading' },
   {
     id: 'trading-account',
-    href: '/trade/account',
+    href: '/trade/futures?open=account',
     icon: Wallet,
     title: 'Trading account tile',
     line: 'Trading account line',
