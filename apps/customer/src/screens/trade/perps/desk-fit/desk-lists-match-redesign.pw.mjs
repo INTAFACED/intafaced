@@ -5,7 +5,8 @@
 // key in its field, 24px bold chips 4px apart, 13px bold group titles in the first text colour, names in the second and
 // symbols at 400. At a computer's two sizes and on a phone, nothing of them is cut.
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, LOADING, prepareDemoPage, startDemoNode } from '../../../../tests/demo-world/page.mjs';
+import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
+import { node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 const REFUSAL = { code: 'desk_lists_fit.no_answer', message: 'The demo world has no answer for this call.' };
 const COMPUTERS = [
@@ -13,13 +14,7 @@ const COMPUTERS = [
   [1710, 985],
 ];
 
-let node;
-test.beforeAll(async () => {
-  node = await startDemoNode();
-});
-test.afterAll(async () => {
-  await node?.close();
-});
+useDemoNode();
 
 async function openDesk(page, width, height, { wallet = true } = {}) {
   await page.setViewportSize({ width, height });
