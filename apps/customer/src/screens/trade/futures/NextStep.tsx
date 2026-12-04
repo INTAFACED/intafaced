@@ -29,10 +29,10 @@ export function WalletStep({ testId }: { testId: string }) {
 }
 
 /**
- * The one thing this person does next before they can trade: verify, then a wallet, then a trading session, which
- * `startTrading` brings up on the ticket. Null once they can trade.
+ * The one thing this person does next before they can trade: verify, then a wallet. Null once they
+ * can trade: the trading session is asked for at the first order, never before.
  */
-export function NextStep({ owner, startTrading }: { owner: string | null; startTrading: (() => void) | null }) {
+export function NextStep({ owner }: { owner: string | null }) {
   const { t } = ticketPreviewCopy.useCopy();
   const ui = uiCopy.useCopy().t;
   const unverified = useUnverified();
@@ -53,12 +53,5 @@ export function NextStep({ owner, startTrading }: { owner: string | null; startT
         {problem ? <p className="lt-refusal">{problem}</p> : null}
       </div>
     );
-  if (!startTrading) return null;
-  return (
-    <div className="lt-stack" data-testid="venue-next-step" data-step="session">
-      <Button tone="primary" onClick={startTrading}>
-        {t('Start trading')}
-      </Button>
-    </div>
-  );
+  return null;
 }

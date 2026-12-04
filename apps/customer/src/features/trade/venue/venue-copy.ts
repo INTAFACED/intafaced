@@ -192,6 +192,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Choose sub-account': 'Choose a sub-account.',
 
   // The trading session, on a venue whose orders a session key signs (session-signer.ts)
+  'Session ask': 'Let the desk place your orders',
   'Session title': 'Trading session',
   'Session why':
     'On {venue}, your wallet cannot sign orders on its network. A trading session key made on this device signs your orders, cancels and closes, with no wallet prompt. Your wallet signs one approval for it; the key can trade and can never withdraw or approve.',

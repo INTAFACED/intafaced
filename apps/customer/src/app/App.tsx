@@ -27,6 +27,7 @@ import { SessionNotice } from './SessionNotice';
 import { rememberShellRoute } from '../features/protocol/shell-state';
 import { TeamDesk, teamConsoleHref } from './TeamDesk';
 import { SessionRetryPanel, SignInPanel } from './SignInPanel';
+import { askForBank } from './ask-for-bank';
 import { DESK_PATH, openWayIn, useWayIn, useWayInVisits } from './way-in';
 import { publicAuthContext } from '../features/public/auth-context';
 import { matchMoreRoute } from '../features/more/more-room-routes';
@@ -119,7 +120,7 @@ export function App() {
   const path = current.split('?')[0] ?? '/';
   const search = current.slice(path.length);
   const room = findRoom(path);
-  const { session, restoring, restoreFailed, retryRestore } = useSession();
+  const { api, session, restoring, restoreFailed, retryRestore } = useSession();
   // The beta's build reads what the account can use and draws the menus again when it changes (beta-volt.ts).
   useBetaAccess();
   const dev = isDevBuild();
@@ -178,6 +179,7 @@ export function App() {
     }
     // A trading room's "Verify" asks only for the trading checks' name and country, never the Verification room.
     if (session && url.pathname === '/verification' && room?.area === 'trade') return openWayIn({ step: 'checks' });
+    if (session && url.pathname === '/verification' && /^\/bank(\/|$)/.test(path)) void askForBank(api);
     navigate(url.pathname + url.search + url.hash);
   }
   // The Academy opens for a visitor with no account too (J-academy-01): its signed-out view reads only published content.

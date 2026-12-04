@@ -57,7 +57,7 @@ import {
   type RunAction,
   type VenueAccount,
 } from '../../../features/trade/venue/VenueKit';
-import { VenueSessionPanel, useDeskSession } from '../../../features/trade/venue/VenueSession';
+import { ApproveDeskSheet, VenueSessionPanel, useDeskSession } from '../../../features/trade/venue/VenueSession';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { VenueRoutes } from './VenueRoutes';
@@ -645,13 +645,12 @@ function Contracts({
   ) : (
     <div className="lt-stack" ref={watchTicket}>
       {/* No wallet yet: the order form with its one step, connecting it; then the wallet. Connected: the ticket
-          comes first, the wallet under it; with no live trading session on a venue a session signs, starting one
-          comes first and the ticket waits for it. */}
+          comes first, the wallet and the trading session under it; with none live on a venue a session signs, the
+          first order asks for it (ApproveDeskSheet). */}
       {owner ? null : (
         <TicketPreview key={`p:${market.symbol}`} status={status} market={market} side={side} setSide={setSide} handle={takeTicket} />
       )}
       {owner ? null : <WalletBar />}
-      {owner && needsSession ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
       {owner ? (
         <TicketRead
           key={`t:${market.symbol}`}
@@ -662,12 +661,14 @@ function Contracts({
           resend={resend}
           side={side}
           setSide={setSide}
-          disabled={needsSession}
+          approval={
+            owner && needsSession ? (cancel) => <ApproveDeskSheet session={session} owner={owner} status={status} onClose={cancel} /> : null
+          }
           handle={takeTicket}
         />
       ) : null}
       {owner ? <WalletBar /> : null}
-      {owner && !needsSession ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
+      {owner ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
       {owner && market.marginAccount?.known ? (
         <MarketMarginStep key={`mm:${market.symbol}`} market={market} owner={owner} run={run} test={status.test} />
       ) : null}
@@ -751,7 +752,7 @@ function Contracts({
             layersFor,
             toTicketOn,
             ticket,
-            nextStep: <NextStep owner={owner} startTrading={needsSession && session.read ? toTicketField : null} />,
+            nextStep: <NextStep owner={owner} />,
             openTicket,
             keys,
             blotter,

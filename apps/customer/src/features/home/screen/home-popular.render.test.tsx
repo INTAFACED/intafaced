@@ -26,12 +26,12 @@ vi.mock('./deps', async (original) => ({
 // The panels beside the markets panel, each with its own reads and its own tests.
 vi.mock('./HomeStanding', () => ({
   useLaunchVenue: () => null,
-  launchStanding: () => null,
   useHomeStanding: () => null,
   StandingScope: ({ children }: { children: React.ReactNode }) => children,
   StandingSpendable: () => null,
   StandingFigure: () => null,
 }));
+vi.mock('./BackupReminder', () => ({ BackupReminder: () => null }));
 vi.mock('./HomeRail', () => ({ AgentSection: () => null, LevelsSection: () => null, OpenPositions: () => null }));
 vi.mock('./ValueChart', () => ({ ValueChart: () => null, ValueRanges: () => null, useValueRange: () => ['1D', () => undefined] }));
 vi.mock('./WorkList', () => ({ WorkList: () => null, useNeedsYou: () => [null, () => undefined] }));
