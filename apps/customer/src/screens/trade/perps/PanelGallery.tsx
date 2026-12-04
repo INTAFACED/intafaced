@@ -52,11 +52,17 @@ export function PanelGallery({
   open,
   setOpen,
   add,
+  types = PERP_PANEL_TYPES,
+  oneChart = false,
 }: {
   desk: DeskWorkspaceV2;
   open: boolean;
   setOpen: (open: boolean) => void;
   add: (type: PerpPanelType) => void;
+  /** The panel types this desk draws, in the gallery's order (`panelTypesOf`); the perp desk's when absent. */
+  types?: readonly PerpPanelType[];
+  /** The desk's one chart is bound to its market: a second chart is refused as on the desk already. */
+  oneChart?: boolean;
 }) {
   const { t } = perpsCopy.useCopy();
   const { id, key } = usePopover(open, () => setOpen(false));
@@ -88,9 +94,9 @@ export function PanelGallery({
           ref={focusOnOpen}
           data-testid="perps-gallery"
         >
-          {PERP_PANEL_TYPES.map((type) => {
+          {types.map((type) => {
             const { name, icon: Icon } = PANEL_WORDS[type];
-            const refusal = addRefusal(desk, type);
+            const refusal = addRefusal(desk, type, oneChart);
             return (
               <Button
                 key={type}

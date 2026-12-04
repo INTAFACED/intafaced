@@ -139,6 +139,15 @@
   --if-t-menu: 160ms;
   --if-t-tab: 150ms;
   --if-t-flash: 600ms;
+  --if-dur-50: 50ms;
+  --if-dur-100: 100ms;
+  --if-dur-200: 200ms;
+  --if-dur-300: 300ms;
+  --if-dur-600: 600ms;
+  --if-ease-short: cubic-bezier(0.22, 1, 0.36, 1);
+  --if-ease-medium: cubic-bezier(0.05, 0.39, 0.42, 0.94);
+  --if-ease-long: cubic-bezier(0, 0.55, 0.45, 1);
+  --if-enter-drop: 2.5rem;
 }
 
 /* "Red for up" preference: the up/down pair swaps here, components never branch on it. */
@@ -161,5 +170,10 @@
     --if-t-menu: 0ms;
     --if-t-tab: 0ms;
     --if-t-flash: 0ms;
+    --if-dur-50: 0ms;
+    --if-dur-100: 0ms;
+    --if-dur-200: 0ms;
+    --if-dur-300: 0ms;
+    --if-dur-600: 0ms;
   }
 }
