@@ -145,8 +145,8 @@ async function typeKeys(box: HTMLInputElement, text: string) {
   for (const key of text) await typeAt(box, box.value.length, key);
 }
 
-// issue 13397, from a walk of the beta: a refused key used to be dropped alone, so the digits after it joined on and the
-// order grew 10 to 10,000 times with no message. Each row is typed key by key into an empty field.
+// Each row is typed key by key into an empty field: a comma is the decimal point, and text a field can't take stays as
+// typed, refused in words, so the digits after a refused key never join on into a larger order.
 describe('an order ticket field typed key by key is never a different number', () => {
   const rows: { field: string; precision: number; typed: string; box: string; value: string; says?: string }[] = [
     { field: 'ETH-PERP size', precision: 4, typed: '0,02', box: '0.02', value: '0.02' },

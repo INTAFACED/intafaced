@@ -346,9 +346,9 @@ describe('the Volt kit page (intafaced issue 9302), with Volt the only look (iss
     await type('12.3');
     expect(input.value).toBe('12.3');
     await type('12,3');
-    expect(input.value, 'a comma types the decimal point (issue 13397)').toBe('12.3');
+    expect(input.value, 'a comma types the decimal point').toBe('12.3');
     await type('12.345');
-    expect(input.value, 'a decimal past the asset’s stays as typed, never cut to another number (issue 13397)').toBe('12.345');
+    expect(input.value, 'a decimal past the asset’s stays as typed, never cut to another number').toBe('12.345');
     expect(input.getAttribute('aria-invalid'), 'and marks the box invalid').toBe('true');
     expect(box.querySelector('[role="alert"]')?.textContent, 'and says why').toBe('Up to 2 decimal places');
     await type('12.3.');

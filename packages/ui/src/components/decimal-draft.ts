@@ -3,7 +3,7 @@
 /**
  * The text a decimal box keeps as typed when it is not an amount the field takes ("2.5" where only whole numbers go,
  * "0.123" past two decimals, "1e2"). While it stands the field's value is "", so nothing is ordered or sent on it,
- * and the box says why (issue 13397). A keystroke that makes it an amount again, or a value set from outside (Max, a
+ * and the box says why. A keystroke that makes it an amount again, or a value set from outside (Max, a
  * stepper, a paste), ends it. Shared by Input, the kit's DecimalInput and AmountField.
  */
 import * as React from 'react';

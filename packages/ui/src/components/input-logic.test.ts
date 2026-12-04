@@ -192,7 +192,6 @@ describe('stepValueForKey (exact decimal stepping)', () => {
   });
 });
 
-// issue 13397: a "," typed on a "." keyboard used to be refused alone, so the digits after it joined on: "0,02" was 2.
 describe('either decimal mark types the decimal point', () => {
   it('a "," on a "." keyboard is the same number as a "."', () => {
     expect(typed('0,02', { precision: 4 })).toEqual(typed('0.02', { precision: 4 }));

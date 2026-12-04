@@ -8,8 +8,8 @@
  * is 0.02. Text that is not an amount the field takes (a second mark, more decimals
  * than `precision`, a mark where only whole numbers go, a letter or a minus sign)
  * is never turned into a different number: the box keeps it as typed, says why,
- * and holds no value until it is fixed. Dropping the one key and letting the next
- * digits join on made "0,02" an order for 2 (issue 13397). Paste is cleaned by
+ * and holds no value until it is fixed, so the digits after a refused key never
+ * join on ("0,02" is never 2). Paste is cleaned by
  * parsePasted and cut DOWN to `precision`.
  */
 import { parsePasted, parseTyped, stepDecimal, toDisplay, type DecimalSeparator } from './amount-input-logic.js';
