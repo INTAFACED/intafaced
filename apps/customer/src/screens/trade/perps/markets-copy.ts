@@ -64,6 +64,7 @@ export const deskMarketsCopy = defineCopy('trade.perps.markets', {
   Close: 'Close',
   'Open market': 'Open {symbol}',
   'Open spot': 'Open {symbol} on its spot desk',
+  'Open perp': 'Open {symbol} on its futures desk',
   'Add symbol': 'Add {symbol} to {list}',
   'On list': '{symbol} is on {list}',
   'Perpetual kind': 'Perp',
@@ -94,4 +95,5 @@ export const deskMarketsCopy = defineCopy('trade.perps.markets', {
   'Value empty': 'The venue publishes no account value for this range.',
   'Value point': '{value} {asset} at {time}',
   'No wallet': 'Connect the wallet your venue account belongs to, and its equity shows here.',
+  'Move waits for wallet': 'Connect the wallet your venue account belongs to, and your trading account opens to move money.',
 });

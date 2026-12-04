@@ -17,10 +17,10 @@ describe('dropdown icons', () => {
 });
 
 describe('the Trade dropdown', () => {
-  it('lists the trading account, where the venue account is funded, outside the Advanced group', () => {
+  it('lists the trading account, where the venue account is funded, outside the Advanced group: the desk with its move-money sheet open', () => {
     for (const mode of ['simple', 'pro'] as const) {
       const trade = tabSpecs(mode, true).find((tab) => tab.door === 'Trade');
-      const row = trade?.items.find((item) => item.href === '/trade/account');
+      const row = trade?.items.find((item) => item.href === '/trade/futures?open=account');
       expect(row, mode).toBeDefined();
       expect(row?.group, mode).toBeUndefined();
     }

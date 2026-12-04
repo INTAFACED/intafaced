@@ -15,7 +15,7 @@ import { useChartOptionsInPlace } from '../../../shared/chart-stage';
 import type { Candle } from '../../../data/types';
 import type { ChartInterval } from './candles';
 import type { ChartApi, ChartHost, ChartSeries } from '../../charts/chart-host';
-import { ChartLookContext, chartLookOptions, mainSeriesLook, type DeskChartMode } from '../../charts/chart-look';
+import { ChartLookContext, candleColoursIn, chartLookOptions, mainSeriesLook, type DeskChartMode } from '../../charts/chart-look';
 import { SERIES_KIND, seriesOptions } from '../../charts/chart-style';
 import {
   fillMarkers,
@@ -148,11 +148,17 @@ export interface PriceChartProps {
   view?: ChartView;
   /** Where the readout is drawn, when the room has a bar for it (null until that bar is there); absent, above the plot. */
   legendAt?: HTMLElement | null;
+  /** Whether the volume shows; folded, its bars are hidden (and its own pane, off the redesign's chart, shrinks to almost nothing). Absent, it shows. */
+  showVolume?: boolean;
   /** The redesign's chart (the perp desk): volume stands along the candles' foot, and no average is drawn until one is added. */
   bare?: boolean;
   /** How many of the newest candles it opens on; absent, all of them. */
   opensOn?: number;
 }
+
+/** The price pane's share of the chart's height against the volume pane's 1: three to one, or almost all of it while folded. */
+const PRICE_SHARE = 3;
+const PRICE_SHARE_FOLDED = 3000;
 
 export interface ChartView {
   showTime: boolean;
@@ -207,6 +213,7 @@ export function PriceChart({
   symbol = '',
   view = SHOW_ALL,
   legendAt,
+  showVolume = true,
   bare = false,
   opensOn,
 }: PriceChartProps) {
@@ -271,15 +278,15 @@ export function PriceChart({
           background: { type: 'solid', color: c.bg },
           textColor: c.text,
           fontFamily: getComputedStyle(host.current).fontFamily,
-          fontSize: 12,
+          fontSize: 13,
           attributionLogo: true,
           panes: { separatorColor: c.line, separatorHoverColor: c.line, enableResize: false },
         },
         grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
-        rightPriceScale: { borderColor: c.line },
+        rightPriceScale: { borderVisible: false },
         localization: { timeFormatter: (seconds: number) => axisTime(seconds, zone.current) },
         timeScale: {
-          borderColor: c.line,
+          borderVisible: false,
           timeVisible: true,
           secondsVisible: false,
           rightOffset: RIGHT_OFFSET,
@@ -440,12 +447,24 @@ export function PriceChart({
     ready > 0,
     () => {
       const c = readColors(host.current);
+      const parts = candleColoursIn(look, boxColours(host.current), accessibleColours);
+      const own = ownColour();
       return {
-        ...(mode === 'candles' ? {} : seriesColours(mode, c, ownColour())),
-        ...mainSeriesLook(look, symbol, mode === 'candles' ? { up: c.up, down: c.down } : null),
+        ...(mode === 'candles' ? {} : seriesColours(mode, mode === 'bars' && !own ? { ...c, ...parts.other } : c, own)),
+        ...mainSeriesLook(look, symbol, mode === 'candles' ? { up: c.up, down: c.down, parts } : null),
       };
     },
-    JSON.stringify([ready, mode, colourToken, symbol, lookKey]),
+    JSON.stringify([ready, mode, colourToken, symbol, lookKey, accessibleColours]),
+  );
+
+  useChartOptionsInPlace(
+    volume,
+    ready > 0,
+    () => {
+      if (!bare) chart.current?.panes()[0]?.setStretchFactor(showVolume ? PRICE_SHARE : PRICE_SHARE_FOLDED);
+      return { visible: showVolume };
+    },
+    JSON.stringify([ready, showVolume, bare]),
   );
 
   const byTime = useMemo(() => new Map(candles.map((c) => [Math.floor(c.t / 1000), c])), [candles]);

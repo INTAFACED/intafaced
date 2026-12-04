@@ -57,7 +57,7 @@ export function judgeSwitch(text) {
 }
 
 /** Reads the file's raw text through the contents API; any non-200 answer throws, so the seal fails closed. */
-export async function readSwitch({ repo, token, fetchImpl = fetch }) {
+export async function readSwitch({ repo, token, fetchImpl = token ? githubFetch : fetch }) {
   const path = `/repos/${repo}/contents/${SWITCH_FILE}?ref=${SWITCH_BRANCH}`;
   const res = await fetchImpl(`https://api.github.com${path}`, {
     // No token, no header: the repository is public, so a tokenless read (the builder's gate) is a plain read.

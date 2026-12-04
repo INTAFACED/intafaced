@@ -21,7 +21,9 @@ import {
   type UserVenueOrder,
   type UserVenueOrderRecord,
   type UserVenuePosition,
+  type UserVenueScheduledCancel,
   type UserVenueWithdrawal,
+  type SignedScheduledCancels,
   VENUE_CANDLE_INTERVALS,
   type VenueBestPrices,
   type VenuePerpetualPrice,
@@ -70,6 +72,12 @@ import { rateToBps, tenthsToBps, toUsdInt, unit, MAX_PRICE_SIG_FIGS, PERP_MAX_DE
 
 /** The share of an isolated position's value its margin never goes below by a removal: "0.1 * total_position_value". */
 const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
+
+/**
+ * How long after a scheduled cancel's time the venue's order history is read for what it cancelled: the venue fires in
+ * its next block after the time, and its history follows its own answer by a moment.
+ */
+const SCHEDULED_CANCEL_SETTLE_MS = 5_000;
 
 /** The venue's `userAbstraction` answers, as our account modes. */
 /** The `portfolio` read's perp-account series for each range. */
@@ -541,10 +549,18 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    */
   async accountMode(account: UserVenueAccount): Promise<AsOf<UserVenueAccountMode>> {
     const user = this.user(account);
-    const [reported, both] = await Promise.all([this.info({ type: 'userAbstraction', user }), this.spotAndPerps(user)]);
-    const mode = typeof reported === 'string' ? (ABSTRACTION_MODE[reported] ?? null) : null;
+    const [mode, both] = await Promise.all([this.reportedMode(account), this.spotAndPerps(user)]);
     const standard = mode === 'standard';
     return this.asOf({ mode, spot: standard ? both.spot : null, perps: standard ? both.perps : null, actions: null }, both.time);
+  }
+
+  /**
+   * The account's mode alone, as the venue's `userAbstraction` reports it; `null` for an answer we don't know. `fresh`
+   * goes past a kept answer to the venue: a switch is read back this way before it is called done.
+   */
+  protected async reportedMode(account: UserVenueAccount, { fresh = false }: { fresh?: boolean } = {}): Promise<VenueAccountMode | null> {
+    const reported = await this.info({ type: 'userAbstraction', user: this.user(account) }, { fresh });
+    return typeof reported === 'string' ? (ABSTRACTION_MODE[reported] ?? null) : null;
   }
 
   /** The account's spot balances, and its perp account's USDC (named `USDC`; none while it holds nothing). */
@@ -743,6 +759,69 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     }
     list.sort((a, b) => b.placedAt.getTime() - a.placedAt.getTime());
     return this.asOf(list);
+  }
+
+  /**
+   * The account's scheduled cancel (J-cex-spot-07). Hyperliquid publishes no read of the schedule it holds, so the time
+   * is the one in the last scheduled cancel the venue accepted, from `signed`: svc-trade's own record of the ones signed
+   * through its door, which outlives this process. Without that record, or while a signed change has no known
+   * answer, the schedule is not known, and the read refuses in words rather than guess. Once a time has passed, the
+   * venue's order history says what it cancelled then: the orders it lists as `scheduledCancel` from that time on (one
+   * `historicalOrders` read per time that came, kept).
+   */
+  async scheduledCancel(account: UserVenueAccount, signed?: SignedScheduledCancels): Promise<AsOf<UserVenueScheduledCancel>> {
+    this.checkAccount(account);
+    if (!signed)
+      throw refusal(
+        this.venue.id,
+        'venue_down',
+        'the venue publishes no read of the schedule it holds, and no record of the scheduled cancels signed for this account was given: it is not known',
+      );
+    if (signed.unanswered)
+      throw refusal(
+        this.venue.id,
+        'venue_down',
+        "the venue's answer to the last scheduled cancel signed here is not known, and it publishes no read of the schedule: it is known again once one is answered",
+      );
+    const now = this.clock().getTime();
+    const came = (at: Date) => now >= at.getTime() + SCHEDULED_CANCEL_SETTLE_MS;
+    const accepted = signed.accepted;
+    const last = accepted.at(-1)?.cancelsAt ?? null;
+    const stoodWhenItCame = accepted.flatMap((c, i) => {
+      const at = c.cancelsAt;
+      const next = accepted[i + 1];
+      return at !== null && came(at) && (!next || next.preparedAt.getTime() > at.getTime()) ? [at.getTime()] : [];
+    });
+    return this.asOf({
+      cancelsAt: last !== null && !came(last) ? last : null,
+      lastFired: await this.lastFiring(account, stoodWhenItCame),
+    });
+  }
+
+  /**
+   * The last firing among the times `due` (oldest first): the orders the venue's history lists as `scheduledCancel` from
+   * the latest time it fired at to the next time; read once per latest time, none read when no time is due.
+   */
+  private async lastFiring(account: UserVenueAccount, due: readonly number[]): Promise<UserVenueScheduledCancel['lastFired']> {
+    const latest = due.at(-1);
+    if (latest === undefined) return null;
+    const key = this.user(account);
+    const kept = this.scheduledCancelFirings.get(key);
+    if (kept && kept.due === latest) return kept.lastFired;
+    const raw = arr(await this.info({ type: 'historicalOrders', user: key }), 'historical orders');
+    const fired = latestEntryPerOrder(raw).flatMap((e) =>
+      e.status === 'scheduledCancel' && typeof e.statusTimestamp === 'number' ? [e.statusTimestamp] : [],
+    );
+    const windows = due.map((from, i) => ({ from, until: due[i + 1] ?? Number.POSITIVE_INFINITY })).reverse();
+    let lastFired: UserVenueScheduledCancel['lastFired'] = null;
+    for (const { from, until } of windows) {
+      const then = fired.filter((t) => t >= from && t < until);
+      if (then.length === 0) continue;
+      lastFired = { firedAt: new Date(Math.max(...then)), canceled: then.length };
+      break;
+    }
+    this.scheduledCancelFirings.set(key, { due: latest, lastFired });
+    return lastFired;
   }
 
   /** `fresh`: past a kept answer, to the venue (`info`). */

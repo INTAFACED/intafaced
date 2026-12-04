@@ -21,18 +21,18 @@ test.describe.configure({ mode: 'serial' });
 let page;
 let who;
 
-async function openForm() {
-  await page.goto('/uc/safe/api-keys/new');
-  await expect(page.getByRole('heading', { name: 'Create an API key' })).toBeVisible();
-  await expect(page.getByLabel('Trade', { exact: true })).toBeVisible();
+async function openForm(on = page) {
+  await on.goto('/uc/safe/api-keys/new');
+  await expect(on.getByRole('heading', { name: 'Create an API key' })).toBeVisible();
+  await expect(on.getByLabel('Trade', { exact: true })).toBeVisible();
 }
 
 /** Fills the form and presses Create key (no step-up), or Create with a passkey (the fresh step-up). */
-async function fill({ name, preset = 'Trade', ips = '', passkey = false }) {
-  await page.getByLabel('Key name').fill(name);
-  await page.getByLabel(preset, { exact: true }).check();
-  await page.getByLabel('IP addresses (one per line, optional)').fill(ips);
-  await page.getByRole('button', { name: passkey ? 'Create with a passkey' : 'Create key', exact: true }).click();
+async function fill({ name, preset = 'Trade', ips = '', passkey = false }, on = page) {
+  await on.getByLabel('Key name').fill(name);
+  await on.getByLabel(preset, { exact: true }).check();
+  await on.getByLabel('IP addresses (one per line, optional)').fill(ips);
+  await on.getByRole('button', { name: passkey ? 'Create with a passkey' : 'Create key', exact: true }).click();
 }
 
 /** Identity restarted with the owner's key cap blank, or back on the stack's TEST cap (as J-identity-08 #5 does). */
@@ -45,6 +45,20 @@ function identityKeyCap(on) {
   } finally {
     if (before === undefined) delete process.env.LOCAL_STACK_IDENTITY_KEY_CAP;
     else process.env.LOCAL_STACK_IDENTITY_KEY_CAP = before;
+  }
+}
+
+/** With no room for a key, the list and the form say why and offer no create, before anything is filled in. */
+async function createHeldBack(reason) {
+  await page.goto('/uc/safe/api-keys');
+  const create = page.getByRole('button', { name: 'Create a key', exact: true });
+  await expect(create).toBeDisabled();
+  await expect(create).toHaveAccessibleDescription(reason);
+  await openForm();
+  for (const name of ['Create key', 'Create with a passkey']) {
+    const submit = page.getByRole('button', { name, exact: true });
+    await expect(submit).toBeDisabled();
+    await expect(submit).toHaveAccessibleDescription(reason);
   }
 }
 
@@ -161,24 +175,31 @@ test(`${J} #6 A second key named BOT-1 is refused: the name is taken`, async () 
   await expect(await keysInList()).toHaveCount(1);
 });
 
-test(`${J} #8 The fourth key is refused at the cap of three, and every key while the cap is blank`, async () => {
+test(`${J} #8 The fourth key is refused at the cap of three, and every key while the cap is blank`, async ({ browser, stepPicture }) => {
   test.setTimeout(300_000);
-  for (const name of ['bot-2', 'bot-3']) {
-    await openForm();
-    await fill({ name, preset: 'Read only', passkey: true });
-    await expect(page.getByRole('heading', { name: 'Your new key' })).toBeVisible();
-  }
+  await openForm();
+  await fill({ name: 'bot-2', preset: 'Read only', passkey: true });
+  await expect(page.getByRole('heading', { name: 'Your new key', exact: true })).toBeVisible();
+  // The person's other device opens the form while there is still room for a key, so it can ask for the fourth.
+  const early = await (await browser.newContext({ baseURL: PASSKEY_ORIGIN })).newPage();
+  await signIn(early, who);
+  await openForm(early);
+  await openForm();
+  await fill({ name: 'bot-3', preset: 'Read only', passkey: true });
+  await expect(page.getByRole('heading', { name: 'Your new key', exact: true })).toBeVisible();
   await expect(await keysInList()).toHaveCount(3);
   await expect(
     page.getByText(
       '3 of 3 keys in use. Revoked and ended keys do not count. This account holds as many keys as it may. Revoke one to make another.',
+      { exact: true },
     ),
   ).toBeVisible();
-  await openForm();
-  await fill({ name: 'bot-4', preset: 'Read only', passkey: true });
-  await expect(page.getByRole('alert')).toHaveText(
+  await createHeldBack(/This account holds as many keys as it may\. Revoke one to make another\.$/);
+  await fill({ name: 'bot-4', preset: 'Read only' }, early);
+  await expect(early.getByRole('alert')).toHaveText(
     'This account holds as many keys as it may. Revoke one to make another. Nothing was created.',
   );
+  await stepPicture(early);
   await expect(await keysInList()).toHaveCount(3);
 
   // With the owner's cap blank, no key is made: the room says the cap is not set, and a create is refused with that
@@ -186,21 +207,21 @@ test(`${J} #8 The fourth key is refused at the cap of three, and every key while
   identityKeyCap(false);
   try {
     await expect(await keysInList()).toHaveCount(3);
-    await expect(page.getByText('The number of keys an account may hold is not set, so new keys are refused.')).toBeVisible();
-    await openForm();
-    const answered = page.waitForResponse((res) => res.url().includes('developerKeys.create'));
-    await fill({ name: 'bot-5', preset: 'Read only', passkey: true });
+    await createHeldBack('The number of keys an account may hold is not set, so new keys are refused.');
+    const answered = early.waitForResponse((res) => res.url().includes('developerKeys.create'));
+    await fill({ name: 'bot-5', preset: 'Read only' }, early);
     // Identity's own answer to the browser's create: the blank cap's code, not the cap-reached one.
     const reply = await answered;
     const text = await reply.text();
     expect(reply.status(), text).toBe(412);
     expect(text).toContain('identity.key_cap_unset');
     expect(text).not.toContain('identity.key_cap_reached');
-    await expect(page.getByRole('alert')).toHaveText(
+    await expect(early.getByRole('alert')).toHaveText(
       'The number of keys an account may hold is not set, so keys are refused. Nothing was created.',
     );
     await expect(await keysInList()).toHaveCount(3);
   } finally {
     identityKeyCap(true);
+    await early.context().close();
   }
 });

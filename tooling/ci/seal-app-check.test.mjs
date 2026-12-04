@@ -12,7 +12,7 @@ const RUN = '123';
 const RUN_URL = 'https://github.com/o/r/actions/runs/123';
 const ctx = { repo: REPO, sha: SHA, runId: RUN, runUrl: RUN_URL };
 
-/** A fake GitHub: the App's calls answer GETs with `listed` and give a new check run id 900; the workflow token's reads answer `runs`. */
+/** A fake GitHub: the App's calls answer GETs with `listed` and give a new check run id 900; its run list answers `runs`. */
 function fake({ listed = [], runs = [{ id: 123, event: 'pull_request_target' }] } = {}) {
   const calls = [];
   const call = async (method, path, body) => {
@@ -245,4 +245,11 @@ test('a run made while an older one writes: the older run sets what it wrote to 
     assert.equal(`${last.method} ${last.path}`, 'PATCH /repos/o/r/check-runs/42');
     assert.deepEqual({ status: last.body.status, conclusion: last.body.conclusion }, { status: 'completed', conclusion: 'cancelled' });
   }
+});
+
+test("#13213: the App's check spends the App's budget alone, so a spent workflow budget never leaves an old verdict standing", () => {
+  const yml = readFileSync(new URL('../../.github/workflows/merge-seal.yml', import.meta.url), 'utf8');
+  const steps = yml.split(/\n {6}- /).filter((s) => /node tooling\/ci\/seal-app-check\.mjs/.test(s));
+  assert.equal(steps.length, 3);
+  for (const s of steps) assert.doesNotMatch(s, /secrets\.GITHUB_TOKEN/);
 });

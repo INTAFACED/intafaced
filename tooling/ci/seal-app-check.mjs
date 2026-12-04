@@ -23,7 +23,10 @@
  * Actions seal still says the current verdict, so the ruleset should keep requiring it beside the App's (#12570).
  * Neither changes the Actions verdict (continue-on-error in merge-seal.yml). A refusal or a limit is never retried.
  *
- *   APP_TOKEN=<installation token> GH_TOKEN=<workflow token, actions: read> REPO=owner/name HEAD_SHA=<sha> RUN_ID=<id>
+ * Every call is the App's, with its own hourly budget, the run list too: this repository is public, so it needs no actions
+ * permission (probe run 47319446155). Read with the workflow token, a spent budget left the old verdict standing (#13213).
+ *
+ *   APP_TOKEN=<installation token> REPO=owner/name HEAD_SHA=<sha> RUN_ID=<id>
  *   RUN_URL=<url> [JOB_STATUS] node tooling/ci/seal-app-check.mjs --open | --close
  */
 import { pathToFileURL } from 'node:url';
@@ -106,7 +109,7 @@ export function caller(token, { fetchFn = fetch, wait = (ms) => new Promise((r) 
   };
 }
 
-/** The newer run that stops this one from writing, read with the workflow token, or null. */
+/** The newer run that stops this one from writing, or null. */
 async function superseded({ read, repo, sha, runId }) {
   const q = new URLSearchParams({ head_sha: sha, event: 'pull_request_target', per_page: '100' });
   const runs = (await read('GET', `/repos/${repo}/actions/workflows/${WORKFLOW}/runs?${q}`))?.workflow_runs;
@@ -173,18 +176,10 @@ export async function close({ jobStatus, ...ctx }) {
 
 async function main() {
   const mode = process.argv[2];
-  const { APP_TOKEN, GH_TOKEN, REPO, HEAD_SHA, RUN_ID, RUN_URL, JOB_STATUS } = process.env;
-  if (
-    !['--open', '--close'].includes(mode) ||
-    !APP_TOKEN ||
-    !GH_TOKEN ||
-    !REPO ||
-    !/^[0-9a-f]{40}$/.test(HEAD_SHA ?? '') ||
-    !RUN_ID ||
-    !RUN_URL
-  )
-    throw new Error('seal-app-check needs --open or --close, and APP_TOKEN, GH_TOKEN, REPO, HEAD_SHA, RUN_ID and RUN_URL');
-  const ctx = { call: caller(APP_TOKEN), read: caller(GH_TOKEN), repo: REPO, sha: HEAD_SHA, runId: RUN_ID, runUrl: RUN_URL };
+  const { APP_TOKEN, REPO, HEAD_SHA, RUN_ID, RUN_URL, JOB_STATUS } = process.env;
+  if (!['--open', '--close'].includes(mode) || !APP_TOKEN || !REPO || !/^[0-9a-f]{40}$/.test(HEAD_SHA ?? '') || !RUN_ID || !RUN_URL)
+    throw new Error('seal-app-check needs --open or --close, and APP_TOKEN, REPO, HEAD_SHA, RUN_ID and RUN_URL');
+  const ctx = { call: caller(APP_TOKEN), read: caller(APP_TOKEN), repo: REPO, sha: HEAD_SHA, runId: RUN_ID, runUrl: RUN_URL };
   const r = mode === '--open' ? await open(ctx) : await close({ ...ctx, jobStatus: JOB_STATUS });
   if (r.skipped) console.log(`${SEAL} from the App: nothing written, ${r.skipped}`);
   else if (r.id) console.log(`${SEAL} from the App: check run ${r.id} is in progress on ${HEAD_SHA}`);

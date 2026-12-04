@@ -34,6 +34,8 @@ import {
   type ReplaceUserOrderIntent,
   type CancelUserOrdersIntent,
   type ScheduleCancelIntent,
+  type SignedScheduledCancels,
+  signedScheduledCancelsOf,
   type AgentCapPending,
   type PendingAgentOrder,
   venueClientOrderId,
@@ -43,6 +45,7 @@ import {
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
+  type UserVenueDescriptor,
   type UserVenueOrder,
   type UserVenueDepositRoute,
   type UserVenueWithdrawalTerms,
@@ -1003,6 +1006,15 @@ function assertTogetherIntent(intent: PlaceUserOrdersIntent, signer: { role?: un
   }
 }
 
+/**
+ * How many orders the desk may sign together on `venue` (status `ordersPerAction`). Only the owner's wallet signs orders
+ * together (`assertTogetherIntent`), so on a venue whose orders a trading session's key signs (Hyperliquid), the desk
+ * signs each order on its own, whatever the venue takes in one action: it never offers what this door would refuse.
+ */
+function deskOrdersTogether(venue: UserVenueDescriptor): number {
+  return tradesSignedByOf(venue) === 'session_key' ? 1 : ordersTakenTogether(venue);
+}
+
 const CLIENT_ID_RE = /^\S{1,128}$/;
 
 /**
@@ -1170,8 +1182,8 @@ export class UserVenueDoor {
       enabled: true,
       available: true,
       venue: { id: venue.venue.id, displayName: venue.venue.displayName, proofLevel: venue.venue.proofLevel },
-      // How many orders the venue takes in one signed action (J-derivatives-03 #9): above 1, a reverse is signed once.
-      ordersPerAction: ordersTakenTogether(venue.venue),
+      // How many orders the desk may sign together (J-derivatives-03 #9): 1 where a session key signs (`deskOrdersTogether`).
+      ordersPerAction: deskOrdersTogether(venue.venue),
       // How the venue changes and cancels resting orders (J-cex-spot-05): in place or by cancel-and-replace signed once,
       // and how many it cancels in one signed action (0: one cancel per signature).
       amendsInPlace: venue.venue.amendsInPlace === true,
@@ -1261,6 +1273,26 @@ export class UserVenueDoor {
           (r.prepared.account.subAccount ?? null) === (account.subAccount ?? null),
       )
       .map((r) => r.prepared.nonce);
+  }
+
+  /**
+   * The scheduled cancels this person signed for `account` through this door, and the venue's answers, from the store
+   * (J-cex-spot-07): what a venue that publishes no read of its schedule answers the read from, so a restart or a
+   * second instance reads the same schedule.
+   */
+  async signedScheduledCancels(principal: Principal, account: UserVenueAccount): Promise<SignedScheduledCancels> {
+    const rows = await this.deps.store.signedScheduledCancels(principal.userId, {
+      venueId: account.venueId,
+      owner: account.owner,
+      subAccount: account.subAccount ?? null,
+    });
+    return signedScheduledCancelsOf(
+      rows.flatMap((r) =>
+        r.prepared.intent.kind === 'schedule_cancel'
+          ? [{ preparedAt: r.createdAt, intent: r.prepared.intent, outcome: r.lastOutcome }]
+          : [],
+      ),
+    );
   }
 
   async account(owner: string, subAccount?: string | null): Promise<UserVenueAccount> {

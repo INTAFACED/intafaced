@@ -98,6 +98,33 @@
   gap: 0.25rem;
 }
 
+/* On a desk wide enough for the table, Place again on a finished order shows over its row where a pointer can hover
+   it, and whenever it has the keyboard's focus; a touch screen, which cannot hover, always shows it. A phone-width
+   card always shows it, since its key has a line of its own and hiding it leaves that line blank. */
+@media (hover: hover) {
+  @container room (min-width: 600px) {
+    .pd-blotter tbody tr:not(:hover):not(:focus-within) td[data-cell='again'] button {
+      opacity: 0;
+    }
+  }
+}
+/* A phone's stacked card draws the Place again cell only when it holds the key, so an order with none ends at its time. */
+@container room (max-width: 599px) {
+  .pd-blotter[data-testid='perps-recent-orders'] .lt-table tbody td[data-cell='again']:not(:has(button)) {
+    display: none;
+  }
+}
+/* On a desk wide enough for the table, the button is pinned over the end edge of its row, however far the figures
+   are scrolled, as an open order's Edit and Cancel are; the figures stay readable under it until it shows. */
+@container room (min-width: 600px) {
+  .pd-blotter[data-testid='perps-recent-orders'] .lt-table tbody td[data-cell='again'] {
+    position: sticky;
+    inset-inline-end: 0;
+    padding-inline: 0.25rem;
+    background: transparent;
+  }
+}
+
 /* The panel is the box, so its lists start at its title. */
 .pd-panel-body .pd-blotter {
   container: blotter / inline-size;
@@ -174,8 +201,13 @@
     margin-inline: -1rem;
     max-inline-size: none;
   }
+  /* The redesign's lists: the first cell 16px in from the panel's edge (the list's own 1px edge counted), and the first
+     header's words, a sort key, 8px further in. */
   .pd-blotter .lt-table-scroll .lt-table :is(th, td):first-child {
-    padding-inline-start: 1rem;
+    padding-inline-start: calc(1.1429rem - 1px);
+  }
+  .pd-blotter .lt-table-scroll .lt-table thead th:first-child .lt-sort {
+    padding-inline-start: 0.5714rem;
   }
   .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) tr {
     grid-template-columns: 6.5rem 3.5rem 4.5rem 5.5rem 5.5rem 7.5rem 5.5rem 7rem 7rem;
@@ -192,9 +224,11 @@
   }
 }
 /* A panel too narrow for a position's nine figures on one line draws them on two, under headers on two, so the result and
-   the liquidation price show without a sideways scroll. A longer figure breaks inside its own column. */
+   the liquidation price show without a sideways scroll. A longer figure breaks inside its own column. The nine columns
+   take 52.5rem, the first holding the table's 1rem start; a panel under 53rem wide drew them on one line past its end,
+   the liquidation price scrolled out of view (issue 13097: Trade's positions under the chart, 720px at a 1440 window). */
 @container room (min-width: 600px) {
-  @container blotter (max-width: 48rem) {
+  @container blotter (max-width: 53rem) {
     .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) tr {
       grid-template-columns: repeat(24, minmax(0, 1fr));
       grid-auto-rows: auto;
@@ -277,9 +311,10 @@
   padding-inline: 1.5rem;
   text-align: center;
 }
+/* The redesign's empty list: a 16x20 icon; its key is the kit's small key (data-lit-keys='small'). */
 .pd-empty-icon {
-  inline-size: 1.6rem;
-  block-size: 1.6rem;
+  inline-size: 1.1429rem;
+  block-size: 1.4286rem;
   color: var(--lit-text-3);
 }
 .pd-empty-text {
@@ -299,5 +334,31 @@
     .pd-blotter .lt-table-scroll .lt-table tbody td {
       font-size: 0.8571rem;
     }
+  }
+}
+
+/* A phone, or a narrow window: each key of the order ticket and the positions takes a press 44px tall (3.1429rem at the
+   desk's 14px root) at the size it is drawn, in an unseen box that tall over it (issue 13112; the ticket's rows are
+   spaced for it in ticket.css). A disclosure's key is the kit's, already that tall, its ::after its + mark. A position's
+   keys that fold onto a second line sit 44px apart, centre to centre (each is 2rem tall), so their boxes never meet. */
+.pd {
+  --pd-touch: 3.1429rem;
+}
+@container room (max-width: 1023px) {
+  .pd
+    :is([data-testid='perps-ticket'], .pd-blotter, .lo-ticket-top)
+    :is(button, [role='tab'], [role='radio']):not(.lt-disclosure-head > button) {
+    position: relative;
+  }
+  .pd
+    :is([data-testid='perps-ticket'], .pd-blotter, .lo-ticket-top)
+    :is(button, [role='tab'], [role='radio']):not(.lt-disclosure-head > button)::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    inset-block: min(0rem, calc((100% - var(--pd-touch)) / 2));
+  }
+  .pd-blotter td[data-cell='actions'] > bdi {
+    row-gap: calc(var(--pd-touch) - 2rem);
   }
 }
