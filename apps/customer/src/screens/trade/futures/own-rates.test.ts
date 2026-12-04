@@ -1,7 +1,6 @@
-// J-derivatives-34 #1, J-derivatives-32 #1 (#13096): on the venue's TEST network the desk's listing names no rate (a
-// tier venue's markets read names no account), so Size from my risk refused "the venue's fee ... is not published" and
-// the stop and target lines read "not known", while the review showed both fees. The listing and the account's own
-// rates here are the venue's recorded answers, played through the real adapter, never written by hand.
+// J-derivatives-34 #1, J-derivatives-32 #1: a tier venue's markets listing names no account, so its rates are not
+// known; the desk takes the account's own. The listing and the account's rates here are the venue's recorded answers,
+// played through the real adapter, never written by hand.
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { recordedVenueAccount, type RecordedVenueAccount } from '../../../features/trade/venue/recorded-venue.testkit';
@@ -32,7 +31,7 @@ const sized = (market: VenueMarket) =>
     minNotional: null,
   });
 
-describe('the perp desk takes the account’s own fee rates where the listing names none (#13096)', () => {
+describe('the perp desk takes the account’s own fee rates where the listing names none', () => {
   it('the listing alone names no rate, so the size refuses: the fault the beta showed', () => {
     expect([btc.makerFeeBps, btc.takerFeeBps]).toEqual([{ known: false }, { known: false }]);
     expect(sized(btc)).toEqual({ ok: false, reason: 'fee_unpublished' });
