@@ -10,21 +10,17 @@ import { HyperliquidWalletReads } from '@intafaced/venue-hyperliquid/wallet-read
 import { parseRecording, replayRecording, type HlRecording } from '@intafaced/venue-hyperliquid';
 import { encodeVenueWire, type UserVenueAccount } from '@intafaced/venue-contracts';
 import {
-  venueAccountSummarySchema,
   venueBalanceSchema,
   venueMarketSchema,
   venueOrderSchema,
   venuePositionSchema,
-  type VenueAccountSummary,
   type VenueBalance,
   type VenueMarket,
   type VenuePosition,
 } from '@intafaced/contracts/trade-venue-door';
-import { venueWithdrawalSchema, type VenueWithdrawal } from '@intafaced/contracts/protocol-venue-account';
 
 /** The recorded runs a desk test may play, as their files are named in packages/venue-hyperliquid/recordings. */
-export type RecordedVenueRun =
-  'J-derivatives-01-hl-venue' | 'J-derivatives-03-hl-venue' | 'J-cex-spot-01-hl-venue' | 'J-derivatives-25-hl-withdraw';
+export type RecordedVenueRun = 'J-derivatives-01-hl-venue' | 'J-derivatives-03-hl-venue' | 'J-cex-spot-01-hl-venue';
 
 export type RecordedVenueOrder = z.infer<typeof venueOrderSchema>;
 
@@ -38,8 +34,7 @@ export interface RecordedVenueAccount {
 }
 
 /** The address the recordings' `<trader>` is played back as. */
-export const RECORDED_OWNER = '0x1111111111111111111111111111111111111111';
-const RECORDED_ACCOUNT: UserVenueAccount = { venueId: 'hyperliquid-testnet', owner: RECORDED_OWNER, subAccount: null };
+const RECORDED_OWNER = '0x1111111111111111111111111111111111111111';
 
 /**
  * The recording's calls up to its `afterWrites`-th signed action (all of them when omitted), with the actions left out:
@@ -66,29 +61,13 @@ function wire<T>(schema: ZodType<T>, value: unknown): T {
 }
 
 /** The account a recording holds after its `afterWrites`-th action (its last state when omitted), read by the real adapter. */
-/** The real adapter's reads, answering from a recording's moment. */
-function recordedReads(run: RecordedVenueRun, afterWrites: number | undefined): HyperliquidWalletReads {
+export async function recordedVenueAccount(run: RecordedVenueRun, opts: { afterWrites?: number } = {}): Promise<RecordedVenueAccount> {
   // From the customer app's folder, where its tests run (a DOM test's module URL is not a file).
   const path = join(process.cwd(), '..', '..', 'packages', 'venue-hyperliquid', 'recordings', `${run}.json`);
   const recording = parseRecording(JSON.parse(readFileSync(path, 'utf8')));
-  const replay = replayRecording(momentOf(recording, afterWrites), { trader: RECORDED_OWNER });
-  return new HyperliquidWalletReads({ fetch: replay, warn: () => undefined });
-}
-
-/** The account's margin summary as the venue answered it (its asset and `withdrawable` figure), in the door's wire form. */
-export async function recordedVenueSummary(run: RecordedVenueRun, opts: { afterWrites?: number } = {}): Promise<VenueAccountSummary> {
-  return wire(venueAccountSummarySchema, (await recordedReads(run, opts.afterWrites).accountSummary(RECORDED_ACCOUNT)).value);
-}
-
-/** The venue's own record of a withdrawal by its nonce, as the real adapter reads it, in the door's wire form. */
-export async function recordedVenueWithdrawal(run: RecordedVenueRun, nonce: string): Promise<VenueWithdrawal | null> {
-  const w = (await recordedReads(run, undefined).withdrawal(RECORDED_ACCOUNT, nonce)).value;
-  return w === null ? null : wire(venueWithdrawalSchema, w);
-}
-
-export async function recordedVenueAccount(run: RecordedVenueRun, opts: { afterWrites?: number } = {}): Promise<RecordedVenueAccount> {
-  const reads = recordedReads(run, opts.afterWrites);
-  const account = RECORDED_ACCOUNT;
+  const replay = replayRecording(momentOf(recording, opts.afterWrites), { trader: RECORDED_OWNER });
+  const reads = new HyperliquidWalletReads({ fetch: replay, warn: () => undefined });
+  const account: UserVenueAccount = { venueId: 'hyperliquid-testnet', owner: RECORDED_OWNER, subAccount: null };
   const [markets, balances, positions, orders] = await Promise.all([
     reads.markets(null),
     reads.balances(account),
