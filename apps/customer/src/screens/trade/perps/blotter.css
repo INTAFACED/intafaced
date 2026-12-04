@@ -267,6 +267,60 @@
     }
   }
 }
+/* History in a panel too narrow for a fill's ten figures on one line (they take about 62.5rem): a closed position's headers
+   wrap between their words, and a fill takes two lines under headers on two, so each result and fee shows without a
+   sideways scroll. */
+@container room (min-width: 600px) {
+  @container blotter (max-width: 65rem) {
+    .pd-blotter [data-testid='venue-history'] > .lt-table-scroll .lt-table th {
+      white-space: normal;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table,
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table :is(thead, tbody) {
+      display: block;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table :is(thead, tbody) tr {
+      display: grid;
+      grid-template-columns: repeat(24, minmax(0, 1fr));
+      align-items: center;
+      row-gap: 0.2857rem;
+      block-size: auto;
+      padding-block: 0.5rem;
+      border-block-end: 1px solid var(--lit-line);
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > * {
+      grid-column: span 5;
+      block-size: auto;
+      padding-block: 0;
+      border: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :first-child {
+      grid-column: span 7;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :nth-child(3) {
+      grid-column: span 3;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :is(:nth-child(5), :nth-child(9)) {
+      grid-column: span 4;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table thead th {
+      overflow-wrap: normal;
+    }
+  }
+}
+/* Where the first cell stands in from the panel's edge, the second line starts under it. */
+@container room (min-width: 1024px) {
+  @container blotter (max-width: 65rem) {
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :nth-child(6) {
+      padding-inline-start: calc(1.1429rem - 1px);
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table thead th:nth-child(6) {
+      padding-inline-start: calc(1.7143rem - 1px);
+    }
+  }
+}
 @container blotter (max-width: 32rem) {
   [data-type='positions'] .pd-blotter > :first-child {
     padding-block-start: 1.5714rem;
