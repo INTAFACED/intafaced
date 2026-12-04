@@ -804,7 +804,6 @@ export async function answerTestVenue(
       return [200, encodeVenueWire({ definite: false, reason: 'timeout' })];
     }
     if (path === '/submit' && mine && mine.dropAnswers > 0) {
-      // Never applied, and no answer: a timeout before the bytes reached the venue.
       mine.dropAnswers -= 1;
       return [200, encodeVenueWire({ definite: false, reason: 'timeout' })];
     }
