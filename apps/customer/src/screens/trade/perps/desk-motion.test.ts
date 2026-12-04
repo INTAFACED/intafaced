@@ -69,6 +69,11 @@ const read = (page: Page, id: string, pseudo?: string) =>
 const readAnimation = (page: Page, id: string) =>
   page.getByTestId(id).evaluate((el) => {
     const s = getComputedStyle(el);
+    // Played again from its start here, in one synchronous read, so a slow machine can't finish it before it is read.
+    const host = el as HTMLElement;
+    host.style.animation = 'none';
+    host.getBoundingClientRect();
+    host.style.animation = '';
     const animation = el.getAnimations()[0];
     let startY: number | null = null;
     if (animation) {
@@ -96,7 +101,11 @@ const dialogMotion = (page: Page, how: 'open' | 'close') =>
         from: String(frames[0]?.[(a as CSSTransition).transitionProperty] ?? ''),
       };
     });
-    return { running, backdrop: { animation: backdrop.animationName, transition: backdrop.transitionDuration } };
+    return {
+      running,
+      drawn: getComputedStyle(dialog).display !== 'none',
+      backdrop: { animation: backdrop.animationName, transition: backdrop.transitionDuration },
+    };
   }, how);
 
 describe('the desk moves as the redesign does', () => {
@@ -141,7 +150,7 @@ describe('the desk moves as the redesign does', () => {
     const close = await dialogMotion(page, 'close');
     expect(close.running.find((t) => t.property === 'opacity')).toMatchObject({ duration: 200, curve: MEDIUM });
     // Drawn while it leaves, gone once it has.
-    expect(await page.getByTestId('dialog').isVisible()).toBe(true);
+    expect(close.drawn).toBe(true);
     await expect.poll(() => page.getByTestId('dialog').isVisible(), { timeout: 2000 }).toBe(false);
   });
 
