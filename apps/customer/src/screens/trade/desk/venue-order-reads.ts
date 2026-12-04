@@ -40,7 +40,7 @@ const stillWorking = (o: VenueOrder) => o.status === 'pending' || o.status === '
 
 /**
  * Of the orders read back, the finished spot ones, each once. The keys this tab holds are the account's, so the orders it
- * placed on the perp desk are read back too: they are not this desk's (#13538).
+ * placed on the perp desk are read back too: they are not this desk's.
  */
 export function finishedSpotOrders(read: readonly VenueOrder[], markets: readonly VenueMarket[]): VenueOrder[] {
   const spot = new Set(markets.filter((m) => m.kind === 'spot').map((m) => m.symbol));

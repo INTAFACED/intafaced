@@ -363,22 +363,14 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
   it('with filled orders and none open, Open orders is empty; Trade history lists the spot one, never the perpetual (#13538)', async () => {
     expect(held.account!.orders).toEqual([]);
     const perp = markets.find((m) => m.kind === 'perpetual')!;
+    // The order the recording rests on the market, read back as the venue reads it once filled.
+    const [rested] = (await recordedVenueAccount('J-cex-spot-01-hl-venue', { afterWrites: 2 })).orders;
     const filled = (id: string, symbol: string) => ({
-      venueOrderId: id,
+      ...rested!,
       venueClientOrderId: id,
       symbol,
-      side: 'buy',
-      type: 'limit',
-      timeInForce: 'GTC',
-      price: '5',
-      amount: '3',
-      filled: '3',
-      remaining: '0',
-      averagePrice: '5',
       status: 'filled',
-      locked: '0',
-      lockedAsset: 'USDC',
-      reduceOnly: false,
+      filled: rested!.amount,
     });
     readBack.filled = [filled('0xspot', market.symbol), filled('0xperp', perp.symbol)];
     root = createRoot(host);

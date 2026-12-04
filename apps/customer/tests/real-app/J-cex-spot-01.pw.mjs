@@ -868,7 +868,7 @@ test(`${J} #8 a TEST sell on the venue fills it: price, size, the venue's fee, n
     .locator('[role=tab]', { hasText: /^Open orders$/ })
     .first()
     .click();
-  // Open orders lists it no more (#13538); Trade history lists the order the desk placed as the venue reads it: Filled, all
+  // Open orders lists it no more; Trade history lists the order the desk placed as the venue reads it: Filled, all
   // of it, nothing locked, nothing to cancel.
   await expect(page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${venueBuy.clientOrderId}"]`)).toHaveCount(0, {
     timeout: 15_000,
