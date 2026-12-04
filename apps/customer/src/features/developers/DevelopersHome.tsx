@@ -2,6 +2,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
+import { betaDropsLink } from '../../app/beta-links';
 import { developersCopy } from './developers-copy';
 import { createDocsSearch } from './developers-search';
 import { AUDIENCES, SECTIONS, type Section } from './developers-model';
@@ -15,7 +16,7 @@ const blockerKey = (id: string) => `blocker_${key(id)}` as BlockerKey;
 
 function sectionState(section: Section, t: PortalCopy): string | null {
   if (section.page) return null;
-  if (section.published) return t('published');
+  if (section.published) return t(betaDropsLink(section.published.href) ? 'notInBeta' : 'published');
   return section.waitsFor ? t('waitsFor', { blocker: t(blockerKey(section.id)) }) : t('unpublished');
 }
 

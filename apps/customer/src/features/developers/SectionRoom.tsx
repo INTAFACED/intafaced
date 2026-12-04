@@ -3,6 +3,7 @@
 // volt-room: /developers/:section
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { type JSX } from 'react';
+import { betaDropsLink } from '../../app/beta-links';
 import { developersCopy } from './developers-copy';
 import { BackLink } from './DocPage';
 import {
@@ -76,7 +77,9 @@ export function SectionPage({ id }: { id: string }) {
         state={{ kind: 'ready' }}
         body={
           <section className="lt-stack" role="status" data-waits-for={section.waitsFor}>
-            {section.published ? (
+            {section.published && betaDropsLink(section.published.href) ? (
+              <p>{t('notInBetaBody')}</p>
+            ) : section.published ? (
               <a className="lt-button lt-button-primary" href={section.published.href}>
                 {t('sectionOpenPublished')} <span className="lt-arrow lt-arrow-out" aria-hidden="true" />
               </a>
