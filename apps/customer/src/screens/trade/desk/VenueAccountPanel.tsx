@@ -110,7 +110,7 @@ export function flattenable(free: string, lot: string): string | null {
   return flattenSplit(free, lot)?.sell ?? null;
 }
 
-export function aboveZero(amount: string): boolean {
+function aboveZero(amount: string): boolean {
   return parseAmount(amount) > 0n;
 }
 
