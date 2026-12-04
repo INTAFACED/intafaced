@@ -361,7 +361,8 @@ test(`${J} #4 selects an asset the venue doesn't accept as margin: refused namin
 
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('button', { name: 'Limit', exact: true }).click();
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
   await ticket.getByRole('textbox', { name: `Size (${m.baseAsset})`, exact: true }).fill('1');
   await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('100');
   await ticket.getByRole('combobox', { name: 'Margin asset', exact: true }).selectOption('BTC');
@@ -409,7 +410,8 @@ test(`${J} #5 previews above the order cap and outside the price band: split off
 
     const ticket = page.getByTestId('venue-ticket');
     await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-    await ticket.getByRole('button', { name: 'Limit', exact: true }).click();
+    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+    await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
     await expect(ticket.getByTestId('venue-price-band')).toContainText('95 to 105 USDC (±5%)');
 
     // Limit long 30 XRSK at 80 USDC: outside the 95-105 band AND above the 2,000 USDC order cap.
@@ -496,7 +498,8 @@ test(`${J} #5 previews above the order cap and outside the price band: split off
     await expect(page.getByTestId('venue-contract-strip').getByRole('heading')).toContainText(SYMBOL, { timeout: 20_000 });
     const ticket = page.getByTestId('venue-ticket');
     await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-    await ticket.getByRole('button', { name: 'Market', exact: true }).click();
+    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+    await ticket.getByRole('option', { name: 'Market', exact: true }).click();
     await expect(ticket.getByTestId('venue-slippage-cap')).toHaveAttribute('data-code', 'trade.slippage_cap_unset', {
       timeout: 30_000,
     });
@@ -578,7 +581,8 @@ test(`${J} #6 adds size that crosses a tier threshold: a confirm step names the 
 
     // First position: 30 XRSK at 100 USDC (3,000 USDC, inside Tier 1: 0 to 5,000). No tier confirm step.
     await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-    await ticket.getByRole('button', { name: 'Limit', exact: true }).click();
+    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+    await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
     await ticket.getByRole('textbox', { name: 'Size (XRSK)', exact: true }).fill('30');
     await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('100');
     await ticket.getByRole('button', { name: 'Review long', exact: true }).click();
@@ -644,7 +648,8 @@ test(`${J} #6 adds size that crosses a tier threshold: a confirm step names the 
     bidPlaced = true;
 
     await ticket.getByRole('button', { name: 'Short', exact: true }).click();
-    await ticket.getByRole('button', { name: 'Market', exact: true }).click();
+    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+    await ticket.getByRole('option', { name: 'Market', exact: true }).click();
     await ticket.getByRole('textbox', { name: 'Size (XRSK)', exact: true }).fill('60');
     await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)', exact: true }).fill('95');
     await ticket.getByLabel('Reduce-only', { exact: true }).check();
@@ -693,7 +698,8 @@ test(`${J} #7 opens beyond the venue's open-interest limit: refused with the ven
 
     const ticket = page.getByTestId('venue-ticket');
     await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-    await ticket.getByRole('button', { name: 'Limit', exact: true }).click();
+    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+    await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
     await ticket.getByRole('textbox', { name: `Size (${m.baseAsset})`, exact: true }).fill(size);
     await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('100');
     await ticket.getByRole('combobox', { name: 'Margin asset', exact: true }).selectOption('USDC');
@@ -755,7 +761,8 @@ test(`${J} #8 previews while the dynamic price range is wider than usual: the ba
       const signedBefore = signatures(wallet);
       const ticket = page.getByTestId('venue-ticket');
       await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-      await ticket.getByRole('button', { name: 'Limit', exact: true }).click();
+      await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+      await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
       await expect(ticket.getByTestId('venue-price-band')).toContainText('88 to 112 USDC (±12%)');
       await expect(ticket.getByTestId('venue-price-band-widened')).toHaveText(`Wider than usual: ±12% (usual ±5%). ${reason}`);
 

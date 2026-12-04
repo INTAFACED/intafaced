@@ -140,6 +140,7 @@ export const venueMarketSchema = z.object({
   marginModes: z.array(marginMode),
   maxLeverageBps: z.number().int().positive().nullable(),
   tickSize: decimalSchema,
+  priceSignificantFigures: z.number().int().positive().nullable().optional(),
   lotSize: decimalSchema,
   // The venue's published smallest order value (quote), price band (bps around the middle of its book) and open-order
   // cap per account, each null where the venue publishes none (J-cex-spot-04). Absent from an older door: not published.
@@ -938,7 +939,8 @@ export const venueAnalyticsReadSchema = marketAnalyticsSchema.extend({
 export type VenueAnalyticsRead = z.infer<typeof venueAnalyticsReadSchema>;
 
 /**
- * Public venue ticker row (J-cex-spot-14 #8): a spot market's from the venue's own book and 24h trade tape; a
+ * Public venue ticker row (J-cex-spot-14 #8): a spot market's last print and best prices from the venue's own tape and
+ * book, and its day's high, low and volumes as the venue publishes them (never summed from a tape); a
  * perpetual's from the venue's own published prices (`mark`, its oracle `index`, `open` 24 hours ago, the move since
  * then as `change` and the ratio `changePct`), with no last print. A figure the venue does not publish is null.
  */

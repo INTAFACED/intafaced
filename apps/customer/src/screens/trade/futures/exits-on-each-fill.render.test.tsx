@@ -35,7 +35,8 @@ vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../../features/trade/risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
 }));
-vi.mock('../../../features/trade/venue/shared-read', () => ({
+vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
     if (key.startsWith('entry-exits:')) return { data: { exits: held.exits }, failure: null, reload: vi.fn() };
     if (key.startsWith('protection-agent:')) return { data: { approved: held.approved }, failure: null, reload: vi.fn() };

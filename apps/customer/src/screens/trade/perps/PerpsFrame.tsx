@@ -25,6 +25,7 @@ import { DeskIcon, type DeskIconName } from './desk-icons';
 import { DeskMarkets } from './DeskMarkets';
 import { AccountPnl, ClosedTrades } from './DeskPnl';
 import { DeskAsset } from './DeskAsset';
+import { ContractChart } from './ContractChart';
 import { OptionChain, OptionPayoff, useDeskOptions, type DeskOptions } from './DeskOptions';
 import { DeskScanner } from './DeskScanner';
 import { FloatingTicket, useFloatingTicket } from './FloatingTicket';
@@ -77,6 +78,7 @@ import {
   type Place,
   type Refusal,
   type Tree,
+  holdsOptions,
 } from './layouts';
 
 /**
@@ -328,6 +330,16 @@ function fitToWindow(el: HTMLDivElement | null) {
   return () => watch.disconnect();
 }
 
+function scrollShownTabIntoStrip(key: HTMLButtonElement | null) {
+  const tab = key?.parentElement;
+  const strip = tab?.parentElement;
+  if (!tab || !strip) return;
+  const t = tab.getBoundingClientRect();
+  const s = strip.getBoundingClientRect();
+  const past = t.right > s.right ? t.right - s.right : t.left < s.left ? t.left - s.left : 0;
+  if (past !== 0) strip.scrollBy({ left: past });
+}
+
 /**
  * The column with a panel below the window rests on its docked panels or on that panel, never between them with a strip
  * of it at the window's edge: a scroll that ends between them goes on the way it was going.
@@ -387,6 +399,7 @@ function LayoutTabs({
                 tone="bare"
                 className="tab-main"
                 aria-current={shown ? 'true' : undefined}
+                ref={shown ? scrollShownTabIntoStrip : undefined}
                 title={i < 8 ? t('Layout key', { n: i + 1 }) : undefined}
                 onClick={() => move((held) => switchTo(held, one.id))}
               >
@@ -819,6 +832,12 @@ function LayoutPanel({
     },
   };
   const totals = panel === totalsHost(desk) ? <div data-testid="perps-totals">{parts.totals}</div> : null;
+  if (isChart && options.contract !== null && holdsOptions(desk) && same[0] === panel)
+    return (
+      <Panel name={name} head={head} testId={testId} type={panel.type}>
+        <ContractChart options={options} base={shown.baseAsset} />
+      </Panel>
+    );
   if (isChart)
     return (
       <PerpsChart

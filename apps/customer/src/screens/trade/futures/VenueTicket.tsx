@@ -1,7 +1,7 @@
 /** The futures desk's venue ticket: direction, type, size (typed or from risk), leverage, exits, the pre-trade checklist and Review. */
 import { Fragment, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { limitTimeInForce, useBalance, useDeskView } from './desk-view';
-import { DecimalInput, KeyValue, TextField } from '@intafaced/ui/lit/templates';
+import { DecimalInput, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
 import { Button, Checkbox, Field, Segmented, Select, Switch } from '@intafaced/ui/lit';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
@@ -290,6 +290,14 @@ export function Ticket({
     size,
     position: heldPosition,
   });
+
+  /** A price typed for one order type is never carried into the other: a market order's worst price starts at the bound
+   * svc-trade puts on it (best price plus the slippage cap), a limit's at the best price it meets on the desk, else blank. */
+  function chooseType(x: 'limit' | 'market') {
+    if (x !== type) resetPrice(x === 'market' ? (marketBound(side) ?? '') : '');
+    setType(x);
+    clearChecks();
+  }
 
   function clearTicketKeepingSideAndType() {
     setSize('');
@@ -813,30 +821,39 @@ export function Ticket({
           label={t('Ticket')}
           marks={{ 'data-lit-part': 'sides' }}
         />
-        <div role="group" aria-label={t('Order types')} data-testid="venue-order-types" data-lit-part="types">
-          {deskTicket ? (
+        {deskTicket ? (
+          <div role="group" aria-label={t('Order types')} data-testid="venue-order-types" data-lit-part="types" data-value={type}>
             <span className="pdt-types-words" aria-hidden="true">
-              {t('Order types')}
+              {t('Order type')}
             </span>
-          ) : null}
-          {offered.map((x) => (
-            <Button
-              key={x}
-              tone={type === x ? 'secondary' : 'quiet'}
-              aria-pressed={type === x}
-              onClick={() => {
-                // A price typed for one order type is never carried into the other: a market order's worst price starts
-                // at the bound svc-trade puts on it (best price plus the slippage cap), a limit's price starts blank.
-                if (x !== type) resetPrice(x === 'market' ? (marketBound(side) ?? '') : '');
-                setType(x);
-                clearChecks();
-              }}
-            >
-              {word(v, 'type', x)}
-            </Button>
-          ))}
-          <NotOfferedChips types={RESTING_TYPES.filter((x) => !market.orderTypes.includes(x))} />
-        </div>
+            <ListSelect
+              label={t('Order type')}
+              size="sm"
+              value={type}
+              options={[
+                ...(['limit', 'market'] as const)
+                  .filter((x) => offered.includes(x))
+                  .map((x) => ({ value: x, label: word(v, 'type', x), data: { 'data-type': x } })),
+                ...RESTING_TYPES.filter((x) => !market.orderTypes.includes(x)).map((x) => ({
+                  value: x,
+                  label: `${word(v, 'type', x)}: ${v('Not offered')}`,
+                  disabled: true,
+                  data: { 'data-not-offered': x },
+                })),
+              ]}
+              onChange={(next) => chooseType(next as 'limit' | 'market')}
+            />
+          </div>
+        ) : (
+          <div role="group" aria-label={t('Order types')} data-testid="venue-order-types" data-lit-part="types">
+            {offered.map((x) => (
+              <Button key={x} tone={type === x ? 'secondary' : 'quiet'} aria-pressed={type === x} onClick={() => chooseType(x)}>
+                {word(v, 'type', x)}
+              </Button>
+            ))}
+            <NotOfferedChips types={RESTING_TYPES.filter((x) => !market.orderTypes.includes(x))} />
+          </div>
+        )}
         <div className="xd-switch-row">
           <span aria-hidden="true">{t('Size from my risk')}</span>
           <Switch

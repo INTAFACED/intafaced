@@ -378,6 +378,8 @@ export function resetBorders(desk: DeskWorkspaceV2): DeskWorkspaceV2 {
 
 /** Whether a panel shows the whole account, so no market is chosen or linked in it. */
 export const onAccount = (panel: DeskPanel) => ACCOUNT_SET.includes(panel.type);
+/** Whether a layout holds the options chain, so its chart shows the contract picked there. */
+export const holdsOptions = (desk: DeskWorkspaceV2): boolean => has(desk, 'option-chain');
 /** Whether a layout's chart opens without its order book: the options chain and the scanner need the chart's whole width. */
 export const leavesBookShut = (desk: DeskWorkspaceV2): boolean => has(desk, 'option-chain') || has(desk, 'scanner');
 

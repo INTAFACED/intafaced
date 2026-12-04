@@ -5,7 +5,7 @@ import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { fractionDigits } from '../../../data/decimal';
 import { usePreferences } from '../../../shared/preferences';
-import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { useFreshAsOf, useFreshStep, useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueCandle, VenueMarket, VenuePrint } from '../../../features/trade/venue-api';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { forwardFill, type OhlcvRow } from '../../../data/derive';
@@ -135,10 +135,12 @@ export function VenueMarketPanel({
     `venue-candles:${market.symbol}:${interval}`,
     VENUE_POLL_MS,
   );
+  const candleNow = useFreshStep(candles.data, TIMEFRAME_MS[interval]);
   const chart = useMemo(
-    () => (candles.data ? venueChartCandles(candles.data.value, interval, Date.parse(candles.data.asOf)) : null),
-    [candles.data, interval],
+    () => (candles.data && candleNow !== null ? venueChartCandles(candles.data.value, interval, candleNow) : null),
+    [candles.data, candleNow, interval],
   );
+  const bookAt = useFreshAsOf(book.data);
   const labels = useMemo(
     () => ({
       buy: d('Side buy'),
@@ -198,7 +200,7 @@ export function VenueMarketPanel({
         </div>
         <div>
           <dt>{t('Market data as of')}</dt>
-          <dd data-testid="venue-market-as-of">{book.data ? asOfText(book.data.asOf) : '…'}</dd>
+          <dd data-testid="venue-market-as-of">{bookAt ? asOfText(bookAt) : '…'}</dd>
         </div>
       </dl>
 
