@@ -37,6 +37,7 @@ import {
   resetBorder,
   resetBorders,
   sharesOf,
+  stackOf,
   startFrom,
   switchTo,
   treeOf,
@@ -382,5 +383,21 @@ describe('panels added, removed and moved', () => {
       const state = { layouts: [{ id: 'mine', name: 'Mine', desk }], active: 'mine' };
       expect(readLayouts(JSON.stringify(state), first)).toEqual(state);
     }
+  });
+});
+
+// Issue 13101: a phone stacks the chart first; with a step before trading (verify, or a wallet) the account panel, whose
+// main key is that step, follows the chart straight away, and otherwise keeps its place after the positions and orders.
+describe('the phone stack', () => {
+  const ids = (stepFirst: boolean) => stackOf(DESK_PERP_PRESETS.trade, stepFirst).map((one) => one.type);
+  it('a trader: the chart, the positions and orders, the ticket, then the account and the markets', () => {
+    expect(ids(false)).toEqual(['chart', 'positions', 'orders', 'order-entry', 'account', 'watchlist']);
+  });
+  it('a step before trading: the chart, then the account, then the rest in their order', () => {
+    expect(ids(true)).toEqual(['chart', 'account', 'positions', 'orders', 'order-entry', 'watchlist']);
+  });
+  it('a layout with no chart keeps its order', () => {
+    const pnl = DESK_PERP_PRESETS.pnl;
+    expect(stackOf(pnl, true)).toEqual(stackOf(pnl, false));
   });
 });
