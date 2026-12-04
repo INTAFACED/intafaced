@@ -118,9 +118,8 @@
 }
 
 /* The redesign's rows (issue 12900): one line per position under one header line, figures in columns of their own width,
-   38px high, the table scrolled sideways where they don't fit. The percentage field and the Close key hold the row's end
-   in view, over the figures that scroll under them; the other keys follow the figures. The table's width only: a phone
-   stacks each row as a card. */
+   38px high, the table scrolled sideways where they don't fit, a sideways scroll resting on a column's start. The keys
+   follow the figures. The table's width only: a phone stacks each row as a card. */
 @container room (min-width: 600px) {
   .pd-blotter .lt-table-scroll .lt-table :is(th, td) {
     padding-inline: 0 0.8571rem;
@@ -141,21 +140,20 @@
   .pd-blotter .lt-table-scroll .lt-table td:is([data-cell='actions'], [data-cell='keys']) > bdi {
     flex-wrap: nowrap;
   }
-  /* A key scrolled or tabbed to stops clear of the Close key held at the row's end, never under it. */
   .pd-blotter [data-testid='venue-positions'] .lt-table-scroll {
-    scroll-padding-inline-end: 11rem;
+    scroll-snap-type: inline proximity;
   }
-  .pd-blotter [data-testid='venue-positions'] .lt-table :is(th, td):last-child {
-    position: sticky;
-    inset-inline-end: 0;
-    padding-inline: 0.5714rem 0;
-    background: var(--lit-solid-bg);
+  .pd-blotter [data-testid='venue-positions'] .lt-table tbody td {
+    scroll-snap-align: start;
   }
   .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] {
     display: flex;
     flex-wrap: nowrap;
     align-items: center;
     gap: 0.25rem;
+  }
+  .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] input {
+    inline-size: 3rem;
   }
   /* An empty list keeps the table's header line, its words centred in the panel's own width under it. */
   .pd-blotter .lt-table tbody tr[data-empty] td {
@@ -165,6 +163,33 @@
     position: sticky;
     inset-inline-start: 0;
     inline-size: 100cqi;
+  }
+}
+
+/* The last cell, the close control (its percentage field and its Close key), is pinned at the row's end with a ruled edge;
+   the figures fade out before it as they scroll under it, and a key scrolled or tabbed to stops clear of it. */
+@container room (min-width: 600px) {
+  .pd-blotter [data-testid='venue-positions'] .lt-table-scroll {
+    scroll-padding-inline-end: 13rem;
+  }
+  .pd-blotter [data-testid='venue-positions'] .lt-table :is(th, td):last-child {
+    position: sticky;
+    inset-inline-end: 0;
+    padding-inline: 0.5714rem 0;
+    border-inline-start: 1px solid var(--lit-line);
+    background: var(--lit-solid-bg);
+  }
+  .pd-blotter [data-testid='venue-positions'] .lt-table :is(th, td):last-child::before {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 100%;
+    inline-size: 2rem;
+    background: linear-gradient(to right, transparent, var(--lit-solid-bg)); /* look-drift-allow: LTR fade before the held cell */
+    pointer-events: none;
+    content: '';
+  }
+  [dir='rtl'] .pd-blotter [data-testid='venue-positions'] .lt-table :is(th, td):last-child::before {
+    background: linear-gradient(to left, transparent, var(--lit-solid-bg)); /* look-drift-allow: RTL fade before the held cell */
   }
 }
 

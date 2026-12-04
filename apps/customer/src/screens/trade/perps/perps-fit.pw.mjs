@@ -1089,6 +1089,26 @@ test('desk at 1440x900: each position is one line, and every figure shows once s
   });
   expect(lines).toEqual({ scrolled: [0, 0], header: true, rows: [true, true] });
 
+  // As the desk opens, the first figures (market, side and quantity) and their headers are whole and uncovered, and the
+  // held close cell draws a ruled edge, so a figure scrolling under it is never read as a whole one.
+  const opening = await positions.evaluate((list) => {
+    const region = list.querySelector('.lt-table-scroll').getBoundingClientRect();
+    const held = list.querySelector('tbody tr td:last-child');
+    const seen = (cell) => {
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      const b = range.getBoundingClientRect();
+      const at = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2);
+      return b.left >= region.left - 0.5 && b.right <= held.getBoundingClientRect().left + 0.5 && at !== null && cell.contains(at);
+    };
+    const firsts = [...list.querySelectorAll('tr')].flatMap((tr) => [...tr.children].slice(0, 3));
+    return {
+      hidden: firsts.filter((cell) => !seen(cell)).map((cell) => cell.textContent),
+      edge: parseFloat(getComputedStyle(held).borderInlineStartWidth) >= 1,
+    };
+  });
+  expect(opening).toEqual({ hidden: [], edge: true });
+
   const figures = positions.locator('thead th:not(:empty), tbody td:not([data-cell="actions"]):not([data-cell="keys"])');
   const hidden = [];
   for (let i = 0; i < (await figures.count()); i++) {
