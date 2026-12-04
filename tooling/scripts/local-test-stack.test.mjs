@@ -32,6 +32,26 @@ function homeEnv(home, extra = {}) {
 }
 const script = resolve(here, 'local-test-stack.mjs');
 
+// The founder console keeps an idle connection open: a server that will close one says when in its Keep-Alive header, and
+// a journey's request sent on it at that moment read ECONNRESET (J-campaigns-17 #6, #12845).
+{
+  const { consoleServer } = await import('./local-test-stack.mjs');
+  const server = consoleServer((_, res) => res.end('ok'));
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const headers = await new Promise((done, failed) => {
+    const asked = httpRequest({ port: server.address().port, host: '127.0.0.1', headers: { connection: 'keep-alive' } }, (res) => {
+      res.resume();
+      res.on('end', () => done(res.headers));
+    });
+    asked.on('error', failed);
+    asked.end();
+  });
+  server.closeAllConnections();
+  server.close();
+  assert.equal(headers.connection, 'keep-alive');
+  assert.equal(headers['keep-alive'], undefined, 'the console announces when it will close an idle connection');
+}
+
 // Start order: a service waits for every earlier service its env names (matching checks resting-order holds against
 // the ledger as it boots), edge waits for every service, and services that call nothing start at once.
 {
