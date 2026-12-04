@@ -238,7 +238,10 @@ test("vitest: a failed rejects or resolves matcher is the test's own check; a pr
   assert.deepEqual(one(rejects), {
     state: 'caught',
     why: "r: Error: expected TradeError: A venue file is not corrected { code: 'a' } to match object { code: 'b' }",
-    case: 'r',
+    case: '["r"]',
+    caseName: 'r',
+    caseType: 'test',
+    cases: 1,
   });
   assert.equal(one(asyncFail("Error: expected [Function] to throw error including 'y' but got 'x'", '__VITEST_REJECTS__')).state, 'caught');
   assert.equal(one(asyncFail('Error: promise resolved "1" instead of rejecting', '__VITEST_REJECTS__')).state, 'caught');
@@ -1009,21 +1012,51 @@ test("a merged fix's replay judges a comments-only fix as the live job does: the
   }
 });
 
-// The stuck ruling on #4322: a replay runs an old merge commit on today's runtime, so its caught tests run on the fix too.
-const passedOnFix = added('passedOnFix');
-const replay = (r, bin) =>
-  spawnSync('node', [SCRIPT, '--issue', '9', '--base', 'HEAD^1', '--install'], {
-    cwd: r.dir,
-    encoding: 'utf8',
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
-  });
+// The stuck ruling on #4322: a replay runs an old merge commit on today's runtime, so its caught tests run on the fix too,
+// in the fix's own job: a fresh runner with a plain checkout of the merge commit (GPT's second read of #13270).
+const [passedOnFix, fixRunsOf] = ['passedOnFix', 'fixRunsOf'].map(added);
+const VITEST_DIR = fileURLToPath(new URL('../../node_modules/vitest', import.meta.url));
 const withPnpm = () => {
   const bin = mkdtempSync(join(tmpdir(), 'bug-test-base-bin-'));
-  // The merge commit's install, stood in for: the replay installs before it judges (--install).
-  writeFileSync(join(bin, 'pnpm'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  // The merge commit's install, stood in for: it puts the repository's own vitest in place; `exec vitest` runs it.
+  writeFileSync(
+    join(bin, 'pnpm'),
+    `#!/bin/sh\ncase "$1" in\n  install) mkdir -p node_modules && ln -sfn '${VITEST_DIR}' node_modules/vitest ;;\n  exec) shift; shift; exec node '${VITEST_DIR}/vitest.mjs' "$@" ;;\nesac\nexit 0\n`,
+    { mode: 0o755 },
+  );
   return bin;
 };
+/** The replay's two jobs: the fix's own on a fresh clone of the merge commit, then the judge in `r`'s checkout. */
+const replay = (r, bin) => {
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+  const runner = mkdtempSync(join(tmpdir(), 'bug-test-base-runner-'));
+  try {
+    const clone = join(runner, 'checkout');
+    assert.equal(spawnSync('git', ['clone', '-q', r.dir, clone]).status, 0);
+    const output = join(runner, 'output');
+    const fix = spawnSync('node', [SCRIPT, '--issue', '9', '--base', 'HEAD^1', '--on-fix'], {
+      cwd: clone,
+      encoding: 'utf8',
+      env: { ...env, GITHUB_OUTPUT: output },
+    });
+    assert.equal(fix.status, 0, fix.stdout + fix.stderr);
+    const runs = /^runs=(.*)$/m.exec(readFileSync(output, 'utf8'))?.[1] ?? '';
+    return spawnSync('node', [SCRIPT, '--issue', '9', '--base', 'HEAD^1', '--install'], {
+      cwd: r.dir,
+      encoding: 'utf8',
+      env: { ...env, ON_FIX: runs },
+    });
+  } finally {
+    rmSync(runner, { recursive: true, force: true });
+  }
+};
 const BOTH = /fails on the code before this fix and passes on the fix, by its own check/;
+const notCredited = (out, why) => {
+  assert.equal(out.status, 1, out.stdout + out.stderr);
+  assert.doesNotMatch(out.stdout, BOTH);
+  assert.match(out.stdout, /::error::`[^`]+` fails on the code before this fix by its own check, but does not pass on the fix itself \(/);
+  assert.match(out.stdout, why);
+};
 
 test("a replayed fix's caught test is run on the fix too, and is shown in the replay's words only when it passes there", () => {
   const r = repo();
@@ -1039,7 +1072,6 @@ test("a replayed fix's caught test is run on the fix too, and is shown in the re
       out.stdout,
       /::notice::`lib\/sum\.test\.mjs` fails on the code before this fix and passes on the fix, by its own check \(sum: AssertionError/,
     );
-    assert.equal(r.git('status', '--porcelain'), '');
     // The open pull request's job is unchanged: no run on the fix, the live words.
     const live = r.run();
     assert.equal(live.status, 0, live.stdout);
@@ -1060,84 +1092,76 @@ test('planted: a replayed test that fails by its own assertion before the fix an
       { ...FIX, 'lib/sum.test.mjs': `${header}import { sum } from './sum.mjs';\ntest('sum', () => assert.equal(sum(1, 2), 5));\n` },
       'fix whose test fails on both sides',
     );
-    const out = replay(r, bin);
-    assert.equal(out.status, 1, out.stdout + out.stderr);
-    assert.doesNotMatch(out.stdout, BOTH);
-    assert.doesNotMatch(out.stdout, /::notice::`lib\/sum\.test\.mjs` fails on the code before this fix/);
-    assert.match(
-      out.stdout,
-      /::error::`lib\/sum\.test\.mjs` fails on the code before this fix by its own check, but does not pass on the fix itself \(on the fix, its case "sum" did not pass\)/,
-    );
-    assert.equal(r.git('status', '--porcelain'), '');
+    notCredited(replay(r, bin), /its run on the fix did not exit cleanly/);
   } finally {
     rmSync(bin, { recursive: true, force: true });
     r.done();
   }
 });
 
-test('a test passes on the fix only when the very case that caught it passed there, and the run exited 0', () => {
-  const caught = { file: 'a.test.mjs', state: 'caught', why: 'sum: AssertionError: 4 !== 3', case: 'sum' };
-  const ran = (cases, statuses = [0]) => passedOnFix(caught, { cases, statuses });
-  assert.deepEqual(ran([{ name: 'sum', passed: true }]), { ...caught, onFix: true });
-  assert.deepEqual(
-    ran(
-      [
-        { name: 'sum', passed: true },
-        { name: 'other', passed: false },
-      ],
-      [0],
-    ).onFix,
-    true,
-  );
-  // GPT's first read of #13270, block 1: a pass of the file as a whole, or of another case, is not the case that caught it.
-  assert.equal(ran([{ name: 'other', passed: true }]).state, 'fails-on-fix', 'planted: the catching case filtered out, another passes');
-  assert.match(ran([{ name: 'other', passed: true }]).why, /its case "sum" did not run/);
-  assert.equal(
-    ran([
-      { name: 'sum', passed: false },
-      { name: 'suite', passed: true },
-    ]).state,
-    'fails-on-fix',
-    'planted: the case skipped, its suite passed',
-  );
-  assert.equal(
-    ran([
-      { name: 'sum', passed: true },
-      { name: 'sum', passed: false },
-    ]).state,
-    'fails-on-fix',
-    'a case of that name that did not pass',
-  );
-  assert.equal(ran([], [0]).state, 'fails-on-fix', 'planted: the file filtered out of the config, exit 0 under --passWithNoTests');
-  assert.equal(
-    passedOnFix({ ...caught, case: undefined }, { cases: [{ name: 'sum', passed: true }], statuses: [0] }).state,
-    'fails-on-fix',
-    'no case known',
-  );
-  // As before: every run must exit 0, and a run with no exit status is no evidence.
-  assert.equal(ran([{ name: 'sum', passed: true }], [0, null]).state, 'fails-on-fix', 'a run with no exit status');
-  assert.equal(ran([{ name: 'sum', passed: true }], [1]).state, 'fails-on-fix', 'a report that says passed beside a red run');
-  assert.equal(ran([{ name: 'sum', passed: true }], []).state, 'fails-on-fix', 'no run');
-  assert.deepEqual(passedOnFix(caught, { why: 'the fix does not build' }), {
-    ...caught,
-    state: 'fails-on-fix',
-    why: 'the fix does not build',
-  });
-  assert.equal(passedOnFix(caught, undefined).state, 'fails-on-fix');
+test('a replay credits only the very case that caught it: one test, one of a kind, passed first time, under its own config', () => {
+  const id = (...titles) => JSON.stringify(titles);
+  const caught = {
+    file: 'a.test.mjs',
+    state: 'caught',
+    why: 'sum: AssertionError',
+    case: id('sum'),
+    caseName: 'sum',
+    caseType: 'test',
+    cases: 1,
+  };
+  const pass = { case: id('sum'), type: 'test', passed: true, fails: false, retries: 0, repeats: 0 };
+  const on = (cases, status = 0) => passedOnFix(caught, { status, cases });
+  assert.deepEqual(on([pass, { ...pass, case: id('other'), passed: false }]), { ...caught, onFix: true });
+  const refused = (result, why, label) => {
+    assert.equal(result.state, 'fails-on-fix', label);
+    assert.match(result.why, why, label);
+    assert.equal(result.onFix, undefined, label);
+  };
+  refused(on([{ ...pass, case: id('other') }]), /its case "sum" did not run/, 'another case passing');
+  refused(on([{ ...pass, passed: false }]), /did not pass/, 'skipped or failed');
+  refused(on([pass, pass]), /not the only one/, 'two cases of that identity on the fix');
+  refused(on([{ ...pass, type: 'suite' }]), /is a suite, not a test/, 'a suite in its place');
+  refused(on([{ ...pass, fails: true }]), /marked to fail/, 'test.fails');
+  refused(on([{ ...pass, retries: 1 }]), /one first run/, 'passed on a retry');
+  refused(on([{ ...pass, retries: null }]), /one first run/, 'retries not reported');
+  refused(on([{ ...pass, repeats: 2 }]), /one first run/, 'repeated');
+  refused(on([pass], 1), /did not exit cleanly/, 'a red run');
+  refused(on([pass], null), /did not exit cleanly/, 'a run with no exit status');
+  refused(on([], 0), /did not run/, 'filtered out, exit 0 under --passWithNoTests');
+  refused(passedOnFix({ ...caught, caseType: 'suite' }, { status: 0, cases: [pass] }), /is a suite, not one test/, 'caught by a suite');
+  refused(passedOnFix({ ...caught, cases: 2 }, { status: 0, cases: [pass] }), /not the only one/, 'a duplicate title on the base');
+  refused(passedOnFix({ ...caught, case: undefined }, { status: 0, cases: [pass] }), /not known/, 'no case known');
+  refused(passedOnFix(caught, { status: 0, cases: [pass] }, { configChanged: true }), /changes the vitest config/, 'config changed');
+  refused(passedOnFix(caught, { why: "the fix's own run of it was not read" }), /not read/, 'no run');
+  refused(passedOnFix(caught, undefined), /did not exit cleanly/, 'nothing');
+  // The fix job's rows count only for the commit judged.
+  assert.deepEqual(fixRunsOf(JSON.stringify({ sha: 'abc', runs: [{ file: 'f' }] }), 'abc'), [{ file: 'f' }]);
+  assert.equal(fixRunsOf(JSON.stringify({ sha: 'abc', runs: [] }), 'def'), null);
+  assert.equal(fixRunsOf('', 'abc'), null);
+  assert.equal(fixRunsOf('{', 'abc'), null);
 });
 
-test("vitest: the case and the config that caught a file are kept, so a replay runs that config's case on the fix", () => {
+test("vitest: the case and the config that caught a file are kept, so a replay holds it to that config's case on the fix", () => {
   const file = '/r/packages/a/src/a.test.ts';
   const rep = (status, assertionResults) => ({ testResults: [{ name: file, status, message: '', assertionResults }] });
-  const red = rep('failed', [{ fullName: 'a catches', status: 'failed', failureMessages: ['AssertionError: expected 1 to be 2\n  at x'] }]);
-  const green = rep('passed', [{ fullName: 'b passes', status: 'passed', failureMessages: [] }]);
+  const fail = {
+    ancestorTitles: ['a'],
+    title: 'catches',
+    fullName: 'a catches',
+    status: 'failed',
+    failureMessages: ['AssertionError: expected 1 to be 2\n  at x'],
+  };
+  const red = rep('failed', [fail, { ...fail, ancestorTitles: [], title: 'a catches', status: 'passed', failureMessages: [] }]);
+  const green = rep('passed', [{ fullName: 'b passes', title: 'passes', ancestorTitles: ['b'], status: 'passed', failureMessages: [] }]);
   const r = judgeVitestRuns(file, [
-    { report: green, status: 0 },
-    { report: red, status: 1 },
+    { report: green, status: 0, config: 'vitest.unit.config.ts' },
+    { report: red, status: 1, config: 'vitest.int.config.ts' },
   ]);
   assert.equal(r.state, 'caught');
-  assert.equal(r.case, 'a catches');
-  assert.equal(r.config, 1, "the second config caught it, so the fix's run is of that config alone");
+  assert.equal(r.case, JSON.stringify(['a', 'catches']), 'its describes and title kept apart: "a catches" alone is another case');
+  assert.equal(r.cases, 1);
+  assert.equal(r.config, 'vitest.int.config.ts', "the second config caught it, so only that config's run on the fix counts");
 });
 
 test("planted (GPT's first read of #13270, block 1): the case that caught the bug skipped on the fix, its suite passing, is not credited", () => {
@@ -1152,44 +1176,181 @@ test("planted (GPT's first read of #13270, block 1): the case that caught the bu
       },
       'fix whose catching case is skipped on the fix',
     );
-    const out = replay(r, bin);
-    assert.equal(out.status, 1, out.stdout + out.stderr);
-    assert.doesNotMatch(out.stdout, BOTH);
-    assert.match(
-      out.stdout,
-      /::error::`lib\/sum\.test\.mjs` fails on the code before this fix by its own check, but does not pass on the fix itself \(on the fix, its case "sum" did not pass\)/,
-    );
+    notCredited(replay(r, bin), /\(on the fix, its case "sum" did not pass\)/);
   } finally {
     rmSync(bin, { recursive: true, force: true });
     r.done();
   }
 });
 
-test("planted (GPT's first read of #13270, block 2): the run on the fix sees the merge commit whole, nothing the first run wrote", () => {
+test("planted (GPT's second read of #13270, block 1): a node:test suite of the caught test's name and place is not that test", () => {
   const r = repo();
   const bin = withPnpm();
   try {
-    r.commit({ 'lib/data.txt': 'clean\n', '.gitignore': 'dist/\n' }, 'a tracked file and an ignored build folder');
-    // The test fails on a file a run before it left: a tracked file it changed, or an ignored build output it wrote.
+    // On the fix the same call is a describe holding another, passing test: same name, same line and column.
+    r.commit(
+      {
+        'lib/sum.mjs': 'export const sum = (a, b) => a + b;\nexport const fixed = true;\n',
+        'lib/sum.test.mjs': `import { describe, test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport * as m from './sum.mjs';\n(m.fixed ? describe : test)('sum', () => (m.fixed ? test('other', () => {}) : assert.equal(m.sum(1, 2), 3)));\n`,
+      },
+      'fix whose catching test is a suite on the fix',
+    );
+    notCredited(replay(r, bin), /on the fix, "sum" is a suite, not a test/);
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+    r.done();
+  }
+});
+
+test("planted (GPT's second read of #13270, block 2): the fix's run sees nothing a run before it left, inside node_modules too", () => {
+  const r = repo();
+  const bin = withPnpm();
+  try {
+    r.commit({ 'lib/data.txt': 'clean\n', '.gitignore': 'dist/\nnode_modules/\n' }, 'a tracked file and ignored folders');
+    // The test fails on a file a run before it left: a tracked file it changed, a build output, or a file in node_modules.
     const test = `${header}import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { sum } from './sum.mjs';
 const at = (p) => new URL(p, import.meta.url);
 test('sum', () => {
-  const left = [readFileSync(at('./data.txt'), 'utf8') !== 'clean\\n' && 'data.txt', existsSync(at('../dist/stale.mjs')) && 'dist/stale.mjs'].filter(Boolean);
+  const left = [
+    readFileSync(at('./data.txt'), 'utf8') !== 'clean\\n' && 'data.txt',
+    existsSync(at('../dist/stale.mjs')) && 'dist/stale.mjs',
+    existsSync(at('../node_modules/.vite-temp/left.mjs')) && 'node_modules/.vite-temp/left.mjs',
+  ].filter(Boolean);
   writeFileSync(at('./data.txt'), 'dirty\\n');
   mkdirSync(at('../dist/'), { recursive: true });
   writeFileSync(at('../dist/stale.mjs'), 'export const stale = true;\\n');
+  mkdirSync(at('../node_modules/.vite-temp/'), { recursive: true });
+  writeFileSync(at('../node_modules/.vite-temp/left.mjs'), 'export const left = true;\\n');
   assert.deepEqual(left, []);
   assert.equal(sum(1, 2), 3);
 });
 `;
     r.commit({ ...FIX, 'lib/sum.test.mjs': test }, 'fix');
+    // A run before the fix's left its files in the judge's checkout (a build output, files in node_modules; its tracked
+    // change undone, as the judge starts from a clean tracked tree): the fix's own job, on its own runner, sees none.
+    r.run();
+    r.git('checkout', '--', 'lib/data.txt');
+    assert.ok(readdirSync(join(r.dir, 'node_modules/.vite-temp')).length, 'the run before left a file in node_modules');
     const out = replay(r, bin);
     assert.equal(out.status, 0, out.stdout + out.stderr);
-    assert.match(
-      out.stdout,
-      /::notice::`lib\/sum\.test\.mjs` fails on the code before this fix and passes on the fix, by its own check \(sum: AssertionError/,
+    assert.match(out.stdout, /::notice::`lib\/sum\.test\.mjs` fails on the code before this fix and passes on the fix, by its own check/);
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+    r.done();
+  }
+});
+
+/** A repository whose root package runs vitest (its install puts the repository's own vitest in place): the base commit. */
+function vitestRepo(script = 'vitest run') {
+  const r = repo();
+  r.commit(
+    {
+      'package.json': JSON.stringify({ name: 'v', private: true, type: 'module', scripts: { test: script } }),
+      '.gitignore': 'node_modules/\n',
+      'vitest.config.mjs': 'export default { test: {} };\n',
+    },
+    'a package that runs vitest',
+  );
+  return r;
+}
+const vitestHeader = "import { describe, expect, test } from 'vitest';\nimport * as m from './sum.mjs';\n";
+const FIXED = { 'lib/sum.mjs': 'export const sum = (a, b) => a + b;\nexport const fixed = true;\n' };
+
+test('vitest, a real run: a genuine fix is credited; its case skipped on the fix is not', () => {
+  const bin = withPnpm();
+  for (const [body, credited] of [
+    ["test('sum', () => expect(m.sum(1, 2)).toBe(3));\n", true],
+    [
+      "describe('s', () => {\n  test('sum', { skip: m.fixed === true }, () => expect(m.sum(1, 2)).toBe(3));\n  test('other', () => {});\n});\n",
+      false,
+    ],
+  ]) {
+    const r = vitestRepo();
+    try {
+      r.commit({ ...FIXED, 'lib/sum.test.mjs': vitestHeader + body }, 'fix');
+      const out = replay(r, bin);
+      if (credited) {
+        assert.equal(out.status, 0, out.stdout + out.stderr);
+        assert.match(
+          out.stdout,
+          /::notice::`lib\/sum\.test\.mjs` fails on the code before this fix and passes on the fix, by its own check \(sum: AssertionError/,
+        );
+      } else notCredited(out, /its case "s sum" did not pass/);
+    } finally {
+      r.done();
+    }
+  }
+  rmSync(bin, { recursive: true, force: true });
+});
+
+test("planted (GPT's second read of #13270, block 1), a real vitest run: another case with the caught case's full name is not it", () => {
+  const r = vitestRepo();
+  const bin = withPnpm();
+  try {
+    // "a" > "b c" catches the bug on the base; on the fix it is not there, and "a b" > "c", whose full name is also
+    // "a b c", passes in its stead.
+    r.commit(
+      {
+        ...FIXED,
+        'lib/sum.test.mjs': `${vitestHeader}if (m.fixed) describe('a b', () => test('c', () => expect(1).toBe(1)));\nelse describe('a', () => test('b c', () => expect(m.sum(1, 2)).toBe(3)));\n`,
+      },
+      'fix whose catching case another of its full name stands in for',
     );
+    notCredited(replay(r, bin), /on the fix, its case "a b c" did not run/);
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+    r.done();
+  }
+});
+
+test("planted (GPT's second read of #13270, block 1), a real vitest run: a case marked to fail whose assertion still fails is not credited", () => {
+  const r = vitestRepo();
+  const bin = withPnpm();
+  try {
+    // It asks for 5: the code before the fix gives 4 (a plain test, failing by its check), the fix 3 (test.fails: "passed").
+    r.commit(
+      { ...FIXED, 'lib/sum.test.mjs': `${vitestHeader}(m.fixed ? test.fails : test)('sum', () => expect(m.sum(1, 2)).toBe(5));\n` },
+      'fix whose catching case is marked to fail on the fix',
+    );
+    notCredited(replay(r, bin), /on the fix, its case "sum" is marked to fail/);
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+    r.done();
+  }
+});
+
+test("planted (GPT's second read of #13270, block 1), a real vitest run: a case that passes on the fix only on a retry is not credited", () => {
+  const r = vitestRepo();
+  const bin = withPnpm();
+  try {
+    r.commit(
+      {
+        ...FIXED,
+        'lib/sum.test.mjs': `${vitestHeader}let tries = 0;\ntest('sum', { retry: 1 }, () => {\n  tries += 1;\n  expect(m.sum(1, 2)).toBe(m.fixed && tries > 1 ? 3 : 99);\n});\n`,
+      },
+      'fix whose catching case passes only on its retry',
+    );
+    notCredited(replay(r, bin), /on the fix, its case "sum" did not pass on its one first run/);
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+    r.done();
+  }
+});
+
+test("planted (GPT's second read of #13270, block 1), a real vitest run: a fix that changes the config it was caught in is not credited", () => {
+  const r = vitestRepo('vitest run --config vitest.config.mjs');
+  const bin = withPnpm();
+  try {
+    r.commit(
+      {
+        ...FIXED,
+        'vitest.config.mjs': 'export default { test: { testTimeout: 9000 } };\n',
+        'lib/sum.test.mjs': `${vitestHeader}test('sum', () => expect(m.sum(1, 2)).toBe(3));\n`,
+      },
+      'fix that also changes its vitest config',
+    );
+    notCredited(replay(r, bin), /the fix changes the vitest config it was caught in/);
   } finally {
     rmSync(bin, { recursive: true, force: true });
     r.done();

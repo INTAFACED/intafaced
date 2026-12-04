@@ -50,24 +50,17 @@
  * branch with the bug and the merged pull request: `--merged` ties them only by records nobody can edit later (the
  * bug's last close names the pull request or its merge commit), and the same run then judges the merge commit against
  * its first parent, the code before the fix, installing it with `--install` so that nothing of the fix's runs outside
- * this script's fenced output:
+ * this script's fenced output. A replay credits a caught test only when the very case that caught it passed on the fix,
+ * in the config that caught it: the fix's own job (`--on-fix`) runs it on a fresh runner, a plain checkout of the merge
+ * commit with its own install, and hands its rows to the judging job (ON_FIX):
  *
  *   node tooling/ci/bug-test-base.mjs --merged <pr> --issue <n>       (CI: the merge commit a merged fix replays)
- *   node tooling/ci/bug-test-base.mjs --issue <n> --base HEAD^1 --install
+ *   node tooling/ci/bug-test-base.mjs --issue <n> --base HEAD^1 --on-fix
+ *   ON_FIX=<its runs> node tooling/ci/bug-test-base.mjs --issue <n> --base HEAD^1 --install
  */
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import {
-  appendFileSync,
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
@@ -78,6 +71,7 @@ import { githubFetch, githubToken } from './github-fetch.mjs';
 // The checkout it runs in: the current folder, its root (as every tooling/ci script is run).
 const ROOT = process.cwd();
 const REPORTER = fileURLToPath(new URL('./bug-test-base-reporter.mjs', import.meta.url));
+const FIX_REPORTER = fileURLToPath(new URL('./bug-test-base-vitest-reporter.mjs', import.meta.url));
 
 /** A test file by its name. Helper files in test folders (fixtures, snapshots) stay at the head but are not run. */
 export const TEST_NAME = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
@@ -223,7 +217,11 @@ export function judgeVitest(absFile, reports) {
   const failed = tests.filter((t) => t.status === 'failed');
   const caught = failed.find((t) => (t.failureMessages ?? []).some(ownVitestCheck));
   if (caught)
-    return { state: 'caught', why: `${caught.fullName}: ${firstLine(caught.failureMessages.find(ownVitestCheck))}`, case: caught.fullName };
+    return {
+      state: 'caught',
+      why: `${caught.fullName}: ${firstLine(caught.failureMessages.find(ownVitestCheck))}`,
+      ...caseOf(caught.fullName, vitestCase(caught), 'test', tests.filter((t) => vitestCase(t) === vitestCase(caught)).length),
+    };
   const fileError = entries.map((e) => firstLine(e.message)).find(Boolean);
   if (fileError && !tests.length) return { state: 'not-loaded', why: fileError };
   if (failed.length)
@@ -233,13 +231,28 @@ export function judgeVitest(absFile, reports) {
   return { state: 'passes', why: `${tests.filter((t) => t.status === 'passed').length} test(s) passed` };
 }
 
+/**
+ * The case that caught a file, for a replay to find again on the fix (passedOnFix): `case`, its identity there; `caseName`,
+ * its name as said; `caseType`, test or suite; `cases`, how many in the file share its identity (one, or it is no one case).
+ */
+const caseOf = (name, id, type, cases) => ({ case: id, caseName: name, caseType: type ?? null, cases });
+/** A node:test case's identity: its name and its place in the file, which is the same file on both sides. */
+export const nodeCase = (e) => JSON.stringify([e.name, e.line ?? null, e.column ?? null]);
+/** A vitest case's identity: its describes' titles and its own, kept apart (fullName joins them with spaces). */
+export const vitestCase = (t) => JSON.stringify([...(t.ancestorTitles ?? []), t.title ?? t.fullName]);
+
 /** The same from the node:test reporter's lines (bug-test-base-reporter.mjs). */
 export function judgeNode(absFile, lines) {
   const events = lines.filter((e) => !e.file || e.file === absFile);
   const own = (e) => e.error && (e.error.code === 'ERR_ASSERTION' || OWN_CHECK.test(e.error.name));
   // A skipped or TODO test's failure is not a check: node:test lets it fail and the run pass.
   const caught = events.find((e) => !e.passed && !e.skipped && own(e));
-  if (caught) return { state: 'caught', why: `${caught.name}: ${caught.error.name}: ${caught.error.message}`, case: caught.name };
+  if (caught)
+    return {
+      state: 'caught',
+      why: `${caught.name}: ${caught.error.name}: ${caught.error.message}`,
+      ...caseOf(caught.name, nodeCase(caught), caught.type, events.filter((e) => nodeCase(e) === nodeCase(caught)).length),
+    };
   const failed = events.filter((e) => !e.passed && !e.skipped);
   // A file that could not load is one failure named after the file, and no test of it ran.
   const fileLevel = failed.find((e) => absFile.endsWith(`/${e.name}`) || e.name === absFile);
@@ -269,14 +282,15 @@ export function agreed(result, statuses) {
 
 /**
  * A vitest file's outcome over its package's configs, each report held to its own config's run (GPT's third read on
- * project-state#4324): one config's failed run never vouches for another config's report. `runs`: [{ report, status }].
+ * project-state#4324): one config's failed run never vouches for another config's report. `runs`: [{ report, status, config }].
  * Shown failing when one config's report says so and that config's run failed; else as all reports read together,
  * where a failure no single run vouches for is not shown failing. Pure.
  */
 export function judgeVitestRuns(absFile, runs) {
-  // The config whose run caught it is kept: a replay runs that config again on the fix (passedOnFix).
+  // The config whose run caught it is kept (`config`: its path, null for vitest's default): a replay credits only that
+  // config's run on the fix (passedOnFix).
   const caught = runs
-    .map((r, config) => ({ ...agreed(judgeVitest(absFile, [r.report]), [r.status]), config }))
+    .map((r) => ({ ...agreed(judgeVitest(absFile, [r.report]), [r.status]), config: r.config ?? null }))
     .find((r) => r.state === 'caught');
   if (caught) return caught;
   return agreed(
@@ -389,13 +403,13 @@ export function fenced(output, token = randomBytes(16).toString('hex')) {
   return `::stop-commands::${token}\n${output}${output.endsWith('\n') ? '' : '\n'}::${token}::\n`;
 }
 
-function run(cmd, args, cwd) {
+function run(cmd, args, cwd, extra = {}) {
   console.log(`::group::${relative(ROOT, cwd) || '.'}$ ${cmd} ${args.join(' ')}`);
   // A run started from inside a node:test file (this script's own test) must not tell node:test it is nested.
-  const env = { ...process.env };
+  const env = { ...process.env, ...extra };
   delete env.NODE_TEST_CONTEXT;
   // Nor are the runner's command files named to it: what it runs reaches the job only through the fenced output.
-  for (const name of ['GITHUB_ENV', 'GITHUB_PATH', 'GITHUB_OUTPUT', 'GITHUB_STATE', 'GITHUB_STEP_SUMMARY']) delete env[name];
+  for (const name of ['GITHUB_ENV', 'GITHUB_PATH', 'GITHUB_OUTPUT', 'GITHUB_STATE', 'GITHUB_STEP_SUMMARY', 'ON_FIX']) delete env[name];
   const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8', maxBuffer: 256 << 20, timeout: 15 * 60_000 });
   process.stdout.write(fenced(`${r.stdout ?? ''}${r.stderr ?? ''}`));
   console.log('::endgroup::');
@@ -438,8 +452,11 @@ function buildFor(pkg) {
   return run('pnpm', ['turbo', 'run', 'build', `--filter=${buildFilter(name, isApp)}`], ROOT).status === 0;
 }
 
-/** One vitest run of one file under one config (none: the package's default), with its JSON report and exit status. */
-function vitestRun(pkg, rel, config, report) {
+/**
+ * One vitest run of one file under one config (none: the package's default), with its report and exit status: vitest's
+ * JSON report, or on the fix (`onFix`) the rows of bug-test-base-vitest-reporter.mjs.
+ */
+function vitestRun(pkg, rel, config, report, onFix = false) {
   const r = run(
     'pnpm',
     [
@@ -448,13 +465,13 @@ function vitestRun(pkg, rel, config, report) {
       'run',
       ...(config ? ['--config', config] : []),
       '--passWithNoTests',
-      '--reporter=json',
-      `--outputFile=${report}`,
+      ...(onFix ? [`--reporter=${FIX_REPORTER}`] : ['--reporter=json', `--outputFile=${report}`]),
       rel,
     ],
     pkg.dir,
+    onFix ? { BUG_TEST_ON_FIX_REPORT: report } : {},
   );
-  return { report: readJson(report), status: r.status };
+  return { report: readJson(report), status: r.status, config: config ?? null };
 }
 
 function runVitestPackage(pkg, files, out) {
@@ -733,7 +750,11 @@ export function commentOnly(base, changedStatus) {
   });
 }
 
-function check(issue, base, { onFix = false } = {}) {
+/**
+ * `fixRuns`: for a merged fix's replay (--install), what the fix's own job read on the merge commit whole (`--on-fix`,
+ * run on a runner of its own), or null when it could not be read; left out on an open pull request.
+ */
+function check(issue, base, { fixRuns } = {}) {
   if (git(['status', '--porcelain', '--untracked-files=no']).trim())
     throw new Error('the checkout has changes of its own; run this on a clean checkout of the change');
   const changed = git(['diff', '--name-status', '--no-renames', base, 'HEAD'])
@@ -751,10 +772,7 @@ function check(issue, base, { onFix = false } = {}) {
   const proof = generatedProof(changed);
   const code = proof ? [] : changed.filter((c) => !isTestPath(c.path));
   const tests = proof ? [] : changed.filter((c) => c.status !== 'D' && isTestPath(c.path));
-  const head = git(['rev-parse', 'HEAD']).trim();
   const out = mkdtempSync(join(tmpdir(), 'bug-test-base-'));
-  // The reporter runs from there: a change that adds it has it removed from the checkout below.
-  copyFileSync(REPORTER, join(out, 'reporter.mjs'));
   const results = [];
   console.log(
     `base ${git(['rev-parse', '--short', base]).trim()}: ${code.length} changed file(s) go back to it; ${tests.length} test path(s) stay`,
@@ -762,6 +780,8 @@ function check(issue, base, { onFix = false } = {}) {
   // Every changed file a test: nothing goes back, so the base is the head; each test is named, not run (see the top).
   const testOnly = !proof && code.length === 0;
   try {
+    // The reporter runs from there: a change that adds it has it removed from the checkout below.
+    copyFileSync(REPORTER, join(out, 'reporter.mjs'));
     try {
       for (const c of code) {
         if (c.status === 'A') rmSync(join(ROOT, c.path), { force: true });
@@ -786,16 +806,14 @@ function check(issue, base, { onFix = false } = {}) {
       }
       git(['reset', '--quiet']);
     }
-    if (onFix) {
-      // A merged fix's replay (--install) runs an old merge commit on today's runtime: a test that has rotted since (a date,
-      // a runtime, a setup it no longer gets) fails on both sides by its own check. So each caught file runs again on the
-      // fix itself, the merge commit whole and nothing of the first run left, and stays caught only if the very case that
-      // caught it passes there, in the config that caught it (the stuck ruling on #4322; GPT's first read of #13270).
-      isolate(head);
-      const fixOut = join(out, 'fix');
-      mkdirSync(fixOut);
-      copyFileSync(REPORTER, join(fixOut, 'reporter.mjs'));
-      for (let i = 0; i < results.length; i += 1) results[i] = onTheFix(results[i], fixOut);
+    if (fixRuns !== undefined) {
+      // A merged fix's replay runs an old merge commit on today's runtime: a test that has rotted since (a date, a runtime,
+      // a setup it no longer gets) fails on both sides by its own check. So a caught file stays caught only if the very
+      // case that caught it passed on the fix, in the config that caught it, in the fix's own job: a fresh runner with a
+      // plain checkout of the merge commit and its own install, so nothing this run wrote can reach it (the stuck ruling on
+      // #4322; GPT's first and second reads of #13270).
+      const changedPaths = changed.map((c) => c.path);
+      for (let i = 0; i < results.length; i += 1) results[i] = creditOnFix(results[i], fixRuns, changedPaths);
     }
   } finally {
     rmSync(out, { recursive: true, force: true });
@@ -822,64 +840,113 @@ function check(issue, base, { onFix = false } = {}) {
   return v.ok;
 }
 
-/**
- * The checkout made the fix's own commit again after the run on the code before it, for a replay only: every tracked file
- * back as `head` has it, and every untracked or ignored file gone (a `dist` the base's build wrote, a file a test wrote),
- * but the merge commit's install (`node_modules`), less the caches a run writes there. It throws if the tree is not then
- * exactly `head`.
- */
-function isolate(head) {
-  git(['reset', '--quiet', '--hard', head]);
-  git(['clean', '-ffdxq', '-e', 'node_modules']);
-  const dirs = new Set(['.', ...git(['ls-files', '*package.json']).split('\n').filter(Boolean).map(dirname)]);
-  for (const dir of dirs)
-    for (const cache of ['.vite', '.vitest', '.cache']) rmSync(join(ROOT, dir, 'node_modules', cache), { recursive: true, force: true });
-  const now = git(['rev-parse', 'HEAD']).trim();
-  const left = git(['status', '--porcelain', '--untracked-files=all']).trim();
-  if (now !== head || left)
-    throw new Error(`the checkout is not the fix's own commit ${head.slice(0, 12)} after the run on the code before it`);
-}
+/** A vitest config file: a fix that changes one runs its tests under other settings on its two sides. */
+const VITEST_CONFIG = /(?:^|\/)(?:vite|vitest)(?:\.[\w-]+)*\.config\.[cm]?[jt]s$|(?:^|\/)vitest\.(?:workspace|projects)\.[\w.]+$/;
 
-/** A result caught on the code before the fix, judged again by running the case that caught it on the fix itself. */
-function onTheFix(result, out) {
+/**
+ * A caught result held to the fix's own run (`--on-fix`): its row for that file in that config, and whether the fix
+ * changed that config (or any vitest config of its package). Each `runs` row: { file, config, status, cases }.
+ */
+function creditOnFix(result, runs, changedPaths) {
   if (result.state !== 'caught') return result;
-  const abs = join(ROOT, result.file);
-  const pkg = packageOf(result.file);
-  const kind = kindOf(result.file, readFileSync(abs, 'utf8'), pkg.json);
-  if (kind === 'node') {
-    const { lines, status } = nodeRun(result.file, out);
-    const cases = lines.filter((e) => !e.file || e.file === abs).map((e) => ({ name: e.name, passed: e.passed && !e.skipped }));
-    return passedOnFix(result, { cases, statuses: [status] });
-  }
-  const config = vitestConfigs(pkg.json.scripts?.test)[result.config];
-  if (!Number.isInteger(result.config) || config === undefined)
-    return passedOnFix(result, { why: 'the config that caught it is not known' });
-  if (!buildFor(pkg)) return passedOnFix(result, { why: 'the fix does not build' });
-  const { report, status } = vitestRun(pkg, relative(pkg.dir, abs), config, join(out, `${result.file.replaceAll('/', '_')}.fix.json`));
-  const cases = (report?.testResults ?? [])
-    .filter((t) => t.name === abs)
-    .flatMap((t) => t.assertionResults ?? [])
-    .map((t) => ({ name: t.fullName, passed: t.status === 'passed' }));
-  return passedOnFix(result, { cases, statuses: [status] });
+  const pkg = relative(ROOT, packageOf(result.file).dir);
+  const inPkg = (p) => !pkg || p.startsWith(`${pkg}/`);
+  const named = result.config ? join(pkg, result.config) : null;
+  const configChanged = changedPaths.some((p) => p === named || (inPkg(p) && VITEST_CONFIG.test(p)));
+  const mine = Array.isArray(runs) ? runs.filter((r) => r.file === result.file && (r.config ?? null) === (result.config ?? null)) : [];
+  if (mine.length > 1) return passedOnFix(result, { why: "the fix's own job ran it in that config more than once" });
+  return passedOnFix(result, mine[0] ?? { why: "the fix's own run of it was not read" }, { configChanged });
 }
 
 /**
- * `again`: the run on the fix of the config that caught `result`, as `{ cases: [{ name, passed }], statuses }`. The case
- * that caught it (`result.case`) must have run and passed there, every time it ran, not skipped, and the run exited 0: a
- * pass of the file as a whole, another case's or another config's, is not it. Pure.
+ * Whether the case that caught `result` passed on the fix: `run` is the fix's own run of its file in the config that
+ * caught it, `{ status, cases: [{ case, type, passed, fails, retries, repeats }] }`. Credited only when the run exited 0,
+ * the case is one of a kind in the file on both sides (its identity: `nodeCase`, `vitestCase`), a test and not a suite,
+ * and passed once, first time, not marked to fail, under a config the fix left alone. Anything else is not credited:
+ * fails closed (GPT's second read of #13270). Pure.
  */
-export function passedOnFix(result, again) {
-  const statuses = again?.statuses ?? [];
-  const mine = result.case == null ? [] : (again?.cases ?? []).filter((c) => c.name === result.case);
-  if (mine.length && mine.every((c) => c.passed) && statuses.length && statuses.every((s) => s === 0)) return { ...result, onFix: true };
-  const why =
-    again?.why ??
-    (!mine.length
-      ? `on the fix, its case "${result.case}" did not run`
-      : !mine.every((c) => c.passed)
-        ? `on the fix, its case "${result.case}" did not pass`
-        : 'its run on the fix did not exit cleanly');
-  return { ...result, state: 'fails-on-fix', why };
+export function passedOnFix(result, run, { configChanged = false } = {}) {
+  const name = result.caseName ?? result.case;
+  const refuse = (why) => ({ ...result, state: 'fails-on-fix', why });
+  if (run?.why) return refuse(run.why);
+  if (result.case == null) return refuse('the case that caught it is not known');
+  if (result.caseType !== 'test') return refuse(`what caught it, "${name}", is a suite, not one test`);
+  if (result.cases !== 1) return refuse(`its case "${name}" is not the only one of that name and place in the file`);
+  if (configChanged) return refuse('the fix changes the vitest config it was caught in');
+  if (!run || run.status !== 0) return refuse('its run on the fix did not exit cleanly');
+  const mine = (run.cases ?? []).filter((c) => c.case === result.case);
+  if (!mine.length) return refuse(`on the fix, its case "${name}" did not run`);
+  if (mine.length > 1) return refuse(`on the fix, its case "${name}" is not the only one of that name and place`);
+  const [c] = mine;
+  if (c.type !== 'test') return refuse(`on the fix, "${name}" is a suite, not a test`);
+  if (c.fails) return refuse(`on the fix, its case "${name}" is marked to fail`);
+  if (c.retries !== 0 || c.repeats !== 0) return refuse(`on the fix, its case "${name}" did not pass on its one first run`);
+  if (!c.passed) return refuse(`on the fix, its case "${name}" did not pass`);
+  return { ...result, onFix: true };
+}
+
+/**
+ * The fix's own job (`--on-fix`, the replay's first job): each test file the fix added or changed, run on the merge
+ * commit whole, on a fresh runner with nothing else run there, in each config of its package. Its rows go to the replay's
+ * judging job as the output `runs` (creditOnFix). Nothing is judged here.
+ */
+function onFixRuns(base) {
+  const tests = git(['diff', '--name-status', '--no-renames', base, 'HEAD'])
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => l.split('\t'))
+    .filter(([status, path]) => status[0] !== 'D' && isTestPath(path))
+    .map(([, path]) => path);
+  const out = mkdtempSync(join(tmpdir(), 'bug-test-on-fix-'));
+  const runs = [];
+  try {
+    copyFileSync(REPORTER, join(out, 'reporter.mjs'));
+    const built = new Map();
+    for (const file of tests) {
+      const abs = join(ROOT, file);
+      const pkg = packageOf(file);
+      const kind = kindOf(file, readFileSync(abs, 'utf8'), pkg.json);
+      if (kind === 'node') {
+        const { lines, status } = nodeRun(file, out);
+        const cases = lines
+          .filter((e) => e.file === abs)
+          .map((e) => ({ case: nodeCase(e), type: e.type, passed: e.passed && !e.skipped, fails: false, retries: 0, repeats: 0 }));
+        runs.push({ file, config: null, status, cases });
+      } else if (kind === 'vitest') {
+        if (!built.has(pkg.dir)) built.set(pkg.dir, buildFor(pkg));
+        if (!built.get(pkg.dir)) continue;
+        vitestConfigs(pkg.json.scripts?.test).forEach((config, i) => {
+          const r = vitestRun(pkg, relative(pkg.dir, abs), config, join(out, `${file.replaceAll('/', '_')}.${i}.fix.json`), true);
+          const cases = (Array.isArray(r.report) ? r.report : [])
+            .filter((t) => t.file === abs)
+            .map((t) => ({
+              case: JSON.stringify(t.titles),
+              type: 'test',
+              passed: t.state === 'passed' && t.errors === 0,
+              fails: t.fails,
+              retries: t.retries,
+              repeats: t.repeats,
+            }));
+          runs.push({ file, config: r.config, status: r.status, cases });
+        });
+      }
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+  const line = `runs=${JSON.stringify({ sha: git(['rev-parse', 'HEAD']).trim(), runs })}\n`;
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, line);
+  else process.stdout.write(fenced(line));
+}
+
+/** The fix's own job's output (ON_FIX) for the merge commit at HEAD: its rows, or null when it is missing or of another commit. */
+export function fixRunsOf(text, head) {
+  try {
+    const got = JSON.parse(text);
+    return got?.sha === head && Array.isArray(got.runs) ? got.runs : null;
+  } catch {
+    return null;
+  }
 }
 
 async function main(argv) {
@@ -891,7 +958,7 @@ async function main(argv) {
   const issue = arg('--issue');
   if (!/^\d+$/.test(issue ?? ''))
     throw new Error(
-      'usage: node tooling/ci/bug-test-base.mjs --issue <n> [--base <rev>] [--install] | --which | --merged <pr> --issue <n>',
+      'usage: node tooling/ci/bug-test-base.mjs --issue <n> [--base <rev>] [--install | --on-fix] | --which | --merged <pr> --issue <n>',
     );
   if (argv.includes('--merged')) {
     const pr = arg('--merged');
@@ -899,7 +966,11 @@ async function main(argv) {
     return merged(Number(pr), Number(issue));
   }
   // A merged fix's install runs here, its output fenced, never as a step of its own that could write the job's commands.
-  if (argv.includes('--install')) {
+  const onFix = argv.includes('--on-fix');
+  // The fix's own job starts from a plain checkout of its merge commit: nothing in it but what the commit holds.
+  if (onFix && git(['status', '--porcelain', '--untracked-files=all', '--ignored']).trim())
+    throw new Error('the checkout has files of its own; the fix runs on a plain checkout of its merge commit');
+  if (argv.includes('--install') || onFix) {
     // Its install is the merge commit's: the code before the fix runs on it only when the two share every dependency.
     const deps = git(['diff', '--name-only', '--no-renames', arg('--base') ?? 'HEAD^1', 'HEAD'])
       .split('\n')
@@ -907,7 +978,9 @@ async function main(argv) {
     if (deps.length) throw new Error(`the fix changes ${deps.join(', ')}: the code before it would run on the fix's dependencies`);
     if (run('pnpm', ['install', '--frozen-lockfile'], ROOT).status !== 0) throw new Error("the fix's merge commit does not install");
   }
-  if (!check(Number(issue), arg('--base') ?? 'HEAD^1', { onFix: argv.includes('--install') })) process.exitCode = 1;
+  if (onFix) return onFixRuns(arg('--base') ?? 'HEAD^1');
+  const fixRuns = argv.includes('--install') ? fixRunsOf(process.env.ON_FIX ?? '', git(['rev-parse', 'HEAD']).trim()) : undefined;
+  if (!check(Number(issue), arg('--base') ?? 'HEAD^1', { fixRuns })) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {

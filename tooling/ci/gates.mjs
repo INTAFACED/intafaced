@@ -370,6 +370,8 @@ export const NOT_GATES = {
     "runs from ci.yml's `Bug test on the base` job, main's copy, on every pull request: names the `bug` issue it fixes (`--which`), and for one puts the change's non-test files back to main and runs its changed tests there (#11267). Not a doctrine gate: it needs the pull request's merge commit, its issue and the test databases, so a laptop verify has no input. bug-test-base.test.mjs runs it on a throwaway repository.",
   'bug-test-base-reporter.mjs':
     'the node:test reporter bug-test-base.mjs runs a test file with. It asserts nothing by itself; bug-test-base.test.mjs runs through it.',
+  'bug-test-base-vitest-reporter.mjs':
+    "the vitest reporter a merged fix's own job (bug-test-base.mjs --on-fix) runs a test file with. It asserts nothing by itself; bug-test-base.test.mjs runs real vitest through it.",
   'bisect-main.mjs':
     'runs from main-bisect.yml, started by Main trust when a main run has failed twice: walks the commits since the last green and comments the first one where the failing test files fail. Needs a token, a red run and the test infrastructure, so a laptop verify has no input. bisect-main.test.mjs runs the search on fixtures.',
   'test-shards.mjs':

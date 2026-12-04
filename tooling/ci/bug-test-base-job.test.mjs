@@ -35,36 +35,76 @@ test('a pull request that closes a bug runs its tests on the code before the fix
   assert.match(bug, /run: node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1/);
 });
 
+/** One job of a workflow's text, from its key to the next job's. */
+const jobIn = (text, name) => {
+  const at = text.indexOf(`\n  ${name}:\n`);
+  if (at < 0) return '';
+  const rest = text.slice(at + 1);
+  const end = rest.slice(1).search(/\n {2}[a-z][\w-]*:\n/);
+  return end === -1 ? rest : rest.slice(0, end + 1);
+};
+
 /**
- * Whether the merged-fix replay (bug-test-merged.yml) runs main's rules alone: started by hand, on the default branch
- * only, its tie and its judging from main's copy, nothing of the fix run as a step of its own (the test databases come
- * before the checkout moves, the install inside the judge), the judge the last step, and no write.
+ * Whether one job of the replay runs main's rules alone: on the default branch only, its tie and its run from main's
+ * copy, nothing of the fix run as a step of its own (the install inside the last step), that step last, and one checkout
+ * that keeps no token.
  */
-export function replayFromMain(text) {
-  const on = /\non:\n([\s\S]*?)\n\S/.exec(text)?.[1] ?? '';
-  const steps = text
-    .slice(text.indexOf('\n    steps:\n'))
+function jobFromMain(job, name, last, run) {
+  const steps = job
+    .slice(job.indexOf('\n    steps:\n'))
     .split(/\n {6}- /)
     .slice(1);
   const at = (re) => steps.findIndex((s) => re.test(s));
   const which = at(/node "\$script" --merged "\$PR" --issue "\$ISSUE"/);
   const move = at(/git checkout -q --detach "\$SHA"/);
-  const judge = at(/^name: The test for issue \$\{\{ inputs\.issue \}\} on the code before the fix\n/);
+  const judge = at(last);
   return (
-    /^ {2}workflow_dispatch:$/m.test(on) &&
-    !/^ {2}(?:pull_request|pull_request_target|push|schedule|workflow_run)\b/m.test(on) &&
-    text.includes("\nrun-name: 'Bug test on the base: #${{ inputs.issue }} by #${{ inputs.pr }}'\n") &&
-    /\n {4}name: Bug test on the base\n {4}if: github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)\n/.test(
-      text,
-    ) &&
-    /git worktree add --detach "\$RUNNER_TEMP\/rules" HEAD\n\s+script="\$RUNNER_TEMP\/rules\/tooling\/ci\/bug-test-base\.mjs"/.test(text) &&
+    new RegExp(
+      `\\n {4}name: ${name}\\n(?: {4}needs: on-fix\\n)? {4}if: github\\.ref == format\\('refs/heads/\\{0\\}', github\\.event\\.repository\\.default_branch\\)\\n`,
+    ).test(job) &&
+    /git worktree add --detach "\$RUNNER_TEMP\/rules" HEAD\n\s+script="\$RUNNER_TEMP\/rules\/tooling\/ci\/bug-test-base\.mjs"/.test(job) &&
     which >= 0 &&
     which < move &&
     move < judge &&
     judge === steps.length - 1 &&
-    /SCRIPT: \$\{\{ steps\.fix\.outputs\.script \}\}\n\s+run: node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1 --install\n?$/.test(
-      steps[judge],
+    run.test(steps[judge]) &&
+    // The merged code reads .git/config: the checkout keeps no token there (CI review note on #13088).
+    /uses: actions\/checkout@[0-9a-f]{40}[^\n]*\n\s+with:\n(?:\s+#[^\n]*\n)*\s+persist-credentials: false\n/.test(job) &&
+    (job.match(/uses: actions\/checkout@/g) ?? []).length === 1
+  );
+}
+
+/**
+ * Whether the merged-fix replay (bug-test-merged.yml) runs main's rules alone: started by hand, on the default branch
+ * only, and no write. Its two jobs each run main's rules (jobFromMain): the fix's own job runs the fix's tests on the
+ * merge commit whole, on a runner of its own with no cache restored, and the judging job, after it, runs them on the code
+ * before the fix and credits a test only by the fix job's rows (GPT's second read of #13270).
+ */
+export function replayFromMain(text) {
+  const on = /\non:\n([\s\S]*?)\n\S/.exec(text)?.[1] ?? '';
+  const fix = jobIn(text, 'on-fix');
+  const base = jobIn(text, 'bug-test');
+  return (
+    /^ {2}workflow_dispatch:$/m.test(on) &&
+    !/^ {2}(?:pull_request|pull_request_target|push|schedule|workflow_run)\b/m.test(on) &&
+    text.includes("\nrun-name: 'Bug test on the base: #${{ inputs.issue }} by #${{ inputs.pr }}'\n") &&
+    (text.match(/\n {2}[a-z][\w-]*:\n {4}name: /g) ?? []).length === 2 &&
+    jobFromMain(
+      fix,
+      'Bug test on the fix',
+      /^name: The test for issue \$\{\{ inputs\.issue \}\} on the fix\n/,
+      /\n\s+run: node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1 --on-fix\n?$/,
     ) &&
+    /\n {4}outputs:\n {6}runs: \$\{\{ steps\.run\.outputs\.runs \}\}\n/.test(fix) &&
+    // Fresh: nothing restored from a cache onto the fix's runner.
+    !/actions\/cache/.test(fix) &&
+    jobFromMain(
+      base,
+      'Bug test on the base',
+      /^name: The test for issue \$\{\{ inputs\.issue \}\} on the code before the fix\n/,
+      /ON_FIX: \$\{\{ needs\.on-fix\.outputs\.runs \}\}\n\s+run: node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1 --install\n?$/,
+    ) &&
+    /\n {4}needs: on-fix\n/.test(base) &&
     !/pnpm install/.test(text) &&
     // No database, bus or chain: they would hold today's schemas under the code before the fix.
     !/test-infra/.test(text) &&
@@ -72,10 +112,7 @@ export function replayFromMain(text) {
     !/\n\s+cache: pnpm\n/.test(text) &&
     !/node tooling\/ci\/bug-test-base\.mjs/.test(text) &&
     !/run:[^\n]*\$\{\{ inputs\./.test(text) &&
-    !/: write\b/.test(text) &&
-    // The merged code reads .git/config: the checkout keeps no token there (CI review note on #13088).
-    /uses: actions\/checkout@[0-9a-f]{40}[^\n]*\n\s+with:\n(?:\s+#[^\n]*\n)*\s+persist-credentials: false\n/.test(text) &&
-    (text.match(/uses: actions\/checkout@/g) ?? []).length === 1
+    !/: write\b/.test(text)
   );
 }
 
@@ -103,6 +140,17 @@ test("fails (planted): a replay that runs the branch's copy, runs on a pull requ
     // A checkout that leaves the job's token in .git/config, where the merged code under test can read it.
     merged.replace('          persist-credentials: false\n', ''),
     merged.replace('persist-credentials: false', 'persist-credentials: true'),
+    merged.replace(/persist-credentials: false/g, 'persist-credentials: true'),
+    // GPT's second read of #13270: the fix's run on a runner something else ran on, or not read by the judge.
+    merged.replace(
+      '      - name: The test for issue ${{ inputs.issue }} on the fix\n',
+      "      - name: Restore turbo's cache\n        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n        with:\n          path: .turbo/cache\n          key: turbo\n      - name: The test for issue ${{ inputs.issue }} on the fix\n",
+    ),
+    merged.replace('    needs: on-fix\n', ''),
+    merged.replace('          ON_FIX: ${{ needs.on-fix.outputs.runs }}\n', ''),
+    merged.replace(' --base HEAD^1 --on-fix', ' --base HEAD^1'),
+    merged.replace('      runs: ${{ steps.run.outputs.runs }}\n', ''),
+    merged.replace('  on-fix:\n    name: Bug test on the fix\n', '  on-fix-gone:\n    name: Bug test on the fix\n'),
   ];
   for (const text of planted) {
     assert.notEqual(text, merged);

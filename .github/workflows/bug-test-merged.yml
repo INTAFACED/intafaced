@@ -9,7 +9,8 @@
 # pull request's then judges the merge commit against its first parent.
 #
 # Nothing of the fix runs as a step of this job: the merge commit's install, build and tests run only inside the judge's
-# step, their output fenced (#12345). There is no database, bus or chain: the test databases would come from today's
+# step, their output fenced (#12345). The fix itself runs in a job of its own first (`on-fix`, a fresh runner): a caught
+# test is credited only when the very case that caught the bug passed there, in the config that caught it. There is no database, bus or chain: the test databases would come from today's
 # schemas, not the code before the fix, so a test that needs one is not replayed. With CI=true, the one sanctioned
 # probe (packages/db/src/testing.ts postgresAvailable) throws a plain Error where Postgres is missing, never an
 # assertion, so such a test is never shown failing here. The job keeps the open pull request's job
@@ -33,8 +34,58 @@ on:
 permissions: {}
 
 jobs:
+  # The fix itself, on a runner of its own (GPT's second read of #13270): a plain checkout of the merge commit and its own
+  # install, no cache restored, and nothing of the run on the code before the fix, which runs on the other job's runner.
+  # Each test the fix added or changed runs here; the judging job credits a test only when the very case that caught the
+  # bug passed here, in the config that caught it.
+  on-fix:
+    name: Bug test on the fix
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: read # the bug's labels and its close
+      pull-requests: read # the merged pull request and its files
+    outputs:
+      runs: ${{ steps.run.outputs.runs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merged code under test runs in this checkout: no token stays in .git/config for it to read.
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Which merged fix this replays (rules from main)
+        id: fix
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          ISSUE: ${{ inputs.issue }}
+          PR: ${{ inputs.pr }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/rules" HEAD
+          script="$RUNNER_TEMP/rules/tooling/ci/bug-test-base.mjs"
+          echo "script=$script" >> "$GITHUB_OUTPUT"
+          node "$script" --merged "$PR" --issue "$ISSUE"
+      - name: The fix's merge commit and the commit before it
+        env:
+          SHA: ${{ steps.fix.outputs.sha }}
+        run: |
+          git fetch --no-tags --depth=2 origin "$SHA"
+          git checkout -q --detach "$SHA"
+      - name: The test for issue ${{ inputs.issue }} on the fix
+        id: run
+        env:
+          ISSUE: ${{ inputs.issue }}
+          SCRIPT: ${{ steps.fix.outputs.script }}
+        run: node "$SCRIPT" --issue "$ISSUE" --base HEAD^1 --on-fix
+
   bug-test:
     name: Bug test on the base
+    needs: on-fix
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
     timeout-minutes: 30 # as ci.yml's bug-test: the install and one package's tests, about 5 min
@@ -83,4 +134,5 @@ jobs:
         env:
           ISSUE: ${{ inputs.issue }}
           SCRIPT: ${{ steps.fix.outputs.script }}
+          ON_FIX: ${{ needs.on-fix.outputs.runs }}
         run: node "$SCRIPT" --issue "$ISSUE" --base HEAD^1 --install
