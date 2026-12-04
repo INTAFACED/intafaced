@@ -5291,7 +5291,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
   /** One fill between a resting maker and an incoming taker at the maker's price. */
   private fill(market: SimMarketConfig, maker: OrderState, taker: OrderState, qty: Amount, price: Amount): void {
-    // An order that can no longer margin what it would open is cancelled, as the venue does, and nothing trades.
     for (const side of [maker, taker])
       if (!this.coverClosing(market, side, qty)) {
         this.release(side, 'canceled', 'margin');
