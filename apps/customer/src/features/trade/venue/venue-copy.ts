@@ -126,6 +126,8 @@ export const venueCopy = defineCopy('trade.venue', {
   'Builder discount rank': 'Your rank: {pct}% off our builder fee, never the venue’s',
   'Builder not approved': 'Not signed: your wallet signs an approval of up to {bps} bps before the order',
   'Approve in wallet': 'Approve our builder fee in your wallet',
+  'Approve our fee': 'Approve our fee',
+  'Order placed': 'Order placed.',
   'Confirm and sign': 'Confirm and sign',
   'Close review': 'Back',
   'Waiting wallet': 'Waiting for your wallet…',

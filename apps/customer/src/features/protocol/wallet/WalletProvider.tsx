@@ -643,6 +643,7 @@ export function SignSheet({
   return (
     <Dialog title={t('sheetTitle')} onClose={onCancel}>
       <div data-sheet="sign">
+        {request.kind === 'typedData' && request.purpose ? <h3>{request.purpose}</h3> : null}
         <p>{t(request.kind === 'transaction' ? 'sheetSends' : request.kind === 'message' ? 'sheetSignsMessage' : 'sheetSignsData')}</p>
         <dl className="lt-kv">
           <div>
