@@ -41,7 +41,7 @@ export const SPOT_LAYOUTS_KEY = 'intafaced.trade.spot.layouts';
  * Each new desk's list: its part of the account's record, its key on this device, and its presets, the layouts a person
  * with none starts with. A desk names only its own list.
  */
-export const LAYOUT_LISTS = {
+const LAYOUT_LISTS = {
   perps: { field: 'perps', key: LAYOUTS_KEY, presets: DESK_PERP_PRESET_IDS },
   spot: { field: 'spot', key: SPOT_LAYOUTS_KEY, presets: DESK_SPOT_PRESET_IDS },
 } as const satisfies Record<string, { field: keyof DeskLayoutsValue; key: string; presets: readonly DeskPerpPresetId[] }>;
