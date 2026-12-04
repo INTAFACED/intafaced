@@ -532,7 +532,8 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
    *   side do not already close), as `openOrders` reports a resting order's lock;
    * - the fee asset: spot fees in the asset received, perp fees in the perp collateral; our builder fee in the same;
    * - the role: taker when the order meets the book's resting levels now or is IOC/market, maker otherwise.
-   * The venue publishes no pre-trade liquidation price, so it is `known: false`.
+   * The venue publishes no pre-trade liquidation price: it is worked out from its margin tiers (`margin.ts`) as
+   * if the order fills in full, what meets the book now at its prices and the rest at the limit, or not known.
    */
   async preview(account: UserVenueAccount, intent: PlaceUserOrderIntent): Promise<AsOf<VenueOrderPreview>> {
     this.checkAccount(account);
@@ -551,7 +552,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       this.info({ type: 'l2Book', coin: m.coin }),
       this.info({ type: 'userFees', user }),
       perp ? this.info({ type: 'activeAssetData', user, coin: m.coin }) : Promise.resolve(null),
-      perp && !intent.reduceOnly ? this.info({ type: 'clearinghouseState', user, ...dex }) : Promise.resolve(null),
+      perp ? this.info({ type: 'clearinghouseState', user, ...dex }) : Promise.resolve(null),
       perp && !intent.reduceOnly ? this.info({ type: 'frontendOpenOrders', user, ...dex }) : Promise.resolve(null),
     ]);
 
@@ -600,6 +601,8 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     // builder-codes page, read 9 Nov 2026; project-state #1888).
     const builderRate: MaybeKnown<Amount> = { known: true, value: intent.builderFee && !feeInBase ? intent.builderFee.feeBps : ZERO };
 
+    const venueFee = line(taker, maker);
+    const builderFee = line(builderRate, builderRate);
     let lock: VenueAssetAmount;
     let perpetual: VenueOrderPreview['perpetual'] = null;
     if (perp) {
@@ -616,7 +619,16 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         leverageBps: leverageX * BPS_PER_X,
         marginMode: lev.type === 'isolated' ? 'isolated' : 'cross',
         initialMargin: { known: true, value: initialMargin },
-        liquidationPrice: { known: false },
+        liquidationPrice:
+          venueFee.known && builderFee.known
+            ? await this.liquidationAfter(account, m, {
+                intent,
+                state: obj(held, 'clearinghouseState'),
+                isolatedX: lev.type === 'isolated' ? leverageX : null,
+                cost: takes.reduce((sum, t) => add(sum, mul(t.price, t.qty, 'ceil')), mul(intent.price, left, 'ceil')),
+                fees: add(venueFee.value.amount, builderFee.value.amount),
+              })
+            : { known: false },
       };
     } else {
       lock =
@@ -629,8 +641,8 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       kind: m.kind,
       lock,
       role,
-      venueFee: line(taker, maker),
-      builderFee: line(builderRate, builderRate),
+      venueFee,
+      builderFee,
       // The account's own rates from `userFees`, as the venue charges them now (J-cex-spot-10 #1).
       rates: { makerFeeBps: maker, takerFeeBps: taker },
       perpetual,

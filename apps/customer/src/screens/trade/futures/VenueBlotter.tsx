@@ -63,18 +63,28 @@ import type { TicketFill } from './VenueTicket';
 /** When a venue charges by tier and leaves `market.takerFeeBps` unknown on the public listing, fill from `/venue/fees` (new-account tier). */
 function VenueCalculatorWithFees({
   market,
+  owner,
   venueId,
   venueName,
   builderFeeBps,
   test,
 }: {
   market: VenueMarket;
+  owner: string;
   venueId: string;
   venueName: string;
   builderFeeBps: string | null;
   test: boolean;
 }) {
   const venue = useVenueApi();
+  const drawsOnDeployersAccount = market.listedBy?.known === true && market.listedBy.value.kind === 'hip3';
+  const account = market.marginModes.includes('cross') && !drawsOnDeployersAccount ? owner : null;
+  const summary = useVenueRead(
+    (signal) => (account ? venue.accountSummary(account, signal, venueId) : Promise.resolve(null)),
+    `calc-account-summary:${venueId}:${account ?? ''}`,
+    60_000,
+  );
+  const cross = summary.data?.value.crossAvailable;
   const needRates = !market.takerFeeBps.known;
   const published = useVenueRead(
     (signal) => (needRates ? venue.publicFees(signal, venueId) : Promise.resolve(null)),
@@ -87,7 +97,15 @@ function VenueCalculatorWithFees({
     if (!listed?.takerFeeBps.known) return market;
     return { ...market, takerFeeBps: listed.takerFeeBps, makerFeeBps: listed.makerFeeBps };
   }, [market, needRates, published.data]);
-  return <VenueCalculator market={resolved} venueName={venueName} builderFeeBps={builderFeeBps} test={test} />;
+  return (
+    <VenueCalculator
+      market={resolved}
+      venueName={venueName}
+      builderFeeBps={builderFeeBps}
+      crossAvailable={cross?.known ? cross.value : null}
+      test={test}
+    />
+  );
 }
 
 /**
@@ -196,6 +214,7 @@ export function Blotter({
         <VenueCalculatorWithFees
           key={market.symbol}
           market={market}
+          owner={owner}
           venueId={status.venue.id}
           venueName={status.venue.displayName}
           builderFeeBps={status.builder?.feeBps ?? null}

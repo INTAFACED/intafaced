@@ -67,7 +67,7 @@ const NOT_OFFERED_INTENTS: { readonly [K in keyof typeof NOT_OFFERED]: Extract<V
 
 /** The info answers `markets` reads: a perp listing, a spot listing and the account's fee rates. */
 const INFO: Record<string, unknown> = {
-  meta: { universe: [{ name: 'ETH', szDecimals: 4, maxLeverage: 25 }] },
+  meta: { universe: [{ name: 'ETH', szDecimals: 4, maxLeverage: 25, marginTableId: 25 }] },
   spotMeta: {
     tokens: [
       { name: 'USDC', szDecimals: 8, weiDecimals: 8, index: 0 },

@@ -216,7 +216,14 @@ export const venueMarketSchema = z.object({
   // The venue's published margin tiers, and what it takes as margin with each haircut (J-derivatives-02 #2 #3). Absent
   // from an older door: read as not published.
   marginTiers: maybeKnown(
-    z.array(z.object({ fromNotional: decimalSchema, maxLeverageBps: z.number().int().positive(), maintenanceRate: decimalSchema })),
+    z.array(
+      z.object({
+        fromNotional: decimalSchema,
+        maxLeverageBps: z.number().int().positive(),
+        maintenanceRate: decimalSchema,
+        maintenanceDeduction: decimalSchema.optional(),
+      }),
+    ),
   ).optional(),
   // A perpetual's one published maintenance rate, where the venue publishes no tiers (J-algo-dev-02 #5). Absent: not published.
   maintenanceMarginRate: maybeKnown(decimalSchema).optional(),
@@ -601,6 +608,8 @@ export const venueAccountSummarySchema = z.object({
   marginRatio: maybeKnown(decimalSchema),
   /** The most a withdrawal of `asset` may ask for now, as the venue reports it (J-derivatives-25 #10); absent: it reports none. */
   withdrawable: decimalSchema.optional(),
+  /** What the account's cross positions can lose before the venue liquidates them; absent: the venue reports none. */
+  crossAvailable: maybeKnown(signedDecimalSchema).optional(),
   /** The account's cross margin as the venue judges it (J-derivatives-26): null with no cross position open. */
   cross: z
     .object({
