@@ -1870,7 +1870,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(starts).toEqual([NOW, NOW + (VENUE_FUNDING_CAP - 1) * 3_600_000]);
   });
 
-  it('positions: the venue mark price, margin and liquidation price or "not known"', async () => {
+  it('positions: the venue mark price, margin and liquidation price, none where the venue gives none, or "not known"', async () => {
     const fake = fakeVenue();
     fake.info.clearinghouseState = () => ({
       marginSummary: { accountValue: '0' },
@@ -1902,8 +1902,13 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       marginMode: 'isolated',
       margin: a('100'),
       leverageBps: 100_000,
-      liquidationPrice: { known: false },
+      liquidationPrice: { known: false, none: true },
     });
+    // A field the venue leaves out is not known, not none.
+    const answer = fake.info.clearinghouseState!({}) as { assetPositions: { position: Record<string, unknown> }[] };
+    delete answer.assetPositions[0]!.position.liquidationPx;
+    fake.info.clearinghouseState = () => answer;
+    expect((await venueWith(fake).positions(account)).value[0]!.liquidationPrice).toEqual({ known: false });
   });
 
   it('a withdrawal by its nonce, with the venue fee; a miss is null', async () => {
