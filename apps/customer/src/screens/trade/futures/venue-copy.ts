@@ -265,6 +265,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Market value': 'Mkt val',
   'Average price': 'Avg price',
   'Last price': 'Last',
+  'Position open result': 'Open P&L',
   'Open result percent': 'Open P&L %',
   Margin: 'Margin',
   Leverage: 'Leverage',

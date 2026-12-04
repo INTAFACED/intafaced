@@ -426,7 +426,7 @@ function PositionsTable({
     },
     {
       key: 'unrealised',
-      label: t('Open result'),
+      label: t('Position open result'),
       align: 'end',
       cell: (row) => shown(row.unrealisedPnl),
       cellMarks: (row) => ({ 'data-cell': 'unrealised', ...signOf(row.unrealisedPnl) }),
