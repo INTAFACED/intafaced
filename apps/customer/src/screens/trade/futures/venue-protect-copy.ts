@@ -60,6 +60,7 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Item trails now': 'its trigger now {price}',
   'Item limit': 'limit {price}',
   'Item failed': 'Failed: {failure}.',
+  'Item not sent': 'Not closed: {failure}.',
   'Item still open': 'Nothing was closed: the position is still {size} {base} {side}.',
   'Item cancelled closed': 'Cancelled: the position it closed is gone.',
   'Item cancelled linked': 'Cancelled: its linked take profit or stop loss filled first.',
