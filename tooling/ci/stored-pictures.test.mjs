@@ -10,7 +10,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** The most PNGs outside a `brand/` folder that may still be stored; only ever lowered. */
-const STORED_CEILING = 470;
+const STORED_CEILING = 234;
 
 /** Built and installed folders hold no stored picture; `brand/` holds the marks. */
 const SKIP = new Set(['node_modules', 'dist', '.next', 'out', 'coverage', 'test-results', 'playwright-report', 'brand']);
