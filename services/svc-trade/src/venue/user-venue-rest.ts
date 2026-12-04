@@ -1126,7 +1126,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       return venue.fundingPayments(a, since);
     },
     // J-cex-spot-07: the venue's own scheduled cancel for this account; a venue that offers none refuses not_offered.
-    '/api/v1/venue/scheduled-cancel': async (d, _q, { account: a }) => {
+    '/api/v1/venue/scheduled-cancel': async (d, _q, { account: a, principal: p }) => {
       const venue = await d.venue();
       if (!venue.venue.scheduledCancel || !venue.scheduledCancel)
         throw new VenueRefusalError({
@@ -1134,7 +1134,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           code: 'not_offered',
           detail: `${venue.venue.displayName} offers no scheduled cancel`,
         });
-      return venue.scheduledCancel(a);
+      return venue.scheduledCancel(a, await d.signedScheduledCancels(p, a));
     },
     // J-cex-spot-10 #6: the account's own fee tier, volume and rates as the venue reports them.
     '/api/v1/venue/fee-tier': async (d, _q, { account: a }) => d.accountFees(a),
