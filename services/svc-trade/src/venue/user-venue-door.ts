@@ -2501,7 +2501,6 @@ export class UserVenueDoor {
       assertInstantOrderCap(intent, this.deps.instantOrderMaxQuote, req.instantMaxQuote);
     }
     if (intent.kind === 'place_orders') assertTogetherIntent(intent);
-    // Orders signed together without their review: each order is held to the largest instant order on its own.
     if (req.instant === true && intent.kind === 'place_orders') {
       for (const order of intent.orders) assertInstantOrderCap(order, this.deps.instantOrderMaxQuote, req.instantMaxQuote);
     }
