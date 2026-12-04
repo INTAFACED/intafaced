@@ -311,6 +311,7 @@ describe('the settings dialog’s Chart pages', () => {
     expect([...nav.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
       'Display',
       'Orders',
+      'Daily loss limit',
       'Display',
       'Price',
       'Data',
