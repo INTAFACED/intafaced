@@ -36,6 +36,9 @@
  * is its proof (#11985, the Journey words workflow's `bug` issue). Any other changed file, a test included, brings back
  * the run above in full.
  *
+ * A change that alters only comments (`commentOnly`, #13194) leaves the code before the fix and after it the same, so no
+ * test can fail on one and pass on the other: it passes with a notice saying so.
+ *
  * It changes the checkout and puts the changed files back at the end; files the base's build writes (`dist/`) stay.
  * Run it on a clean checkout of the change:
  *
@@ -55,6 +58,7 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -659,6 +663,45 @@ export function commandData(text) {
   return String(text).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
 }
 
+/** A comment a tool reads (a lint or type directive, a scan's allowance, a bundler's hint): code here. */
+const TOOL_COMMENT =
+  /@(?:ts-|vite|jsx|license|preserve)|[#@]__[A-Z]|[#@] source(?:Mapping)?URL|webpack|^\/\s*<|\w-(?:allow|disable|ignore|keep|ok|skip)\b/i;
+
+/**
+ * Whether the change from `base` to HEAD (`changedStatus`: its `--name-status`) alters no code, only comments: every file
+ * is JavaScript or TypeScript changed in place, and holds the same syntax tree (its strings and JSX text exactly) and the
+ * same characters, blank space and comments aside. What can't be read for certain is code: another kind of file, one
+ * that does not parse, or a checkout without the parser. So is a test file: its runner reads its comments
+ * (`// Stack: fresh`, the whole fix in #8478).
+ */
+export function commentOnly(base, changedStatus) {
+  const source = (c) => c.status === 'M' && /\.[cm]?[jt]sx?$/.test(c.path) && !isTestPath(c.path);
+  if (!changedStatus.length || !changedStatus.every(source)) return false;
+  // A file's mode changes with status M too.
+  if (git(['diff', '--summary', '--no-renames', base, 'HEAD']).trim()) return false;
+  let parseSync;
+  try {
+    // CI runs main's copy of this script from a folder with nothing installed: the checkout it judges has the parser.
+    const require = createRequire(import.meta.url);
+    ({ parseSync } = require(require.resolve('oxc-parser', { paths: [ROOT, dirname(fileURLToPath(import.meta.url))] })));
+  } catch {
+    return false;
+  }
+  const codeOf = (rev, path) => {
+    const text = git(['show', `${rev}:${path}`]);
+    const { program, comments, errors } = parseSync(path, text);
+    if (errors.length) return null;
+    let rest = text;
+    for (const c of comments.toReversed()) if (!TOOL_COMMENT.test(c.value)) rest = rest.slice(0, c.start) + rest.slice(c.end);
+    const place = (k, v) => (k === 'start' || k === 'end' ? undefined : typeof v === 'bigint' ? String(v) : v);
+    return JSON.stringify(program, place) + rest.replace(/\s+/g, '');
+  };
+  return changedStatus.every(({ path }) => {
+    const before = codeOf(base, path);
+    return before !== null && before === codeOf('HEAD', path);
+  });
+}
+
 function check(issue, base) {
   if (git(['status', '--porcelain', '--untracked-files=no']).trim())
     throw new Error('the checkout has changes of its own; run this on a clean checkout of the change');
@@ -667,6 +710,12 @@ function check(issue, base) {
     .filter(Boolean)
     .map((l) => l.split('\t'))
     .map(([status, path]) => ({ status: status[0], path }));
+  if (commentOnly(base, changed)) {
+    const text = `this fix for #${issue} changes only comments or blank space: the code is the same with and without it, so no test can show it and none is needed.`;
+    console.log(`::notice::${text}`);
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- notice: ${text}\n`);
+    return true;
+  }
   // Every changed file a generated list: nothing goes back and nothing runs; its own check is named (see the top).
   const proof = generatedProof(changed);
   const code = proof ? [] : changed.filter((c) => !isTestPath(c.path));

@@ -3,7 +3,7 @@
 // Run by tooling/scripts/tooling-tests.mjs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -766,6 +766,80 @@ test("planted: a test can't find the runner's command files, so it can't write a
   }
 });
 
+// #13194: the fix renames a component in a comment of a .tsx file, so no test could fail on the code before it.
+test('a fix that changes only comments passes with a notice; any change to what runs or shows still needs its test', () => {
+  const r = repo();
+  const path = 'app/Replay.tsx';
+  const before = [
+    'export function Replay({ owner }: { owner: string }) {',
+    "  // The journal's own window (JournalRoom), so the trade is found where the journal lists it. \u{1F4C8}",
+    "  const since = 'now // JournalRoom'; /* JournalRoom */",
+    '  return (',
+    '    <p title={`// ${owner}`}>',
+    '      {/* JournalRoom */}',
+    '      // JournalRoom {since}',
+    '    </p>',
+    '  );',
+    '}',
+    '',
+  ].join('\n');
+  // Each case is judged against the same base.
+  const judge = (files, act = () => {}) => {
+    r.git('reset', '-q', '--hard', 'start');
+    act();
+    r.commit(files, 'fix');
+    const out = r.run();
+    assert.equal(r.git('status', '--porcelain'), '');
+    return out;
+  };
+  const swap = (from, to) => {
+    assert.equal(before.split(from).length, 2, from);
+    return { [path]: before.replace(from, to) };
+  };
+  try {
+    r.commit({ [path]: before, 'a.md': 'a\n' }, 'base');
+    r.git('tag', 'start');
+    for (const files of [
+      swap('(JournalRoom)', '(JournalView)'),
+      swap('/* JournalRoom */}', '/* JournalView */}'),
+      swap(' /* JournalRoom */\n  return', '\n  // JournalView,\n  // on two lines\n  return'),
+    ]) {
+      const out = judge(files);
+      assert.equal(out.status, 0, JSON.stringify(files) + out.stdout + out.stderr);
+      assert.match(out.stdout, /::notice::this fix for #9 changes only comments/);
+    }
+    const planted = {
+      'one token': swap('const since', 'let since'),
+      'a string': swap("'now // JournalRoom'", "'now // JournalView'"),
+      'blank space in a string': swap("'now // JournalRoom'", "'now  // JournalRoom'"),
+      'a template': swap('`// ${owner}`', '`/// ${owner}`'),
+      'JSX text that looks like a comment': swap('      // JournalRoom {since}', '      // JournalView {since}'),
+      'a comment beside a code change': { [path]: before.replace('(JournalRoom)', '(JournalView)').replace('const since', 'let since') },
+      'a comment, and code in another file': { ...swap('(JournalRoom)', '(JournalView)'), ...FIX },
+      'a comment, and a file that is not code': { ...swap('(JournalRoom)', '(JournalView)'), 'a.md': 'b\n' },
+      'a comment a tool reads': swap("// The journal's own", "// @ts-expect-error The journal's own"),
+      'code commented out': swap("const since = 'now // JournalRoom';", "// const since = 'now // JournalRoom';"),
+      'a file that does not parse': swap('(JournalRoom), so', '(JournalView)\n  so ('),
+    };
+    for (const [what, files] of Object.entries(planted)) {
+      const out = judge(files);
+      assert.equal(out.status, 1, `${what}: ${out.stdout}`);
+      assert.match(out.stdout, /::error::this fix for #9 adds or changes no test file/, what);
+    }
+    // A test file's comments can steer its run, so a test beside the comment is run on the base as any other.
+    const beside = judge({
+      ...swap('(JournalRoom)', '(JournalView)'),
+      'lib/sum.test.mjs': `${header}// Stack: fresh\ntest('two', () => assert.equal(2, 2));\n`,
+    });
+    assert.equal(beside.status, 1, beside.stdout);
+    assert.match(beside.stdout, /::error::`lib\/sum\.test\.mjs` passes on the code before this fix/);
+    const mode = judge(swap('(JournalRoom)', '(JournalView)'), () => chmodSync(join(r.dir, path), 0o755));
+    assert.equal(mode.status, 1, mode.stdout);
+  } finally {
+    r.done();
+  }
+});
+
 test('a report counts only beside a run that failed: one a passing run wrote proves nothing', () => {
   const caught = { state: 'caught', why: 'sum: AssertionError: 4 !== 3' };
   assert.deepEqual(agreed(caught, [1]), caught);
@@ -905,4 +979,31 @@ test("vitest: each config's report is held to its own config's run; one config's
   assert.equal(judgeVitestRuns(file, [{ report: red, status: null }]).state, 'other-error', 'a run with no exit status');
   assert.equal(judgeVitestRuns(file, [{ report: green, status: 0 }]).state, 'passes');
   assert.equal(judgeVitestRuns(file, [{ report: null, status: 0 }]).state, 'no-tests');
+});
+
+test("a merged fix's replay judges a comments-only fix as the live job does: the same notice, and no verdict the board reads", () => {
+  const r = repo();
+  const bin = mkdtempSync(join(tmpdir(), 'bug-test-base-bin-'));
+  try {
+    // The merge commit's install, stood in for: the replay installs before it judges (--install).
+    writeFileSync(join(bin, 'pnpm'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    r.commit({ 'lib/name.ts': '// The journal (JournalRoom).\nexport const name = 1;\n' }, 'base 2');
+    r.commit({ 'lib/name.ts': '// The journal (JournalView).\nexport const name = 1;\n' }, 'fix that renames in a comment');
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+    const live = r.run();
+    const replay = spawnSync('node', [SCRIPT, '--issue', '9', '--base', 'HEAD^1', '--install'], { cwd: r.dir, encoding: 'utf8', env });
+    for (const out of [live, replay]) {
+      assert.equal(out.status, 0, out.stdout + out.stderr);
+      assert.match(out.stdout, /::notice::this fix for #9 changes only comments or blank space/);
+      assert.doesNotMatch(out.stdout, /fails on the code before this fix, by its own check/);
+    }
+    // Planted: a code change beside the comment is refused on both paths.
+    r.commit({ 'lib/name.ts': '// The journal (JournalView).\nexport const name = 2;\n' }, 'fix that also changes code');
+    const replayCode = spawnSync('node', [SCRIPT, '--issue', '9', '--base', 'HEAD^1', '--install'], { cwd: r.dir, encoding: 'utf8', env });
+    assert.equal(replayCode.status, 1, replayCode.stdout);
+    assert.match(replayCode.stdout, /::error::this fix for #9 adds or changes no test file/);
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+    r.done();
+  }
 });

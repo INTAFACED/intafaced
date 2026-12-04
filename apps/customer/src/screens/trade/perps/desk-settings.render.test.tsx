@@ -109,7 +109,7 @@ describe('the perp desk’s settings menu', () => {
     expect(dialog.textContent).toContain('Keyboard shortcuts');
     const titles = () => [...dialog.querySelectorAll('[data-testid="perps-shortcuts-group"] h3')].map((h) => h.textContent);
     // It opens on General.
-    expect(titles()).toEqual(['Layout', 'Menus and dialogs']);
+    expect(titles()).toEqual(['Layout', 'Widgets', 'Menus and dialogs']);
     // S08's layout keys (PerpsFrame's layoutKey), each with the keys pressed for it.
     expect(
       [...dialog.querySelectorAll('.lo-kb-row')].map((row) => [
@@ -120,6 +120,7 @@ describe('the perp desk’s settings menu', () => {
       ['Switch layout', 'Option or Alt ← →'],
       ['Jump to layout', 'Option or Alt 1–8'],
       ['New layout', 'Option or Alt N'],
+      ['Switch panel', 'Shift ↑ ↓ ← →'],
       ['Search', '/'],
       ['Open Settings', ','],
       ['Open or close these shortcuts', 'Ctrl or ⌘ /'],
@@ -203,7 +204,7 @@ describe('the settings dialog', () => {
     expect(dialog.querySelector('h2')!.textContent).toBe('Settings');
     const nav = dialog.querySelector('nav')!;
     expect(nav.getAttribute('aria-label')).toBe('Settings pages');
-    expect(nav.textContent).toBe('AppDisplayOrdersChartDisplayPriceDataTrading');
+    expect(nav.textContent).toBe('AppDisplayOrdersDaily loss limitChartDisplayPriceDataTrading');
     expect(testId('perps-settings-tab-display')!.getAttribute('aria-current')).toBe('page');
     expect(testId('perps-settings-display')).not.toBeNull();
     act(() => testId('perps-settings-tab-orders')!.click());
@@ -311,6 +312,7 @@ describe('the settings dialog’s Chart pages', () => {
     expect([...nav.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
       'Display',
       'Orders',
+      'Daily loss limit',
       'Display',
       'Price',
       'Data',
@@ -398,6 +400,40 @@ describe('the settings dialog’s Chart pages', () => {
     act(() => testId('perps-settings-chart-price-reset')!.click());
     expect(held.chart?.logScale).toBe(false);
     expect(held.chart?.gridLines).toBe(false);
+  });
+
+  it('Chart colours: a square opens the palette, the pick is saved, a colour that would match the other side is refused, and Reset restores the default (#12903)', async () => {
+    draw();
+    openChart('display');
+    const square = (part: string, side: string) => testId<HTMLButtonElement>(`perps-settings-colour-${part}-${side}`)!;
+    // The default stays the app's own pair.
+    expect(square('body', 'up').dataset.colour).toBe('up');
+    expect(square('body', 'down').dataset.colour).toBe('down');
+    act(() => square('body', 'up').click());
+    expect(square('body', 'up').getAttribute('aria-expanded')).toBe('true');
+    const grid = testId('perps-settings-colour-grid')!;
+    // Our own palette, never hex values: the app's up and down and the chart colours.
+    expect([...grid.querySelectorAll('[data-testid^="perps-settings-colour-"]')].map((b) => b.getAttribute('data-testid'))).toEqual(
+      ['up', 'down', 'lime', 'white', 'amber', 'pink', 'cyan'].map((c) => `perps-settings-colour-${c}`),
+    );
+    // Down's colour is refused for up: up and down stay tellable apart.
+    const taken = testId<HTMLButtonElement>('perps-settings-colour-down')!;
+    expect(taken.disabled).toBe(true);
+    expect(taken.getAttribute('aria-label')).toContain('up and down stay apart');
+    await act(async () => testId<HTMLButtonElement>('perps-settings-colour-cyan')!.click());
+    expect(held.chart?.candleColours?.body).toEqual({ up: 'cyan', down: 'down' });
+    draw();
+    expect(square('body', 'up').dataset.colour).toBe('cyan');
+    expect(testId('perps-settings-colour-grid')).toBeNull();
+    // The other chart types have their own pair.
+    act(() => square('other', 'down').click());
+    await act(async () => testId<HTMLButtonElement>('perps-settings-colour-pink')!.click());
+    expect(held.chart?.candleColours?.other).toEqual({ up: 'up', down: 'pink' });
+    await act(async () => testId('perps-settings-chart-display-reset')!.click());
+    expect(held.chart?.candleColours).toBeUndefined();
+    draw();
+    expect(square('body', 'up').dataset.colour).toBe('up');
+    expect(square('other', 'down').dataset.colour).toBe('down');
   });
 
   it('a refused write names its code, and the switch keeps what the account holds', async () => {
