@@ -4,7 +4,7 @@
 import { mockState, host, root, render, perps, press, pick, tabTo, blotter } from '../testing/desk-render.test-util';
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { recordedVenueAccount } from '../../../../features/trade/venue/recorded-venue.testkit';
+import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 
 describe('/trade/perps with reads that have not answered', () => {
   it('a failed, a slow and an empty positions read each say something different; a failed one never offers Flatten', async () => {
