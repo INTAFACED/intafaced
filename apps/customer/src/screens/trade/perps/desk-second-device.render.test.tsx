@@ -5,7 +5,7 @@ import { deskSettingsValueSchema } from '@intafaced/contracts/desk-settings-pref
 import { act, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FRESH_STORE, storeKey } from '../../charts/studies/model';
+import { EMPTY_STORE, FRESH_STORE, addStudy, storeKey } from '../../charts/studies/model';
 import type { DeskMarket } from '../desk/market';
 import { DeskChartTools, type DeskChartMenu } from './DeskChartTools';
 import { DeskSettingsKey } from './DeskSettings';
@@ -110,8 +110,10 @@ afterEach(() => {
   localStorage.clear();
 });
 
+/** An indicator the person added, as the account keeps it. */
+const ADDED = addStudy(EMPTY_STORE, 'rsi');
 /** Takes off the one indicator the desk was opened with. */
-async function removeVolume() {
+async function removeIndicator() {
   expect(indicators()).toHaveLength(1);
   await press(q('[data-testid="perps-fly-studies"] .lo-fly-row--plain'));
   await press([...document.querySelectorAll('dialog button, [role="dialog"] button')].find((b) => b.textContent?.startsWith('Remove')));
@@ -119,19 +121,19 @@ async function removeVolume() {
 
 describe('what the desk keeps with the account, on a second device', () => {
   it('the chart’s indicators', async () => {
-    door.value = { chart: { studies: FRESH_STORE } };
+    door.value = { chart: { studies: ADDED } };
     await open('studies');
-    await removeVolume();
+    await removeIndicator();
     expect(indicators()).toEqual([]);
     await open('studies');
     expect(indicators()).toEqual([]);
   });
 
   it('indicators the account refuses go back, and say so', async () => {
-    door.value = { chart: { studies: FRESH_STORE } };
+    door.value = { chart: { studies: ADDED } };
     await open('studies');
     door.refuse = 'identity.preferences_value_too_large';
-    await removeVolume();
+    await removeIndicator();
     expect(indicators()).toHaveLength(1);
     expect(q('[data-testid="perps-studies-not-saved"]').textContent).toContain('identity.preferences_value_too_large');
   });
@@ -195,9 +197,44 @@ it('signed out, they stay on this device and reach no account', async () => {
   expect(q('[data-draw="Snap to data"]').getAttribute('aria-pressed')).toBe('true');
   expect(JSON.parse(q('output').textContent!).orders).toEqual({ perpetual: { sizeUnit: 'quote' }, option: { timeInForce: 'IOC' } });
   expect(door.version).toBe(0);
-  localStorage.setItem(storeKey(null, 'perp-desk'), JSON.stringify(FRESH_STORE));
+  localStorage.setItem(storeKey(null, 'perp-desk'), JSON.stringify(ADDED));
   await open('studies', true);
-  await removeVolume();
+  await removeIndicator();
   await open('studies', true);
   expect(indicators()).toEqual([]);
+});
+
+/** Adds Volume from the indicators menu, as a person does. */
+async function addVolume() {
+  await press(q('[data-action="add-indicator"]'));
+  await press(
+    [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Add Volume' || b.textContent === 'Add Volume'),
+  );
+}
+
+// The desk before 4 Dec drew volume as an indicator it wrote unasked; today's chart draws the volume itself (#13378).
+describe('the Volume an older desk kept unasked is not drawn, and one the person adds afterwards stays', () => {
+  it.each([
+    ['signed out, on this device', null],
+    ['signed in, on this device', 'u-1'],
+  ])('%s', async (_where, userId) => {
+    session.userId = userId;
+    await open('studies');
+    localStorage.setItem(storeKey(userId, 'perp-desk'), JSON.stringify(FRESH_STORE));
+    await open('studies', true);
+    expect(indicators()).toEqual([]);
+    await addVolume();
+    expect(indicators()).toHaveLength(1);
+    await open('studies', true);
+    expect(indicators()).toHaveLength(1);
+  });
+
+  it('in the account, beside an indicator the person added', async () => {
+    door.value = { chart: { studies: addStudy(FRESH_STORE, 'rsi') } };
+    await open('studies');
+    expect(indicators()).toEqual(['Relative Strength Index 14']);
+    await addVolume();
+    await open('studies');
+    expect(indicators()).toHaveLength(2);
+  });
 });
