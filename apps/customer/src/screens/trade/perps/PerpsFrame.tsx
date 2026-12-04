@@ -12,6 +12,7 @@ import {
   type DeskWorkspaceV2,
 } from '@intafaced/contracts/desk-layouts-preferences';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
+import { useUnverified } from '../../../features/trade/venue/public-reads';
 import { useRunning } from '../../../shared/running';
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { useSession } from '../../../features/session/session';
@@ -143,6 +144,8 @@ export function PerpsFrame(parts: DeskParts) {
   const order = desk.panels.find((panel) => panel.type === 'order-entry');
   const ticket = useFloatingTicket(layer, order?.id);
   const wide = useMediaQuery(WIDE);
+  // A step before trading (verify, or a wallet) is the account panel's key: on a phone it follows the chart (stackOf).
+  const stepFirst = useUnverified() || !parts.owner;
   useImperativeHandle(parts.openTicket, () => () => {
     ticket.show();
   });
@@ -255,7 +258,7 @@ export function PerpsFrame(parts: DeskParts) {
         ) : null}
         {tree && !wide ? (
           <div className="pd-frame" data-testid="perps-frame">
-            {stackOf(desk).map((panel) => (
+            {stackOf(desk, stepFirst).map((panel) => (
               <Node key={panel.id} tree={{ kind: 'panel', panel }} box={placeOf} drag={drag} desk={desk} setDesk={setDesk} />
             ))}
           </div>
