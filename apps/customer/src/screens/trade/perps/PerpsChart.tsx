@@ -738,7 +738,12 @@ export function BookColumn({
   );
 }
 
-/** The position's open P&L on this market, its open orders, and the account's P&L over the day, each the venue's own. */
+/**
+ * The position's open P&L on this market, its open orders, and the account's P&L over the day, each the venue's own.
+ * The day figure is the whole account's, labelled so, and shown only beside a position in this market: with none it
+ * reads "—", never the account's day as this market's. A per-market day figure needs each market's price at
+ * the day's start, which the desk does not read yet.
+ */
 function PnlHead({ market, layers }: { market: VenueMarket; layers: ChartLayers }) {
   const { t } = perpsChartCopy.useCopy();
   const { hideBalances } = useDeskView();
@@ -767,8 +772,12 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: ChartLayers 
         </div>
         <div>
           <dt>{t('Day P&L')}</dt>
-          <dd className="lt-num lt-signed" data-direction={day ? direction(day) : undefined} data-testid="perps-book-day-pnl">
-            {day ? money(day) : history.data ? t('Not published') : history.failure ? t('Not read') : '…'}
+          <dd
+            className="lt-num lt-signed"
+            data-direction={layers.position && day ? direction(day) : undefined}
+            data-testid="perps-book-day-pnl"
+          >
+            {!layers.position ? '—' : day ? money(day) : history.data ? t('Not published') : history.failure ? t('Not read') : '…'}
           </dd>
         </div>
       </dl>
