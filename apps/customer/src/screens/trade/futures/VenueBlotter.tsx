@@ -381,11 +381,6 @@ function PositionsTable({
       ) : null}
     </>
   );
-  const actions = (row: VenuePosition) => (
-    <>
-      {closeOf(row)} {keysOf(row)}
-    </>
-  );
   const tickOf = (symbol: string) => perps.find((m) => m.symbol === symbol)?.tickSize ?? null;
   const money = (value: string | null) => shown(fmtPrice(value, '0.01'));
   const pct = (ratio: string | null) => shown(fmtPct(ratio));
