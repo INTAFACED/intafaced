@@ -24,4 +24,6 @@ export const pnlCopy = defineCopy('trade.perps.pnl', {
   Closed: 'Closed',
   'Net result': 'Net result',
   'Not reported': 'Not reported',
+  'Rules line open': 'Both lines',
+  'Journal masked': 'Privacy mode is on, so the journal’s figures stay hidden. Turn it off in Settings to open the journal here.',
 });
