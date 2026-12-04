@@ -12,6 +12,8 @@ import {
   type DeskWorkspaceV2,
 } from '@intafaced/contracts/desk-layouts-preferences';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
+import type { TableViews } from '../../../features/trade/venue/table-view';
+import { readTableView, withTableView } from './table-views';
 import { useUnverified } from '../../../features/trade/venue/public-reads';
 import { useRunning } from '../../../shared/running';
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
@@ -149,6 +151,8 @@ export function PerpsFrame(parts: DeskParts) {
     ),
   );
   const setDesk = (next: DeskWorkspaceV2) => setState((held) => withDesk(held, next));
+  const updateDesk = (change: (now: DeskWorkspaceV2) => DeskWorkspaceV2) =>
+    setState((held) => withDesk(held, change(activeLayout(held).desk)));
   const applyLink = (change: LinkChange) => {
     setDesk(change.desk);
     if (change.order && change.order.symbol !== parts.market.symbol) parts.choose(change.order.symbol);
@@ -198,6 +202,7 @@ export function PerpsFrame(parts: DeskParts) {
     deskMarket,
     layer,
     setDesk,
+    updateDesk,
     applyLink,
     drag,
     setDrag,
@@ -706,6 +711,7 @@ type PanelProps = {
   /** The room's root inside the palette scope, where the menus' lists are drawn so they keep Lime A. */
   layer: React.RefObject<HTMLDivElement | null>;
   setDesk: (next: DeskWorkspaceV2) => void;
+  updateDesk: (change: (now: DeskWorkspaceV2) => DeskWorkspaceV2) => void;
   applyLink: (change: LinkChange) => void;
   drag: Drag | null;
   setDrag: (next: Drag | null) => void;
@@ -834,6 +840,7 @@ function LayoutPanel({
   deskMarket,
   layer,
   setDesk,
+  updateDesk,
   applyLink,
   drag,
   setDrag,
@@ -841,6 +848,15 @@ function LayoutPanel({
   panel,
 }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
+  const tables = panel.settings.tables;
+  const views: TableViews = {
+    of: (table) => readTableView(tables, table),
+    keep: (table, view) =>
+      updateDesk((now) => {
+        const held = now.panels.find((one) => one.id === panel.id);
+        return held ? withSettings(now, panel.id, { tables: withTableView(held.settings, table, view) }) : now;
+      }),
+  };
   const [deviceView, setDeviceView] = useChartView(panel.id);
   const chartView: ChartViewState = [
     viewOfSettings(panel.settings) ?? deviceView,
@@ -981,6 +997,7 @@ function LayoutPanel({
       head={head}
       testId={testId}
       type={panel.type}
+      views={views}
       account={onAccount(panel)}
       title={TITLED.includes(panel.type) ? name : undefined}
       mark={isRecent(desk, panel) ? <TestMark test={parts.status.test} /> : undefined}

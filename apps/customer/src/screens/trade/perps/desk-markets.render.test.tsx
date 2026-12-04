@@ -7,10 +7,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WatchlistsValue } from '@intafaced/contracts/watchlists-preferences';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
-import { TableSortsProvider } from '../../../features/trade/venue/table-sort';
+import { TableViewsProvider, type TableViews } from '../../../features/trade/venue/table-view';
 import { DeskMarkets } from './DeskMarkets';
+import type { TableView } from '@intafaced/ui/lit/templates';
 import { DeskIcon } from './desk-icons';
-import { tableSortsOf, type DeskSettingsRecord, type DeskSettingsValue } from './desk-settings';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from '../futures/desk-view';
 import { AccountInfo, accountSheetAsked, accountSheetHref, todayChange } from './DeskAccount';
@@ -257,22 +257,20 @@ describe('the watchlist', () => {
     expect($$('th[aria-sort]').every((th) => th.getAttribute('aria-sort') === 'none')).toBe(true);
   });
 
-  it('forgets the account’s kept sort on that third press, so a reload keeps the list’s own order', () => {
-    let kept: DeskSettingsValue = {};
-    const settings: DeskSettingsRecord = {
-      record: { status: 'ready', value: kept },
-      change: async (next) => {
-        kept = next(kept);
-        return { ok: true };
-      },
-    };
-    render(<TableSortsProvider value={tableSortsOf(settings)}>{column()}</TableSortsProvider>);
+  it('keeps the sort with the layout, and on that third press keeps it cleared, so a reload keeps the list’s own order', () => {
+    const kept: Record<string, TableView> = {};
+    const views: TableViews = { of: (table) => kept[table] ?? null, keep: (table, view) => void (kept[table] = view) };
+    render(<TableViewsProvider value={views}>{column()}</TableViewsProvider>);
     const press = () => click(button('Sort by Open interest'));
     press();
     press();
-    expect(kept.sorts).toEqual({ 'watchlist:venue-perpetuals': { columnId: 'openInterest', direction: 'asc' } });
+    expect(kept).toEqual({ 'watchlist:venue-perpetuals': { sort: ['openInterest'] } });
     press();
-    expect(kept.sorts).toEqual({});
+    expect(kept).toEqual({ 'watchlist:venue-perpetuals': { sort: [] } });
+    // A reload: the column drawn again from what was kept.
+    act(() => root!.unmount());
+    render(<TableViewsProvider value={views}>{column()}</TableViewsProvider>);
+    expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
   });
 
   it('shows each market’s day, signed, and a missing figure as missing', () => {

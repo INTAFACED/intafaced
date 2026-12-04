@@ -22,7 +22,7 @@ import { useSession } from '../../../features/session/session';
 import { displayAmount } from '../../../shared/money';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
-import { useTableSort } from '../../../features/trade/venue/table-sort';
+import { useDeskTable } from '../../../features/trade/venue/table-view';
 import {
   addSymbol,
   createList,
@@ -39,20 +39,20 @@ import { BestPrice, DailyFigure, shownValue } from './market-figures';
 import { deskMarketsCopy } from './markets-copy';
 import { usePopover } from './popover';
 import {
+  DESK_ROW_KEYS,
   FAVOURITES_LIST,
   listOfTab,
   MARKETS_TABS,
   moversOf,
+  moversOpening,
   PERPS_LIST,
   SPOT_LIST,
   deskPathOf,
   isVenueList,
-  pressedSort,
   readRecent,
   rememberRecent,
   rowsOf,
   searchGroups,
-  sortDeskRows,
   type DeskRow,
   type SearchFilter,
   type SearchHit,
@@ -128,7 +128,6 @@ export function DeskMarkets({
   const movers = tab === 'gainers' || tab === 'losers' ? tab : null;
   const noOwnList = listId === FAVOURITES_LIST;
   const shown = saved.find((l) => l.id === listId) ?? null;
-  const [sort, setSort] = useTableSort(`watchlist:${shown?.id ?? (movers ? listId : builtIn)}`);
   const opening = tab === 'favourites' && !noOwnList && lists.status === 'loading';
   const title =
     shown?.name ??
@@ -150,10 +149,20 @@ export function DeskMarkets({
     const prices = venuePrices(read);
     return prices.status === 'ready' ? prices.data : NO_TICKERS;
   }, [read]);
-  const rows = useMemo(() => {
-    const listed = rowsOf(symbols, listing, tickers);
-    return movers ? moversOf(listed, movers, sort) : sortDeskRows(listed, sort);
-  }, [symbols, listing, tickers, sort, movers]);
+  const listed = useMemo(() => {
+    const all = rowsOf(symbols, listing, tickers);
+    return movers ? moversOf(all, movers) : all;
+  }, [symbols, listing, tickers, movers]);
+  const arranged = useDeskTable(
+    `watchlist:${shown?.id ?? (movers ? listId : builtIn)}`,
+    listed,
+    DESK_ROW_KEYS,
+    true,
+    movers ? moversOpening(movers) : null,
+    [],
+  );
+  const rows = arranged.rows;
+  const ownOrder = arranged.sorts.length === 0 && rows.length === listed.length;
   const emptyNote =
     movers === 'gainers'
       ? t(kind === 'spot' ? 'No spot gainers' : 'No gainers', { venue })
@@ -382,8 +391,7 @@ export function DeskMarkets({
                 cell: (r) => <span className="lt-num">{shownValue(r.openInterest)}</span>,
               },
             ]}
-            sort={sort}
-            onSort={(asked) => setSort(pressedSort(sort, asked))}
+            view={arranged.tableProps.view}
             action={(r) => (
               <RowKeys
                 symbol={r.id}
@@ -391,8 +399,8 @@ export function DeskMarkets({
                   shown
                     ? {
                         list: shown.name,
-                        up: sort === null && r.id !== symbols[0],
-                        down: sort === null && r.id !== symbols[symbols.length - 1],
+                        up: ownOrder && r.id !== symbols[0],
+                        down: ownOrder && r.id !== symbols[symbols.length - 1],
                         move: (by) => void save((latest) => moveSymbol(latest, shown.id, r.id, by)),
                         remove: () => void save((latest) => removeSymbol(latest, shown.id, r.id)),
                       }
