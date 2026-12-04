@@ -1,5 +1,6 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react';
 import type { ApiResult } from '../../../shared/api';
+import { READ_STALE } from './poll';
 
 /**
  * One read of the venue per key, however many panels show it. Every panel on the desk that shows a market's best prices,
@@ -11,7 +12,9 @@ import type { ApiResult } from '../../../shared/api';
  *
  * The reply keeps `usePolled`'s contract: the last good answer stays on screen between reads, `failure` is the last
  * read's refusal (cleared by a good one), a load that answers null clears the data, and `reload` reads again now (for
- * every panel on that key). A key names one read: two call sites that pass the same key must load the same thing. A
+ * every panel on that key). The last good answer stays only as long as `data/poll.ts` keeps one: past
+ * max(30 s, 3 intervals) with no good answer, the data goes and the failure stays (READ_STALE when no read has failed
+ * yet: a read that hangs, or a laptop that slept), so a figure on screen is never older than that. A key names one read: two call sites that pass the same key must load the same thing. A
  * load only reads: only one subscriber's load runs, so a load that sets its caller's state or calls back its caller acts for
  * one panel alone, and such a read keeps `usePolled`.
  */
@@ -29,7 +32,16 @@ type Entry = {
   snapshot: SharedRead<unknown>;
   controller: AbortController | null;
   timer: ReturnType<typeof setTimeout> | undefined;
+  /** This device's time of the last good answer; null before one, or after a load answered null. */
+  goodAt: number | null;
+  /** Clears an answer too old to show; re-armed by each good answer, kept across reload, cleared when the last panel leaves. */
+  expiry: ReturnType<typeof setTimeout> | undefined;
 };
+
+/** How long the last good answer may stay on screen with no good one since: `data/poll.ts`'s rule (3 intervals, at least 30 s). */
+const STALE_INTERVALS = 3;
+const MIN_STALE_MS = 30_000;
+export { READ_STALE };
 
 const entries = new Map<string, Entry>();
 const NOTHING_YET: SharedRead<never> = { data: null, failure: null, reload: () => undefined };
@@ -52,6 +64,8 @@ function attach(key: string, subscriber: Subscriber, listener: () => void): () =
       snapshot: NOTHING_YET,
       controller: null,
       timer: undefined,
+      goodAt: null,
+      expiry: undefined,
     };
     created.snapshot = { data: null, failure: null, reload: () => restart(created) };
     entries.set(key, created);
@@ -61,11 +75,13 @@ function attach(key: string, subscriber: Subscriber, listener: () => void): () =
   own.subscribers.add(subscriber);
   own.listeners.add(listener);
   if (own.controller === null) start(own);
+  watchVisibility();
   return () => {
     own.subscribers.delete(subscriber);
     own.listeners.delete(listener);
     if (own.subscribers.size > 0) return;
     stop(own);
+    clearTimeout(own.expiry);
     if (entries.get(key) === own) entries.delete(key);
   };
 }
@@ -74,6 +90,7 @@ function start(entry: Entry) {
   const controller = new AbortController();
   entry.controller = controller;
   const loop = async () => {
+    expireIfOld(entry);
     await read(entry, controller.signal);
     if (controller.signal.aborted) return;
     entry.timer = setTimeout(() => void loop(), every(entry));
@@ -109,12 +126,55 @@ async function read(entry: Entry, signal: AbortSignal) {
   try {
     const result = await newest.current.load(signal);
     if (signal.aborted) return;
-    if (result === null) publish(entry, null, null);
-    else if (result.ok) publish(entry, result.data, null);
-    else publish(entry, entry.snapshot.data, result);
+    if (result === null) {
+      entry.goodAt = null;
+      publish(entry, null, null);
+    } else if (result.ok) {
+      entry.goodAt = Date.now();
+      arm(entry);
+      publish(entry, result.data, null);
+    } else publish(entry, fresh(entry) ? entry.snapshot.data : null, result);
   } catch {
     return;
   }
+}
+
+const staleAfter = (entry: Entry) => Math.max(MIN_STALE_MS, STALE_INTERVALS * every(entry));
+/** Whether the last good answer is still young enough to show (by the wall clock, so a sleep counts). */
+const fresh = (entry: Entry) => entry.goodAt !== null && Date.now() - entry.goodAt <= staleAfter(entry);
+
+/** The answer on screen goes once it is too old; the failure stays beside it, or READ_STALE names the silence. */
+function expireIfOld(entry: Entry) {
+  if (entry.snapshot.data === null || fresh(entry)) return;
+  publish(entry, null, entry.snapshot.failure ?? { ok: false, reason: 'unreachable', code: READ_STALE, message: '' });
+}
+
+/** A timer as well as the failed reads: a read that hangs, or a laptop asleep, never delivers a failure. */
+function arm(entry: Entry) {
+  clearTimeout(entry.expiry);
+  entry.expiry = setTimeout(
+    () => {
+      entry.expiry = undefined;
+      expireIfOld(entry);
+      if (entry.snapshot.data !== null) arm(entry);
+    },
+    staleAfter(entry) + 1,
+  );
+}
+
+/** A hidden tab's timers are slowed: shown again, every answer too old goes at once and is read again now. */
+let watching = false;
+function watchVisibility() {
+  if (watching || typeof document === 'undefined') return;
+  watching = true;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') return;
+    for (const entry of entries.values()) {
+      if (entry.goodAt === null || fresh(entry)) continue;
+      expireIfOld(entry);
+      restart(entry);
+    }
+  });
 }
 
 function publish(entry: Entry, data: unknown, failure: SharedRead<unknown>['failure']) {
