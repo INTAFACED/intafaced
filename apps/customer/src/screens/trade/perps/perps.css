@@ -102,6 +102,7 @@
 }
 .workspace-tabs {
   overflow-x: auto;
+  padding-inline-end: 0.0714rem;
 }
 /* A strip longer than its room shows that it continues: a shade over its far end while there is more (the kit's .lt-tabs
    shade), drawn without an animation so reduced motion keeps it. Elsewhere lt-scroll-row's fade stands in. */

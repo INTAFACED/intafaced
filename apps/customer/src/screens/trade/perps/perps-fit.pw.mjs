@@ -2095,40 +2095,32 @@ test('desk at 390x844: one open order’s names are drawn once, and no Long and 
   await expect(page.getByTestId('venue-phone-bar')).toHaveCount(0);
 });
 
-// On a 390x844 phone (issue 12911): one Long and one Short, the book's with its size, under the chart. The chart's own
-// pair waits while the book shows, and no bar is pinned over the page's foot to cover the book. The one pair works: Long
-// brings the ticket up on the long side.
-test('desk at 390x844: one Long and Short bar shows, the book’s, and it brings the ticket up', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await prepareDemoPage(page, {
-    signedIn: true,
-    node: node.url,
-    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
-  });
-  await page.goto('/trade/perps');
-  await connectDemoWallet(page, { signedIn: true });
-  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
-  await expect(page.getByTestId('perps-book-long')).toBeVisible();
-  const bars = await page.evaluate(() =>
-    ['perps-chart-long', 'perps-chart-short', 'perps-book-long', 'perps-book-short', 'venue-phone-bar'].map((id) => {
-      const el = document.querySelector(`[data-testid="${id}"]`);
-      if (!el) return [id, 'absent'];
-      const r = el.getBoundingClientRect();
-      return [id, r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden' ? 'shown' : 'hidden'];
-    }),
-  );
-  expect(bars).toEqual([
-    ['perps-chart-long', 'hidden'],
-    ['perps-chart-short', 'hidden'],
-    ['perps-book-long', 'shown'],
-    ['perps-book-short', 'shown'],
-    ['venue-phone-bar', 'absent'],
-  ]);
-  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/one-bar-390.png` });
-  await page.getByTestId('perps-book-long').click();
+// On a 390x844 phone (issue 12911): one Long and one Short. The book starts closed there (issue 12846), so they are the
+// chart's; with the book open they are the book's, with its size. No bar is pinned over the page's foot. The one pair
+// works: Long brings the ticket up on the long side.
+test('desk at 390x844: one Long and Short bar shows, the chart’s or with the book open the book’s, and each brings the ticket up', async ({
+  page,
+}) => {
+  await openDesk(page, 390, 844);
+  const bars = () =>
+    page.evaluate(() =>
+      ['perps-chart-long', 'perps-chart-short', 'perps-book-long', 'perps-book-short', 'venue-phone-bar'].filter((id) => {
+        const r = document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect();
+        return r && r.width > 0 && r.height > 0;
+      }),
+    );
   const ticket = page.getByTestId('perps-ticket');
-  await expect(ticket).toBeInViewport();
-  await expect(ticket.getByRole('button', { name: /^Review long/ })).toBeVisible();
+  const bringsTicket = async (id) => {
+    await page.getByTestId(id).click();
+    await expect(ticket).toBeInViewport();
+    await expect(ticket.getByRole('button', { name: /^Review long/ })).toBeVisible();
+  };
+  await expect.poll(bars).toEqual(['perps-chart-long', 'perps-chart-short']);
+  await bringsTicket('perps-chart-long');
+  await page.getByRole('button', { name: 'Close order ticket' }).click();
+  await page.getByTestId('venue-book-tape-toggle').click();
+  await expect.poll(bars).toEqual(['perps-book-long', 'perps-book-short']);
+  await bringsTicket('perps-book-long');
 });
 
 // On a 390x844 phone (issue 12911): the shown layout's tab lies whole inside the layout strip: after a switch to the
@@ -2213,9 +2205,7 @@ test('desk at 390x844: one row of keys, then the chart, the positions and orders
   const tops = await Promise.all(order.map(top));
   expect(tops).toEqual([...tops].sort((a, b) => a - b));
 
-  // Tapped where it is: a locator's own click scrolls the page to the sticky bar first.
-  const short = await page.getByTestId('venue-phone-bar').getByRole('button', { name: 'Short', exact: true }).boundingBox();
-  await page.mouse.click(short.x + short.width / 2, short.y + short.height / 2);
+  await page.getByTestId('perps-chart-short').click();
   const ticket = page.getByTestId('perps-floating-ticket');
   await expect(ticket).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => scrollY), 'the page stays where it was').toBe(0);

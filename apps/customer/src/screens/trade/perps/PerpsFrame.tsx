@@ -340,10 +340,17 @@ function scrollShownTabIntoStrip(key: HTMLButtonElement | null) {
   const tab = key?.parentElement;
   const strip = tab?.parentElement;
   if (!tab || !strip) return;
-  const t = tab.getBoundingClientRect();
-  const s = strip.getBoundingClientRect();
-  const past = t.right > s.right ? t.right - s.right : t.left < s.left ? t.left - s.left : 0;
-  if (past !== 0) strip.scrollBy({ left: past });
+  const reveal = () => {
+    const t = tab.getBoundingClientRect();
+    const s = strip.getBoundingClientRect();
+    const past = t.right > s.right ? Math.ceil(t.right - s.right) : t.left < s.left ? Math.floor(t.left - s.left) : 0;
+    if (past !== 0) strip.scrollBy({ left: past });
+  };
+  reveal();
+  if (typeof ResizeObserver === 'undefined') return;
+  const watch = new ResizeObserver(reveal);
+  watch.observe(strip);
+  return () => watch.disconnect();
 }
 
 /**
