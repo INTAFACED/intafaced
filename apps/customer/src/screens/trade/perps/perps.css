@@ -399,6 +399,32 @@
   .pd-phone-part[hidden] {
     display: none !important;
   }
+  /* The Chart part has the screen to itself: the room reaches down to the bars over the window's foot (the app's dock,
+     as the page measures it), and the chart takes what its part's other panels leave, so no empty band lies between the
+     chart and the dock (issue 13514). */
+  .pd-room:has(> .pd-phone > .pd-phone-part[data-tab='chart']:not([hidden])) {
+    min-block-size: calc(100dvh - var(--pd-top, 0rem) - var(--a11y-obscured-bottom, var(--pd-foot)));
+  }
+  .pd-room > .pd-phone:has(> .pd-phone-part[data-tab='chart']:not([hidden])) {
+    padding-block-end: 0;
+  }
+  .pd-phone-part[data-tab='chart']:not([hidden]) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .pd-phone-part[data-tab='chart'] > .pd-slot:has(> .pd-box > .chart-panel) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .pd-phone-part[data-tab='chart'] > .pd-slot > .pd-box:has(> .chart-panel),
+  .pd-phone-part[data-tab='chart'] .chart-panel,
+  .pd-phone-part[data-tab='chart'] .chart-panel .pdc-main {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
   .pd-room:has(> .pd-foot-pair) {
     padding-block-end: 5rem;
   }
