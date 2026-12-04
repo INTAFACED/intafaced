@@ -325,7 +325,6 @@ export type UserVenueDoorCode =
   | 'trade.venue_together_owner_only'
   | 'trade.venue_order_not_resting'
   | 'trade.venue_order_amount_raise'
-  // #12954: an amend or a replacement named a resting trigger order (a stop or take profit).
   | 'trade.venue_order_is_trigger'
   // J-derivatives-04 #6: a whole-position take profit and stop loss rest, and another whole close was asked for.
   | 'trade.venue_whole_close_taken'
@@ -2227,8 +2226,6 @@ export class UserVenueDoor {
         409,
       );
     }
-    // #12954: a resting stop or take profit rebuilt as a plain limit would trade at once where its trigger waits (a
-    // long's stop below the mark sells now). It changes only by its trigger's own move, or by a cancel and a new one.
     if (resting.trigger) {
       throw new UserVenueDoorError(
         `${triggerChangeRule(resting.trigger.role)}. Order ${intent.venueClientOrderId} and its lock are untouched`,

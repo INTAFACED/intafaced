@@ -964,7 +964,7 @@ export interface UserVenueOrderTrigger extends VenueTrigger {
 }
 
 /**
- * Why a resting trigger order is never amended or replaced (#12954): rebuilt as a plain limit it would trade at once
+ * Why a resting trigger order is never amended or replaced: rebuilt as a plain limit it would trade at once
  * where its trigger waits (a long's stop below the mark sells now). The one sentence the door and every adapter refuse
  * with, saying how such an order does change.
  */
