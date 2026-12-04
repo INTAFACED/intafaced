@@ -25,7 +25,7 @@ import type { VenueOrder } from '../../../features/trade/venue-api';
 import { savePreferences } from '../../../shared/preferences';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import PerpsScreen from './';
-import { recordedVenueAccount } from '../../../features/trade/venue/recorded-venue.testkit';
+import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 
 const candle = (hour: number, open: string, close: string) => ({
   openAt: `2026-12-01T0${hour}:00:00.000Z`,
