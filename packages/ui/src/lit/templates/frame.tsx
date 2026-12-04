@@ -564,7 +564,11 @@ export function RoomFrame(props: RoomFrameProps) {
         ) : null}
         <Notices notices={props.notices ?? []} />
         {state.kind === 'ready' && state.partial ? <RefusalBox refusal={state.partial.missing} /> : null}
-        {loading ? (
+        {state.kind === 'loading' && state.note ? (
+          <p className="lt-hint" role="status" data-loading-note>
+            {state.note}
+          </p>
+        ) : loading ? (
           <p className="lt-sr" role="status">
             Loading {title}
           </p>

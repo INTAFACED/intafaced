@@ -138,6 +138,7 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
 
   // The review
   'Review intro': 'These are the venue’s own figures for this order. Nothing is signed until you confirm.',
+  'Amount review': 'Amount',
   'Venue locks': 'The venue locks',
   'Venue fee': 'Venue’s fee',
   'Our builder fee': 'Our builder fee',

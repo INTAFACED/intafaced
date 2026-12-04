@@ -35,6 +35,11 @@ export interface MarketRow {
   delistsAt?: string | null;
   /** The asset class the venue publishes (J-cex-spot-14 #10); absent or null where it publishes none. */
   assetClass?: 'crypto' | 'equity' | null;
+  /**
+   * True where the row is the venue's market (the venue door is on): it trades on the spot desk, never through our own
+   * book, so it opens the desk and never the coin page, which reads only our own book (intafaced issue 13380).
+   */
+  venue?: true;
 }
 
 export type ListingState = 'open' | 'upcoming' | 'delisting' | 'delisted' | 'halted';
