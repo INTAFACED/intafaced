@@ -387,7 +387,7 @@ function VenueOpenOrders({ ctx }: { ctx: VenueRoomContext }) {
                 );
               })}
             </DataTable>
-            <AsOfLine asOf={read.data.asOf} />
+            <AsOfLine of={read.data} />
           </>
         )
       ) : null}

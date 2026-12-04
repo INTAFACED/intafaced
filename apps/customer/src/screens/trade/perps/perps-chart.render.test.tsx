@@ -77,7 +77,8 @@ const candle = (hour: number, open: string, close: string) => ({
 let reads: Record<string, unknown>;
 let asked: string[];
 let failing: Set<string>;
-vi.mock('../../../features/trade/venue/shared-read', () => ({
+vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_load: unknown, key: string) => {
     asked.push(key);
     if (failing.has(key))

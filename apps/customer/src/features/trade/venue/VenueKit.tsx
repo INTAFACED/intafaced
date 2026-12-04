@@ -1,4 +1,4 @@
-import { useVenueRead } from './shared-read';
+import { useFreshAsOf, useVenueRead } from './shared-read';
 import { createContext, useCallback, useContext, useRef, type ReactNode } from 'react';
 import { EmailProofNotice } from '../../account';
 import { Button, Checkbox, HIDDEN_MASK, Tag } from '@intafaced/ui/lit';
@@ -51,12 +51,18 @@ export function Known({ value, render = (v) => displayAmount(v) }: { value: Mayb
   return <>{value.known ? render(value.value) : t('Not known')}</>;
 }
 
-export function AsOfLine({ asOf }: { asOf: string | null }) {
+/**
+ * When the venue answered: `of` an answer, the newest time it was read (a shared read that answers the same isn't published
+ * again, so the answer's own `asOf` is when it last changed; useFreshAsOf); `asOf` a time as it is.
+ */
+export function AsOfLine({ asOf, of }: { asOf?: string | null; of?: { asOf: string } | null }) {
   const text = useAsOfText();
-  if (!asOf) return null;
+  const fresh = useFreshAsOf(of);
+  const at = of === undefined ? asOf : fresh;
+  if (!at) return null;
   return (
     <p className="lt-quiet" data-testid="venue-as-of">
-      {text(asOf)}
+      {text(at)}
     </p>
   );
 }
@@ -543,7 +549,7 @@ export function BalancesPanel({
       ) : balances ? (
         <p className="lt-quiet">{t('No balances')}</p>
       ) : null}
-      <AsOfLine asOf={balances?.asOf ?? null} />
+      <AsOfLine of={balances} />
     </section>
   );
 }
@@ -789,7 +795,7 @@ export function FillsTable({
           }
         />
       )}
-      <AsOfLine asOf={fills?.asOf ?? null} />
+      <AsOfLine of={fills} />
     </div>
   );
 }
@@ -1005,7 +1011,7 @@ export function OrdersTable({
           rowMarks={(o) => ({ 'data-client-order-id': o.venueClientOrderId ?? '' })}
         />
       )}
-      <AsOfLine asOf={orders?.asOf ?? null} />
+      <AsOfLine of={orders} />
     </div>
   );
 }
