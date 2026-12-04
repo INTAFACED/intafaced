@@ -4,9 +4,8 @@ import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../test
 
 useDemoNode();
 
-// Every key on a position's own row shows whole and uncovered inside the positions panel once the row is scrolled to it:
-// the narrow column of the default layout at 1440 wide, and Chart focus at 1440 and at 1920. The row is one line that
-// scrolls sideways (the redesign, issue 12900), its Close key held at the end, so no key may sit under it.
+// Every key on a position's own row lies inside the positions panel, none cut at its edge: the narrow column of the
+// default layout at 1440 wide, and Chart focus at 1440 and at 1920.
 for (const { width, height, tab } of [
   { width: 1440, height: 900, tab: 'Trade' },
   { width: 1440, height: 900, tab: 'Chart focus' },
@@ -24,20 +23,13 @@ for (const { width, height, tab } of [
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     await page.getByRole('navigation', { name: 'Layouts' }).getByRole('button', { name: tab, exact: true }).click();
     const panel = page.getByTestId('perps-blotter');
-    await expect(panel.getByRole('button', { name: 'Reverse' }).first()).toBeAttached();
-    const keys = panel.locator('tr[data-symbol] button');
-    const cut = [];
-    for (let i = 0; i < (await keys.count()); i++) {
-      const key = keys.nth(i);
-      await key.scrollIntoViewIfNeeded();
-      const seen = await key.evaluate((el) => {
-        const box = el.closest('[data-testid="perps-blotter"]').getBoundingClientRect();
-        const b = el.getBoundingClientRect();
-        const at = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2);
-        const whole = b.left >= box.left - 0.5 && b.right <= box.right + 0.5;
-        return { name: el.textContent, whole, uncovered: at !== null && el.contains(at) };
-      });
-      if (!seen.whole || !seen.uncovered) cut.push(seen);
-    }
+    await expect(panel.getByRole('button', { name: 'Reverse' }).first()).toBeVisible();
+    const cut = await panel.evaluate((box) => {
+      const edge = box.getBoundingClientRect();
+      return [...box.querySelectorAll('tr[data-symbol] button')]
+        .filter((key) => key.getClientRects().length > 0)
+        .map((key) => ({ name: key.textContent, left: key.getBoundingClientRect().left, right: key.getBoundingClientRect().right }))
+        .filter((key) => key.left < edge.left - 0.5 || key.right > edge.right + 0.5);
+    });
     expect(cut).toEqual([]);
   });

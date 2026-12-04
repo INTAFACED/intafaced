@@ -149,9 +149,9 @@
   padding: 0;
 }
 
-/* The redesign's rows (issue 12900): one line per position under one header line, figures in columns of their own width,
-   38px high, the table scrolled sideways where they don't fit, a sideways scroll resting on a column's start. The keys
-   follow the figures. The table's width only: a phone stacks each row as a card. */
+/* The redesign's rows (issue 12900): figures in columns of their own width, 40px high, the keys after the figures. A panel
+   wide enough for all of them draws each position on one line; a narrower one wraps them (below). A phone stacks each row
+   as a card. */
 @container room (min-width: 600px) {
   .pd-blotter .lt-table-scroll .lt-table :is(th, td) {
     padding-inline: 0 0.8571rem;
@@ -171,12 +171,6 @@
   }
   .pd-blotter .lt-table-scroll .lt-table td:is([data-cell='actions'], [data-cell='keys']) > bdi {
     flex-wrap: nowrap;
-  }
-  .pd-blotter [data-testid='venue-positions'] .lt-table-scroll {
-    scroll-snap-type: inline proximity;
-  }
-  .pd-blotter [data-testid='venue-positions'] .lt-table tbody td {
-    scroll-snap-align: start;
   }
   .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] {
     display: flex;
@@ -205,30 +199,47 @@
   }
 }
 
-/* The last cell, the close control (its percentage field and its Close key), is pinned at the row's end with a ruled edge;
-   the figures fade out before it as they scroll under it, and a key scrolled or tabbed to stops clear of it. */
+/* A panel narrower than a position's one line (93rem) wraps its figures into columns of at least 5.5rem, the header the
+   same way above them, so every figure and its header shows whole without a sideways scroll, and none is cut mid-number.
+   The keys, then the close control, end each position's last line. */
 @container room (min-width: 600px) {
-  .pd-blotter [data-testid='venue-positions'] .lt-table-scroll {
-    scroll-padding-inline-end: 13rem;
-  }
-  .pd-blotter [data-testid='venue-positions'] .lt-table :is(th, td):last-child {
-    position: sticky;
-    inset-inline-end: 0;
-    padding-inline: 0.5714rem 0;
-    border-inline-start: 1px solid var(--lit-line);
-    background: var(--lit-solid-bg);
-  }
-  .pd-blotter [data-testid='venue-positions'] .lt-table :is(th, td):last-child::before {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-end: 100%;
-    inline-size: 2rem;
-    background: linear-gradient(to right, transparent, var(--lit-solid-bg)); /* look-drift-allow: LTR fade before the held cell */
-    pointer-events: none;
-    content: '';
-  }
-  [dir='rtl'] .pd-blotter [data-testid='venue-positions'] .lt-table :is(th, td):last-child::before {
-    background: linear-gradient(to left, transparent, var(--lit-solid-bg)); /* look-drift-allow: RTL fade before the held cell */
+  @container blotter (width < 93rem) {
+    .pd-blotter [data-testid='venue-positions'] .lt-table,
+    .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) {
+      display: block;
+    }
+    .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) tr {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+      grid-auto-rows: minmax(1.2857rem, auto);
+      row-gap: 0.1429rem;
+      align-items: center;
+      block-size: auto;
+      padding-block: 0.2857rem;
+      border-block-end: 1px solid var(--lit-line);
+    }
+    .pd-blotter [data-testid='venue-positions'] .lt-table tr > * {
+      min-inline-size: 0;
+      block-size: auto;
+      padding-block: 0;
+      border: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .pd-blotter [data-testid='venue-positions'] .lt-table thead th:nth-last-child(-n + 2) {
+      display: none;
+    }
+    .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='keys'] {
+      grid-column: 1 / -3;
+      white-space: normal;
+    }
+    .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='keys'] > bdi {
+      flex-wrap: wrap;
+    }
+    .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='actions'] {
+      grid-column: -3 / -1;
+      justify-self: end;
+    }
   }
 }
 
