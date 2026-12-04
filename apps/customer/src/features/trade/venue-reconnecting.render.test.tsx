@@ -20,12 +20,12 @@ const session = vi.hoisted(() => ({
 vi.mock('../session', () => ({ useSession: () => session }));
 vi.mock('../session/session', () => ({ useSession: () => session }));
 
-import { TradingAccountRoom } from './account/TradingAccountRoom';
 import { PositionsRoom } from './positions/PositionsRoom';
 import { StakingRoom } from './staking/StakingRoom';
 import { VaultsRoom } from './vaults/VaultsRoom';
 import { loadOrdersPanel } from '../money';
 import TradeDeskScreen from '../../screens/trade/desk/index';
+import FuturesScreen from '../../screens/trade/futures/index';
 
 const OrdersPanel = await loadOrdersPanel();
 const WORDS = 'Reconnecting to the trading service. This opens when it answers.';
@@ -50,7 +50,8 @@ afterEach(() => {
 });
 
 const ROOMS: Array<[string, () => ReactElement]> = [
-  ['/trade/account', () => <TradingAccountRoom />],
+  // `/trade/account` is the futures desk with the trading account's sheet asked for (`?open=account`) since #13161.
+  ['/trade/account', () => <FuturesScreen path="/trade/futures" search="?open=account" params={{}} />],
   ['/trade/positions', () => <PositionsRoom path="/trade/positions" />],
   ['/trade/staking', () => <StakingRoom />],
   ['/trade/vaults', () => <VaultsRoom />],
