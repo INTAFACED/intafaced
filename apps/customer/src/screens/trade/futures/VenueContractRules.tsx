@@ -15,6 +15,7 @@ import { readRateCosts } from '../../../features/developers';
 import { useResource } from '../../../shared/resource';
 import { intervalText } from './venue-funding-logic';
 import { percentOf } from './VenueTicket';
+import { stepAt } from '../perps/price-step';
 import { localeTime } from '@intafaced/i18n/display';
 
 function builderDeployed(market: VenueMarket): boolean {
@@ -53,7 +54,9 @@ export function ContractStrip({ market, test }: { market: VenueMarket; test: boo
         </div>
         <div>
           <dt>{t('Tick size')}</dt>
-          <dd className="lt-num">{market.tickSize}</dd>
+          <dd className="lt-num" data-testid="venue-tick-size">
+            <TickSize market={market} />
+          </dd>
         </div>
         <div>
           <dt>{t('Max leverage')}</dt>
@@ -346,5 +349,24 @@ function SessionRules({ session, symbol, venueName }: { session: VenueSession; s
         </div>
       </dl>
     </div>
+  );
+}
+
+/**
+ * The market's finest tick and, where the venue caps a price's significant figures, that cap and the step it leaves at
+ * the mark: a tick alone reads finer than the venue takes.
+ */
+function TickSize({ market }: { market: VenueMarket }) {
+  const { t } = futuresVenueCopy.useCopy();
+  const figures = market.priceSignificantFigures;
+  if (!figures) return <>{market.tickSize}</>;
+  const mark = market.mark.known ? market.mark.value : null;
+  const step = stepAt(market.tickSize, figures, mark);
+  return (
+    <>
+      {step === null || mark === null
+        ? t('Tick size figures', { tick: market.tickSize, figures: String(figures) })
+        : t('Tick size figures at mark', { tick: market.tickSize, figures: String(figures), step, mark: displayAmount(mark) })}
+    </>
   );
 }

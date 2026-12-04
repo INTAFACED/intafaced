@@ -53,7 +53,8 @@ vi.mock('../../../data', async (original) => ({
   ...(await original<typeof import('../../../data')>()),
   useVenueTickers: () => ({ status: 'ready', asOf: 0, data: { value: state.tickers } }),
 }));
-vi.mock('../../../features/trade/venue/shared-read', () => ({
+vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_load: unknown, key: string) => ({
     data: state.polled[key] ?? null,
     failure: state.polledFailure[key] ?? null,
@@ -270,8 +271,8 @@ describe('the watchlist', () => {
     expect($$('thead th').map((th) => th.textContent)).toEqual([
       '#',
       'Market',
-      'Change',
-      'Chg %',
+      '24h chg',
+      '24h %',
       'Mark',
       'Volume',
       'Avg volume',
@@ -281,8 +282,8 @@ describe('the watchlist', () => {
       'Funding',
       'Open interest',
     ]);
-    expect(['Change', 'Chg %', 'Mark', 'Volume'].map((c) => cell('BTC-PERP', c))).toEqual(['−3,813.5', '−3.78%', '97,000.5', '1.3B']);
-    expect(['Change', 'Chg %', 'Mark', 'Volume'].map((c) => cell('ETH-PERP', c))).toEqual(['+12.5', '+0.40%', '3,100', '—']);
+    expect(['24h chg', '24h %', 'Mark', 'Volume'].map((c) => cell('BTC-PERP', c))).toEqual(['−3,813.5', '−3.78%', '97,000.5', '1.3B']);
+    expect(['24h chg', '24h %', 'Mark', 'Volume'].map((c) => cell('ETH-PERP', c))).toEqual(['+12.5', '+0.40%', '3,100', '—']);
     expect(['Avg volume', 'Bid', 'Ask', '52-week range'].map((c) => cell('ETH-PERP', c))).toEqual(['—', '—', '—', '—']);
   });
 
@@ -365,7 +366,7 @@ describe('the watchlist', () => {
     expect(group).not.toBeNull();
     expect(group.closest('table')).toBeNull();
     const keys = () => [...group.querySelectorAll<HTMLButtonElement>('button')];
-    expect(keys().map((k) => k.textContent)).toEqual(['Market', 'Change', 'Chg %', 'Mark', 'Volume', 'Funding', 'Open interest']);
+    expect(keys().map((k) => k.textContent)).toEqual(['Market', '24h chg', '24h %', 'Mark', 'Volume', 'Funding', 'Open interest']);
     expect(keys().every((k) => k.getAttribute('aria-pressed') === 'false')).toBe(true);
     const key = (name: string) => keys().find((k) => k.textContent === name)!;
     // Open interest: highest value first (ETH 3.1M over BTC 970K), the key pressed and saying which way, the header agreeing.
@@ -651,16 +652,45 @@ describe('the account panel', () => {
     for (const figure of ['1,769.417', '1769.417', '69.417', '1,700', '1700']) expect(text).not.toContain(figure);
   });
 
+  it('names the perpetual account it shows, its figures in USDC, never the venue account whole in USDC-PERP (#12978)', () => {
+    state.polled[`perps-account-summary:${OWNER}`] = { ...summary, value: { ...summary.value, asset: 'USDC-PERP', equity: '0' } };
+    state.polled[`perps-account-history:${OWNER}:day`] = {
+      ...history('day', ['0', '0'], ['0', '0']),
+      value: { ...history('day', ['0', '0'], ['0', '0']).value, asset: 'USDC-PERP' },
+    };
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    expect(host.querySelector('h2')?.textContent).toBe('Perp account TEST');
+    expect($('[data-testid="perps-account-equity"]')?.textContent).toBe('0.00 USDC');
+    expect(host.textContent).not.toContain('USDC-PERP');
+  });
+
+  it('today’s change still being read, or not read, never says the venue publishes none (#12978)', () => {
+    state.polled[`perps-account-summary:${OWNER}`] = summary;
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Reading today’s change…');
+    state.polledFailure[`perps-account-history:${OWNER}:day`] = { ok: false, code: 'trade.venue.venue_down', message: 'down' };
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Today’s change was not read from the venue.');
+  });
+
   it('with no wallet it says what would show', () => {
     render(<AccountInfo status={STATUS} owner={null} />);
     expect(host.textContent).toContain('Connect the wallet your venue account belongs to');
     expect($('[data-testid="perps-account-equity"]')).toBeNull();
   });
 
-  it('today’s change is the day’s P&L, last less first, exact', () => {
-    expect(todayChange({ known: true, value: [{ value: '-13240.583' }, { value: '-13240.6' }] })).toBe('-0.017');
-    expect(todayChange({ known: true, value: [{ value: '0.1' }, { value: '0.3' }] })).toBe('0.2');
-    expect(todayChange({ known: true, value: [{ value: '5' }] })).toBeNull();
+  it('today’s change is the P&L since 00:00 UTC of the series’ own last day, exact; no point near the start, no figure (#12971)', () => {
+    const at = (time: string, value: string) => ({ at: `2026-12-01T${time}:00.000Z`, value });
+    const yesterday = { at: '2026-11-30T09:00:00.000Z', value: '-99' };
+    const of = (...value: { at: string; value: string }[]) => todayChange({ known: true, value });
+    expect(of(yesterday, at('00:00', '-13240.583'), at('12:00', '-13240.6'))).toBe('-0.017');
+    // The last point at or before 00:00 UTC within 90 minutes marks the start, never the rolling window's first point.
+    expect(of(yesterday, { at: '2026-11-30T22:40:00.000Z', value: '0.1' }, at('01:00', '0.2'), at('12:00', '0.3'))).toBe('0.2');
+    // With none before it, the first after it within 90 minutes.
+    expect(of(yesterday, { at: '2026-11-30T22:00:00.000Z', value: '0.1' }, at('01:20', '0.2'), at('12:00', '0.3'))).toBe('0.1');
+    expect(of(yesterday, at('01:31', '0.2'), at('12:00', '0.3'))).toBeNull();
+    expect(of({ at: '2026-11-30T22:29:00.000Z', value: '0.1' }, at('12:00', '0.3'))).toBeNull();
+    expect(of(at('12:00', '5'))).toBeNull();
     expect(todayChange({ known: false })).toBeNull();
     expect(todayChange(null)).toBeNull();
   });

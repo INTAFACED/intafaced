@@ -455,6 +455,9 @@ function ProtectionItem({
           {position ? <p>{t('Item still open', { size: canonical(position.size), base, side: sideWords(t, position.side) })}</p> : null}
         </>
       ) : null}
+      {p.status === 'triggered' && p.failure ? (
+        <p className="lt-callout lt-callout-bad">{t('Item not sent', { failure: p.failure })}</p>
+      ) : null}
       {p.status === 'cancelled' ? (
         <p>
           {p.cancelReason === 'position_closed'

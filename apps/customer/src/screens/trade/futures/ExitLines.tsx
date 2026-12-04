@@ -376,7 +376,7 @@ export function ExitLines({
                 data-testid="exit-line-entry-actions"
               >
                 <Button
-                  tone="secondary"
+                  tone="quiet"
                   size="sm"
                   disabled={busy || breakevenBusy}
                   aria-label={t('Breakeven on chart', { symbol: market.symbol })}

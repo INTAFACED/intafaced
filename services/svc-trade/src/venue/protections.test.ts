@@ -426,6 +426,11 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     sim.setIndex(ETH, a('2890'));
     await p.tick();
     expect((await store.get(USER, first.protection.id))!.status).toBe('firing');
+    // Claimed and not sent: it says so in words, not only "triggered".
+    expect((await p.list(person, owner)).find((v) => v.id === first.protection.id)).toMatchObject({
+      status: 'triggered',
+      failure: 'our engine could not send the closing order (TEST: identity is down); it tries again on every pass',
+    });
     expect(await fills()).toBe(before);
     // The person's level has dropped below trading since they armed it: the door refuses, nothing is sent, it fails in words.
     identity = 'none';
@@ -809,6 +814,161 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     // The first, refused key still answers its own refusal: it is never sent again either.
     expect(await sendHeld(first)).toMatchObject({ replayed: true, outcome: { accepted: false } });
     expect(sends).toHaveLength(7);
+  });
+
+  describe('#12956: a fired stop whose first send got no answer', () => {
+    /** What the venue does with each of our engine's closing orders in turn: never gets it, or takes it and the answer is lost. */
+    let plan: ('lose' | 'land_then_lose')[] = [];
+    /** Every closing order our engine sent to the venue, in order. */
+    let sent: PreparedVenueAction[] = [];
+    const isClose = (prepared: PreparedVenueAction) =>
+      prepared.intent.kind === 'place_order' && prepared.intent.clientOrderKey.startsWith('protection:fire:');
+
+    /**
+     * The TEST venue, where a closing order may be lost on the way, and an IOC sell whose worst price is above the mark
+     * fills nothing and is refused, as Hyperliquid refuses it ("could not immediately match"): the seeded book does not
+     * follow the mark, so the venue's own answer to a book that ran past the price is played here.
+     */
+    async function lossy(): Promise<UserVenue> {
+      const inner = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 });
+      return new Proxy(inner, {
+        get(target, prop) {
+          const v = Reflect.get(target, prop, target) as unknown;
+          if (prop !== 'submit') return typeof v === 'function' ? (v as (...args: unknown[]) => unknown).bind(target) : v;
+          return async (prepared: PreparedVenueAction, signature: Parameters<HttpUserVenue['submit']>[1]) => {
+            if (!isClose(prepared) || prepared.intent.kind !== 'place_order') return target.submit(prepared, signature);
+            sent.push(prepared);
+            const step = plan.shift();
+            if (step === 'lose') return { definite: false as const, reason: 'timeout' as const };
+            if (step === 'land_then_lose') {
+              await target.submit(prepared, signature);
+              return { definite: false as const, reason: 'connection_lost' as const };
+            }
+            const market = (await target.markets(prepared.account)).value.find((m) => m.symbol === ETH)!;
+            if (market.mark.known && prepared.intent.side === 'sell' && prepared.intent.price > market.mark.value)
+              return {
+                definite: true as const,
+                accepted: false as const,
+                refusal: {
+                  venueId: target.venue.id,
+                  code: 'venue_rejected' as const,
+                  detail: 'Order could not immediately match against any resting orders.',
+                },
+                asOf: new Date(),
+              };
+            return target.submit(prepared, signature);
+          };
+        },
+      });
+    }
+
+    beforeEach(() => {
+      plan = [];
+      sent = [];
+      door = doorOn(lossy);
+      // A key of its own: an earlier test replaced the shared seed's key on this venue account.
+      build('intafaced unit TEST protection seed #12956');
+    });
+
+    /** A 1 ETH long with a stop on the index at 2900, crossed now on a mark of 2800: its close is stored at 2520. */
+    async function crossedStop() {
+      await flat();
+      await long('1');
+      await send(await p.prepareAgent(person, owner)).catch(() => undefined);
+      const made = await p.create(person, base({ kind: 'stop_market', triggerSource: 'index', triggerPrice: '2900' }), REGION);
+      if (made.restsOn !== 'engine') throw new Error('expected the engine');
+      sim.setMark(ETH, a('2800'));
+      sim.setIndex(ETH, a('2890'));
+      await p.tick();
+      return made.protection;
+    }
+
+    const ourFills = async () => {
+      const account = await door.account(owner);
+      const ours = new Set(sent.map((x) => x.venueClientOrderId));
+      return (await sim.fills(account, new Date(0))).value.filter((f) => ours.has(f.venueClientOrderId));
+    };
+    const position = async () => (await sim.positions(await door.account(owner))).value.find((x) => x.symbol === ETH);
+
+    it('a first send that never landed is sent again as it was stored once the mark moves, and the position closes once', async () => {
+      plan = ['lose'];
+      const stop = await crossedStop();
+      expect(sent).toHaveLength(1);
+      expect(sent[0]!.intent).toMatchObject({ side: 'sell', reduceOnly: true, price: a('2520') });
+      expect((await store.get(USER, stop.id))!.status).toBe('firing');
+      expect(await position()).toMatchObject({ size: a('1') });
+      // Not sent yet, and the trader is told so in words, not only "triggered".
+      expect((await p.list(person, owner)).find((v) => v.id === stop.id)).toMatchObject({
+        status: 'triggered',
+        failure: expect.stringMatching(/^the venue has not answered the closing order our engine sent/),
+      });
+      sim.setMark(ETH, a('2700'));
+      await p.tick();
+      expect(sent).toHaveLength(2);
+      expect(sent[1]!.digest).toBe(sent[0]!.digest);
+      expect(await store.get(USER, stop.id)).toMatchObject({ status: 'fired', failure: null });
+      expect(await position()).toBeUndefined();
+      expect(await ourFills()).toHaveLength(1);
+      await p.tick();
+      expect(sent).toHaveLength(2);
+      expect(await ourFills()).toHaveLength(1);
+      expect((await p.list(person, owner)).find((v) => v.id === stop.id)).toMatchObject({ status: 'filled', failure: null });
+    });
+
+    it('a mark past the stored worst price: the stored order is refused, then one fresh order from the new mark closes the position', async () => {
+      plan = ['lose'];
+      const stop = await crossedStop();
+      expect((await store.get(USER, stop.id))!.status).toBe('firing');
+      sim.setMark(ETH, a('2400'));
+      sim.setIndex(ETH, a('2390'));
+      await p.tick();
+      expect(sent).toHaveLength(3);
+      expect(sent[1]!.digest).toBe(sent[0]!.digest);
+      expect(sent[2]!.intent).toMatchObject({ side: 'sell', reduceOnly: true, price: a('2160') });
+      expect(sent[2]!.venueClientOrderId).not.toBe(sent[0]!.venueClientOrderId);
+      expect(await store.get(USER, stop.id)).toMatchObject({ status: 'fired', failure: null });
+      expect(await position()).toBeUndefined();
+      expect(await ourFills()).toHaveLength(1);
+      expect((await p.list(person, owner)).find((v) => v.id === stop.id)).toMatchObject({
+        status: 'filled',
+        venueClientOrderId: sent[2]!.venueClientOrderId,
+      });
+      await p.tick();
+      expect(sent).toHaveLength(3);
+    });
+
+    it('a stored order refused while the mark is still within its worst price is not sent again: the stop fails in the venue’s words', async () => {
+      plan = ['lose'];
+      const stop = await crossedStop();
+      // The mark climbs back above the stored worst price, but the venue now refuses the order outright.
+      const refuse = vi.spyOn(HttpUserVenue.prototype, 'submit').mockResolvedValueOnce({
+        definite: true,
+        accepted: false,
+        refusal: { venueId: 'test', code: 'venue_rejected', detail: 'TEST: the venue refused the close' },
+        asOf: new Date(),
+      });
+      sim.setMark(ETH, a('2750'));
+      await p.tick();
+      refuse.mockRestore();
+      expect(sent).toHaveLength(2);
+      expect(await store.get(USER, stop.id)).toMatchObject({ status: 'failed', failure: 'TEST: the venue refused the close' });
+      expect(await position()).toMatchObject({ size: a('1') });
+      await p.tick();
+      expect(sent).toHaveLength(2);
+    });
+
+    it('a first order that did land after all is read back, never sent again, and the stop is fired', async () => {
+      plan = ['land_then_lose'];
+      const stop = await crossedStop();
+      expect(sent).toHaveLength(1);
+      expect(await position()).toBeUndefined();
+      expect((await store.get(USER, stop.id))!.status).toBe('firing');
+      sim.setMark(ETH, a('2600'));
+      await p.tick();
+      expect(sent).toHaveLength(1);
+      expect(await store.get(USER, stop.id)).toMatchObject({ status: 'fired' });
+      expect(await ourFills()).toHaveLength(1);
+    });
   });
 
   /**

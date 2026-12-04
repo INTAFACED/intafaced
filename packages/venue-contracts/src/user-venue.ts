@@ -1533,6 +1533,21 @@ export interface UserVenueTransfer {
   readonly settledAt: Date;
 }
 
+/**
+ * One signed `update_isolated_margin` the venue applied, by its nonce: the venue's own record of the change, what a
+ * change whose answer was lost is settled from (J-derivatives-06 #4).
+ */
+export interface UserVenueMarginChange {
+  /** The nonce of the signed change, the only id the venue knows it by. */
+  readonly nonce: string;
+  readonly symbol: string;
+  readonly direction: UpdateIsolatedMarginIntent['direction'];
+  /** What the venue moved between free collateral and the position's margin. */
+  readonly amount: Amount;
+  /** The venue's own time for the change. */
+  readonly appliedAt: Date;
+}
+
 /** Every read is a snapshot of the venue's record at the venue's own time. */
 export interface AsOf<T> {
   readonly venueId: string;
@@ -1750,12 +1765,26 @@ export interface UserVenueMarket {
   readonly kind: 'spot' | 'perpetual';
   readonly baseAsset: string;
   readonly quoteAsset: string;
+  /**
+   * The balance (`UserVenueBalance.asset`, as `balances` names it) whose free amount pays a new order's margin on this
+   * market, set by the adapter from its own name for that account: a perpetual always names one (Hyperliquid's perp
+   * account is `USDC-PERP`, never its spot `USDC`); a spot market, which takes no margin, is `null`. A screen reads
+   * the margin available from this row and never guesses it from the quote asset; a row the balances leave out is not
+   * read, never zero.
+   */
+  readonly marginBalance: string | null;
   /** What this venue offers on this market. Anything else refuses `not_offered`. */
   readonly orderTypes: readonly VenueOrderType[];
   readonly timeInForce: readonly VenueTimeInForce[];
   readonly marginModes: readonly VenueMarginMode[];
   readonly maxLeverageBps: number | null;
+  /** The finest price step the venue takes on this market. */
   readonly tickSize: Amount;
+  /**
+   * The most significant figures the venue takes in a price that is not a whole number, so the step coarsens as the
+   * price grows (Hyperliquid: 5, so BTC at 54,731 steps by 1, not by its tick of 0.1). Absent or null: no such cap.
+   */
+  readonly priceSignificantFigures?: number | null;
   readonly lotSize: Amount;
   /** The venue's published fee for this account, or `known: false`. */
   readonly makerFeeBps: MaybeKnown<Amount>;
@@ -1911,6 +1940,19 @@ export interface VenuePerpetualPrice {
   readonly markPrice: Amount;
   readonly indexPrice?: Amount;
   readonly openPrice?: Amount;
+  readonly baseVolume?: Amount;
+  readonly volume?: Amount;
+}
+
+/**
+ * A spot market's last 24 hours as the venue publishes them in one public read, no account: the day's highest and lowest
+ * price and its volume in the base asset (`baseVolume`) and in the quote asset (`volume`). A figure the venue does not
+ * publish is left out, never made from a part of the day (a tape that answers only its newest trades).
+ */
+export interface VenueSpotDay {
+  readonly symbol: string;
+  readonly highPrice?: Amount;
+  readonly lowPrice?: Amount;
   readonly baseVolume?: Amount;
   readonly volume?: Amount;
 }
@@ -2309,6 +2351,12 @@ export interface UserVenue {
   perpetualPrices?(): Promise<AsOf<readonly VenuePerpetualPrice[]>>;
 
   /**
+   * Every listed spot market's last 24 hours as the venue publishes them, in one read, no account (the markets list's spot
+   * rows). Optional: a venue (or an adapter) that publishes none leaves it out, and those rows then show no day's figures.
+   */
+  spotDays?(): Promise<AsOf<readonly VenueSpotDay[]>>;
+
+  /**
    * The funding rates this venue published for the perpetual `symbol` at each settled interval since `since`, oldest
    * first, no account (J-charts-desk-04 #6: a chart's funding study). Refuses `unknown_market` for a symbol it does not
    * list and `not_offered` for a market with no published funding. Optional: a venue (or an adapter) that does not read
@@ -2491,6 +2539,12 @@ export interface UserVenue {
    * Refuses `venue_rejected` with no isolated position open there. Optional: a venue that reads none leaves it out.
    */
   isolatedMargin?(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueIsolatedMargin>>;
+  /**
+   * One signed `update_isolated_margin` by its nonce, as the venue applied it. `null` is a confirmed miss: the venue
+   * applied no change under that nonce. Optional: a venue that reads none leaves it out, and a change whose answer was
+   * lost stays unsettled.
+   */
+  marginChange?(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueMarginChange | null>>;
   /** The account's margin summary as the venue reports it (J-derivatives-06 #1). Optional: absent, not read. */
   accountSummary?(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary>>;
   /**

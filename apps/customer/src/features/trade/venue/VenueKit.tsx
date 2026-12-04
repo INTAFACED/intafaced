@@ -1,4 +1,4 @@
-import { useVenueRead } from './shared-read';
+import { useFreshAsOf, useVenueRead } from './shared-read';
 import { createContext, useCallback, useContext, useRef, type ReactNode } from 'react';
 import { EmailProofNotice } from '../../account';
 import { Button, Checkbox, HIDDEN_MASK, Tag } from '@intafaced/ui/lit';
@@ -25,7 +25,7 @@ import {
 import type { VenueMode } from '../use-venue-mode';
 import { venueCopy } from './venue-copy';
 import { feeShown } from './fee-rates';
-import { VENUE_POLL_MS } from './poll';
+import { READ_STALE, VENUE_POLL_MS } from './poll';
 import { useAsOfText, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
@@ -51,12 +51,18 @@ export function Known({ value, render = (v) => displayAmount(v) }: { value: Mayb
   return <>{value.known ? render(value.value) : t('Not known')}</>;
 }
 
-export function AsOfLine({ asOf }: { asOf: string | null }) {
+/**
+ * When the venue answered: `of` an answer, the newest time it was read (a shared read that answers the same isn't published
+ * again, so the answer's own `asOf` is when it last changed; useFreshAsOf); `asOf` a time as it is.
+ */
+export function AsOfLine({ asOf, of }: { asOf?: string | null; of?: { asOf: string } | null }) {
   const text = useAsOfText();
-  if (!asOf) return null;
+  const fresh = useFreshAsOf(of);
+  const at = of === undefined ? asOf : fresh;
+  if (!at) return null;
   return (
     <p className="lt-quiet" data-testid="venue-as-of">
-      {text(asOf)}
+      {text(at)}
     </p>
   );
 }
@@ -97,6 +103,7 @@ export function VenueHeader({ status, title, feeLine }: { status: VenueUp; title
 
 // The wallet panel is drawn from the Volt kit in its own file, so a room that shows it draws only from the kit.
 export { WalletBar } from './WalletBar';
+export { useOwnMadeWalletConnectedOnEveryDevice } from './own-wallet';
 
 /** The connected wallet's address, lowercase, which is the venue account's owner; null until connected on the right network. */
 export function useOwner(): string | null {
@@ -493,7 +500,11 @@ export function ReadProblem({ failure, venueName }: { failure: { message: string
   const down = failure.code === 'trade.venue.venue_down';
   return (
     <p className="lt-note lt-note-bad" role="alert" data-testid="venue-read-problem">
-      {down ? t('Venue down', { venue: venueName, detail: failure.message }) : t('Read failed', { detail: failure.message })}
+      {down
+        ? t('Venue down', { venue: venueName, detail: failure.message })
+        : failure.code === READ_STALE
+          ? t('Read stale')
+          : t('Read failed', { detail: failure.message })}
     </p>
   );
 }
@@ -543,7 +554,7 @@ export function BalancesPanel({
       ) : balances ? (
         <p className="lt-quiet">{t('No balances')}</p>
       ) : null}
-      <AsOfLine asOf={balances?.asOf ?? null} />
+      <AsOfLine of={balances} />
     </section>
   );
 }
@@ -789,7 +800,7 @@ export function FillsTable({
           }
         />
       )}
-      <AsOfLine asOf={fills?.asOf ?? null} />
+      <AsOfLine of={fills} />
     </div>
   );
 }
@@ -982,6 +993,7 @@ export function OrdersTable({
             {
               key: 'actions',
               label: '',
+              cellMarks: () => ({ 'data-cell': 'actions' }),
               cell: (o) => (
                 <>
                   {onEdit && o.venueClientOrderId && (o.status === 'open' || o.status === 'partially_filled') ? (
@@ -1005,7 +1017,7 @@ export function OrdersTable({
           rowMarks={(o) => ({ 'data-client-order-id': o.venueClientOrderId ?? '' })}
         />
       )}
-      <AsOfLine asOf={orders?.asOf ?? null} />
+      <AsOfLine of={orders} />
     </div>
   );
 }

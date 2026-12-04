@@ -25,6 +25,7 @@ import { DeskIcon, type DeskIconName } from './desk-icons';
 import { DeskMarkets } from './DeskMarkets';
 import { AccountPnl, ClosedTrades } from './DeskPnl';
 import { DeskAsset } from './DeskAsset';
+import { ContractChart } from './ContractChart';
 import { OptionChain, OptionPayoff, useDeskOptions, type DeskOptions } from './DeskOptions';
 import { DeskScanner } from './DeskScanner';
 import { FloatingTicket, useFloatingTicket } from './FloatingTicket';
@@ -33,7 +34,7 @@ import { PANEL_WORDS, PanelGallery } from './PanelGallery';
 import { useLayoutsDesk } from './layouts-book';
 import { BookColumn, PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from './PerpsChart';
 import { askedToOpen, usePopover } from './popover';
-import { useTradingKeys } from './trading-keys';
+import { useSearchKey, useTradingKeys } from './trading-keys';
 import {
   activeLayout,
   addPanel,
@@ -77,6 +78,7 @@ import {
   type Place,
   type Refusal,
   type Tree,
+  holdsOptions,
 } from './layouts';
 
 /**
@@ -102,7 +104,7 @@ export function PerpsFrame(parts: DeskParts) {
   const other = parts.perps.find((m) => m.symbol !== parts.market.symbol) ?? parts.market;
   const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other.symbol } };
   const names = presetNames(t);
-  const { book, layouts: held, unkept, problem } = useLayoutsDesk();
+  const { book, layouts: held, unkept, problem, hidden } = useLayoutsDesk();
   const [first] = useState(() => book.firstOf(firstLayouts(names, markets)));
   const state: PerpLayouts = held ?? first;
   const setState = (next: PerpLayouts | ((held: PerpLayouts) => PerpLayouts)) =>
@@ -156,6 +158,7 @@ export function PerpsFrame(parts: DeskParts) {
   };
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => layoutKey(e, move, setAdding));
   useTradingKeys(parts.keys);
+  useSearchKey(layer);
   const tree = treeOf(desk);
   const panelProps = {
     parts,
@@ -226,9 +229,15 @@ export function PerpsFrame(parts: DeskParts) {
             )
           : null}
         {parts.alerts}
+        {parts.question}
         {unkept ? (
           <p className="pd-unkept" role="status" data-testid="perps-layouts-unkept">
             {t('Layouts not kept')}
+          </p>
+        ) : null}
+        {hidden > 0 ? (
+          <p className="pd-unkept" role="status" data-testid="perps-layouts-hidden" data-count={hidden}>
+            {t('Layouts hidden', { count: String(hidden) })}
           </p>
         ) : null}
         {problem ? (
@@ -321,6 +330,33 @@ function fitToWindow(el: HTMLDivElement | null) {
   return () => watch.disconnect();
 }
 
+function scrollShownTabIntoStrip(key: HTMLButtonElement | null) {
+  const tab = key?.parentElement;
+  const strip = tab?.parentElement;
+  if (!tab || !strip) return;
+  const t = tab.getBoundingClientRect();
+  const s = strip.getBoundingClientRect();
+  const past = t.right > s.right ? t.right - s.right : t.left < s.left ? t.left - s.left : 0;
+  if (past !== 0) strip.scrollBy({ left: past });
+}
+
+/**
+ * The column with a panel below the window rests on its docked panels or on that panel, never between them with a strip
+ * of it at the window's edge: a scroll that ends between them goes on the way it was going.
+ */
+function restWhole(column: HTMLDivElement | null) {
+  if (!column) return;
+  let rested = column.scrollTop;
+  const settle = () => {
+    const end = column.scrollHeight - column.clientHeight;
+    const at = column.scrollTop;
+    if (at > 1 && at < end - 1) column.scrollTo({ top: at > rested ? end : 0 });
+    else rested = at;
+  };
+  column.addEventListener('scrollend', settle);
+  return () => column.removeEventListener('scrollend', settle);
+}
+
 /**
  * The layout tabs at the start of the top bar (S10): one per layout, the shown one lit, each with its own menu (rename,
  * delete); then + opens the new-layout popover: start from scratch, or from one of the presets. + sits after the
@@ -363,6 +399,7 @@ function LayoutTabs({
                 tone="bare"
                 className="tab-main"
                 aria-current={shown ? 'true' : undefined}
+                ref={shown ? scrollShownTabIntoStrip : undefined}
                 title={i < 8 ? t('Layout key', { n: i + 1 }) : undefined}
                 onClick={() => move((held) => switchTo(held, one.id))}
               >
@@ -630,7 +667,7 @@ function Node({
   const part = (inner: Tree) => <Node tree={inner} box={box} drag={drag} desk={desk} setDesk={setDesk} />;
   if (below && !(tree.kind === 'split' && tree.axis === 'cols'))
     return (
-      <div className={root ? 'pd-column pd-frame' : 'pd-column'} data-testid={root ? 'perps-frame' : undefined}>
+      <div className={root ? 'pd-column pd-frame' : 'pd-column'} data-testid={root ? 'perps-frame' : undefined} ref={restWhole}>
         <div className="pd-column-window">{part(tree)}</div>
         <div className="pd-column-window">{part({ kind: 'panel', panel: below })}</div>
       </div>
@@ -795,6 +832,12 @@ function LayoutPanel({
     },
   };
   const totals = panel === totalsHost(desk) ? <div data-testid="perps-totals">{parts.totals}</div> : null;
+  if (isChart && options.contract !== null && holdsOptions(desk) && same[0] === panel)
+    return (
+      <Panel name={name} head={head} testId={testId} type={panel.type}>
+        <ContractChart options={options} base={shown.baseAsset} />
+      </Panel>
+    );
   if (isChart)
     return (
       <PerpsChart
@@ -875,7 +918,6 @@ function LayoutPanel({
             if (next) head.choose(next.symbol);
           }}
           bar={bar}
-          keys={keys}
           layer={layer}
         />
       ) : panel.type === 'option-payoff' ? (

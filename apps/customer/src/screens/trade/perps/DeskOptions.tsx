@@ -9,7 +9,7 @@ import { isComplete, isOpen } from '../options/ChainTab';
 import { useCheckStatus } from '../options/check';
 import { optionsCopy } from '../options/copy';
 import { useOptionMarkets, useOptionOrders, useOptionQuotes, useOptionsPolicy } from '../options/data';
-import { analyse, policyGaps, timeLeft, type Right } from '../options/model';
+import { analyse, policyGaps, timeLeft, type Right, type Side } from '../options/model';
 import { OrdersTab } from '../options/OrdersTab';
 import { PayoffResult } from '../options/PayoffResult';
 import { RefusedRegion, useFigure } from '../options/shared';
@@ -33,10 +33,23 @@ import './options.css';
  */
 export function useDeskOptions() {
   const [contract, setContract] = useState<string | null>(null);
+  const [ticket, setTicket] = useState(false);
   const entry = useState(BLANK_ENTRY);
-  return { contract, setContract, entry };
+  return { contract, setContract, ticket, setTicket, entry };
 }
 export type DeskOptions = ReturnType<typeof useDeskOptions>;
+
+/**
+ * Opens the ticket on `symbol` for `side`: another contract, or another side, starts on one contract (or the size typed)
+ * at its quote's price for that side, the ask to buy and the bid to sell; the same contract and side keep what was typed.
+ */
+export function openTicket(options: DeskOptions, symbol: string, side: Side, quote: OptionQuote | undefined) {
+  const [held, setEntry] = options.entry;
+  if (symbol !== options.contract || side !== held.side)
+    setEntry({ side, size: held.size === '' ? '1' : held.size, price: (side === 'buy' ? quote?.ask : quote?.bid) ?? '' });
+  options.setContract(symbol);
+  options.setTicket(true);
+}
 
 /** The desk trades paper contracts only: whatever the policy says of live orders, a live contract's ticket stays disabled. */
 function paperOnly(policy: Loadable<OptionsPolicy>): Loadable<OptionsPolicy> {
@@ -49,24 +62,23 @@ const dayOf = (m: ListedMarket) => m.expiryDatetime?.slice(0, 10) ?? null;
 
 /**
  * The options chain on the panel's market: its contracts by strike, highest first, the market's price between them, for
- * one side, type and expiry; a row opens its order ticket over the desk. Beside it, the result at expiry of the order
- * typed, and the person's option orders. A contract with no published terms lists under every type and expiry.
+ * the side, type and expiry picked above it; a row opens its order ticket over the desk, on one contract at its quote's
+ * price. Beside it, the result at expiry of the order typed, and the person's option orders. A contract with no published
+ * terms lists under every type and expiry.
  */
 export function OptionChain({
   options,
   under,
   choose,
   bar,
-  keys,
   layer,
 }: {
   options: DeskOptions;
   under: VenueMarket;
   /** Moves the panel's market to the one on this asset. */
   choose: (base: string) => void;
-  /** Where the panel's row takes the chain's views, and its filter key. */
+  /** Where the panel's row takes the chain's views. */
   bar: HTMLElement | null;
-  keys: HTMLElement | null;
   layer: React.RefObject<HTMLDivElement | null>;
 }) {
   const { t } = deskOptionsCopy.useCopy();
@@ -80,18 +92,12 @@ export function OptionChain({
   const { record } = useDeskSettingsRecord();
   const { check, note } = useCheckStatus(writer, options.contract);
   const [view, setView] = useState<(typeof VIEWS)[number]>('Chain');
-  const [filters, setFilters] = useState(false);
-  const [ticket, setTicket] = useState(false);
   const bySymbol = useMemo(() => new Map((markets.status === 'ready' ? markets.data : []).map((m) => [m.symbol, m])), [markets]);
   const symbols = useMemo(() => new Set(bySymbol.keys()), [bySymbol]);
   const orders = useOptionOrders(symbols, view === 'Orders');
   const market = options.contract === null ? null : (bySymbol.get(options.contract) ?? null);
-  const [, setEntry] = options.entry;
-  const pick = (symbol: string) => {
-    if (symbol !== options.contract) setEntry((held) => ({ ...held, price: '' }));
-    options.setContract(symbol);
-    setTicket(true);
-  };
+  const quotes = useOptionQuotes(under.baseAsset);
+  const pick = (symbol: string) => openTicket(options, symbol, options.entry[0].side, quotes.get(symbol));
   const notice = (
     <>
       <WriteNotice writer={writer} onCheck={(id) => void check(id)} done={o('Request done')} />
@@ -102,7 +108,7 @@ export function OptionChain({
       ) : null}
     </>
   );
-  const open = ticket && market !== null;
+  const open = options.ticket && market !== null;
   return (
     <div className="rd pd-own pdo">
       {bar
@@ -131,21 +137,6 @@ export function OptionChain({
             bar,
           )
         : null}
-      {keys && view === 'Chain'
-        ? createPortal(
-            <Button
-              tone="bare"
-              className="chrome-btn"
-              aria-label={t('Filter menu')}
-              title={t('Filter menu')}
-              aria-expanded={filters}
-              onClick={() => setFilters(!filters)}
-            >
-              <DeskIcon name="filter" />
-            </Button>,
-            keys,
-          )
-        : null}
       {open ? null : notice}
       {view === 'Returns' ? (
         <div className="pdo-page">
@@ -156,17 +147,18 @@ export function OptionChain({
           <OrdersTab open={orders.open} closed={orders.closed} markets={bySymbol} writer={writer} />
         </div>
       ) : (
-        <Chain options={options} under={under} choose={choose} markets={markets} policy={policy} filters={filters} pick={pick} />
+        <Chain options={options} under={under} choose={choose} markets={markets} policy={policy} quotes={quotes} pick={pick} />
       )}
       {open ? (
         <OptionTicket
           market={market}
+          quote={quotes.get(market.symbol)}
           policy={paperOnly(policy)}
           writer={writer}
           entry={options.entry}
           startTif={keptSettings(record).orders?.option?.timeInForce}
           layer={layer}
-          close={() => setTicket(false)}
+          close={() => options.setTicket(false)}
           notice={notice}
         />
       ) : null}
@@ -180,7 +172,7 @@ function Chain({
   choose,
   markets,
   policy,
-  filters,
+  quotes,
   pick,
 }: {
   options: DeskOptions;
@@ -188,14 +180,14 @@ function Chain({
   choose: (base: string) => void;
   markets: Loadable<ListedMarket[]>;
   policy: Loadable<OptionsPolicy>;
-  filters: boolean;
+  /** Each contract's figures, by symbol, when the service has any. */
+  quotes: ReadonlyMap<string, OptionQuote>;
   pick: (symbol: string) => void;
 }) {
   const { t } = deskOptionsCopy.useCopy();
   const { t: o } = optionsCopy.useCopy();
   const now = useNow(30_000);
   const [{ side }, setEntry] = options.entry;
-  const quotes = useOptionQuotes(under.baseAsset);
   const [right, setRight] = useState<Right>('call');
   const [day, setDay] = useState<string | null>(null);
   const [falling, setFalling] = useState(true);
@@ -253,39 +245,41 @@ function Chain({
   );
   return (
     <>
-      {filters ? (
-        <div className="lo-chain-controls">
-          <Pair
-            label={o('Buy or sell')}
-            value={side}
-            options={[
-              ['buy', o('Buy')],
-              ['sell', o('Sell')],
-            ]}
-            onPick={(next) => setEntry((held) => ({ ...held, side: next }))}
+      <div className="lo-chain-controls">
+        <Pair
+          label={o('Buy or sell')}
+          value={side}
+          options={[
+            ['buy', o('Buy')],
+            ['sell', o('Sell')],
+          ]}
+          onPick={(next) => {
+            const picked = options.contract === null ? undefined : quotes.get(options.contract);
+            const price = next === 'buy' ? picked?.ask : picked?.bid;
+            setEntry((held) => ({ ...held, side: next, price: price ?? held.price }));
+          }}
+        />
+        <Pair
+          label={o('Call or put')}
+          value={right}
+          options={[
+            ['call', o('Call')],
+            ['put', o('Put')],
+          ]}
+          onPick={setRight}
+        />
+        <span className="lo-select-wrap">
+          <Select
+            label={o('Expiry')}
+            value={expiry ?? ''}
+            options={days.map((one) => ({ value: one, label: formatDay(one) }))}
+            onChange={setDay}
           />
-          <Pair
-            label={o('Call or put')}
-            value={right}
-            options={[
-              ['call', o('Call')],
-              ['put', o('Put')],
-            ]}
-            onPick={setRight}
-          />
-          <span className="lo-select-wrap">
-            <Select
-              label={o('Expiry')}
-              value={expiry ?? ''}
-              options={days.map((one) => ({ value: one, label: formatDay(one) }))}
-              onChange={setDay}
-            />
-            <span className="lo-select-chev">
-              <DeskIcon name="chevron" />
-            </span>
+          <span className="lo-select-chev">
+            <DeskIcon name="chevron" />
           </span>
-        </div>
-      ) : null}
+        </span>
+      </div>
       <div className="chain-table" role="table" aria-label={o('Option contracts')}>
         <div className="chain-head" role="row">
           <span className="chain-cell" role="columnheader" />
@@ -300,7 +294,7 @@ function Chain({
               {o('Strike')} <DeskIcon name="sortUp" />
             </Button>
           </span>
-          {(['Vol', 'OI', 'COP', side === 'buy' ? 'Ask' : 'Bid'] as const).map((head) => (
+          {(['Vol', 'OI', 'COP', 'Delta', side === 'buy' ? 'Ask' : 'Bid'] as const).map((head) => (
             <span key={head} className="chain-cell" role="columnheader">
               {t(head)}
             </span>
@@ -351,7 +345,7 @@ function Pair<V extends string>({
   );
 }
 
-/** One contract: its strike and the key that opens its ticket; its chevron unfolds its terms. */
+/** One contract: its strike and figures; pressing the row (or Enter or Space on it) opens its ticket, its chevron unfolds its terms. */
 function ChainRow({
   market: m,
   quote,
@@ -383,11 +377,27 @@ function ChainRow({
     ['Vol', fmtAmount(quote?.volume)],
     ['OI', fmtAmount(quote?.openInterest)],
     ['COP', fmtPct(quote?.chanceOfProfit?.[side], { signed: false, places: 1 })],
+    ['Delta', fmtAmount(quote?.delta, { places: 4, fixed: true })],
   ] as const;
   const state = !isComplete(m) ? o('Terms incomplete') : isOpen(m) ? o('Open') : o('Closed');
   return (
     <>
-      <div className="chain-row" role="row" data-symbol={m.symbol} data-picked={picked || undefined}>
+      <div
+        className="chain-row"
+        role="row"
+        tabIndex={0}
+        aria-label={t('Open ticket', { contract: name })}
+        data-symbol={m.symbol}
+        data-picked={picked || undefined}
+        onClick={(e) => {
+          if (!(e.target as Element).closest('button')) pick(m.symbol);
+        }}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+          e.preventDefault();
+          pick(m.symbol);
+        }}
+      >
         <span className="chain-cell chain-expand" role="cell">
           <Button
             tone="bare"
