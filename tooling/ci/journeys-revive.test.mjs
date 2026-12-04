@@ -971,10 +971,20 @@ const C_MAIN = [
   [moneyMain(47301417083, 7370, '2026-12-04T08:53:00Z', 'success'), []],
   [moneyMain(47307466335, 7421, '2026-12-04T09:32:25Z', 'success'), []],
 ];
+const C_FILES = {
+  'CI merge seal': 'merge-seal.yml',
+  'CI review': 'ci-review.yml',
+  'PR checks': 'pr-checks.yml',
+  'Real-app journeys': 'real-app-journeys.yml',
+  'Model check': 'model-check.yml',
+  'Customer Money browser checks': 'customer-money-browser.yml',
+  CI: 'ci.yml',
+};
 const headRun = (id, n, name, created, conclusion, status = 'completed') => ({
   id,
   run_number: n,
   name,
+  path: `.github/workflows/${C_FILES[name]}`,
   event: name === 'CI merge seal' ? 'pull_request_target' : 'pull_request',
   status,
   conclusion: status === 'completed' ? conclusion : null,
@@ -996,11 +1006,16 @@ const c13070Runs = () => [
 ];
 const C_SHA = '864488a6575c7c92a1f93cdced3d742aac7faa45';
 const c13070 = (over = {}) =>
-  heldPull({ number: 13070, head: { ref: 'fix/12937-pictures-customer-2', sha: C_SHA, repo: { full_name: REPO } }, ...over });
+  heldPull({
+    number: 13070,
+    base: { ref: 'main' },
+    head: { ref: 'fix/12937-pictures-customer-2', sha: C_SHA, repo: { full_name: REPO } },
+    ...over,
+  });
 
 /** main: [[run, failedSteps]]; prs: [{ pr, runs, jobs? }] (jobs: the Money browser checks run's). */
-function checksIo({ main = C_MAIN, prs, update = 202, mergeable = true }) {
-  const calls = { updated: [], rebased: [], jobsRead: [] };
+function checksIo({ main = C_MAIN, prs, update = 202, mergeable = true, holds = false }) {
+  const calls = { updated: [], rebased: [], jobsRead: [], contains: [] };
   const jobsOf = new Map(main.map(([r, failed]) => [r.id, moneyJobs(failed)]));
   for (const p of prs) for (const r of p.runs) if (r.name === HELD_CHECKS[0].workflow) jobsOf.set(r.id, p.jobs ?? moneyJobs([PERP]));
   return {
@@ -1011,6 +1026,7 @@ function checksIo({ main = C_MAIN, prs, update = 202, mergeable = true }) {
       checkRuns: async (file) => (assert.equal(file, 'customer-money-browser.yml'), main.map(([r]) => r)),
       jobs: async (r) => (calls.jobsRead.push(r.id), jobsOf.get(r.id)),
       pull: async (n) => ({ number: n, mergeable }),
+      contains: async (base, head) => (calls.contains.push([base, head]), holds),
       updateBranch: async (pr) => (calls.updated.push(pr.number), { ok: update >= 200 && update < 300, status: update }),
       rebaseBranch: async (pr) => (calls.rebased.push(pr.number), { ok: update >= 200 && update < 300, status: update }),
     },
@@ -1090,10 +1106,38 @@ test('main-trust.yml runs the held pass after each Money browser checks run on m
   const job = trust.slice(trust.indexOf('\n  held:\n'), trust.indexOf('\n  revive:\n'));
   assert.ok(trust.includes('workflows: [CI, Order-path CX-8, Customer Money browser checks, Real-app journeys, PR checks]'));
   assert.ok(job.includes(`github.event.workflow_run.name == '${HELD_CHECKS[0].workflow}'`));
+  // Main's own runs alone: a pull request's run of either workflow never starts it.
+  assert.ok(
+    job.includes(
+      "(github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch' ||\n      github.event.workflow_run.event == 'schedule')",
+    ),
+  );
   assert.ok(job.includes("MODE: ${{ github.event.workflow_run.name == 'Real-app journeys' && 'held' || 'held-checks' }}"));
   assert.ok(job.includes('run: node tooling/ci/journeys-revive.mjs "$MODE"'));
   const money = readFileSync(new URL(`../../.github/workflows/${HELD_CHECKS[0].file}`, import.meta.url), 'utf8');
   assert.match(money, new RegExp(`^name: ${HELD_CHECKS[0].workflow}$`, 'm'));
   assert.match(money, new RegExp(`\\n    name: ${HELD_CHECKS[0].job}\\n`));
   assert.ok(money.includes(`- name: ${PERP}\n`), 'the replayed step still has its name');
+});
+
+test("GPT's read of #13196: a dispatch, a seal still running, another base or a head holding main's recovery is left as it is", async () => {
+  // A green dispatch of the check on the same head never stands in for the pull request's red run, nor hides it.
+  const dispatch = { ...headRun(1, 7400, 'Customer Money browser checks', '2026-12-04T09:00:00Z', 'success'), event: 'workflow_dispatch' };
+  const d = checksIo({ prs: [{ pr: c13070(), runs: [dispatch, ...c13070Runs()] }] });
+  assert.deepEqual(await heldChecksTick({ repo: REPO, now: C_NOW, io: d.io }).then(() => d.calls.updated), [13070]);
+  const redDispatch = { ...dispatch, conclusion: 'failure' };
+  const rd = checksIo({ prs: [{ pr: c13070(), runs: [redDispatch, ...c13070Runs()] }] });
+  assert.match((await heldChecksTick({ repo: REPO, now: C_NOW, io: rd.io }))[0], /Customer Money browser checks failure on its head too/);
+  // The seal still running is waited for.
+  const sealGoing = headRun(2, 18700, 'CI merge seal', '2026-12-04T09:00:00Z', null, 'in_progress');
+  const s = checksIo({ prs: [{ pr: c13070(), runs: [sealGoing, ...c13070Runs()] }] });
+  assert.match((await heldChecksTick({ repo: REPO, now: C_NOW, io: s.io }))[0], /CI merge seal in_progress on its head too/);
+  // GitHub's update merges the pull request's own base: one stacked on another branch is never read.
+  const stacked = checksIo({ prs: [{ pr: c13070({ base: { ref: 'fix/other' } }), runs: c13070Runs() }] });
+  assert.deepEqual(await heldChecksTick({ repo: REPO, now: C_NOW, io: stacked.io }), []);
+  // A head already holding main's recovery commit (a re-run of main moved the recovery later) is its own.
+  const holds = checksIo({ prs: [{ pr: c13070(), runs: c13070Runs() }], holds: true });
+  assert.match((await heldChecksTick({ repo: REPO, now: C_NOW, io: holds.io }))[0], /already holds main's recovery in run 7370/);
+  assert.deepEqual(holds.calls.updated, []);
+  assert.deepEqual(holds.calls.contains, [[C_MAIN[4][0].head_sha, C_SHA]]);
 });

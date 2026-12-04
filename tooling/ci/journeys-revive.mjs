@@ -479,30 +479,35 @@ export async function mainRecovery({ repo, now, runs, io, job }) {
  * that check's run, failed only on steps main was red on, and started before main recovered from them, is brought onto
  * a fresh head as heldTick brings it. Bounded as heldTick is: the fresh head's run starts after main's recovery, so it is
  * acted on at most once per recovery. A run still going on its head, or any other red there, leaves it as it is.
- * `io` adds to heldTick's: allHeadRuns(sha), every workflow's runs on a head, and checkRuns(file), a check's runs on main.
+ * `io` adds to heldTick's: allHeadRuns(sha), every workflow's runs on a head, checkRuns(file), a check's runs on main, and
+ * contains(base, head), whether head holds commit base.
  */
 export async function heldChecksTick({ repo, now, io, check = HELD_CHECKS[0] }) {
   const out = [];
   let main;
   for (const pr of await io.openPulls()) {
-    if (pr.draft || !pr.auto_merge || pr.head?.repo?.full_name !== repo) continue;
+    // GitHub's update merges the pull request's own base: only one into main is brought onto main.
+    if (pr.draft || !pr.auto_merge || pr.head?.repo?.full_name !== repo || pr.base?.ref !== 'main') continue;
     const label = (pr.labels ?? []).map((l) => l?.name ?? l).find((l) => HELD_LABELS.includes(l));
     if (label) {
       out.push(`#${pr.number}: labelled ${label}, left as it is`);
       continue;
     }
-    // The newest run of each workflow on its head.
+    // The newest run of each workflow file and trigger on its head, so a dispatch never stands in for the pull request's run.
+    const key = (r) => `${r.path ?? r.name} ${r.event}`;
     const newest = new Map();
     for (const r of await io.allHeadRuns(pr.head.sha)) {
-      const o = newest.get(r.name);
+      const o = newest.get(key(r));
       if (!o || Date.parse(r.created_at) > Date.parse(o.created_at) || (r.created_at === o.created_at && r.id > o.id))
-        newest.set(r.name, r);
+        newest.set(key(r), r);
     }
-    const run = newest.get(check.workflow);
+    const run = newest.get(`.github/workflows/${check.file} pull_request`);
     if (!run || run.status !== 'completed' || run.conclusion !== 'failure') continue;
     const said = `#${pr.number}: ${check.workflow} run ${run.run_number}`;
+    // The seal's finished red only follows the others'; a seal still running is waited for.
     const others = [...newest.values()].filter(
-      (r) => r !== run && r.name !== SEAL_WORKFLOW && (r.status !== 'completed' || !GREEN.includes(r.conclusion)),
+      (r) =>
+        r !== run && !(r.name === SEAL_WORKFLOW && r.status === 'completed') && (r.status !== 'completed' || !GREEN.includes(r.conclusion)),
     );
     if (others.length) {
       out.push(
@@ -524,6 +529,11 @@ export async function heldChecksTick({ repo, now, io, check = HELD_CHECKS[0] }) 
     const own = steps.filter((s) => !main.steps.has(s));
     if (own.length) {
       out.push(`${said}: its own red (${own.join(', ')}), left as it is`);
+      continue;
+    }
+    // A head that already holds main's recovery is its own red, whichever later green run main counts from after a re-run.
+    if (await io.contains(main.recovered.head_sha, pr.head.sha)) {
+      out.push(`${said}: its head already holds main's recovery in run ${main.recovered.run_number}, left as it is`);
       continue;
     }
     out.push(
@@ -633,6 +643,9 @@ export function githubIo(repo, { writeToken } = {}) {
     jobLog: async (job) => (await gh('GET', `/repos/${repo}/actions/jobs/${job.id}/logs`, undefined, true)).text,
     openPulls: async () => (await gh('GET', `/repos/${repo}/pulls?state=open&per_page=100`)).json,
     allHeadRuns: async (sha) => (await gh('GET', `/repos/${repo}/actions/runs?head_sha=${sha}&per_page=100`)).json.workflow_runs,
+    // Whether `head` holds commit `base` (the compare from base to head is ahead or identical).
+    contains: async (base, head) =>
+      ['ahead', 'identical'].includes((await gh('GET', `/repos/${repo}/compare/${base}...${head}`)).json?.status),
     checkRuns: async (file) =>
       (await gh('GET', `/repos/${repo}/actions/workflows/${file}/runs?branch=main&per_page=100`)).json.workflow_runs,
     // A merge commit from main onto the branch; expected_head_sha so a head that moved since is not touched (422).
