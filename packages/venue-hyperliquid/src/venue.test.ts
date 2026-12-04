@@ -123,6 +123,7 @@ function fakeVenue(): Fake {
       }),
       activeAssetData: () => ({ leverage: { type: 'cross', value: 10 } }),
       clearinghouseState: () => ({ marginSummary: { accountValue: '0' }, withdrawable: '0', assetPositions: [], time: NOW }),
+      frontendOpenOrders: () => [],
     },
     fetch: async (url, init) => {
       const body = JSON.parse(init.body) as Record<string, unknown>;
@@ -1002,6 +1003,53 @@ describe('preview reads the venue and sends nothing', () => {
     // A short on another coin closes nothing here.
     fake.info.clearinghouseState = () => ({ assetPositions: [{ type: 'oneWay', position: { coin: 'ETH', szi: '-2' } }], time: NOW });
     expect(margin(await at('sell', '0.5'))[1]).toEqual({ known: true, value: a('3000') });
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+
+  it('a second order against the position: what resting orders on that side already close is not closed again (#13107)', async () => {
+    const fake = fakeVenue();
+    fake.info.userFees = () => FEES;
+    fake.info.l2Book = book([], []);
+    // A 0.5 BTC long at 10x, with a resting sell of 0.3 that closes 0.3 of it.
+    fake.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '10000' },
+      withdrawable: '7000',
+      assetPositions: [{ type: 'oneWay', position: { coin: 'BTC', szi: '0.5' } }],
+      time: NOW,
+    });
+    const resting = (over: Record<string, unknown>) => ({
+      coin: 'BTC',
+      side: 'A',
+      limitPx: '61000',
+      sz: '0.3',
+      origSz: '0.3',
+      oid: 9,
+      timestamp: NOW,
+      reduceOnly: false,
+      isTrigger: false,
+      ...over,
+    });
+    fake.info.frontendOpenOrders = () => [resting({})];
+    const v = venueWith(fake);
+    const at = (side: 'buy' | 'sell', amount: string) =>
+      v.preview(account, order({ symbol: 'BTC-PERP', side, amount: a(amount), price: a('60000') })).then((r) => r.value);
+    const margin = (p: Awaited<ReturnType<typeof at>>) => p.perpetual?.initialMargin;
+    // A second sell of 0.5: 0.2 is left to close, 0.3 opens a short, 0.3 × 60,000 / 10 = 1,800.
+    expect(margin(await at('sell', '0.5'))).toEqual({ known: true, value: a('1800') });
+    expect((await at('sell', '0.5')).lock).toEqual({ asset: 'USDC-PERP', amount: a('1800') });
+    // A sell of 0.2 still closes only: no margin.
+    expect(margin(await at('sell', '0.2'))).toEqual({ known: true, value: a('0') });
+    // Resting sells of 0.6 already close it all: all of the new sell opens, 0.5 × 60,000 / 10 = 3,000.
+    fake.info.frontendOpenOrders = () => [resting({}), resting({ oid: 10, sz: '0.3' })];
+    expect(margin(await at('sell', '0.5'))).toEqual({ known: true, value: a('3000') });
+    // A reduce-only or trigger sell, a buy, or a sell on another coin closes no share of it: the 0.5 sell closes it all.
+    fake.info.frontendOpenOrders = () => [
+      resting({ reduceOnly: true }),
+      resting({ oid: 11, isTrigger: true, reduceOnly: true }),
+      resting({ oid: 12, side: 'B' }),
+      resting({ oid: 13, coin: 'ETH' }),
+    ];
+    expect(margin(await at('sell', '0.5'))).toEqual({ known: true, value: a('0') });
     expect(fake.exchangeBodies).toHaveLength(0);
   });
 
