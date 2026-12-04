@@ -171,6 +171,17 @@ describe('what the desk keeps with the account, on a second device', () => {
       sorts,
     });
   });
+
+  it('changes made at once are all kept', async () => {
+    await open();
+    await ordersPage();
+    await press(q('[data-testid="perps-settings-tif-option"] [role="combobox"]'));
+    await act(async () => {
+      q<HTMLElement>('[data-testid="perps-settings-tif-option"] [role="option"][data-value="FOK"]').click();
+      q<HTMLElement>('[data-draw="Snap to data"]').click();
+    });
+    expect(door.value).toEqual({ orders: { option: { timeInForce: 'FOK' } }, chart: { drawingSnap: true } });
+  });
 });
 
 it('signed out, they stay on this device and reach no account', async () => {
