@@ -10,6 +10,7 @@ import {
   RELEASE_JOB,
   TOUCH_JOB,
   decide,
+  budgetSpent,
   deferWhy,
   dispatchBusy,
   mainWaiting,
@@ -200,4 +201,16 @@ test('the release: the newest deferred run per branch and event, completed, rece
   };
   const refused = await toRelease([...runs, big], refusedOf, now).catch(() => 'stopped');
   assert.equal(refused, 'stopped', 'a 429 did not stop the release');
+});
+
+test("a pull request's run whose pick met a spent API budget is deferred, targeted and re-run alike (#13110, run 47314023784)", async () => {
+  const answer = (status, remaining) => async () => new Response('{}', { status, headers: { 'x-ratelimit-remaining': remaining } });
+  const spent = () => budgetSpent(answer(403, '0'));
+  // Planted: without the check, the run went on with the CANARY alone on both attempts.
+  assert.equal(await deferWhy({ attempt: '1', targeted: true, main: async () => null }), null);
+  for (const attempt of ['1', '2'])
+    assert.match(await deferWhy({ attempt, targeted: true, main: async () => null, budget: spent }), /hourly API budget is spent/);
+  // Any other answer is not the budget: the run goes on as before.
+  for (const ok of [answer(200, '900'), answer(403, '900'), answer(502, '')])
+    assert.equal(await deferWhy({ targeted: true, main: async () => null, budget: () => budgetSpent(ok) }), null);
 });

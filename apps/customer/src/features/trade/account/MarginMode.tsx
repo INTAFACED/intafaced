@@ -5,6 +5,7 @@ import { useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueK
 import { CROSS_READ_DEADLINE_MS, crossSwitchRefusal, readCrossPlan, type CrossPlan, type CrossTarget } from './margin-mode';
 import { marginModeCopy } from './margin-mode-copy';
 import { localeTime } from '@intafaced/i18n/display';
+import { percentOf } from '../positions/positions-math';
 
 /**
  * The venue account's margin mode (J-derivatives-25 #5 #6): the mode as the venue reports it, and Switch margin mode, whose
@@ -162,7 +163,11 @@ export function MarginModePanel({
   );
 }
 
-/** The account's figures in cross, each an exact decimal as the venue reports it, with the venue's time (#6). */
+/**
+ * The account's figures in cross, each an exact decimal as the venue reports it, with the venue's time (#6). The margin
+ * ratio, which the venue reports as a fraction, reads as its exact percent, as the cross panel and /trade/positions show
+ * it; its `data-value` keeps the venue's own figure.
+ */
 function CrossFigures({ t, summary }: { t: T; summary: AsOf<VenueAccountSummary> }) {
   const s = summary.value;
   const ratio = s.marginRatio.known ? s.marginRatio.value : null;
@@ -170,7 +175,7 @@ function CrossFigures({ t, summary }: { t: T; summary: AsOf<VenueAccountSummary>
     <dl className="lt-kv" data-testid="margin-mode-figures">
       <Line name="equity" label={t('equity')} value={s.equity} shown={`${s.equity} ${s.asset}`} />
       <Line name="maintenance" label={t('maintenance')} value={s.maintenanceMargin} shown={`${s.maintenanceMargin} ${s.asset}`} />
-      <Line name="ratio" label={t('ratio')} value={ratio ?? ''} shown={ratio ?? t('notReported')} />
+      <Line name="ratio" label={t('ratio')} value={ratio ?? ''} shown={ratio === null ? t('notReported') : `${percentOf(ratio)}%`} />
       <Line name="free" label={t('free')} value={s.free} shown={`${s.free} ${s.asset}`} />
       <div data-line="as-of">
         <dt>{t('asOfLabel')}</dt>

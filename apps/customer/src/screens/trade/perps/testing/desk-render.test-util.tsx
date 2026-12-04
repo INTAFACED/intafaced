@@ -4,10 +4,19 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, vi } from 'vitest';
-import type { VenueFill, VenueGatedContract, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../../../features/trade/venue-api';
+import type {
+  VenueFeeRates,
+  VenueFill,
+  VenueGatedContract,
+  VenueMarket,
+  VenueOrder,
+  VenuePosition,
+  VenueUp,
+} from '../../../../features/trade/venue-api';
 import type { VenueBalance } from '@intafaced/contracts/trade-venue-door';
 import type { ChartOrderLine } from '../../chart/PriceChart';
 import { VenueFuturesDesk } from '../../futures/VenueFuturesDesk';
+import { flatFrame } from '../../futures/flat-frame.test-util';
 import { savePreferences } from '../../../../shared/preferences';
 import PerpsScreen from '..';
 
@@ -46,9 +55,12 @@ export const mockState: {
   contractCandles: Record<string, unknown[]>;
   /** Every read the desk made through `useResource`, by key. */
   resources: string[];
+  /** The account's own perpetual rates (`acct-tier:<venue>:<owner>`), from a recorded run; null reads as not answered. */
+  perpetualRates: VenueFeeRates | null;
   /** Every call the desk made on the venue's door, by name, and every signed action it ran. */
   venueCalls: string[];
 } = {
+  perpetualRates: null,
   venueCalls: [],
   options: null,
   contractCandles: {},
@@ -106,6 +118,12 @@ vi.mock('../../../../features/trade/venue/shared-read', async (original) => ({
           value: { symbol: key.slice(5), ...mockState.best },
           slippageCapBps: { known: true, value: '50' },
         },
+        failure: null,
+        reload: vi.fn(),
+      };
+    if (key.startsWith('acct-tier:') && mockState.perpetualRates)
+      return {
+        data: { asOf: '2026-11-24T00:00:00Z', value: { account: { perpetual: mockState.perpetualRates } } },
         failure: null,
         reload: vi.fn(),
       };
@@ -326,6 +344,7 @@ beforeEach(() => {
   mockState.balances = [];
   mockState.best = null;
   mockState.leverage = null;
+  mockState.perpetualRates = null;
   mockState.marketsStale = false;
   mockState.bookAsOf = null;
   mockState.recent = [];
@@ -386,7 +405,8 @@ export function render(node: React.ReactElement) {
   act(() => mounted.render(node));
 }
 
-export const today = () => <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" />;
+/** The futures widgets with no perp desk around them: no desk settings, no account order defaults. */
+export const today = () => <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />;
 
 export const perps = () => <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />;
 
