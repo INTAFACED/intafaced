@@ -14,6 +14,7 @@ import { useApi, useSession } from '../../session';
 import { TabList, usePolled } from '../../protocol';
 import { displayAmount } from '../../../shared/money';
 import { useVenueMode } from '../use-venue-mode';
+import { useVenueLoading } from '../venue-loading';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { TestMark, VenueFrame } from '../venue/volt/VoltVenue';
 import { WalletBar, useAsOfText, useTradingAddress } from '../venue/VenueKit';
@@ -36,6 +37,7 @@ const DAY_MS = 86_400_000;
 export function JournalRoom({ path }: { path: string }) {
   const { t } = journalCopy.useCopy();
   const mode = useVenueMode();
+  const loading = useVenueLoading(mode);
   const { userId } = useSession();
   const deskLink = (
     <a className="lt-link" href="/trade/futures">
@@ -59,7 +61,7 @@ export function JournalRoom({ path }: { path: string }) {
       body: t('signedOutBody'),
       action: { label: t('signIn'), href: `/login?redirect=${encodeURIComponent(location.pathname + location.search)}` },
     });
-  if (mode.mode === 'checking') return off({ kind: 'loading' });
+  if (mode.mode === 'checking') return off(loading);
   if (mode.mode === 'off' || !mode.status.available)
     return off({ kind: 'refused', refusal: { variant: 'parked', title: t('title'), body: t('venueOff') } }, true);
   const status = mode.status;

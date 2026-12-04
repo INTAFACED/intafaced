@@ -23,6 +23,7 @@ import {
 import { sleep as pause } from '@intafaced/contracts/sleep';
 import { ownMoveViewSchema } from '@intafaced/contracts/bank-trading-account-reads';
 import { useVenueMode } from '../use-venue-mode';
+import { useVenueLoading } from '../venue-loading';
 import type { VenueUp } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { WalletBar, useOwner, useVenueApi } from '../venue/VenueKit';
@@ -70,6 +71,7 @@ type OwnMove = z.infer<typeof ownMoveSchema>;
 export function TradingAccountRoom() {
   const { t } = tradingAccountCopy.useCopy();
   const mode = useVenueMode();
+  const loading = useVenueLoading(mode);
   const { userId } = useSession();
   const off = (state: RoomState) => <MonitorTemplate title={t('title')} state={state} mode="pro" figures={[]} />;
   if (!userId)
@@ -79,7 +81,7 @@ export function TradingAccountRoom() {
       body: t('signedOutBody'),
       action: { label: t('signIn'), href: `/login?redirect=${encodeURIComponent(location.pathname + location.search)}` },
     });
-  if (mode.mode === 'checking') return off({ kind: 'loading' });
+  if (mode.mode === 'checking') return off(loading);
   if (mode.mode === 'off' || !mode.status.available)
     return off({ kind: 'refused', refusal: { variant: 'parked', title: t('title'), body: t('venueOff') } });
   const status = mode.status;

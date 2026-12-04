@@ -8,6 +8,7 @@ import { TabList, usePolled } from '../../protocol';
 import { closeWorstPrice } from '../../../screens/trade/futures/VenueFuturesDesk';
 import { compareDecimal } from '../../../data/decimal';
 import { useVenueMode } from '../use-venue-mode';
+import { useVenueLoading } from '../venue-loading';
 import {
   canonicalDecimal,
   draftId,
@@ -65,6 +66,7 @@ import { PreLiquidationStopPanel, StopOnRow, usePreLiquidationStops } from './Pr
 export function PositionsRoom({ path }: { path: string }) {
   const { t } = positionsCopy.useCopy();
   const mode = useVenueMode();
+  const loading = useVenueLoading(mode);
   const { userId } = useSession();
   const deskLink = (
     <a className="lt-link" href="/trade/futures">
@@ -88,7 +90,7 @@ export function PositionsRoom({ path }: { path: string }) {
       body: t('signedOutBody'),
       action: { label: t('signIn'), href: `/login?redirect=${encodeURIComponent(location.pathname + location.search)}` },
     });
-  if (mode.mode === 'checking') return off({ kind: 'loading' });
+  if (mode.mode === 'checking') return off(loading);
   if (mode.mode === 'off' || !mode.status.available)
     return off({ kind: 'refused', refusal: { variant: 'parked', title: t('title'), body: t('venueOff') } }, true);
   const status = mode.status;

@@ -14,6 +14,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Fee bps': '{bps} bps',
   'Fee line spot': 'Fees on {symbol}: maker {maker}, taker {taker} (the venue’s); our builder fee on a sell: {builder}; a buy carries none',
   'Builder fee blank spot': 'not published, so no sell can be placed',
+  Reconnecting: 'Reconnecting to the trading service. This opens when it answers.',
 
   // Wallet
   'Your wallet': 'Your wallet',
