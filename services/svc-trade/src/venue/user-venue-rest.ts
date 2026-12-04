@@ -101,7 +101,7 @@ import { privateRead, privateWrite, publicRead } from '../route-inventory.js';
 import { SERVER_EVENT_KEEPALIVE, serverEventText } from '@intafaced/contracts/push-stream';
 
 import { refuseRetailPriceImprovement } from '../spot/rpi.js';
-import { UserVenueDoor, UserVenueDoorError, orderKeyOfIdempotencyKey } from './user-venue-door.js';
+import { UserVenueDoor, UserVenueDoorError, orderKeyOfIdempotencyKey, refusedBeforeSending } from './user-venue-door.js';
 import type { UserVenueRouter } from './venue-router.js';
 import { TRADE_VENUE_DEMO } from '@intafaced/contracts/trade-venue-demo-procedures';
 import { SessionKeys } from './session-key.js';
@@ -226,6 +226,7 @@ function idempotencyHeader(req: FastifyRequest): string | undefined {
 }
 
 export function venueRefusalReply(reply: FastifyReply, err: unknown) {
+  const notSent = refusedBeforeSending(err) ? { sent: false as const } : {};
   if (err instanceof VenueRefusalError) {
     const down = err.refusal.code === 'venue_down';
     return reply.code(down ? 503 : 422).send({
@@ -233,6 +234,7 @@ export function venueRefusalReply(reply: FastifyReply, err: unknown) {
       message: err.refusal.detail,
       intafacedCode: `trade.venue.${err.refusal.code}`,
       refusal: err.refusal,
+      ...notSent,
     });
   }
   if (err instanceof UserVenueDoorError) {
@@ -250,20 +252,21 @@ export function venueRefusalReply(reply: FastifyReply, err: unknown) {
                 : 'BadRequest',
       message: err.message,
       intafacedCode: err.code,
+      ...notSent,
     });
   }
   if (err instanceof StepUpCheckError) {
     const unavailable = err.code === 'identity.step_up_unavailable';
     return reply
       .code(unavailable ? 503 : 403)
-      .send({ code: unavailable ? 'ExchangeNotAvailable' : 'PermissionDenied', message: err.message, intafacedCode: err.code });
+      .send({ code: unavailable ? 'ExchangeNotAvailable' : 'PermissionDenied', message: err.message, intafacedCode: err.code, ...notSent });
   }
   if (err instanceof VenueWireError)
-    return reply.code(400).send({ code: 'BadRequest', message: err.message, intafacedCode: 'trade.venue_request_invalid' });
+    return reply.code(400).send({ code: 'BadRequest', message: err.message, intafacedCode: 'trade.venue_request_invalid', ...notSent });
   const shared = toCcxtError(err);
   if (shared) {
     logMappedUpstreamError(reply.log, err, shared);
-    return reply.code(shared.status).send(shared.body);
+    return reply.code(shared.status).send({ ...shared.body, ...notSent });
   }
   throw err;
 }
