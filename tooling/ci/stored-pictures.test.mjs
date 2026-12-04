@@ -1,8 +1,7 @@
 // No room's picture is stored in the repository (#12937): a pull request's look is judged from its own builds, before
 // and after (look-pr.yml), so a stored picture decides nothing and only makes design pull requests queue to retake it.
 // The PNGs under apps/ and packages/ are the brand marks alone (their `brand/` folders; an app's own artwork is not a
-// PNG). The stored room pictures go in a few pull requests, each under the compare API's 300 files, and STORED_CEILING
-// falls with each to 0.
+// PNG): the 718 stored room pictures went in #13023, #13064 and the pull request that set STORED_CEILING to 0.
 // Run: node --test tooling/ci/stored-pictures.test.mjs (also by the tooling-tests gate).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +9,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** The most PNGs outside a `brand/` folder that may still be stored; only ever lowered. */
-const STORED_CEILING = 234;
+const STORED_CEILING = 0;
 
 /** Built and installed folders hold no stored picture; `brand/` holds the marks. */
 const SKIP = new Set(['node_modules', 'dist', '.next', 'out', 'coverage', 'test-results', 'playwright-report', 'brand']);

@@ -21,7 +21,10 @@ import {
   type UserVenueOrder,
   type UserVenueOrderRecord,
   type UserVenuePosition,
+  type UserVenueScheduledCancel,
   type UserVenueWithdrawal,
+  type ScheduleCancelIntent,
+  type VenueSubmitOutcome,
   VENUE_CANDLE_INTERVALS,
   type VenueBestPrices,
   type VenuePerpetualPrice,
@@ -57,6 +60,7 @@ import {
   type HlMarket,
   type HyperliquidTestnetOptions,
   type Json,
+  type ScheduledCancelRecord,
 } from './core.js';
 import {
   BUILDER_FEE_CAP_BPS,
@@ -70,6 +74,12 @@ import { rateToBps, tenthsToBps, toUsdInt, unit, MAX_PRICE_SIG_FIGS, PERP_MAX_DE
 
 /** The share of an isolated position's value its margin never goes below by a removal: "0.1 * total_position_value". */
 const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
+
+/**
+ * How long after a scheduled cancel's time the venue's order history is read for what it cancelled: the venue fires in
+ * its next block after the time, and its history follows its own answer by a moment.
+ */
+const SCHEDULED_CANCEL_SETTLE_MS = 5_000;
 
 /** The venue's `userAbstraction` answers, as our account modes. */
 /** The `portfolio` read's perp-account series for each range. */
@@ -743,6 +753,59 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     }
     list.sort((a, b) => b.placedAt.getTime() - a.placedAt.getTime());
     return this.asOf(list);
+  }
+
+  /**
+   * The account's scheduled cancel (J-cex-spot-07). Hyperliquid publishes no read of the schedule it holds, so the time
+   * is the one in the last `scheduleCancel` signed through this adapter that the venue accepted; an account with none
+   * signed here has none. While a signed change has no known answer, the schedule is not known, and the read refuses in
+   * words rather than guess. Once the time has passed, the venue's order history says what it cancelled then: the
+   * orders it lists as `scheduledCancel` from that time on (one `historicalOrders` read, kept).
+   */
+  async scheduledCancel(account: UserVenueAccount): Promise<AsOf<UserVenueScheduledCancel>> {
+    this.checkAccount(account);
+    const record = this.scheduledCancels.get(this.user(account));
+    if (!record) return this.asOf({ cancelsAt: null, lastFired: null });
+    if (record.inFlight)
+      throw refusal(
+        this.venue.id,
+        'venue_down',
+        "the venue's answer to the last scheduled cancel signed here is not known, and it publishes no read of the schedule: it is known again once one is answered",
+      );
+    const at = record.cancelsAt;
+    if (at !== null && this.clock().getTime() >= at.getTime() + SCHEDULED_CANCEL_SETTLE_MS) {
+      const raw = arr(await this.info({ type: 'historicalOrders', user: this.user(account) }), 'historical orders');
+      const fired = latestEntryPerOrder(raw).flatMap((e) =>
+        e.status === 'scheduledCancel' && typeof e.statusTimestamp === 'number' && e.statusTimestamp >= at.getTime()
+          ? [e.statusTimestamp]
+          : [],
+      );
+      if (fired.length > 0) {
+        const firedAt = Math.max(...fired);
+        record.lastFired = { firedAt: new Date(firedAt), canceled: fired.length };
+      }
+      record.cancelsAt = null;
+    }
+    return this.asOf({ cancelsAt: record.cancelsAt, lastFired: record.lastFired });
+  }
+
+  /** A signed scheduled cancel for `account` is about to go out: until it is answered, the schedule is not known. */
+  protected scheduledCancelSending(account: UserVenueAccount): void {
+    const key = this.user(account);
+    const record: ScheduledCancelRecord = this.scheduledCancels.get(key) ?? { cancelsAt: null, inFlight: false, lastFired: null };
+    record.inFlight = true;
+    this.scheduledCancels.set(key, record);
+  }
+
+  /**
+   * The venue's answer to a scheduled cancel: accepted, the schedule is the signed time (or none, removed); refused, it
+   * is as before; not definite, it stays not known.
+   */
+  protected scheduledCancelAnswered(account: UserVenueAccount, intent: ScheduleCancelIntent, outcome: VenueSubmitOutcome): void {
+    const record = this.scheduledCancels.get(this.user(account));
+    if (!record || !outcome.definite) return;
+    if (outcome.accepted) record.cancelsAt = intent.time === null ? null : new Date(intent.time);
+    record.inFlight = false;
   }
 
   /** `fresh`: past a kept answer, to the venue (`info`). */
