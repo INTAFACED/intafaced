@@ -212,25 +212,23 @@ async function main() {
   await walk();
   await page.goto(PUBLIC + '/');
   await settle();
-  await page.getByRole('link', { name: 'Create your account' }).first().click();
-  await settle();
-  await page.getByLabel('Email address').fill(who.email);
-  await page.getByLabel('Handle').fill(who.handle);
-  await page.getByLabel('Password', { exact: true }).fill(who.password);
-  await page.getByLabel('Country you live in').selectOption('DE');
-  await page.getByRole('radio', { name: 'No, I am not a US person' }).check();
-  await page.getByLabel('Date of birth').fill('1990-05-01');
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await page.getByRole('heading', { name: 'Check your email' }).waitFor();
-  await page.getByLabel('Code from the email').fill(await mailed('signup-code'));
-  await page.getByRole('button', { name: 'Confirm and open my account' }).click();
-  await page.waitForURL((u) => u.pathname !== '/register');
-  await settle();
-  // Full verification, as a tester asks for it; the beta approves an invited tester's request.
-  await page
-    .getByRole('link', { name: /Verify your identity/ })
-    .first()
-    .click();
+  await page.getByRole('link', { name: 'Sign in to trade' }).first().click();
+  const sheet = page.getByTestId('way-in');
+  const next = () => sheet.getByRole('button', { name: 'Continue', exact: true }).click();
+  await sheet.getByLabel('Email or phone number').fill(who.email);
+  await next();
+  await sheet.getByLabel('Code', { exact: true }).fill(await mailed('signup-code'));
+  await next();
+  await sheet.getByLabel('Legal name').fill('TEST Person');
+  await sheet.getByLabel('Date of birth').fill('1990-05-01');
+  await sheet.getByLabel('Country you live in').selectOption('DE');
+  await sheet.getByLabel('Nationality').selectOption('DE');
+  await sheet.getByRole('radio', { name: 'I am not a US person' }).check();
+  await sheet.getByLabel('Password', { exact: true }).fill(who.password);
+  await next();
+  await page.getByRole('dialog', { name: 'Your wallet' }).waitFor();
+  // Full verification, for the bank's own reads; the beta approves an invited tester's request.
+  await page.goto(PUBLIC + '/verification');
   await page.getByLabel('Level to request').selectOption({ label: 'Full' });
   await page.getByLabel('Country code').fill('DE');
   await page.getByRole('button', { name: 'Review request' }).click();
@@ -262,6 +260,7 @@ async function main() {
     .getByRole('link', { name: /^Sign in/ })
     .first()
     .click();
+  await sheet.getByRole('button', { name: 'Use a password' }).click();
   await page.locator('input[name=identifier]').fill(who.email);
   await page.locator('input[name=password]').fill(who.password);
   await page.getByRole('button', { name: /^sign in$/i }).click();
@@ -307,6 +306,8 @@ async function main() {
   for (const [name, body] of Object.entries(files)) {
     let text = JSON.stringify(body);
     for (const h of hidden) text = text.split(h).join('demo-tester');
+    // The handle sign-up made for the tester.
+    text = text.replace(/trader_[0-9a-f]{12}/g, 'demo-tester');
     if (who.userId) text = text.split(who.userId).join(TEST_OWNER);
     writeFileSync(join(OUT, name), text + '\n');
   }

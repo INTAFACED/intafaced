@@ -38,7 +38,6 @@ const en = {
   usPersonNo: 'I am not a US person',
   usPersonYes: 'I am a US person',
   opening: 'Opening your account…',
-  verification: 'See your verification',
   walletTitle: 'Your wallet',
   doneTitle: 'You’re in.',
   fundsComing: '25 TEST USDC is on its way to your wallet',
