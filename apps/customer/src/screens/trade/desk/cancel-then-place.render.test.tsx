@@ -10,7 +10,7 @@ import { VenueEditOrder } from './VenueOrderChanges';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// #12904: on the Hyperliquid TEST network a one-action replacement carries no builder fee, so Edit cancels the resting
+// On the Hyperliquid TEST network a one-action replacement carries no builder fee, so Edit cancels the resting
 // order and then places the reviewed one, which carries the fee as any order does. The order and its market are the
 // venue's recorded answers (J-cex-spot-01's resting limit order), and the status's flag is the real adapter's own
 // declaration. Nothing new is placed unless the venue says definitely that the order is cancelled with none of it filled.

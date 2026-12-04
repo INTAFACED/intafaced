@@ -575,7 +575,7 @@ export interface SimOptions {
   readonly amendsInPlace?: boolean;
   /**
    * False when this TEST venue's cancel-and-replace (`replace_order`) carries no builder fee, as its descriptor declares
-   * it: a replacement that carries one is refused, as Hyperliquid's `modify` is (#12904). Default: none declared.
+   * it: a replacement that carries one is refused, as Hyperliquid's `modify` is. Default: none declared.
    */
   readonly replacesCarryBuilderFee?: boolean;
   /** The most orders this TEST venue cancels in one signed action (`cancel_orders`). Default: none declared. */

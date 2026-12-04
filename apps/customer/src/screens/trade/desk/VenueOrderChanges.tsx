@@ -118,7 +118,6 @@ function cancelledThenPlaced(t: T, result: CancelThenPlace, reviewed: { id: stri
               : bad.text;
         return { ...bad, text: t('Replace refused after cancel', { detail }) };
       }
-      // The venue's own order where it answers one; else the reviewed figures.
       const order = answer.kind === 'outcome' && answer.outcome.accepted ? answer.outcome.order : null;
       return {
         tone: 'good',
@@ -172,7 +171,6 @@ function LimitEdit({ order, market, status, owner, run, onDone, onClose }: EditP
   const draft = useRef<string | null>(null);
   const cloid = order.venueClientOrderId ?? '';
   const inPlace = status.amendsInPlace === true;
-  // #12904: where the venue's one-action replacement carries no builder fee, the change is a cancel and then a place.
   const split = status.replacesCarryBuilderFee === false;
   const samePrice = price.trim() !== '' && cmp(price, order.price) === 0;
   const amountOk = amount.trim() !== '' && cmp(amount, '0') > 0;

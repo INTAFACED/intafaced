@@ -4,7 +4,7 @@ import { parseAmount } from '../../../shared/money';
 
 /**
  * A resting order changed on a venue whose one-action cancel-and-replace carries no builder fee (status
- * `replacesCarryBuilderFee: false`, #12904): the order is cancelled under its own key, and the reviewed replacement is
+ * `replacesCarryBuilderFee: false`): the order is cancelled under its own key, and the reviewed replacement is
  * placed only once the venue says definitely that the order is cancelled and none of it filled since the review. So a
  * fill during the edit never leaves two orders, and nothing new is placed on a doubtful answer.
  */
@@ -49,8 +49,6 @@ export async function cancelThenPlace(args: {
   } else if (cancel.kind !== 'unknown') {
     return { kind: 'not_cancelled', answer: cancel, detail: null };
   }
-  // Definitely cancelled, or no answer: the venue's own record decides. Only a cancelled order with nothing more filled
-  // than at the review lets the replacement go.
   let back: VenueOrder | null | undefined;
   try {
     back = await readBack(cloid);

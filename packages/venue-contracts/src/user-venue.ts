@@ -2224,7 +2224,7 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   /**
    * False when this venue's one-action cancel-and-replace (`replace_order`) carries no builder fee, so a replacement that
    * would carry ours is refused before anything is signed, and the app changes such an order by a cancel and then a place
-   * (#12904). A venue that declares none takes the fee on a replacement as on any order.
+   * instead. A venue that declares none takes the fee on a replacement as on any order.
    */
   readonly replacesCarryBuilderFee?: boolean;
   /**

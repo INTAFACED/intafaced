@@ -217,7 +217,7 @@ describe('UserVenueDoor: changing and cancelling resting orders (J-cex-spot-05)'
   });
 });
 
-// #12904: on the Hyperliquid TEST network (its answers replayed from J-derivatives-03's live run, through the real
+// On the Hyperliquid TEST network (its answers replayed from J-derivatives-03's live run, through the real
 // adapter behind the HTTP venue protocol) a one-action replacement carries no builder fee, and every perp order carries
 // ours. The door refuses such a replacement in its own words before anything is signed, and its status says so, so the
 // desk cancels and then places instead.
