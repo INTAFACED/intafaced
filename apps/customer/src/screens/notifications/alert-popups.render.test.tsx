@@ -49,7 +49,7 @@ it('a fired alert pops up with its text and the alert tone, once across two open
       href: '/markets/BTC-PERP',
       severity: 'action',
       readAt: null,
-      createdAt: new Date(),
+      createdAt: new Date().toISOString(),
     },
   ];
   // Two tabs, each with its own scheduler, as two browser tabs have.

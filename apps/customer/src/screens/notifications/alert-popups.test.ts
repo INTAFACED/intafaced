@@ -3,7 +3,7 @@ import { ALERT_POPUP_FRESH_MS, claimPopup, isFiredAlert, popupCandidates, type P
 import type { Notification } from './notify-api';
 
 const NOW = Date.parse('2026-12-04T02:04:05Z');
-function note(id: string, kind: string, createdAt: number, readAt: Date | null = null): Notification {
+function note(id: string, kind: string, createdAt: number, readAt: string | null = null): Notification {
   return {
     id,
     userId: 'u1',
@@ -16,8 +16,8 @@ function note(id: string, kind: string, createdAt: number, readAt: Date | null =
     href: null,
     severity: 'action',
     readAt,
-    createdAt: new Date(createdAt),
-  } as Notification;
+    createdAt: new Date(createdAt).toISOString(),
+  };
 }
 function memoryStore(): PopupStore {
   const data = new Map<string, string>();
@@ -40,7 +40,7 @@ describe('which fired alerts pop up', () => {
       note('a', 'alert.whale.crossed', NOW - 2_000),
       note('c', 'trade.fill', NOW - 1_000),
       note('d', 'alert.price.crossed', NOW - ALERT_POPUP_FRESH_MS - 1),
-      note('e', 'alert.price.crossed', NOW - 1_000, new Date(NOW)),
+      note('e', 'alert.price.crossed', NOW - 1_000, new Date(NOW).toISOString()),
     ];
     expect(popupCandidates(items, NOW).map((n) => n.id)).toEqual(['a', 'b']);
     expect(isFiredAlert({ kind: 'alert.liquidation_proximity.crossed' })).toBe(true);
