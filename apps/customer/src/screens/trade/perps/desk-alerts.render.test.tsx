@@ -251,6 +251,15 @@ describe('the perp desk alerts panel', () => {
     expect(field('Target price').value).toBe('3000.01');
   });
 
+  it("opened from the bell on the chart's last price, the target is that price, not the mark, and nothing is sent until Save (#12903)", async () => {
+    act(() => root.render(<Desk panel={false} start={{ mode: 'create', symbol: 'ETH-PERP', price: '3012.5' }} />));
+    await settle();
+    expect(choice('Market').value).toBe('ETH-PERP');
+    expect(field('Target price').value).toBe('3012.5');
+    expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 3000');
+    expect(posted('notify.createAlert')).toEqual([]);
+  });
+
   it('picking another market shows its mark, puts an untouched target at it, and steps by its tick (#12086)', async () => {
     act(() => root.render(<Desk panel={false} start={{ mode: 'create' }} />));
     await settle();

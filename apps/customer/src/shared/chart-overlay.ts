@@ -3,8 +3,8 @@
  * chart). The chart is the library's own object, typed here by the few calls these hooks make, so they know no screen.
  *
  * - `useChartOverlay`: the pointer over the chart and its context menu reach the screen's handlers, and the screen draws
- *   again on a pan, a zoom, a resize and when the price scale has moved (new bars rescale it), read once a second: a
- *   chart that doesn't move draws nothing again. Everything is unsubscribed when the chart goes.
+ *   again on a pan, a zoom, a resize and when the price scale or the price pane has moved (new bars rescale it; a study
+ *   pane moved above or below it shifts it), read once a second: a chart that doesn't move draws nothing again. Everything is unsubscribed when the chart goes.
  * - `useChartPriceLines`: price lines on the chart's own canvas, drawn again only when their key changes, with the price
  *   scale taking every line in (`useChartPricesInView`), so a line far from the bars stays on the chart to read and to drag.
  */
@@ -17,8 +17,29 @@ export interface CrosshairPoint {
   paneIndex?: number;
 }
 
+export interface PricePaneHost {
+  chart: { panes(): ReadonlyArray<{ paneIndex(): number; getHeight(): number }> };
+  main: { getPane(): { paneIndex(): number } };
+}
+
+/**
+ * Where the price pane sits in the chart, from the host's top: the panes above it (a study moved up) and their separators.
+ * The library measures a pane's coordinates from that pane's own top, and the overlay is laid over the whole host.
+ */
+export function pricePane(host: PricePaneHost): { index: number; top: number; height: number } {
+  const index = host.main.getPane().paneIndex();
+  const panes = host.chart.panes();
+  let top = 0;
+  for (const pane of panes) if (pane.paneIndex() < index) top += pane.getHeight() + PANE_SEPARATOR_PX;
+  const height = panes.find((pane) => pane.paneIndex() === index)?.getHeight() ?? 0;
+  return { index, top, height };
+}
+
+/** The library draws one pixel between panes. */
+const PANE_SEPARATOR_PX = 1;
+
 export interface OverlayHost {
-  chart: {
+  chart: PricePaneHost['chart'] & {
     subscribeCrosshairMove(handler: (param: CrosshairPoint) => void): void;
     unsubscribeCrosshairMove(handler: (param: CrosshairPoint) => void): void;
     timeScale(): {
@@ -26,7 +47,7 @@ export interface OverlayHost {
       unsubscribeVisibleLogicalRangeChange(handler: (range: { from: number; to: number } | null) => void): void;
     };
   };
-  main: {
+  main: PricePaneHost['main'] & {
     createPriceLine(options: Record<string, unknown>): unknown;
     removePriceLine(line: unknown): void;
     applyOptions(options: Record<string, unknown>): void;
@@ -42,9 +63,14 @@ const SCALE_READ_MS = 1000;
 /** Two heights in the price pane: the prices at both stay the same exactly while the price scale hasn't moved. */
 const SCALE_PROBE_PX = [0, 100] as const;
 
-/** Where the price scale sits now, as one value to compare with the last read. */
-function scaleAt(main: Pick<OverlayHost['main'], 'coordinateToPrice'>): string {
-  return SCALE_PROBE_PX.map((y) => String(main.coordinateToPrice(y))).join(',');
+/**
+ * Where the price scale and the price pane sit now, as one value to compare with the last read. The pane's top and height
+ * count too: a study pane moved above or below the price pane shifts it with the scale and the host's size unchanged,
+ * and every overlay places itself at the pane's top.
+ */
+function scaleAt(host: PricePaneHost & { main: Pick<OverlayHost['main'], 'coordinateToPrice'> }): string {
+  const pane = pricePane(host);
+  return [...SCALE_PROBE_PX.map((y) => String(host.main.coordinateToPrice(y))), pane.top, pane.height].join(',');
 }
 
 /**
@@ -84,9 +110,9 @@ export function useChartOverlay(
     host.chart.timeScale().subscribeVisibleLogicalRangeChange(redraw);
     const resize = new ResizeObserver(redraw);
     resize.observe(host.element);
-    let scale = scaleAt(host.main);
+    let scale = scaleAt(host);
     const timer = window.setInterval(() => {
-      const now = scaleAt(host.main);
+      const now = scaleAt(host);
       if (now === scale) return;
       scale = now;
       redraw();
