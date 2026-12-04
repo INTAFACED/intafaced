@@ -238,7 +238,6 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     hidden: true,
   },
   {
-    // The futures desk's address while it was being built: old links and bookmarks open the desk on the market they name.
     path: '/trade/perps',
     title: 'Futures',
     description: 'Perpetual and dated contracts',
