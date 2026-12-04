@@ -14,7 +14,7 @@ export type AccountLink = 'live' | 'expired' | 'blocked' | 'none';
 /**
  * The account's own record of this wallet. A live one past its expiry on this clock reads as expired. The wallet the
  * account made (`made`) reads svc-protocol's own verdict, the one its check before a signed action gives: live with no
- * signed connection, not connected once disconnected, blocked while the sanctions list refuses it (#13081).
+ * signed connection, not connected once disconnected, blocked while the sanctions list refuses it.
  */
 export function accountLinkOf(
   connections: readonly VenueConnection[],
