@@ -72,6 +72,9 @@ const messages = {
   'Trades, orders and transfers': 'Trades, orders and transfers',
   'Profit and loss': 'Profit and loss',
   'What your trades have made or lost': 'What your trades have made or lost',
+  'Trading account': 'Trading account',
+  'Your trading money on your venue accounts beside your spending money at your partner bank, and moves between them':
+    'Your trading money on your venue accounts beside your spending money at your partner bank, and moves between them',
   'Algo editor': 'Algo editor',
   'The strategy code editor, on sample data': 'The strategy code editor, on sample data',
   Markets: 'Markets',

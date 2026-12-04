@@ -132,12 +132,14 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
     const shown = visibleSections().flatMap((group) => group.tiles);
     expect(shown.length).toBe(TILES.length);
     for (const tile of shown) {
-      const room = findRoom(tile.href);
+      // A tile may ask its room for a part (`/trade/futures?open=account`): the room is its address's path.
+      const path = tile.href.split('?')[0] ?? '';
+      const room = findRoom(path);
       expect(room, tile.href).toBeDefined();
       expect(room?.alias, `${tile.href} redirects`).toBeUndefined();
       expect(room?.area, tile.href).not.toBe('public');
       expect(room?.area === 'web3', tile.href).toBe(['chain', 'dex', 'protocol'].includes(tile.id));
-      expect(isHiddenPath(tile.href), tile.href).toBe(false);
+      expect(isHiddenPath(path), tile.href).toBe(false);
     }
   });
 
@@ -188,7 +190,10 @@ describe('All services (generated from the route table)', () => {
     expect(groups.find((group) => group.id === 'Web3')!.rooms.map((room) => room.path)).toEqual(['/dex', '/wallet', '/chain', '/protocol']);
     const paths = groups.flatMap((group) => group.rooms.map((room) => room.path));
     expect(new Set(paths).size).toBe(paths.length);
-    for (const tile of TILES) if (!/[:*]/.test(findRoom(tile.href)?.path ?? '')) expect(paths, tile.href).toContain(tile.href);
+    for (const tile of TILES) {
+      const path = tile.href.split('?')[0] ?? '';
+      if (!/[:*]/.test(findRoom(path)?.path ?? '')) expect(paths, tile.href).toContain(path);
+    }
   });
 
   it('leaves out a room whose feature is hidden, and lists the public information pages', () => {
