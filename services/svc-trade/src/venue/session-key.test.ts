@@ -604,7 +604,7 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
 
   it('a session whose answer was lost, read back live, then replaced by another device, reads replaced, and its approval is never re-sent', async () => {
     const w = world();
-    // Only one named place left on the account, so the other device's session has to take this one's (#13371).
+    // Only one named place left on the account, so the other device's session has to take this one's.
     await takeTwoPlaces(w);
     const key = privateKeyToAccount(generatePrivateKey());
     const p = person(SIGN_IN_A);

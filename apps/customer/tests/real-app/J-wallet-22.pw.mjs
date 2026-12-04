@@ -459,7 +459,7 @@ async function testVenue(path, body) {
 const venueAccount = async (owner) => ({ venueId: (await testVenue('/venue')).venue.id, owner: owner.toLowerCase(), subAccount: null });
 /** The venue's own list of agents on the person's main account. */
 const venueAgents = async (owner) => (await testVenue('/agents', { account: await venueAccount(owner) })).value;
-/** The names svc-trade approves session keys under, one per sign-in (session-key.ts `SESSION_KEY_NAMES`, #13371): the venue
+/** The names svc-trade approves session keys under, one per sign-in (session-key.ts `SESSION_KEY_NAMES`): the venue
  * takes an expiry only on a named agent, and a new key under a name replaces the last one under it. */
 const SESSION_KEY_NAMES = ['trading-session', 'trading-session-2', 'trading-session-3'];
 /** The session keys the venue lists on the person's main account, in address order. */
@@ -699,7 +699,7 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
   expect(prompts).toHaveLength(2);
   expect(await sessionAgents(address)).toEqual([second]);
 
-  // ── #13371: a second device's session runs beside the first: each trades with its own key, with no new session ──
+  // ── A second device's session runs beside the first: each trades with its own key, with no new session ──
   const other = await browser.newContext({ baseURL: PASSKEY_ORIGIN });
   try {
     const b = await other.newPage();

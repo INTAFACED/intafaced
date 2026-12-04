@@ -260,7 +260,7 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
       },
     };
     expect(matchesOwnerActionTypedData(valid, { kind: 'approve_agent', agentAddress: AGENT }, TEST_CTX)).toBe(true);
-    // #13371: a second device's key is approved under its own session key name.
+    // A second device's key is approved under its own session key name.
     for (const agentName of ['trading-session-2 valid_until 1762675200000', 'trading-session-3 valid_until 1762675200000']) {
       expect(
         matchesOwnerActionTypedData(
@@ -370,7 +370,7 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
         TEST_CTX,
       ),
     ).toBe(false);
-    // #13371: each device's key has its own name, and the stand-in takes the revoked key's own name: never another
+    // Each device's key has its own name, and the stand-in takes the revoked key's own name: never another
     // device's, which would end that device's session, and never a name that is no session key's.
     const second = { ...valid, message: { ...valid.message, agentName: `trading-session-2 valid_until ${Number(nonce) + 86_400_000}` } };
     expect(

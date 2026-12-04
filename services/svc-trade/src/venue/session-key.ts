@@ -51,8 +51,8 @@ export const SESSION_KEY_TTL_MS = 8 * 60 * 60 * 1000;
  * only that sign-in's own last key. The first is the name every session key had before, so a key approved then is
  * still read as one.
  */
-export const SESSION_KEY_NAMES = ['trading-session', 'trading-session-2', 'trading-session-3'] as const;
-export const SESSION_KEY_NAME = SESSION_KEY_NAMES[0];
+export const SESSION_KEY_NAMES: readonly string[] = ['trading-session', 'trading-session-2', 'trading-session-3'];
+export const SESSION_KEY_NAME = 'trading-session';
 
 /** At most this many named agents on a main account (Hyperliquid, "Nonces and API wallets"; the TEST simulator's
  * `MAX_NAMED_AGENTS_MAIN`). An expired agent holds no place. */
@@ -60,7 +60,7 @@ export const MAX_NAMED_AGENTS = 3;
 
 /** An agent's name as the venue lists it, without the expiry the venue reads out of it (`<name> valid_until <ms>`). */
 const baseName = (name: string) => name.replace(/ valid_until \d+$/, '').trim();
-const isSessionName = (name: string) => (SESSION_KEY_NAMES as readonly string[]).includes(name);
+const isSessionName = (name: string) => SESSION_KEY_NAMES.includes(name);
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 
@@ -272,25 +272,21 @@ export class SessionKeys {
     const named = live.filter((a) => baseName(a.name) !== '').length;
     const free = SESSION_KEY_NAMES.find((name) => !holderOf(name));
     if (free && named < MAX_NAMED_AGENTS) return { name: free, replaces: null };
-    // Every name is taken: the session approved for each held name, oldest first.
     const held = SESSION_KEY_NAMES.flatMap((name) => {
       const holder = holderOf(name);
-      if (!holder) return [];
-      const session = all.filter((p) => sameAddress(p.agentAddress, holder.address)).at(-1) ?? null;
-      return [{ name, session }];
+      return holder ? [{ name, holder, session: all.filter((p) => sameAddress(p.agentAddress, holder.address)).at(-1) ?? null }] : [];
     });
     const notOurs = held.find((h) => h.session === null);
     if (notOurs) return { name: notOurs.name, replaces: null };
     const oldest = held
-      .map((h) => ({ name: h.name, session: h.session! }))
+      .flatMap((h) => (h.session ? [{ name: h.name, holder: h.holder, session: h.session }] : []))
       .sort((a, b) => all.indexOf(a.session) - all.indexOf(b.session))[0];
     if (!oldest) return { name: free ?? SESSION_KEY_NAME, replaces: null };
     const p = oldest.session;
-    const holder = holderOf(oldest.name);
     const replaces: SessionReplaced = {
       sessionId: `${p.sid}.${p.n}`,
       startedAt: p.row.prepared.preparedAt,
-      validUntil: holder?.validUntil ?? p.validUntil,
+      validUntil: oldest.holder.validUntil ?? p.validUntil,
       startedIn: p.sid === sid ? 'this_sign_in' : 'another_sign_in',
     };
     return { name: oldest.name, replaces };
