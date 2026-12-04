@@ -763,3 +763,20 @@ for (const mode of ['simple', 'pro']) {
     await expect(page.getByTestId('trade-button')).toHaveCount(0);
   });
 }
+
+test('venue on: where the venue chart cannot be read, the card says so and never reads our own book (intafaced issue 13383)', async ({
+  page,
+}) => {
+  const api = await mock(page, {
+    venueMarketStates: venueMarketStates(),
+    venueTickers: venueTickers(),
+    venueChartMarkets: 'error',
+    venueChartCandles: venueChartCandles,
+  });
+  await open(page, '/coin/BTC');
+  await expect(page.getByTestId('coin-chart-problem')).toContainText('Couldn’t load the chart');
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(page.getByTestId('coin-nomarket')).toHaveCount(0);
+  expect(api.seen('ohlcv')).toEqual([]);
+  expect(api.seen('ticker').filter((call) => call.symbol === 'BTC-PERP')).toEqual([]);
+});

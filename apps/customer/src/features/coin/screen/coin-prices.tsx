@@ -1,8 +1,11 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { Skeleton } from '@intafaced/ui/lit/templates';
+import { coinCopy } from './copy';
 import {
   ChartSourceContext,
   constantSource,
+  KitState,
+  refusalCopy,
   tickerSource,
   useDataEnv,
   useSource,
@@ -10,6 +13,9 @@ import {
   type Loadable,
   type TickerRow,
 } from './deps';
+
+/** The venue chart read's answer where the venue door is off for the chart. */
+const VENUE_DOOR_OFF = 'trade.user_venue_off';
 
 type Prices = Loadable<Readonly<Record<string, TickerRow>>>;
 
@@ -53,11 +59,22 @@ export function useVenueTickerStates(symbols: readonly string[]): Readonly<Recor
 
 /**
  * The price card's candles from the venue while its door is on: the chart reads the venue's own candles under the venue's
- * chart source, the way the desk's chart does. While that source is read, the chart's placeholder stands.
+ * chart source, the way the desk's chart does. While that source is read, the chart's placeholder stands; where it cannot
+ * be read, the card says so, and never falls back to our own book's candles for a market it does not list.
  */
 export function VenueChartScope({ children }: { children: ReactNode }) {
+  const { t } = coinCopy.useCopy();
   const read = useVenueChartMarkets();
   if (read.status === 'loading') return <Skeleton shape="chart" />;
-  if (read.status !== 'ready') return <>{children}</>;
+  if (read.status !== 'ready')
+    return (
+      <section data-testid="coin-chart-problem">
+        {read.status === 'error' ? (
+          <KitState kind="error" title={t('Couldn’t load the chart')} onRetry={read.retry} retryLabel={t('Try again')} />
+        ) : (
+          <KitState kind="refused" title={t('Couldn’t load the chart')} body={refusalCopy(VENUE_DOOR_OFF).body} />
+        )}
+      </section>
+    );
   return <ChartSourceContext.Provider value={read.data}>{children}</ChartSourceContext.Provider>;
 }
