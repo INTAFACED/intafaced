@@ -707,6 +707,7 @@ function RenameDialog({ layout, close, rename }: { layout: PerpLayout; close: ()
           label={t('Layout name')}
           value={name}
           autoComplete="off"
+          data-autofocus
           error={words}
           onChange={(e) => {
             setName(e.target.value);
