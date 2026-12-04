@@ -819,7 +819,7 @@ function recentOrderLimitPrice(order: VenueOrder): string | null {
 
 const FINISHED_ORDER_STATUSES: ReadonlySet<string> = new Set(['filled', 'canceled', 'expired', 'rejected']);
 
-export function placeAgainFill(order: VenueOrder): TicketFill | null {
+function placeAgainFill(order: VenueOrder): TicketFill | null {
   if (!FINISHED_ORDER_STATUSES.has(order.status)) return null;
   if (order.type !== 'market' && order.type !== 'limit') return null;
   if (order.trigger || order.reduceOnly) return null;
