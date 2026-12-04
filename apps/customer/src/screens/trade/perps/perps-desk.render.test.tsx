@@ -19,7 +19,7 @@ import { LAYOUTS_KEY } from './layouts-book';
 import { testChain } from '../options/fixtures';
 import { recordedVenueAccount } from '../../../features/trade/venue/recorded-venue.testkit';
 import { betaHides, betaRoomList } from '../../../app/beta-volt';
-import { findRoom, rooms } from '../../../app/navigation';
+import { findRoom, resolveAlias, rooms } from '../../../app/navigation';
 import { tabSpecs } from '../../../app/menus';
 import betaScreens from '../../../app/beta-screens.json';
 import selectors from '../../../../scripts/futures-selectors.json';
@@ -163,6 +163,8 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
     VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
     WalletBar: () => <div data-testid="venue-wallet" />,
     useOwner: () => mockState.owner,
+    // The read-only trading wallet (the Positions panel's All venues tab): the connected one, as the desk's.
+    useTradingAddress: () => mockState.owner,
     useVenueAccount: () => ({
       balances: {
         data: mockState.balances === null ? null : { asOf: '2026-11-24T00:00:00Z', value: mockState.balances },
@@ -2364,5 +2366,63 @@ describe("/trade/perps, the option contract picked in the Options layout's chain
     press(button('Back to the market chart'));
     expect(chart()).toBeNull();
     expect(host.querySelector('[data-testid="perps-chart"]')).not.toBeNull();
+  });
+});
+
+describe('/trade/positions, now the Positions panel’s All venues tab (#13039)', () => {
+  const panels = () =>
+    [...host.querySelectorAll('[data-testid="perps-frame"] section.pd-panel')].map((el) => el.getAttribute('data-testid'));
+  const blotter = () => host.querySelector('[data-testid="perps-blotter"] [data-testid="venue-blotter"]');
+  const tab = (name: string) => [...(blotter()?.querySelectorAll('button, [role="radio"]') ?? [])].find((b) => b.textContent === name);
+  const atAddress = () => <PerpsScreen path={location.pathname} search={location.search} params={{}} />;
+  afterEach(() => history.replaceState(null, '', '/'));
+
+  it('the old address forwards to the desk with the panel asked open, its sub-account and Margin calls tab carried along', () => {
+    const room = findRoom('/trade/positions')!;
+    expect(room.alias).toBe('/trade/futures?open=positions');
+    expect(resolveAlias(room, '/trade/positions')).toBe('/trade/futures?open=positions');
+    expect(resolveAlias(room, '/trade/positions', '?subAccount=0xabc')).toBe('/trade/futures?subAccount=0xabc&open=positions');
+    expect(resolveAlias(room, '/trade/positions', '?tab=margin-calls')).toBe('/trade/futures?tab=margin-calls&open=positions');
+  });
+
+  it('the Positions panel gains an All venues tab: every venue’s positions with their totals, close all, the modes and the sub-accounts', () => {
+    render(perps());
+    expect(host.querySelector('[data-testid="positions-all"]')).toBeNull();
+    press(tab('All venues'));
+    const venues = blotter()!.querySelector('[data-testid="positions-venues"]');
+    expect(venues).not.toBeNull();
+    expect(venues!.querySelector('[data-testid="positions-all"] h2')?.textContent).toContain('All positions');
+    expect(venues!.querySelector('[data-testid="positions-close-all"]')?.textContent).toContain('Close all positions');
+    expect(venues!.querySelector('[data-testid="positions-modes"]')).not.toBeNull();
+    expect(venues!.querySelector('[data-testid="positions-subs"]')).not.toBeNull();
+    expect(venues!.querySelector('[data-testid="account-metrics"]')).not.toBeNull();
+    expect(venues!.textContent).toContain('INTAFACED holds none of it');
+    // Back on Positions, the desk's own table of this venue's positions.
+    press(tab('Positions'));
+    expect(blotter()!.querySelector('[data-testid="positions-venues"]')).toBeNull();
+  });
+
+  it('?open=positions opens the panel on All venues, and ?tab=margin-calls on its Margin calls tab', () => {
+    history.replaceState(null, '', '/trade/futures?open=positions');
+    render(atAddress());
+    expect(blotter()!.querySelector('[data-testid="positions-all"]')).not.toBeNull();
+    act(() => root!.unmount());
+    root = null;
+    history.replaceState(null, '', '/trade/futures?tab=margin-calls&open=positions');
+    render(atAddress());
+    expect(blotter()!.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Margin calls');
+    expect(blotter()!.querySelector('[data-testid="positions-all"]')).toBeNull();
+  });
+
+  it('a kept layout with no Positions panel draws one when the address asks for it, as Add panel would', () => {
+    render(perps());
+    pick(host.querySelector('[data-testid="perps-blotter"] button[aria-label="Panel menu"]'), 'perps-blotter-remove');
+    expect(panels()).not.toContain('perps-blotter');
+    act(() => root!.unmount());
+    root = null;
+    history.replaceState(null, '', '/trade/futures?open=positions');
+    render(atAddress());
+    expect(panels()).toContain('perps-blotter');
+    expect(blotter()!.querySelector('[data-testid="positions-all"]')).not.toBeNull();
   });
 });

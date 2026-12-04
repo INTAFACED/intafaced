@@ -59,6 +59,7 @@ import { VenueCalculator } from './VenueCalculator';
 import { exitLinesCopy } from './exit-lines-copy';
 import { VenueFunding } from './VenueFunding';
 import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
+import { askedToOpen } from '../perps/popover';
 
 /** When a venue charges by tier and leaves `market.takerFeeBps` unknown on the public listing, fill from `/venue/fees` (new-account tier). */
 function VenueCalculatorWithFees({
@@ -98,6 +99,11 @@ function VenueCalculatorWithFees({
 export interface BlotterDesk {
   /** Takes the person to the order ticket (an empty list's "Trade BTC"). */
   onTrade: () => void;
+  /**
+   * The All venues tab: every connected venue's positions with their totals, close all and the sub-accounts
+   * (AllVenuesPositions, what /trade/positions was). The address opens on it with `?open=positions`.
+   */
+  allVenues?: React.ReactNode;
 }
 
 /**
@@ -157,7 +163,9 @@ export function Blotter({
   const { t } = futuresVenueCopy.useCopy();
   const { hideBalances } = useDeskView();
   const s = spotVenueCopy.useCopy().t;
-  const [tab, setTab] = useState<'positions' | 'orders' | 'history' | 'funding' | 'calculator'>(only ?? 'positions');
+  const [tab, setTab] = useState<'positions' | 'orders' | 'history' | 'funding' | 'calculator' | 'venues'>(
+    () => only ?? (desk?.allVenues && askedToOpen('positions') ? 'venues' : 'positions'),
+  );
   const keysHeld = useMemo(() => heldKeys(owner), [owner]);
   const tags = useMemo(() => heldTags(owner), [owner]);
   const open = account.openOrders.data?.value ?? [];
@@ -185,12 +193,14 @@ export function Blotter({
             { value: 'history', label: t('History') },
             { value: 'funding', label: t('Funding') },
             { value: 'calculator', label: t('Calculator') },
+            ...(desk?.allVenues ? [{ value: 'venues', label: t('All venues') }] : []),
           ]}
           value={tab}
           onChange={(x) => setTab(x as typeof tab)}
           label={t('Positions')}
         />
       )}
+      {tab === 'venues' ? desk?.allVenues : null}
       {tab === 'funding' ? <VenueFunding market={market} owner={owner} venueName={status.venue.displayName} test={status.test} /> : null}
       {tab === 'calculator' ? (
         <VenueCalculatorWithFees
@@ -285,7 +295,7 @@ export function Blotter({
             />
           ) : null}
         </>
-      ) : tab === 'funding' || tab === 'calculator' ? null : (
+      ) : tab === 'funding' || tab === 'calculator' || tab === 'venues' ? null : (
         <>
           <Settlements owner={owner} test={status.test} />
           {desk ? <RecentOrders owner={owner} fills={account.fills.data?.value ?? null} test={status.test} /> : null}

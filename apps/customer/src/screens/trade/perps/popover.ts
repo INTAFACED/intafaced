@@ -29,6 +29,9 @@ export function usePopover(open: boolean, close: () => void, keep?: string) {
   return { id, key };
 }
 
-/** Whether the address asks for this part of the desk to start open (`?open=alerts`, from a page elsewhere in the app). */
-export const askedToOpen = (part: 'alerts' | 'settings') =>
+/**
+ * Whether the address asks for this part of the desk to start open (`?open=alerts`, from a page elsewhere in the app;
+ * `?open=positions` is the Positions panel's All venues tab, where /trade/positions forwards).
+ */
+export const askedToOpen = (part: 'alerts' | 'settings' | 'positions') =>
   typeof location !== 'undefined' && new URLSearchParams(location.search).get('open') === part;

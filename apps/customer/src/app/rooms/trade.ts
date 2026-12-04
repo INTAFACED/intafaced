@@ -338,6 +338,7 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     description: 'Futures positions on every connected venue, with totals, leverage, close all and sub-accounts',
     door: 'Trade',
     area: 'trade',
+    alias: '/trade/futures?open=positions',
   },
   {
     path: '/trade/orders',

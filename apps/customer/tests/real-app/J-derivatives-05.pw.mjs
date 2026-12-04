@@ -21,7 +21,8 @@ import { TEST_VENUE, TEST_VENUE_B, continueInWallet, otherTraderKey, testVenueAt
 // second). Every figure the page shows is checked against the TEST venue's own record, read straight from the venue by
 // the venue fixture (`venueRecord`), never through our door; the ledger is read before and after to show it posts nothing. Every figure is TEST.
 const J = 'J-derivatives-05';
-const ROOM = '/trade/positions';
+// The desk's Positions panel, its All venues tab: where /trade/positions forwards (one workspace).
+const ROOM = '/trade/futures?open=positions';
 const BTC = 'BTC-PERP';
 const STOCK = 'XSTK-PERP';
 const FUNDS = '5000';
@@ -214,7 +215,9 @@ test(`${J} #1 opens /trade/positions: positions on every connected venue with pr
   await startsLine(browser);
   const s = state();
   const v = await venuesNow();
-  await openRoom(page, s);
+  // The step's address, /trade/positions, forwards to the desk's Positions panel, its All venues tab.
+  await openRoom(page, s, '/trade/positions');
+  await expect(page).toHaveURL(/\/trade\/futures\?(?:.*&)?open=positions(?:&|$)/);
   const table = page.getByTestId('positions-all');
   await expect(table.locator('tbody tr:not([data-row="total"])')).toHaveCount(3, { timeout: 30_000 });
   // Every row is the venue's own position, the venue named; the page and the venues are read until they agree (a mark
@@ -599,7 +602,7 @@ test(`${J} #6 opens sub-account positions as the main wallet: each venue sub-acc
   const otherOwner = other.address.toLowerCase();
   await signedOn(v.a, other, { kind: 'create_sub_account', name: 'TEST sibling', subAccountKey: `own:sub-account:${otherOwner}:sibling` });
   const sibling = (await record(v.a, otherOwner, '/sub-accounts'))[0].subAccount;
-  await page.goto(`${ROOM}?subAccount=${sibling}`);
+  await page.goto(`${ROOM}&subAccount=${sibling}`);
   await connectWhenAsked(page, page.getByTestId('venue-wallet-address'));
   const addressed = page.getByTestId('positions-addressed');
   await expect(addressed.locator('[data-refusal="trade.venue_sub_account_not_own"]')).toContainText(

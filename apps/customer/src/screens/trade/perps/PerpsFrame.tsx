@@ -123,7 +123,11 @@ export function PerpsFrame(parts: DeskParts) {
     ),
   );
   const layout = activeLayout(state);
-  const desk = layout.desk;
+  const [positionsAsked] = useState(() => askedToOpen('positions'));
+  const desk =
+    positionsAsked && !layout.desk.panels.some((panel) => panel.type === 'positions')
+      ? addPanel(layout.desk, 'positions', deskMarket)
+      : layout.desk;
   const setDesk = (next: DeskWorkspaceV2) => setState((held) => withDesk(held, next));
   const applyLink = (change: LinkChange) => {
     setDesk(change.desk);
