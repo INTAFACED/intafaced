@@ -113,8 +113,6 @@ export const startingBalances = () => ({ USDT: '9993', BTC: '0.25', ETH: '2' });
 
 export { book };
 
-// The venue door on (intafaced issue 13383): the venue lists Bitcoin and Ether only as perpetuals and PURR as its one spot
-// market, as the beta's venue does. TEST figures.
 const AS_OF = '2026-12-04T00:00:00.000Z';
 const venueMarket = (symbol, kind, baseAsset, tickSize) => ({
   symbol,
@@ -127,6 +125,10 @@ const venueMarket = (symbol, kind, baseAsset, tickSize) => ({
   session: { known: false },
   listing: { opensAt: '2026-01-01T00:00:00.000Z', delistsAt: null, routing: 'show', open: true, delisted: false },
 });
+/**
+ * The venue door on (intafaced issue 13383): the venue lists Bitcoin and Ether only as perpetuals and PURR as its one spot
+ * market, as the beta's venue does. TEST figures.
+ */
 const VENUE_MARKETS = [
   venueMarket('PURR-USDC', 'spot', 'PURR', '0.0001'),
   venueMarket('BTC-PERP', 'perpetual', 'BTC', '1'),

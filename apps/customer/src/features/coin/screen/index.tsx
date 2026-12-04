@@ -50,8 +50,6 @@ const READY: RoomState = { kind: 'ready' };
  */
 export default function CoinScreen({ params }: ScreenProps) {
   const asset = (params.asset ?? '').trim().toUpperCase();
-  // The one market catalogue (intafaced issue 13383): with the venue door on, the venue's spot markets and perpetuals at
-  // the venue's own prices, as Markets and the desk list them; with it off, our own book's markets, as before.
   const catalogue = useMarketCatalogue();
   const markets = everyMarket(catalogue);
   const portfolio = usePortfolio();
@@ -158,15 +156,13 @@ function CoinPage({
   const favorites = useFavorites(userId);
   const name = coinName(asset, copy);
 
-  // The coin's markets: a coin that is a dollar itself (USDT, USDC) has none; other coins price against USDT, then USDC,
-  // and where the venue lists no spot market for the coin that can be priced, on its perpetual (intafaced issue 13383).
+  // The coin's markets: a coin that is a dollar itself (USDT, USDC) has none; other coins price against USDT, then USDC.
   const stable = PAR_ASSETS.has(asset);
   const coin = useMemo(() => coinMarkets(asset, stable, spot, perpetuals), [asset, stable, spot, perpetuals]);
   const quotes = coin.spot.map((m) => m.quote);
   const [chosen, setChosen] = useState<string | null>(null);
-  // Which of the coin's markets can be priced: a listed market with no open book answers "no market" on its ticker, and
-  // the venue's read lists no price for it. The page prices against the first quote that can be; with none, on the
-  // perpetual; with neither, it keeps the "no market" card and still offers the quotes.
+  // Which of the coin's markets can be priced: a listed market with no open book answers "no market" on its ticker. The
+  // page prices against the first quote that can be; with none, it keeps the "no market" card and still offers the quotes.
   const symbols = [...coin.spot, ...(coin.perpetual ? [coin.perpetual] : [])].map((m) => m.symbol);
   const venueStates = useVenueTickerStates(symbols);
   const ownStates: Readonly<Record<string, Loadable<TickerRow>>> = useTickerStates(venueStates ? [] : symbols);
@@ -180,8 +176,6 @@ function CoinPage({
         : `/trade/futures/${encodeURIComponent(market.symbol)}`
       : coinHref(asset, 'pro', market.symbol)
     : null;
-  // Simple shows the Buy card on our own book's spot market; a perpetual, or any market while the venue door is on, is
-  // traded on its desk, so the page offers the Trade button there in both modes.
   const buyCard = market !== null && layoutMode !== 'pro' && !perpetual && !venue;
 
   const holding = holdingOf(portfolio, asset);
