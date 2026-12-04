@@ -421,3 +421,9 @@
     row-gap: calc(var(--pd-touch) - 2rem);
   }
 }
+/* A phone's table key has a row of its own, inside the table's scroll box, which cuts a press box taller than the row. */
+@container room (max-width: 599px) {
+  .pd-blotter .lt-table-tools {
+    min-block-size: var(--pd-touch);
+  }
+}

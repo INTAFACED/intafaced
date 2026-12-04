@@ -69,6 +69,9 @@ for (const [width, height] of [
     const key = await cancel.boundingBox();
     const foot = await page.getByTestId('venue-phone-bar').boundingBox();
     expect(key.y + key.height, JSON.stringify({ key, foot })).toBeLessThanOrEqual(foot.y);
+    // The foot's Long and Short sit above the app's dock, never over its doors (issue 13482).
+    const dock = await page.locator('.mobile-doors').boundingBox();
+    expect(foot.y + foot.height, JSON.stringify({ foot, dock })).toBeLessThanOrEqual(dock.y);
 
     // 5. The chart draws again after it was put away.
     await showPart(page, 'Chart');
