@@ -12,7 +12,7 @@ import { AgentAccountError } from './agent-account.js';
 import { AgentVenueRefusal } from './agent-orders.js';
 import { UserVenueDoorError } from './user-venue-door.js';
 
-export type RefusalFinality = 'final' | 'passing';
+type RefusalFinality = 'final' | 'passing';
 
 /** Codes that say the outcome is not known yet or the key is still in use, whatever their status. */
 const PASSING_CODES: ReadonlySet<string> = new Set([
@@ -21,7 +21,7 @@ const PASSING_CODES: ReadonlySet<string> = new Set([
   'agents.account_action_unknown',
 ]);
 
-export function refusalFinality(err: unknown): RefusalFinality | null {
+function refusalFinality(err: unknown): RefusalFinality | null {
   if (err instanceof AgentVenueRefusal) return err.refusal.code === 'venue_down' ? 'passing' : 'final';
   if (err instanceof VenueRefusalError) return err.refusal.code === 'venue_down' ? 'passing' : 'final';
   if (err instanceof AgentAccountError || err instanceof UserVenueDoorError) {
