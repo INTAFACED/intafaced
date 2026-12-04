@@ -33,6 +33,7 @@ export const perpsCopy = defineCopy('trade.perps', {
   Close: 'Close',
   'Layouts not kept': 'This browser is not keeping layouts, so changes last only until the page closes.',
   'Layouts not read': 'Your account’s layouts could not be loaded, so the desk is using this device’s copy.',
+  'Layouts hidden': 'Saved layouts this desk can’t draw: {count}. Your account keeps them; reloading the page updates the desk.',
   'Layouts not saved': 'Your latest layout changes are only on this device.',
   'Try again': 'Try again',
   'Layout not drawable': 'This layout cannot be drawn.',

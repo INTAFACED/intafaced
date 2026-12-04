@@ -121,6 +121,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         kind: m.kind,
         baseAsset: m.base,
         quoteAsset: m.quote,
+        marginBalance: m.kind === 'perpetual' ? PERP_COLLATERAL_ASSET : null,
         orderTypes: ['limit', 'market'],
         timeInForce: ['GTC', 'IOC', 'ALO'],
         marginModes: m.kind === 'spot' ? [] : m.onlyIsolated ? ['isolated'] : ['cross', 'isolated'],

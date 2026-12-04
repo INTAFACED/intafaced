@@ -555,7 +555,11 @@ export function BookColumn({
   const printTime = (iso: string) => localeTime(new Date(iso), { timeZone: zoneName(timeZone), hourCycle: 'h23' }, 'en-GB');
   const asOf = (iso: string) => {
     try {
-      return dateTimeFormatter({ timeZone: zoneName(timeZone), timeStyle: 'medium' }, 'en-GB').format(new Date(iso));
+      const zone = zoneName(timeZone);
+      const at = new Date(iso);
+      const day = (d: Date) => dateTimeFormatter({ timeZone: zone, dateStyle: 'medium' }, 'en-GB').format(d);
+      const style = day(at) === day(new Date()) ? {} : ({ dateStyle: 'medium' } as const);
+      return dateTimeFormatter({ timeZone: zone, ...style, timeStyle: 'medium' }, 'en-GB').format(at);
     } catch {
       return iso;
     }
