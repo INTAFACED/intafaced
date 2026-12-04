@@ -2457,6 +2457,7 @@ export function toTrpcError(err: unknown): unknown {
        * is wrong, which is the only thing that is actually true.
        */
       case 'pay.link_exhausted':
+      case 'pay.link_payment_waiting':
       case 'pay.payment_not_in_our_custody':
       case 'pay.checkout_session_closed':
       case 'pay.merchant_parent_present':

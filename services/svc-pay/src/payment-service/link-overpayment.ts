@@ -10,7 +10,7 @@ import { z } from 'zod';
  * this records it in `pay.link_overpayments`, in the capture's transaction, for an operator to review and refund, and
  * raises the alert. Never silently kept.
  */
-export type LinkOverpaymentReason = 'invoice_void' | 'invoice_paid' | 'link_inactive' | 'link_used_up';
+export type LinkOverpaymentReason = 'invoice_void' | 'invoice_paid' | 'link_inactive' | 'link_used_up' | 'invoice_link_expired';
 
 export interface LinkOverpaymentAlert {
   paymentId: string;
@@ -35,6 +35,7 @@ export interface CountedLink {
   usesBefore: number;
   maxUses: number | null;
   active: boolean;
+  expired: boolean;
   invoiceStatus: string | null;
   invoicePaymentId: string | null;
 }
@@ -42,13 +43,14 @@ export interface CountedLink {
 /**
  * Why this capture is past what the link could take, or null when it is a payment the link still owed. A capped link
  * switched off (an invoice's `void` or `reissueLink`) has given its use elsewhere; an uncapped link a business switched
- * off still owes the payer whose session it opened.
+ * off still owes the payer whose session it opened. An invoice's link paid after it expired is recorded too (M-bill-07).
  */
 export function linkOverpaymentReason(link: CountedLink, paymentId: string): LinkOverpaymentReason | null {
   if (link.invoiceStatus === 'void') return 'invoice_void';
   if (link.invoiceStatus === 'paid' && link.invoicePaymentId !== paymentId) return 'invoice_paid';
   if (link.maxUses !== null && link.usesBefore >= link.maxUses) return 'link_used_up';
   if (link.maxUses !== null && !link.active) return 'link_inactive';
+  if (link.invoiceStatus !== null && link.expired) return 'invoice_link_expired';
   return null;
 }
 
@@ -57,6 +59,7 @@ const CountedLinkRow = z.object({
   uses_before: z.number().int(),
   max_uses: z.number().int().nullable(),
   active: z.boolean(),
+  expired: z.boolean(),
   invoice_status: z.string().nullable(),
   invoice_payment_id: z.string().nullable(),
 });
@@ -75,9 +78,10 @@ export async function countLinkUse(
     await tx`
       WITH counted AS (
         UPDATE pay.payment_links SET uses = uses + 1 WHERE id = ${linkId}
-        RETURNING id, merchant_id, uses - 1 AS uses_before, max_uses, active
+        RETURNING id, merchant_id, uses - 1 AS uses_before, max_uses, active, expires_at
       )
       SELECT c.merchant_id, c.uses_before::int AS uses_before, c.max_uses::int AS max_uses, c.active,
+             coalesce(c.expires_at < now(), false) AS expired,
              i.status AS invoice_status, i.payment_id AS invoice_payment_id
         FROM counted c
         LEFT JOIN pay.merchant_invoices i ON i.payment_link_id = c.id
@@ -90,6 +94,7 @@ export async function countLinkUse(
       usesBefore: row.uses_before,
       maxUses: row.max_uses,
       active: row.active,
+      expired: row.expired,
       invoiceStatus: row.invoice_status,
       invoicePaymentId: row.invoice_payment_id,
     },

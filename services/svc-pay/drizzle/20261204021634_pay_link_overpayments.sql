@@ -1,16 +1,17 @@
 -- A PAYMENT CAPTURED ON A LINK THAT HAD NOTHING LEFT TO TAKE (M-bill-07, N7).
 --
--- A capture never refuses money that has already arrived (`completeCheckoutSession`). When it lands on a link already used
--- `max_uses` times, a capped link switched off (`void`, `reissueLink`), or a link whose invoice is void or paid by
--- another payment, the payment is captured as any payment is and recorded here, in the same transaction, for an operator to review
--- and refund; the service also raises an alert. One row per payment, never removed.
+-- A capture never refuses money that has already arrived (`completeCheckoutSession`). When it lands on a link already
+-- used `max_uses` times, a capped link switched off (`void`, `reissueLink`), or a link whose invoice is void, paid by
+-- another payment, or past the link's expiry, the payment is captured as any payment is and recorded here, in the same
+-- transaction, for an operator to review and refund; the service also raises an alert. One row per payment, never
+-- removed.
 
 CREATE TABLE IF NOT EXISTS "pay"."link_overpayments" (
   "payment_id"   uuid PRIMARY KEY REFERENCES "pay"."payments"("id"),
   "link_id"      uuid NOT NULL REFERENCES "pay"."payment_links"("id"),
   "merchant_id"  uuid NOT NULL REFERENCES "pay"."merchants"("id"),
   "reason"       text NOT NULL CONSTRAINT "link_overpayments_reason" CHECK (
-                   "reason" IN ('invoice_void', 'invoice_paid', 'link_inactive', 'link_used_up')),
+                   "reason" IN ('invoice_void', 'invoice_paid', 'link_inactive', 'link_used_up', 'invoice_link_expired')),
   -- The link's completed uses before this capture counted, and its cap (null: no cap).
   "uses_before"  integer NOT NULL CONSTRAINT "link_overpayments_uses_before" CHECK ("uses_before" >= 0),
   "max_uses"     integer,

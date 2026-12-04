@@ -5,12 +5,11 @@ import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { payLedgerOver } from './ledger-client.js';
 import { memoryPayoutDestinations } from './merchant-payout-destination.js';
 import { PayService } from './payment-service.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
-import { linkOverpaymentReason, setLinkOverpaymentSink, type LinkOverpaymentAlert } from './payment-service/link-overpayment.js';
 import { MemoryChain } from './rails/chain-port.js';
 import { CryptoNativeAdapter } from './rails/crypto-native.js';
 import { RailRegistry } from './rails/registry.js';
@@ -19,7 +18,7 @@ import { REFERENCE_RAIL_ROUTING_PROFILES } from './routing/decide.js';
 /**
  * A single-use link (an invoice's) is paid once (intafaced#12768; M-bill-07, N7): a second checkout is refused while an
  * earlier session's payment can still be paid, and a payment captured on a link with nothing left to take is recorded
- * in `pay.link_overpayments` with an alert, never silently kept.
+ * in `pay.link_overpayments` for review, never silently kept (the alert: payment-service/link-overpayment.test.ts).
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -40,28 +39,12 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   return { url: container.getConnectionUri(), stop: async () => void (await container.stop()) };
 }
 
-describe('linkOverpaymentReason', () => {
-  const base = { usesBefore: 0, maxUses: 1, active: true, invoiceStatus: 'sent', invoicePaymentId: null };
-  it('owes the payer the link was opened for', () => {
-    expect(linkOverpaymentReason(base, 'p1')).toBeNull();
-    expect(linkOverpaymentReason({ ...base, maxUses: null, active: false, invoiceStatus: null }, 'p1')).toBeNull();
-  });
-  it('names each way a link has nothing left to take', () => {
-    expect(linkOverpaymentReason({ ...base, invoiceStatus: 'void', active: false }, 'p1')).toBe('invoice_void');
-    expect(linkOverpaymentReason({ ...base, invoiceStatus: 'paid', invoicePaymentId: 'p0' }, 'p1')).toBe('invoice_paid');
-    expect(linkOverpaymentReason({ ...base, invoiceStatus: 'paid', invoicePaymentId: 'p1' }, 'p1')).toBeNull();
-    expect(linkOverpaymentReason({ ...base, usesBefore: 1 }, 'p1')).toBe('link_used_up');
-    expect(linkOverpaymentReason({ ...base, active: false, invoiceStatus: null }, 'p1')).toBe('link_inactive');
-  });
-});
-
 describe('a single-use link is paid once', { timeout: 30_000 }, () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
   let sql!: TestDatabase['sql'];
   let chain: MemoryChain;
   let pay: PayService;
-  let alerts: LinkOverpaymentAlert[];
 
   beforeAll(async () => {
     const admin = await openAdmin();
@@ -74,7 +57,7 @@ describe('a single-use link is paid once', { timeout: 30_000 }, () => {
     await truncatePayForTest(
       sql,
       'pay',
-      `TRUNCATE pay.link_overpayments, pay.checkout_sessions, pay.payment_links, pay.payment_events, pay.payments,
+      `TRUNCATE pay.merchant_invoices, pay.checkout_sessions, pay.payment_links, pay.payment_events, pay.payments,
          pay.merchants RESTART IDENTITY CASCADE`,
     );
     chain = new MemoryChain();
@@ -94,11 +77,7 @@ describe('a single-use link is paid once', { timeout: 30_000 }, () => {
         maxOpenSessionsPerLink: 25,
       },
     );
-    alerts = [];
-    setLinkOverpaymentSink((alert) => alerts.push(alert));
   }, 30_000);
-
-  afterEach(() => setLinkOverpaymentSink(null));
 
   afterAll(async () => {
     await db?.drop();
@@ -139,7 +118,7 @@ describe('a single-use link is paid once', { timeout: 30_000 }, () => {
     await sql`UPDATE pay.checkout_sessions SET status = 'expired', expires_at = now() - interval '1 minute'`;
     const before = await sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM pay.payments`;
     await expect(pay.openCheckoutSession({ linkToken: link.token, geoCountry: 'DE', method: 'crypto' })).rejects.toMatchObject({
-      code: 'pay.link_exhausted',
+      code: 'pay.link_payment_waiting',
       detail: { waiting: 1 },
     });
     const after = await sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM pay.payments`;
@@ -153,38 +132,25 @@ describe('a single-use link is paid once', { timeout: 30_000 }, () => {
     await openPayment(link.token);
     await openPayment(link.token);
     await expect(pay.openCheckoutSession({ linkToken: link.token, geoCountry: 'DE', method: 'crypto' })).rejects.toMatchObject({
-      code: 'pay.link_exhausted',
+      code: 'pay.link_payment_waiting',
     });
   });
 
-  it('captures a payment past the link’s last use and records it for review with an alert', async () => {
+  it('captures a payment past the link’s last use and records it for review', async () => {
     // Two payments opened while the link allowed two, then the cap became one: what a link opened before this fix holds.
-    const { merchant, link } = await capturedLink(2);
+    const { link } = await capturedLink(2);
     const first = await openPayment(link.token);
     const second = await openPayment(link.token);
     await sql`UPDATE pay.payment_links SET max_uses = 1 WHERE id = ${link.id}`;
 
     await payAndCapture(second);
     expect(await overpayments()).toEqual([]);
-    expect(alerts).toEqual([]);
 
     await payAndCapture(first);
     const [view] = await sql<Array<{ status: string }>>`SELECT status::text FROM pay.payments WHERE id = ${first}`;
     expect(view!.status).toBe('captured');
     expect(await overpayments()).toEqual([
       { payment_id: first, reason: 'link_used_up', uses_before: 1, max_uses: 1, amount: '10.000000000000000000', currency: 'USDT' },
-    ]);
-    expect(alerts).toEqual([
-      {
-        paymentId: first,
-        linkId: link.id,
-        merchantId: merchant.id,
-        reason: 'link_used_up',
-        usesBefore: 1,
-        maxUses: 1,
-        amount: '10',
-        currency: 'USDT',
-      },
     ]);
   });
 
@@ -194,14 +160,38 @@ describe('a single-use link is paid once', { timeout: 30_000 }, () => {
     await sql`UPDATE pay.payment_links SET active = false WHERE id = ${link.id}`;
     await payAndCapture(paymentId);
     expect((await overpayments()).map((r) => [r.payment_id, r.reason, r.uses_before])).toEqual([[paymentId, 'link_inactive', 0]]);
-    expect(alerts.map((a) => a.reason)).toEqual(['link_inactive']);
+  });
+
+  async function invoiceOn(merchantId: string, linkId: string) {
+    await sql`
+      INSERT INTO pay.merchant_invoices (merchant_id, status, asset_id, amount, payment_link_id, sent_at, created_by)
+      VALUES (${merchantId}, 'sent', 'USDT', 10, ${linkId}, now(), 'TEST')`;
+  }
+
+  it('records a payment captured on a voided invoice’s link', async () => {
+    const { merchant, link } = await capturedLink(1);
+    await invoiceOn(merchant.id, link.id);
+    const paymentId = await openPayment(link.token);
+    await sql`UPDATE pay.payment_links SET active = false WHERE id = ${link.id}`;
+    await sql`UPDATE pay.merchant_invoices SET status = 'void', voided_at = now() WHERE payment_link_id = ${link.id}`;
+    await payAndCapture(paymentId);
+    expect((await overpayments()).map((r) => [r.payment_id, r.reason])).toEqual([[paymentId, 'invoice_void']]);
+  });
+
+  it('records a payment opened before an invoice’s link expired and captured after it', async () => {
+    const { merchant, link } = await capturedLink(1);
+    await invoiceOn(merchant.id, link.id);
+    const paymentId = await openPayment(link.token);
+    await sql`UPDATE pay.payment_links SET expires_at = now() - interval '1 minute' WHERE id = ${link.id}`;
+    await payAndCapture(paymentId);
+    expect((await overpayments()).map((r) => [r.payment_id, r.reason, r.uses_before])).toEqual([[paymentId, 'invoice_link_expired', 0]]);
   });
 
   it('records nothing for the one payment a single-use link was opened for', async () => {
     const { link } = await capturedLink(1);
     await payAndCapture(await openPayment(link.token));
     expect(await overpayments()).toEqual([]);
-    expect(alerts).toEqual([]);
+
     await expect(pay.openCheckoutSession({ linkToken: link.token, geoCountry: 'DE', method: 'crypto' })).rejects.toMatchObject({
       code: 'pay.link_exhausted',
     });
