@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// #13411: a perpetual immediate-or-cancel order priced too far away to fill pays no builder fee because nothing fills, not
+// A perpetual immediate-or-cancel order priced too far away to fill pays no builder fee because nothing fills, not
 // because it is a spot buy; it still carries the fee, so the venue still needs the approval before it takes the order.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -62,10 +62,15 @@ function review(value: VenuePreview, approved: string) {
   const host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
-  const account = {
-    approval: { data: { asOf: '2026-12-04T00:00:00Z', value: approved }, failure: null, reload: vi.fn() },
+  const unread = { data: null, failure: null, reload: vi.fn() };
+  const account: VenueAccount = {
+    balances: unread,
+    positions: unread,
+    openOrders: unread,
+    fills: unread,
+    approval: { data: { venueId: 'test-venue', asOf: '2026-12-04T00:00:00Z', value: approved }, failure: null, reload: vi.fn() },
     reload: vi.fn(),
-  } as unknown as VenueAccount;
+  };
   act(() =>
     root!.render(
       <ReviewDialog
