@@ -35,7 +35,7 @@ export class DeviceKeyError extends Error {
   }
 }
 
-export const DEVICE_KEY_COPY: Readonly<Record<DeviceSignatureRefusal, string>> = {
+const DEVICE_KEY_COPY: Readonly<Record<DeviceSignatureRefusal, string>> = {
   'identity.device_signature_required':
     'This device holds a signing key, so this confirmation must be signed by it. Confirm again in the browser that made the key.',
   'identity.device_signature_invalid': 'This device’s signature on the confirmation did not verify. Nothing was approved.',

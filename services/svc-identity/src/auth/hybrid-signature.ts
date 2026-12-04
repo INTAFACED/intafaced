@@ -21,7 +21,7 @@ const MLDSA65_SIGNATURE_BYTES = 3309;
  * The key as the service keeps it: a real point on P-256 and a whole ML-DSA-65 key, or null. The point is written back
  * as Node writes it, so other spellings of the same point (spare bits in a coordinate's last character) are one key.
  */
-export function canonicalHybridKey(input: unknown): HybridPublicKey | null {
+function canonicalHybridKey(input: unknown): HybridPublicKey | null {
   const parsed = hybridPublicKeySchema.safeParse(input);
   if (!parsed.success) return null;
   const key = parsed.data;

@@ -19,7 +19,7 @@ import { fromBase64url, makeHybridKey, signerFromParts, signHybrid, toBase64url 
  */
 export const RECOVERY_KEY_PREFIX = 'INTAFACED-RECOVERY-KEY-2.';
 /** A P-256 key: the first kind, still read. */
-export const RECOVERY_KEY_PREFIX_V1 = 'INTAFACED-RECOVERY-KEY-1.';
+const RECOVERY_KEY_PREFIX_V1 = 'INTAFACED-RECOVERY-KEY-1.';
 
 export type MadeRecoveryKey = { publicKey: HybridPublicKey; fingerprint: string; text: string };
 
