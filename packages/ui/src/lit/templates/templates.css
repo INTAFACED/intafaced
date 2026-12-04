@@ -1649,14 +1649,26 @@ button.lt-tab:focus-visible {
 .lt-sheet[open] > .lt-sheet-head,
 .lt-dialog[open] > .lt-sheet-head,
 .lt-sheet[open] > .lt-sheet-foot,
-.lt-dialog[open] > .lt-sheet-foot {
+.lt-dialog[open] > .lt-sheet-foot,
+.lt-sheet-frame > .lt-sheet-foot {
   flex: none;
+}
+
+/* A frame under the head holds the body and its footer as one part (a room names it, so what it asks is found with its
+   buttons), laid out as the sheet itself: the body scrolls, the footer stays in sight. */
+.lt-sheet[open] > .lt-sheet-frame,
+.lt-dialog[open] > .lt-sheet-frame {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 /* The body scrolls inside the box; its focus rings have room at its sides, and a line brought into view inside it
    (apps/customer shared/reveal.ts) stops clear of its edge, never cut by it. */
 .lt-sheet[open] > .lt-sheet-body,
-.lt-dialog[open] > .lt-sheet-body {
+.lt-dialog[open] > .lt-sheet-body,
+.lt-sheet-frame > .lt-sheet-body {
   flex: 1 1 auto;
   min-block-size: 0;
   overflow-y: auto;

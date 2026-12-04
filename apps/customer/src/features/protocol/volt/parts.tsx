@@ -98,7 +98,8 @@ export function Tabs({
 /**
  * A modal dialog on the native element: focus stays inside, Escape and the backdrop close it, focus returns after.
  * A `footer` holds its buttons below the body: only the body scrolls, so they stay on screen however long it is.
- * `sheet` names the dialog as `data-sheet`, so what is asked of it is found with its buttons.
+ * `sheet` names its body and footer together, as `data-sheet` on the frame that holds both, so what it asks is found
+ * with its buttons.
  */
 export function Dialog({
   title,
@@ -121,7 +122,6 @@ export function Dialog({
     <dialog
       className="lt-sheet"
       ref={ref}
-      data-sheet={sheet}
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
@@ -139,8 +139,16 @@ export function Dialog({
           ×
         </Button>
       </header>
-      <div className="lt-sheet-body">{children}</div>
-      {footer ? <footer className="lt-sheet-foot">{footer}</footer> : null}
+      {footer ? (
+        <div className="lt-sheet-frame" data-sheet={sheet}>
+          <div className="lt-sheet-body">{children}</div>
+          <footer className="lt-sheet-foot">{footer}</footer>
+        </div>
+      ) : (
+        <div className="lt-sheet-body" data-sheet={sheet}>
+          {children}
+        </div>
+      )}
     </dialog>
   );
 }

@@ -214,15 +214,38 @@ describe('wallet provider', () => {
     await connected();
     await openSheet({ kind: 'typedData', typedData: PERMIT });
     const sheet = document.body.querySelector('dialog')!;
-    const foot = sheet.querySelector(':scope > .lt-sheet-foot');
+    const frame = sheet.querySelector(':scope > .lt-sheet-frame[data-sheet="sign"]');
+    expect(frame).not.toBeNull();
+    const foot = frame!.querySelector(':scope > .lt-sheet-foot');
     expect(foot).not.toBeNull();
     expect(foot!.contains(press('Continue in wallet'))).toBe(true);
     expect(foot!.contains(press('Cancel'))).toBe(true);
-    expect(sheet.querySelector(':scope > .lt-sheet-body')!.contains(press('Continue in wallet'))).toBe(false);
+    expect(frame!.querySelector(':scope > .lt-sheet-body')!.contains(press('Continue in wallet'))).toBe(false);
     const exact = sheet.querySelector('details')!;
     expect(exact.open).toBe(false);
     expect(exact.querySelector('summary')!.textContent).toBe('Exact data');
     expect(exact.querySelector('[data-sheet-payload]')!.textContent).toContain('Permit');
+  });
+
+  it('a sheet of several steps names itself inside the dialog, with its steps, its exact data and its buttons, the exact data closed', async () => {
+    await connected();
+    let result: unknown;
+    await act(async () => {
+      void api
+        .sendSequence({
+          title: 'Swap steps',
+          steps: [{ label: 'Approve exactly 1 TEST', request: { kind: 'transaction', to: ADDR, data: '0x095ea7b3' } }],
+        })
+        .then((r) => (result = r));
+    });
+    const sheet = document.body.querySelector('dialog')!;
+    const named = sheet.querySelector('[data-sheet="sequence"]')!;
+    expect(named).not.toBe(sheet);
+    expect(named.querySelector('[aria-label="Swap steps"] li')!.textContent).toBe('Approve exactly 1 TEST');
+    expect(named.querySelector('.lt-sheet-foot')!.contains(press('Continue in wallet'))).toBe(true);
+    expect(named.querySelector('details')!.open).toBe(false);
+    await act(async () => press('Cancel').click());
+    expect(result).toEqual({ status: 'rejected', sent: [] });
   });
 
   it('a double press of Continue asks the wallet once', async () => {
