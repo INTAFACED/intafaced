@@ -7,7 +7,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import type { AsOf, VenueBalance, VenueFill, VenueMarket, VenueOrder, VenueUp } from '../../../features/trade/venue-api';
-import { recordedVenueAccount, type RecordedVenueAccount } from '../../../features/trade/venue/recorded-venue.testkit';
+import { recordedVenueAccount, type RecordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import { DeskViewProvider } from '../futures/desk-view';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

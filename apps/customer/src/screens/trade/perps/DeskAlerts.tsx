@@ -31,7 +31,7 @@ import './alerts.css';
  * What the alert dialog is doing: adding an alert (on the market of the chart that opened it, else the desk's, unless the
  * person names another) or editing one.
  */
-export type AlertDialogState = { mode: 'create'; symbol?: string } | { mode: 'edit'; alert: PriceAlert };
+export type AlertDialogState = { mode: 'create'; symbol?: string; price?: string } | { mode: 'edit'; alert: PriceAlert };
 
 /**
  * The perp desk's alerts: the panel the top bar's bell opens (the alerts that fired, the person's open ones, their empty state and Add alert)
@@ -163,7 +163,7 @@ function SignedIn({
     <>
       {dialog ? (
         <AlertDialog
-          key={dialog.mode === 'edit' ? dialog.alert.id : `create:${dialog.symbol ?? market.symbol}`}
+          key={dialog.mode === 'edit' ? dialog.alert.id : `create:${dialog.symbol ?? market.symbol}:${dialog.price ?? ''}`}
           api={api}
           userId={userId}
           market={market}
@@ -416,7 +416,9 @@ function AlertDialog({
     const mark = listed(name)?.mark;
     return mark?.known ? mark.value : null;
   };
-  const [price, setPrice] = useState(editing ? editing.targetPrice : (markOf(start) ?? ''));
+  const [price, setPrice] = useState(
+    editing ? editing.targetPrice : ((state.mode === 'create' ? state.price : undefined) ?? markOf(start) ?? ''),
+  );
   const [targetSetByPerson, setTargetSetByPerson] = useState(editing !== null);
   const changePrice = (next: string) => {
     setTargetSetByPerson(true);

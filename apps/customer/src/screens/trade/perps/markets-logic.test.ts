@@ -2,7 +2,20 @@
 // search's Recent and Popular groups and its filters, and the recent picks kept in this browser.
 import { describe, expect, it } from 'vitest';
 import type { VenueMarket } from '../../../features/trade/venue-api';
-import { dailyFigures, pressedSort, readRecent, rememberRecent, rowOf, rowsOf, searchGroups, sortDeskRows } from './markets-logic';
+import {
+  dailyFigures,
+  deskPathOf,
+  isVenueList,
+  PERPS_LIST,
+  SPOT_LIST,
+  pressedSort,
+  readRecent,
+  rememberRecent,
+  rowOf,
+  rowsOf,
+  searchGroups,
+  sortDeskRows,
+} from './markets-logic';
 
 function market(symbol: string, kind: 'perpetual' | 'spot', fig: { mark?: string; rate?: string; oi?: string } = {}): VenueMarket {
   return {
@@ -173,5 +186,17 @@ describe('recent picks', () => {
         },
       }),
     ).toEqual(['A-PERP']);
+  });
+});
+
+describe('the desk a market opens on (#12915)', () => {
+  it('a perpetual on the futures desk, a spot pair on its spot desk', () => {
+    expect(deskPathOf('perpetual', 'BTC-PERP')).toBe('/trade/futures/BTC-PERP');
+    expect(deskPathOf('spot', 'PURR/USDC')).toBe('/trade/spot/PURR%2FUSDC');
+  });
+  it('each desk kind has its own venue list, and neither is a person’s watchlist', () => {
+    expect(isVenueList(PERPS_LIST)).toBe(true);
+    expect(isVenueList(SPOT_LIST)).toBe(true);
+    expect(isVenueList('my-list')).toBe(false);
   });
 });
