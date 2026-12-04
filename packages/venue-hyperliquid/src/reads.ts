@@ -97,6 +97,8 @@ const ABSTRACTION_MODE: Readonly<Record<string, VenueAccountMode>> = {
 
 /** How many intervals one read of an older candle page covers at least. */
 const OLDER_CANDLES_SPAN = 720;
+/** The most reads one older page takes: together they span more than the 5,000 candles the venue keeps. */
+const OLDER_CANDLES_READS = 8;
 /** The candle intervals `candleSnapshot` takes among ours: it has no 6h. */
 const HL_CANDLE_INTERVALS: ReadonlySet<VenueCandleInterval> = new Set([
   '1m',
@@ -514,7 +516,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     let end = Math.min(openBefore?.getTime() ?? now, now);
     const span = (openBefore ? Math.max(limit, OLDER_CANDLES_SPAN) : limit) * stepMs;
     let rows: VenueCandle[] = [];
-    for (;;) {
+    for (let reads = 0; reads < OLDER_CANDLES_READS; reads += 1) {
       const startTime = since ? since.getTime() : Math.max(0, end - span);
       const held = arr(
         await this.info({ type: 'candleSnapshot', req: { coin: m.coin, interval, startTime, endTime: end - 1 } }),

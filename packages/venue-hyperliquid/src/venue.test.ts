@@ -2649,6 +2649,13 @@ describe("public market data: best prices, prints and candles, no account (the d
     const end = await venue.candles('BTC-PERP', '1h', { limit: 720, openBefore: page.value[0]!.openAt });
     expect(end.value).toEqual([]);
     expect(asked).toHaveLength(3);
+    // One page takes at most eight reads, however long the venue answers intervals with no print.
+    fake.info.candleSnapshot = (b) => {
+      asked.push(b.req as { startTime: number; endTime: number });
+      return [c((b.req as { startTime: number }).startTime, 0)];
+    };
+    expect((await venue.candles('BTC-PERP', '1h', { limit: 720, openBefore: new Date(before) })).value).toEqual([]);
+    expect(asked).toHaveLength(3 + 8);
   });
 
   it('candles from a time start there; an interval the venue does not publish and an unlisted market are refused', async () => {
