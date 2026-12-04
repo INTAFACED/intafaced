@@ -154,7 +154,7 @@ function Payments({ payments }: { payments: readonly VenueFundingPayment[] }) {
                 {t('Position value', { side: t(`side_${p.side}`), size: shown(p.size) })}
               </td>
               <td className="lt-num" data-cell="mark">
-                {p.markPrice}
+                {p.markPrice ?? '—'}
               </td>
               <td className="lt-num" data-cell="rate">
                 {percentOf(p.rate)}%

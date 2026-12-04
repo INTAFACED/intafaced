@@ -400,10 +400,16 @@ describe('the perp chart panel', () => {
     ]);
   });
 
-  it('says a day P&L the venue did not publish is not published, never zero; with no position, none', () => {
+  it('says a day P&L the venue did not publish is not published, never zero', () => {
     reads[`perps-account-history:${OWNER}:day`] = { range: 'day', asset: 'USDC', accountValue: { known: false }, pnl: { known: false } };
-    draw(layers({ position: null }));
+    draw(layers());
     expect(byId('perps-book-day-pnl').textContent).toBe('Not published');
+  });
+
+  it("with no position on this market, its ladder shows no open P&L and no day P&L, never the account's day as this market's (#13059)", () => {
+    draw(layers({ position: null }));
+    expect(byId('perps-book-day-pnl').textContent).toBe('—');
+    expect(byId('perps-book-day-pnl').dataset.direction).toBeUndefined();
     expect(byId('perps-book-open-pnl').textContent).toBe('—');
     expect(byId('perps-book-orders').textContent).toContain('No position');
   });
@@ -412,6 +418,12 @@ describe('the perp chart panel', () => {
     draw(layers({ position: null, positionUnread: true }));
     expect(byId('perps-book-orders').textContent).toContain('Position not read');
     expect(byId('perps-book-orders').textContent).not.toContain('No position');
+  });
+
+  it("labels the figure as the account's day P&L wherever it shows it, so it is never read as this market's (#13059)", () => {
+    draw(layers());
+    const figure = byId('perps-book-day-pnl').closest('div')!;
+    expect(figure.querySelector('dt')?.textContent).toBe('Account day P&L');
   });
 
   it('says a day P&L the venue did not answer is not read, never zero', () => {

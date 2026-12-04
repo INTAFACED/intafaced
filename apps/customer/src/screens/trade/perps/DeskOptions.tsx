@@ -22,7 +22,7 @@ import { useRoomWriter } from '../rooms/write';
 import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
 import { keptSettings, useDeskSettingsRecord } from './desk-settings';
-import { OptionTicket, useContractName } from './OptionTicket';
+import { OptionTicket, switchSide, useContractName } from './OptionTicket';
 import { deskOptionsCopy } from './options-copy';
 import './redesign-panels.css';
 import './options.css';
@@ -253,11 +253,9 @@ function Chain({
             ['buy', o('Buy')],
             ['sell', o('Sell')],
           ]}
-          onPick={(next) => {
-            const picked = options.contract === null ? undefined : quotes.get(options.contract);
-            const price = next === 'buy' ? picked?.ask : picked?.bid;
-            setEntry((held) => ({ ...held, side: next, price: price ?? held.price }));
-          }}
+          onPick={(next) =>
+            setEntry((held) => switchSide(held, next, options.contract === null ? undefined : quotes.get(options.contract)))
+          }
         />
         <Pair
           label={o('Call or put')}

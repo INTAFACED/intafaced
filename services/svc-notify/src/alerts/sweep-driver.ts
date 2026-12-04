@@ -32,3 +32,20 @@ export async function runAlertSweepPass(alerts: AlertService, recorder: AlertSwe
     recorder.onError(err);
   }
 }
+
+/**
+ * A sweep that starts only when the last one has finished: at a short interval a slow pass (a mark read near its timeout)
+ * must not stack another on top of it. The skipped tick is not lost; the next one runs.
+ */
+export function serialSweep(pass: () => Promise<void>): () => Promise<void> {
+  let running = false;
+  return async () => {
+    if (running) return;
+    running = true;
+    try {
+      await pass();
+    } finally {
+      running = false;
+    }
+  };
+}
