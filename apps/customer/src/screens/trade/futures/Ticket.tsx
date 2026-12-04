@@ -819,7 +819,7 @@ export function Ticket(props: TicketProps) {
               <p className={note}>
                 {t('Split body', {
                   max: money(shown.maxOrderNotional ?? null) ?? '—',
-                  parts: String(shown.split.parts),
+                  count: String(shown.split.parts),
                   sizes: shown.split.sizes.map((x) => `${fmtAmount(x)} ${market.base}`).join(', '),
                 })}
               </p>
@@ -829,7 +829,7 @@ export function Ticket(props: TicketProps) {
                 disabled={splitOff !== null}
                 onClick={() => setConfirm({ data: shown, changed: false, checking: false, split: true, tierAccepted: false })}
               >
-                {t('Split button', { parts: String(shown.split.parts) })}
+                {t('Split button', { count: String(shown.split.parts) })}
               </Button>
               {splitOff !== null ? <p className={note}>{offWords[splitOff]}</p> : null}
             </section>
@@ -958,7 +958,7 @@ export function Ticket(props: TicketProps) {
                 { label: t('Direction'), value: sideWord },
                 { label: t('Size row'), value: form ? `${fmtAmount(form.size)} ${market.base}` : null },
                 ...(confirm.split && confirm.data.split
-                  ? [{ label: t('Split row'), value: t('Split as', { parts: String(confirm.data.split.parts) }) }]
+                  ? [{ label: t('Split row'), value: t('Split as', { count: String(confirm.data.split.parts) }) }]
                   : []),
                 { label: t('Leverage row'), value: form ? `${fmtAmount(form.leverage)}x` : null },
                 {
@@ -1066,7 +1066,7 @@ function Outcome({ writer, onCheck, onAgain }: { writer: Writer; onCheck(pending
           <h3 className="lt-strong">
             {stopped
               ? t('Split stopped title', { placed: String(outcome.orders.length) })
-              : t('Split placed title', { parts: String(outcome.orders.length) })}
+              : t('Split placed title', { count: String(outcome.orders.length) })}
           </h3>
           {stopped ? (
             <p className={warn} data-code={stopped.code ?? undefined}>

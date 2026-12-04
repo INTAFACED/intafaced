@@ -64,7 +64,10 @@ export const tradingAccountCopy = defineCopy('trade.account', {
   moveRefusedTitle: 'Not moved',
   moveWalletRejected: 'Your wallet didn’t sign, so nothing was sent.',
   moveWalletFailed: 'Your wallet couldn’t sign: {detail}. Nothing was sent.',
-  moveBadAmount: 'Enter an amount above zero with at most {decimals} decimals.',
+  moveBadAmount: {
+    one: 'Enter an amount above zero with at most {count} decimal.',
+    other: 'Enter an amount above zero with at most {count} decimals.',
+  },
   movesTitle: 'Moves',
   movesNone: 'No moves.',
   hMove: 'Move',
@@ -107,17 +110,29 @@ export const tradingAccountCopy = defineCopy('trade.account', {
   statementMismatch: 'The statement file did not match its fingerprint, so it is not shown. Ask again.',
   statementPending: 'Being made. Ask again in a moment.',
   statementFailed: 'We couldn’t make that statement: {reason}.',
-  statementReady:
-    'Statement {id}: {orders} orders, {trades} trades, {liquidations} liquidation parts and {movements} money movements, from {venue}’s records.',
-  statementLiquidations: '{count} liquidation parts, with {venue}’s fee and ids:',
+  statementReady: 'Statement {id}: {orders}, {trades}, {liquidations} and {movements}, from {venue}’s records.',
+  statementOrders: { one: '{count} order', other: '{count} orders' },
+  statementTrades: { one: '{count} trade', other: '{count} trades' },
+  statementLiquidationParts: { one: '{count} liquidation part', other: '{count} liquidation parts' },
+  statementMovements: { one: '{count} money movement', other: '{count} money movements' },
+  statementLiquidations: {
+    one: '{count} liquidation part, with {venue}’s fee and ids:',
+    other: '{count} liquidation parts, with {venue}’s fee and ids:',
+  },
   statementLiquidationsLabel: 'Liquidations in this statement',
-  statementEntries: '{count} moves, fills and fees, each from the source that recorded it, with its reference:',
+  statementEntries: {
+    one: '{count} move, fill or fee, from the source that recorded it, with its reference:',
+    other: '{count} moves, fills and fees, each from the source that recorded it, with its reference:',
+  },
   statementEntriesLabel: 'Moves, fills and fees in this statement',
   statementFeeUnknown: 'not known',
   statementPartner: 'your partner bank',
   statementPartnerUnread: 'Your partner bank’s records of these moves couldn’t be read just now, so the statement is not shown. Ask again.',
-  statementTooManyMoves:
-    'Your partner bank lists only your newest {count} moves, and the days you picked go back further, so the statement is not shown with a gap. Pick fewer days.',
+  statementTooManyMoves: {
+    one: 'Your partner bank lists only your newest move, and the days you picked go back further, so the statement is not shown with a gap. Pick fewer days.',
+    other:
+      'Your partner bank lists only your newest {count} moves, and the days you picked go back further, so the statement is not shown with a gap. Pick fewer days.',
+  },
   hAmount: 'Amount',
   hSource: 'Recorded by',
   hReference: 'Reference',

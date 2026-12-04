@@ -1002,7 +1002,9 @@ test(`${J} #8 opens the algo list and blotter and cancels with one child failing
       // The status word, and the partial-misses badge exactly when the service's counts call for it.
       const partial = progress.missesRecorded > 0 && progress.childrenEmitted < parent.slicesPlanned;
       expect((await text('Status')).replace(/\s+/g, ' ')).toBe(
-        partial ? `${STATUS_WORD[progress.status]} Partial: ${progress.missesRecorded} misses` : STATUS_WORD[progress.status],
+        partial
+          ? `${STATUS_WORD[progress.status]} Partial: ${progress.missesRecorded} ${progress.missesRecorded === 1 ? 'miss' : 'misses'}`
+          : STATUS_WORD[progress.status],
       );
       const next = await text('Next slice');
       // A schedule that is not running has no next slice: the cell draws its blank as a dash.
