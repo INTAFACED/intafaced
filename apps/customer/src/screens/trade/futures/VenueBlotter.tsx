@@ -63,6 +63,7 @@ import { VenueFunding } from './VenueFunding';
 import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
 import { useDeskPlace } from '../perps/places';
 import { usePanelKeys } from '../perps/panel-keys';
+import { usePanelMarket } from '../perps/panel-market';
 import type { TicketFill } from './VenueTicket';
 
 /** When a venue charges by tier and leaves `market.takerFeeBps` unknown on the public listing, fill from `/venue/fees` (new-account tier). */
@@ -198,7 +199,8 @@ export function Blotter({
   // cancelled by id, by contract and by label, singly and in one signed batch.
   const [editing, setEditing] = useState<VenueOrder | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const positions = account.positions.data;
+  const narrowed = usePanelMarket();
+  const positions = onMarket(account.positions.data, narrowed?.symbol);
   const v = venueCopy.useCopy().t;
   const headKeys = usePanelKeys();
   const venuesKey = desk?.allVenues ? (
@@ -213,7 +215,7 @@ export function Blotter({
     </Button>
   ) : null;
   const empty = (kind: DeskEmptyKind, text: string) =>
-    desk ? { empty: <DeskEmpty kind={kind} text={text} asset={market.baseAsset} onTrade={desk.onTrade} /> } : undefined;
+    desk ? { empty: <DeskEmpty kind={kind} text={text} asset={narrowed?.asset ?? market.baseAsset} onTrade={desk.onTrade} /> } : undefined;
   return (
     <section
       className={desk ? 'lt-panel pd-blotter' : 'lt-panel'}
@@ -264,18 +266,18 @@ export function Blotter({
           onDone={account.reload}
           onBreakeven={onBreakeven}
           breakevenBusy={breakevenBusy}
-          desk={empty('positions', t('No positions'))}
+          desk={empty('positions', narrowed ? t('No positions on market', { asset: narrowed.asset }) : t('No positions'))}
         />
       ) : tab === 'orders' ? (
         <>
           <OrdersTable
-            orders={account.openOrders.data}
+            orders={onMarket(account.openOrders.data, narrowed?.symbol)}
             test={status.test}
             hidden={hideBalances}
             cancelled={[]}
             tagOf={tagOf}
             onEdit={setEditing}
-            desk={empty('orders', v('No open orders'))}
+            desk={empty('orders', narrowed ? t('No orders on market', { asset: narrowed.asset }) : v('No open orders'))}
             select={{
               selected,
               header: s('Select'),
@@ -925,7 +927,8 @@ export function RecentOrders({
     }
     return map;
   }, [fills]);
-  const rows: VenueOrderHistoryEntry[] = read.data?.value ?? [];
+  const narrowed = usePanelMarket();
+  const rows: VenueOrderHistoryEntry[] = (read.data?.value ?? []).filter((r) => !narrowed || r.order.symbol === narrowed.symbol);
   const sortKeys = useMemo(() => recentOrderSortKeys(fillsByOrder), [fillsByOrder]);
   const sorting = useDeskTable('recent-orders', rows, sortKeys, true, OPENING_SORT);
   if (rows.length === 0 && panel && !read.data) return <ReadProblem failure={read.failure} venueName={panel.venueName} />;
@@ -1025,10 +1028,24 @@ export function RecentOrders({
         rows={sorting.rows}
         rowKey={(r) => r.order.venueClientOrderId ?? r.order.venueOrderId ?? `${r.order.symbol}:${r.placedAt}`}
         rowMarks={(r) => (r.order.venueClientOrderId ? { 'data-client-order-id': r.order.venueClientOrderId } : {})}
-        empty={panel ? <DeskEmpty kind="recent" text={t('No recent orders')} asset={panel.asset} onTrade={panel.onTrade} /> : undefined}
+        empty={
+          panel ? (
+            <DeskEmpty
+              kind="recent"
+              text={narrowed ? t('No orders on market', { asset: narrowed.asset }) : t('No recent orders')}
+              asset={narrowed?.asset ?? panel.asset}
+              onTrade={panel.onTrade}
+            />
+          ) : undefined
+        }
       />
     </div>
   );
+}
+
+/** A list read narrowed to one market's rows; the read itself when its panel shows every market. */
+function onMarket<T extends { symbol: string }>(read: AsOf<T[]> | null, symbol: string | undefined): AsOf<T[]> | null {
+  return read && symbol ? { ...read, value: read.value.filter((row) => row.symbol === symbol) } : read;
 }
 
 /** The recent orders' sortable columns on the new perp desk. */
