@@ -209,3 +209,56 @@ describe('the spot ticket sized in dollars', () => {
     expect(field('Amount').readOnly).toBe(false);
   });
 });
+
+describe('a preview the venue was too busy to answer (#13525)', () => {
+  it('fails the first preview, answers the second by itself, and the Buy key comes on with nothing edited', async () => {
+    // TEST: the door's answer while the venue's rate limit holds reads (503 trade.venue.venue_down), once.
+    preview.mockImplementationOnce(
+      async () =>
+        ({
+          ok: false,
+          reason: 'error',
+          status: 503,
+          code: 'trade.venue.venue_down',
+          message: "info userFees not sent: the venue's rate limit holds reads for 8 s more",
+        }) as never,
+    );
+    await ticket({ sizeUnit: 'base' });
+    await type('Price', '4.7');
+    await type('Amount', '3');
+    await vi.waitFor(() => expect(host.textContent).toContain('8 s more'));
+    expect(go().disabled).toBe(true);
+    expect(preview).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(go().disabled).toBe(false), { timeout: 3_000 });
+    expect(preview).toHaveBeenCalledTimes(2);
+    expect(preview.mock.calls[1]![1]).toEqual(preview.mock.calls[0]![1]);
+    expect(host.textContent).not.toContain('8 s more');
+    expect(field('Amount').value).toBe('3');
+    expect(field('Price').value).toBe('4.7');
+  });
+
+  it('a refusal of the order itself is not asked again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      preview.mockImplementationOnce(
+        async () =>
+          ({
+            ok: false,
+            reason: 'error',
+            status: 422,
+            code: 'trade.venue.insufficient',
+            message: 'TEST not enough free',
+          }) as never,
+      );
+      await ticket({ sizeUnit: 'base' });
+      await type('Price', '4.7');
+      await type('Amount', '3');
+      await act(async () => vi.advanceTimersByTimeAsync(60_000));
+      expect(host.textContent).toContain('TEST not enough free');
+      expect(preview).toHaveBeenCalledTimes(1);
+      expect(go().disabled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

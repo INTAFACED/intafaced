@@ -58,6 +58,7 @@ import { SpotShortOffer, useAccountMode } from '../../../features/trade';
 import { localeDateTime } from '@intafaced/i18n/display';
 import { TicketFees } from './TicketFees';
 import type { TicketRates } from './ticket-fees';
+import { previewMayAnswerLater, previewRetryDelayMs } from './preview-retry';
 
 /** What a ticket is asked to hold by the DOM, the chart or one-click close (J-charts-desk-14). */
 export interface TicketPick {
@@ -228,7 +229,7 @@ export function VenueSideForm({
   const shownWorst = type === 'market' ? (intent?.price ?? worst) : null;
   const signature = intent ? `${draftSignature(fields)}|${intent.price}|${intent.clientOrderKey}` : null;
 
-  // The venue's preview as the order is typed: one ask per settled order, the latest answer kept.
+  // The venue's preview as the order is typed, asked again while the venue is busy or down; the latest answer kept.
   useEffect(() => {
     if (!owner || !intent || !signature) {
       setLive(null);
@@ -236,7 +237,8 @@ export function VenueSideForm({
     }
     setLive({ signature, state: 'checking' });
     let gone = false;
-    const timer = setTimeout(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const ask = (attempt: number) => {
       void venue.preview(owner, intent).then((answer) => {
         if (gone) return;
         setLive(
@@ -244,8 +246,10 @@ export function VenueSideForm({
             ? { signature, state: 'ok', preview: answer.data }
             : { signature, state: 'refused', message: answer.message, ...(answer.code ? { code: answer.code } : {}) },
         );
+        if (previewMayAnswerLater(answer)) timer = setTimeout(() => ask(attempt + 1), previewRetryDelayMs(answer, attempt));
       });
-    }, PREVIEW_DEBOUNCE_MS);
+    };
+    timer = setTimeout(() => ask(0), PREVIEW_DEBOUNCE_MS);
     return () => {
       gone = true;
       clearTimeout(timer);
