@@ -119,6 +119,11 @@ export interface LayoutsView {
   problem: null | { kind: 'unread' } | { kind: 'unsaved'; code: string };
   /** Layouts the account keeps that this desk can't draw (a newer desk's), left out of the tabs and kept. */
   hidden: number;
+  /**
+   * The layout the account's copy put in the place of the one on screen, by its id, and the id its panels were drawn under:
+   * drawn under it still, they keep what the person has open in them (a tab, a half-typed order change).
+   */
+  drawnAs: Readonly<Record<string, string>>;
 }
 
 export interface LayoutsBook {
@@ -217,7 +222,9 @@ export function createLayoutsBook({
     unkept: false,
     problem: null,
     hidden: 0,
+    drawnAs: {},
   };
+  let shownBeforeAnyKept: string | null = null;
   const show = (next: Partial<LayoutsView>) => {
     view = { ...view, layouts: copy, ...next };
     for (const listener of listeners) listener();
@@ -250,7 +257,10 @@ export function createLayoutsBook({
       .map(({ id, name, desk }) => ({ id, name, desk }));
     view = { ...view, hidden: merged.layouts.length - layouts.length };
     if (layouts.length === 0) return;
+    const before = copy?.active ?? shownBeforeAnyKept;
     copy = { layouts, active: layouts.some((one) => one.id === merged.active) ? merged.active! : layouts[0]!.id, pending };
+    if (before !== null && !layouts.some((one) => one.id === before))
+      view = { ...view, drawnAs: { [copy.active]: view.drawnAs[before] ?? before } };
     keep();
   };
 
@@ -342,6 +352,7 @@ export function createLayoutsBook({
     firstOf: (first, at = now()) =>
       userId ? { layouts: first.layouts.map((one) => ({ ...one, id: own(one.id, at) })), active: own(first.active, at) } : first,
     change(update, first) {
+      shownBeforeAnyKept = first.active;
       const held: DeviceCopy = copy ?? { ...first, pending: {} };
       if (!copy && userId) for (const { id } of first.layouts) held.pending[id] = { op: 'seed', at: moment(id) };
       const next = update(held);
