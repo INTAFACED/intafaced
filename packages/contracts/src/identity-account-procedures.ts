@@ -100,7 +100,7 @@ export const IDENTITY_ACCOUNT_SAFETY_SET_EXTRA_CONTROLS = defineProcedure({
   access: { caller: 'signedIn' },
   refusals: {},
   input: setExtraControlsInputSchema,
-  checks: { allowance_amount_holds: { at: 'input.allowance.amount', says: 'more than zero' } },
+  checks: { allowance_amount_holds: { at: ['input|0.allowance.amount', 'input|1.allowance.amount'], says: 'more than zero' } },
   output: safetyChangeOutputSchema,
   outputChecks: { allowance_amount_holds: { at: 'output.extraControls.allowance.amount', says: 'more than zero' } },
   samples: [

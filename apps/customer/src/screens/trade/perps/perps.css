@@ -260,6 +260,11 @@
 [data-type='scanner'] > .widget-title {
   margin-block-end: 0.5714rem;
 }
+/* The orders title's TEST mark hangs a pixel below its line: room enough to keep it off the note under it, the table
+   still starting where chart-fills-panel-until-book-fits expects it. */
+[data-type='orders'] > .widget-title {
+  margin-block-end: 0.2857rem;
+}
 /* The head's cells, as the redesign draws them: the link square in a cell 45 wide, its square 17 in from the tile's
    edge, then the market search in a cell as wide as what it shows; each closed by a divider the head's full height. */
 .pd-panel-head > .pd-head-cell {

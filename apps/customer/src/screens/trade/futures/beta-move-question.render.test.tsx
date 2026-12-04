@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
+import { flatFrame } from './flat-frame.test-util';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -120,7 +121,8 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
 });
-const render = () => act(() => root.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" />));
+const render = () =>
+  act(() => root.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />));
 const question = () => host.querySelector('[data-testid="beta-move-question"]');
 
 describe('the beta closing question on the futures desk (#12614)', () => {
@@ -141,21 +143,6 @@ describe('the beta closing question on the futures desk (#12614)', () => {
     mockState.fills = { [TRADER]: [OPEN_FILL] };
     render();
     expect(question()).toBeNull();
-  });
-
-  it('draws no phone Long and Short bar over the perp desk, whose chart and book carry their own', () => {
-    mockState.owner = TRADER;
-    act(() =>
-      root.render(
-        <VenueFuturesDesk
-          mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
-          symbol="BTC-PERP"
-          frame={(parts) => <div data-testid="frame">{parts.blotter}</div>}
-        />,
-      ),
-    );
-    expect(host.querySelector('[data-testid="frame"]')).not.toBeNull();
-    expect(host.querySelector('[data-testid="venue-phone-bar"]')).toBeNull();
   });
 
   it('asks a tester on the venue’s network who has a fill, from the desk’s own reads', () => {

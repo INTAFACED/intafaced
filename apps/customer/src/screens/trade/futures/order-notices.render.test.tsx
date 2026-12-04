@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { ToastProvider, useToast } from '@intafaced/ui/lit';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
+import { flatFrame } from './flat-frame.test-util';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -182,7 +183,7 @@ function render(node: React.ReactNode) {
 
 const desk = () => (
   <ToastProvider stack closeLabel="Dismiss">
-    <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" />
+    <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
   </ToastProvider>
 );
 const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;

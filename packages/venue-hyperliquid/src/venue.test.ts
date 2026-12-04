@@ -3210,6 +3210,137 @@ describe('the account mode and a move between spot and perps (J-derivatives-29)'
     expect(unified.refusal.detail).toMatch(/unified mode/);
     await refusedWith(venueWith(withAccount('somethingNew')).prepare(account, ownerSigner, move), 'venue_rejected');
   });
+
+  // The venue's `userSetAbstraction`: the mode switch the owner's wallet signs, read back before it is called done.
+  const toUnified = { kind: 'set_account_mode', mode: 'unified', changeKey: 'account-mode:test-user:unified:1' } as const;
+  /** The venue reports each of `modes` in turn on its `userAbstraction` read, the last one from then on. */
+  const reporting = (...modes: string[]) => {
+    const fake = withAccount(null);
+    const left = [...modes];
+    fake.info.userAbstraction = () => (left.length > 1 ? left.shift() : left[0]);
+    return fake;
+  };
+
+  it("the switch: the owner signs userSetAbstraction for the account's own address, and it is done once the venue reads it", async () => {
+    const fake = reporting('unifiedAccount');
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, toUnified);
+    const typed = prepared.typedData as UserSignedTypedData;
+    expect(typed.primaryType).toBe('HyperliquidTransaction:UserSetAbstraction');
+    expect(typed.types[typed.primaryType]).toEqual([
+      { name: 'hyperliquidChain', type: 'string' },
+      { name: 'user', type: 'address' },
+      { name: 'abstraction', type: 'string' },
+      { name: 'nonce', type: 'uint64' },
+    ]);
+    expect(typed.domain.chainId).toBe(84532);
+    expect(typed.message).toEqual({ hyperliquidChain: 'Testnet', user: OWNER, abstraction: 'unifiedAccount', nonce: BigInt(NOW) });
+    expect(prepared.builderFee).toBeNull();
+    // Nothing reaches the venue before the signature.
+    expect(fake.exchangeBodies).toEqual([]);
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(outcome).toMatchObject({ definite: true, accepted: true, venueRef: null, order: null });
+    expect(fake.exchangeBodies).toHaveLength(1);
+    expect(fake.exchangeBodies[0]).toEqual({
+      action: {
+        type: 'userSetAbstraction',
+        signatureChainId: '0x14a34',
+        hyperliquidChain: 'Testnet',
+        user: OWNER,
+        abstraction: 'unifiedAccount',
+        nonce: NOW,
+      },
+      nonce: NOW,
+      signature: expect.objectContaining({ v: expect.any(Number) }),
+      vaultAddress: null,
+      expiresAfter: null,
+    });
+    expect(fake.infoTypes.filter((t) => t === 'userAbstraction')).toHaveLength(1);
+  });
+
+  it('each of our modes is the venue word it sets: standard is disabled, portfolio margin is portfolioMargin', async () => {
+    const venue = venueWith(withAccount('default'));
+    const words: Record<string, string> = {};
+    for (const mode of ['standard', 'unified', 'portfolio_margin'] as const) {
+      const prepared = await venue.prepare(account, ownerSigner, { ...toUnified, mode, changeKey: `account-mode:test-user:${mode}:1` });
+      words[mode] = String((prepared.typedData as UserSignedTypedData).message.abstraction);
+    }
+    expect(words).toEqual({ standard: 'disabled', unified: 'unifiedAccount', portfolio_margin: 'portfolioMargin' });
+  });
+
+  it("a record that lags the venue's answer is read again, fresh, until it names the new mode", async () => {
+    const fake = reporting('default', 'default', 'unifiedAccount');
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, toUnified);
+    expect(await venue.submit(prepared, await sign(ownerKey, prepared))).toMatchObject({ definite: true, accepted: true });
+    expect(fake.infoTypes.filter((t) => t === 'userAbstraction')).toHaveLength(3);
+  });
+
+  it("a mode the venue refuses for this account is refused in the venue's own words, and nothing says it changed", async () => {
+    const fake = reporting('default');
+    fake.exchange.push(err('Cannot switch to portfolio margin: account value is below the minimum.'));
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, {
+      ...toUnified,
+      mode: 'portfolio_margin',
+      changeKey: 'account-mode:test-user:portfolio_margin:1',
+    });
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(outcome).toMatchObject({
+      definite: true,
+      accepted: false,
+      refusal: {
+        venueId: HL_TESTNET_VENUE_ID,
+        code: 'venue_rejected',
+        detail: 'Cannot switch to portfolio margin: account value is below the minimum.',
+      },
+    });
+    expect(fake.infoTypes).not.toContain('userAbstraction');
+  });
+
+  it('an unknown answer is never "changed": a timeout, an unreadable answer, a read that never shows the mode, or a failed read', async () => {
+    const run = async (fake: Fake) => {
+      const venue = venueWith(fake);
+      const prepared = await venue.prepare(account, ownerSigner, toUnified);
+      return venue.submit(prepared, await sign(ownerKey, prepared));
+    };
+    const timedOut = reporting('unifiedAccount');
+    timedOut.exchange.push('timeout');
+    expect(await run(timedOut)).toEqual({ definite: false, reason: 'timeout' });
+
+    const garbled = reporting('unifiedAccount');
+    garbled.exchange.push({ status: 200, body: 'not json' });
+    expect(await run(garbled)).toEqual({ definite: false, reason: 'venue_error_after_send' });
+
+    // The venue said ok, but its record still names the old mode after every read back: not known, not "changed".
+    const stale = reporting('default');
+    expect(await run(stale)).toEqual({ definite: false, reason: 'venue_error_after_send' });
+    expect(stale.infoTypes.filter((t) => t === 'userAbstraction')).toHaveLength(4);
+
+    const unreadable = reporting('default');
+    delete unreadable.info.userAbstraction;
+    expect(await run(unreadable)).toEqual({ definite: false, reason: 'venue_error_after_send' });
+  });
+
+  it('refuses a switch on a sub-account or by a session key, before anything is signed or sent', async () => {
+    const fake = withAccount('default');
+    const venue = venueWith(fake);
+    await refusedWith(
+      venue.prepare({ ...account, subAccount: '0x1719884eb866cb12b2287399b15f7db5e7d775ea' }, ownerSigner, toUnified),
+      'not_offered',
+    );
+    await refusedWith(venue.prepare(account, agentSigner, toUnified), 'agent_not_permitted');
+    expect(fake.exchangeBodies).toEqual([]);
+  });
+
+  it('a switch edited after prepare is refused at submit: the rebuilt action no longer matches what was signed', async () => {
+    const fake = reporting('unifiedAccount');
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, toUnified);
+    const signature = await sign(ownerKey, prepared);
+    await refusedWith(venue.submit({ ...prepared, intent: { ...toUnified, mode: 'portfolio_margin' } }, signature), 'signature_mismatch');
+    expect(fake.exchangeBodies).toEqual([]);
+  });
 });
 
 describe('several orders in one signature (#13102): one signed `order` action, each order answered on its own', () => {
