@@ -10,6 +10,7 @@
  * The loopback servers speak TLS 1.3 with a pre-shared key, so no certificate is needed; the key exchange is agreed as
  * on any connection. The last test makes a real handshake with the venue, `api.hyperliquid.xyz`.
  */
+import { readFileSync } from 'node:fs';
 import https from 'node:https';
 import tls from 'node:tls';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -47,7 +48,18 @@ function agreedWith(port: number): Promise<string | undefined> {
   });
 }
 
+const repo = (path: string) => readFileSync(new URL(`../../../../${path}`, import.meta.url), 'utf8');
+
 describe('outgoing TLS from a Node service (#12935)', () => {
+  it('ships and tests on Node 24 or later, the Node whose TLS these tests read', () => {
+    const majors = [
+      Number(repo('.node-version').trim().split('.')[0]),
+      ...['Dockerfile', 'apps/customer/Dockerfile'].flatMap((f) => [...repo(f).matchAll(/^FROM\s+node:(\d+)/gm)].map((m) => Number(m[1]))),
+    ];
+    expect(majors.length).toBeGreaterThan(2);
+    for (const major of majors) expect(major).toBeGreaterThanOrEqual(24);
+  });
+
   it('runs on an OpenSSL with ML-KEM (3.5 or later)', () => {
     const [major = 0, minor = 0] = process.versions.openssl.split('.').map(Number);
     expect(major * 100 + minor, `OpenSSL ${process.versions.openssl}`).toBeGreaterThanOrEqual(305);

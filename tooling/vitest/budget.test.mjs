@@ -104,7 +104,7 @@ test('the check refuses each way a config can lose the budget, and passes one th
   }
 });
 
-test("Node's own localStorage is off in the test workers from Node 25, and CI's Node 24 runs as it did", () => {
+test("Node's own localStorage is off in the test workers from Node 25, and CI's Node 22 runs as it did", () => {
   assert.deepEqual(nodeStorageOff('22.21.1'), {});
   assert.deepEqual(nodeStorageOff('24.11.0'), {});
   assert.deepEqual(nodeStorageOff('25.0.0'), { execArgv: ['--no-experimental-webstorage'] });
