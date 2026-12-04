@@ -442,6 +442,7 @@ test(`${J} #5 the code of a new address goes on to "About you" with no account m
   // A reload in the middle ends on the desk, never on a wait, and a new way in opens there. A code pasted in two halves is
   // the same code.
   await page.reload();
+  await expect(page.getByRole('link', { name: 'Sign in to trade', exact: true }).first()).toBeVisible();
   await expect(sheet(page)).toHaveCount(0);
   const pasted = person();
   await openSheet(page);
