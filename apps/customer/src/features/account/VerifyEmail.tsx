@@ -10,6 +10,7 @@ import { callAs } from '../../shared/api';
 import { confirmedSchema } from '@intafaced/contracts/customer-account-verifyemail';
 import { useMounted } from '../../shared/outside';
 import { held, useResource } from '../../shared/resource';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Status = 'unknown' | 'verified' | 'unverified';
@@ -149,7 +150,7 @@ export function VerifyEmail() {
       {unread && <p role="alert">{t('unread')}</p>}
       {problem ? (
         <p role="alert">
-          {problem} {code && <small lang="zxx">{code}</small>}
+          {problem} {code && <RefusalReference code={code} />}
         </p>
       ) : (
         refusal && <Failure result={refusal} />
