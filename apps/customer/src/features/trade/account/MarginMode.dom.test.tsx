@@ -154,3 +154,27 @@ describe('the switch to cross while the venue is slow (J-derivatives-25 #6)', ()
     expect(q('margin-mode-switch')).toBeNull();
   });
 });
+
+describe("the account's figures in cross (J-derivatives-25 #6)", () => {
+  const cross = (marginRatio: { known: true; value: string } | { known: false }) => ({
+    ...SUMMARY,
+    value: { ...SUMMARY.value, marginMode: 'cross' as const, marginRatio },
+  });
+  const ratioLine = () => q('margin-mode-figures')?.querySelector<HTMLElement>('[data-line="ratio"]');
+
+  it("shows the venue's margin ratio as its exact percent, keeping the venue's fraction on data-value", async () => {
+    await act(async () =>
+      root.render(<MarginModePanel owner={OWNER} summary={cross({ known: true, value: '0.012133' })} venue={VENUE} onChanged={() => {}} />),
+    );
+    expect(ratioLine()?.dataset.value).toBe('0.012133');
+    expect(ratioLine()?.querySelector('dd')?.textContent).toBe('1.2133%');
+  });
+
+  it('says the venue reports no ratio when it reports none, with no percent sign', async () => {
+    await act(async () =>
+      root.render(<MarginModePanel owner={OWNER} summary={cross({ known: false })} venue={VENUE} onChanged={() => {}} />),
+    );
+    expect(ratioLine()?.dataset.value).toBe('');
+    expect(ratioLine()?.querySelector('dd')?.textContent).not.toContain('%');
+  });
+});

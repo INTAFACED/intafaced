@@ -427,4 +427,42 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     const mainRows = await store.unsettledAgentCapActions(u, { venueId: 'test-venue-sim', owner: OWNER, subAccount: null });
     expect(mainRows.map((r) => r.businessKey)).toEqual(['agent:12651:main']);
   });
+
+  it('#13209: signedScheduledCancels returns the signed scheduled cancels of the exact account, oldest first, with their answers', async () => {
+    const store = new SqlPreparedActionStore(db!.sql);
+    const u = '55555555-5555-4555-8555-5555555555e1';
+    const at = (s: number) => new Date(Date.parse('2026-12-04T00:00:00.000Z') + s * 1000);
+    const sub = '0x00000000000000000000000000000000000000cc';
+    const action = (nonce: string, subAccount: string | null, time: string | null): PreparedVenueAction => ({
+      ...prepared(nonce, '60000'),
+      account: { venueId: 'test-venue-sim', owner: OWNER, subAccount },
+      intent: { kind: 'schedule_cancel', timeoutSec: time === null ? 0 : 60, time },
+    });
+    const put = async (key: string, a: PreparedVenueAction, s: number, signed = true) => {
+      await store.insertOnce(u, key, a, at(s));
+      if (signed) await store.signOnce(u, key, { digest: a.digest, signature: '0xsig', signedBy: OWNER }, at(s));
+    };
+    await put('schedule-cancel:13209:b', action('902', null, null), 20);
+    await store.recordOutcome(u, 'schedule-cancel:13209:b', { definite: false, reason: 'timeout' }, at(20));
+    await put('schedule-cancel:13209:a', action('901', null, at(60).toISOString()), 10);
+    await store.recordOutcome(
+      u,
+      'schedule-cancel:13209:a',
+      { definite: true, accepted: true, venueRef: null, order: null, asOf: at(10) },
+      at(10),
+    );
+    // Excluded: unsigned, a sub-account's, a place_order, another person's.
+    await put('schedule-cancel:13209:unsigned', action('903', null, null), 30, false);
+    await put('schedule-cancel:13209:sub', action('904', sub, null), 30);
+    await put('order:13209', prepared('905', '60000'), 30);
+    await store.insertOnce('55555555-5555-4555-8555-5555555555e2', 'schedule-cancel:13209:other', action('906', null, null), at(30));
+
+    const rows = await store.signedScheduledCancels(u, { venueId: 'test-venue-sim', owner: OWNER.toUpperCase(), subAccount: null });
+    expect(rows.map((r) => [r.businessKey, r.lastOutcome?.definite ?? null])).toEqual([
+      ['schedule-cancel:13209:a', true],
+      ['schedule-cancel:13209:b', false],
+    ]);
+    const subRows = await store.signedScheduledCancels(u, { venueId: 'test-venue-sim', owner: OWNER, subAccount: sub.toUpperCase() });
+    expect(subRows.map((r) => r.businessKey)).toEqual(['schedule-cancel:13209:sub']);
+  });
 });
