@@ -2535,7 +2535,7 @@ describe("public market data: best prices, prints and candles, no account (the d
     ]);
   });
 
-  it("spot days: each listed pair's 24h volumes from spotMetaAndAssetCtxs by the pair each context names; no high or low (#12980)", async () => {
+  it("spot days: each listed pair's price 24 hours ago and 24h volumes from spotMetaAndAssetCtxs by the pair each context names; no high or low (#12980)", async () => {
     const fake = fakeVenue();
     let asked: Record<string, unknown> = {};
     // Contexts name their own pair; one we do not list (`@7`) is left out, and an unpublished figure is left out too.
@@ -2551,7 +2551,7 @@ describe("public market data: best prices, prints and candles, no account (the d
     };
     const read = await venueWith(fake).spotDays();
     expect(asked).toEqual({ type: 'spotMetaAndAssetCtxs' });
-    expect(read.value).toEqual([{ symbol: 'PURR-USDC', baseVolume: a('25431'), volume: a('5086.25') }]);
+    expect(read.value).toEqual([{ symbol: 'PURR-USDC', openPrice: a('0.19'), baseVolume: a('25431'), volume: a('5086.25') }]);
 
     fake.info.spotMetaAndAssetCtxs = () => [SPOT_META, [{ coin: 'PURR/USDC', markPx: '0.2' }]];
     expect((await venueWith(fake).spotDays()).value).toEqual([{ symbol: 'PURR-USDC' }]);

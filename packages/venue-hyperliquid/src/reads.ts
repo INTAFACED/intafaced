@@ -442,8 +442,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   /**
-   * `UserVenue.spotDays`: every listed spot pair's 24h volumes in its base asset (`dayBaseVlm`) and its quote asset
-   * (`dayNtlVlm`) from `spotMetaAndAssetCtxs`, the venue's own rolling day, in one read for every pair. Each context names
+   * `UserVenue.spotDays`: every listed spot pair's price 24 hours ago (`prevDayPx`) and its 24h volumes in its base asset
+   * (`dayBaseVlm`) and its quote asset (`dayNtlVlm`) from `spotMetaAndAssetCtxs`, the venue's own rolling day, in one read for every pair. Each context names
    * its own pair (`coin`); a pair we do not list is left out. The venue publishes no day's high or low, so none is sent
    * (`recentTrades` answers only the newest 10 trades, never a whole day).
    */
@@ -457,7 +457,11 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const ctx = obj(raw, 'spot asset ctx');
       const m = typeof ctx.coin === 'string' ? byCoin.get(ctx.coin) : undefined;
       if (!m || m.kind !== 'spot') continue;
-      const published = { baseVolume: optional(ctx.dayBaseVlm, 'dayBaseVlm'), volume: optional(ctx.dayNtlVlm, 'dayNtlVlm') };
+      const published = {
+        openPrice: optional(ctx.prevDayPx, 'prevDayPx'),
+        baseVolume: optional(ctx.dayBaseVlm, 'dayBaseVlm'),
+        volume: optional(ctx.dayNtlVlm, 'dayNtlVlm'),
+      };
       const day: VenueSpotDay = { symbol: m.symbol };
       for (const [key, value] of Object.entries(published)) if (value !== undefined) Object.assign(day, { [key]: value });
       list.push(day);

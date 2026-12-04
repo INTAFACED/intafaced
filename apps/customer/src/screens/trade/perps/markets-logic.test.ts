@@ -1,6 +1,7 @@
 // The perp desk's markets column without React: rows from the venue's own figures, exact sorting with unknowns last, the
 // search's Recent and Popular groups and its filters, and the recent picks kept in this browser.
 import { describe, expect, it } from 'vitest';
+import type { TickerRow } from '../../../data';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { pressSort, sortRowsBy, type SortState } from '@intafaced/ui/lit/templates';
 import { sortableOf } from '../../../features/trade/venue/table-view';
@@ -55,6 +56,18 @@ describe('rows', () => {
     expect(rowOf('SOL-PERP', LISTING)).toMatchObject({ fundingPct: null, openInterest: null });
     expect(btc).toMatchObject({ dayChange: null, dayChangePct: null, dayVolume: null });
     expect(rowOf('PURR-USDC', LISTING).kind).toBe('spot');
+  });
+
+  it('prices a spot pair, which has no mark, at its last price, with its 24h move (#13386)', () => {
+    const read = { symbol: 'PURR-USDC', last: '4.5795', change24h: '0.0453', changePct24h: '0.00999' } as TickerRow;
+    expect(rowOf('PURR-USDC', [market('PURR-USDC', 'spot')], { 'PURR-USDC': read })).toMatchObject({
+      price: '4.5795',
+      mark: '4.5795',
+      dayChange: '0.0453',
+      dayChangePct: '0.00999',
+    });
+    // A market with a mark keeps it.
+    expect(rowOf('BTC-PERP', LISTING, { 'BTC-PERP': { ...read, symbol: 'BTC-PERP' } }).mark).toBe('97000.5');
   });
 
   it('keeps a saved symbol the venue no longer lists, unlisted, with no figure', () => {

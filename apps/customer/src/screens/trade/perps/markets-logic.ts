@@ -28,6 +28,7 @@ export interface DeskRow extends MarketRow {
   market: VenueMarket | null;
   /** A perpetual this desk trades: a pick opens it here. A spot pair opens its own desk; an unlisted one, nothing. */
   kind: 'perpetual' | 'spot' | 'unlisted';
+  /** The venue's mark, or its last price where it publishes no mark (a spot pair). */
   mark: string | null;
   /** The price's move over the last 24 hours, signed, in money and as a ratio; null where the venue publishes none. */
   dayChange: string | null;
@@ -44,10 +45,10 @@ export type Tickers = Readonly<Record<string, TickerRow>>;
 
 export function rowOf(symbol: string, listing: readonly VenueMarket[], tickers: Tickers = {}): DeskRow {
   const market = listing.find((m) => m.symbol === symbol) ?? null;
-  const mark = market?.mark.known ? market.mark.value : null;
   const fundingPct = market?.funding.known ? percentOf(market.funding.value.rate) : null;
   const openInterest = market ? openInterestValue(market) : null;
   const ticker = market ? tickers[symbol] : undefined;
+  const mark = market?.mark.known ? market.mark.value : (ticker?.last ?? null);
   return {
     id: symbol,
     symbol: market?.baseAsset ?? symbol,
