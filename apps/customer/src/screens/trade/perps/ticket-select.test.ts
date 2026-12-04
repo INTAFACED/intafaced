@@ -20,7 +20,7 @@ function rule(selector: string): string {
 function rem(body: string, property: string): number {
   const m = new RegExp(`(?:^|[\\s;{])${property}:\\s*([^;]+);`).exec(body);
   expect(m, `${property} set`).not.toBeNull();
-  const terms = [...m![1].matchAll(/(-?\d*\.?\d+)rem/g)].map((t) => Number(t[1]));
+  const terms = [...(m?.[1] ?? '').matchAll(/(-?\d*\.?\d+)rem/g)].map((t) => Number(t[1]));
   expect(terms.length, `${property} in rem`).toBeGreaterThan(0);
   return terms.reduce((a, b) => a + b, 0);
 }
