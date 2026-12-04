@@ -2241,6 +2241,12 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    */
   readonly amendsInPlace?: boolean;
   /**
+   * False when this venue's one-action cancel-and-replace (`replace_order`) carries no builder fee, so a replacement that
+   * would carry ours is refused before anything is signed, and the app changes such an order by a cancel and then a place
+   * instead. A venue that declares none takes the fee on a replacement as on any order.
+   */
+  readonly replacesCarryBuilderFee?: boolean;
+  /**
    * True when this venue moves a resting trigger order's price in place (`move_trigger`, J-derivatives-32), the order
    * unchanged if it refuses. A venue that declares none has its stops and targets moved from the position's exit orders.
    */
