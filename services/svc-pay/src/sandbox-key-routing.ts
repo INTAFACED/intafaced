@@ -119,7 +119,7 @@ export function resolveMerchantRail(input: { keyEnv: KeyEnv | undefined; request
 }
 
 /** The tRPC calls that scope their record by the key's mode, so a sandbox key may make them: the payment calls, as on REST. */
-export const SANDBOX_SCOPED_CALLS: ReadonlySet<string> = new Set(
+const SANDBOX_SCOPED_CALLS: ReadonlySet<string> = new Set(
   [
     PAY_PAYMENT_CREATE,
     PAY_PAYMENT_AUTHORIZE,
