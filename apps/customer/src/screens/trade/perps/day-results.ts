@@ -33,7 +33,8 @@ export function weeksOf(month: string): (string | null)[][] {
 }
 
 /** The one asset the venue's perpetuals settle in, as the daily loss limit counts it; null when there isn't exactly one. */
-export function collateralOf(perps: readonly Pick<VenueMarket, 'marginAccount' | 'quoteAsset'>[]): string | null {
+export function collateralOf(markets: readonly Pick<VenueMarket, 'kind' | 'marginAccount' | 'quoteAsset'>[]): string | null {
+  const perps = markets.filter((m) => m.kind === 'perpetual');
   const assets = new Set(perps.map((m) => (m.marginAccount?.known ? m.marginAccount.value.collateralAsset : m.quoteAsset)));
   return assets.size === 1 ? ([...assets][0] ?? null) : null;
 }

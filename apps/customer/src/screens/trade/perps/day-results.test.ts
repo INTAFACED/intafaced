@@ -71,8 +71,9 @@ describe('day results', () => {
   });
 
   it('counts in the one asset the perpetuals settle in', () => {
-    expect(collateralOf([{ quoteAsset: 'USDC' }, { quoteAsset: 'USDC' }])).toBe('USDC');
-    expect(collateralOf([{ quoteAsset: 'USDC' }, { quoteAsset: 'USDH' }])).toBeNull();
+    const perp = (quoteAsset: string) => ({ kind: 'perpetual' as const, quoteAsset });
+    expect(collateralOf([perp('USDC'), perp('USDC'), { kind: 'spot', quoteAsset: 'USDH' }])).toBe('USDC');
+    expect(collateralOf([perp('USDC'), perp('USDH')])).toBeNull();
     expect(collateralOf([])).toBeNull();
   });
 });

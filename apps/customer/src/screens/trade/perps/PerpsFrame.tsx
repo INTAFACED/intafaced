@@ -1030,7 +1030,7 @@ function LayoutPanel({
           <AccountPnl
             status={parts.status}
             owner={parts.owner}
-            asset={collateralOf(parts.perps)}
+            asset={collateralOf(parts.listing)}
             view={panel.settings.view === 'calendar' ? 'calendar' : 'lines'}
             showView={(view) => setDesk(withSettings(desk, panel.id, { view }))}
           />
