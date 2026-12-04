@@ -237,7 +237,7 @@ export function onlyTimedOut(out) {
     reports.reduce((n, r) => n + r.tests, 0) === Number(header[1]) &&
     reports.every(
       ({ error: [message, hint] }) =>
-        /^Error: Test timed out in \d+ms\.?$/.test(message ?? '') && /^If this is a long-running test, /.test(hint ?? ''),
+        /^Error: Test timed out in \d+ms\.?$/.test(message ?? '') && (hint ?? '').startsWith('If this is a long-running test, '),
     )
   );
 }
