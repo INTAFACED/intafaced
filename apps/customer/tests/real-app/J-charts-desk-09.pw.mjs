@@ -754,8 +754,8 @@ test(`${J} #7 creates one alert for every market in a watchlist; a market added 
   // add is made ready first and saved right after a sweep lands; the list is read straight after, before the next sweep.
   await page.goto(CHART);
   await expect.poll(async () => await watchlists().getAttribute('data-status'), "the person's saved lists were read").toBe('ready');
-  await watchlists().getByRole('searchbox', { name: 'Add a market' }).fill('ifc');
-  const add = watchlists().getByRole('button', { name: 'Add IFC/USDT' });
+  await watchlists().getByRole('searchbox', { name: 'Add a market', exact: true }).fill('ifc');
+  const add = watchlists().getByRole('button', { name: 'Add IFC/USDT', exact: true });
   await expect(add).toBeVisible();
   const sweptFirst = await lastSweepAt();
   await expect.poll(lastSweepAt, { timeout: SWEEP_MS, intervals: [100] }).not.toBe(sweptFirst);
