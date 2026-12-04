@@ -737,7 +737,13 @@ export async function answerTestVenue(
   if (!path.startsWith('/test/')) recordRequest(sim, path, null);
   if (method === 'GET' && path === '/health')
     return [200, { ok: true, label: 'TEST', venue: sim.venue.id, chainId: sim.chainId, strict: sim.realVenue }];
-  if (method === 'GET' && path === '/venue') return [200, { label: 'TEST', venue: sim.venue, chainId: sim.chainId, deposit }];
+  // The chain sender pays a withdrawal from the deposit address on the route's chain (chain-deposits.ts), so the venue
+  // names that chain as where it pays; with no route it pays none on chain and names none.
+  if (method === 'GET' && path === '/venue')
+    return [
+      200,
+      { label: 'TEST', venue: deposit ? { ...sim.venue, withdrawalChainId: deposit.chainId } : sim.venue, chainId: sim.chainId, deposit },
+    ];
   if (method !== 'POST') return [405, { error: 'POST only' }];
   if (!path.startsWith('/test/')) {
     const budget = sim.spendWeight(requestWeightOf(path));

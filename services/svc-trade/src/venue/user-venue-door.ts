@@ -42,6 +42,7 @@ import {
   ordersTakenTogether,
   cancelsTakenTogether,
   tradesSignedByOf,
+  withdrawalChainOf,
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
@@ -1193,6 +1194,9 @@ export class UserVenueDoor {
       cancelsPerAction: cancelsTakenTogether(venue.venue),
       // Who signs the venue's orders, cancels and changes: the owner's wallet, or a trading session's key it approved once.
       tradesSignedBy: tradesSignedByOf(venue.venue),
+      // The chain a withdrawal is paid on, as the venue declares it (null: none), so a move out that forwards what arrived
+      // to a pay-in on another chain is refused before anything is signed (INTAFACED/intafaced#13178).
+      withdrawalChainId: withdrawalChainOf(venue.venue),
       // The venue's own scheduled cancel (J-cex-spot-07), with the owner's published timeouts (null: blank); null where the
       // venue offers none.
       scheduledCancel: venue.venue.scheduledCancel

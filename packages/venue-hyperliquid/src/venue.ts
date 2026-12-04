@@ -145,6 +145,7 @@ export function keylessStandIn(revoked: string, nonce: string): string {
 export {
   FILLS_GRID_MS,
   FILLS_PAGE_CAP,
+  HL_TESTNET_BRIDGE_CHAIN_ID,
   HL_TESTNET_VENUE_ID,
   InMemoryNonceSource,
   PERP_COLLATERAL_ASSET,

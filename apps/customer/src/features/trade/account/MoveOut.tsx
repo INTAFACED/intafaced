@@ -18,7 +18,7 @@ import {
 import { draftId, keys, type VenueAccountSummary } from '../venue-api';
 import { useVenueActions } from '../venue/VenueKit';
 import { moveOutCopy } from './move-out-copy';
-import { moveOutRefusal } from './move-out';
+import { moveOutRefusal, payoutChainRefusal } from './move-out';
 
 /**
  * The move out of the trading account to spending (J-derivatives-25 #10 #11), two legs, each sent once:
@@ -29,8 +29,9 @@ import { moveOutRefusal } from './move-out';
  *    the partner, once per withdrawal: the room keeps the send's hash by the withdrawal's nonce and never sends it again.
  *
  * Before anything is signed: the amount is at most what the venue reports can leave (its `withdrawable` figure, its fee
- * and any cross loss already counted), and the partner publishes a pay-in on the wallet's chain; otherwise it refuses
- * with the figure and nothing is sent. Each leg shows its fee as its source reports it, or "not known", never 0. The
+ * and any cross loss already counted), the partner publishes a pay-in on the wallet's chain, and the venue names that
+ * same chain as where it pays a withdrawal (#13178: a bridge that pays on another chain leaves the money in the wallet
+ * there); otherwise it refuses with the figure and nothing is sent. Each leg shows its fee as its source reports it, or "not known", never 0. The
  * partner and the card show the money once the partner credits it, from the partner. INTAFACED holds none of it and the
  * ledger posts nothing. If this crashes after the withdrawal and before the send, the money is in the person's own
  * wallet: theirs, not stranded.
@@ -71,7 +72,7 @@ export function MoveOut({
   onMoved,
 }: {
   owner: string;
-  venue: { id: string | undefined; name: string };
+  venue: { id: string | undefined; name: string; withdrawalChainId: number | null };
   summary: VenueAccountSummary | null;
   partner: string | null;
   onMoved: () => void;
@@ -108,6 +109,20 @@ export function MoveOut({
         code: 'trade.move_out_above_withdrawable',
       });
     if (!payIn || 'unset' in payIn || payIn.chainId !== APP_CHAIN_ID) return setRefusal({ body: t('noPayIn', { partner: partnerName }) });
+    const chain = payoutChainRefusal(venue.withdrawalChainId, payIn.chainId);
+    if (chain === 'undeclared') return setRefusal({ body: t('payoutChainUnknown', { venue: venue.name }) });
+    if (chain === 'other')
+      return setRefusal({
+        body: t('payoutChainOther', {
+          venue: venue.name,
+          payout: String(venue.withdrawalChainId),
+          partner: partnerName,
+          payIn: String(payIn.chainId),
+          amount: asked!,
+          asset: ASSET,
+        }),
+        code: 'trade.move_out_payout_chain',
+      });
     setStage({ at: 'review', amount: asked!, withdrawalKey: keys.withdraw(owner, draft.current) });
   };
 
