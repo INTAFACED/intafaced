@@ -1,7 +1,7 @@
 /**
  * The desk's keyboard shortcuts, in groups: the keys that work today, each where it works. The trading keys and
  * the Settings key are `trading-keys.ts`. Opened from the settings
- * menu and from the top bar's Hotkeys entry. The full chart's view keys are `chart-keys.ts`; the drawing keys are the
+ * menu and from the top bar's Hotkeys entry; its groups are a rail down its start, the chosen group's keys beside it. The full chart's view keys are `chart-keys.ts`; the drawing keys are the
  * drawing tools' own (`charts/drawings/useDrawings.ts`).
  */
 import { Fragment, useState } from 'react';
@@ -108,11 +108,18 @@ const TABS: readonly { id: Tab; label: Key }[] = [
   { id: 'chart', label: 'Tab chart' },
 ];
 
-export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
+export function ShortcutsDialog({ onClose, returnTo }: { onClose: () => void; returnTo?: () => HTMLElement | null }) {
   const { t } = perpsSettingsCopy.useCopy();
   const [tab, setTab] = useState<Tab>('general');
   return (
-    <Dialog title={t('Shortcuts title')} closeLabel={t('Shortcuts close')} onClose={onClose} pressOutside data-testid="perps-shortcuts">
+    <Dialog
+      title={t('Shortcuts title')}
+      closeLabel={t('Shortcuts close')}
+      onClose={onClose}
+      pressOutside
+      returnTo={returnTo}
+      data-testid="perps-shortcuts"
+    >
       <div className="lo-shortcuts-body">
         <div className="lo-tabs" role="tablist" aria-label={t('Shortcut groups')}>
           {TABS.map((item) => (

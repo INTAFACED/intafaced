@@ -423,6 +423,56 @@ test("#9253: the seal's run list counts each finished run's jobs from GitHub's j
   }
 });
 
+test('a re-run of only Start the seal keeps the report made before it; an attempt that ran journeys needs its own', async () => {
+  const { makeIo } = await import('./journey-seal.mjs');
+  // #13108's run 47312999634 as GitHub listed it: attempt 2 (10:43:36) re-ran only Start the seal.
+  const r = run(47312999634, { run_attempt: 2, run_started_at: '2026-12-04T10:43:36Z' });
+  const art = { id: 10, name: 'real-app-journeys', created_at: '2026-12-04T10:09:15Z', expired: false };
+  const job = (name, started_at, conclusion = 'success') => ({ name, started_at, conclusion, status: 'completed' });
+  const start = job('Start the seal', '2026-12-04T10:43:40Z');
+  const kept = job('Real-app journeys', '2026-12-04T10:08:35Z');
+  const shard = 'Journeys (shard 1 of 4)';
+  const real = globalThis.fetch;
+  const read = async (jobs) => {
+    const asked = [];
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes('/zip')) {
+        asked.push(u);
+        return new Response('no such zip', { status: 404 });
+      }
+      const body = u.includes('/jobs') ? { total_count: jobs.length, jobs } : { total_count: 1, artifacts: [art] };
+      return new Response(JSON.stringify(body), { status: 200 });
+    };
+    try {
+      return { rep: await makeIo(REPO, 'x').reportOf(r), asked };
+    } catch (e) {
+      return { rep: { error: e.message }, asked };
+    } finally {
+      globalThis.fetch = real;
+    }
+  };
+  // The skipped shard job carries the new attempt's start, as GitHub lists it.
+  const only = await read([
+    start,
+    kept,
+    job('Journeys (shard ${{ matrix.shard }} of ${{ strategy.job-total }})', '2026-12-04T10:43:38Z', 'skipped'),
+  ]);
+  assert.equal(only.asked.length, 1, `attempt 1's report is read (${only.rep?.error})`);
+  assert.match(only.asked[0], /artifacts\/10\/zip/);
+  const ranShards = [job(shard, '2026-12-04T10:44:00Z'), job('Real-app journeys', '2026-12-04T10:50:00Z', 'failure')];
+  for (const [why, jobs] of Object.entries({
+    'it ran shards and uploaded nothing': [start, ...ranShards],
+    'it ran a shard and its report job did not run again': [start, kept, ranShards[0]],
+    'its report job was skipped': [start, job('Real-app journeys', '2026-12-04T10:43:38Z', 'skipped')],
+    'no report job is listed': [start],
+    'a start is unreadable': [start, { ...kept, started_at: null }],
+  })) {
+    const got = await read(jobs);
+    assert.deepEqual(got, { rep: { error: 'no real-app-journeys artifact from its current attempt' }, asked: [] }, why);
+  }
+});
+
 test("a run's report is the artifact from its current attempt only", () => {
   const r = run(1, { run_attempt: 2, run_started_at: '2026-11-06T03:00:00Z' });
   const first = { id: 10, name: 'real-app-journeys', created_at: '2026-11-06T02:00:00Z', expired: false };
