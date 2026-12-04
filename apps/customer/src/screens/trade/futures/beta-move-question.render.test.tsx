@@ -143,6 +143,21 @@ describe('the beta closing question on the futures desk (#12614)', () => {
     expect(question()).toBeNull();
   });
 
+  it('draws no phone Long and Short bar over the perp desk, whose chart and book carry their own', () => {
+    mockState.owner = TRADER;
+    act(() =>
+      root.render(
+        <VenueFuturesDesk
+          mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
+          symbol="BTC-PERP"
+          frame={(parts) => <div data-testid="frame">{parts.blotter}</div>}
+        />,
+      ),
+    );
+    expect(host.querySelector('[data-testid="frame"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="venue-phone-bar"]')).toBeNull();
+  });
+
   it('asks a tester on the venue’s network who has a fill, from the desk’s own reads', () => {
     mockState.owner = TRADER;
     mockState.trading = null;

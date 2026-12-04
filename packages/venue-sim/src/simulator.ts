@@ -107,6 +107,7 @@ import {
   type VenueOtherFee,
   type VenueBestPrices,
   type VenuePerpetualPrice,
+  type VenueSpotDay,
   type VenueMarginMode,
   type VenueRefusalCode,
   type VenueSignature,
@@ -738,6 +739,8 @@ function truncate(value: Amount, drop: number): Amount {
 const PRINTS_KEPT = 5_000;
 /** The most prints one read answers. */
 const MARKET_READ_MAX = 500;
+/** The day a spot market's published figures cover: the last 24 hours on the simulator's clock (`spotDays`). */
+const SPOT_DAY_MS = 24 * 60 * 60 * 1000;
 /** The most candles one read answers (matches the chart workbench's 720-bar history depth). */
 const CANDLE_READ_MAX = 720;
 
@@ -1702,6 +1705,48 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       const indexPrice = this.indexUnpublished.has(m.symbol) ? undefined : this.indexes.get(m.symbol);
       list.push({ symbol: m.symbol, markPrice, ...(indexPrice === undefined ? {} : { indexPrice }) });
     }
+    return this.asOf(list);
+  }
+
+  /**
+   * Every listed spot market's last 24 hours on the simulator's own clock, from the prints it keeps: the day's high, low
+   * and volumes, the quote volume each print's price times its amount, cut down to the unit. A market with no print in the
+   * day has zero volume and no high or low. TEST: once the simulator has let go of a print from within the day (it keeps
+   * `PRINTS_KEPT` a market), that day is not whole, so its figures are left out, never a part of one.
+   */
+  async spotDays(): Promise<AsOf<readonly VenueSpotDay[]>> {
+    this.up();
+    const nowMs = this.clock().getTime();
+    const fromMs = nowMs - SPOT_DAY_MS;
+    const list: VenueSpotDay[] = [];
+    for (const m of this.marketsBySymbol.values()) {
+      if (m.kind !== 'spot') continue;
+      const kept = this.prints.get(m.symbol) ?? [];
+      const oldest = kept[0];
+      if (kept.length >= PRINTS_KEPT && oldest !== undefined && oldest.tradedAt.getTime() >= fromMs) {
+        list.push({ symbol: m.symbol });
+        continue;
+      }
+      let highPrice: Amount | undefined;
+      let lowPrice: Amount | undefined;
+      let baseVolume: Amount = ZERO;
+      let volume: Amount = ZERO;
+      for (const p of kept) {
+        const t = p.tradedAt.getTime();
+        if (t < fromMs || t > nowMs) continue;
+        if (highPrice === undefined || compare(p.price, highPrice) > 0) highPrice = p.price;
+        if (lowPrice === undefined || compare(p.price, lowPrice) < 0) lowPrice = p.price;
+        baseVolume = add(baseVolume, p.amount);
+        volume = add(volume, mul(p.price, p.amount, 'floor'));
+      }
+      list.push({
+        symbol: m.symbol,
+        baseVolume,
+        volume,
+        ...(highPrice === undefined || lowPrice === undefined ? {} : { highPrice, lowPrice }),
+      });
+    }
+    list.sort((a, b) => a.symbol.localeCompare(b.symbol));
     return this.asOf(list);
   }
 

@@ -1924,6 +1924,19 @@ export interface VenuePerpetualPrice {
 }
 
 /**
+ * A spot market's last 24 hours as the venue publishes them in one public read, no account: the day's highest and lowest
+ * price and its volume in the base asset (`baseVolume`) and in the quote asset (`volume`). A figure the venue does not
+ * publish is left out, never made from a part of the day (a tape that answers only its newest trades).
+ */
+export interface VenueSpotDay {
+  readonly symbol: string;
+  readonly highPrice?: Amount;
+  readonly lowPrice?: Amount;
+  readonly baseVolume?: Amount;
+  readonly volume?: Amount;
+}
+
+/**
  * A venue market's own state: `trading` takes orders; `limit_only` takes limit orders only; `halted` takes no new order;
  * `cancel_only` takes cancels only; `delisted` is gone from the venue. The venue refuses an order its state does not
  * admit (`market_limit_only`, `market_halted`, `market_cancel_only`, `market_delisted`).
@@ -2315,6 +2328,12 @@ export interface UserVenue {
    * venue (or an adapter) that publishes none leaves it out, and those rows then show no price.
    */
   perpetualPrices?(): Promise<AsOf<readonly VenuePerpetualPrice[]>>;
+
+  /**
+   * Every listed spot market's last 24 hours as the venue publishes them, in one read, no account (the markets list's spot
+   * rows). Optional: a venue (or an adapter) that publishes none leaves it out, and those rows then show no day's figures.
+   */
+  spotDays?(): Promise<AsOf<readonly VenueSpotDay[]>>;
 
   /**
    * The funding rates this venue published for the perpetual `symbol` at each settled interval since `since`, oldest

@@ -164,18 +164,43 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
   );
 }
 
-type PnlSeries = { known: true; value: readonly { value: string }[] } | { known: false };
+type PnlSeries = { known: true; value: readonly { at: string; value: string }[] } | { known: false };
 
-/** The day's P&L: the venue's series, its last point less its first, exact; null with fewer than two points or none published. */
+const DAY_MS = 86_400_000;
+/**
+ * How far from 00:00 UTC a point of the venue's day series may stand and still mark where the day began. The venue's day
+ * series has a point about every 2h20m (its recorded answer, `portfolio-account.json`), so one always stands within 70 minutes.
+ */
+const DAY_START_NEAR_MS = 90 * 60_000;
+
+/**
+ * The account's result today: the venue's cumulative P&L series' last point less its point at the start of that
+ * point's UTC day, the day the daily loss limit counts (00:00 UTC). The venue's "day" series is a rolling window of about 26
+ * hours, so its first point is not the day's start. The point taken is the last at or before 00:00 UTC within
+ * `DAY_START_NEAR_MS`, else the first after it within that; with neither, or none published, null: never the window's change.
+ */
 export function dayPnl(pnl: PnlSeries | null): string | null {
-  if (!pnl?.known || pnl.value.length < 2) return null;
-  return subtractDecimals(pnl.value[pnl.value.length - 1]!.value, pnl.value[0]!.value);
+  if (!pnl?.known || pnl.value.length === 0) return null;
+  const last = pnl.value[pnl.value.length - 1]!;
+  const lastAt = Date.parse(last.at);
+  if (Number.isNaN(lastAt)) return null;
+  const start = Math.floor(lastAt / DAY_MS) * DAY_MS;
+  const near = (p: { at: string }) => Math.abs(Date.parse(p.at) - start) <= DAY_START_NEAR_MS;
+  const before = pnl.value.filter((p) => Date.parse(p.at) <= start && near(p)).at(-1);
+  const from = before ?? pnl.value.find((p) => Date.parse(p.at) > start && near(p));
+  return from ? subtractDecimals(last.value, from.value) : null;
 }
 
 /** Today's change as the account panels show it. */
 export function todayChange(pnl: PnlSeries | null): string | null {
   const change = dayPnl(pnl);
   return change === null ? null : displayAmount(change);
+}
+
+/** The change over a range: the venue's series, its last point less its first, exact; null with fewer than two points or none published. */
+export function rangeChange(pnl: PnlSeries | null): string | null {
+  if (!pnl?.known || pnl.value.length < 2) return null;
+  return displayAmount(subtractDecimals(pnl.value[pnl.value.length - 1]!.value, pnl.value[0]!.value));
 }
 
 export function timeText(iso: string): string {
