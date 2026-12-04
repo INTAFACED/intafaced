@@ -270,8 +270,8 @@ describe('the watchlist', () => {
     expect($$('thead th').map((th) => th.textContent)).toEqual([
       '#',
       'Market',
-      'Change',
-      'Chg %',
+      '24h chg',
+      '24h %',
       'Mark',
       'Volume',
       'Avg volume',
@@ -281,8 +281,8 @@ describe('the watchlist', () => {
       'Funding',
       'Open interest',
     ]);
-    expect(['Change', 'Chg %', 'Mark', 'Volume'].map((c) => cell('BTC-PERP', c))).toEqual(['−3,813.5', '−3.78%', '97,000.5', '1.3B']);
-    expect(['Change', 'Chg %', 'Mark', 'Volume'].map((c) => cell('ETH-PERP', c))).toEqual(['+12.5', '+0.40%', '3,100', '—']);
+    expect(['24h chg', '24h %', 'Mark', 'Volume'].map((c) => cell('BTC-PERP', c))).toEqual(['−3,813.5', '−3.78%', '97,000.5', '1.3B']);
+    expect(['24h chg', '24h %', 'Mark', 'Volume'].map((c) => cell('ETH-PERP', c))).toEqual(['+12.5', '+0.40%', '3,100', '—']);
     expect(['Avg volume', 'Bid', 'Ask', '52-week range'].map((c) => cell('ETH-PERP', c))).toEqual(['—', '—', '—', '—']);
   });
 
@@ -365,7 +365,7 @@ describe('the watchlist', () => {
     expect(group).not.toBeNull();
     expect(group.closest('table')).toBeNull();
     const keys = () => [...group.querySelectorAll<HTMLButtonElement>('button')];
-    expect(keys().map((k) => k.textContent)).toEqual(['Market', 'Change', 'Chg %', 'Mark', 'Volume', 'Funding', 'Open interest']);
+    expect(keys().map((k) => k.textContent)).toEqual(['Market', '24h chg', '24h %', 'Mark', 'Volume', 'Funding', 'Open interest']);
     expect(keys().every((k) => k.getAttribute('aria-pressed') === 'false')).toBe(true);
     const key = (name: string) => keys().find((k) => k.textContent === name)!;
     // Open interest: highest value first (ETH 3.1M over BTC 970K), the key pressed and saying which way, the header agreeing.
