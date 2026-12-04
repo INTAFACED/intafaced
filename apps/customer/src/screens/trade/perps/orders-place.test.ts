@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DESK_LAYOUTS_HARD_MAX, deskWorkspaceSchema } from '@intafaced/contracts/desk-layouts-preferences';
 import { activeLayout, firstLayouts, treeOf, type Markets } from './layouts';
-import { holdsOrders, ordersDesk, ordersPlaceOf, showingOrders } from './orders-place';
+import { holdsOrders, leavingOrders, ordersDesk, ordersPlaceOf, showingOrders } from './orders-place';
 
 const markets: Markets = {
   desk: { symbol: 'ETH-PERP', venue: 'test', kind: 'perpetual' },
@@ -73,5 +73,16 @@ describe('the Orders layout', () => {
     const shown = showingOrders(full, 'Orders', markets);
     expect(shown.layouts).toHaveLength(DESK_LAYOUTS_HARD_MAX);
     expect(shown.active).toBe('trade');
+  });
+
+  it('the desk’s own address never opens on it: the layout shown before comes back, else the first trading layout', () => {
+    const first = firstLayouts(names, markets);
+    const away = { ...first, active: 'chart-focus' };
+    const shown = showingOrders(away, 'Orders', markets);
+    expect(leavingOrders(shown, 'chart-focus').active).toBe('chart-focus');
+    // A new page has no memory of it: the first layout that doesn't hold the Orders panel alone.
+    expect(leavingOrders(shown, null).active).toBe(first.layouts.find((one) => !holdsOrders(one.desk))!.id);
+    // Already on a trading layout: nothing changes.
+    expect(leavingOrders(away, null)).toBe(away);
   });
 });

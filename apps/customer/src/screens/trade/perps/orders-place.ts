@@ -60,3 +60,14 @@ export function showingOrders(held: PerpLayouts, name: string, markets: Markets)
   const made = createLayout(held, 'scratch', name, markets);
   return typeof made === 'string' ? held : withDesk(made, ordersDesk(markets));
 }
+
+/**
+ * The desk's own address after the Orders place: the layout shown before it, else the first that doesn't hold the Orders
+ * panel alone. The Orders layout is the orders address's place, so the desk's address never opens on it.
+ */
+export function leavingOrders(held: PerpLayouts, before: string | null): PerpLayouts {
+  if (!holdsOrders(activeLayout(held).desk)) return held;
+  const back =
+    held.layouts.find((one) => one.id === before && !holdsOrders(one.desk)) ?? held.layouts.find((one) => !holdsOrders(one.desk));
+  return back ? switchTo(held, back.id) : held;
+}

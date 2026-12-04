@@ -19,7 +19,7 @@ import { useSession } from '../../../features/session/session';
 import { barSlot } from '../../../shared/bar-slots';
 import { useEventListener, useMediaQuery, useWhenSet } from '../../../shared/outside';
 import { useLocation } from '../../../app/location';
-import { useVenueOrdersTitle, VenueOrderSheet, VenueOrdersPanel } from '../../../features/trade/orders/VenueOrders';
+import { useVenueOrdersTitle, VenueOrdersPanel } from '../../../features/trade/orders/VenueOrders';
 import { WithLayers, type DeskParts } from '../futures/VenueFuturesDesk';
 import { perpsCopy, presetNames } from './copy';
 import { DeskSettingsKey } from './DeskSettings';
@@ -39,7 +39,7 @@ import { useLayoutsDesk } from './layouts-book';
 import { BookColumn, PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from './PerpsChart';
 import { askedToOpen, usePopover } from './popover';
 import { useSearchKey, useTradingKeys } from './trading-keys';
-import { ordersPlaceOf, showingOrders } from './orders-place';
+import { holdsOrders, leavingOrders, ordersPlaceOf, showingOrders } from './orders-place';
 import {
   activeLayout,
   addPanel,
@@ -130,9 +130,11 @@ export function PerpsFrame(parts: DeskParts) {
   const path = useLocation();
   const ordersPlace = ordersPlaceOf(path);
   const ordersTitle = useVenueOrdersTitle(path);
-  useWhenSet(ordersPlace ? 'orders' : null, () =>
+  const beforeOrders = useRef<string | null>(null);
+  useWhenSet(ordersPlace ? 'orders' : 'desk', (place) =>
     setState((held) => {
-      const next = showingOrders(held, t('Orders layout'), markets);
+      if (place === 'orders' && !holdsOrders(activeLayout(held).desk)) beforeOrders.current = held.active;
+      const next = place === 'orders' ? showingOrders(held, t('Orders layout'), markets) : leavingOrders(held, beforeOrders.current);
       return next.active === held.active ? next : showing(moveTo(held, next, deskMarket).state, deskMarket);
     }),
   );
@@ -969,8 +971,7 @@ function LayoutPanel({
         <OptionPayoff options={options} />
       ) : ordersHere ? (
         <>
-          <VenueOrdersPanel path={ordersAt} owner={parts.owner} status={parts.status} />
-          {orderShown ? <VenueOrderSheet key={orderShown} clientOrderId={orderShown} owner={parts.owner} status={parts.status} /> : null}
+          <VenueOrdersPanel path={ordersAt} owner={parts.owner} status={parts.status} order={orderShown} />
           {totals}
         </>
       ) : panel.type === 'orders' ? (

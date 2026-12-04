@@ -201,7 +201,17 @@ type HistoryState =
  * Defaults to Order history when `?view` is absent. A row's link opens the order's side sheet (`VenueOrderSheet`). The
  * wallet, its connect and the trading session are the desk's own. The plain address also lists the assistant's orders.
  */
-export function VenueOrdersPanel({ path, owner, status }: { path: string; owner: string | null; status: VenueUp }) {
+export function VenueOrdersPanel({
+  path,
+  owner,
+  status,
+  order = null,
+}: {
+  path: string;
+  owner: string | null;
+  status: VenueUp;
+  order?: string | null;
+}) {
   const { t } = venueOrdersCopy.useCopy();
   const o = ordersCopy.useCopy().t;
   const url = new URL(path, location.origin);
@@ -210,7 +220,7 @@ export function VenueOrdersPanel({ path, owner, status }: { path: string; owner:
   const ctx: VenueRoomContext | null = owner
     ? { owner, test: status.test, venueName: status.venue.displayName, cancelsPerAction: status.cancelsPerAction ?? 0 }
     : null;
-  return (
+  const panel = (
     <div className="lt-stack orders-panel" data-testid="venue-orders-panel">
       <ProductSwitch product="venue" />
       {ctx ? (
@@ -240,6 +250,11 @@ export function VenueOrdersPanel({ path, owner, status }: { path: string; owner:
       )}
       {plain ? <AssistantOrders t={o} revision={0} /> : null}
     </div>
+  );
+  return order === null ? (
+    panel
+  ) : (
+    <VenueOrderSheet key={order.toLowerCase()} clientOrderId={order} owner={owner} status={status} list={panel} />
   );
 }
 
@@ -691,32 +706,44 @@ function percentOf(a: string, b: string): string | null {
  * (another person's, or none) reads "Order not found", the same either way. The sheet sits beside the desk, never over
  * the order ticket and its wallet, and its Close goes back to the order list.
  */
-export function VenueOrderSheet({ clientOrderId, owner, status }: { clientOrderId: string; owner: string | null; status: VenueUp }) {
+export function VenueOrderSheet({
+  clientOrderId,
+  owner,
+  status,
+  list,
+}: {
+  clientOrderId: string;
+  owner: string | null;
+  status: VenueUp;
+  list: ReactNode;
+}) {
   const { t } = venueOrdersCopy.useCopy();
   const titleId = useId();
+  const sheet = (body: ReactNode) => (
+    <>
+      {list}
+      <section className="orders-sheet" role="dialog" aria-labelledby={titleId} data-testid="venue-order-sheet">
+        <header className="orders-sheet-head">
+          <h2 id={titleId} className="orders-sheet-title">
+            {t('detailTitle')}
+          </h2>
+          <ButtonLink tone="quiet" size="sm" href="/trade/orders?product=venue" data-testid="venue-order-sheet-close">
+            {t('detailClose')}
+          </ButtonLink>
+        </header>
+        <div className="orders-sheet-body">{body}</div>
+      </section>
+    </>
+  );
+  if (!owner) return sheet(<p className="lt-muted">{t('connectFirst')}</p>);
   return (
-    <section className="orders-sheet" role="dialog" aria-labelledby={titleId} data-testid="venue-order-sheet">
-      <header className="orders-sheet-head">
-        <h2 id={titleId} className="orders-sheet-title">
-          {t('detailTitle')}
-        </h2>
-        <ButtonLink tone="quiet" size="sm" href="/trade/orders?product=venue" data-testid="venue-order-sheet-close">
-          {t('detailClose')}
-        </ButtonLink>
-      </header>
-      <div className="orders-sheet-body">
-        {owner ? (
-          <VenueOrderBody
-            owner={owner}
-            clientOrderId={clientOrderId.toLowerCase()}
-            test={status.test}
-            venueName={status.venue.displayName}
-          />
-        ) : (
-          <p className="lt-muted">{t('connectFirst')}</p>
-        )}
-      </div>
-    </section>
+    <VenueOrderBody
+      owner={owner}
+      clientOrderId={clientOrderId.toLowerCase()}
+      test={status.test}
+      venueName={status.venue.displayName}
+      sheet={sheet}
+    />
   );
 }
 
@@ -725,11 +752,13 @@ function VenueOrderBody({
   clientOrderId,
   test,
   venueName,
+  sheet,
 }: {
   owner: string;
   clientOrderId: string;
   test: boolean;
   venueName: string;
+  sheet: (body: ReactNode) => ReactNode;
 }) {
   const { t } = venueOrdersCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -752,14 +781,19 @@ function VenueOrderBody({
   const markets = useResource((signal) => api.markets(signal), `venue-markets:${round}`).resource;
   const retry = () => setRound((n) => n + 1);
   const missing = (
-    <EmptyState title={t('notFoundTitle')}>
-      <p>{t('notFoundBody')}</p>
-    </EmptyState>
+    <div className="lt-stack orders-panel" data-testid="venue-orders-panel">
+      <EmptyState title={t('notFoundTitle')}>
+        <p>{t('notFoundBody')}</p>
+        <ButtonLink tone="quiet" size="sm" href="/trade/orders?product=venue" data-testid="venue-order-history-link">
+          {t('historyTitle')}
+        </ButtonLink>
+      </EmptyState>
+    </div>
   );
-  if (order.status === 'loading' || record.status === 'loading') return <Loading label={t('historyTitle')} />;
-  if (order.status === 'failed') return <Failure result={order.failure} retry={retry} />;
+  if (order.status === 'loading' || record.status === 'loading') return sheet(<Loading label={t('historyTitle')} />);
+  if (order.status === 'failed') return sheet(<Failure result={order.failure} retry={retry} />);
   if (!order.data.value || (record.status === 'failed' && record.failure.code === 'trade.venue_order_not_found')) return missing;
-  if (record.status === 'failed') return <Failure result={record.failure} retry={retry} />;
+  if (record.status === 'failed') return sheet(<Failure result={record.failure} retry={retry} />);
   const o = order.data.value;
   const { ours, fills } = record.data;
   const market = markets.status === 'ready' ? markets.data.value.find((m) => m.symbol === o.symbol) : undefined;
@@ -780,7 +814,7 @@ function VenueOrderBody({
           : o.status === 'rejected' && o.trigger?.failure
             ? t('reasonRejected', { failure: o.trigger.failure })
             : t('reasonNotRecorded');
-  return (
+  return sheet(
     <article data-testid="venue-order">
       <h2 data-testid="venue-order-heading">
         {t('detailHeading', { side: word(v, 'side', o.side), symbol: o.symbol })}{' '}
@@ -855,7 +889,7 @@ function VenueOrderBody({
       <Button variant="secondary" onClick={retry}>
         {t('refresh')}
       </Button>
-    </article>
+    </article>,
   );
 }
 
