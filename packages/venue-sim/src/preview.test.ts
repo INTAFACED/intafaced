@@ -10,6 +10,7 @@ import {
   type PreparedVenueAction,
   type UserVenueAccount,
   type VenueIntent,
+  venueClientOrderId,
 } from '@intafaced/venue-contracts';
 import { TestVenueSimulator } from './simulator.js';
 import { TEST_VENUE_CHAIN_ID, type TestVenueTypedData } from './signing.js';
@@ -246,7 +247,7 @@ describe('preview', () => {
     const cut = await run({
       kind: 'amend_order',
       symbol: 'BTC-PERP',
-      venueClientOrderId: placed.order!.venueClientOrderId,
+      venueClientOrderId: venueClientOrderId(sim.venue.id, big.clientOrderKey),
       amount: a('0.5'),
       price: a('61000'),
     });
