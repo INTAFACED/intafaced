@@ -50,7 +50,10 @@ export const mockState: {
   contractCandles: Record<string, unknown[]>;
   /** Every read the desk made through `useResource`, by key. */
   resources: string[];
+  /** Every call the desk made on the venue's door, by name, and every signed action it ran. */
+  venueCalls: string[];
 } = {
+  venueCalls: [],
   options: null,
   contractCandles: {},
   resources: [],
@@ -168,13 +171,24 @@ vi.mock('../../../../features/trade/venue/VenueKit', async (original) => {
       fills: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.fills }, failure: null, reload: vi.fn() },
       reload: vi.fn(),
     }),
-    // A signed action never settles here unless a test answers it: the sweep only opens what each press opens.
-    useVenueActions: () => ({ run: hoistedSigned, resend: vi.fn() }),
+    // A signed action is counted and never settles here unless a test answers it: the sweep only opens what each press opens.
+    useVenueActions: () => ({
+      run: (...args: Parameters<typeof hoistedSigned>) => {
+        mockState.venueCalls.push('run');
+        return hoistedSigned(...args);
+      },
+      resend: vi.fn(),
+    }),
     // Every venue read and preview answers as a venue that is down: nothing is sent, and each dialog still opens.
     useVenueApi: () =>
       new Proxy(
         {},
-        { get: () => async () => ({ ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' }) },
+        {
+          get: (_venue, name) => async () => {
+            mockState.venueCalls.push(String(name));
+            return { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' };
+          },
+        },
       ),
   };
 });
@@ -320,6 +334,7 @@ beforeEach(() => {
   mockState.marketsStale = false;
   mockState.bookAsOf = null;
   mockState.recent = [];
+  mockState.venueCalls = [];
   mockState.fills = [];
   savePreferences({ hideBalances: false, accessibleColours: false });
   // A held long and a resting order, so the positions and orders tabs draw their rows and row actions.
