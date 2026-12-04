@@ -145,6 +145,8 @@ const freshFor = (type: string) =>
           : READ_FRESH_MS.heavy;
 /** The venue's documented cap on one `userFillsByTime` answer ("at most 2000 fills per response"). */
 export const FILLS_PAGE_CAP = 2000;
+/** The venue's documented cap on one `userFunding` answer (its ranged reads answer at most 500 elements). */
+export const FUNDING_PAGE_CAP = 500;
 
 /**
  * Where nonces come from. The venue keeps the 100 highest nonces per signer
