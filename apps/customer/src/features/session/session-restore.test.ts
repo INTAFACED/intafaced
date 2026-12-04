@@ -1449,11 +1449,44 @@ describe('a tab whose token another tab replaced (#13272)', () => {
     void other.controller.start();
     // The server has rotated (the other tab's request is half way): the desk's old token is refused before the word comes.
     await vi.advanceTimersByTimeAsync(220);
-    desk.controller.unauthorized(old);
+    const answer = desk.controller.unauthorized(old);
     await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
     expect(desk.controller.getState().session?.accessToken).toBe(world.server.live);
     expect(world.refreshes()).toBe(before + 1);
+    expect(await answer).toBe(world.server.live);
     other.unload();
+    desk.unload();
+  });
+
+  it('answers a read refused on a token another tab already replaced with the token that replaced it, and nothing else', async () => {
+    const world = browser(14);
+    const desk = world.tab();
+    void desk.controller.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    const old = desk.controller.getState().session!.accessToken;
+    const other = world.tab();
+    void other.controller.start();
+    await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
+    expect(desk.controller.getState().session?.accessToken).toBe(world.server.live);
+    const asked = world.refreshes();
+    expect(await desk.controller.unauthorized(old)).toBe(world.server.live);
+    expect(await desk.controller.unauthorized('t-of-no-rotation-here')).toBeUndefined();
+    expect(world.refreshes()).toBe(asked);
+    expect(desk.controller.getState().session?.accessToken).toBe(world.server.live);
+    other.unload();
+    desk.unload();
+  });
+
+  it('answers nothing to a read refused on a sign-in the server ended', async () => {
+    const world = browser(15);
+    const desk = world.tab();
+    void desk.controller.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    world.server.ended = true;
+    const answer = desk.controller.unauthorized(desk.controller.getState().session!.accessToken);
+    await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
+    expect(desk.controller.getState().session).toBeNull();
+    expect(await answer).toBeUndefined();
     desk.unload();
   });
 });

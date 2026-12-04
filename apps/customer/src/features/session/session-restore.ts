@@ -271,6 +271,7 @@ const MAX_TIMER_MS = 2_147_483_647;
  */
 const MIN_REFRESH_GAP_MS = 60_000;
 const REPLACED_TOKEN_WAIT_MS = 1_000;
+const ROTATIONS_KEPT = 8;
 
 /**
  * The sign-in, held in memory only: the access token lives in this closure and nowhere else (no storage, no cookie the
@@ -349,7 +350,21 @@ export function createSessionController(
     }, delay);
   }
 
+  const rotatedFrom = new Map<string, string>();
   function set(next: SessionState) {
+    const before = state.session;
+    const after = next.session;
+    if (
+      before &&
+      after &&
+      before.accessToken !== after.accessToken &&
+      !before.subAccountId &&
+      !after.subAccountId &&
+      before.userId === after.userId
+    ) {
+      rotatedFrom.set(before.accessToken, before.userId);
+      for (const old of rotatedFrom.keys()) if (rotatedFrom.size > ROTATIONS_KEPT) rotatedFrom.delete(old);
+    }
     state = next;
     for (const listener of [...listeners]) listener();
   }
@@ -635,10 +650,15 @@ export function createSessionController(
      * BACKOFF_FIRST_MS, and only a refused refresh signs out. A token that has not expired may be one another tab's
      * refresh just replaced: once no tab is refreshing the tab takes the token that tab shares, or else asks the cookie,
      * and only a refused cookie, or a refused token the cookie just gave, signs out. A sub-account tab already asking,
-     * or waiting to ask again, starts nothing new on a 401: the pauses keep growing.
+     * or waiting to ask again, starts nothing new on a 401: the pauses keep growing. It answers with the main-account token
+     * that replaced the refused one, for the read to be sent again once, or with nothing.
      */
-    unauthorized(requestToken: string | undefined) {
-      if (!requestToken || state.session?.accessToken !== requestToken) return;
+    unauthorized(requestToken: string | undefined): Promise<string | undefined> {
+      const successor = () => {
+        const held = state.session;
+        return requestToken && held && !held.subAccountId && rotatedFrom.get(requestToken) === held.userId ? held.accessToken : undefined;
+      };
+      if (!requestToken || state.session?.accessToken !== requestToken) return Promise.resolve(successor());
       const session = state.session;
       if (!session.subAccountId || !wanted) {
         if (!(Date.parse(session.expiresAt) <= now())) {
@@ -651,7 +671,9 @@ export function createSessionController(
             healing = null;
           });
         }
+        return (healing ?? Promise.resolve()).then(successor, successor);
       } else if (!reentry && reentryTimer === undefined) void reenter('keep');
+      return Promise.resolve(undefined);
     },
     /** Idempotent: the boot refresh runs once however often this is called (React StrictMode mounts twice). */
     start(): Promise<void> {
