@@ -6,9 +6,10 @@ An open, repeatable scan of trading venues' post-quantum exposure. Anyone can ru
 node tooling/pq-index/scan.mjs --out pq-index.json      # Node 22.20 or later (its OpenSSL offers X25519MLKEM768)
 ```
 
-`.github/workflows/pq-index.yml` runs it on the first of every month (and by hand), on a GitHub-hosted runner, and keeps
-the JSON result and a table as that run's artifact and summary. The results are not committed here: publishing them is
-the owner's decision.
+It runs by hand, from a machine whose TLS reaches the venues directly, not from CI: a scan from CI on a schedule is
+standing contact with outside companies' servers, which is the owner's to allow (AGENTS.md, floor 7). CI runs only
+`scan.test.mjs`, against servers on loopback, with the other tooling tests. The results are not committed here:
+publishing them is the owner's decision.
 
 ## The venues
 
