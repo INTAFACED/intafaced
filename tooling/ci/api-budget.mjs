@@ -76,6 +76,26 @@ export const waitLine = (ms, resetSec) => {
   return `${BUDGET_MARK}${at ? ` until ${at} UTC` : ''}: waiting ${Math.ceil(ms / 1000)}s for the reset, then asking once more`;
 };
 
+/**
+ * A GitHub read's answer `res`, or, when it says the hourly budget is spent and the step allows a wait (resetWait), the
+ * answer of `again()` asked once after the reset, with a line saying so. The last answer is returned as it is, so a caller
+ * still fails closed on a budget that stays or a reset too far off. github-fetch.mjs's githubFetch, and ci-review.mjs's
+ * and test-judge.mjs's reads, use it (intafaced #13395: `ci-review.mjs diff` failed on a spent budget the seal waits out).
+ */
+export async function afterReset(
+  res,
+  again,
+  { sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, log = console.log } = {},
+) {
+  if (!isBudgetResponse(res)) return res;
+  const reset = res.headers.get('x-ratelimit-reset');
+  const ms = resetWait(reset, { now: now() });
+  if (ms === null) return res;
+  log(`::notice title=${BUDGET_TITLE}::${waitLine(ms, reset)}`);
+  await sleep(ms);
+  return again();
+}
+
 /** The core budget's reset (epoch seconds) as `gh` reads it: `gh api rate_limit` spends no call of the budget. */
 export const ghReset = () =>
   Number(
