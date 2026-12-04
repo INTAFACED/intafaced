@@ -1139,6 +1139,14 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       { asset: PERP_COLLATERAL_ASSET, free: a('800.25'), locked: a('200.25'), total: a('1000.5') },
     ]);
     expect(b.asOf.getTime()).toBe(NOW);
+    // Each perpetual names the one balance its margin is paid from, the perp account's, never spot USDC; a spot
+    // market takes no margin.
+    const markets = (await venueWith(fake).markets(null)).value;
+    expect(markets.some((m) => m.kind === 'perpetual') && markets.some((m) => m.kind === 'spot')).toBe(true);
+    for (const m of markets) {
+      if (m.kind === 'spot') expect(m.marginBalance).toBeNull();
+      else expect(b.value.filter((row) => row.asset === m.marginBalance).map((row) => row.free)).toEqual([a('800.25')]);
+    }
   });
 
   it('accountSummary: the perp account value, the margin its positions hold and the cross maintenance, as the venue reports them', async () => {

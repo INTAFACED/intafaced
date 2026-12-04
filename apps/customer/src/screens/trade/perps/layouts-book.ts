@@ -100,6 +100,8 @@ export interface LayoutsView {
   unkept: boolean;
   /** The account's copy could not be read, or refused the last change with this code. */
   problem: null | { kind: 'unread' } | { kind: 'unsaved'; code: string };
+  /** Layouts the account keeps that this desk can't draw (a newer desk's), left out of the tabs and kept. */
+  hidden: number;
 }
 
 export interface LayoutsBook {
@@ -191,6 +193,7 @@ export function createLayoutsBook({
     waiting: io !== null,
     unkept: false,
     problem: null,
+    hidden: 0,
   };
   const show = (next: Partial<LayoutsView>) => {
     view = { ...view, layouts: copy, ...next };
@@ -219,6 +222,7 @@ export function createLayoutsBook({
     const pending = Object.fromEntries(Object.entries(held.pending).filter(([id, change]) => change !== sent[id]));
     const merged = mergeLayouts(perps, { ...held, pending });
     const layouts = merged.layouts.filter((one) => drawable(one.desk)).map(({ id, name, desk }) => ({ id, name, desk }));
+    view = { ...view, hidden: merged.layouts.length - layouts.length };
     if (layouts.length === 0) return;
     copy = { layouts, active: layouts.some((one) => one.id === merged.active) ? merged.active! : layouts[0]!.id, pending };
     keep();

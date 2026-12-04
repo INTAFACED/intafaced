@@ -1623,6 +1623,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         kind: m.kind,
         baseAsset: m.baseAsset,
         quoteAsset: m.quoteAsset,
+        marginBalance: m.kind === 'perpetual' ? (m.marginAccount?.collateralAsset ?? m.quoteAsset) : null,
         orderTypes: m.orderTypes,
         timeInForce: m.timeInForce,
         marginModes: m.marginModes,

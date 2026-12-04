@@ -41,6 +41,7 @@ const MARKET: UserVenueMarket = {
   kind: 'spot',
   baseAsset: 'BTC',
   quoteAsset: 'USDC',
+  marginBalance: null,
   orderTypes: ['limit', 'market'],
   timeInForce: ['GTC', 'IOC', 'ALO'],
   marginModes: [],

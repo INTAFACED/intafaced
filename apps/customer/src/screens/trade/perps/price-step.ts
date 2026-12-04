@@ -15,6 +15,15 @@ export function stepPrice(raw: string, tick: string, dir: 1 | -1): string {
   return places === 0 ? digits : `${digits.slice(0, -places)}.${digits.slice(-places)}`;
 }
 
+/** The middle of two prices, exact to one more place than either has, in scaled bigints; null when either is not a price. */
+export function midPrice(a: string, b: string): string | null {
+  if (!isPrice(a) || !isPrice(b)) return null;
+  const places = Math.max(fractionOf(a.trim()).length, fractionOf(b.trim()).length) + 1;
+  const sum = scaled(a.trim(), places) + scaled(b.trim(), places);
+  const digits = (sum / 2n).toString().padStart(places + 1, '0');
+  return `${digits.slice(0, -places)}.${digits.slice(-places)}`.replace(/\.?0+$/, '');
+}
+
 const fractionOf = (value: string) => value.split('.')[1] ?? '';
 const scaled = (value: string, places: number) => {
   const [whole = '0', fraction = ''] = value.split('.');
