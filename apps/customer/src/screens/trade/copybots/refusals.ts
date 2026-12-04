@@ -718,6 +718,7 @@ export function roomRefusal(failure: Extract<ApiResult<unknown>, { ok: false }>)
   const code = failure.code ?? null;
   const words = code ? (COPY[code] ?? BOTS[code] ?? GRID[code] ?? DEVICE[code] ?? SIGNALS[code]) : undefined;
   if (words) return { ...words, code };
+  if (failure.reason === 'aborted' && failure.message) return { title: 'Not sent', body: failure.message, code };
   if (failure.reason === 'unreachable') {
     return { title: 'Can’t reach the service', body: 'Nothing was changed. Check your connection and try again.', code };
   }
