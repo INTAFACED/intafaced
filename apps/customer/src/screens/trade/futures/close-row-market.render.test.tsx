@@ -285,6 +285,46 @@ describe('a position close is sent only after its review is confirmed', () => {
   });
 });
 
+describe('the Close key is off, with the reason beside it, unless the percent is a whole number from 1 to 100', () => {
+  const RANGE = 'Enter a whole number from 1 to 100.';
+  async function typed(value: string) {
+    root = createRoot(host);
+    const mounted = root;
+    act(() =>
+      mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />),
+    );
+    const close = host.querySelector<HTMLElement>(
+      '[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"] [data-testid="venue-close"]',
+    )!;
+    const box = close.querySelector('input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, value);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    return { close, box };
+  }
+
+  it.each(['0', '150', 'abc', '', '1.5', '-5', '1e1'])('"%s": the key is off and the box says why', async (value) => {
+    const { close, box } = await typed(value);
+    const key = close.querySelector('button')!;
+    expect(key.disabled).toBe(true);
+    expect(key.textContent?.trim()).toBe('Close');
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(box.getAttribute('aria-describedby')!)?.textContent).toBe(RANGE);
+  });
+
+  it.each(['1', '100'])('"%s": the key is on and opens the review', async (value) => {
+    const { close } = await typed(value);
+    const key = closeButton(close.parentElement!, `Close ${value}%`);
+    expect(key.disabled).toBe(false);
+    expect(close.textContent).not.toContain(RANGE);
+    await act(async () => {
+      key.click();
+    });
+    expect(preview).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('every open position offers Exit orders and Reverse, whichever contract the desk shows', () => {
   const button = (scope: ParentNode, name: string) =>
     [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name);

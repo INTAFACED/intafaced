@@ -181,6 +181,7 @@ vi.mock('../../../../features/trade/venue/VenueKit', async (original) => {
     VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
     WalletBar: () => <div data-testid="venue-wallet" />,
     useOwner: () => mockState.owner,
+    useTradingAddress: () => mockState.owner,
     useVenueAccount: () => ({
       balances: {
         data: mockState.balances === null ? null : { asOf: '2026-11-24T00:00:00Z', value: mockState.balances },
@@ -288,8 +289,8 @@ vi.mock('../../options/data', async (original) => {
   const real = await original<typeof import('../../options/data')>();
   return {
     ...real,
-    useOptionMarkets: () =>
-      mockState.options ? { status: 'ready', asOf: 1_797_000_000_000, data: mockState.options.markets } : real.useOptionMarkets(),
+    useOptionMarkets: (enabled?: boolean) =>
+      mockState.options ? { status: 'ready', asOf: 1_797_000_000_000, data: mockState.options.markets } : real.useOptionMarkets(enabled),
     useOptionQuotes: (base: string) => mockState.options?.quotes ?? real.useOptionQuotes(base),
   };
 });
