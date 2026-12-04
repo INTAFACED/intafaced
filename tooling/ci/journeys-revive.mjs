@@ -442,6 +442,9 @@ async function freshHead(pr, said, io) {
  * 07:44, stayed held an hour after main recovered, until a person updated them (project-state#2548).
  */
 export const HELD_CHECKS = [{ workflow: 'Customer Money browser checks', file: 'customer-money-browser.yml', job: 'Money browser checks' }];
+/** Pull requests are read for RECOVERY_HOURS after main recovers (on 4 Dec two were still held an hour after); later, an
+ *  owner merges main by hand (AGENTS.md, How work flows 4), and the pass spends no reads on old recoveries. */
+export const RECOVERY_HOURS = 6;
 /** The workflow whose red on a head only follows the others' (merge-seal.yml), never a red of its own. */
 export const SEAL_WORKFLOW = 'CI merge seal';
 const GREEN = ['success', 'skipped', 'neutral'];
@@ -484,7 +487,12 @@ export async function mainRecovery({ repo, now, runs, io, job }) {
  */
 export async function heldChecksTick({ repo, now, io, check = HELD_CHECKS[0] }) {
   const out = [];
-  let main;
+  // Main first: with no recovery in the window (most passes), one read and no pull request is read. The workflow token's
+  // hourly budget is shared with the seal, and was spent twice on 4 Dec (#13213).
+  const main = await mainRecovery({ repo, now, runs: await io.checkRuns(check.file), io, job: check.job });
+  if (!main) return [`main's newest ${check.workflow} run is not green, or none was red in the window: nothing read`];
+  if (now - Date.parse(main.recovered.created_at) > RECOVERY_HOURS * 3600_000)
+    return [`main recovered in run ${main.recovered.run_number}, over ${RECOVERY_HOURS} h ago: nothing read`];
   for (const pr of await io.openPulls()) {
     // GitHub's update merges the pull request's own base: only one into main is brought onto main.
     if (pr.draft || !pr.auto_merge || pr.head?.repo?.full_name !== repo || pr.base?.ref !== 'main') continue;
@@ -520,8 +528,6 @@ export async function heldChecksTick({ repo, now, io, check = HELD_CHECKS[0] }) 
       out.push(`${said}: its own red (${steps ? 'no failed step' : 'another job'}), left as it is`);
       continue;
     }
-    main ??= await mainRecovery({ repo, now, runs: await io.checkRuns(check.file), io, job: check.job });
-    if (!main) return [...out, `main's newest ${check.workflow} run is not green, or none was red in the window: nothing moved`];
     if (Date.parse(run.created_at) >= Date.parse(main.recovered.created_at)) {
       out.push(`${said}: started after main recovered in run ${main.recovered.run_number}, left as it is`);
       continue;

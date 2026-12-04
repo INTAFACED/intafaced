@@ -1080,9 +1080,10 @@ test('bounded: a run started after main recovered (the fresh head) is never upda
 test('main still red, or never red in the window: nothing moves', async () => {
   for (const main of [C_MAIN.slice(0, 4), C_MAIN.filter(([, f]) => !f.length)]) {
     const { io, calls } = checksIo({ main, prs: [{ pr: c13070(), runs: c13070Runs() }] });
+    io.openPulls = async () => assert.fail('no pull request is read while main has no recovery');
     const lines = await heldChecksTick({ repo: REPO, now: C_NOW, io });
     assert.deepEqual(calls.updated, []);
-    assert.match(lines.at(-1), /nothing moved/);
+    assert.deepEqual(lines, ["main's newest Customer Money browser checks run is not green, or none was red in the window: nothing read"]);
   }
 });
 
@@ -1098,7 +1099,8 @@ test('a draft, an unarmed, a labelled or a conflicting pull request is left as i
   const green = c13070Runs().map((r) => (r.name === 'Customer Money browser checks' ? { ...r, conclusion: 'success' } : r));
   const g = checksIo({ prs: [{ pr: c13070(), runs: green }] });
   assert.deepEqual(await heldChecksTick({ repo: REPO, now: C_NOW, io: g.io }), []);
-  assert.deepEqual(g.calls.jobsRead, [], 'a green pull request costs no job read');
+  const mainJobReads = C_MAIN.filter(([r]) => r.conclusion === 'failure').map(([r]) => r.id);
+  assert.deepEqual(g.calls.jobsRead.sort(), mainJobReads.sort(), "a green pull request costs no job read, only main's red runs are read");
 });
 
 test('main-trust.yml runs the held pass after each Money browser checks run on main, in held-checks mode', () => {
@@ -1118,6 +1120,13 @@ test('main-trust.yml runs the held pass after each Money browser checks run on m
   assert.match(money, new RegExp(`^name: ${HELD_CHECKS[0].workflow}$`, 'm'));
   assert.match(money, new RegExp(`\\n    name: ${HELD_CHECKS[0].job}\\n`));
   assert.ok(money.includes(`- name: ${PERP}\n`), 'the replayed step still has its name');
+});
+
+test('a recovery over RECOVERY_HOURS old reads no pull request', async () => {
+  const { io } = checksIo({ prs: [{ pr: c13070(), runs: c13070Runs() }] });
+  io.openPulls = async () => assert.fail('no pull request is read');
+  const later = Date.parse('2026-12-04T08:53:00Z') + 6 * 3600_000 + 60_000;
+  assert.deepEqual(await heldChecksTick({ repo: REPO, now: later, io }), ['main recovered in run 7370, over 6 h ago: nothing read']);
 });
 
 test("GPT's read of #13196: a dispatch, a seal still running, another base or a head holding main's recovery is left as it is", async () => {
