@@ -3,6 +3,7 @@
  * the person has put the list away. Pure logic: the screen reads the real answers (identity, security, the venue's
  * figures for the person's trading account, activity, alerts) and hands them in; nothing here calls a service.
  */
+import { isHiddenPath } from './deps';
 import { HOME_LINKS } from './links';
 
 export type StepId = 'register' | 'verify' | 'secure' | 'deposit' | 'trade' | 'alert';
@@ -100,7 +101,7 @@ export function buildSteps(statuses: Record<StepId, StepStatus>): Step[] {
     register: HOME_LINKS.account,
     verify: HOME_LINKS.verification,
     secure: HOME_LINKS.security,
-    deposit: HOME_LINKS.deposit,
+    deposit: isHiddenPath(HOME_LINKS.deposit) ? HOME_LINKS.fundVenue : HOME_LINKS.deposit,
     trade: HOME_LINKS.firstTrade,
     alert: HOME_LINKS.priceAlert,
   };

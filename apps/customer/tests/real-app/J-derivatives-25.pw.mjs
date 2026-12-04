@@ -541,7 +541,8 @@ test(`${J} #6 with the TEST tiers back, picks Cross: the precheck lists nothing 
   // The account holds equity above zero, so the venue reports its ratio.
   expect(now.marginRatio.known, JSON.stringify(now.marginRatio)).toBe(true);
   await expect(figures.locator('[data-line="ratio"]')).toHaveAttribute('data-value', now.marginRatio.value);
-  await expect(figures.locator('[data-line="ratio"] dd')).toHaveText(now.marginRatio.value);
+  // The venue's fraction is shown as a percent, exact to its last digit, as the cross panel and /trade/positions show it.
+  await expect(figures.locator('[data-line="ratio"] dd')).toHaveText(`${fromUnits(toUnits(now.marginRatio.value) * 100n)}%`);
   await expect(figures.locator('[data-line="free"]')).toHaveAttribute('data-value', now.free);
   await expect(figures.locator('[data-line="free"] dd')).toHaveText(`${now.free} ${now.asset}`);
   const asOf = await figures.locator('[data-line="as-of"] dd').getAttribute('data-as-of');
