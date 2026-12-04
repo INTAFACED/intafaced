@@ -983,7 +983,15 @@ function LayoutPanel({
         </PortalContainer>
       ) : panel.type === 'scanner' ? (
         <PortalContainer container={layer}>
-          <DeskScanner status={parts.status} perps={parts.perps} market={parts.market} choose={head.choose} keys={keys} />
+          <DeskScanner
+            status={parts.status}
+            perps={parts.perps}
+            market={parts.market}
+            choose={head.choose}
+            keys={keys}
+            kept={panel.settings.scan}
+            keep={(scan) => setDesk(withSettings(desk, panel.id, { scan }))}
+          />
         </PortalContainer>
       ) : panel.type === 'asset' ? (
         <DeskAsset test={parts.status.test} market={shown} toTicket={parts.toTicketOn(shown)} />
@@ -1008,6 +1016,8 @@ function LayoutPanel({
           }}
           bar={bar}
           layer={layer}
+          kept={panel.settings.chain}
+          keep={(chain) => setDesk(withSettings(desk, panel.id, { chain }))}
         />
       ) : panel.type === 'option-payoff' ? (
         <OptionPayoff options={options} />
