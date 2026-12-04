@@ -65,8 +65,8 @@ function MaintenanceFlag({ window }: { window: MaintenanceWindowSoon }) {
       : when.kind === 'hours'
         ? when.n === 1
           ? t('Maintenance in one hour')
-          : t('Maintenance in hours', { n: when.n })
-        : t('Maintenance in minutes', { n: when.n });
+          : t('Maintenance in hours', { count: when.n })
+        : t('Maintenance in minutes', { count: when.n });
   return (
     <span data-testid="mkt-maintenance" className="lt-hint">
       {text}
@@ -511,8 +511,8 @@ export function MarketsList({
       ) : null}
       {more > 0 ? (
         <div className="lt-toolbar">
-          <span className="lt-hint">{t('Showing {shown} of {total} markets', { shown: shown.length, total: sorted.length })}</span>
-          <Button onClick={() => setLimit(limit + PAGE_SIZE)}>{t('Show {count} more markets', { count: more })}</Button>
+          <span className="lt-hint">{t('Showing of markets', { shown: shown.length, count: sorted.length })}</span>
+          <Button onClick={() => setLimit(limit + PAGE_SIZE)}>{t('Show more markets', { count: more })}</Button>
         </div>
       ) : null}
     </SparkContext.Provider>

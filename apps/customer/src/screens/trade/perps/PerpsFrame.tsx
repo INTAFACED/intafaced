@@ -699,7 +699,7 @@ function RenameDialog({ layout, close, rename }: { layout: PerpLayout; close: ()
   const [name, setName] = useState(layout.name);
   const [refused, setRefused] = useState<Refusal | null>(null);
   const words =
-    refused && refused in REFUSAL_WORDS ? t(REFUSAL_WORDS[refused as keyof typeof REFUSAL_WORDS], { max: LAYOUT_NAME_MAX }) : undefined;
+    refused && refused in REFUSAL_WORDS ? t(REFUSAL_WORDS[refused as keyof typeof REFUSAL_WORDS], { count: LAYOUT_NAME_MAX }) : undefined;
   return (
     <Dialog title={t('Rename title', { name: layout.name })} closeLabel={t('Close')} onClose={close} data-testid="perps-rename">
       <form
