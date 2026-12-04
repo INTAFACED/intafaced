@@ -37,7 +37,7 @@ function fakeHost(): { host: ChartHost; handlers: Clicks; attach: ReturnType<typ
   const handlers: Clicks = { click: [], move: [], element };
   const attach = vi.fn();
   const timeScale = {
-    coordinateToLogical: (x: number) => x / 10,
+    coordinateToTime: (x: number) => T0 + Math.round(x / 10) * 60,
     timeToCoordinate: (time: number) => ((time - T0) / 60) * 10,
   };
   const chart = {
