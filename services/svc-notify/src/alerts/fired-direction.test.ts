@@ -55,4 +55,11 @@ describe('a fired alert names the side the mark crossed to', () => {
     expect((await alerts.evaluateDueAlerts(NOW)).fired).toBe(1);
     expect((await fired())[0]!.params).toMatchObject({ direction: 'below', markPrice: '90' });
   });
+
+  it('a below alert fired with the mark exactly at its level says below', async () => {
+    const { alerts, fired } = rig('100');
+    await alerts.create({ userId: 'u1', marketId: 'BTC-USD', direction: 'below', targetPrice: '100', condition: 'less_than' }, NOW);
+    expect((await alerts.evaluateDueAlerts(NOW)).fired).toBe(1);
+    expect((await fired())[0]!.params).toMatchObject({ direction: 'below', markPrice: '100' });
+  });
 });

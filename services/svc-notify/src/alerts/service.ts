@@ -345,10 +345,12 @@ export const ALERT_SWEEP_INTERVAL_MS = 3_000;
 
 /**
  * The side of its level the mark that fired an alert is on, which its text names. Not the stored direction: a `crossing`
- * alert stores `above` as a placeholder, and a fall through its level must read "crossed below".
+ * alert stores `above` as a placeholder, and a fall through its level must read "crossed below". A mark exactly at the
+ * level is on the side the alert watches.
  */
-function firedSide(markPrice: string, targetPrice: string): 'above' | 'below' {
-  return compareDecimalStrings(markPrice, targetPrice) < 0 ? 'below' : 'above';
+function firedSide(markPrice: string, alert: Pick<PriceAlert, 'targetPrice' | 'direction'>): 'above' | 'below' {
+  const cmp = compareDecimalStrings(markPrice, alert.targetPrice);
+  return cmp === 0 ? alert.direction : cmp < 0 ? 'below' : 'above';
 }
 
 /** The founder console's alert engine read is not wired in this process. */
@@ -1192,7 +1194,7 @@ export class AlertService {
         alertId: alert.id,
         alertKind: alert.kind,
         marketId: alert.marketId,
-        direction: firedSide(markPrice, alert.targetPrice),
+        direction: firedSide(markPrice, alert),
         condition: alert.condition,
         targetPrice: alert.targetPrice,
         markPrice,

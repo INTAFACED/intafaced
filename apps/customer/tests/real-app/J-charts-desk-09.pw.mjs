@@ -7,7 +7,7 @@ import { answerAfterNavigation } from './navigation.mjs';
 // J-charts-desk-09, in the running app (docs/roadmap/journeys.json): a person sets price alerts, manages them and reads
 // what fired. One test per step, titled "J-charts-desk-09 #<n>", run in order on one TEST account in one browser. #8 (the
 // quota and the burst stop, about nine minutes of sweeps) is in J-charts-desk-09-quota.pw.mjs, on an account of its own. The
-// alert engine is the stack's own svc-notify: it reads the TEST market maker's book and sweeps once a minute. Prices are
+// alert engine is the stack's own svc-notify: it reads the TEST market maker's book and sweeps every 3 s. Prices are
 // TEST prices worked from what Edge serves for BTC/USDT, never typed in.
 const J = 'J-charts-desk-09';
 const ALERTS = '/notifications?view=alerts';
