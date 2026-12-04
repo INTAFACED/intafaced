@@ -42,7 +42,7 @@
   }
 }
 
-/* The header: one slim row of 40, and the market is a field in the redesign's symbol, as wide as its name. */
+/* The header: one slim row of 44, and the market is a field in the redesign's symbol, as wide as its name. */
 .chart-header {
   flex-basis: 3.142857143rem;
   block-size: 3.142857143rem;
@@ -50,7 +50,11 @@
 .chart-header > * {
   flex: none;
 }
-.chart-header > .pd-panel-search {
+/* The link and search cells sit flush, one divider between them; the price starts the row's usual gap after. */
+.chart-header > .pd-head-search {
+  margin-inline-start: -0.714285714rem;
+}
+.chart-header .pd-panel-search {
   display: flex;
   align-items: center;
   gap: 0.5rem;
