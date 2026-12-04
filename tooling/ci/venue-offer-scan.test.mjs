@@ -1,10 +1,53 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { IN_FLIGHT, OFFER_GATES, codeOf, loadRepo, notOfferedOf, scanOffers, sentKinds } from './venue-offer-scan.mjs';
+import { GATES } from './gates.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
-const repo = loadRepo(ROOT);
+// The scan is loaded inside each test, so this file loads on the code before the scan existed and fails there by the
+// first test's own assertion: no gate in CI compared the screens with the real adapter (#13125).
+let loaded = null;
+const load = async () => {
+  if (!loaded) {
+    const m = await import('./venue-offer-scan.mjs');
+    loaded = { ...m, repo: m.loadRepo(ROOT) };
+  }
+  return loaded;
+};
+
+test('CI runs the venue offer scan: green on the repo, red on a planted screen that offers a refused kind unchecked', () => {
+  const gate = GATES.find((g) => g.id === 'venue-offers');
+  assert.ok(gate, 'GATES (tooling/ci/gates.mjs, run by `pnpm gates` on every pull request) has a venue-offers gate');
+  const onRepo = spawnSync(process.execPath, [join(ROOT, gate.script)], { cwd: ROOT, encoding: 'utf8' });
+  assert.equal(onRepo.status, 0, onRepo.stderr);
+  const tree = mkdtempSync(join(tmpdir(), 'venue-offers-'));
+  try {
+    const put = (path, text) => {
+      mkdirSync(dirname(join(tree, path)), { recursive: true });
+      writeFileSync(join(tree, path), text);
+    };
+    put(
+      'packages/venue-real/src/not-offered.ts',
+      "export const NOT_OFFERED = {\n  place_orders: 'orders signed together are not offered',\n};\n",
+    );
+    put(
+      'apps/customer/src/features/planted/Split.tsx',
+      "export const press = (run) => run({ kind: 'place_orders', actionKey: 'k', orders: [] });\n",
+    );
+    const planted = spawnSync(process.execPath, [join(ROOT, gate.script)], { cwd: tree, encoding: 'utf8' });
+    assert.equal(planted.status, 1, planted.stdout);
+    assert.match(
+      planted.stderr,
+      /FAIL {2}apps\/customer\/src\/features\/planted\/Split\.tsx offers place_orders, which packages\/venue-real refuses before signing \("orders signed together are not offered"\), without checking the venue descriptor's ordersPerAction first\. Fix: build place_orders in packages\/venue-real/,
+    );
+  } finally {
+    rmSync(tree, { recursive: true, force: true });
+  }
+});
 const EXIT_LINES = 'apps/customer/src/screens/trade/futures/ExitLines.tsx';
 const ACCOUNT_MODE = 'apps/customer/src/features/trade/account/AccountMode.tsx';
 
@@ -14,9 +57,10 @@ const adapter = (kinds, code = '') => ({
   notOffered: Object.fromEntries(kinds.map((k) => [k, `${k} is not offered`])),
   code,
 });
-const screen = (file, text) => ({ file, code: codeOf(text) });
+const screen = (file, text) => ({ file, code: loaded.codeOf(text) });
 
-test('the repo: every real adapter is found, and every screen that sends a refused kind checks first or waits on its issue', () => {
+test('the repo: every real adapter is found, and every screen that sends a refused kind checks first or waits on its issue', async () => {
+  const { repo, scanOffers } = await load();
   const hl = repo.adapters.find((a) => a.name === 'packages/venue-hyperliquid');
   assert.ok(hl, 'packages/venue-hyperliquid/src/not-offered.ts is read');
   assert.ok(Object.keys(hl.notOffered).length > 0, 'its NOT_OFFERED kinds are read');
@@ -29,7 +73,8 @@ test('the repo: every real adapter is found, and every screen that sends a refus
   );
 });
 
-test("today's main without the in-flight lines fails on each open case, naming the screen, the kind and the fix", () => {
+test("today's main without the in-flight lines fails on each open case, naming the screen, the kind and the fix", async () => {
+  const { repo, IN_FLIGHT, scanOffers } = await load();
   const { failures } = scanOffers({ ...repo, inFlight: [] });
   // Once an in-flight kind is built, its line holds nothing back: then this counts only the lines still open.
   const open = IN_FLIGHT.filter((l) => repo.adapters.some((a) => Object.hasOwn(a.notOffered, l.kind)));
@@ -42,7 +87,8 @@ test("today's main without the in-flight lines fails on each open case, naming t
   }
 });
 
-test('the past mistake: a stop or target line that drags without the venue saying it moves triggers in place fails', () => {
+test('the past mistake: a stop or target line that drags without the venue saying it moves triggers in place fails', async () => {
+  const { repo, scanOffers } = await load();
   const real = repo.screens.find((s) => s.file === EXIT_LINES);
   assert.ok(real, `${EXIT_LINES} is read`);
   const before = scanOffers(repo);
@@ -61,7 +107,8 @@ test('the past mistake: a stop or target line that drags without the venue sayin
   assert.match(failures[0], /without checking the venue descriptor's movesTriggersInPlace first/);
 });
 
-test('a planted new control sending a refused kind turns the scan red, for each kind a real adapter refuses', () => {
+test('a planted new control sending a refused kind turns the scan red, for each kind a real adapter refuses', async () => {
+  const { repo, OFFER_GATES, scanOffers } = await load();
   const file = 'apps/customer/src/features/planted/NewControl.tsx';
   for (const kind of repo.adapters.flatMap((a) => Object.keys(a.notOffered))) {
     const by = OFFER_GATES[kind].sentBy;
@@ -78,7 +125,8 @@ test('a planted new control sending a refused kind turns the scan red, for each 
   }
 });
 
-test('the same control passes once it checks the descriptor, directly or through a prop its caller sets from it', () => {
+test('the same control passes once it checks the descriptor, directly or through a prop its caller sets from it', async () => {
+  const { scanOffers } = await load();
   const kinds = ['place_orders'];
   const send = "await run({ kind: 'place_orders', actionKey: k, orders });";
   const direct = screen('a/Ticket.tsx', `const most = status.ordersPerAction ?? 1; ${send}`);
@@ -93,7 +141,8 @@ test('the same control passes once it checks the descriptor, directly or through
   assert.equal(scanOffers({ adapters: [adapter(kinds)], screens: [commented], inFlight: [] }).failures.length, 1);
 });
 
-test("a gate holds only while the adapter doesn't contradict it", () => {
+test("a gate holds only while the adapter doesn't contradict it", async () => {
+  const { scanOffers } = await load();
   const field = screen('a/DeadMan.tsx', "if (status.scheduledCancel) await ask({ kind: 'schedule_cancel', timeoutSec, time: null });");
   const declares = adapter(['schedule_cancel'], 'const venue = { id: "x", scheduledCancel: { minLeadMs: 5000 } };');
   const [a] = scanOffers({ adapters: [declares], screens: [field], inFlight: [] }).failures;
@@ -106,7 +155,8 @@ test("a gate holds only while the adapter doesn't contradict it", () => {
   assert.match(b, /or check a venue descriptor field that says whether it offers vault_transfer/);
 });
 
-test('a kind an adapter refuses with no gate named fails, and a type member is not a send', () => {
+test('a kind an adapter refuses with no gate named fails, and a type member is not a send', async () => {
+  const { OFFER_GATES, scanOffers, sentKinds } = await load();
   const [f] = scanOffers({ adapters: [adapter(['teleport_funds'])], screens: [], inFlight: [] }).failures;
   assert.match(f, /refuses the intent kind teleport_funds, and OFFER_GATES .* names no gate for it/);
   const kinds = new Set(['place_orders', 'schedule_cancel']);
@@ -120,7 +170,8 @@ test('a kind an adapter refuses with no gate named fails, and a type member is n
   );
 });
 
-test('the in-flight lines: only the issues being built now, and a line whose kind is built is printed for removal', () => {
+test('the in-flight lines: only the issues being built now, and a line whose kind is built is printed for removal', async () => {
+  const { IN_FLIGHT, scanOffers } = await load();
   const s = screen('a/Mode.tsx', "await run({ kind: 'set_account_mode', mode, changeKey });");
   const held = { file: 'a/Mode.tsx', kind: 'set_account_mode', issue: 13104 };
   const waits = scanOffers({ adapters: [adapter(['set_account_mode'])], screens: [s], inFlight: [held] });
@@ -134,7 +185,8 @@ test('the in-flight lines: only the issues being built now, and a line whose kin
   for (const line of IN_FLIGHT) assert.ok([13102, 13103, 13104, 13105].includes(line.issue), `${line.file}: #${line.issue}`);
 });
 
-test("notOfferedOf reads an adapter's NOT_OFFERED kinds and reasons, comments left out", () => {
+test("notOfferedOf reads an adapter's NOT_OFFERED kinds and reasons, comments left out", async () => {
+  const { notOfferedOf } = await load();
   const text = [
     'export const NOT_OFFERED: Readonly<Record<K, string>> = {',
     '  // place_orders: commented out',
