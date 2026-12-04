@@ -105,6 +105,12 @@
     opacity: 0;
   }
 }
+/* A phone's stacked card draws the Place again cell only when it holds the key, so an order with none ends at its time. */
+@container room (max-width: 599px) {
+  .pd-blotter[data-testid='perps-recent-orders'] .lt-table tbody td[data-cell='again']:not(:has(button)) {
+    display: none;
+  }
+}
 /* On a desk wide enough for the table, the button is pinned over the end edge of its row, however far the figures
    are scrolled, as an open order's Edit and Cancel are; the figures stay readable under it until it shows. */
 @container room (min-width: 600px) {

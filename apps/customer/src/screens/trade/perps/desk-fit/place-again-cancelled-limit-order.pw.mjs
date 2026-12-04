@@ -113,3 +113,46 @@ test('desk at 1440x900: Place again on a cancelled limit order fills the ticket 
   // Nothing was placed: only the review's confirm sends.
   expect(sent).toEqual([]);
 });
+
+// On a phone each recent order is a stacked card: an order with no Place again (one still resting) ends at its time,
+// with no empty line for the key it lacks, and a cancelled limit order's card still carries the key.
+test('desk at 390x844: a Recent orders card with no Place again draws no empty line; a cancelled order keeps the key', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.route(/\/api\/v1\/venue\/orders\/history(\?|$)/, (route) => {
+    const r = route.request();
+    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+    if (!answer) return route.fallback();
+    const orders = answer.json.orders.map((e) =>
+      e.order.venueOrderId === '910003' ? { ...e, order: { ...e.order, status: 'canceled' } } : e,
+    );
+    return route.fulfill({ status: answer.status, json: { ...answer.json, orders } });
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const recent = page.getByTestId('perps-recent-orders');
+  const card = (id) => recent.locator(`tr[data-client-order-id="0x${id.padStart(32, '0')}"]`);
+  const lastDrawn = (row) =>
+    row.evaluate((tr) => {
+      const drawn = [...tr.children].filter((td) => getComputedStyle(td).display !== 'none' && td.getBoundingClientRect().height > 0);
+      return drawn.at(-1)?.getAttribute('data-label') ?? drawn.at(-1)?.getAttribute('data-cell') ?? null;
+    });
+
+  // The resting BTC-PERP buy has no Place again: its card's last line is its time, and the empty cell takes no line.
+  const open = card('910001');
+  await open.scrollIntoViewIfNeeded();
+  await expect(open.locator('td[data-cell="status"]')).toHaveText('Open');
+  await expect(open.locator('td[data-cell="again"]')).toBeHidden();
+  expect(await lastDrawn(open)).toBe('Time');
+
+  // The cancelled ETH-PERP buy keeps its key on its card.
+  const cancelled = card('910003');
+  await expect(cancelled.locator('td[data-cell="again"]')).toBeVisible();
+  await expect(cancelled.getByRole('button', { name: 'Place again: Buy 1.5 ETH-PERP' })).toHaveCount(1);
+});
