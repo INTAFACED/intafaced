@@ -1,0 +1,20 @@
+{
+  "label": "TEST",
+  "note": "TEST answer of the Hyperliquid test network for a move out's withdrawal (J-derivatives-25 #11, #12969). The one userNonFundingLedgerUpdates answer (source documented-shape) was not captured live, as no recorded run has withdrawn yet: it is the venue's documented ledger entry for a withdraw3 (a `withdraw` delta naming the signed nonce, the USDC debited and the venue's fee), which shows the debit and not the bridge's payout. Replace it with a live capture from the funded trader's daily run.",
+  "trader": "<trader>",
+  "calls": [
+    {
+      "path": "/info",
+      "request": { "type": "userNonFundingLedgerUpdates", "user": "<trader>", "startTime": 1796338740000 },
+      "status": 200,
+      "answer": [
+        {
+          "time": 1796338803114,
+          "hash": "0x7c1f0f5d3b0c4e1a9d2b6f8e0a3c5d7e9f1b2c4d6e8f0a1b3c5d7e9f1a2b3c4d",
+          "delta": { "type": "withdraw", "usdc": "12.5", "nonce": 1796338800000, "fee": "1.0" }
+        }
+      ],
+      "source": "documented-shape"
+    }
+  ]
+}
