@@ -2707,7 +2707,8 @@ const pureIo = (get, repo) => ({
 /**
  * inputsGoing on `sha` read through the API (each run read through settledRun unless `settle` is false), journeys counted when any of `pulls` needs them (needsJourneys), and a down
  * judge for every pull request: the head's finished CI review runs' jobs are read, newest first, until one actually
- * reviewed (review-marker.mjs reviewRan).
+ * reviewed (review-marker.mjs reviewRan). It stops at the first input found still going: every caller asks only whether one
+ * is, and reading the rest on each push, edit and poll was the hourly API budget's largest spender (intafaced#13213).
  */
 export async function readGoing({ get, repo, sha, pulls, settle = true, unstarted = true }) {
   const runsOf = {};
@@ -2726,6 +2727,8 @@ export async function readGoing({ get, repo, sha, pulls, settle = true, unstarte
           if (!Array.isArray(jobs)) throw new Error(`run ${id}'s jobs: not a list`);
           return jobs;
         });
+    const going = inputsGoing({ sha, runsOf, needJourneys: false, unstarted });
+    if (going.length) return going;
   }
   // A deferred journeys run ran nothing and is re-run later (main-first.mjs): the newest on the head, finished with its
   // touch job's DEFER_MARK, counts as going (inputsGoing), never as a finished run that reports no step (intafaced #7996).
