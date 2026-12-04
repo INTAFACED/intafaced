@@ -36,12 +36,13 @@ import {
   venueChartCandles,
   withDepth,
 } from '../desk/VenueMarketData';
-import { dayTime, zoneName } from '../desk/time';
+import { zoneName } from '../desk/time';
+import { direction, fmtPct, useVenueTickers, venuePrices } from '../../../data';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { useDeskView } from '../futures/desk-view';
 import { engineProtectionLines } from '../futures/chart-lines';
 import { futuresVenueCopy } from '../futures/venue-copy';
-import { BOOK_ZOOM, CHART_RANGES, rangeRead, changeBetween, type ChartRange } from './chart-ranges';
+import { BOOK_ZOOM, CHART_RANGES, rangeRead, type ChartRange } from './chart-ranges';
 import { perpsChartCopy } from './chart-copy';
 import { perpsCopy } from './copy';
 import { coinOf, dayPnl, useAccountHistory } from './DeskAccount';
@@ -249,10 +250,14 @@ export function PerpsChart({
   const accountLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
   const chartLines = [...accountLines, ...extremeLines];
   const last = tape.data?.value[0];
-  const first = chart?.[0];
+  const tickerRead = useVenueTickers();
+  const tickers = useMemo(() => venuePrices(tickerRead), [tickerRead]);
   const latest = chart?.[chart.length - 1];
-  const change = first && latest ? changeBetween(first.o, latest.c) : null;
-  const since = first ? dayTime(first.t, timeZone) : '';
+  const ticker = tickers.status === 'ready' ? tickers.data[symbol] : undefined;
+  const dayDiff = ticker?.change24h ?? null;
+  const dayPct = ticker?.changePct24h ?? null;
+  const change =
+    dayDiff === null && dayPct === null ? null : { diff: dayDiff, pct: dayPct, direction: direction(dayPct ?? dayDiff) ?? 'flat' };
   const signed = (v: string) => `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''))}`;
 
   const pressMenu = (id: DeskChartMenu, key: HTMLButtonElement) => {
@@ -306,11 +311,13 @@ export function PerpsChart({
           <span className="chart-change" data-direction={change.direction} title={t('Change name')} data-testid="perps-chart-change">
             {change.direction === 'flat' ? null : <RdTriangle />}
             <span>
-              {change.pct === null
-                ? t('Change no pct', { diff: signed(change.diff) })
-                : t('Change', { diff: signed(change.diff), pct: signed(change.pct) })}
+              {change.diff === null
+                ? fmtPct(change.pct)
+                : change.pct === null
+                  ? t('Change no pct', { diff: signed(change.diff) })
+                  : t('Change', { diff: signed(change.diff), pct: fmtPct(change.pct) })}
             </span>{' '}
-            <span className="chart-since">{t('Since', { time: since })}</span>
+            <span className="chart-since">{t('Day window')}</span>
           </span>
         ) : null}
         <TestMark test={test} />
@@ -558,7 +565,11 @@ export function BookColumn({
   const printTime = (iso: string) => localeTime(new Date(iso), { timeZone: zoneName(timeZone), hourCycle: 'h23' }, 'en-GB');
   const asOf = (iso: string) => {
     try {
-      return dateTimeFormatter({ timeZone: zoneName(timeZone), timeStyle: 'medium' }, 'en-GB').format(new Date(iso));
+      const zone = zoneName(timeZone);
+      const at = new Date(iso);
+      const day = (d: Date) => dateTimeFormatter({ timeZone: zone, dateStyle: 'medium' }, 'en-GB').format(d);
+      const style = day(at) === day(new Date()) ? {} : ({ dateStyle: 'medium' } as const);
+      return dateTimeFormatter({ timeZone: zone, ...style, timeStyle: 'medium' }, 'en-GB').format(at);
     } catch {
       return iso;
     }
