@@ -19,6 +19,7 @@ import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../shared/money';
 import { useChartOverlay, useChartPricesInView } from '../../../shared/chart-overlay';
 import { chartValue } from '../../../shared/chart-value';
+import { useMediaQuery } from '../../../shared/outside';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import { outcomeText, useVenueApi, useWhenConnected } from '../../../features/trade/venue/VenueKit';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
@@ -40,6 +41,8 @@ type Note = { tone: 'good' | 'bad'; text: string; code?: string | null };
 
 /** A pointer that moves less than this many pixels between down and up is a press on the line, not a drag. */
 const DRAG_MIN_PX = 4;
+/** On a phone, Breakeven's row stands a finger's press from the entry label's, so neither takes the other's. */
+const TOUCH_APART_PX = 46;
 const NOTE_CLASS = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
 
 const deviceStore = (): Storage | null => {
@@ -87,6 +90,7 @@ export function ExitLines({
   const { t } = exitLinesCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const { hideBalances } = useDeskView();
+  const wide = useMediaQuery('(min-width: 1024px)');
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
   const connected = useWhenConnected(owner);
@@ -317,7 +321,8 @@ export function ExitLines({
   const actions = { w: sizes.actions?.w ?? 0, h: sizes.actions?.h ?? 0 };
   const actionsRow = (() => {
     if (entryY === null) return 0;
-    const apart = (sizes.entry?.h ?? 0) / 2 + actions.h / 2 + 2;
+    const touching = (sizes.entry?.h ?? 0) / 2 + actions.h / 2 + 2;
+    const apart = wide ? touching : Math.max(touching, TOUCH_APART_PX);
     const free = (centre: number) =>
       !placed.some(
         (p) =>

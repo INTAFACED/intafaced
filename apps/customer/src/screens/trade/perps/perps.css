@@ -71,11 +71,6 @@
   flex: 1 1 0;
   min-block-size: 0;
 }
-@media (max-width: 767px) {
-  .pd-room {
-    --pd-foot: calc(var(--lit-dock-h, 0rem) + env(safe-area-inset-bottom, 0rem));
-  }
-}
 /* A panel's place, and the box it is drawn in: both the size of the cell. While a panel is dragged over it, the part it
    would take is lit. */
 .pd-slot {
@@ -383,7 +378,7 @@
 @container room (max-width: 1023px) {
   .pd-room {
     block-size: auto;
-    --pd-foot: env(safe-area-inset-bottom, 0rem);
+    --pd-foot: calc(var(--lit-dock-h, 0rem) + env(safe-area-inset-bottom, 0rem));
   }
   /* One part of the layout at a time: the head stays at the top, the shown part under it, Long and Short at the foot. */
   .pd-head {
