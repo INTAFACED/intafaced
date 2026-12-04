@@ -440,7 +440,12 @@ describe('/trade/perps, the new perp desk', () => {
       (media) => ({ matches: true, media, addEventListener() {}, removeEventListener() {} }) as never,
     );
     render(perps());
-    const missing = shownToday.filter((e) => !found(host, e)).map((e) => `${e.kind} ${e.role ?? ''} ${e.name ?? ''}`.trim());
+    // The desk's ticket opens on Limit, as the redesign does; today's opens on Market, so its worst price is one press away.
+    const shownOnLimit = shownToday.filter((e) => found(host, e));
+    press([...host.querySelectorAll('[data-testid="venue-order-types"] button')].find((b) => b.textContent === 'Market'));
+    const missing = shownToday
+      .filter((e) => !found(host, e) && !shownOnLimit.includes(e))
+      .map((e) => `${e.kind} ${e.role ?? ''} ${e.name ?? ''}`.trim());
     vi.mocked(window.matchMedia).mockRestore();
     expect(missing).toEqual([]);
     // Not vacuous: the desk's own widgets carry a good share of the contract's names.
@@ -1899,6 +1904,25 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     type(box('perps-ticket-price'), '60000');
     expect(cost().getAttribute('data-value')).toBeNull();
     expect(cost().textContent).toBe('At review');
+  });
+
+  it('opens on Limit with the best price it meets filled: the ask to buy, the bid to sell; the size stays blank; a typed price stays (#12898)', () => {
+    mockState.best = { bid: '59999.9', ask: '60000.1' };
+    render(perps());
+    const types = ticket().querySelector('[data-testid="venue-order-types"]')!;
+    expect([...types.querySelectorAll('[aria-pressed="true"]')].map((b) => b.textContent)).toEqual(['Limit']);
+    expect(box('perps-ticket-price').value).toBe('60000.1');
+    expect(box('perps-ticket-size').value).toBe('');
+    press('Short');
+    expect(box('perps-ticket-price').value).toBe('59999.9');
+    type(box('perps-ticket-price'), '59000');
+    press('Long');
+    expect(box('perps-ticket-price').value).toBe('59000');
+    act(() => root!.unmount());
+    // No best price read yet: the price waits blank, never guessed.
+    mockState.best = null;
+    render(perps());
+    expect(box('perps-ticket-price').value).toBe('');
   });
 
   it('an order that costs more margin than is free warns under its size and turns Review off; a reduce or an unread balance is never held (#12898)', () => {

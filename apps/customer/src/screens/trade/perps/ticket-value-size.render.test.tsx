@@ -249,6 +249,7 @@ describe('the perp ticket’s size typed in the quote currency', () => {
   it('a price that moved before the review: the size is worked out again, never worth more than was typed', async () => {
     render();
     await press(ticket(), 'Short');
+    await press(ticket(), 'Market');
     await sizeIn('quote');
     await type('Size (USDC)', '1000');
     expect(host.querySelector('[data-testid="perps-ticket-value-size"]')!.getAttribute('data-size')).toBe('0.011');

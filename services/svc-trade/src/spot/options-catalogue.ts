@@ -37,6 +37,11 @@ export interface OptionsCatalogueRow {
   readonly volume: string | null;
   /** The chance a buyer, or a seller, ends in profit at expiry, as a ratio. */
   readonly chanceOfProfit: { readonly buy: string; readonly sell: string } | null;
+  /**
+   * The contract's delta, signed (a put's is below zero), from the same figures as the chance of profit. Greeks of a
+   * listed contract come only through the Greeks adapter; with no feed to feed it, only a TEST figure stands here.
+   */
+  readonly delta: string | null;
   /** True only when the figures above are illustrative TEST values. */
   readonly test: boolean;
   readonly quoteReason: typeof OPTIONS_NO_QUOTE_FEED;
@@ -116,6 +121,7 @@ function present(row: MarketRow, testQuotes: OptionTestQuotes): OptionsCatalogue
     openInterest: quote?.openInterest ?? null,
     volume: quote?.volume ?? null,
     chanceOfProfit: quote?.chanceOfProfit ?? null,
+    delta: quote?.delta ?? null,
     test: quote !== undefined,
     quoteReason: OPTIONS_NO_QUOTE_FEED,
   };
