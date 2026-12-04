@@ -625,16 +625,20 @@ if (!available) {
       expect(again.allowCredentials).toEqual(answers[1]!.allowCredentials);
     });
 
-    it('lists decoys for a frozen account and refuses it like a wrong signature, not as frozen (I-signin-sessions-02)', async () => {
+    it('answers a frozen account as it did before the freeze, and names the freeze only to its own passkey (I-signin-sessions-02)', async () => {
       const session = await register();
       const authenticator = await enrolKey(session.userId);
       const handle = (await db.sql<Array<{ handle: string }>>`SELECT handle FROM users WHERE id = ${session.userId}`)[0]!.handle;
       const real = await auth.startWebauthnAuthentication(handle);
       await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${session.userId}`;
       const frozen = await auth.startWebauthnAuthentication(handle);
-      expect(frozen.allowCredentials).not.toEqual(real.allowCredentials);
-      await expect(auth.confirmWebauthnAuthentication(handle, authenticator.assertionResponse(frozen.challenge))).rejects.toMatchObject({
-        code: 'auth.invalid_credentials',
+      expect(frozen.allowCredentials).toEqual(real.allowCredentials);
+      await expect(
+        auth.confirmWebauthnAuthentication(handle, softAuthenticator().assertionResponse(frozen.challenge)),
+      ).rejects.toMatchObject({ code: 'auth.invalid_credentials' });
+      const own = await auth.startWebauthnAuthentication(handle);
+      await expect(auth.confirmWebauthnAuthentication(handle, authenticator.assertionResponse(own.challenge))).rejects.toMatchObject({
+        code: 'auth.account_frozen',
       });
     });
 

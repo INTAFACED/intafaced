@@ -2367,6 +2367,45 @@ test('#1574 sealNow: a first attempt waits only when nothing could stand in for 
   );
 });
 
+test('intafaced#13011: a change under .github/ waits like any other once the ruleset takes the seal from its App alone', async () => {
+  const { sealNow, sealApp, waitStep, SEAL, SEAL_APP_ID, CI_JOBS_NAME } = await import('./journey-seal.mjs');
+  const { APP_ID } = await import('./seal-app-check.mjs');
+  assert.equal(SEAL_APP_ID, APP_ID, 'the App the ruleset must name is the one seal-app-check.mjs posts as');
+  // GET /repos/INTAFACED/intafaced/rules/branches/main, its required checks as read on 4 Dec 2026.
+  const req = (checks) => [
+    { type: 'deletion' },
+    { type: 'required_status_checks', parameters: { required_status_checks: checks, strict_required_status_checks_policy: false } },
+  ];
+  const live = req([
+    { context: SEAL, integration_id: 6023382 },
+    { context: 'Gitleaks', integration_id: 15368 },
+    { context: 'Dependency audit', integration_id: 15368 },
+  ]);
+  assert.equal(sealApp(live), true);
+  // Planted: each is a ruleset under which a pull request's own job named `CI merge seal` (GitHub Actions, 15368) counts.
+  assert.equal(sealApp(req([{ context: SEAL, integration_id: 15368 }])), false, 'taken from GitHub Actions');
+  assert.equal(sealApp(req([{ context: SEAL }])), false, 'taken from any source');
+  assert.equal(sealApp([...live, ...req([{ context: SEAL }])]), false, 'a second ruleset taking it from any source');
+  assert.equal(sealApp(req([{ context: 'Gitleaks', integration_id: 15368 }])), false, 'not required at all');
+  assert.equal(sealApp(undefined), false, 'nothing read');
+  const headCi = `jobs:\n  merge-seal:\n    name: ${CI_JOBS_NAME}\n`;
+  const files = ['.github/workflows/ci.yml', 'tooling/ci/x.mjs'];
+  const going = ['CI run 1 (in_progress)'];
+  // #12977 on 03b7323d5e, 4 Dec 2026: a draft touching .github/ sealed at once, then held its check in progress for the
+  // hour its seal waited for the review a draft never gets. Under the live ruleset it waits with no check on the head.
+  assert.equal(sealNow({ files, headCi, going, appOnly: sealApp(live) }).now, false);
+  assert.equal(sealNow({ files: ['services/a.ts'], headCi: null, going, appOnly: true }).now, false, 'an old ci.yml no longer stands in');
+  // Planted: under a ruleset a pull request's own job can satisfy, the change still seals at once, as before.
+  for (const rules of [req([{ context: SEAL, integration_id: 15368 }]), req([{ context: SEAL }]), undefined])
+    assert.equal(sealNow({ files, headCi, going, appOnly: sealApp(rules) }).now, true);
+  // What still seals at once does so whatever the ruleset: every input finished, or a verdict already on the head.
+  assert.equal(sealNow({ files, headCi, going: [], appOnly: true }).now, true);
+  assert.equal(sealNow({ files, headCi, going, verdict: true, appOnly: true }).now, true);
+  // A seal that does run on a draft still holds its check until `gh pr ready`.
+  const pull = { number: 12977, state: 'open', draft: true, head: { sha: HEAD }, mergeable: true };
+  assert.equal(waitStep({ pull, sha: HEAD, going: [] }).act, 'wait');
+});
+
 test('#1574 inputsGoing: CI and the review always count; journeys only when the change needs them', async () => {
   const { inputsGoing } = await import('./journey-seal.mjs');
   const sha = HEAD;
