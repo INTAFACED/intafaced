@@ -54,7 +54,7 @@ export const tradingAccountCopy = defineCopy('trade.account', {
   moveWaiting: 'Sent {amount} {asset} to {venue}, waiting for it to credit it.',
   moveNotCredited: '{venue} reports it did not credit the {amount} {asset} sent to it.',
   moveCheckAgain: 'Check again',
-  moveRecording: 'Sent from your wallet; not yet recorded.',
+  moveRecording: 'Sent from your wallet, and not recorded against this move.',
   moveRecordIt: 'Record it',
   moveOtherTab: 'This move is being deposited in another tab, so nothing was asked of your wallet here.',
   moveSendAgain: 'Send this move again',
