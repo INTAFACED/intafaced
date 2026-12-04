@@ -347,6 +347,43 @@ test(`${J} #6 asks to move more USDC from spot to perps than spot holds: refused
   expect(await modeOf(owner)).toEqual(before);
 });
 
+// Once the venue accepts a move signed from the trading account's own form, the form shows perps and spot before and after, by the venue's figures,
+// and no longer offers to sign it.
+test(`${J} move form: a move of 1 USDC from perps to spot, signed in the trading account, shows perps and spot before and after and no longer offers to sign`, async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const { owner } = state();
+  const wallet = await openAccount(page);
+  const calls = doorCalls(page);
+  const before = await modeOf(owner);
+  await expect(modeLine(page)).toHaveText('Account mode: standard', { timeout: 30_000 });
+  const move = page.getByTestId('mode-move');
+  await move.getByTestId('mode-move-direction').selectOption('perps_to_spot');
+  await move.getByTestId('mode-move-amount').fill('1');
+  await move.getByTestId('mode-move-review').click();
+  const asked = signatures(wallet);
+  await move.getByTestId('mode-move-sign').click();
+  await continueInWallet(page);
+  const result = move.getByTestId('mode-move-result');
+  await expect(result).toHaveAttribute('data-accepted', 'true', { timeout: 20_000 });
+  await expect(move.getByTestId('mode-move-sign')).toHaveCount(0);
+  // One signature, one prepare, one submit: one venue transfer of exactly 1 USDC from perps to spot.
+  expect(signatures(wallet)).toBe(asked + 1);
+  expect(calls.of('prepare')).toHaveLength(1);
+  expect(calls.of('submit')).toHaveLength(1);
+  const intent = calls.of('prepare')[0].body.intent;
+  expect(intent).toMatchObject({ kind: 'spot_perps_transfer', direction: 'perps_to_spot', asset: 'USDC' });
+  expect(sameDecimal(intent.amount, '1')).toBe(true);
+  const after = await modeOf(owner);
+  expect(toUnits(usdc(before.perps).total) - toUnits(usdc(after.perps).total)).toBe(toUnits('1'));
+  expect(toUnits(usdc(after.spot).total) - toUnits(usdc(before.spot).total)).toBe(toUnits('1'));
+  await expect(result.locator('p').first()).toHaveText(
+    `Moved: perps ${usdc(before.perps).total} → ${usdc(after.perps).total} USDC, spot ${usdc(before.spot).total} → ${usdc(after.spot).total} USDC, as ${(await venueInfo()).displayName} reports them.`,
+  );
+  expect(await ledgerOf()).toEqual(state().ledger);
+});
+
 test(`${J} #7 asks to switch the account to unified mode while the venue refuses the switch, and signs: the venue's reason is shown and the mode reads standard, unchanged`, async ({
   page,
 }) => {
