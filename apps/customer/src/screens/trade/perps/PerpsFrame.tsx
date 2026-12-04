@@ -144,7 +144,6 @@ export function PerpsFrame(parts: DeskParts) {
   const order = desk.panels.find((panel) => panel.type === 'order-entry');
   const ticket = useFloatingTicket(layer, order?.id);
   const wide = useMediaQuery(WIDE);
-  // A step before trading (verify, or a wallet) is the account panel's key: on a phone it follows the chart (stackOf).
   const stepFirst = useUnverified() || !parts.owner;
   useImperativeHandle(parts.openTicket, () => () => {
     ticket.show();
