@@ -37,6 +37,7 @@ import {
   keepsDraft,
   ReadBack,
   useVenueApi,
+  partialEnd,
   word,
   type ActionResult,
   type RunAction,
@@ -853,7 +854,10 @@ export function RecentOrders({
           {
             key: 'status',
             label: v('Status'),
-            cell: (r) => word(v, 'status', r.order.status),
+            cell: (r) => {
+              const part = partialEnd(r.order);
+              return part ? v('Status part filled', { unfilled: shown(displayAmount(part.unfilled)) }) : word(v, 'status', r.order.status);
+            },
             cellMarks: (r) => ({ 'data-cell': 'status', 'data-status': r.order.status }),
           },
           {
