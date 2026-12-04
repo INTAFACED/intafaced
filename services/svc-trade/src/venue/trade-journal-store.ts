@@ -45,10 +45,18 @@ export interface StoredReplay extends KeptReplay {
   readonly storedAt: Date;
 }
 
+/**
+ * Whether a trade is kept for good: worked with its candles and with its funding known. A trade kept with either missing
+ * (a venue that answered no funding history) is incomplete, and replaced once a later read has both.
+ */
+function journalTradeComplete(trade: JournalTradeFigures): boolean {
+  return trade.excursion.complete && trade.funding !== null;
+}
+
 export interface TradeJournalStore {
   /**
-   * Keep each trade once, keyed by its first fill. A trade kept with its candles missing is replaced when `trades` holds
-   * it complete; a complete one is never changed.
+   * Keep each trade once, keyed by its first fill. A trade kept with its candles or its funding missing is replaced when
+   * `trades` holds it complete (`journalTradeComplete`); a complete one is never changed.
    */
   keep(book: JournalBook, trades: readonly JournalTradeFigures[], at: Date): Promise<void>;
   /** The kept trades closed at or after `since`, newest closed first, at most `limit`. */
@@ -68,7 +76,7 @@ export class InMemoryTradeJournalStore implements TradeJournalStore {
     this.rows.set(bookId(book), rows);
     for (const trade of trades) {
       const was = rows.get(trade.tradeId);
-      if (!was || (!was.trade.excursion.complete && trade.excursion.complete)) rows.set(trade.tradeId, { trade, storedAt: at });
+      if (!was || (!journalTradeComplete(was.trade) && journalTradeComplete(trade))) rows.set(trade.tradeId, { trade, storedAt: at });
     }
   }
   async list(book: JournalBook, since: Date, limit: number) {
@@ -110,7 +118,7 @@ export class SqlTradeJournalStore implements TradeJournalStore {
         INSERT INTO trade.user_venue_journal_trades
           (venue_id, owner, sub_account, trade_id, symbol, closed_at, complete, trade, stored_at)
         VALUES (${book.venueId}, ${book.owner}, ${book.subAccount ?? ''}, ${t.tradeId}, ${t.symbol}, ${new Date(t.closedAt)},
-          ${t.excursion.complete}, ${JSON.stringify(t)}::text::jsonb, ${at})
+          ${journalTradeComplete(t)}, ${JSON.stringify(t)}::text::jsonb, ${at})
         ON CONFLICT (venue_id, owner, sub_account, trade_id) DO UPDATE SET
           complete = EXCLUDED.complete, trade = EXCLUDED.trade, stored_at = EXCLUDED.stored_at
         WHERE NOT trade.user_venue_journal_trades.complete AND EXCLUDED.complete`;

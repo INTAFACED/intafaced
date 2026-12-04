@@ -19,6 +19,13 @@ import { HL_TESTNET_API_URL, assertTestnetUrl } from './signing.js';
 export const HL_TESTNET_VENUE_ID = 'hyperliquid-testnet';
 /** The most orders one `cancel_orders` names on this venue: ours, as Hyperliquid publishes none (see the descriptor). */
 export const HL_CANCELS_PER_ACTION = 20;
+/**
+ * The most orders one `place_orders` signs together on this venue, declared as the descriptor's `ordersPerAction`.
+ * Hyperliquid's `order` action takes a list of orders, signed once and each answered on its own, with grouping `na`,
+ * which links none of them (so a stop or target is never sent beside its entry). It publishes no cap on orders in one
+ * action, only their weight (1, plus 1 per 40); this cap is ours: up to 10, which weighs 1.
+ */
+export const HL_ORDERS_PER_ACTION = 10;
 
 /**
  * The perpetual account's USDC, reported apart from spot USDC: on this venue
@@ -145,6 +152,8 @@ const freshFor = (type: string) =>
           : READ_FRESH_MS.heavy;
 /** The venue's documented cap on one `userFillsByTime` answer ("at most 2000 fills per response"). */
 export const FILLS_PAGE_CAP = 2000;
+/** The venue's documented cap on one `userFunding` answer (its ranged reads answer at most 500 elements). */
+export const FUNDING_PAGE_CAP = 500;
 
 /**
  * Where nonces come from. The venue keeps the 100 highest nonces per signer
@@ -378,6 +387,8 @@ export abstract class HyperliquidCore {
       // Hyperliquid publishes no cap on cancels in one action, only their weight (1, plus 1 per 40); this adapter declares
       // ours: up to 20, which weighs 1.
       cancelsPerAction: HL_CANCELS_PER_ACTION,
+      ordersPerAction: HL_ORDERS_PER_ACTION,
+      replacesCarryBuilderFee: false,
       withdrawalAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
     };
     refuseTestVenueOutsideTest(this.venue, options.appEnv, options.betaPosture);

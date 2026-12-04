@@ -1,5 +1,5 @@
 import { keccak256, toHex } from 'viem';
-import { add, compare, div, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { abs, add, compare, div, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   assertSignatureMatches,
   assertSignerMaySign,
@@ -26,6 +26,7 @@ import {
 import {
   BPS_PER_X,
   HL_CANCELS_PER_ACTION,
+  HL_ORDERS_PER_ACTION,
   PERP_COLLATERAL_ASSET,
   PERP_QUOTE,
   WITHDRAW_DECIMALS,
@@ -58,7 +59,7 @@ import {
   type UserSignedPrimaryType,
   type UserSignedTypedData,
 } from './signing.js';
-import { bpsToPercentString, bpsToTenths, priceProblem, rateToBps, sizeProblem, toWire } from './wire.js';
+import { bpsToPercentString, bpsToTenths, priceProblem, rateToBps, sizeProblem, toWire, usdIntOf, USD_INT_DECIMALS } from './wire.js';
 
 /** "The expiration can be at most 180 days in the future." */
 const AGENT_EXPIRY_MAX_MS = 180 * 24 * 60 * 60 * 1000;
@@ -196,7 +197,11 @@ function statusLine(response: Json): StatusLine {
   const data = obj(r.data, 'response.data');
   const statuses = arr(data.statuses, 'response.data.statuses');
   if (statuses.length !== 1) throw new Error(`venue answer: expected one status, got ${statuses.length}`);
-  const s = statuses[0]!;
+  return oneStatus(statuses[0]!);
+}
+
+/** One entry of an `ok` answer's `statuses`: one order's or one cancel's own answer. Throws on one it cannot read. */
+function oneStatus(s: Json): StatusLine {
   if (typeof s === 'string') return { kind: 'accepted', venueRef: null }; // "success", "waitingForFill", "waitingForTrigger"
   const o = obj(s, 'status');
   if (typeof o.error === 'string') return { kind: 'error', text: o.error };
@@ -325,6 +330,82 @@ async function cancelsOutcome(
 }
 
 /**
+ * The venue's record of an order it took, read back by its client id; null while it is not read yet. Shared by a single
+ * order and each order signed together.
+ */
+async function placedOrder({
+  read,
+  line,
+  gapMs,
+}: {
+  /** The venue's record of the order; `fresh` past an answer kept for its seconds. */
+  readonly read: (fresh: boolean) => Promise<UserVenueOrder | null>;
+  readonly line: StatusLine;
+  readonly gapMs: number;
+}): Promise<UserVenueOrder | null> {
+  let order: UserVenueOrder | null = null;
+  try {
+    order = await read(false);
+    // The venue answered that the order rests or filled, but its record lags its own answer by a moment: not listed
+    // yet, or listed open after a fill. Read it back a few times, fresh, so the answer kept for this action (the one
+    // a repeat gets) is the order the venue named, not "accepted" with no detail.
+    for (let n = 0; n < PLACE_READ_BACKS && placeLagging(line, order); n++) {
+      if (gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
+      order = await read(true);
+    }
+  } catch {
+    // accepted is definite; the order's detail is read back later
+  }
+  // A record still open after the venue answered "filled" is never the answer, which would read "Open" after a fill.
+  return placeLagging(line, order) ? null : order;
+}
+
+/**
+ * The answer to several orders signed together (`place_orders`): one status per order, in the order sent. A resting or
+ * filled status is that order placed, read back by its client id; an error is that order's own refusal, and the others
+ * still stand. A whole-action error refuses them all. An answer we cannot read, a count that does not match the orders
+ * sent, or one order's answer that is not definite (its client id already used) is no answer: each order is read back.
+ */
+async function ordersOutcome(
+  venueId: string,
+  json: Json,
+  {
+    cloids,
+    asOf,
+    placed,
+  }: {
+    readonly cloids: readonly string[];
+    readonly asOf: Date;
+    readonly placed: (cloid: string, line: StatusLine) => Promise<UserVenueOrder | null>;
+  },
+): Promise<VenueSubmitOutcome> {
+  let lines: StatusLine[];
+  try {
+    const answer = obj(json, 'exchange answer');
+    if (answer.status === 'err') return classifyVenueError(venueId, str(answer.response, 'error text'), asOf);
+    if (answer.status !== 'ok') return { definite: false, reason: 'venue_error_after_send' };
+    const statuses = arr(obj(obj(answer.response ?? null, 'response').data, 'response.data').statuses, 'response.data.statuses');
+    if (statuses.length !== cloids.length) return { definite: false, reason: 'venue_error_after_send' };
+    lines = statuses.map(oneStatus);
+  } catch {
+    return { definite: false, reason: 'venue_error_after_send' };
+  }
+  const legs: VenueLegOutcome[] = [];
+  for (const [i, line] of lines.entries()) {
+    if (line.kind === 'error') {
+      const refused = classifyVenueError(venueId, line.text, asOf);
+      if (!refused.definite) return refused;
+      legs.push(refused);
+      continue;
+    }
+    const cloid = cloids[i];
+    if (cloid === undefined) return { definite: false, reason: 'venue_error_after_send' };
+    legs.push({ definite: true, accepted: true, venueRef: line.venueRef, order: await placed(cloid, line), asOf });
+  }
+  return { definite: true, accepted: true, venueRef: null, order: null, legs, asOf };
+}
+
+/**
  * A trigger order's condition (the Python SDK's `test_l1_action_signing_tpsl_order_matches`): the venue holds
  * it unseen until its mark price crosses `triggerPx`, then sends it as a market order bounded by `p` (`isMarket`) or a
  * limit at `p`. Hyperliquid judges every trigger on its mark price, closes with it only (a trigger here is
@@ -353,6 +434,49 @@ function triggerWire(
   return { isMarket: intent.type === 'market', triggerPx: toWire(trigger.price), tpsl: trigger.role === 'take_profit' ? 'tp' : 'sl' };
 }
 
+type BuilderFee = NonNullable<PlaceUserOrderIntent['builderFee']>;
+
+/**
+ * Our builder fee on an `order` action, as the venue reads it: `b` the builder's address, `f` the fee in tenths of a
+ * basis point (exchange endpoint, "Place an order"). One per action, so it rides on every order the action carries.
+ */
+function builderWire(venueId: string, fee: BuilderFee): Record<string, MsgpackValue> {
+  const f = bpsToTenths(fee.feeBps);
+  if (f === null || f < 0) throw refusal(venueId, 'not_offered', 'the builder fee must be a whole number of tenths of a basis point');
+  return { b: fee.builder.toLowerCase(), f };
+}
+
+/**
+ * The one builder fee several orders signed together carry. The venue takes one `builder` per `order` action and charges
+ * it on each of its orders, so the orders must carry the same one, or none: one order's fee is never dropped, and none is
+ * charged on an order that did not carry it. Anything else is refused before signing.
+ */
+function togetherBuilderFee(venueId: string, orders: readonly PlaceUserOrderIntent[]): BuilderFee | null {
+  const first = orders[0]?.builderFee ?? null;
+  for (const order of orders) {
+    const fee = order?.builderFee ?? null;
+    const same =
+      fee === null || first === null
+        ? fee === first
+        : fee.builder.toLowerCase() === first.builder.toLowerCase() && compare(fee.feeBps, first.feeBps) === 0;
+    if (!same)
+      throw refusal(venueId, 'not_offered', 'orders signed together carry one builder fee: these differ, so sign each order on its own');
+  }
+  return first;
+}
+
+function heldAgainst(state: Json | null, coin: string, side: 'buy' | 'sell'): Amount {
+  if (state === null) return ZERO;
+  for (const ap of arr(obj(state, 'clearinghouseState').assetPositions, 'assetPositions')) {
+    const p = obj(obj(ap, 'assetPosition').position, 'position');
+    if (str(p.coin, 'position coin') !== coin) continue;
+    const szi = amt(p.szi, 'szi');
+    const against = side === 'sell' ? compare(szi, ZERO) > 0 : compare(szi, ZERO) < 0;
+    return against ? abs(szi) : ZERO;
+  }
+  return ZERO;
+}
+
 /**
  * The signed side of the adapter: `preview`, `prepare` and `submit`. Its reads are `HyperliquidReads` (`reads.ts`), its
  * transport and listing `HyperliquidCore` (`core.ts`); an intent it does not build is in `not-offered.ts`, and a market
@@ -368,8 +492,8 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
    * nothing signed or sent. Refuses what `prepare` refuses on its face (lot and tick, post-only market).
    *
    * Our readings of the venue's rules, each to be confirmed on the live testnet run (project-state #1789):
-   * - the lock: a spot buy holds its quote notional, a spot sell its base, a perp order its notional over the
-   *   account's leverage (zero for reduce-only), as `openOrders` reports a resting order's lock;
+   * - the lock: a spot buy holds its quote notional, a spot sell its base, a perp order the notional that opens or adds
+   *   to a position over the account's leverage (none to close one), as `openOrders` reports a resting order's lock;
    * - the fee asset: spot fees in the asset received, perp fees in the perp collateral; our builder fee in the same;
    * - the role: taker when the order meets the book's resting levels now or is IOC/market, maker otherwise.
    * The venue publishes no pre-trade liquidation price, so it is `known: false`.
@@ -386,10 +510,13 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     if (!perp && intent.reduceOnly) throw refusal(venueId, 'not_offered', 'reduce-only is for perpetuals');
 
     const user = this.user(account);
-    const [book, fees, assetData] = await Promise.all([
+    const [book, fees, assetData, held] = await Promise.all([
       this.info({ type: 'l2Book', coin: m.coin }),
       this.info({ type: 'userFees', user }),
       perp ? this.info({ type: 'activeAssetData', user, coin: m.coin }) : Promise.resolve(null),
+      perp && !intent.reduceOnly
+        ? this.info({ type: 'clearinghouseState', user, ...(m.dex ? { dex: m.dex.name } : {}) })
+        : Promise.resolve(null),
     ]);
 
     // Walk the contra side's resting levels that cross the limit, best price first.
@@ -444,9 +571,8 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       if (!data.leverage) throw refusal(venueId, 'leverage_not_set', `${m.symbol}: the venue reports no leverage for this account`);
       const lev = obj(data.leverage, 'leverage');
       const leverageX = int(lev.value, 'leverage value');
-      const initialMargin = intent.reduceOnly
-        ? ZERO
-        : div(mul(intent.price, intent.amount, 'ceil'), parseAmount(String(leverageX)), 'ceil');
+      const opening = intent.reduceOnly ? ZERO : sub(intent.amount, min(intent.amount, heldAgainst(held, m.coin, intent.side)));
+      const initialMargin = opening === ZERO ? ZERO : div(mul(intent.price, opening, 'ceil'), parseAmount(String(leverageX)), 'ceil');
       lock = { asset: PERP_COLLATERAL_ASSET, amount: initialMargin };
       perpetual = {
         leverageBps: leverageX * BPS_PER_X,
@@ -493,13 +619,16 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
           `${signer.address.toLowerCase()} is not an approved, unexpired agent on this account`,
         );
     }
-    if (intent.kind === 'place_order' && intent.builderFee) {
-      const cap = BUILDER_FEE_CAP_BPS[(await this.market(intent.symbol)).kind];
-      if (compare(intent.builderFee.feeBps, cap) > 0) {
+    const placing =
+      intent.kind === 'place_order' ? [intent] : intent.kind === 'place_orders' && Array.isArray(intent.orders) ? intent.orders : [];
+    for (const order of placing) {
+      if (!order?.builderFee) continue;
+      const cap = BUILDER_FEE_CAP_BPS[(await this.market(order.symbol)).kind];
+      if (compare(order.builderFee.feeBps, cap) > 0) {
         throw refusal(this.venue.id, 'builder_fee_above_cap', `the builder fee is above the venue's cap on this market kind`);
       }
-      const approved = (await this.builderFeeApproval(account, intent.builderFee.builder)).value;
-      if (compare(approved, intent.builderFee.feeBps) < 0) {
+      const approved = (await this.builderFeeApproval(account, order.builderFee.builder)).value;
+      if (compare(approved, order.builderFee.feeBps) < 0) {
         throw refusal(this.venue.id, 'builder_fee_not_approved', 'this account has approved less for the builder than the order carries');
       }
     }
@@ -507,6 +636,12 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     const nonce = await this.nonceSource.next(signer.address, this.clock().getTime());
     if (!/^\d+$/.test(nonce)) throw new Error(`nonce source returned ${nonce}, not a millisecond nonce`);
     const built = await this.build(account, intent, nonce);
+    const fee =
+      intent.kind === 'place_order'
+        ? intent.builderFee
+        : intent.kind === 'place_orders'
+          ? togetherBuilderFee(this.venue.id, intent.orders)
+          : null;
     return {
       venueId: this.venue.id,
       account,
@@ -524,10 +659,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
               : null,
       typedData: built.typedData,
       digest: typedDataDigest(built.typedData),
-      builderFee:
-        intent.kind === 'place_order' && intent.builderFee
-          ? { builder: intent.builderFee.builder.toLowerCase(), feeBps: intent.builderFee.feeBps }
-          : null,
+      builderFee: fee ? { builder: fee.builder.toLowerCase(), feeBps: fee.feeBps } : null,
       preparedAt: this.clock(),
     };
   }
@@ -585,12 +717,25 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         const m = await this.market(intent.symbol);
         const order = this.orderWire(m, intent);
         const action: Record<string, MsgpackValue> = { type: 'order', orders: [order], grouping: 'na' };
-        if (intent.builderFee) {
-          const f = bpsToTenths(intent.builderFee.feeBps);
-          if (f === null || f < 0)
-            throw refusal(venueId, 'not_offered', 'the builder fee must be a whole number of tenths of a basis point');
-          action.builder = { b: intent.builderFee.builder.toLowerCase(), f };
+        if (intent.builderFee) action.builder = builderWire(venueId, intent.builderFee);
+        return l1(action);
+      }
+      case 'place_orders': {
+        const orders = Array.isArray(intent.orders) ? intent.orders : [];
+        if (orders.length < 2) throw refusal(venueId, 'venue_rejected', 'orders signed together are at least two');
+        if (orders.length > HL_ORDERS_PER_ACTION)
+          throw refusal(venueId, 'not_offered', `this venue takes at most ${HL_ORDERS_PER_ACTION} orders in one signed action`);
+        if (new Set(orders.map((o) => o?.clientOrderKey)).size !== orders.length)
+          throw refusal(venueId, 'venue_rejected', 'each order signed together has its own client order key');
+        const wire: MsgpackValue[] = [];
+        for (const order of orders) {
+          if (order?.kind !== 'place_order') throw refusal(venueId, 'venue_rejected', 'only orders are signed together');
+          if (order.trigger || order.parentClientOrderKey) throw refusal(venueId, 'not_offered', 'a trigger order is signed on its own');
+          wire.push(this.orderWire(await this.market(order.symbol), order));
         }
+        const action: Record<string, MsgpackValue> = { type: 'order', orders: wire, grouping: 'na' };
+        const fee = togetherBuilderFee(venueId, orders);
+        if (fee) action.builder = builderWire(venueId, fee);
         return l1(action);
       }
       case 'cancel_order': {
@@ -667,6 +812,29 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         if (intent.marginMode === 'cross' && m.onlyIsolated)
           throw refusal(venueId, 'not_offered', `${m.symbol} offers isolated margin only`);
         return l1({ type: 'updateLeverage', asset: m.asset, isCross: intent.marginMode === 'cross', leverage });
+      }
+      case 'update_isolated_margin': {
+        // isBuy is true: "this parameter won't have any effect until hedge mode is introduced", and ntli is signed millionths
+        // https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint#update-isolated-margin
+        const m = await this.market(intent.symbol);
+        if (m.kind !== 'perpetual') throw refusal(venueId, 'not_offered', `${m.symbol} is spot: it has no position margin`);
+        const remove = intent.direction === 'remove';
+        if (intent.direction !== 'add' && !remove) throw refusal(venueId, 'venue_rejected', 'a margin change adds or takes out');
+        const ntli = usdIntOf(intent.amount, remove);
+        if (ntli === null)
+          throw refusal(
+            venueId,
+            'venue_rejected',
+            `a margin change is a positive amount of at most ${USD_INT_DECIMALS} decimal places, got ${toWire(intent.amount)}`,
+          );
+        const now = (await this.isolatedMargin(account, intent.symbol)).value;
+        if (remove && compare(intent.amount, now.removable) > 0)
+          throw refusal(
+            venueId,
+            'venue_rejected',
+            `taking out ${toWire(intent.amount)} would leave ${toWire(sub(now.margin, intent.amount))} margin, below the ${toWire(now.minimumMargin)} the venue keeps on this position; at most ${toWire(now.removable)} can be taken out`,
+          );
+        return l1({ type: 'updateIsolatedMargin', asset: m.asset, isBuy: true, ntli });
       }
       case 'withdraw': {
         if (account.subAccount !== null)
@@ -873,6 +1041,19 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
           }),
       });
     }
+    if (prepared.intent.kind === 'place_orders') {
+      const cloids = prepared.intent.orders.map((o) => venueClientOrderId(venueId, o.clientOrderKey));
+      return ordersOutcome(venueId, sent.json, {
+        cloids,
+        asOf,
+        placed: (cloid, line) =>
+          placedOrder({
+            read: async (fresh) => (await this.orderByClientId(prepared.account, cloid, { fresh })).value,
+            line,
+            gapMs: this.readBackGapMs,
+          }),
+      });
+    }
     let line: StatusLine;
     try {
       const answer = obj(sent.json, 'exchange answer');
@@ -926,24 +1107,15 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         asOf,
       };
     }
-    let order: UserVenueOrder | null = null;
-    if (intent.kind === 'place_order') {
-      const cloid = prepared.venueClientOrderId!;
-      try {
-        order = (await this.orderByClientId(prepared.account, cloid)).value;
-        // The venue answered that the order rests or filled, but its record lags its own answer by a moment: not listed
-        // yet, or listed open after a fill. Read it back a few times, fresh, so the answer kept for this action (the one
-        // a repeat gets) is the order the venue named, not "accepted" with no detail.
-        for (let n = 0; n < PLACE_READ_BACKS && placeLagging(line, order); n++) {
-          if (this.readBackGapMs > 0) await new Promise((r) => setTimeout(r, this.readBackGapMs));
-          order = (await this.orderByClientId(prepared.account, cloid, { fresh: true })).value;
-        }
-      } catch {
-        // accepted is definite; the order's detail is read back later
-      }
-      // A record still open after the venue answered "filled" is never the answer, which would read "Open" after a fill.
-      if (placeLagging(line, order)) order = null;
-    }
+    const cloid = prepared.venueClientOrderId!;
+    const order =
+      intent.kind === 'place_order'
+        ? await placedOrder({
+            read: async (fresh) => (await this.orderByClientId(prepared.account, cloid, { fresh })).value,
+            line,
+            gapMs: this.readBackGapMs,
+          })
+        : null;
     return { definite: true, accepted: true, venueRef: line.venueRef, order, asOf };
   }
 
