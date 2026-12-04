@@ -1,6 +1,7 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react';
 import type { ApiResult } from '../../../shared/api';
 import { READ_STALE } from './poll';
+import { plain, sameRefusal, share } from '../../../shared/same-answer';
 
 /**
  * One read of the venue per key, however many panels show it. Every panel on the desk that shows a market's best prices,
@@ -17,6 +18,12 @@ import { READ_STALE } from './poll';
  * yet: a read that hangs, or a laptop that slept), so a figure on screen is never older than that. A key names one read: two call sites that pass the same key must load the same thing. A
  * load only reads: only one subscriber's load runs, so a load that sets its caller's state or calls back its caller acts for
  * one panel alone, and such a read keeps `usePolled`.
+ *
+ * An answer that reads the same as the one on screen is not published again: the venue stamps every answer with a
+ * new `asOf`, and publishing each one redrew every panel on the desk about twice a second with nothing changed. Only the
+ * root `asOf` is set aside when comparing, and every part that reads the same keeps its identity, so a panel whose own
+ * part did not change can skip its redraw. The newest `asOf` still reaches the "as of" lines and the chart's clock, through
+ * `useFreshAsOf` and `useFreshStep`; a refusal read again is the same refusal unless what it says changed.
  */
 export type SharedRead<T> = {
   data: T | null;
@@ -36,7 +43,11 @@ type Entry = {
   goodAt: number | null;
   /** Clears an answer too old to show; re-armed by each good answer, kept across reload, cleared when the last panel leaves. */
   expiry: ReturnType<typeof setTimeout> | undefined;
+  /** The newest `asOf` of an answer that read the same as the one on screen, and the "as of" lines that show it. */
+  asOf: string | null;
+  clocks: Set<() => void>;
 };
+type Failure = SharedRead<unknown>['failure'];
 
 /** How long the last good answer may stay on screen with no good one since: `data/poll.ts`'s rule (3 intervals, at least 30 s). */
 const STALE_INTERVALS = 3;
@@ -44,6 +55,8 @@ const MIN_STALE_MS = 30_000;
 export { READ_STALE };
 
 const entries = new Map<string, Entry>();
+/** Which read each published answer came from, so its "as of" line can follow the newest stamp. */
+const answers = new WeakMap<object, Entry>();
 const NOTHING_YET: SharedRead<never> = { data: null, failure: null, reload: () => undefined };
 
 /** Reads `load` under `key` once per `everyMs` for every panel that passes the same key. */
@@ -66,6 +79,8 @@ function attach(key: string, subscriber: Subscriber, listener: () => void): () =
       timer: undefined,
       goodAt: null,
       expiry: undefined,
+      asOf: null,
+      clocks: new Set(),
     };
     created.snapshot = { data: null, failure: null, reload: () => restart(created) };
     entries.set(key, created);
@@ -109,6 +124,14 @@ function restart(entry: Entry) {
   if (entry.controller === null) return;
   stop(entry);
   start(entry);
+}
+
+/** Reads each of `keys` again now, for every panel showing it, as each one's `reload` does; a key nobody shows is skipped. */
+export function reloadVenueReads(...keys: string[]) {
+  for (const key of keys) {
+    const entry = entries.get(key);
+    if (entry) restart(entry);
+  }
 }
 
 /** The shortest interval any subscriber asked for. */
@@ -177,8 +200,49 @@ function watchVisibility() {
   });
 }
 
-function publish(entry: Entry, data: unknown, failure: SharedRead<unknown>['failure']) {
-  if (entry.snapshot.data === data && entry.snapshot.failure === failure) return;
-  entry.snapshot = { data, failure, reload: entry.snapshot.reload };
+function publish(entry: Entry, data: unknown, failure: Failure) {
+  const before = entry.snapshot;
+  const next = share(before.data, data, { stampAt: 'asOf' });
+  const nextFailure = sameRefusal(before.failure, failure) ? before.failure : failure;
+  if (next === before.data && nextFailure === before.failure) {
+    const stamp = failure === null ? stampOf(data) : null;
+    if (stamp !== null && stamp !== entry.asOf) {
+      entry.asOf = stamp;
+      for (const clock of entry.clocks) clock();
+    }
+    return;
+  }
+  entry.asOf = stampOf(next);
+  if (typeof next === 'object' && next !== null) answers.set(next, entry);
+  entry.snapshot = { data: next, failure: nextFailure, reload: before.reload };
   for (const listener of entry.listeners) listener();
+  for (const clock of entry.clocks) clock();
+}
+
+const stampOf = (data: unknown) => (plain(data) && typeof data.asOf === 'string' ? data.asOf : null);
+/**
+ * The newest time the venue stamped `answer`. A read that answers the same isn't published again, so `answer.asOf` is
+ * when it last changed; this is when it was last read. An answer that is not a shared read's shows its own `asOf`.
+ */
+export function useFreshAsOf(answer: { asOf: string } | null | undefined): string | null {
+  return useClock(answer, (iso) => iso);
+}
+
+/** The same, floored to `stepMs` (epoch ms): a chart redraws once per candle, not once per read. */
+export function useFreshStep(answer: { asOf: string } | null | undefined, stepMs: number): number | null {
+  return useClock(answer, (iso) => Math.floor(Date.parse(iso) / stepMs) * stepMs);
+}
+
+function useClock<V>(answer: { asOf: string } | null | undefined, pick: (iso: string) => V): V | null {
+  const entry = answer ? answers.get(answer) : undefined;
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      if (!entry) return () => undefined;
+      entry.clocks.add(changed);
+      return () => void entry.clocks.delete(changed);
+    },
+    [entry],
+  );
+  const now = () => (answer ? pick(entry && entry.snapshot.data === answer && entry.asOf ? entry.asOf : answer.asOf) : null);
+  return useSyncExternalStore(subscribe, now, now);
 }

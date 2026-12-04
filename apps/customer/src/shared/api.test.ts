@@ -33,6 +33,24 @@ describe('customer transport boundary', () => {
     expect(seen[0]!.headers['content-type']).toBeUndefined();
     expect(seen[1]!.headers['content-type']).toBe('application/json');
   });
+  it('reads a 5xx on a write as "may have been sent", unless the service says it sent nothing (#13001)', async () => {
+    const answer = (body: Record<string, unknown>) =>
+      createApiClient({ fetch: async () => new Response(JSON.stringify(body), { status: 503 }) }).rest('/venue/submit', z.unknown(), {
+        method: 'POST',
+        body: {},
+      });
+    expect(await answer({ message: 'TEST limit unreadable', intafacedCode: 'trade.daily_loss_unreadable', sent: false })).toMatchObject({
+      ok: false,
+      reason: 'error',
+      code: 'trade.daily_loss_unreadable',
+      message: 'TEST limit unreadable',
+      status: 503,
+    });
+    expect(await answer({ message: 'TEST no answer', intafacedCode: 'trade.venue.venue_down' })).toMatchObject({
+      ok: false,
+      reason: 'uncertain',
+    });
+  });
   it('reports an unreadable gateway failure as a connection problem', async () => {
     const api = createApiClient({ fetch: async () => new Response('', { status: 503 }) });
     expect(await api.rest('/markets', z.unknown())).toMatchObject({ ok: false, reason: 'unreachable' });

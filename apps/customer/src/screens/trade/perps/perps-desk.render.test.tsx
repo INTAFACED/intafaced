@@ -17,6 +17,7 @@ import PerpsScreen from '.';
 import FuturesScreen from '../futures';
 import { LAYOUTS_KEY } from './layouts-book';
 import { testChain } from '../options/fixtures';
+import { recordedVenueAccount } from '../../../features/trade/venue/recorded-venue.testkit';
 import { betaHides, betaRoomList } from '../../../app/beta-volt';
 import { findRoom, rooms } from '../../../app/navigation';
 import { tabSpecs } from '../../../app/menus';
@@ -85,7 +86,8 @@ vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../../features/trade/risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
 }));
-vi.mock('../../../features/trade/venue/shared-read', () => ({
+vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
     mockState.reads.push(key);
     const candles = mockState.candles[key.split(':')[1] ?? ''];
@@ -1303,15 +1305,16 @@ describe('/trade/perps, its settings on the desk', () => {
   });
 
   // The Order column's venue balances and the ladder's account day P&L are balances and profit or loss too.
-  it('privacy mode masks the venue balances and the account’s day and open P&L on this desk, and nothing on today’s desk', () => {
-    mockState.balances = [{ asset: 'USDC', free: '3000', locked: '0', total: '3000' }];
+  it('privacy mode masks the venue balances and the account’s day and open P&L on this desk, and nothing on today’s desk', async () => {
+    // The venue's own answer: J-derivatives-03's account holds 50 spot USDC before its first order.
+    mockState.balances = (await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 2 })).balances;
     render(perps());
     const balance = (name: string) =>
       host.querySelector(`[data-testid="venue-balances"] [data-asset="USDC"] [data-cell="${name}"]`)?.textContent;
     const day = () => host.querySelector('[data-testid="perps-book-day-pnl"]')?.textContent;
     const open = () => host.querySelector('[data-testid="perps-book-open-pnl"]')?.textContent;
-    expect(balance('free')).toBe('3,000');
-    expect(balance('total')).toBe('3,000');
+    expect(balance('free')).toBe('50');
+    expect(balance('total')).toBe('50');
     expect(day()).toBe('+12.50 USDC');
     expect(open()).toBe('+500.00 USDC');
     act(() => savePreferences({ hideBalances: true }));
@@ -1324,7 +1327,7 @@ describe('/trade/perps, its settings on the desk', () => {
     expect(host.querySelector('[data-testid="venue-balances"] [data-asset="USDC"]')?.textContent).toContain('USDC');
     act(() => root!.unmount());
     render(today());
-    expect(host.querySelector('[data-testid="venue-balances"] [data-asset="USDC"] [data-cell="free"]')?.textContent).toBe('3,000');
+    expect(host.querySelector('[data-testid="venue-balances"] [data-asset="USDC"] [data-cell="free"]')?.textContent).toBe('50');
   });
 
   it('a limit order takes the account’s perpetual time in force when the market offers it, and says so; today’s desk is unchanged', () => {
@@ -2140,6 +2143,33 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     const summary = ticket().querySelector('[data-testid="venue-ticket-summary"]')!.textContent;
     expect(summary).toContain('Margin at 5x118 USDC');
     expect(ticket().querySelector('[data-testid="perps-ticket-available"]')?.textContent).toBe('Margin available 3,000 USDC');
+  });
+
+  // The venue's own answers, played through the real adapter: J-derivatives-03's funded account after its fifth action,
+  // holding an ETH long and its two exits, with spot USDC beside the perp account.
+  it('on the venue’s recorded answers, a funded account reads the perp account’s free margin, not spot USDC, and Review is on (#12936)', async () => {
+    const venue = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
+    mockState.markets = venue.markets.filter((m) => ['BTC-PERP', 'ETH-PERP', 'SOL-PERP'].includes(m.symbol));
+    mockState.balances = venue.balances;
+    mockState.positions = venue.positions;
+    mockState.orders = venue.orders;
+    mockState.owner = venue.owner;
+    const eth = mockState.markets.find((m) => m.symbol === 'ETH-PERP')!;
+    // As the venue reported them: 50 spot USDC, and the perp account's 47.50753 free beside the long's margin.
+    expect(eth.marginBalance).toBe('USDC-PERP');
+    expect(venue.balances.map((b) => [b.asset, b.free])).toEqual([
+      ['USDC', '50'],
+      ['USDC-PERP', '47.50753'],
+    ]);
+    render(<PerpsScreen path="/trade/perps" search="?symbol=ETH-PERP" params={{}} />);
+    chooseType('Limit');
+    const available = ticket().querySelector('[data-testid="perps-ticket-available"]')!;
+    expect(available.getAttribute('data-value')).toBe('47.50753');
+    expect(available.textContent).toBe('Margin available 47.50753 USDC');
+    type(box('perps-ticket-price'), '1600');
+    type(box('perps-ticket-size'), '0.1');
+    expect(ticket().querySelector('[data-testid="venue-margin-short"]')).toBeNull();
+    expect(button('Review long')!.disabled).toBe(false);
   });
 
   it('a size or price off the lot or tick step typed in a stepper box is still refused at Review, naming the step; nothing is asked of the venue', async () => {

@@ -10,14 +10,21 @@ import { DeskAsset } from './DeskAsset';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const best = vi.hoisted(() => ({ value: null as { bid: string | null; ask: string | null } | null, reads: [] as string[] }));
+// The panel's market reads, each as the data layer answers it: empty (the venue answered with none) unless a test sets it.
+const reads = vi.hoisted(() => ({
+  tickers: { status: 'empty' } as unknown,
+  days: { status: 'empty' } as unknown,
+  year: { status: 'empty' } as unknown,
+}));
 vi.mock('../../../data', async (original) => ({
   ...(await original<typeof import('../../../data')>()),
-  useVenueTickers: () => ({ status: 'empty' }),
-  useVenueDays: () => ({ status: 'empty' }),
-  useVenueYear: () => ({ status: 'empty' }),
+  useVenueTickers: () => reads.tickers,
+  useVenueDays: () => reads.days,
+  useVenueYear: () => reads.year,
 }));
 // The desk's shared read of a market's best prices, the one its ticket uses (a perpetual's ticker carries no bid or ask).
-vi.mock('../../../features/trade/venue/shared-read', () => ({
+vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
     best.reads.push(key);
     return key === 'best:BTC-PERP' && best.value
@@ -83,5 +90,57 @@ describe("the scanner's asset summary", () => {
     expect(quote()).toBe('Bid — · Ask 60,010');
     best.value = null;
     expect(quote()).toBe('Bid — · Ask —');
+  });
+});
+
+describe("the asset panel's figures say what they are (#12978)", () => {
+  const render = (market: VenueMarket = BTC) => act(() => root.render(<DeskAsset test={false} market={market} toTicket={vi.fn()} />));
+  const press = (name: string) =>
+    act(() =>
+      [...host.querySelectorAll('button')].find((b) => b.textContent === name)!.dispatchEvent(new MouseEvent('click', { bubbles: true })),
+    );
+  const row = (label: string) =>
+    [...host.querySelectorAll('.vol-pair')].find((p) => p.querySelector('dt')?.textContent === label)?.querySelector('dd')?.textContent;
+  afterEach(() => {
+    reads.tickers = { status: 'empty' };
+    reads.days = { status: 'empty' };
+    reads.year = { status: 'empty' };
+  });
+
+  it('counts volume and open interest in the base asset and says so, as the watchlist beside it counts money', () => {
+    reads.tickers = {
+      status: 'ready',
+      asOf: 1,
+      data: { value: { 'BTC-PERP': { symbol: 'BTC-PERP', baseVolume: '41.79', quoteVolume: '2300000', mark: '60000' } }, test: false },
+    };
+    render({ ...BTC, openInterest: { known: true, value: { size: '28412.53', capSize: null } } });
+    expect(row('24h')).toBe('41.79 BTC');
+    expect(row('Open interest')).toBe('28.4K BTC');
+  });
+
+  it('names the step the venue really takes at the price: 1 at 54,731 where its tick is 0.1 and it takes 5 figures', () => {
+    render({ ...BTC, tickSize: '0.1', priceSignificantFigures: 5, mark: { known: true, value: '54731' } });
+    press('Contract');
+    expect(row('Price step')).toBe('1');
+    render({ ...BTC, tickSize: '0.1', priceSignificantFigures: 5, mark: { known: true, value: '9731.5' } });
+    expect(row('Price step')).toBe('0.1');
+    // A venue with no cap on figures: its tick is the step.
+    render({ ...BTC, tickSize: '0.1', priceSignificantFigures: null, mark: { known: true, value: '54731' } });
+    expect(row('Price step')).toBe('0.1');
+  });
+
+  it('a range or change still being read, or not read, never says the venue publishes none', () => {
+    reads.tickers = { status: 'loading' };
+    reads.days = { status: 'loading' };
+    reads.year = { status: 'error', retry: vi.fn() };
+    render();
+    const notes = () => [...host.querySelectorAll('.pds-note')].map((n) => n.textContent);
+    expect(notes()).toEqual(['Reading this range from the venue…', 'This range was not read from the venue.']);
+    expect(host.querySelector('.scan-change')?.textContent).toBe('Reading the change…');
+    reads.tickers = { status: 'error', retry: vi.fn() };
+    reads.days = { status: 'empty' };
+    render();
+    expect(notes()[0]).toBe('The venue publishes no prices for this range.');
+    expect(host.querySelector('.scan-change')?.textContent).toBe('Change not read from the venue');
   });
 });

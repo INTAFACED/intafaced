@@ -24,7 +24,8 @@ vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../../features/trade/risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
 }));
-vi.mock('../../../features/trade/venue/shared-read', () => ({
+vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
     if (key === 'venue-markets') return { data: { asOf: '2026-11-27T00:00:00Z', value: world.markets }, failure: null, reload: vi.fn() };
     if (key.startsWith('best:'))
@@ -175,9 +176,9 @@ function renderFramed() {
             <button
               type="button"
               data-testid="ladder-ask"
-              onClick={() => parts.chartLayers.toTicket('buy', { size: '0.006', price: '60010' })}
+              onClick={() => parts.toTicketOn(parts.market)('buy', { size: '0.006', price: '60010' })}
             />
-            <button type="button" data-testid="ladder-short" onClick={() => parts.chartLayers.toTicket('sell', { size: '0.006' })} />
+            <button type="button" data-testid="ladder-short" onClick={() => parts.toTicketOn(parts.market)('sell', { size: '0.006' })} />
             <button type="button" data-testid="key-buy-limit" onClick={() => parts.keys.trade('buy', 'limit')} />
             <button type="button" data-testid="key-sell-market" onClick={() => parts.keys.trade('sell', 'market')} />
             <button type="button" data-testid="key-size" onClick={() => parts.keys.focusSize()} />

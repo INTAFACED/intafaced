@@ -7,7 +7,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BOOK_ROW } from '../../../../../../tooling/ci/desk-perf/desk-perf.mjs';
 import type { VenueMarket, VenuePosition, VenueUp } from '../../../features/trade/venue-api';
-import type { DeskParts } from '../futures/VenueFuturesDesk';
+import type { ChartLayers } from '../futures/VenueFuturesDesk';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from '../futures/desk-view';
 import { AccountInfo } from './DeskAccount';
@@ -85,7 +85,8 @@ vi.mock('../../../data', async (original) => ({
 let reads: Record<string, unknown>;
 let asked: string[];
 let failing: Set<string>;
-vi.mock('../../../features/trade/venue/shared-read', () => ({
+vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_load: unknown, key: string) => {
     asked.push(key);
     if (failing.has(key))
@@ -177,7 +178,7 @@ afterEach(() => {
   host.remove();
 });
 
-const layers = (patch: Partial<DeskParts['chartLayers']> = {}): DeskParts['chartLayers'] => ({
+const layers = (patch: Partial<ChartLayers> = {}): ChartLayers => ({
   orders: undefined,
   lines: [],
   orderLines: [],
@@ -187,7 +188,7 @@ const layers = (patch: Partial<DeskParts['chartLayers']> = {}): DeskParts['chart
   toTicket: vi.fn(),
   ...patch,
 });
-const draw = (l: DeskParts['chartLayers'], hideBalances = false) =>
+const draw = (l: ChartLayers, hideBalances = false) =>
   act(() =>
     root.render(
       <div data-palette="lime-a">
@@ -339,6 +340,12 @@ describe('the perp chart panel', () => {
     expect(byId('perps-book-day-pnl').textContent).toBe('−12.50 USDC');
     expect(byId('perps-book-day-pnl').dataset.direction).toBe('down');
     expect(byId('perps-book-orders').textContent).toContain('2 open orders');
+  });
+
+  it("names its open P&L as before fees, so it is never read as the risk strip's after-fee one (#12978)", () => {
+    draw(layers());
+    const figure = byId('perps-book-open-pnl').closest('div')!;
+    expect(figure.querySelector('dt')?.textContent).toBe('Open P&L before fees');
   });
 
   it("the book column's day P&L and the account panel's Today are one read, so a fill moves both at once (#12871)", () => {

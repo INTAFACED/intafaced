@@ -1,4 +1,4 @@
-import { useVenueRead } from './shared-read';
+import { reloadVenueReads, useFreshAsOf, useVenueRead } from './shared-read';
 import { createContext, useCallback, useContext, useRef, type ReactNode } from 'react';
 import { EmailProofNotice } from '../../account';
 import { Button, Checkbox, HIDDEN_MASK, Tag } from '@intafaced/ui/lit';
@@ -51,12 +51,18 @@ export function Known({ value, render = (v) => displayAmount(v) }: { value: Mayb
   return <>{value.known ? render(value.value) : t('Not known')}</>;
 }
 
-export function AsOfLine({ asOf }: { asOf: string | null }) {
+/**
+ * When the venue answered: `of` an answer, the newest time it was read (a shared read that answers the same isn't published
+ * again, so the answer's own `asOf` is when it last changed; useFreshAsOf); `asOf` a time as it is.
+ */
+export function AsOfLine({ asOf, of }: { asOf?: string | null; of?: { asOf: string } | null }) {
   const text = useAsOfText();
-  if (!asOf) return null;
+  const fresh = useFreshAsOf(of);
+  const at = of === undefined ? asOf : fresh;
+  if (!at) return null;
   return (
     <p className="lt-quiet" data-testid="venue-as-of">
-      {text(asOf)}
+      {text(at)}
     </p>
   );
 }
@@ -202,21 +208,22 @@ const FILLS_WINDOW_MS = 7 * 24 * 3_600_000;
 export function useVenueAccount(owner: string | null, { positions = false }: { positions?: boolean } = {}) {
   const venue = useVenueApi();
   const since = useRef(new Date(Date.now() - FILLS_WINDOW_MS).toISOString()).current;
-  const balances = useVenueRead((signal) => (owner ? venue.balances(owner, signal) : Promise.resolve(null)), `b:${owner}`, VENUE_POLL_MS);
+  const key = accountKeys(owner, positions);
+  const balances = useVenueRead((signal) => (owner ? venue.balances(owner, signal) : Promise.resolve(null)), key.balances, VENUE_POLL_MS);
   const openOrders = useVenueRead(
     (signal) => (owner ? venue.openOrders(owner, signal) : Promise.resolve(null)),
-    `o:${owner}`,
+    key.openOrders,
     VENUE_POLL_MS,
   );
-  const fills = useVenueRead((signal) => (owner ? venue.fills(owner, since, signal) : Promise.resolve(null)), `f:${owner}`, VENUE_POLL_MS);
+  const fills = useVenueRead((signal) => (owner ? venue.fills(owner, since, signal) : Promise.resolve(null)), key.fills, VENUE_POLL_MS);
   const held = useVenueRead(
     (signal) => (owner && positions ? venue.positions(owner, signal) : Promise.resolve(null)),
-    `p:${owner}:${positions}`,
+    key.positions,
     VENUE_POLL_MS,
   );
   const approval = useVenueRead(
     (signal) => (owner ? venue.builderFeeApproval(owner, signal) : Promise.resolve(null)),
-    `a:${owner}`,
+    key.approval,
     VENUE_POLL_MS,
   );
   const reload = useCallback(() => {
@@ -229,6 +236,22 @@ export function useVenueAccount(owner: string | null, { positions = false }: { p
   return { balances, openOrders, fills, positions: held, approval, reload };
 }
 export type VenueAccount = ReturnType<typeof useVenueAccount>;
+
+/** The shared reads' keys of one account's record: one builder, so a panel that reads it and one that reloads it agree. */
+function accountKeys(owner: string | null, positions: boolean) {
+  return {
+    balances: `b:${owner}`,
+    openOrders: `o:${owner}`,
+    fills: `f:${owner}`,
+    positions: `p:${owner}:${positions}`,
+    approval: `a:${owner}`,
+  };
+}
+
+/** Reads the account's record again now, for every panel showing it, as `useVenueAccount(owner, { positions })`'s `reload` does. */
+export function reloadVenueAccount(owner: string | null, { positions = false }: { positions?: boolean } = {}) {
+  reloadVenueReads(...Object.values(accountKeys(owner, positions)));
+}
 
 /** What one signed action came to, in words the desk shows. */
 export type ActionResult =
@@ -548,7 +571,7 @@ export function BalancesPanel({
       ) : balances ? (
         <p className="lt-quiet">{t('No balances')}</p>
       ) : null}
-      <AsOfLine asOf={balances?.asOf ?? null} />
+      <AsOfLine of={balances} />
     </section>
   );
 }
@@ -794,7 +817,7 @@ export function FillsTable({
           }
         />
       )}
-      <AsOfLine asOf={fills?.asOf ?? null} />
+      <AsOfLine of={fills} />
     </div>
   );
 }
@@ -1011,7 +1034,7 @@ export function OrdersTable({
           rowMarks={(o) => ({ 'data-client-order-id': o.venueClientOrderId ?? '' })}
         />
       )}
-      <AsOfLine asOf={orders?.asOf ?? null} />
+      <AsOfLine of={orders} />
     </div>
   );
 }

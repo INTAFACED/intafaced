@@ -435,6 +435,26 @@ export class UserVenueDoorError extends Error {
   }
 }
 
+/**
+ * Errors thrown by a submit's checks on an action never sent (`send`, while it has no stored signature): nothing reached
+ * the venue, whatever the error's status. The REST reply says so (`sent: false`, user-venue-rest.ts `venueRefusalReply`),
+ * so the app reads even a 503 there as a refusal, never as an order that may have been sent.
+ */
+const thrownBeforeSending = new WeakSet<object>();
+export function refusedBeforeSending(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && thrownBeforeSending.has(err);
+}
+/**
+ * This request's own copy of the error, marked: an error object several waiting requests share (the one venue connect,
+ * `venue()`) is never marked for a request that may have sent its action.
+ */
+function markedBeforeSending(error: unknown): unknown {
+  if (typeof error !== 'object' || error === null) return error;
+  const own: object = Object.create(Object.getPrototypeOf(error), Object.getOwnPropertyDescriptors(error));
+  thrownBeforeSending.add(own);
+  return own;
+}
+
 /** A sent action the venue definitely refused: it did nothing, and its key only ever replays that refusal. */
 function refusedApproval(row: StoredVenueAction): boolean {
   const o = row.lastOutcome;
@@ -2962,23 +2982,23 @@ export class UserVenueDoor {
     // An action never sent yet is checked again: a wallet disconnected or sanctioned since it was prepared refuses it,
     // a restriction identity set since then refuses it, and a stop or limit approved since then applies to it.
     if (!row.signature) {
-      await this.assertWalletConnectionLive({
-        userId: principal.userId,
-        owner: row.prepared.account.owner,
-        intent: row.prepared.intent,
-        caller,
-      });
-    }
-    if (!row.signature) await this.assertIdentityAdmits(principal.userId, row.prepared.intent);
-    if (!row.signature) await eachOrder(row.prepared.intent, (order) => this.admitPlace(row.prepared.venueId, order));
-    if (!row.signature) {
-      const venue = await this.venue();
-      await this.dailyLossAdmits({ principal, venue, account: row.prepared.account, intent: row.prepared.intent, caller });
-    }
-    if (!row.signature) {
-      assertSignatureMatches(row.prepared, signature);
-      await assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread);
-      signed = await this.deps.store.signOnce(principal.userId, key, signature, this.deps.now());
+      try {
+        await this.assertWalletConnectionLive({
+          userId: principal.userId,
+          owner: row.prepared.account.owner,
+          intent: row.prepared.intent,
+          caller,
+        });
+        await this.assertIdentityAdmits(principal.userId, row.prepared.intent);
+        await eachOrder(row.prepared.intent, (order) => this.admitPlace(row.prepared.venueId, order));
+        const venue = await this.venue();
+        await this.dailyLossAdmits({ principal, venue, account: row.prepared.account, intent: row.prepared.intent, caller });
+        assertSignatureMatches(row.prepared, signature);
+        await assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread);
+        signed = await this.deps.store.signOnce(principal.userId, key, signature, this.deps.now());
+      } catch (error) {
+        throw markedBeforeSending(error);
+      }
     }
     const p = signed.prepared;
     const readBackOf = (o: VenueSubmitOutcome): SubmitAnswer['readBack'] =>

@@ -367,6 +367,7 @@ test(`${J} #2 closes a winning TEST trade: the realised profit as the venue repo
     const close = row.getByTestId('venue-close');
     await close.getByRole('textbox').fill('100');
     await close.getByRole('button', { name: 'Close 100%', exact: true }).click();
+    await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
     await continueInWallet(page);
     await expect.poll(async () => await positionOf(owner, BTC), { timeout: 20_000 }).toBeNull();
   } finally {
