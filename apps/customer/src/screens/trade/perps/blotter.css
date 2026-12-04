@@ -268,3 +268,16 @@
   color: var(--lit-text-3);
   font-size: 1.0714rem;
 }
+/* A narrow panel at a computer (a 1440 window's quarter): the tables take the smaller type and closer columns, so a
+   recent order's market, status, side, type, amount and filled lie whole in the panel; wider, the redesign's 13px. */
+@container room (min-width: 1024px) {
+  @container blotter (max-width: 26rem) {
+    .pd-blotter .lt-table-scroll .lt-table :is(th, td) {
+      padding-inline-end: 0.5714rem;
+    }
+    .pd-blotter .lt-table thead th,
+    .pd-blotter .lt-table-scroll .lt-table tbody td {
+      font-size: 0.8571rem;
+    }
+  }
+}

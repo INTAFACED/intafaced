@@ -23,6 +23,19 @@
   flex-direction: column;
   min-inline-size: 0;
   min-block-size: 0;
+  container: pdc / inline-size;
+}
+/* A chart narrower than 40rem (a 1440 window, the book beside it): the footer's ranges, interval and auto-scale take the
+   smaller type and closer gaps, so the row stays whole inside the chart; wider, the redesign's 13px bold. */
+@container pdc (max-width: 40rem) {
+  .pdc-main .chart-footer {
+    gap: 0.857142857rem;
+    padding-inline-end: 1rem;
+  }
+  .pdc-main .chart-footer :is(.tf, .interval, .interval-btn, .autoscale) {
+    font-size: 0.857142857rem;
+    font-weight: 600;
+  }
 }
 
 /* The header: one slim row of 40, and the market is a field in the redesign's symbol, as wide as its name. */
