@@ -35,7 +35,7 @@ const ALL_KINDS: VenueIntent['kind'][] = [
   'staking_transfer',
   'staking_delegate',
 ];
-/** What svc-trade's door refuses from an agent key (venue-contracts OWNER_ONLY_INTENTS), and orders signed together. */
+/** What svc-trade's door refuses from an agent key (venue-contracts OWNER_ONLY_INTENTS). */
 const OWNER_ONLY: VenueIntent['kind'][] = [
   'withdraw',
   'approve_builder_fee',
@@ -49,18 +49,25 @@ const OWNER_ONLY: VenueIntent['kind'][] = [
   'vault_transfer',
   'staking_transfer',
   'staking_delegate',
-  'place_orders',
 ];
 
 describe('who signs a desk action', () => {
   const sessionVenue = { tradesSignedBy: 'session_key' as const, live };
 
-  it('with a live session key, orders, cancels, closes, changes and leverage are prepared for the key', () => {
-    for (const kind of ['place_order', 'cancel_order', 'cancel_orders', 'amend_order', 'replace_order', 'update_leverage'] as const)
+  it('with a live session key, orders, orders signed together, cancels, closes, changes and leverage are prepared for the key', () => {
+    for (const kind of [
+      'place_order',
+      'place_orders',
+      'cancel_order',
+      'cancel_orders',
+      'amend_order',
+      'replace_order',
+      'update_leverage',
+    ] as const)
       expect(chooseSigner(kind, OWNER, sessionVenue)).toEqual({ signer: { role: 'agent', address: AGENT } });
   });
 
-  it('never the key for an approval, a withdrawal, any move of funds or orders signed together, even while it is live', () => {
+  it('never the key for an approval, a withdrawal or any move of funds, even while it is live', () => {
     for (const kind of OWNER_ONLY) {
       expect(SESSION_SIGNED_KINDS.has(kind)).toBe(false);
       expect(chooseSigner(kind, OWNER, sessionVenue)).toEqual({ signer: { role: 'owner', address: OWNER } });
@@ -70,6 +77,14 @@ describe('who signs a desk action', () => {
     }
     // Every kind is either the key's or the owner's: a new kind is the owner's until someone adds it here.
     expect(ALL_KINDS.filter((k) => !SESSION_SIGNED_KINDS.has(k)).sort()).toEqual([...OWNER_ONLY].sort());
+  });
+
+  it('orders signed together (#13121): the live key signs them; with no live key on a session venue, nothing is signed', () => {
+    expect(chooseSigner('place_orders', OWNER, sessionVenue)).toEqual({ signer: { role: 'agent', address: AGENT } });
+    expect(chooseSigner('place_orders', OWNER, { tradesSignedBy: 'session_key', live: null })).toEqual({ needs: 'session' });
+    expect(chooseSigner('place_orders', OWNER, { tradesSignedBy: 'owner_wallet', live: null })).toEqual({
+      signer: { role: 'owner', address: OWNER },
+    });
   });
 
   it('on a venue the wallet signs, the owner signs as before; with no live key there, nothing changes', () => {

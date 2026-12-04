@@ -137,12 +137,12 @@ describe('UserVenueDoor: orders signed together (J-derivatives-03 #9)', { timeou
     expect(await door(alone.url).d.status()).toMatchObject({ available: true, ordersPerAction: 1 });
   });
 
-  it("a venue whose orders a trading session's key signs: the desk signs each order on its own, as only the owner's wallet signs them together", async () => {
-    // Hyperliquid takes several orders in one action, but its orders are signed by the session key, an agent, which this
-    // door never lets sign orders together: the desk is told 1, so it never offers what the door would refuse.
+  it("a venue whose orders a trading session's key signs: the desk signs as many orders together as the venue takes (#13121)", async () => {
+    // Hyperliquid takes several orders in one action and its orders are signed by the person's own trading session key,
+    // which may sign them together (session-key.test.ts, J-derivatives-03 #9 block): the desk is told the venue's own count.
     together.sim.declareTradesSignedBy('session_key');
     try {
-      expect(await door(together.url).d.status()).toMatchObject({ available: true, tradesSignedBy: 'session_key', ordersPerAction: 1 });
+      expect(await door(together.url).d.status()).toMatchObject({ available: true, tradesSignedBy: 'session_key', ordersPerAction: 10 });
     } finally {
       together.sim.declareTradesSignedBy(null);
     }
