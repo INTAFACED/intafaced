@@ -20,7 +20,6 @@ const session = vi.hoisted(() => ({
 vi.mock('../session', () => ({ useSession: () => session }));
 vi.mock('../session/session', () => ({ useSession: () => session }));
 
-import { PositionsRoom } from './positions/PositionsRoom';
 import { StakingRoom } from './staking/StakingRoom';
 import { VaultsRoom } from './vaults/VaultsRoom';
 import { loadOrdersPanel } from '../money';
@@ -52,7 +51,8 @@ afterEach(() => {
 const ROOMS: Array<[string, () => ReactElement]> = [
   // `/trade/account` opens the futures desk with the trading account's sheet asked for (`?open=account`).
   ['/trade/account', () => <FuturesScreen path="/trade/futures" search="?open=account" params={{}} />],
-  ['/trade/positions', () => <PositionsRoom path="/trade/positions" />],
+  // `/trade/positions` is the futures desk, its Positions panel's All venues tab.
+  ['/trade/positions', () => <FuturesScreen path="/trade/positions" search="" params={{}} />],
   ['/trade/staking', () => <StakingRoom />],
   ['/trade/vaults', () => <VaultsRoom />],
   ['Activity’s Orders tab', () => <OrdersPanel />],

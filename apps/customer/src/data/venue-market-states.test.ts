@@ -74,6 +74,9 @@ describe('venueMarketRow', () => {
     const row = venueMarketRow(market());
     expect(row).toMatchObject({ symbol: 'BTC-USDC', base: 'BTC', quote: 'USDC', orderable: true, listing: 'open', delistsAt: null });
   });
+  it("marks the row as the venue's, so it opens its spot desk and never the coin page (intafaced issue 13380)", () => {
+    expect(venueMarketRow(market()).venue).toBe(true);
+  });
   it('names an upcoming listing and a dated delisting, and neither trades', () => {
     expect(venueMarketRow(market({}, { open: false }))).toMatchObject({ orderable: false, listing: 'upcoming' });
     const delisting = venueMarketRow(market({}, { delistsAt: '2026-12-01T00:00:00.000Z' }));

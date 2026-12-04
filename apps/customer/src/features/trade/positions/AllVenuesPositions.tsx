@@ -1,14 +1,9 @@
-// volt-room: /trade/positions
 import { useRef, useState, type ReactNode } from 'react';
 import { Button, Select } from '@intafaced/ui/lit';
-import { MonitorTemplate, type RoomState } from '@intafaced/ui/lit/templates';
 import { ScrollTable, Waiting } from '../../more';
-import { useSession } from '../../session';
 import { TabList, usePolled } from '../../protocol';
-import { closeWorstPrice } from '../../../screens/trade/futures/VenueFuturesDesk';
+import { closeWorstPrice } from '../../../screens/trade/futures/VenueBlotter';
 import { compareDecimal } from '../../../data/decimal';
-import { useVenueMode } from '../use-venue-mode';
-import { useVenueLoading } from '../venue-loading';
 import {
   canonicalDecimal,
   draftId,
@@ -25,19 +20,8 @@ import {
   type VenueUp,
 } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { AsOfLine, Known, OutcomeLine, TestMark, VenueFrame } from '../venue/volt/VoltVenue';
-import {
-  DeskSigningContext,
-  WalletBar,
-  keepsDraft,
-  useOwner,
-  useTradingAddress,
-  useVenueActions,
-  useVenueApi,
-  type ActionResult,
-  type RunAction,
-} from '../venue/VenueKit';
-import { VenueSessionPanel, useDeskSession } from '../venue/VenueSession';
+import { AsOfLine, Known, OutcomeLine, TestMark } from '../venue/volt/VoltVenue';
+import { keepsDraft, useTradingAddress, useVenueApi, type ActionResult, type RunAction } from '../venue/VenueKit';
 import {
   breakEven,
   leverageBpsOfTimes,
@@ -56,67 +40,23 @@ import { MarginCalls, RiskAlertsPanel } from './RiskAlertsPanel';
 import { PreLiquidationStopPanel, StopOnRow, usePreLiquidationStops } from './PreLiquidationStop';
 
 /**
- * The positions room (`/trade/positions`, J-derivatives-05): the person's futures positions on every connected venue with
- * product tags and the venue named, totals that are the sum of the rows, each position's details, the venue's position
- * modes and the switch between them where the venue offers one, a leverage change with the venue's margin difference
- * stated before signing, close all from a reviewed list, and the venue sub-accounts with their positions, the margin moved
- * between them, and a position moved where the venue moves positions. Every figure is the venue's own, with
- * its time; the venue holds the margin, INTAFACED holds none of it, and the ledger posts nothing.
+ * The desk's Positions panel, its All venues tab (J-derivatives-05; opened by `/trade/positions` and by
+ * `/trade/futures?open=positions`): the person's futures positions on every connected venue with product tags and the
+ * venue named, totals that are the sum of the rows, each position's details, the venue's position modes and the switch
+ * between them where the venue offers one, a leverage change with the venue's margin difference stated before signing,
+ * close all from a reviewed list, and the venue sub-accounts with their positions, the margin moved between them, and a
+ * position moved where the venue moves positions. Every figure is the venue's own, with its time; the venue holds the
+ * margin, INTAFACED holds none of it, and the ledger posts nothing. Its actions are signed through the desk's own `run`
+ * (the desk's session and wallet), as every other action on the desk. The address's `?subAccount=` and
+ * `?tab=margin-calls` open what they opened on the page.
  */
-export function PositionsRoom({ path }: { path: string }) {
+export function AllVenuesPositions({ status, run }: { status: VenueUp; run: RunAction }) {
   const { t } = positionsCopy.useCopy();
-  const mode = useVenueMode();
-  const loading = useVenueLoading(mode);
-  const { userId } = useSession();
-  const deskLink = (
-    <a className="lt-link" href="/trade/futures">
-      {t('deskLink')}
-    </a>
-  );
-  const off = (state: RoomState, link = false) => (
-    <MonitorTemplate
-      title={t('title')}
-      state={state}
-      mode="pro"
-      figures={[]}
-      roomAction={link ? deskLink : undefined}
-      explain={<p className="lt-hint">{t('explain')}</p>}
-    />
-  );
-  if (!userId)
-    return off({
-      kind: 'empty',
-      title: t('signedOutTitle'),
-      body: t('signedOutBody'),
-      action: { label: t('signIn'), href: `/login?redirect=${encodeURIComponent(location.pathname + location.search)}` },
-    });
-  if (mode.mode === 'checking') return off(loading);
-  if (mode.mode === 'off' || !mode.status.available)
-    return off({ kind: 'refused', refusal: { variant: 'parked', title: t('title'), body: t('venueOff') } }, true);
-  const status = mode.status;
   return (
-    <VenueFrame mode={mode}>
-      <MonitorTemplate
-        title={t('title')}
-        description={t('lead')}
-        state={{ kind: 'ready' }}
-        mode="pro"
-        figures={[]}
-        roomAction={deskLink}
-        actions={
-          <div className="lt-stack">
-            <TestMark test={status.test} />
-            <WalletBar />
-          </div>
-        }
-        panels={
-          <div className="lt-stack">
-            <Owned>{(owner) => <Room owner={owner} status={status} path={path} />}</Owned>
-          </div>
-        }
-        explain={<p className="lt-hint">{t('explain')}</p>}
-      />
-    </VenueFrame>
+    <div className="lt-stack" data-testid="positions-venues">
+      <p className="lt-hint">{t('lead')}</p>
+      <Owned>{(owner) => <Room owner={owner} status={status} run={run} />}</Owned>
+    </div>
   );
 }
 
@@ -167,16 +107,11 @@ interface VenueRead {
 /** How long back the room reads fills for break-even: the venue keeps them; a week covers any open position here. */
 const FILLS_WINDOW_MS = 7 * 24 * 3_600_000;
 
-function Room({ owner, status, path }: { owner: string; status: VenueUp; path: string }) {
+function Room({ owner, status, run }: { owner: string; status: VenueUp; run: RunAction }) {
   const { t } = positionsCopy.useCopy();
   const venue = useVenueApi();
   const venues = venuesOf(status);
   const since = useRef(new Date(Date.now() - FILLS_WINDOW_MS).toISOString()).current;
-  // A venue whose orders a trading session's key signs (status `tradesSignedBy`): a close, a cancel and a stop here are
-  // signed by this tab's live key, as on the desk; the room offers the same Start where none is on.
-  const signerOnVenueNetwork = useOwner();
-  const session = useDeskSession(signerOnVenueNetwork, status);
-  const { run } = useVenueActions(signerOnVenueNetwork, session.signing);
   const ids = venues.map((v) => v.id).join(',');
   const reads = usePolled<VenueRead[]>(
     async (signal) => {
@@ -224,68 +159,64 @@ function Room({ owner, status, path }: { owner: string; status: VenueUp; path: s
   const rows: Row[] = (reads.data ?? []).flatMap((r) => (r.positions?.value ?? []).map((position) => ({ venue: r.venue, position })));
   const fillsOf = (venueId: string) => reads.data?.find((r) => r.venue.id === venueId)?.fills ?? [];
   const reload = () => reads.reload();
-  const addressed = new URL(path, location.origin).searchParams.get('subAccount');
-  const [tab, setTab] = useState<'positions' | 'calls'>(
-    new URL(path, location.origin).searchParams.get('tab') === 'margin-calls' ? 'calls' : 'positions',
-  );
+  const asked = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
+  const addressed = asked.get('subAccount');
+  const [tab, setTab] = useState<'positions' | 'calls'>(asked.get('tab') === 'margin-calls' ? 'calls' : 'positions');
   const up = venues.find((v) => v.down === null);
   return (
-    <DeskSigningContext.Provider value={session.signing}>
-      <VenueSessionPanel session={session} owner={owner} status={status} />
-      <TabList
-        label={t('tabsLabel')}
-        tabs={[
-          { id: 'positions', label: t('tabPositions') },
-          { id: 'calls', label: t('tabCalls') },
-        ]}
-        value={tab}
-        onChange={setTab}
-      >
-        {tab === 'calls' ? (
-          up ? (
-            <MarginCalls owner={owner} venue={up} />
-          ) : null
-        ) : (
-          <>
-            <AccountMetrics owner={owner} venues={venues.filter((v) => v.down === null)} />
-            <AllPositions
-              owner={owner}
-              reads={reads.data}
-              rows={rows}
-              marketOf={marketOf}
-              fillsOf={fillsOf}
-              run={run}
-              onDone={reload}
-              test={status.test}
-              builder={status.builder}
-              closeSlippageBps={status.closeSlippageBps ?? null}
-              desk={{ id: status.venue.id, name: status.venue.displayName }}
-            />
-            <LiquidationAftermath owner={owner} venues={venues.filter((v) => v.down === null)} />
-            <Modes
-              owner={owner}
-              venues={venues}
-              perpsOf={(venueId) => (markets.data?.[venueId] ?? []).filter((m) => m.kind === 'perpetual').map((m) => m.symbol)}
-              run={run}
-            />
-            {addressed ? <AddressedSubAccount owner={owner} id={addressed} venue={venues[0]!} /> : null}
-            {venues
-              .filter((v) => v.down === null)
-              .map((v) => (
-                <SubAccounts
-                  key={v.id}
-                  owner={owner}
-                  venue={v}
-                  mainRows={rows.filter((r) => r.venue.id === v.id)}
-                  marketOf={(symbol) => marketOf(v.id, symbol)}
-                  run={run}
-                  onDone={reload}
-                />
-              ))}
-          </>
-        )}
-      </TabList>
-    </DeskSigningContext.Provider>
+    <TabList
+      label={t('tabsLabel')}
+      tabs={[
+        { id: 'positions', label: t('tabPositions') },
+        { id: 'calls', label: t('tabCalls') },
+      ]}
+      value={tab}
+      onChange={setTab}
+    >
+      {tab === 'calls' ? (
+        up ? (
+          <MarginCalls owner={owner} venue={up} />
+        ) : null
+      ) : (
+        <>
+          <AccountMetrics owner={owner} venues={venues.filter((v) => v.down === null)} />
+          <AllPositions
+            owner={owner}
+            reads={reads.data}
+            rows={rows}
+            marketOf={marketOf}
+            fillsOf={fillsOf}
+            run={run}
+            onDone={reload}
+            test={status.test}
+            builder={status.builder}
+            closeSlippageBps={status.closeSlippageBps ?? null}
+            desk={{ id: status.venue.id, name: status.venue.displayName }}
+          />
+          <LiquidationAftermath owner={owner} venues={venues.filter((v) => v.down === null)} />
+          <Modes
+            owner={owner}
+            venues={venues}
+            perpsOf={(venueId) => (markets.data?.[venueId] ?? []).filter((m) => m.kind === 'perpetual').map((m) => m.symbol)}
+            run={run}
+          />
+          {addressed ? <AddressedSubAccount owner={owner} id={addressed} venue={venues[0]!} /> : null}
+          {venues
+            .filter((v) => v.down === null)
+            .map((v) => (
+              <SubAccounts
+                key={v.id}
+                owner={owner}
+                venue={v}
+                mainRows={rows.filter((r) => r.venue.id === v.id)}
+                marketOf={(symbol) => marketOf(v.id, symbol)}
+                run={run}
+                onDone={reload}
+              />
+            ))}
+        </>
+      )}
+    </TabList>
   );
 }
 
