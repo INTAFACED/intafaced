@@ -248,6 +248,9 @@ vi.mock('../../../../features/session', () => ({ useApi: () => plainApi, useSess
 
 vi.mock('../../../../features/session/session', () => ({ useSession: () => session }));
 
+/** Who is signed in (nobody, unless a test says) and the client their reads go through. */
+export const sessionState: { api: Record<string, unknown>; userId: string | null } = session;
+
 // The account's desk settings as the desk reads them: ready, with what each test sets.
 export const deskState: { value: import('../desk-settings').DeskSettingsValue; changes: unknown[] } = { value: {}, changes: [] };
 
