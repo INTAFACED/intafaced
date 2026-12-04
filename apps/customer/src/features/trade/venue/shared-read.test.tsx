@@ -133,6 +133,23 @@ describe('useVenueRead', () => {
   });
 });
 
+it('a refused read is tried again after its own shorter wait, then keeps its interval', async () => {
+  const held = { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'held' } as ApiResult<number>;
+  const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => ({ ok: true, data: 1 }));
+  load.mockResolvedValueOnce(held);
+  function Slow() {
+    seen.set('slow', useVenueRead(load, 'slow-read', 60_000, 10_000));
+    return null;
+  }
+  await act(async () => root.render(<Slow />));
+  await flush();
+  expect(seen.get('slow')?.failure?.message).toBe('held');
+  await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+  expect(seen.get('slow')?.data).toBe(1);
+  await act(async () => void (await vi.advanceTimersByTimeAsync(50_000)));
+  expect(load).toHaveBeenCalledTimes(2);
+});
+
 /**
  * After an outage or a sleep, old prices must not look live. One failed read keeps the answer (nothing flickers);
  * past max(30 s, 3 intervals) with no good answer the answer goes and the failure stays beside it, whether the reads

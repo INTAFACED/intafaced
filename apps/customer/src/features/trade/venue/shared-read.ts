@@ -32,7 +32,7 @@ export type SharedRead<T> = {
 };
 
 type Load<T> = (signal: AbortSignal) => Promise<ApiResult<T> | null>;
-type Subscriber = { current: { load: Load<unknown>; everyMs: number } };
+type Subscriber = { current: { load: Load<unknown>; everyMs: number; retryMs: number } };
 type Entry = {
   subscribers: Set<Subscriber>;
   listeners: Set<() => void>;
@@ -59,10 +59,13 @@ const entries = new Map<string, Entry>();
 const answers = new WeakMap<object, Entry>();
 const NOTHING_YET: SharedRead<never> = { data: null, failure: null, reload: () => undefined };
 
-/** Reads `load` under `key` once per `everyMs` for every panel that passes the same key. */
-export function useVenueRead<T>(load: Load<T>, key: string, everyMs: number): SharedRead<T> {
-  const latest = useRef({ load: load as Load<unknown>, everyMs });
-  latest.current = { load: load as Load<unknown>, everyMs };
+/**
+ * Reads `load` under `key` once per `everyMs` for every panel that passes the same key. A read that was refused is tried
+ * again after `retryMs`: a slow read passes a shorter one, so a short hold at the venue does not last a whole interval.
+ */
+export function useVenueRead<T>(load: Load<T>, key: string, everyMs: number, retryMs = everyMs): SharedRead<T> {
+  const latest = useRef({ load: load as Load<unknown>, everyMs, retryMs });
+  latest.current = { load: load as Load<unknown>, everyMs, retryMs };
   const subscribe = useCallback((listener: () => void) => attach(key, latest, listener), [key]);
   const snapshot = useCallback(() => (entries.get(key)?.snapshot ?? NOTHING_YET) as SharedRead<T>, [key]);
   return useSyncExternalStore(subscribe, snapshot, snapshot);
@@ -108,7 +111,7 @@ function start(entry: Entry) {
     expireIfOld(entry);
     await read(entry, controller.signal);
     if (controller.signal.aborted) return;
-    entry.timer = setTimeout(() => void loop(), every(entry));
+    entry.timer = setTimeout(() => void loop(), every(entry, entry.snapshot.failure === null ? 'everyMs' : 'retryMs'));
   };
   void loop();
 }
@@ -134,10 +137,10 @@ export function reloadVenueReads(...keys: string[]) {
   }
 }
 
-/** The shortest interval any subscriber asked for. */
-function every(entry: Entry): number {
+/** The shortest interval any subscriber asked for: between reads, or after a refused one. */
+function every(entry: Entry, wait: 'everyMs' | 'retryMs' = 'everyMs'): number {
   let shortest = Infinity;
-  for (const subscriber of entry.subscribers) shortest = Math.min(shortest, subscriber.current.everyMs);
+  for (const subscriber of entry.subscribers) shortest = Math.min(shortest, subscriber.current[wait]);
   return Number.isFinite(shortest) ? shortest : 0;
 }
 

@@ -47,6 +47,7 @@ import { NotOfferedChips } from '../desk/VenueOrderOptions';
 import { ticketSummary } from './ticket-summary';
 import { sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './value-size';
 import { centsUp, marginShortfall, openingShare, type OpeningOrder } from './margin-short';
+import type { FeeWait } from './own-rates';
 import { sizeFromRisk, type RiskFees, type RiskSize } from './risk-strip';
 import { ChecklistSettings, ChecklistTicks } from './PreTradeChecklist';
 import { deviceStore, firstUnticked, holdsOrder, readChecklist, type Checklist } from './pre-trade-checklist';
@@ -102,6 +103,7 @@ export function Ticket({
   side,
   setSide,
   disabled,
+  feeWait = null,
   handle,
 }: {
   status: VenueUp;
@@ -113,6 +115,7 @@ export function Ticket({
   side: 'buy' | 'sell';
   setSide: (s: 'buy' | 'sell') => void;
   disabled: boolean;
+  feeWait?: FeeWait | null;
   handle?: Ref<TicketHandle>;
 }) {
   const { t } = futuresVenueCopy.useCopy();
@@ -250,10 +253,16 @@ export function Ticket({
       mark: market.mark.known ? market.mark.value : null,
       lot: market.lotSize,
       side: on,
-      fees: riskFees(market, status.builder?.feeBps ?? null),
+      fees: { ...riskFees(market, status.builder?.feeBps ?? null), venueUnread: feeWait !== null },
       minNotional: market.minOrderNotional ?? null,
     });
   const sized = fromRisk ? riskSized(side, entry) : null;
+  const riskRefusal = (refused: Extract<RiskSize, { ok: false }>, on: 'buy' | 'sell') =>
+    refused.reason !== 'fee_unread'
+      ? riskSizeText(t, refused, market, on)
+      : feeWait?.detail
+        ? t('risk_size_fee_held', { venue: status.venue.displayName, detail: feeWait.detail })
+        : t('risk_size_fee_unread', { venue: status.venue.displayName });
   const sizeOf = (from: typeof sized) => (from ? (from.ok ? from.size : '') : typedSize);
   const deskTicket = view.perpDeskTicketBeforeCutover === true;
   const value = deskTicket && unit === 'quote' && !fromRisk ? typedValue : null;
@@ -448,7 +457,7 @@ export function Ticket({
     // A size from risk that is refused names its rule, and nothing is asked of the venue (J-derivatives-34 #2).
     if (sized && !sized.ok) {
       setProblemCode(`trade.risk_size.${sized.reason}`);
-      return setProblem(riskSizeText(t, sized, market, side));
+      return setProblem(riskRefusal(sized, side));
     }
     // What the venue publishes it takes as margin decides, naming the venue (J-derivatives-02 #4); with no list published,
     // a perpetual's margin is its settle asset.
@@ -820,7 +829,8 @@ export function Ticket({
   const needsTierConfirm = reviewTier?.confirmRequired === true;
   const needsLossConfirm = review !== null && !review.intent.reduceOnly && advisoryReached(dailyLoss) !== null;
   const showsChecklist = review !== null && holdsOrder(checklist, review.intent);
-  const riskRefused = problemCode?.startsWith('trade.risk_size.') === true;
+  const feeCame = problemCode === 'trade.risk_size.fee_unread' && feeWait === null;
+  const riskRefused = problemCode?.startsWith('trade.risk_size.') === true && !feeCame;
   const lossRefused = result?.kind === 'refused' && result.code === 'trade.daily_loss_limit_reached';
   const Fields = deskTicket ? TicketFields : Fragment;
   const riskFields = (
@@ -1026,7 +1036,7 @@ export function Ticket({
                   lot: market.lotSize,
                   loss: displayAmount(sized.lossAtStop),
                 })
-              : riskSizeText(t, sized, market, side)}
+              : riskRefusal(sized, side)}
           </p>
         ) : null}
         {deskTicket ? (
@@ -1230,7 +1240,7 @@ export function Ticket({
           {bandRefusal}
         </Refusal>
       ) : null}
-      {problem ? (
+      {problem && !feeCame ? (
         <Refusal code={problemCode} review={deskTicket ? reviews : null}>
           {problem}
         </Refusal>
@@ -1579,7 +1589,7 @@ function belowMinimumText(
 /** Why a size from risk was refused, naming its rule (J-derivatives-34 #2). */
 function riskSizeText(
   t: ReturnType<typeof futuresVenueCopy.useCopy>['t'],
-  sized: Extract<RiskSize, { ok: false }>,
+  sized: Exclude<Extract<RiskSize, { ok: false }>, { reason: 'fee_unread' }>,
   market: VenueMarket,
   side: 'buy' | 'sell',
 ): string {
