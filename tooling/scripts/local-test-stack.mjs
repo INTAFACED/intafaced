@@ -4531,6 +4531,27 @@ async function cmdMiningShare(rawArgs) {
   );
 }
 
+/** How long `replayLostReply` waits before it asks again. */
+const LOST_REPLY_PAUSE_MS = 1_000;
+
+/**
+ * One ledger call whose reply was lost, asked again once with the same body. A 5xx or a dropped connection says nothing
+ * about whether the ledger booked it (svc-ledger answers 500 when the outbox publish after its commit fails, and asks the
+ * caller to retry the same key), and the body carries the same idempotency key (`deposit:<rail>:<railRef>`), so the
+ * repeat books it once or returns the booked transaction. A definite answer (2xx or 4xx) is never asked again. As
+ * J-agents-11's start met it on main in run 47204360915: `ledger post refused (500)` for one fresh TEST account.
+ */
+export async function replayLostReply(send, { pauseMs = LOST_REPLY_PAUSE_MS, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  try {
+    const first = await send();
+    if (first.res.status < 500) return first;
+  } catch {
+    // No reply at all: as unknown as a 5xx.
+  }
+  await wait(pauseMs);
+  return send();
+}
+
 async function cmdFund(rawArgs) {
   // Optional --ref <id>: reuse it when retrying after a lost reply, so the ledger's
   // idempotency key turns the repeat into a no-op instead of a second credit.
@@ -4634,8 +4655,11 @@ async function cmdFund(rawArgs) {
       'content-type': 'application/json',
       ...contracts.serviceAuthHeadersForBody('local-test-fund', secrets.internal, raw),
     };
-    const res = await fetch(`${ledgerUrl}/trpc/${route}`, { redirect: 'error', method: 'POST', headers, body: raw });
-    const text = await res.text();
+    const send = async () => {
+      const res = await fetch(`${ledgerUrl}/trpc/${route}`, { redirect: 'error', method: 'POST', headers, body: raw });
+      return { res, text: await res.text() };
+    };
+    const { res, text } = await replayLostReply(send);
     // A ledger whose switch this stack did not record (started before it was) still refuses typed, not as a raw 412.
     if (!res.ok && text.includes('ledger.custody_layer_off')) fail(custodyOffRefusal(`local:fund ${asset} to ${who}`), 3);
     if (!res.ok) fail(`ledger ${route} refused (${res.status}): ${text.slice(0, 400)}`);
