@@ -160,13 +160,17 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
   // Each blocked Advanced row (its feature-registry row is `blocked`, apps/customer/src/app/feature-registry.ts) opens to its
   // own room, which says what it waits for. The words are the room's own copy, for this person: signed in, not verified.
   // `heading` is the room's h1; `says` is each sentence it shows, in `table` under `tab` when the room keeps its blocker
-  // on a tab of its own. Spending names no blocker: with no activity it opens to its own honest empty state, named here.
+  // on a tab of its own.
   // None of these rooms carries a `data-blocker` mark (only the Web3 rooms and More's tiles do), so the words are checked.
   const BLOCKED = {
     // Its reads need a verified person, so it opens to the verification refusal (apps/customer/src/shared/verify-first.tsx).
     '/uc/withdraw/address': { heading: 'Withdrawal addresses', says: ['Verify your identity first'], verify: true },
     '/bank/ramps': { heading: 'Ramps', says: ['No payment provider is connected.'] },
-    '/bank/analytics': { heading: 'Analytics', says: ['Nothing to analyse yet'] },
+    // It waits for the person to hold an asset, and names the one step that fills it (features/money/transfer-depth-copy.ts).
+    '/bank/analytics': {
+      heading: 'Analytics',
+      says: ['Nothing to analyse yet', 'Once you hold an asset, the money in and out of it shows here by category and by day.'],
+    },
     '/bank/business': {
       heading: 'Business approvals',
       says: ['Accounts for a registered company need business verification, which isn’t offered.'],
@@ -237,6 +241,12 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
     for (const words of says)
       await expect(where.getByText(words, { exact: false }).first(), `${href} says "${words}" on ${tab}`).toBeVisible();
   }
+  // Spending's one step that fills it: Add money, which opens Deposit.
+  await page.goto('/bank/analytics');
+  await expect(
+    page.locator('main a[href="/uc/recharge"]').filter({ hasText: 'Add money' }).first(),
+    '/bank/analytics names the step it waits for',
+  ).toBeVisible();
   // The rooms that wait for a verified person say so in the verification refusal itself.
   for (const href of Object.keys(BLOCKED).filter((path) => BLOCKED[path].verify)) {
     await page.goto(href);
