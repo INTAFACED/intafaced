@@ -61,6 +61,8 @@ for (const size of WINDOWS) {
             box: el.getBoundingClientRect(),
           })),
         ];
+        const at = (b) => `@${Math.round(b.left)},${Math.round(b.top)} ${Math.round(b.right - b.left)}x${Math.round(b.bottom - b.top)}`;
+        const panel = `panel ${Math.round(list.getBoundingClientRect().width)}px wide`;
         return parts.flatMap((a, i) =>
           parts
             .slice(i + 1)
@@ -69,7 +71,7 @@ for (const size of WINDOWS) {
                 Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left) > 0.5 &&
                 Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top) > 0.5,
             )
-            .map((b) => `${a.name} on ${b.name}`),
+            .map((b) => `${a.name} ${at(a.box)} on ${b.name} ${at(b.box)} (${panel})`),
         );
       });
     }
