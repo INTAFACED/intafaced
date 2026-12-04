@@ -25,7 +25,7 @@ import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, type BuilderFeeValue } from './user-venue-door.js';
 
-// #13511: a stop loss's cancel whose answer was lost while the venue still held the stop. Every later press of Cancel
+// A stop loss's cancel whose answer was lost while the venue still held the stop. Every later press of Cancel
 // (or Move, which cancels first) was given the first, stuck cancel back and sent nothing, so the person kept a stop they
 // could not change. A cancel is safe to send twice, so the next press is a new try that reaches the venue. The same for
 // an open order's Cancel, one at a time or in one signed batch. Against the TEST venue simulator over loopback HTTP, on a

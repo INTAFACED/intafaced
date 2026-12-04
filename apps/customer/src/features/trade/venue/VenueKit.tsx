@@ -257,7 +257,7 @@ export function reloadVenueAccount(owner: string | null, { positions = false }: 
 /** What one signed action came to, in words the desk shows. */
 export type ActionResult =
   | { kind: 'outcome'; outcome: Extract<VenueOutcome, { definite: true }>; reused: boolean; clientOrderId: string | null; nonce: string }
-  /** `cancel`: a cancel, which the next press sends again as a new try (the door's `cancelNotTaken`, #13511). */
+  /** `cancel`: a cancel, which the next press sends again as a new try (the door's `cancelNotTaken`). */
   | { kind: 'unknown'; clientOrderId: string | null; nonce: string | null; cancel?: boolean }
   | { kind: 'refused'; code: string | undefined; message: string; beforeWallet: boolean }
   | { kind: 'rejected' }

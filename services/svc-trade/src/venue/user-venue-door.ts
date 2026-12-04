@@ -474,7 +474,7 @@ const refusedOrder = refusedApproval;
 /** A retried order's later tries are stored under `<its key>:retry:<n>` (`retryOrderKey`). */
 const ORDER_RETRY_INFIX = ':retry:';
 /**
- * A cancel that was signed and is not known to have been taken (#13511): its answer was lost, or the venue refused it.
+ * A cancel that was signed and is not known to have been taken: its answer was lost, or the venue refused it.
  * A cancel is safe to send twice (the second finds the order gone), so the next press is a new try under its own key,
  * never the stuck one replayed: a lost answer must never leave a stop the person can no longer move or cancel.
  */
@@ -2868,7 +2868,7 @@ export class UserVenueDoor {
    * the venue took or may have taken is never sent again; and `<key>:retry:<n>` once the venue definitely refused the
    * latest try, which placed nothing. Every try keeps the order's client order key, so the venue sees the same client
    * order id each time (J-derivatives-33 #5), and each try's own row answers its own stored outcome. A cancel takes a new
-   * try once the latest is signed and not known to be taken (`cancelNotTaken`, #13511): it names the same order each time.
+   * try once the latest is signed and not known to be taken (`cancelNotTaken`): it names the same order each time.
    */
   private async retryOrderKey(principal: Principal, base: string, next: (latest: StoredVenueAction) => boolean): Promise<string> {
     const prefix = `${base}${ORDER_RETRY_INFIX}`;

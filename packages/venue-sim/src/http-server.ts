@@ -493,7 +493,7 @@ export interface AccountSwitches {
   figures: 'live' | 'stale' | 'unknown';
   loseAnswers: number;
   failAfterSend: number;
-  /** The next N submits are answered HTTP 500 with nothing applied: the answer is lost and nothing changed (#13511). */
+  /** The next N submits are answered HTTP 500 with nothing applied: the answer is lost and nothing changed. */
   failBeforeApply: number;
   submitDelayMs: number;
   /**
@@ -805,7 +805,6 @@ export async function answerTestVenue(
       return [200, encodeVenueWire({ definite: false, reason: 'timeout' })];
     }
     if (path === '/submit' && mine && mine.failBeforeApply > 0) {
-      // Nothing applied, and the venue answers a 5xx: the sender cannot tell this from an error after the bytes landed.
       mine.failBeforeApply -= 1;
       return [500, { error: 'TEST venue error; the submit was not applied (TEST switch)' }];
     }
