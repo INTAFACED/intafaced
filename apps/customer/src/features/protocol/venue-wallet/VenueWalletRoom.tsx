@@ -853,7 +853,8 @@ export function VenueWalletRoom() {
                   </div>
                 ) : null}
                 {withdrawal ? <WithdrawalView amount={withdrawal.amount} record={withdrawal.record} t={t} /> : null}
-                {owner && live ? (
+                {/* Past the connection's end the lock stays readable; signing an offer still asks for a live connection. */}
+                {owner && !blocked ? (
                   <ProfitLock
                     owner={owner}
                     busy={busy || withdrawAsk !== null || unsettled}
