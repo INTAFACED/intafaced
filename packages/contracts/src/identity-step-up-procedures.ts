@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { SAME_PERSON_ACTION_TYPES } from './action-approval.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
+import { deviceApprovalSchema, deviceSigningStateSchema } from './device-signature.js';
 
 /** Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends. */
 /** svc-identity `stepUp.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
@@ -43,6 +44,15 @@ export const ceremonyOutput = z.object({
       userVerification: z.literal('required'),
     })
     .nullable(),
+  /**
+   * Whether this step-up must also be signed by this device's hybrid key, and with which key; with the payload
+   * hash the device signs. Absent from a service that predates it, which reads as not required.
+   */
+  device: deviceSigningStateSchema.optional(),
+  payloadHash: z
+    .string()
+    .regex(/^sha256:[0-9a-f]{64}$/)
+    .optional(),
 });
 
 export const webauthnShape = z.object({
@@ -68,6 +78,8 @@ export const completeInput = z
     /** Only for the authenticator's own replace and turn-off: the person who lost the app proves with a recovery code. */
     recoveryCode: z.string().trim().min(6).max(64).optional(),
     webauthn: webauthnShape.optional(),
+    /** This device's hybrid signature over `deviceApprovalMessage`, when `begin` said it is required. Not a factor. */
+    deviceApproval: deviceApprovalSchema.optional(),
   })
   .strict()
   .refine((value) => [value.totpCode, value.recoveryCode, value.webauthn].filter(Boolean).length === 1, {
