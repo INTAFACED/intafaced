@@ -2,6 +2,7 @@
 // two devices, each device its own storage, the account a record with compare-and-set on its version.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  DESK_SPOT_PRESET_IDS,
   deskLayoutCount,
   deskLayoutsValueSchema,
   EMPTY_DESK_LAYOUTS,
@@ -12,7 +13,7 @@ import { CONFLICT, type RecordIo } from '../../../features/watchlists';
 import { REPLY_UNKNOWN } from '../../../features/preferences/account-record';
 import { saveAs } from '../desk/saved-layouts';
 import { presetLayout } from '../desk/workspace';
-import { createLayoutsBook, LAYOUTS_KEY, OPEN_WAIT_MS, type LayoutsBook } from './layouts-book';
+import { createLayoutsBook, LAYOUTS_KEY, OPEN_WAIT_MS, SPOT_LAYOUTS_KEY, type LayoutsBook, type LayoutsList } from './layouts-book';
 import {
   activeLayout,
   createLayout,
@@ -86,13 +87,14 @@ function device() {
     getItem: (key: string) => kept.get(key) ?? null,
     setItem: (key: string, value: string) => void kept.set(key, value),
   };
-  const open = async (userId: string | null, io: RecordIo<DeskLayoutsValue> | null) => {
+  const open = async (userId: string | null, io: RecordIo<DeskLayoutsValue> | null, list?: LayoutsList) => {
     const book = createLayoutsBook({
       userId,
       io,
       storage: () => storage,
       names: NAMES,
       chartSettings: () => ({ interval: '1h', range: null }),
+      ...(list ? { list } : {}),
     });
     book.start();
     await settle();
@@ -353,5 +355,92 @@ describe("a layout the account keeps that this desk can't draw (#12925)", () => 
     await change(book, make('Scalp'));
     expect(a.names()).toEqual(['Mine', 'Newer', 'Scalp']);
     expect(book.view().hidden).toBe(1);
+  });
+});
+
+describe("the venue Spot desk's layouts: a list of their own (#12916)", () => {
+  /** The Spot desk's first layouts: its own presets only. */
+  const spotFirst = (): PerpLayouts => {
+    const all = first();
+    return { layouts: all.layouts.filter((one) => DESK_SPOT_PRESET_IDS.some((id) => id === one.desk.preset)), active: all.active };
+  };
+  const SPOT_PRESETS = spotFirst().layouts.map((one) => one.name);
+  const changeSpot = async (book: LayoutsBook, update: (held: PerpLayouts) => PerpLayouts) => {
+    book.change(update, book.firstOf(spotFirst()));
+    await settle();
+  };
+
+  it('a save on the Spot desk leaves the Futures list byte for byte as it was, and the reverse', async () => {
+    const a = account();
+    const laptop = device();
+    await change(await laptop.open('a', a.io), make('Scalp'));
+    const perps = JSON.stringify(a.held.value!.perps);
+    expect(a.held.value!.spot).toBeUndefined();
+
+    const spot = await laptop.open('a', a.io, 'spot');
+    expect(shown(spot)).toBeNull();
+    await changeSpot(spot, make('Range'));
+    expect(JSON.stringify(a.held.value!.perps)).toBe(perps);
+    expect(a.held.value!.spot!.layouts.map((one) => one.name)).toEqual([...SPOT_PRESETS, 'Range']);
+    expect(names(spot)).toEqual([...SPOT_PRESETS, 'Range']);
+
+    const spotList = JSON.stringify(a.held.value!.spot);
+    const futures = await laptop.open('a', a.io);
+    expect(names(futures)).toEqual([...PRESETS, 'Scalp']);
+    await change(futures, make('Swing'));
+    expect(JSON.stringify(a.held.value!.spot)).toBe(spotList);
+    expect(a.names()).toEqual([...PRESETS, 'Scalp', 'Swing']);
+    // Opened again, each desk shows its own list and none of the other's.
+    expect(names(await laptop.open('a', a.io, 'spot'))).toEqual([...SPOT_PRESETS, 'Range']);
+    expect(names(await laptop.open('a', a.io))).toEqual([...PRESETS, 'Scalp', 'Swing']);
+  });
+
+  it('each desk keeps its own copy on this device, under its own key, signed in or out', async () => {
+    const a = account();
+    const laptop = device();
+    await changeSpot(await laptop.open(null, null, 'spot'), make('Range'));
+    expect(laptop.kept.has(LAYOUTS_KEY)).toBe(false);
+    expect(JSON.parse(laptop.kept.get(SPOT_LAYOUTS_KEY)!).layouts.map((one: { name: string }) => one.name)).toEqual([
+      ...SPOT_PRESETS,
+      'Range',
+    ]);
+    expect(shown(await laptop.open(null, null))).toBeNull();
+
+    // Signed in, the device's Spot layouts join the account's Spot list only.
+    const spot = await laptop.open('a', a.io, 'spot');
+    expect(names(spot)).toEqual([...SPOT_PRESETS, 'Range']);
+    expect(a.held.value!.perps).toBeUndefined();
+    expect(laptop.kept.has(`${SPOT_LAYOUTS_KEY}:a`)).toBe(true);
+    expect(laptop.kept.has(`${SPOT_LAYOUTS_KEY}.joined`)).toBe(true);
+    expect([`${LAYOUTS_KEY}:a`, `${LAYOUTS_KEY}.joined`].some((key) => laptop.kept.has(key))).toBe(false);
+  });
+
+  it('an older service that refuses the Spot list shows the save as unsaved, keeps it on this device, and sends it on the next good write', async () => {
+    const a = account();
+    const laptop = device();
+    const spot = await laptop.open('a', a.io, 'spot');
+    // What an identity service from before the Spot list says to a record holding one.
+    a.held.refuse = 'identity.preferences_value_invalid';
+    await changeSpot(spot, make('Range'));
+    expect(spot.view().problem).toEqual({ kind: 'unsaved', code: 'identity.preferences_value_invalid' });
+    expect(names(spot)).toEqual([...SPOT_PRESETS, 'Range']);
+    expect(a.held.value).toBeNull();
+    expect(names(await laptop.open('a', a.io, 'spot'))).toEqual([...SPOT_PRESETS, 'Range']);
+    a.held.refuse = null;
+    const next = await laptop.open('a', a.io, 'spot');
+    expect(next.view().problem).toBeNull();
+    expect(a.held.value!.spot!.layouts.map((one) => one.name)).toEqual([...SPOT_PRESETS, 'Range']);
+    expect(a.held.value!.perps).toBeUndefined();
+  });
+
+  it("a Spot layout over the limit is counted against it, and the Spot desk's presets are not", async () => {
+    const a = account();
+    a.held.cap = 1;
+    const spot = await device().open('a', a.io, 'spot');
+    await changeSpot(spot, make('Range'));
+    expect(deskLayoutCount(a.held.value!)).toBe(1);
+    await changeSpot(spot, make('Scalp'));
+    expect(spot.view().problem).toEqual({ kind: 'unsaved', code: 'identity.desk_layout_cap_exceeded' });
+    expect(a.held.value!.spot!.layouts.map((one) => one.name)).toEqual([...SPOT_PRESETS, 'Range']);
   });
 });

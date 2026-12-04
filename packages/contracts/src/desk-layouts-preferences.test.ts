@@ -9,6 +9,8 @@ import {
   DESK_PERP_PRESET_IDS,
   DESK_PERP_PRESETS,
   DESK_PERP_ROWS,
+  DESK_SPOT_PRESET_IDS,
+  deskLayoutCount,
   deskLayoutSchema,
   deskWorkspaceV1Schema,
   DESK_PANELS_HARD_MAX,
@@ -110,6 +112,38 @@ describe('the free-form layout contract', () => {
     expect(parse([perp('a', 'Trade'), perp('a', 'Scalp')])).toBe(false);
     expect(parse([perp('a', 'Trade'), perp('b', 'trade')])).toBe(false);
     expect(parse([perp('a', 'Trade')], 'b')).toBe(false);
+  });
+
+  it("keeps the venue Spot desk's layouts as a list of their own, beside the perp desk's, by the same rules (#12916)", () => {
+    const perp = (id: string, name: string) => ({ id, name, desk: DESK_PERP_PRESETS.trade, savedAt: SAVED_AT });
+    const perps = { layouts: [perp('a', 'Trade'), perp('b', 'Scalp')], active: 'b' };
+    // A record stored before the Spot list existed reads exactly as it was stored, with no `spot` added.
+    const before = { layouts: [], active: null, deleted: [], perps };
+    expect(deskLayoutsValueSchema.parse(structuredClone(before))).toEqual(before);
+    expect('spot' in deskLayoutsValueSchema.parse(structuredClone(before))).toBe(false);
+    // Both lists: each its own, so one name and one id may be on both desks.
+    const both = { ...before, spot: { layouts: [perp('a', 'Trade'), perp('c', 'Scalp')], active: 'c' } };
+    expect(deskLayoutsValueSchema.parse(structuredClone(both))).toEqual(both);
+    const spot = (layouts: unknown[], active: string | null = null) =>
+      deskLayoutsValueSchema.safeParse({ ...before, spot: { layouts, active } }).success;
+    expect(spot([perp('a', 'Trade'), perp('a', 'Scalp')])).toBe(false);
+    expect(spot([perp('a', 'Trade'), perp('b', 'trade')])).toBe(false);
+    expect(spot([perp('a', 'Trade')], 'b')).toBe(false);
+    expect(deskLayoutsValueSchema.safeParse({ ...before, spot: { layouts: [perp('a', 'Trade')], active: null, extra: 1 } }).success).toBe(
+      false,
+    );
+  });
+
+  it("counts a Spot layout a person made, never the Spot desk's own presets (#12916)", () => {
+    const perp = (id: string) => ({ id, name: id, desk: DESK_PERP_PRESETS.trade, savedAt: SAVED_AT });
+    const spotOf = (n: number) => ({ layouts: Array.from({ length: n }, (_, i) => perp(`s${i}`)), active: null });
+    const empty = { layouts: [], active: null, deleted: [] };
+    expect(DESK_SPOT_PRESET_IDS).toEqual(['trade', 'chart-focus']);
+    expect(deskLayoutCount(deskLayoutsValueSchema.parse({ ...empty, spot: spotOf(DESK_SPOT_PRESET_IDS.length) }))).toBe(0);
+    expect(deskLayoutCount(deskLayoutsValueSchema.parse({ ...empty, spot: spotOf(DESK_SPOT_PRESET_IDS.length + 1) }))).toBe(1);
+    const perpsOf = (n: number) => ({ layouts: Array.from({ length: n }, (_, i) => perp(`p${i}`)), active: null });
+    const both = { ...empty, perps: perpsOf(DESK_PERP_PRESET_IDS.length + 2), spot: spotOf(DESK_SPOT_PRESET_IDS.length + 1) };
+    expect(deskLayoutCount(deskLayoutsValueSchema.parse(both))).toBe(3);
   });
 
   it('keeps a default layout per desk; a default naming no layout reads as none', () => {

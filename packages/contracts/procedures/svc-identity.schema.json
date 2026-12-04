@@ -34616,6 +34616,224 @@
                         },
                         "required": ["layouts", "active"],
                         "additionalProperties": false
+                      },
+                      "spot": {
+                        "type": "object",
+                        "properties": {
+                          "layouts": {
+                            "maxItems": 100,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,38}\\S)\\s*$"
+                                },
+                                "desk": {
+                                  "type": "object",
+                                  "properties": {
+                                    "v": {
+                                      "type": "number",
+                                      "const": 2
+                                    },
+                                    "columns": {
+                                      "type": "number",
+                                      "const": 24
+                                    },
+                                    "preset": {
+                                      "type": "string",
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner", "pnl", "options"]
+                                    },
+                                    "panels": {
+                                      "minItems": 1,
+                                      "maxItems": 32,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                          },
+                                          "type": {
+                                            "type": "string",
+                                            "pattern": "^[a-z][a-z0-9-]{0,47}$"
+                                          },
+                                          "settings": {
+                                            "type": "object",
+                                            "propertyNames": {
+                                              "type": "string",
+                                              "maxLength": 64
+                                            },
+                                            "additionalProperties": {
+                                              "$ref": "#/$defs/__schema0"
+                                            }
+                                          },
+                                          "grid": {
+                                            "type": "object",
+                                            "properties": {
+                                              "x": {
+                                                "type": "integer",
+                                                "minimum": 0,
+                                                "maximum": 23
+                                              },
+                                              "y": {
+                                                "type": "integer",
+                                                "minimum": 0,
+                                                "maximum": 511
+                                              },
+                                              "w": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 24
+                                              },
+                                              "h": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 512
+                                              }
+                                            },
+                                            "required": ["x", "y", "w", "h"],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "required": ["id", "type", "settings", "grid"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "links": {
+                                      "type": "object",
+                                      "properties": {
+                                        "members": {
+                                          "type": "object",
+                                          "propertyNames": {
+                                            "type": "string",
+                                            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                          },
+                                          "additionalProperties": {
+                                            "type": "string",
+                                            "enum": ["red", "green", "blue", "amber"]
+                                          }
+                                        },
+                                        "groups": {
+                                          "type": "object",
+                                          "properties": {
+                                            "red": {
+                                              "type": "object",
+                                              "properties": {
+                                                "symbol": {
+                                                  "type": "string",
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
+                                                },
+                                                "venue": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                                },
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": ["spot", "perpetual"]
+                                                }
+                                              },
+                                              "required": ["symbol", "venue", "kind"],
+                                              "additionalProperties": false
+                                            },
+                                            "green": {
+                                              "type": "object",
+                                              "properties": {
+                                                "symbol": {
+                                                  "type": "string",
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
+                                                },
+                                                "venue": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                                },
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": ["spot", "perpetual"]
+                                                }
+                                              },
+                                              "required": ["symbol", "venue", "kind"],
+                                              "additionalProperties": false
+                                            },
+                                            "blue": {
+                                              "type": "object",
+                                              "properties": {
+                                                "symbol": {
+                                                  "type": "string",
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
+                                                },
+                                                "venue": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                                },
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": ["spot", "perpetual"]
+                                                }
+                                              },
+                                              "required": ["symbol", "venue", "kind"],
+                                              "additionalProperties": false
+                                            },
+                                            "amber": {
+                                              "type": "object",
+                                              "properties": {
+                                                "symbol": {
+                                                  "type": "string",
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
+                                                },
+                                                "venue": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                                },
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": ["spot", "perpetual"]
+                                                }
+                                              },
+                                              "required": ["symbol", "venue", "kind"],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "required": ["members", "groups"],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["v", "columns", "panels"],
+                                  "additionalProperties": false
+                                },
+                                "savedAt": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                                }
+                              },
+                              "required": ["id", "name", "desk", "savedAt"],
+                              "additionalProperties": false
+                            }
+                          },
+                          "active": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": ["layouts", "active"],
+                        "additionalProperties": false
                       }
                     },
                     "required": ["layouts", "active", "deleted"],
@@ -36039,14 +36257,20 @@
           "says": "each group has a member; each member's group carries a market"
         },
         "desk_workspace_v2_holds": {
-          "at": ["output|9.value.layouts[].desk|1", "output|9.value.deleted[].desk|1", "output|9.value.perps.layouts[].desk"],
+          "at": [
+            "output|9.value.layouts[].desk|1",
+            "output|9.value.deleted[].desk|1",
+            "output|9.value.perps.layouts[].desk",
+            "output|9.value.spot.layouts[].desk"
+          ],
           "says": "no two panels on one cell; a linked panel is on the desk; each panel id once"
         },
         "settings_holds": {
           "at": [
             "output|9.value.layouts[].desk|1.panels[].settings",
             "output|9.value.deleted[].desk|1.panels[].settings",
-            "output|9.value.perps.layouts[].desk.panels[].settings"
+            "output|9.value.perps.layouts[].desk.panels[].settings",
+            "output|9.value.spot.layouts[].desk.panels[].settings"
           ],
           "says": "settings too large"
         },
@@ -36054,7 +36278,8 @@
           "at": [
             "output|9.value.layouts[].desk|1.panels[].grid",
             "output|9.value.deleted[].desk|1.panels[].grid",
-            "output|9.value.perps.layouts[].desk.panels[].grid"
+            "output|9.value.perps.layouts[].desk.panels[].grid",
+            "output|9.value.spot.layouts[].desk.panels[].grid"
           ],
           "says": "inside the rows; inside the columns"
         },
@@ -36062,7 +36287,8 @@
           "at": [
             "output|9.value.layouts[].desk|1.links",
             "output|9.value.deleted[].desk|1.links",
-            "output|9.value.perps.layouts[].desk.links"
+            "output|9.value.perps.layouts[].desk.links",
+            "output|9.value.spot.layouts[].desk.links"
           ],
           "says": "each group has a member; each member's group carries a market"
         },
@@ -36071,7 +36297,7 @@
           "says": "too many desks"
         },
         "desk_perps_holds": {
-          "at": "output|9.value.perps",
+          "at": ["output|9.value.perps", "output|9.value.spot"],
           "says": "active names a perp layout; each perp layout name once; each perp layout id once"
         },
         "chart_templates_value_holds": {
@@ -37819,6 +38045,224 @@
                         },
                         "required": ["layouts", "active"],
                         "additionalProperties": false
+                      },
+                      "spot": {
+                        "type": "object",
+                        "properties": {
+                          "layouts": {
+                            "maxItems": 100,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,38}\\S)\\s*$"
+                                },
+                                "desk": {
+                                  "type": "object",
+                                  "properties": {
+                                    "v": {
+                                      "type": "number",
+                                      "const": 2
+                                    },
+                                    "columns": {
+                                      "type": "number",
+                                      "const": 24
+                                    },
+                                    "preset": {
+                                      "type": "string",
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner", "pnl", "options"]
+                                    },
+                                    "panels": {
+                                      "minItems": 1,
+                                      "maxItems": 32,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                          },
+                                          "type": {
+                                            "type": "string",
+                                            "pattern": "^[a-z][a-z0-9-]{0,47}$"
+                                          },
+                                          "settings": {
+                                            "type": "object",
+                                            "propertyNames": {
+                                              "type": "string",
+                                              "maxLength": 64
+                                            },
+                                            "additionalProperties": {
+                                              "$ref": "#/$defs/__schema0"
+                                            }
+                                          },
+                                          "grid": {
+                                            "type": "object",
+                                            "properties": {
+                                              "x": {
+                                                "type": "integer",
+                                                "minimum": 0,
+                                                "maximum": 23
+                                              },
+                                              "y": {
+                                                "type": "integer",
+                                                "minimum": 0,
+                                                "maximum": 511
+                                              },
+                                              "w": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 24
+                                              },
+                                              "h": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 512
+                                              }
+                                            },
+                                            "required": ["x", "y", "w", "h"],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "required": ["id", "type", "settings", "grid"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "links": {
+                                      "type": "object",
+                                      "properties": {
+                                        "members": {
+                                          "type": "object",
+                                          "propertyNames": {
+                                            "type": "string",
+                                            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                          },
+                                          "additionalProperties": {
+                                            "type": "string",
+                                            "enum": ["red", "green", "blue", "amber"]
+                                          }
+                                        },
+                                        "groups": {
+                                          "type": "object",
+                                          "properties": {
+                                            "red": {
+                                              "type": "object",
+                                              "properties": {
+                                                "symbol": {
+                                                  "type": "string",
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
+                                                },
+                                                "venue": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                                },
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": ["spot", "perpetual"]
+                                                }
+                                              },
+                                              "required": ["symbol", "venue", "kind"],
+                                              "additionalProperties": false
+                                            },
+                                            "green": {
+                                              "type": "object",
+                                              "properties": {
+                                                "symbol": {
+                                                  "type": "string",
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
+                                                },
+                                                "venue": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                                },
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": ["spot", "perpetual"]
+                                                }
+                                              },
+                                              "required": ["symbol", "venue", "kind"],
+                                              "additionalProperties": false
+                                            },
+                                            "blue": {
+                                              "type": "object",
+                                              "properties": {
+                                                "symbol": {
+                                                  "type": "string",
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
+                                                },
+                                                "venue": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                                },
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": ["spot", "perpetual"]
+                                                }
+                                              },
+                                              "required": ["symbol", "venue", "kind"],
+                                              "additionalProperties": false
+                                            },
+                                            "amber": {
+                                              "type": "object",
+                                              "properties": {
+                                                "symbol": {
+                                                  "type": "string",
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
+                                                },
+                                                "venue": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                                },
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": ["spot", "perpetual"]
+                                                }
+                                              },
+                                              "required": ["symbol", "venue", "kind"],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "required": ["members", "groups"],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["v", "columns", "panels"],
+                                  "additionalProperties": false
+                                },
+                                "savedAt": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                                }
+                              },
+                              "required": ["id", "name", "desk", "savedAt"],
+                              "additionalProperties": false
+                            }
+                          },
+                          "active": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": ["layouts", "active"],
+                        "additionalProperties": false
                       }
                     },
                     "required": ["layouts", "active", "deleted"],
@@ -39258,14 +39702,20 @@
           "says": "each group has a member; each member's group carries a market"
         },
         "desk_workspace_v2_holds": {
-          "at": ["output|9.value.layouts[].desk|1", "output|9.value.deleted[].desk|1", "output|9.value.perps.layouts[].desk"],
+          "at": [
+            "output|9.value.layouts[].desk|1",
+            "output|9.value.deleted[].desk|1",
+            "output|9.value.perps.layouts[].desk",
+            "output|9.value.spot.layouts[].desk"
+          ],
           "says": "no two panels on one cell; a linked panel is on the desk; each panel id once"
         },
         "settings_holds": {
           "at": [
             "output|9.value.layouts[].desk|1.panels[].settings",
             "output|9.value.deleted[].desk|1.panels[].settings",
-            "output|9.value.perps.layouts[].desk.panels[].settings"
+            "output|9.value.perps.layouts[].desk.panels[].settings",
+            "output|9.value.spot.layouts[].desk.panels[].settings"
           ],
           "says": "settings too large"
         },
@@ -39273,7 +39723,8 @@
           "at": [
             "output|9.value.layouts[].desk|1.panels[].grid",
             "output|9.value.deleted[].desk|1.panels[].grid",
-            "output|9.value.perps.layouts[].desk.panels[].grid"
+            "output|9.value.perps.layouts[].desk.panels[].grid",
+            "output|9.value.spot.layouts[].desk.panels[].grid"
           ],
           "says": "inside the rows; inside the columns"
         },
@@ -39281,7 +39732,8 @@
           "at": [
             "output|9.value.layouts[].desk|1.links",
             "output|9.value.deleted[].desk|1.links",
-            "output|9.value.perps.layouts[].desk.links"
+            "output|9.value.perps.layouts[].desk.links",
+            "output|9.value.spot.layouts[].desk.links"
           ],
           "says": "each group has a member; each member's group carries a market"
         },
@@ -39290,7 +39742,7 @@
           "says": "too many desks"
         },
         "desk_perps_holds": {
-          "at": "output|9.value.perps",
+          "at": ["output|9.value.perps", "output|9.value.spot"],
           "says": "active names a perp layout; each perp layout name once; each perp layout id once"
         },
         "chart_templates_value_holds": {
