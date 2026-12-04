@@ -85,4 +85,25 @@ describe('the Orders layout', () => {
     // Already on a trading layout: nothing changes.
     expect(leavingOrders(away, null)).toBe(away);
   });
+
+  it('the desk’s own address keeps a layout the person built with the Orders panel and no positions', () => {
+    const first = firstLayouts(names, markets);
+    const made = ordersDesk(markets);
+    const own = {
+      ...first,
+      layouts: [
+        ...first.layouts,
+        {
+          ...first.layouts[0]!,
+          id: 'mine',
+          name: 'Mine',
+          desk: { ...made, panels: made.panels.map((panel) => ({ ...panel, id: `my-${panel.id}` })) },
+        },
+      ],
+      active: 'mine',
+    };
+    expect(holdsOrders(activeLayout(own).desk)).toBe(true);
+    expect(leavingOrders(own, null)).toBe(own);
+    expect(leavingOrders(own, 'trade')).toBe(own);
+  });
 });

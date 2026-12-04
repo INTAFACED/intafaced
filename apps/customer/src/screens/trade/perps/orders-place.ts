@@ -61,12 +61,19 @@ export function showingOrders(held: PerpLayouts, name: string, markets: Markets)
   return typeof made === 'string' ? held : withDesk(made, ordersDesk(markets));
 }
 
+/** The layout the Orders place made (`ordersDesk`), known by its two panels; a layout a person built is never it. */
+const isOrdersDesk = (desk: DeskWorkspaceV2) =>
+  desk.panels.length === 2 &&
+  desk.panels.some((panel) => panel.id === 'orders' && panel.type === 'orders') &&
+  desk.panels.some((panel) => panel.id === 'order' && panel.type === 'order-entry');
+
 /**
  * The desk's own address after the Orders place: the layout shown before it, else the first that doesn't hold the Orders
- * panel alone. The Orders layout is the orders address's place, so the desk's address never opens on it.
+ * panel alone. The Orders layout is the orders address's place, so the desk's address never opens on it; a layout the
+ * person built themselves stays shown.
  */
 export function leavingOrders(held: PerpLayouts, before: string | null): PerpLayouts {
-  if (!holdsOrders(activeLayout(held).desk)) return held;
+  if (!isOrdersDesk(activeLayout(held).desk)) return held;
   const back =
     held.layouts.find((one) => one.id === before && !holdsOrders(one.desk)) ?? held.layouts.find((one) => !holdsOrders(one.desk));
   return back ? switchTo(held, back.id) : held;
