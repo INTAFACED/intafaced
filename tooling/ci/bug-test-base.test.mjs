@@ -3,7 +3,7 @@
 // Run by tooling/scripts/tooling-tests.mjs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -645,6 +645,80 @@ test('a fix that only regenerates the journey list passes naming its check; the 
     assert.equal(overrides.status, 1, overrides.stdout);
     assert.match(overrides.stdout, /adds or changes no test file/);
     assert.equal(r.git('status', '--porcelain'), '');
+  } finally {
+    r.done();
+  }
+});
+
+// #13194: the fix renames a component in a comment of a .tsx file, so no test could fail on the code before it.
+test('a fix that changes only comments passes with a notice; any change to what runs or shows still needs its test', () => {
+  const r = repo();
+  const path = 'app/Replay.tsx';
+  const before = [
+    'export function Replay({ owner }: { owner: string }) {',
+    "  // The journal's own window (JournalRoom), so the trade is found where the journal lists it. \u{1F4C8}",
+    "  const since = 'now // JournalRoom'; /* JournalRoom */",
+    '  return (',
+    '    <p title={`// ${owner}`}>',
+    '      {/* JournalRoom */}',
+    '      // JournalRoom {since}',
+    '    </p>',
+    '  );',
+    '}',
+    '',
+  ].join('\n');
+  // Each case is judged against the same base.
+  const judge = (files, act = () => {}) => {
+    r.git('reset', '-q', '--hard', 'start');
+    act();
+    r.commit(files, 'fix');
+    const out = r.run();
+    assert.equal(r.git('status', '--porcelain'), '');
+    return out;
+  };
+  const swap = (from, to) => {
+    assert.equal(before.split(from).length, 2, from);
+    return { [path]: before.replace(from, to) };
+  };
+  try {
+    r.commit({ [path]: before, 'a.md': 'a\n' }, 'base');
+    r.git('tag', 'start');
+    for (const files of [
+      swap('(JournalRoom)', '(JournalView)'),
+      swap('/* JournalRoom */}', '/* JournalView */}'),
+      swap(' /* JournalRoom */\n  return', '\n  // JournalView,\n  // on two lines\n  return'),
+    ]) {
+      const out = judge(files);
+      assert.equal(out.status, 0, JSON.stringify(files) + out.stdout + out.stderr);
+      assert.match(out.stdout, /::notice::this fix for #9 changes only comments/);
+    }
+    const planted = {
+      'one token': swap('const since', 'let since'),
+      'a string': swap("'now // JournalRoom'", "'now // JournalView'"),
+      'blank space in a string': swap("'now // JournalRoom'", "'now  // JournalRoom'"),
+      'a template': swap('`// ${owner}`', '`/// ${owner}`'),
+      'JSX text that looks like a comment': swap('      // JournalRoom {since}', '      // JournalView {since}'),
+      'a comment beside a code change': { [path]: before.replace('(JournalRoom)', '(JournalView)').replace('const since', 'let since') },
+      'a comment, and code in another file': { ...swap('(JournalRoom)', '(JournalView)'), ...FIX },
+      'a comment, and a file that is not code': { ...swap('(JournalRoom)', '(JournalView)'), 'a.md': 'b\n' },
+      'a comment a tool reads': swap("// The journal's own", "// @ts-expect-error The journal's own"),
+      'code commented out': swap("const since = 'now // JournalRoom';", "// const since = 'now // JournalRoom';"),
+      'a file that does not parse': swap('(JournalRoom), so', '(JournalView)\n  so ('),
+    };
+    for (const [what, files] of Object.entries(planted)) {
+      const out = judge(files);
+      assert.equal(out.status, 1, `${what}: ${out.stdout}`);
+      assert.match(out.stdout, /::error::this fix for #9 adds or changes no test file/, what);
+    }
+    // A test file's comments can steer its run, so a test beside the comment is run on the base as any other.
+    const beside = judge({
+      ...swap('(JournalRoom)', '(JournalView)'),
+      'lib/sum.test.mjs': `${header}// Stack: fresh\ntest('two', () => assert.equal(2, 2));\n`,
+    });
+    assert.equal(beside.status, 1, beside.stdout);
+    assert.match(beside.stdout, /::error::`lib\/sum\.test\.mjs` passes on the code before this fix/);
+    const mode = judge(swap('(JournalRoom)', '(JournalView)'), () => chmodSync(join(r.dir, path), 0o755));
+    assert.equal(mode.status, 1, mode.stdout);
   } finally {
     r.done();
   }
