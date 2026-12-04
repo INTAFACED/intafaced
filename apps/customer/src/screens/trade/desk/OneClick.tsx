@@ -288,7 +288,7 @@ export function RowCancelView<O extends CancelRow>({
         data-state={state}
         disabled={state === 'busy'}
         aria-label={t(orders.length === 1 ? 'Cancel mine at one' : 'Cancel mine at many', {
-          n: orders.length,
+          count: orders.length,
           price: fmtPrice(orders[0]?.price ?? '', market.tickSize),
         })}
         onClick={() => (instant ? void cancel() : setAsking(true))}
@@ -304,7 +304,7 @@ export function RowCancelView<O extends CancelRow>({
         <Sheet
           open
           role="alertdialog"
-          title={t(orders.length === 1 ? 'Cancel review title one' : 'Cancel review title many', { n: orders.length })}
+          title={t(orders.length === 1 ? 'Cancel review title one' : 'Cancel review title many', { count: orders.length })}
           description={t('Cancel review intro')}
           testId="of-cancel-review"
           onClose={() => {
@@ -316,7 +316,7 @@ export function RowCancelView<O extends CancelRow>({
                 {t('Keep orders')}
               </Button>
               <Button busy={state === 'busy'} tone="primary" size="md" onClick={() => void cancel()}>
-                {t(orders.length === 1 ? 'Cancel review confirm one' : 'Cancel review confirm many', { n: orders.length })}
+                {t(orders.length === 1 ? 'Cancel review confirm one' : 'Cancel review confirm many', { count: orders.length })}
               </Button>
             </>
           }

@@ -438,4 +438,63 @@ describe('replaying a write priced from a book that moved between two polls', ()
     const bigger = await replayClose('1464.4', '0.0075');
     expect(bigger.answer).toBeInstanceOf(NotRecordedError);
   });
+
+  // J-derivatives-03's 4 Dec run read its book once (bid 1627.9 then), then approved an agent and set a leverage, then
+  // priced its close from that read. The replay answers that epoch's last book (bid 1627.5), and a later one by the close.
+  const AGENT = { action: { type: 'approveAgent', agentAddress: `0x${'a9'.repeat(20)}` }, nonce: 3 };
+  const LEVERAGE = { action: { type: 'updateLeverage', asset: 4, isCross: true, leverage: 3 }, nonce: 4 };
+  async function replayAfter(first: readonly [string, ...string[]], later: string, p: string) {
+    const replay = replayRecording({
+      label: 'TEST',
+      note: 'TEST',
+      calls: [
+        ...first.map((bid) => call('/info', BOOK, book(bid, '1628.8'))),
+        call('/exchange', AGENT, { status: 'ok' }),
+        call('/exchange', LEVERAGE, { status: 'ok' }),
+        call('/info', BOOK, book(later, '1628.8')),
+        call('/exchange', close('1465.2'), FILLED),
+      ],
+    });
+    await replay(INFO, sent(BOOK));
+    await replay(EXCHANGE, sent(AGENT));
+    await replay(EXCHANGE, sent(LEVERAGE));
+    await replay(INFO, sent(BOOK));
+    const answer = await replay(EXCHANGE, sent(close(p))).then(
+      async (r) => JSON.parse(await r.text()) as unknown,
+      (err: unknown) => err,
+    );
+    return { answer, misses: replay.misses.length };
+  }
+
+  it('pairs a book the replay answered in an earlier epoch with a book recorded in that same epoch', async () => {
+    // 1464.8 is 10% under 1627.5 on the price rule, as 1465.2 is 10% under 1627.9: both read in the first epoch.
+    expect(await replayAfter(['1627.9', '1627.5'], '1627.1', '1464.8')).toEqual({ answer: FILLED, misses: 0 });
+  });
+
+  it('never pairs a book answered in one epoch with a book recorded only in another', async () => {
+    // The only 1627.9 book is recorded two writes later than the 1627.5 the replay answered first.
+    const across = await replayAfter(['1627.5'], '1627.9', '1464.8');
+    expect(across.answer).toBeInstanceOf(NotRecordedError);
+    expect(across.misses).toBe(1);
+  });
+
+  it("names the order by the price it was sent at in the venue's later answers, not the recorded one", async () => {
+    const OPEN = { type: 'frontendOpenOrders', user: `0x${'ab'.repeat(20)}` };
+    const listed = (limitPx: string) => [{ coin: 'ETH', limitPx, triggerPx: '0.0', oid: 7, cloid: `0x${'e7'.repeat(16)}` }];
+    const replay = replayRecording({
+      label: 'TEST',
+      note: 'TEST',
+      calls: [
+        call('/info', BOOK, book('1627.9', '1628.8')),
+        call('/info', BOOK, book('1627.5', '1628.8')),
+        call('/exchange', close('1465.2'), FILLED),
+        call('/info', OPEN, listed('1465.2')),
+      ],
+    });
+    await replay(INFO, sent(BOOK));
+    await replay(EXCHANGE, sent(close('1464.8')));
+    const open = JSON.parse(await (await replay(INFO, sent(OPEN))).text()) as ReturnType<typeof listed>;
+    expect(open[0]!.limitPx).toBe('1464.8');
+    expect(open[0]!.triggerPx).toBe('0.0');
+  });
 });

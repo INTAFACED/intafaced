@@ -250,7 +250,7 @@ describe("/trade/perps's layouts", () => {
     render(atAddress());
     expect(shownTab()).toBe('Trade 2');
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['BTC-PERP', 'BTC-PERP', 'BTC-PERP']);
-  }, 16_000);
+  });
 
   it('opened with no symbol in the address, the desk is on the market its layout was left on; a symbol in the link wins', () => {
     history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');

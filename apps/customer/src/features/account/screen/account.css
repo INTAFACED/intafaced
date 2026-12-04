@@ -177,15 +177,6 @@
     gap: var(--if-space-3);
   }
 
-  /* Buttons: pills at 40 px like the rest of the app (the old .button is unlayered, hence !important) */
-  .acct-body .button {
-    min-height: 40px !important;
-    border-radius: var(--if-r-pill) !important;
-  }
-  .acct-body .button--secondary:not(:hover) {
-    background: var(--if-field) !important;
-  }
-
   /* Account */
   .acct-body .subaccounts__identity {
     display: flex !important;

@@ -173,7 +173,7 @@ function ActionCell({ market, cells }: { market: MarketData; cells: MarketCells 
   const { session } = useSession();
   const target = useTarget(market, cells);
   const coinPath = `/coin/${encodeURIComponent(market.base)}`;
-  const showDetails = Boolean(session) && !isHiddenPath(coinPath);
+  const showDetails = Boolean(session) && !market.venue && !isHiddenPath(coinPath);
   return (
     <span className="lt-actions">
       {target === null ? null : (

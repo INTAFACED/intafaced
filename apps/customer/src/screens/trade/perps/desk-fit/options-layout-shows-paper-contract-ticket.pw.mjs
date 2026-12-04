@@ -1,6 +1,6 @@
-import { node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { node, showPart, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
+import { LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 import { testChain } from '../../options/fixtures.ts';
 
 useDemoNode();
@@ -80,9 +80,10 @@ for (const { width, height } of [
     // The paper contracts have never traded: svc-trade's candles for them are none.
     await page.route(/\/api\/v1\/ohlcv\/TEST-BTC-/, (route) => route.fulfill({ json: [] }));
     await page.goto('/trade/perps');
-    await connectDemoWallet(page, { signedIn: true });
+    await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
+    if (width < 1024) await showPart(page, 'Options');
     const chain = page.getByTestId('perps-option-chain');
     const shot = (name) =>
       process.env.PERPS_FIT_SHOTS ? page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${name}-${width}.png` }) : undefined;
@@ -137,6 +138,7 @@ for (const { width, height } of [
     expect(line.y + line.height).toBeLessThanOrEqual(panel.y + panel.height + 0.5);
     // The chart is now the contract's own: with no trade it draws nothing and says so; Sell to open brings the ticket
     // up at the bid.
+    if (width < 1024) await showPart(page, 'Chart');
     const contractChart = page.getByTestId('perps-contract-chart');
     await expect(contractChart).toContainText('No trade on this contract, so there is no price history to draw.');
     await expect(contractChart.locator('svg')).toHaveCount(0);

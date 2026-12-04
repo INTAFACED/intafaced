@@ -1047,7 +1047,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     const other = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade protections seller'))).address.toLowerCase();
 
     /** A resting limit long of 0.8 at 3000, inside the book, with the stop and target the ticket saves with it. */
-    async function restWithExits() {
+    async function restWithExits(exitsAt = { stop_loss: '2850', take_profit: '3200' }) {
       const entry = `order:${owner}:${id('rest')}`;
       resting = entry;
       const placed = await door.prepare(person, {
@@ -1067,13 +1067,10 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
         },
       });
       expect((await send(placed)).outcome).toMatchObject({ accepted: true, order: { status: 'open' } });
-      for (const [kind, triggerPrice] of [
-        ['stop_loss', '2850'],
-        ['take_profit', '3200'],
-      ] as const)
-        expect(await p.create(person, base({ kind, triggerPrice, quantity: '0.8', attachTo: entry }), REGION)).toMatchObject({
-          restsOn: 'entry',
-        });
+      for (const kind of ['stop_loss', 'take_profit'] as const)
+        expect(await p.create(person, base({ kind, triggerPrice: exitsAt[kind], quantity: '0.8', attachTo: entry }), REGION)).toMatchObject(
+          { restsOn: 'entry' },
+        );
       return entry;
     }
 
@@ -1159,6 +1156,45 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       ]);
       expect([...exitStore.rows.values()].map((r) => r.status)).toEqual(['set', 'set']);
       expect((await exits.list(person, owner)).exits).toEqual([]);
+    });
+
+    it("#13400: judges the exits on the entry's limit price, not the mark it has yet to reach, and sets them once it fills", async () => {
+      sim.setMark(ETH, a('3100'));
+      const entry = await restWithExits({ stop_loss: '2950', take_profit: '3050' });
+      const above = await refused(
+        p.create(person, base({ kind: 'stop_loss', triggerPrice: '3060', quantity: '0.8', attachTo: entry }), REGION),
+      );
+      expect(above.code).toBe('trade.protection_wrong_side');
+      expect(above.message).toContain("the entry's limit price (3000): it must be below it");
+      await approve();
+      sim.setMark(ETH, a('3000'));
+      await fill('0.8');
+      await pass();
+      expect(await armed()).toEqual([
+        ['stop_loss', '2950', '0.8'],
+        ['take_profit', '3050', '0.8'],
+      ]);
+    });
+
+    it('#13400: on a venue that links exits to their entry, the same exits are taken and rest with it', async () => {
+      sim.setMark(ETH, a('3100'));
+      const entry = await restWithExits({ stop_loss: '2950', take_profit: '3050' });
+      door = doorOn(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }));
+      build();
+      for (const [kind, triggerPrice] of [
+        ['stop_loss', '2950'],
+        ['take_profit', '3050'],
+      ] as const) {
+        const made = await p.create(person, base({ kind, triggerPrice, quantity: '0.8', attachTo: entry }), REGION);
+        if (made.restsOn !== 'venue') throw new Error(`${kind} rests on the venue`);
+        expect((await send(made)).outcome).toMatchObject({ accepted: true, order: { status: 'open' } });
+      }
+      sim.setMark(ETH, a('3000'));
+      await fill('0.8');
+      expect(await armed()).toEqual([
+        ['stop_loss', '2950', '0.8'],
+        ['take_profit', '3050', '0.8'],
+      ]);
     });
 
     it('says what filled with no stop until the person approves the key, then sets it', async () => {

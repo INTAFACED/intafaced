@@ -99,7 +99,7 @@
     width: 16px;
     height: 16px;
     margin: 0;
-    accent-color: var(--if-accent);
+    accent-color: var(--lit-accent);
   }
   .st-legend {
     display: flex;

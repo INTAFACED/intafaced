@@ -173,7 +173,8 @@ async function rowsMatchVenues(rows, v, owner) {
 /** The totals row equals the sum of the rows above it, column by column. */
 async function totalsAddUp(table, rows) {
   const total = table.locator('tbody tr[data-row="total"]');
-  await expect(total).toContainText(`Total (${rows.length} positions)`);
+  // One position is said in the singular.
+  await expect(total).toContainText(`Total (${rows.length} ${rows.length === 1 ? 'position' : 'positions'})`);
   for (const name of ['notional', 'margin', 'unrealised'])
     expect(same(await cellText(total, name), sum(rows.map((r) => r[name]))), `total ${name}`).toBe(true);
 }
