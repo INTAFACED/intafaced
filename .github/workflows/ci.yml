@@ -436,9 +436,10 @@ jobs:
           ISSUE: ${{ steps.bug.outputs.issue }}
           SCRIPT: ${{ steps.bug.outputs.script }}
           BEFORE: ${{ steps.bug.outputs.before }}
+          AFTER: ${{ steps.bug.outputs.after }}
         run: |
-          if [ -n "$BEFORE" ]; then git fetch --no-tags --depth=1 origin "$BEFORE"; fi
-          node "$SCRIPT" --issue "$ISSUE" --base HEAD^1 --before "$BEFORE"
+          if [ -n "$BEFORE" ]; then git fetch --no-tags --depth=1 origin "$BEFORE" "$AFTER"; fi
+          node "$SCRIPT" --issue "$ISSUE" --base HEAD^1 --before "$BEFORE" --after "$AFTER"
 
   # The Rust workspace (Cargo.toml, crates/): format, clippy with warnings as errors, and tests, the commands a builder
   # runs as one (`pnpm rust:check`). It runs when the change reaches Rust (ci-affected.mjs `rust`: a Rust file, the

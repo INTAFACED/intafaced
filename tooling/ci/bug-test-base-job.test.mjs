@@ -23,7 +23,8 @@ test('a pull request that closes a bug runs its tests on the code before the fix
   assert.match(bug, /pull-requests: read/);
   assert.match(bug, /if: steps\.bug\.outputs\.issue != ''\n\s+env:\n\s+ISSUE: \$\{\{ steps\.bug\.outputs\.issue \}\}/);
   assert.match(bug, /BEFORE: \$\{\{ steps\.bug\.outputs\.before \}\}/);
-  assert.match(bug, /\n\s+node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1 --before "\$BEFORE"\n/);
+  assert.match(bug, /AFTER: \$\{\{ steps\.bug\.outputs\.after \}\}/);
+  assert.match(bug, /\n\s+node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1 --before "\$BEFORE" --after "\$AFTER"\n/);
 });
 
 const merged = readFileSync(new URL('../../.github/workflows/bug-test-merged.yml', import.meta.url), 'utf8');
@@ -34,13 +35,19 @@ export function replayFromMain(text) {
   return (
     /^ {2}workflow_dispatch:$/m.test(on) &&
     !/^ {2}(?:pull_request|pull_request_target|push|schedule|workflow_run)\b/m.test(on) &&
-    /\nrun-name: 'Bug test on the base: #\$\{\{ inputs\.issue \}\} by #\$\{\{ inputs\.pr \}\}'\n/.test(text) &&
+    text.includes(
+      `\nrun-name: "Bug test on the base: #\${{ inputs.issue }} by \${{ inputs.pr && format('#{0}', inputs.pr) || inputs.test }}"\n`,
+    ) &&
     /\n {4}name: Bug test on the base\n {4}if: github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)\n/.test(
       text,
     ) &&
     /git worktree add --detach "\$RUNNER_TEMP\/rules" HEAD\n\s+script="\$RUNNER_TEMP\/rules\/tooling\/ci\/bug-test-base\.mjs"/.test(text) &&
-    /\n\s+node "\$script" --merged "\$PR" --issue "\$ISSUE"\n/.test(text) &&
-    /SCRIPT: \$\{\{ steps\.fix\.outputs\.script \}\}\n\s+run: node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1\n/.test(text) &&
+    /\n\s+if \[ -n "\$PR" \]; then\n\s+node "\$script" --merged "\$PR" --issue "\$ISSUE"\n\s+else\n\s+node "\$script" --main-test "\$TEST" --issue "\$ISSUE" --before "\$BEFORE" --fix "\$FIX"\n\s+fi\n/.test(
+      text,
+    ) &&
+    /SCRIPT: \$\{\{ steps\.fix\.outputs\.script \}\}\n\s+BEFORE: \$\{\{ steps\.fix\.outputs\.before \}\}\n\s+AFTER: \$\{\{ steps\.fix\.outputs\.after \}\}\n\s+TESTS: \$\{\{ steps\.fix\.outputs\.tests \}\}\n\s+run: node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1 --before "\$BEFORE" --after "\$AFTER" --tests "\$TESTS"\n/.test(
+      text,
+    ) &&
     !/node tooling\/ci\/bug-test-base\.mjs/.test(text) &&
     !/run:[^\n]*\$\{\{ inputs\./.test(text) &&
     !/: write\b/.test(text)
@@ -58,7 +65,8 @@ test("fails (planted): a replay that runs the branch's own copy, runs on a pull 
     merged.replace("    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)\n", ''),
     merged.replace('on:\n  workflow_dispatch:\n', 'on:\n  pull_request:\n  workflow_dispatch:\n'),
     merged.replace('      contents: read\n', '      contents: write\n'),
-    merged.replace("run-name: 'Bug test on the base: #${{ inputs.issue }} by #${{ inputs.pr }}'", 'run-name: replay'),
+    merged.replace(/\nrun-name: .*\n/, '\nrun-name: replay\n'),
+    merged.replace('node "$script" --main-test "$TEST"', 'echo "tests=$TEST" >> "$GITHUB_OUTPUT" #'),
     merged.replace('node "$script" --merged "$PR" --issue "$ISSUE"', 'echo "sha=$PR" >> "$GITHUB_OUTPUT"'),
   ];
   for (const text of planted) {

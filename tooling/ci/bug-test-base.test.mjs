@@ -12,17 +12,25 @@ import {
   bugCandidates,
   bugOf,
   buildFilter,
+  childOn,
+  fixOn,
+  flipped,
+  namedFix,
   generatedProof,
   importProblems,
+  isSupportPath,
   isTestPath,
   judgeNode,
   judgeVitest,
   kindOf,
   linkedCandidates,
   linkQuery,
+  mainTestRefusal,
   mergedFix,
   namedPreFix,
   preFixOn,
+  relativeImports,
+  supportFiles,
   verdict,
   vitestConfigs,
 } from './bug-test-base.mjs';
@@ -792,4 +800,183 @@ test('planted: a later test that fails on the code before the fix only by an imp
   } finally {
     r.done();
   }
+});
+
+test('test support a later test reaches comes from the head with it; product code it imports never does', () => {
+  assert.deepEqual(
+    relativeImports(
+      "import { a } from './a.js';\nimport('../b');\nvi.mock('./c.testkit', () => ({}));\nexport * from './d';\nimport x from 'pkg';",
+    ),
+    ['./a.js', '../b', './c.testkit', './d'],
+  );
+  for (const p of [
+    'src/venue/recorded-venue.testkit.ts',
+    'src/x.fixtures.ts',
+    'src/x.test-util.ts',
+    'src/x.mock.ts',
+    'apps/admin/src/testing/x.ts',
+    'src/__fixtures__/x.json',
+  ])
+    assert.equal(isSupportPath(p), true, p);
+  for (const p of ['src/venue/recorded-venue.ts', 'src/testkit.ts', 'src/fixture-loader.ts']) assert.equal(isSupportPath(p), false, p);
+  const head = {
+    'app/home.test.tsx': "import { kit } from '../venue/recorded-venue.testkit.js';\nimport { Home } from './home.js';",
+    'venue/recorded-venue.testkit.ts': "import { pace } from './pace.fixtures';\nimport { venue } from './venue.js';",
+    'venue/pace.fixtures.ts': "import { kit } from './recorded-venue.testkit.js';",
+    'app/home.tsx': 'export const Home = 1;',
+    'venue/venue.ts': 'export const venue = 1;',
+  };
+  assert.deepEqual(
+    supportFiles(['app/home.test.tsx'], (p) => head[p] ?? null),
+    ['venue/recorded-venue.testkit.ts', 'venue/pace.fixtures.ts'],
+    'support followed through support only, once each; product modules stay',
+  );
+});
+
+test('a later test whose testkit was added to main after the pre-fix commit: the testkit comes from the head, and it is shown failing', () => {
+  const r = closedBug();
+  try {
+    r.commit({ 'lib/sum.testkit.mjs': 'export const cases = [[1, 2, 3]];\n' }, 'a testkit lands on main later');
+    r.commit(
+      {
+        'lib/sum-later.test.mjs': `${header}import { sum } from './sum.mjs';\nimport { cases } from './sum.testkit.mjs';\ntest('sum', () => { for (const [a, b, c] of cases) assert.equal(sum(a, b), c); });\n`,
+      },
+      'a test for the closed bug, through the testkit',
+    );
+    const out = r.runBefore();
+    assert.equal(out.status, 0, out.stdout + out.stderr);
+    assert.match(out.stdout, /test support from the head beside the tests: lib\/sum\.testkit\.mjs/);
+    assert.match(
+      out.stdout,
+      /::notice::`lib\/sum-later\.test\.mjs` fails on the code before this fix, by its own check \(sum: AssertionError/,
+    );
+    assert.equal(r.git('status', '--porcelain'), '');
+  } finally {
+    r.done();
+  }
+});
+
+test("planted: a test of a feature added after the fix fails on the old code by its own check, yet it is not this bug's", () => {
+  const r = closedBug();
+  try {
+    r.commit({ 'lib/sum.mjs': 'export const sum = (a, b = 10) => a + b;\n' }, 'a later feature: a default addend');
+    r.commit(
+      { 'lib/sum-later.test.mjs': `${header}import { sum } from './sum.mjs';\ntest('default', () => assert.equal(sum(1), 11));\n` },
+      'a test of the later feature, named for the closed bug',
+    );
+    const out = r.runBefore();
+    assert.equal(out.status, 1, out.stdout);
+    assert.match(
+      out.stdout,
+      /::error::`lib\/sum-later\.test\.mjs` fails on the code before this fix by its own check, but not one of its tests that failed there passes on the fix itself \([0-9a-f]{12}: caught/,
+    );
+    assert.doesNotMatch(out.stdout, /::notice::/);
+    assert.equal(r.git('status', '--porcelain'), '');
+    assert.equal(r.git('symbolic-ref', '--short', 'HEAD').trim(), 'main');
+  } finally {
+    r.done();
+  }
+});
+
+test('flipped: a caught file counts only when a test that failed before passes on the fix', () => {
+  const caught = { file: 'a.test.mjs', state: 'caught', why: 'x: AssertionError', caughtNames: ['x', 'y'] };
+  assert.equal(flipped([caught], [{ file: 'a.test.mjs', state: 'passes', passedNames: ['y'] }], 'f'.repeat(40))[0].state, 'caught');
+  assert.equal(
+    flipped([caught], [{ file: 'a.test.mjs', state: 'caught', why: 'z', passedNames: ['z'] }], 'f'.repeat(40))[0].state,
+    'not-flipped',
+    'another test passing there is no flip',
+  );
+  assert.equal(flipped([caught], [], 'f'.repeat(40))[0].state, 'not-flipped', 'not run on the fix');
+  const other = { file: 'b.test.mjs', state: 'passes' };
+  assert.deepEqual(flipped([other], [], 'f'.repeat(40)), [other]);
+});
+
+test('the commit after a pre-fix commit on the default branch: the one whose first parent it is', async () => {
+  const get = async (path) => {
+    if (path === 'commits/p') return { sha: 'p', commit: { committer: { date: '2026-11-25T00:00:00Z' } } };
+    if (path.startsWith('commits?sha=main&since=2026-11-25T00%3A00%3A00Z&per_page=100&page=1'))
+      return [
+        { sha: 'm2', parents: [{ sha: 'c' }] },
+        { sha: 'c', parents: [{ sha: 'p' }, { sha: 'side' }] },
+        { sha: 'p', parents: [{ sha: 'o' }] },
+      ];
+    throw new Error(path);
+  };
+  assert.equal(await childOn('p', 'main', get), 'c');
+  assert.equal(await childOn('p', 'main', async (path) => (path === 'commits/p' ? get(path) : [])), null);
+});
+
+test("the fix a later test must pass on: the commit after the pre-fix one, or a named one on main inside the bug's life", async () => {
+  assert.equal(namedFix('Pre-fix commit: abcdef1\nFix commit: 1234abc'), '1234abc');
+  assert.equal(namedFix('Pre-fix commit: abcdef1'), null, 'the pre-fix line is not the fix line');
+  const issue = { number: 9, closed_at: '2026-11-30T00:00:00Z' };
+  const order = ['p', 'c', 'f', 'late', 'main'];
+  const dates = {
+    c: '2026-11-26T00:00:00Z',
+    f: '2026-11-28T00:00:00Z',
+    late: '2026-12-02T00:00:00Z',
+    off: '2026-11-27T00:00:00Z',
+    p: '2026-11-25T00:00:00Z',
+  };
+  const get = async (path) => {
+    let m = /^commits\/(\w+)$/.exec(path);
+    if (m) return dates[m[1]] ? { sha: m[1], commit: { committer: { date: dates[m[1]] } } } : null;
+    m = /^compare\/(\w+)\.\.\.(\w+)$/.exec(path);
+    if (m) {
+      const [a, b] = [order.indexOf(m[1]), order.indexOf(m[2])];
+      return { status: a < 0 || b < 0 ? 'diverged' : a === b ? 'identical' : a < b ? 'ahead' : 'behind' };
+    }
+    if (path.startsWith('commits?sha=main&since=')) return [{ sha: 'c', parents: [{ sha: 'p' }] }];
+    throw new Error(path);
+  };
+  assert.deepEqual(await fixOn(null, 'p', issue, 'main', get), { sha: 'c' }, 'by default the very next commit');
+  assert.deepEqual(await fixOn('f', 'p', issue, 'main', get), { sha: 'f' }, "a fix of several merges, named, inside the bug's life");
+  assert.match(
+    (await fixOn('late', 'p', issue, 'main', get)).error,
+    /later than #9's close/,
+    'planted: a commit after the close may pass for a later change',
+  );
+  assert.match(
+    (await fixOn('off', 'p', issue, 'main', get)).error,
+    /does not come after the pre-fix commit/,
+    'planted: a commit off the line',
+  );
+  assert.match((await fixOn('p', 'p', issue, 'main', get)).error, /does not come after/, 'planted: the pre-fix commit itself');
+});
+
+test('a class check already on the default branch, added by no pull request: run on the pre-fix commit and on the fix', () => {
+  const r = closedBug();
+  try {
+    r.commit(
+      { 'lib/sum-main.test.mjs': `${header}import { sum } from './sum.mjs';\ntest('sum', () => assert.equal(sum(2, 2), 4));\n` },
+      'a test on main for another reason',
+    );
+    r.commit({ 'lib/other.mjs': 'export const o = 1;\n' }, 'main moves on again');
+    const run = (file) =>
+      spawnSync('node', [SCRIPT, '--issue', '9', '--base', 'HEAD^1', '--before', r.before, '--tests', file], {
+        cwd: r.dir,
+        encoding: 'utf8',
+      });
+    const out = run('lib/sum-main.test.mjs');
+    assert.equal(out.status, 0, out.stdout + out.stderr);
+    assert.match(
+      out.stdout,
+      /::notice::`lib\/sum-main\.test\.mjs` fails on the code before this fix, by its own check \(sum: AssertionError.*it passes on the fix/,
+    );
+    assert.equal(r.git('status', '--porcelain'), '');
+    const without = spawnSync('node', [SCRIPT, '--issue', '9', '--tests', 'lib/sum-main.test.mjs'], { cwd: r.dir, encoding: 'utf8' });
+    assert.equal(without.status, 1);
+    assert.match(without.stdout, /needs --before/);
+  } finally {
+    r.done();
+  }
+  const exists = (p) => p === 'apps/a/src/x.test.ts' || p === 'apps/a/src/x.ts';
+  assert.equal(mainTestRefusal('apps/a/src/x.test.ts', exists), null);
+  assert.match(mainTestRefusal('apps/a/src/x.ts', exists), /is not a test file/, 'planted: product code named as the check');
+  assert.match(mainTestRefusal('apps/a/src/y.test.ts', exists), /is not on the default branch/);
+  assert.match(
+    mainTestRefusal('apps/../../etc/x.test.ts', () => true),
+    /is not a test file/,
+  );
+  assert.match(mainTestRefusal('', exists), /is not a test file/);
 });

@@ -5,11 +5,14 @@
 # shown so, though its test catches the bug. This replays one such fix: started by hand on the default branch with the
 # bug and the merged pull request, main's copy of tooling/ci/bug-test-base.mjs checks that the pull request merged and
 # is that bug's fix (`--merged`), and the same run as the open pull request's then judges its merge commit against the
-# commit before it. The job keeps the open pull request's job name, and the run is named after the bug and the pull
-# request, so a reader of its notices can tell which fix it proved. A run on any other branch does nothing: the code
-# that judges is main's, never a branch's.
+# commit before it (for a later test of a bug closed before it merged, the pre-fix commit it names). Given a test file
+# already on the default branch instead of a pull request, with the pre-fix commit (and the fix, when it took several
+# merges), it runs that test there and on the fix (`--main-test`). Wherever a pre-fix commit is named, a test counts
+# only where it fails there by its own check and passes on the fix. The job keeps the open pull request's job name, and
+# the run is named after the bug and the pull request or test, so a reader of its notices can tell what it proved. A run
+# on any other branch does nothing: the code that judges is main's, never a branch's.
 name: Bug test on a merged fix
-run-name: 'Bug test on the base: #${{ inputs.issue }} by #${{ inputs.pr }}'
+run-name: "Bug test on the base: #${{ inputs.issue }} by ${{ inputs.pr && format('#{0}', inputs.pr) || inputs.test }}"
 
 on:
   workflow_dispatch:
@@ -19,8 +22,20 @@ on:
         required: true
         type: string
       pr:
-        description: The merged pull request whose tests are replayed on the commit before its merge
-        required: true
+        description: The merged pull request whose tests are replayed on the commit before its merge (or give test)
+        required: false
+        type: string
+      test:
+        description: Instead of a pull request, a class check already on the default branch (its path)
+        required: false
+        type: string
+      before:
+        description: With test, the pre-fix commit
+        required: false
+        type: string
+      fix:
+        description: With test, the fix commit when the fix took several merges (else the commit after the pre-fix one)
+        required: false
         type: string
 
 permissions: {}
@@ -70,16 +85,26 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE: ${{ inputs.issue }}
           PR: ${{ inputs.pr }}
+          TEST: ${{ inputs.test }}
+          BEFORE: ${{ inputs.before }}
+          FIX: ${{ inputs.fix }}
         run: |
           git worktree add --detach "$RUNNER_TEMP/rules" HEAD
           script="$RUNNER_TEMP/rules/tooling/ci/bug-test-base.mjs"
           echo "script=$script" >> "$GITHUB_OUTPUT"
-          node "$script" --merged "$PR" --issue "$ISSUE"
+          if [ -n "$PR" ]; then
+            node "$script" --merged "$PR" --issue "$ISSUE"
+          else
+            node "$script" --main-test "$TEST" --issue "$ISSUE" --before "$BEFORE" --fix "$FIX"
+          fi
       - name: The fix's merge commit and the commit before it
         env:
           SHA: ${{ steps.fix.outputs.sha }}
+          BEFORE: ${{ steps.fix.outputs.before }}
+          AFTER: ${{ steps.fix.outputs.after }}
         run: |
           git fetch --no-tags --depth=2 origin "$SHA"
+          if [ -n "$BEFORE" ]; then git fetch --no-tags --depth=1 origin "$BEFORE" "$AFTER"; fi
           git checkout -q --detach "$SHA"
       - run: pnpm install --frozen-lockfile
       - uses: ./.github/actions/test-infra
@@ -87,10 +112,13 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-build-${{ runner.os }}-${{ steps.fix.outputs.sha }}
+          key: turbo-build-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-build-${{ runner.os }}-
       - name: The test for issue ${{ inputs.issue }} on the code before the fix
         env:
           ISSUE: ${{ inputs.issue }}
           SCRIPT: ${{ steps.fix.outputs.script }}
-        run: node "$SCRIPT" --issue "$ISSUE" --base HEAD^1
+          BEFORE: ${{ steps.fix.outputs.before }}
+          AFTER: ${{ steps.fix.outputs.after }}
+          TESTS: ${{ steps.fix.outputs.tests }}
+        run: node "$SCRIPT" --issue "$ISSUE" --base HEAD^1 --before "$BEFORE" --after "$AFTER" --tests "$TESTS"
