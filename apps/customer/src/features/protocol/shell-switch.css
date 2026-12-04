@@ -4,9 +4,10 @@
     display: inline-flex;
     flex: none;
     border: 1px solid var(--tb-line);
-    border-radius: var(--if-r-pill);
+    border-radius: var(--lit-radius-key);
     overflow: hidden;
-    font-size: var(--if-text-sm);
+    font-size: var(--lit-type-label-size);
+    line-height: var(--lit-type-label-line);
   }
   .web3-switch a {
     padding: var(--if-space-1) var(--if-space-3);
@@ -25,6 +26,6 @@
     display: flex;
     padding: var(--if-space-2) var(--if-space-4);
     background: var(--tb-bg);
-    border-bottom: 1px solid var(--tb-line);
+    border-block-end: 1px solid var(--tb-line);
   }
 }
