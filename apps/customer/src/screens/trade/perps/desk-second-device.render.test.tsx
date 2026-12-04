@@ -8,6 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDeskSort } from '../../../features/trade/venue/VenueKit';
 import { TableSortsProvider } from '../../../features/trade/venue/table-sort';
+import { FRESH_STORE, storeKey } from '../../charts/studies/model';
 import type { DeskMarket } from '../desk/market';
 import { DeskChartTools, type DeskChartMenu } from './DeskChartTools';
 import { DeskSettingsKey } from './DeskSettings';
@@ -137,7 +138,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-/** Takes the Volume indicator off, which every desk starts with. */
+/** Takes off the one indicator the desk was opened with. */
 async function removeVolume() {
   expect(indicators()).toHaveLength(1);
   await press(q('[data-testid="perps-fly-studies"] .lo-fly-row--plain'));
@@ -146,6 +147,7 @@ async function removeVolume() {
 
 describe('what the desk keeps with the account, on a second device', () => {
   it('the chart’s indicators', async () => {
+    door.value = { chart: { studies: FRESH_STORE } };
     await open('studies');
     await removeVolume();
     expect(indicators()).toEqual([]);
@@ -154,6 +156,7 @@ describe('what the desk keeps with the account, on a second device', () => {
   });
 
   it('indicators the account refuses go back, and say so', async () => {
+    door.value = { chart: { studies: FRESH_STORE } };
     await open('studies');
     door.refuse = 'identity.preferences_value_too_large';
     await removeVolume();
@@ -224,6 +227,7 @@ it('signed out, they stay on this device and reach no account', async () => {
   expect(q('[data-draw="Snap to data"]').getAttribute('aria-pressed')).toBe('true');
   expect(JSON.parse(q('output').textContent!).orders).toEqual({ perpetual: { sizeUnit: 'quote' }, option: { timeInForce: 'IOC' } });
   expect(door.version).toBe(0);
+  localStorage.setItem(storeKey(null, 'perp-desk'), JSON.stringify(FRESH_STORE));
   await open('studies', true);
   await removeVolume();
   await open('studies', true);
