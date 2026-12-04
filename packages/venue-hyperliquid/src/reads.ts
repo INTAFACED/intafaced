@@ -13,6 +13,7 @@ import {
   type UserVenueHistoryRange,
   type UserVenueBalance,
   type UserVenueFill,
+  type UserVenueFundingPayment,
   type UserVenueLeverage,
   type UserVenueFunding,
   type UserVenueMarket,
@@ -39,6 +40,7 @@ import {
   BPS_PER_X,
   FILLS_GRID_MS,
   FILLS_PAGE_CAP,
+  FUNDING_PAGE_CAP,
   HyperliquidCore,
   PERP_COLLATERAL_ASSET,
   PERP_QUOTE,
@@ -828,6 +830,63 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         x.filledAt.getTime() - y.filledAt.getTime() || compareTid(x.tid, y.tid) || (x.symbol < y.symbol ? -1 : x.symbol > y.symbol ? 1 : 0),
     );
     return this.asOf(list.map(({ tid: _tid, ...fill }) => fill));
+  }
+
+  /**
+   * Every funding payment the venue booked on the account's perpetual positions since `since` (`userFunding`, #12905):
+   * each `delta` of type `funding` is one period on one coin: `szi` the signed position then (above zero: long), `usdc`
+   * the signed amount as the venue booked it (below zero: paid), `fundingRate` the period's rate. The venue names no
+   * mark price per payment, so `markPrice` is null, never derived. A payment is named by its time and coin: the venue
+   * gives every funding entry the same empty hash. Pages as `fills` does, past the venue's cap of `FUNDING_PAGE_CAP`.
+   */
+  async fundingPayments(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFundingPayment[]>> {
+    const seen = new Map<string, { readonly time: number; readonly delta: { [key: string]: Json } }>();
+    const sinceMs = since.getTime();
+    let startTime = sinceMs;
+    for (;;) {
+      const page = arr(await this.info({ type: 'userFunding', user: this.user(account), startTime }), 'funding');
+      let added = 0;
+      let lastTime = startTime;
+      for (const entry of page) {
+        const e = obj(entry, 'funding entry');
+        const time = int(e.time, 'funding time');
+        const delta = obj(e.delta, 'funding delta');
+        if (delta.type !== 'funding') continue;
+        const id = `${time}:${str(delta.coin, 'funding coin')}`;
+        lastTime = Math.max(lastTime, time);
+        if (!seen.has(id)) {
+          added += 1;
+          if (time >= sinceMs) seen.set(id, { time, delta });
+        }
+      }
+      if (page.length < FUNDING_PAGE_CAP || added === 0) break;
+      if (lastTime === startTime)
+        throw refusal(
+          this.venue.id,
+          'venue_rejected',
+          `more than ${FUNDING_PAGE_CAP} funding payments at ${startTime}: cannot page past them`,
+        );
+      startTime = lastTime;
+    }
+    const list: UserVenueFundingPayment[] = [];
+    for (const [paymentId, { time, delta }] of seen) {
+      const coin = str(delta.coin, 'funding coin');
+      const m = await this.marketOfCoin(coin);
+      const szi = amt(delta.szi, 'funding szi');
+      list.push({
+        paymentId,
+        symbol: m?.symbol ?? coin,
+        side: compare(szi, ZERO) < 0 ? 'short' : 'long',
+        size: abs(szi),
+        markPrice: null,
+        rate: amt(delta.fundingRate, 'fundingRate'),
+        amount: amt(delta.usdc, 'funding usdc'),
+        asset: PERP_COLLATERAL_ASSET,
+        periodAt: new Date(time),
+      });
+    }
+    list.sort((x, y) => x.periodAt.getTime() - y.periodAt.getTime() || (x.symbol < y.symbol ? -1 : x.symbol > y.symbol ? 1 : 0));
+    return this.asOf(list);
   }
 
   async positions(account: UserVenueAccount): Promise<AsOf<readonly UserVenuePosition[]>> {

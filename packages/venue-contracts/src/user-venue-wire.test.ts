@@ -65,6 +65,11 @@ describe('user-venue wire', () => {
       maxOrderNotional: null,
     });
     expect(() => decodeVenueWire({ maxOrderQty: 5 })).toThrow(/decimal string/);
+    // A funding payment the venue booked with no mark (#12905): null both ways, a decimal string when it names one.
+    const payment = { paymentId: '1:ETH', markPrice: null, amount: parseAmount('-0.5'), periodAt: new Date('2026-12-03T23:00:00.000Z') };
+    expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire([payment]))))).toEqual([payment]);
+    expect(decodeVenueWire({ markPrice: '2000.5' })).toEqual({ markPrice: parseAmount('2000.5') });
+    expect(() => decodeVenueWire({ markPrice: 2000 })).toThrow(/decimal string/);
     expect(() => decodeVenueWire({ maxOrderNotional: { value: '1' } })).toThrow(VenueWireError);
     // A name some type also uses for an object still decodes field by field.
     expect(decodeVenueWire({ builderFee: { builder: '0xb', feeBps: '1' }, fee: { known: true, value: '0.5' } })).toEqual({

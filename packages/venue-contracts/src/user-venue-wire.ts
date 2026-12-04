@@ -179,6 +179,8 @@ const NULLABLE_AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'leaderShare',
   // UserVenueValidator.totalStake (J-cex-spot-21 #1): null where not published
   'totalStake',
+  // UserVenueFundingPayment.markPrice (#12905): null where the venue names no mark with a payment
+  'markPrice',
 ]);
 
 const DATE_FIELDS: ReadonlySet<string> = new Set([
