@@ -56,10 +56,15 @@ const INTENT: OrderIntent = {
 };
 
 /** The account as the review reads it: only the venue's record of the builder approval, which says none yet. */
-const account = {
-  approval: { data: { asOf: ASOF, value: '0' }, failure: null, reload: vi.fn() },
+const polled = { data: null, failure: null, reload: () => undefined } as const;
+const account: VenueAccount = {
+  balances: polled,
+  openOrders: polled,
+  fills: polled,
+  positions: polled,
+  approval: { data: { asOf: ASOF, venueId: 'hyperliquid', value: '0' }, failure: null, reload: () => undefined },
   reload: vi.fn(),
-} as unknown as VenueAccount;
+};
 
 let host: HTMLDivElement;
 let root: Root | null = null;

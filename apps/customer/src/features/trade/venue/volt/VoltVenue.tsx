@@ -95,7 +95,7 @@ export function OutcomeLine({
   result: ActionResult | null;
   owner: string | null;
   venueId?: string;
-  /** The result is the builder fee approval asked before an order, whose `confirm` button sends it (#13368). */
+  /** The result is the builder fee approval asked before an order, whose `confirm` button sends it. */
   approval?: { confirm?: string };
 }) {
   const { t } = venueCopy.useCopy();
