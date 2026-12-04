@@ -368,7 +368,8 @@
 :root [data-slot='dialog-content'] {
   border: 0;
   border-radius: var(--lit-radius-panel);
-  background: var(--lit-sheen), var(--lit-solid-bg);
+  --lt-ground: var(--lit-solid-bg);
+  background: var(--lit-sheen), var(--lt-ground);
   box-shadow:
     var(--lit-solid-lip),
     0 1.875rem 5rem -1.25rem var(--lit-scrim);
