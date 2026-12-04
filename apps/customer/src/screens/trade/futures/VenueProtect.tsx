@@ -40,7 +40,16 @@ import { whenConnected } from '../../../features/trade/venue/session-signer';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { useDeskView } from './desk-view';
 import { venueProtectCopy } from './venue-protect-copy';
-import { PROTECTION_FIELDS, canonical, closingSide, coverage, protectionClientId, sizeToClose, whereItRests } from './venue-protect-logic';
+import {
+  PROTECTION_FIELDS,
+  canonical,
+  closingSide,
+  coverage,
+  exitWrongSide,
+  protectionClientId,
+  sizeToClose,
+  whereItRests,
+} from './venue-protect-logic';
 
 type PT = ReturnType<typeof venueProtectCopy.useCopy>['t'];
 type Field = 'triggerPrice' | 'limitPrice' | 'trailingDistance';
@@ -246,6 +255,23 @@ export function ProtectDialog({
    * position has no stop, as with the breakeven stop (svc-trade protections.ts `breakeven`); a failed second step says so.
    * Both are reduce-only, so a daily loss limit never holds them.
    */
+  async function refusalOnMarkNow(p: ProtectionView, trigger: string): Promise<Refusal | null> {
+    if (p.triggerSource !== 'mark') return null;
+    const held = { kind: kindWords(t, p.kind).toLowerCase(), from: p.triggerPrice ?? '' };
+    const read = await venue.markets();
+    if (!read.ok) return { message: t('Move mark unread', { detail: read.message, ...held }), code: read.code ?? null };
+    const mark = read.data.value.find((m) => m.symbol === p.symbol)?.mark;
+    if (!mark?.known) return null;
+    const leg = p.kind === 'take_profit' ? 'take_profit' : 'stop_loss';
+    const entry = p.side === 'sell' ? 'buy' : 'sell';
+    if (!exitWrongSide(entry, leg, trigger, mark.value)) return null;
+    const above = (leg === 'take_profit') === (entry === 'buy');
+    return {
+      message: t(above ? 'Move wrong side above' : 'Move wrong side below', { mark: mark.value, ...held }),
+      code: 'trade.protection_wrong_side',
+    };
+  }
+
   async function move(p: ProtectionView, trigger: string): Promise<{ moved: true } | { refusal: Refusal }> {
     if (busy.current) return { refusal: { message: t('Move busy'), code: null } };
     if (!positive(trigger)) return { refusal: { message: t('Field invalid', { field: t('Trigger price') }), code: null } };
@@ -255,6 +281,8 @@ export function ProtectDialog({
     busy.current = true;
     setSending(true);
     try {
+      const crossed = await refusalOnMarkNow(p, canonical(trigger));
+      if (crossed) return { refusal: crossed };
       const cancelled = await run({ kind: 'cancel_order', symbol: p.symbol, clientOrderKey: p.actionKey });
       const notCancelled = refusalOf(cancelled, (r) => outcomeText(v, r));
       if (notCancelled) return { refusal: notCancelled };
