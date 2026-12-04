@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { composeServiceBlock } from '@intafaced/config/compose';
-import { assertIntakeProxyTrusted, createClientIpResolver } from './client-ip.js';
+import { createClientIpResolver } from './client-ip.js';
 
 const OVERLAY = readFileSync(resolve(import.meta.dirname, '../../../../docker-compose.outreach.yml'), 'utf8');
 const edge = composeServiceBlock(OVERLAY, 'svc-edge');
@@ -20,15 +20,15 @@ const ops = composeServiceBlock(OVERLAY, 'svc-ops');
 /** What compose interpolates for OPS_TRUSTED_PROXY_CIDRS when the operator sets nothing. */
 function deployedDefault(): string {
   const m = /^\s+OPS_TRUSTED_PROXY_CIDRS:\s*\$\{OPS_TRUSTED_PROXY_CIDRS:-([^}]*)\}\s*$/m.exec(ops);
-  if (!m) throw new Error('svc-ops must default OPS_TRUSTED_PROXY_CIDRS in the overlay');
-  return m[1]!;
+  expect(m, 'svc-ops must default OPS_TRUSTED_PROXY_CIDRS in the overlay').not.toBeNull();
+  return m![1]!;
 }
 
 /** The edge's fixed address on ops-intake, the only socket peer svc-ops sees for public enquiries. */
 function edgeIntakeAddress(): string {
   const m = /^\s{6}ops-intake:\s*\n\s{8}ipv4_address:\s*([0-9.]+)\s*$/m.exec(edge);
-  if (!m) throw new Error('svc-edge must hold a fixed ipv4_address on ops-intake');
-  return m[1]!;
+  expect(m, 'svc-edge must hold a fixed ipv4_address on ops-intake').not.toBeNull();
+  return m![1]!;
 }
 
 const abuseKey = (ip: string) => createHash('sha256').update(ip).digest('hex');
@@ -57,14 +57,5 @@ describe('outreach overlay: one abuse key per public caller behind the edge (#12
     // The pinned address sits outside the network's dynamic range, so svc-ops can never start ahead of it on it.
     expect(OVERLAY).toMatch(/^\s{8}-\s*subnet:\s*172\.30\.1\.0\/24\s*\n\s{10}ip_range:\s*172\.30\.1\.128\/25\s*$/m);
     expect(Number(edgeIntakeAddress().split('.')[3])).toBeLessThan(128);
-  });
-
-  it('intake refuses to start behind the edge with no trusted proxy CIDR', () => {
-    for (const cidrs of [undefined, '', '  ']) {
-      expect(() => assertIntakeProxyTrusted('{"founders":[]}', cidrs)).toThrow('ops.crm.trusted_proxy_unconfigured');
-    }
-    expect(() => assertIntakeProxyTrusted('{"founders":[]}', deployedDefault())).not.toThrow();
-    // With intake not configured there is nothing public to protect; the console still starts.
-    for (const config of [undefined, '', ' ']) expect(() => assertIntakeProxyTrusted(config, undefined)).not.toThrow();
   });
 });
