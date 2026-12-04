@@ -67,7 +67,7 @@ const SLOW_READS = new Set(['meta', 'spotMeta', 'perpDexs']);
  * (`predictedFundings`), which is paid once an hour: an answer kept from before the hour turned is read again (`info`).
  */
 const HISTORY_READS = new Set(['historicalOrders', 'portfolio', 'predictedFundings']);
-const HOUR_MS = 3_600_000;
+export const HOUR_MS = 3_600_000;
 /**
  * An account's reads that change only by its own signed action of another kind than an order or a cancel: its fee
  * rates (`userFees`, by its volume over days), its builder approval (`maxBuilderFee`), its session keys (`extraAgents`)
