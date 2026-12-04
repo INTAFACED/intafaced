@@ -23,6 +23,7 @@ import { PriceBell } from '../../charts/PriceBell';
 import { useReadClock } from '../../charts/candle-countdown';
 import { useCrosshairSnap } from '../../../shared/crosshair-snap';
 import type { ChartOrderLine } from '../chart/PriceChart';
+import type { VenuePrint } from '../../../features/trade/venue-api';
 import { ChartSourceContext, type ChartSource } from '../chart/chart-source';
 import type { DeskMarket } from '../desk/market';
 import { isChartInterval } from '../desk/chart-setting';
@@ -49,6 +50,7 @@ import { futuresVenueCopy } from '../futures/venue-copy';
 import { BOOK_ZOOM, CHART_RANGES, rangeRead, type ChartRange } from './chart-ranges';
 import { perpsChartCopy } from './chart-copy';
 import { perpsCopy } from './copy';
+import { spotVenueCopy } from '../desk/venue-copy';
 import { dayPnl, perpUnit, useAccountHistory } from './DeskAccount';
 import { usePanelItems, type PanelHead } from './Panel';
 import { ChartSearch } from './ChartSearch';
@@ -158,6 +160,7 @@ export function PerpsChart({
   testId = 'perps-chart',
   bookStartsOpen = true,
   view: heldView,
+  spot,
 }: {
   market: VenueMarket;
   test: boolean;
@@ -180,6 +183,8 @@ export function PerpsChart({
    * picked keeps the interval the panel already has. Absent, the chart holds its own.
    */
   view?: ChartViewState;
+  /** The spot desk's chart (`SpotChart`); absent, the futures desk's, exactly as before. */
+  spot?: SpotChart;
 }) {
   const p = perpsCopy.useCopy().t;
   const { t } = perpsChartCopy.useCopy();
@@ -392,26 +397,47 @@ export function PerpsChart({
               <Button
                 tone="bare"
                 className="buy-btn"
-                aria-label={t('Chart long', { symbol })}
+                aria-label={t(spot ? 'Chart buy' : 'Chart long', { symbol })}
                 data-testid="perps-chart-long"
                 onClick={() => layers.toTicket('buy')}
               >
-                {t('Long')}
+                {t(spot ? 'Buy' : 'Long')}
               </Button>
               <Button
                 tone="bare"
                 className="short-btn"
-                aria-label={t('Chart short', { symbol })}
+                aria-label={t(spot ? 'Chart sell' : 'Chart short', { symbol })}
                 data-testid="perps-chart-short"
                 onClick={() => layers.toTicket('sell')}
               >
-                {t('Short')}
+                {t(spot ? 'Sell' : 'Short')}
               </Button>
-              <span className="position-pill" role="img" aria-label={position} title={position} data-testid="perps-chart-position">
-                <RdIcon name="info" size={12} />
-              </span>
+              {spot ? null : (
+                <span className="position-pill" role="img" aria-label={position} title={position} data-testid="perps-chart-position">
+                  <RdIcon name="info" size={12} />
+                </span>
+              )}
               <div className="ohlc" ref={setReadout} />
             </div>
+            {spot ? (
+              <div className="pdc-spot" data-testid="perps-chart-spot">
+                <SpotFigures market={market} last={last} />
+                <div className="timeframe-row pdc-intervals" role="group" aria-label={t('Chart intervals')} onKeyDown={moveFocusByArrow}>
+                  {CHART_INTERVALS.map((id) => (
+                    <Button
+                      key={id}
+                      tone="bare"
+                      className={range === null && id === picked ? 'tf is-active' : 'tf'}
+                      aria-pressed={range === null && id === picked}
+                      onClick={() => setView({ range: null, picked: id, volume })}
+                    >
+                      {intervalLabel(id)}
+                    </Button>
+                  ))}
+                </div>
+                {spot.tools ? <div className="pdc-spot-tools">{spot.tools}</div> : null}
+              </div>
+            ) : null}
             <ReadProblem failure={candles.failure ?? (unverified ? null : tape.failure)} venueName={venueName} />
             <div className="chart-body">
               {chart === null && candles.failure ? (
@@ -583,8 +609,20 @@ export function PerpsChart({
               </Button>
             </div>
           </div>
-          <BookColumn id={bookId} market={market} venueName={venueName} layers={layers} hidden={!bookOpen} />
+          <BookColumn
+            id={bookId}
+            market={market}
+            venueName={venueName}
+            layers={layers}
+            hidden={!bookOpen}
+            spot={spot ? { onPickPrice: spot.onPickPrice } : undefined}
+          />
         </div>
+        {spot?.below ? (
+          <div className="pdc-below" data-testid="perps-chart-below">
+            {spot.below}
+          </div>
+        ) : null}
       </ChartSourceContext.Provider>
     </section>
   );
@@ -628,6 +666,7 @@ export function BookColumn({
   layers,
   hidden = false,
   only,
+  spot,
 }: {
   /** The column's own id, which the panel's toggle names: each panel on the desk makes its own. */
   id: string;
@@ -636,6 +675,11 @@ export function BookColumn({
   layers: ChartLayers;
   hidden?: boolean;
   only?: 'book' | 'tape';
+  /**
+   * The spot desk's column: Buy and Sell, no position figures (a spot desk holds none), its rows marked as the spot
+   * journeys read them, and a level or a print clicked puts its price on the limit tickets (`onPickPrice`), nothing sent.
+   */
+  spot?: Pick<SpotChart, 'onPickPrice'>;
 }) {
   const { t } = perpsChartCopy.useCopy();
   const venue = useVenueApi();
@@ -700,10 +744,10 @@ export function BookColumn({
         last: t('Last trade'),
         pick: (price) => t('Pick price', { price }),
       }}
-      onPick={pick}
-      rowMarks={(_, side) => ({ 'data-testid': 'perps-book-row', 'data-side': side })}
-      priceMarks={{ 'data-testid': 'perps-book-price' }}
-      amountMarks={{ 'data-testid': 'perps-book-amount' }}
+      onPick={spot ? spot.onPickPrice : pick}
+      rowMarks={(_, side) => ({ 'data-testid': spot ? 'venue-book-row' : 'perps-book-row', 'data-side': side })}
+      priceMarks={{ 'data-testid': spot ? 'venue-book-price' : 'perps-book-price' }}
+      amountMarks={{ 'data-testid': spot ? 'venue-book-amount' : 'perps-book-amount' }}
     />
   ) : (
     <p className="lt-note" role="status">
@@ -731,7 +775,14 @@ export function BookColumn({
           amount: t('Size col', { base: market.baseAsset }),
           side: (side) => (side === 'buy' ? t('Taker buy') : side === 'sell' ? t('Taker sell') : t('Side not published')),
         }}
-        rowMarks={(print) => ({ 'data-testid': 'perps-tape-row', 'data-side': print.side ?? 'unknown' })}
+        onPick={spot?.onPickPrice}
+        rowMarks={(print) =>
+          spot
+            ? { 'data-testid': 'venue-tape-row', 'data-trade-id': print.id, 'data-side': print.side ?? 'unknown' }
+            : { 'data-testid': 'perps-tape-row', 'data-side': print.side ?? 'unknown' }
+        }
+        priceMarks={spot ? { 'data-testid': 'venue-tape-price' } : undefined}
+        amountMarks={spot ? { 'data-testid': 'venue-tape-amount' } : undefined}
       />
     ) : (
       <p className="lt-note" role="status">
@@ -749,16 +800,16 @@ export function BookColumn({
     >
       {only === 'tape' ? null : (
         <>
-          <PnlHead market={market} layers={layers} />
+          {spot ? null : <PnlHead market={market} layers={layers} />}
           <div className="pdc-sides" role="group" aria-label={t('Book and trades')} data-testid="perps-book-sides" data-lit-keys="tight">
             <Button
               tone="up"
               size="sm"
-              aria-label={t('Ticket long', { symbol })}
+              aria-label={t(spot ? 'Ticket buy' : 'Ticket long', { symbol })}
               data-testid="perps-book-long"
               onClick={() => layers.toTicket('buy', { size })}
             >
-              {t('Long')}
+              {t(spot ? 'Buy' : 'Long')}
             </Button>
             <span className="pdc-size" data-testid="perps-book-size" data-lit-keys="stepper">
               <Button tone="quiet" size="sm" aria-label={t('Less size', { base: market.baseAsset })} onClick={() => stepSize(-1)}>
@@ -779,11 +830,11 @@ export function BookColumn({
             <Button
               tone="down"
               size="sm"
-              aria-label={t('Ticket short', { symbol })}
+              aria-label={t(spot ? 'Ticket sell' : 'Ticket short', { symbol })}
               data-testid="perps-book-short"
               onClick={() => layers.toTicket('sell', { size })}
             >
-              {t('Short')}
+              {t(spot ? 'Sell' : 'Short')}
             </Button>
           </div>
         </>
@@ -900,5 +951,69 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: ChartLayers 
         {t('Open orders', { count: String(layers.openOrders) })}
       </p>
     </div>
+  );
+}
+
+/**
+ * The spot desk's chart (#12919): the redesign's chart with Buy and Sell where futures says Long and Short, the venue's
+ * last price, best bid and ask and their time over the candles, the interval keys, no position figures (a spot desk holds
+ * none), and the book's and trades' rows marked as the spot journeys read them. Buy and Sell only bring the ticket up;
+ * nothing on the chart sends an order but "Trade from the chart" with instant placement on, as before.
+ */
+export interface SpotChart {
+  /** On the chart's own bar: the chart's market and the DOM's key (J-charts-desk-14). */
+  tools?: ReactNode;
+  /** Under the chart: "Trade from the chart" and the DOM, when it is open (J-charts-desk-14). */
+  below?: ReactNode;
+  /** A book level or a print clicked: its price on the limit tickets, the sizes kept, nothing reviewed or sent. */
+  onPickPrice?: (price: string) => void;
+}
+
+/** The venue's own last price, best bid and ask, and the book's as-of time on the person's clock (J-cex-spot-01 #5). */
+function SpotFigures({ market, last }: { market: VenueMarket; last: VenuePrint | undefined }) {
+  const { t } = spotVenueCopy.useCopy();
+  const venue = useVenueApi();
+  const { timeZone } = usePreferences();
+  // The column's own read (BookColumn), shared by its key: no second request.
+  const book = useVenueRead((signal) => venue.book(market.symbol, BOOK_DEPTH, signal), `venue-book:${market.symbol}`, VENUE_POLL_MS);
+  const bookAt = useFreshAsOf(book.data);
+  const bid = book.data?.value.bids[0];
+  const ask = book.data?.value.asks[0];
+  // "15 Nov 2026, 17:33:51", as the venue account panel shows the venue's time.
+  const asOf = (iso: string) => {
+    try {
+      const text = dateTimeFormatter({ timeZone: zoneName(timeZone), dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(
+        new Date(iso),
+      );
+      return timeZone === 'device' ? text : `${text} ${timeZone}`;
+    } catch {
+      return iso;
+    }
+  };
+  return (
+    <dl className="pdc-figures" data-testid="venue-ticker">
+      <div>
+        <dt>{t('Last price')}</dt>
+        <dd className="lt-num" data-testid="venue-last" data-trade-id={last?.tradeId}>
+          {last ? `${displayAmount(last.price)} ${market.quoteAsset}` : t('No print')}
+        </dd>
+      </div>
+      <div>
+        <dt>{t('Best bid')}</dt>
+        <dd className="lt-num" data-testid="venue-best-bid">
+          {bid ? displayAmount(bid.price) : t('Side empty')}
+        </dd>
+      </div>
+      <div>
+        <dt>{t('Best ask')}</dt>
+        <dd className="lt-num" data-testid="venue-best-ask">
+          {ask ? displayAmount(ask.price) : t('Side empty')}
+        </dd>
+      </div>
+      <div>
+        <dt>{t('Market data as of')}</dt>
+        <dd data-testid="venue-market-as-of">{bookAt ? asOf(bookAt) : '…'}</dd>
+      </div>
+    </dl>
   );
 }

@@ -673,3 +673,135 @@ describe('the perp chart panel', () => {
     }
   });
 });
+
+describe('the spot desk’s chart (#12919)', () => {
+  const pickPrice = vi.fn();
+  const drawSpot = (l: ChartLayers) =>
+    act(() =>
+      root.render(
+        <div data-palette="lime-a">
+          <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+            <DeskViewProvider value={{ hideBalances: false }}>
+              <PerpsChart
+                market={BTC}
+                test
+                venueName="TEST Venue"
+                layers={l}
+                head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+                spot={{
+                  tools: <span data-testid="test-spot-tools" />,
+                  below: <span data-testid="test-spot-below" />,
+                  onPickPrice: pickPrice,
+                }}
+              />
+            </DeskViewProvider>
+          </DeskSettingsProvider>
+        </div>,
+      ),
+    );
+  const count = (id: string) => host.querySelectorAll(`[data-testid="${id}"]`).length;
+  const buttonNames = () =>
+    [...host.querySelectorAll('button')].map((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').toLowerCase());
+  beforeEach(() => pickPrice.mockReset());
+
+  it("draws once each figure the spot journeys read, inside the market: the venue's last print, best bid and ask and their time", () => {
+    drawSpot(layers({ position: null }));
+    for (const id of [
+      'venue-market',
+      'venue-chart',
+      'venue-ticker',
+      'venue-last',
+      'venue-best-bid',
+      'venue-best-ask',
+      'venue-market-as-of',
+    ])
+      expect([id, count(id)]).toEqual([id, 1]);
+    const market = byId('venue-market');
+    for (const id of ['venue-last', 'venue-best-bid', 'venue-best-ask', 'venue-market-as-of'])
+      expect(market.querySelector(`[data-testid="${id}"]`)).not.toBeNull();
+    expect(byId('venue-last').textContent).toBe('60,030 USDC');
+    expect(byId('venue-last').dataset.tradeId).toBe('t1');
+    expect(byId('venue-best-bid').textContent).toBe('60,029');
+    expect(byId('venue-best-ask').textContent).toBe('60,031');
+    expect(byId('venue-market-as-of').textContent).toMatch(/^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}:\d{2}/);
+  });
+
+  it('marks each book row by its side and each trade row by the venue’s trade id, as the spot journeys read them', () => {
+    drawSpot(layers({ position: null }));
+    const market = byId('venue-market');
+    const rows = (side: string) => [...market.querySelectorAll(`[data-testid="venue-book-row"][data-side="${side}"]`)];
+    expect(rows('ask')).toHaveLength(10);
+    expect(rows('bid')).toHaveLength(10);
+    expect(rows('bid')[0]!.querySelector('[data-testid="venue-book-price"]')!.textContent).toBe('60,029');
+    expect(rows('bid')[0]!.querySelector('[data-testid="venue-book-amount"]')!.textContent).toBe('1.5');
+    expect(count('perps-book-row')).toBe(0);
+    const tab = [...market.querySelectorAll<HTMLElement>('[role="tab"]')].find((el) => el.textContent?.trim() === 'Last trades')!;
+    press(tab);
+    const prints = [...market.querySelectorAll<HTMLElement>('[data-testid="venue-tape-row"]')];
+    expect(prints).toHaveLength(1);
+    expect(prints[0]!.dataset.tradeId).toBe('t1');
+    expect(prints[0]!.dataset.side).toBe('buy');
+    expect(prints[0]!.querySelector('[data-testid="venue-tape-price"]')!.textContent).toBe('60,030');
+    expect(prints[0]!.querySelector('[data-testid="venue-tape-amount"]')!.textContent).toBe('0.2');
+    expect(count('perps-tape-row')).toBe(0);
+  });
+
+  it('"Chart intervals" holds one pressed interval, inside the chart, and a press asks the venue for that interval', () => {
+    drawSpot(layers({ position: null }));
+    const groups = byId('venue-chart').querySelectorAll('[role="group"][aria-label="Chart intervals"]');
+    expect(groups).toHaveLength(1);
+    const pressed = () => [...groups[0]!.querySelectorAll('button[aria-pressed="true"]')].map((b) => b.textContent);
+    expect(pressed()).toEqual(['5m']);
+    press([...groups[0]!.querySelectorAll('button')].find((b) => b.textContent === '15m')!);
+    expect(pressed()).toEqual(['15m']);
+    expect(asked).toContain('venue-candles:BTC-PERP:15m');
+  });
+
+  it('says Buy and Sell, never Long or Short, and no button’s name reads "buy btc": the ticket’s own "Buy BTC" stays the one', () => {
+    drawSpot(layers({ position: null }));
+    const words = [...host.querySelectorAll('button')].map((b) => b.textContent?.trim());
+    expect(words).toContain('Buy');
+    expect(words).toContain('Sell');
+    expect(words).not.toContain('Long');
+    expect(words).not.toContain('Short');
+    expect(buttonNames().filter((name) => name.includes('buy btc'))).toEqual([]);
+    expect(buttonNames()).toContain('set the ticket to buy on btc-perp');
+    // A spot desk holds no position: no position figure, no P&L head.
+    expect(count('perps-chart-position')).toBe(0);
+    expect(count('perps-book-pnl')).toBe(0);
+  });
+
+  it('Buy and Sell only bring the ticket up, and a book level only puts its price on the tickets: nothing goes to the venue', () => {
+    const l = layers({ position: null });
+    drawSpot(l);
+    press(byId('perps-chart-long'));
+    press(byId('perps-chart-short'));
+    expect(l.toTicket).toHaveBeenNthCalledWith(1, 'buy');
+    expect(l.toTicket).toHaveBeenNthCalledWith(2, 'sell');
+    press(byId('perps-book-long'));
+    expect(l.toTicket).toHaveBeenLastCalledWith('buy', { size: '0.01' });
+    const level = [...host.querySelectorAll<HTMLElement>('[data-testid="venue-book-price"]')].find((p) => p.textContent === '60,031')!;
+    press(level.querySelector('button')!);
+    expect(pickPrice).toHaveBeenCalledWith('60031', 'ask');
+    expect(l.toTicket).toHaveBeenCalledTimes(3);
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('draws the chart’s market and the DOM key in the chart, and "Trade from the chart" and the DOM under it', () => {
+    drawSpot(layers({ position: null }));
+    expect(byId('venue-chart').querySelector('[data-testid="test-spot-tools"]')).not.toBeNull();
+    expect(byId('perps-chart-below').querySelector('[data-testid="test-spot-below"]')).not.toBeNull();
+  });
+
+  it('without `spot`, the futures chart draws as it did: Long and Short, its own row marks, no spot figures or interval keys', () => {
+    draw(layers());
+    for (const id of ['venue-ticker', 'venue-last', 'venue-best-bid', 'venue-book-row', 'perps-chart-spot', 'perps-chart-below'])
+      expect([id, count(id)]).toEqual([id, 0]);
+    expect(host.querySelectorAll('[role="group"][aria-label="Chart intervals"]')).toHaveLength(0);
+    expect(count('perps-book-row')).toBe(20);
+    expect(count('perps-chart-position')).toBe(1);
+    expect(count('perps-book-pnl')).toBe(1);
+    expect(byId('perps-chart-long').textContent).toBe('Long');
+    expect(byId('perps-book-short').textContent).toBe('Short');
+  });
+});

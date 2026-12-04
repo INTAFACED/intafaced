@@ -1,4 +1,5 @@
 import { ActionLimitWarning } from '../../../features/trade';
+import type { SpotChart } from '../perps/PerpsChart';
 import { useCallback, useContext, useMemo, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { Skeleton } from '@intafaced/ui/lit/templates';
@@ -120,10 +121,10 @@ export interface DeskParts {
    */
   account?: (figures: React.ReactNode) => React.ReactNode;
   /**
-   * The desk's own chart, bound to its one market: when set, the frame draws it in its one chart panel instead of its own
-   * chart, and refuses a second chart.
+   * The spot desk's own parts of the chart (`SpotChart`: the chart's market, the DOM, "Trade from the chart"), drawn by the
+   * chart on the desk's own market; absent on the futures desk.
    */
-  chartPanel?: React.ReactNode;
+  spotChart?: SpotChart;
   /**
    * The layers a chart on `shown` draws, from the account's record as it is `now`. A panel that draws them reads the
    * record itself (`useDeskLayers`), so a change to it redraws that panel, not the desk.
