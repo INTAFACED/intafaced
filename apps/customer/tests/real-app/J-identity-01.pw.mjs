@@ -166,7 +166,7 @@ test(`${J} #1 fills the form with channel, country, birth date and account type;
   expect(young.message).toBe('You must be at least 18 to open an account.');
   await details(page, who, { dateOfBirth: '2015-01-01' });
   await expect(notice(page)).toContainText('You are under the minimum age to open an account. Nothing was created.');
-  await expect(notice(page).locator('small')).toHaveText('identity.underage');
+  await expect(notice(page).locator('small')).toHaveText('Reference · identity.underage');
   await expect(page.getByRole('heading', { name: /Check your email/i })).toHaveCount(0);
   expect((await gainedSince(page, first)).filter((line) => line.includes(who.email) || line.includes(who.handle))).toEqual([]);
   await noAccount(who);
@@ -179,7 +179,7 @@ test(`${J} #1 fills the form with channel, country, birth date and account type;
   expect(blocked.message).toBe('We cannot open accounts for this country right now.');
   await details(page, who, { country: 'AQ' });
   await expect(notice(page)).toContainText('We cannot open accounts for this country right now. Nothing was created.');
-  await expect(notice(page).locator('small')).toHaveText('identity.region_blocked');
+  await expect(notice(page).locator('small')).toHaveText('Reference · identity.region_blocked');
   await expect(page.getByRole('heading', { name: /Check your email/i })).toHaveCount(0);
   expect((await gainedSince(page, first)).filter((line) => line.includes(who.email) || line.includes(who.handle))).toEqual([]);
   await noAccount(who);
@@ -229,7 +229,7 @@ test(`${J} #1 fills the form with channel, country, birth date and account type;
   try {
     await details(page, who);
     await expect(notice(page)).toContainText('Sign-up is closed right now. Nothing was created.', { timeout: 15_000 });
-    await expect(notice(page).locator('small')).toHaveText('identity.registration_closed');
+    await expect(notice(page).locator('small')).toHaveText('Reference · identity.registration_closed');
     await expect(page.getByRole('heading', { name: /Check your email/i })).toHaveCount(0);
     await noAccount(who);
 
@@ -239,7 +239,7 @@ test(`${J} #1 fills the form with channel, country, birth date and account type;
     await restartService('identity', { LOCAL_STACK_IDENTITY_REGISTRATION: 'closed', LOCAL_STACK_IDENTITY_INVITED: invited.email });
     await details(page, who);
     await expect(notice(page)).toContainText('Sign-up is closed right now. Nothing was created.', { timeout: 15_000 });
-    await expect(notice(page).locator('small')).toHaveText('identity.registration_closed');
+    await expect(notice(page).locator('small')).toHaveText('Reference · identity.registration_closed');
     await noAccount(who);
     await details(page, invited);
     await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toBeVisible();
@@ -887,7 +887,7 @@ test(`${J} #9 a blocked province is refused with its reason, a US person from th
   await expect(page.getByLabel(/^Province or territory you live in/).locator('option', { hasText: 'Quebec' })).toHaveCount(1);
   await details(page, who, { country: 'CA' });
   await expect(notice(page)).toContainText('Choose the province or territory you live in from the list. Nothing was created.');
-  await expect(notice(page).locator('small')).toHaveText('identity.subdivision_required');
+  await expect(notice(page).locator('small')).toHaveText('Reference · identity.subdivision_required');
   await nothingMade(page, who, first);
 
   // A blocked province (Ontario, on the shipped launch list): refused identity.region_blocked with its reason in plain
@@ -901,7 +901,7 @@ test(`${J} #9 a blocked province is refused with its reason, a US person from th
   await expect(notice(page)).toContainText(
     'We cannot open an account where you live. Ontario, Canada is not served at launch. Nothing was created.',
   );
-  await expect(notice(page).locator('small')).toHaveText('identity.region_blocked');
+  await expect(notice(page).locator('small')).toHaveText('Reference · identity.region_blocked');
   await nothingMade(page, who, first);
 
   // A US person living in Germany, where the owner's list blocks US persons: refused from their own answer.
@@ -914,7 +914,7 @@ test(`${J} #9 a blocked province is refused with its reason, a US person from th
   await expect(notice(page)).toContainText(
     'We cannot open accounts for US persons (US citizens, green-card holders and US residents, wherever they live). This is from your own answer. Nothing was created.',
   );
-  await expect(notice(page).locator('small')).toHaveText('identity.us_person_blocked');
+  await expect(notice(page).locator('small')).toHaveText('Reference · identity.us_person_blocked');
   await nothingMade(page, who, first);
 
   // The question left unanswered: refused, never taken as no, by identity and on the page.
@@ -926,7 +926,7 @@ test(`${J} #9 a blocked province is refused with its reason, a US person from th
   await expect(page.getByRole('radio', { name: /Yes, I am a US person/i })).not.toBeChecked();
   await expect(page.getByRole('radio', { name: /No, I am not a US person/i })).not.toBeChecked();
   await expect(notice(page)).toContainText('Answer whether you are a US person. We never take a blank answer as no. Nothing was created.');
-  await expect(notice(page).locator('small')).toHaveText('identity.us_person_unanswered');
+  await expect(notice(page).locator('small')).toHaveText('Reference · identity.us_person_unanswered');
   await nothingMade(page, who, first);
 
   // With the owner's blocked list blank, sign-up refuses and says the list is not set; nothing is made.
@@ -937,7 +937,7 @@ test(`${J} #9 a blocked province is refused with its reason, a US person from th
     await expect(notice(page)).toContainText('Sign-up is paused: the blocked-countries list is not set. Nothing was created.', {
       timeout: 15_000,
     });
-    await expect(notice(page).locator('small')).toHaveText('identity.screening_unset');
+    await expect(notice(page).locator('small')).toHaveText('Reference · identity.screening_unset');
     // No code step and nothing mailed. Sign-in is refused too while the list is blank (J-identity-22 #1), so whether an
     // account exists is asked once the list is back.
     await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toHaveCount(0);
