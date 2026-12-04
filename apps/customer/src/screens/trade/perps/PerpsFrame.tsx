@@ -179,6 +179,7 @@ export function PerpsFrame(parts: DeskParts) {
     if (from === 'scratch') setGallery(true);
   };
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => layoutKey(e, move, setAdding));
+  useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => panelKey(e, layer.current));
   useTradingKeys(parts.keys);
   useSearchKey(layer);
   const tree = treeOf(desk);
@@ -193,7 +194,7 @@ export function PerpsFrame(parts: DeskParts) {
     applyLink,
     drag,
     setDrag,
-    openAlert: (symbol: string) => setAlertDialog({ mode: 'create', symbol }),
+    openAlert: (symbol: string, price?: string) => setAlertDialog({ mode: 'create', symbol, price }),
   };
   return (
     <RoomFrame
@@ -355,6 +356,29 @@ function layoutKey(e: KeyboardEvent, move: (update: (held: PerpLayouts) => PerpL
     setAdding(true);
   }
 }
+
+/**
+ * The widget keys (S08): Shift with an arrow moves the focus to the next panel on the desk (↓ or →) or the one before
+ * (↑ or ←), in reading order, round from the last to the first. It only moves the focus and presses nothing; not with
+ * Alt, Ctrl or ⌘ held, nor while the person is typing in a field.
+ */
+export function panelKey(e: KeyboardEvent, room: HTMLElement | null) {
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+  if (!step || !e.shiftKey || e.altKey || e.metaKey || e.ctrlKey || typing(e.target) || !room) return;
+  const panels = [...room.querySelectorAll<HTMLElement>('[data-panel]')]
+    .map((el) => ({ el, at: el.getBoundingClientRect() }))
+    .sort((a, b) => a.at.top - b.at.top || a.at.left - b.at.left)
+    .map(({ el }) => el);
+  if (panels.length === 0) return;
+  e.preventDefault();
+  const now = panels.findIndex((el) => el.contains(document.activeElement));
+  const next = panels[now === -1 ? (step > 0 ? 0 : panels.length - 1) : (now + step + panels.length) % panels.length]!;
+  const inside = next.querySelector<HTMLElement>(FOCUSABLE);
+  if (inside) return inside.focus();
+  next.tabIndex = -1;
+  next.focus();
+}
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
 
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
@@ -671,8 +695,8 @@ type PanelProps = {
   applyLink: (change: LinkChange) => void;
   drag: Drag | null;
   setDrag: (next: Drag | null) => void;
-  /** Opens the alert dialog on the market of the chart whose alert control was pressed. */
-  openAlert: (symbol: string) => void;
+  /** Opens the alert dialog on the market of the chart whose alert control was pressed, at a price when one was named. */
+  openAlert: (symbol: string, price?: string) => void;
 };
 
 /** A panel held by its name: the panel it is over, and where on it it would land. */
@@ -913,6 +937,7 @@ function LayoutPanel({
             name={name}
             testId={testId}
             bookStartsOpen={roomForBook && same.length === 1 && !leavesBookShut(desk)}
+            onAlertAt={(price) => openAlert(shown.symbol, price)}
             alertItems={[
               {
                 key: 'alert',
