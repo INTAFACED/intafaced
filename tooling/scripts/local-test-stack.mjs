@@ -2713,6 +2713,12 @@ export async function startTeamTls({ stop = stopForNewBuild } = {}) {
 }
 
 /**
+ * The console's server never closes an idle connection: Node's 5 s close met a journey's next request on that socket, and
+ * the test read ECONNRESET from a console that was up (J-campaigns-17 #6, #12845).
+ */
+export const consoleServer = (handle) => http.createServer({ keepAliveTimeout: 0 }, (rq, rs) => handle(rq, rs));
+
+/**
  * The founder console's production build, served in this script's own process so the recorded command line stays
  * what was started (the `next` CLI renames its process, which ownership checks would then refuse to stop).
  */
@@ -2726,7 +2732,7 @@ async function serveAdmin(port = PORTS.admin) {
   };
   await app.prepare().catch((err) => exit('the build in apps/admin/.next could not be loaded (pnpm local:stack --rebuild)', err));
   const handle = app.getRequestHandler();
-  const server = http.createServer((rq, rs) => handle(rq, rs));
+  const server = consoleServer(handle);
   server.on('error', (err) => exit(`cannot listen on ${HOST}:${port}`, err));
   server.listen(port, HOST);
 }

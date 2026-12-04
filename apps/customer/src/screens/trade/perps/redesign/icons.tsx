@@ -13,10 +13,14 @@ const PATHS = {
     </>
   ),
   indicators: (
-    <>
-      <path d="M4 2.4h6.2M4 2.4v11.2M4 8h5.4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-      <path d="M11.2 4.2v7.6" fill="none" stroke="currentColor" strokeWidth="1.1" opacity=".7" />
-    </>
+    <path
+      d="M2.4 2.4v11.2h11.2M5 10.2l2.4-3.4 2.4 1.8 3.4-4.8"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
   ),
   compare: (
     <path
