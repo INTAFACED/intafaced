@@ -10,6 +10,7 @@ import { VenueFrame, useOwner, useVenueApi } from '../../../features/trade/venue
 import { DeskSessionProvider } from '../../../features/trade/venue/VenueSession';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { deskCopy } from './copy';
+import { venueMarketNamed } from './market';
 import { KYC_REQUIRED } from './venue-access';
 import { VenueSpotDesk } from './VenueSpotDesk';
 import { VenueVerifyDesk } from './VenueVerifyDesk';
@@ -39,7 +40,7 @@ export function pickVenueSpotMarket<M extends Pick<VenueMarket, 'kind' | 'symbol
   fromMenu = false,
 ): M | undefined {
   const spot = markets.filter((m) => m.kind === 'spot');
-  const exact = spot.find((m) => m.symbol === symbol);
+  const exact = venueMarketNamed(spot, symbol);
   if (!fromMenu || symbol !== defaultDeskPair) return exact;
   const open = spot.filter(venueSpotOpen);
   const base = defaultDeskPair.split('-')[0];
@@ -49,7 +50,7 @@ export function pickVenueSpotMarket<M extends Pick<VenueMarket, 'kind' | 'symbol
 
 /** The address the desk settles on for `market` when a menu link resolved it to another pair, keeping the query; else null. */
 export function settledAddress(market: Pick<VenueMarket, 'symbol'> | undefined, symbol: string, search: string): string | null {
-  return market && market.symbol !== symbol ? `/trade/spot/${market.symbol}${search}` : null;
+  return market && market.symbol.toUpperCase() !== symbol.toUpperCase() ? `/trade/spot/${market.symbol}${search}` : null;
 }
 
 /**
@@ -112,7 +113,7 @@ export function VenueSpotGate({
   if (choice === 'verify' && mode.status.available)
     return (
       <VenueFrame mode={mode}>
-        <VenueVerifyDesk status={mode.status} symbol={symbol} />
+        <VenueVerifyDesk status={mode.status} symbol={market?.symbol ?? symbol} />
       </VenueFrame>
     );
   if (choice === 'loading') {
