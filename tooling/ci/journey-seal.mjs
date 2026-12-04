@@ -2241,11 +2241,34 @@ export const SEAL_WORKFLOWS = [
  * (CI, the CI review, and the journeys run when the change needs one), the re-check re-runs that run, and its next
  * attempt is the verdict. Before this, the seal was red from every push until a re-run (375 of 510 runs in a day).
  *
- * A pull request could add its own job named `CI merge seal` and pass it while the real seal waits. So the first attempt
- * seals at once, as before, whenever the change touches `.github/` or its head's ci.yml still names its seal job
- * `CI merge seal` on a pull request (sealNow); on a pull request ci.yml's job is named `CI jobs` (CI_JOBS_NAME).
+ * A pull request could add its own job named `CI merge seal` and pass it while the real seal waits. That check is GitHub
+ * Actions', so it stands in only while the ruleset takes `CI merge seal` from a source other than the seal's own App
+ * (SEAL_APP_ID), whose key no workflow a pull request adds or changes can read. While it does (sealApp: anything but the
+ * App alone), the first attempt seals at once whenever the change touches `.github/` or its head's ci.yml still names
+ * its seal job `CI merge seal` on a pull request (sealNow); on a pull request ci.yml's job is named `CI jobs`
+ * (CI_JOBS_NAME). Once the ruleset takes it from the App alone (read 4 Dec 2026), such a change waits like any other: a
+ * draft touching `.github/` sealed at once held a check in progress for up to an hour (WAIT_POLLS; intafaced#13011).
  */
 export const CI_JOBS_NAME = "${{ github.event_name == 'merge_group' && 'CI merge seal' || 'CI jobs' }}";
+
+/**
+ * The seal's own GitHub App (seal-app-check.mjs APP_ID, which this must equal: journey-seal.test.mjs). Written here, not
+ * imported, as REPAIR_STEP is, so the journeys run, which reads this file, never reads that one.
+ */
+export const SEAL_APP_ID = 6023382;
+
+/**
+ * Whether the ruleset on the default branch (`rules`: GET /repos/{repo}/rules/branches/{branch}) takes `CI merge seal`
+ * from the seal's App alone: it requires that check, and every requirement of it names SEAL_APP_ID. A requirement with
+ * no source, or another source, is a check a pull request's own workflow can post, so this is false. Pure.
+ */
+export function sealApp(rules) {
+  const seals = (Array.isArray(rules) ? rules : [])
+    .filter((r) => r?.type === 'required_status_checks')
+    .flatMap((r) => r?.parameters?.required_status_checks ?? [])
+    .filter((c) => c?.context === SEAL);
+  return seals.length > 0 && seals.every((c) => c?.integration_id === SEAL_APP_ID);
+}
 
 /** A skipped first attempt of merge-seal.yml's seal job: the check run's name is its expression's raw text. */
 export const isWaitingSeal = (j) =>
@@ -2368,16 +2391,16 @@ export const needsJourneys = (pull, files) => namesSteps(pull?.title ?? '') || j
 /**
  * Whether merge-seal.yml's first attempt seals at once rather than waiting for its inputs (see CI_JOBS_NAME), with why.
  * `files` are the change's paths; `headCi` the text of ci.yml at the head (null when it has none); `going` what
- * inputsGoing returns. Pure.
+ * inputsGoing returns; `appOnly` what sealApp says of the default branch's ruleset (false unless read so). Pure.
  */
-export function sealNow({ files, headCi, going, verdict = false }) {
+export function sealNow({ files, headCi, going, verdict = false, appOnly = false }) {
   const gh = (files ?? []).filter((f) => f.startsWith('.github/'));
-  if (gh.length)
+  if (gh.length && !appOnly)
     return {
       now: true,
       why: `the change touches ${gh[0]}${gh.length > 1 ? ` and ${gh.length - 1} more under .github/` : ''}, which could add its own seal`,
     };
-  if (!String(headCi ?? '').includes(`name: ${CI_JOBS_NAME}`))
+  if (!appOnly && !String(headCi ?? '').includes(`name: ${CI_JOBS_NAME}`))
     return { now: true, why: "the head's ci.yml still names its seal job `CI merge seal` on a pull request" };
   if (!going.length) return { now: true, why: 'every input on this head has finished' };
   // A verdict already on the head (an edit, a reopen): judge again at once, so the old verdict never stands while an
@@ -2778,8 +2801,22 @@ async function sealNowStep({ repo, token }) {
   } catch (e) {
     if (!/HTTP 404/.test(e.message)) throw e;
   }
+  // The ruleset decides whether a pull request's own `CI merge seal` could stand in while this seal waits (sealApp). A
+  // read that fails counts as no: a change that could add its own seal then seals at once, as before.
+  let appOnly = false;
+  try {
+    appOnly = sealApp(await get(`/repos/${repo}/rules/branches/main`));
+  } catch (e) {
+    console.log(`::warning title=Ruleset not read::${e.message}; a change under .github/ seals at once`);
+  }
   const going = await readGoing({ get, repo, sha: HEAD_SHA, pulls: [pull] });
-  const v = sealNow({ files, headCi, going, verdict: going.length ? (await readVerdicts({ get, repo, sha: HEAD_SHA })).any : false });
+  const v = sealNow({
+    files,
+    headCi,
+    going,
+    appOnly,
+    verdict: going.length ? (await readVerdicts({ get, repo, sha: HEAD_SHA })).any : false,
+  });
   console.log(`${v.now ? 'seals now' : 'waits'}: ${v.why}`);
   if (GITHUB_OUTPUT) writeFileSync(GITHUB_OUTPUT, `now=${v.now}\n`, { flag: 'a' });
 }
@@ -2798,11 +2835,12 @@ export function waitStep({ pull, sha, going }) {
   if (pull?.head?.sha !== sha) return { act: 'judge', msg: `#${pull.number}'s head moved to ${String(pull?.head?.sha).slice(0, 10)}` };
   // GitHub runs no CI on a pull request that conflicts with its base (inputsGoing `always`), so a seal that runs at once
   // judges it now, as before, rather than waiting out WAIT_POLLS for a run that never starts.
-  // A draft: the CI review skips drafts, so this seal (one that runs at once: a change under .github/) waits as a running
-  // check, which blocks a merge as the seal must, and judges once `gh pr ready` has started the review. Before 25 Nov
-  // 2026 it judged at once, red on the missing review: 6 of the 82 heads red on the seal alone in the 48 h to 25 Nov
-  // 00:43 UTC (INTAFACED/project-state#4047). It never stops holding a check: a pull request's own job named `CI merge
-  // seal` could stand alone in the gap.
+  // A draft: the CI review skips drafts, so a seal that runs on one (an edit re-judging a verdict already on the head,
+  // or a change under .github/ while the ruleset takes the seal from any source: sealNow) waits as a running check,
+  // which blocks a merge as the seal must, and judges once `gh pr ready` has started the review. Before 25 Nov 2026 it
+  // judged at once, red on the missing review: 6 of the 82 heads red on the seal alone in the 48 h to 25 Nov 00:43 UTC
+  // (INTAFACED/project-state#4047). It never stops holding a check: while the ruleset takes the seal from any source, a pull
+  // request's own job named `CI merge seal` could stand alone in the gap.
   if (pull?.draft === true) return { act: 'wait', msg: `#${pull.number} is a draft, which the CI review skips: \`gh pr ready\` starts it` };
   if (pull?.mergeable === false && going.some((g) => g.includes(NO_RUN)))
     return { act: 'judge', msg: `#${pull.number} conflicts with its base, so no CI runs on it` };
