@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { host, root, render, perps, press, key, pick, typeInto, tabTo, setRoot } from './desk.test-util';
+import { host, root, render, perps, press, key, pick, typeInto, tabTo, setRoot } from '../testing/desk-render.test-util';
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 

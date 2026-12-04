@@ -1,4 +1,4 @@
-import { routeDeskSettings, node, useDemoNode } from './fit.test-util.mjs';
+import { routeDeskSettings, node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { connectDemoWallet, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 

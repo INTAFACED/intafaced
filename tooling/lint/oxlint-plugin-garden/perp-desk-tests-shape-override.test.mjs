@@ -19,8 +19,8 @@ const LIMITS = [
   [`${PERPS}/desk-fit/new-layout-opens-tab-whole-strip.pw.mjs`, 350],
   [`${PERPS}/perps-fit.pw.mjs`, 350],
   [`${PERPS}/perps-desk.render.test.tsx`, 923],
-  [`${PERPS}/desk-render/desk.test-util.tsx`, 600],
-  [`${PERPS}/desk-fit/fit.test-util.mjs`, 600],
+  [`${PERPS}/testing/desk-render.test-util.tsx`, 600],
+  [`${PERPS}/testing/desk-fit.test-util.mjs`, 600],
 ];
 
 for (const [file, max] of LIMITS) {

@@ -1,4 +1,4 @@
-import { routeDayTicker, across, node, useDemoNode } from './fit.test-util.mjs';
+import { routeDayTicker, across, node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 

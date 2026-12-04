@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, host, render, perps, press } from './desk.test-util';
+import { mockState, host, render, perps, press } from '../testing/desk-render.test-util';
 import { describe, expect, it } from 'vitest';
 import { testChain } from '../../options/fixtures';
 
