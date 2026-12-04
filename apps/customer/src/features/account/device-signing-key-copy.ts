@@ -2,7 +2,7 @@ import { defineCopy } from '../../shared/i18n';
 
 const messages = {
   title: 'Signing key on this device',
-  body: 'With a signing key, this device also signs each change to a withdrawal or payout address, each new trading key, each new-device approval and each recovery change. It signs twice, with ML-DSA-65, which a future quantum computer cannot break, and with P-256, and both signatures must check out. Your passkey or authenticator code is still asked for as well.',
+  body: 'With a signing key, this device also signs each change to a withdrawal or payout address, each new trading key, each new-device approval and each recovery change. It signs twice, with ML-DSA-65, built to resist a future quantum computer, and with P-256, and both signatures must check out. Your passkey or authenticator code is still asked for as well.',
   notTrusted: 'This session is not on a trusted device, so no signing key can be added here.',
   none: 'This device has no signing key. It confirms as it always has.',
   held: 'This device holds a signing key, made {time}. Fingerprint {fingerprint}.',

@@ -157,6 +157,7 @@ export const settled = {
   }),
   'totpManage.status': () => ({ enabled: false, label: null, enrolledAt: null, recoveryCodesLeft: 0 }),
   'trustedDevices.list': () => ({ check: 'off', devices: [], waiting: [] }),
+  'deviceKey.view': () => ({ key: null, trustedDevice: false }),
   'kyc.capabilities.get': () => ({
     mapped: true,
     capabilities: ['custody_crypto', 'custody_fiat', 'transfer_crypto', 'transfer_fiat', 'trade_crypto'].map((capability) => ({
