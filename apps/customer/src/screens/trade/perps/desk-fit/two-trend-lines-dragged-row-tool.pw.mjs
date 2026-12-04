@@ -43,11 +43,15 @@ test('desk at 1440x900: two trend lines are dragged in a row with the tool picke
   };
   await mouseDrag(at(0.15, 0.3), at(0.3, 0.45));
   await expect(tools.locator('[data-drawing-id][data-kind="trend"]')).toHaveCount(1);
+  // The list names a line before the chart's next frame paints it.
+  const painted = (count) => expect.poll(async () => (await lines()).length).toBe(count);
+  await painted(1);
   const [first] = await lines();
   await mouseDrag(at(0.35, 0.6), at(0.5, 0.4));
   await expect(tools.locator('[data-drawing-id][data-kind="trend"]')).toHaveCount(2);
   await expect(trend).toHaveAttribute('aria-pressed', 'true');
   // Each line runs from the press to the release, to the nearest bar, and the second drag moved nothing.
+  await painted(2);
   const drawn = await lines();
   expect(drawn[0]).toEqual(first);
   const bar = box.width / 20;
