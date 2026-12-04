@@ -1740,6 +1740,11 @@ test('desk at 1440x900: panels added from the gallery are all drawn, and one dra
   expect(at('perps-depth').x + at('perps-depth').width).toBeLessThanOrEqual(at('perps-chart').x + 1);
   expect(Math.abs(at('perps-depth').y - at('perps-chart').y)).toBeLessThanOrEqual(1);
 
+  // Its menu removes it with a real click: the press on the menu is not a drag of the row it opened from (issue 12872).
+  await page.getByTestId('perps-depth').getByRole('button', { name: 'Panel menu' }).click();
+  await page.getByTestId('perps-depth-remove').click();
+  await expect(page.getByTestId('perps-depth')).toHaveCount(0);
+
   // From scratch: the gallery opens by itself, and each panel picked closes it, so it opens again for the next.
   await page.getByTestId('perps-layout-add').click();
   await page.getByTestId('perps-preset-scratch').click();
