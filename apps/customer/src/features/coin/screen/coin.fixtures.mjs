@@ -2,6 +2,15 @@
 // WIRE shapes the exchange REST API sends, so the real data layer and clients parse them. Markets, order preview and
 // order placement come from the Buy card's own fixtures (../trade/buy/trade.fixtures.mjs).
 import { book, markets as buyMarkets, wireTicker as buyTicker } from '../../../screens/trade/buy/trade.fixtures.mjs';
+const TIMEFRAME_MS = {
+  '1m': 60_000,
+  '5m': 300_000,
+  '15m': 900_000,
+  '1h': 3_600_000,
+  '4h': 14_400_000,
+  '1d': 86_400_000,
+  '1w': 604_800_000,
+};
 
 export const HOUR = 3_600_000;
 export const markets = buyMarkets;
@@ -103,3 +112,87 @@ export const fills = () => {
 export const startingBalances = () => ({ USDT: '9993', BTC: '0.25', ETH: '2' });
 
 export { book };
+
+const AS_OF = '2026-12-04T00:00:00.000Z';
+const venueMarket = (symbol, kind, baseAsset, tickSize) => ({
+  symbol,
+  kind,
+  baseAsset,
+  quoteAsset: 'USDC',
+  tickSize,
+  lotSize: '0.0001',
+  status: 'trading',
+  session: { known: false },
+  listing: { opensAt: '2026-01-01T00:00:00.000Z', delistsAt: null, routing: 'show', open: true, delisted: false },
+});
+/**
+ * The venue door on (intafaced issue 13383): the venue lists Bitcoin and Ether only as perpetuals and PURR as its one spot
+ * market, as the beta's venue does. TEST figures.
+ */
+const VENUE_MARKETS = [
+  venueMarket('PURR-USDC', 'spot', 'PURR', '0.0001'),
+  venueMarket('BTC-PERP', 'perpetual', 'BTC', '1'),
+  venueMarket('ETH-PERP', 'perpetual', 'ETH', '0.1'),
+];
+export const venueMarketStates = () => ({
+  venueId: 'test-venue',
+  asOf: AS_OF,
+  value: { venue: { id: 'test-venue', displayName: 'TEST venue' }, markets: VENUE_MARKETS, test: true, label: 'TEST' },
+});
+const perpTicker = (symbol, mark, open) => ({
+  symbol,
+  last: null,
+  high: null,
+  low: null,
+  baseVolume: null,
+  quoteVolume: null,
+  bid: null,
+  ask: null,
+  spread: null,
+  mark,
+  open,
+});
+export const venueTickers = () => ({
+  venueId: 'test-venue',
+  asOf: AS_OF,
+  test: true,
+  value: {
+    'BTC-PERP': perpTicker('BTC-PERP', '91234', '90000'),
+    'ETH-PERP': perpTicker('ETH-PERP', '3012.5', '3000'),
+  },
+});
+export const venueChartMarkets = () => ({
+  venueId: 'test-venue',
+  asOf: AS_OF,
+  venueName: 'TEST venue',
+  test: true,
+  intervals: ['1m', '5m', '15m', '1h', '4h', '1d'],
+  value: VENUE_MARKETS.map(({ symbol, kind, baseAsset, quoteAsset, tickSize, lotSize }) => ({
+    symbol,
+    kind,
+    baseAsset,
+    quoteAsset,
+    tickSize,
+    lotSize,
+  })),
+});
+/** The venue's candles for a perpetual: a rising TEST line up to its mark, one per interval, ending now. */
+export const venueChartCandles = ({ symbol, timeframe, limit }) => {
+  const step = TIMEFRAME_MS[timeframe] ?? 3_600_000;
+  const end = Math.floor(Date.now() / step) * step;
+  const top = symbol === 'ETH-PERP' ? 3012.5 : 91234;
+  const count = Math.min(limit || 24, 48);
+  const value = Array.from({ length: count }, (_, i) => {
+    const close = (top * (0.95 + (0.05 * (i + 1)) / count)).toFixed(1);
+    const open = (top * (0.95 + (0.05 * i) / count)).toFixed(1);
+    return {
+      openAt: new Date(end - (count - 1 - i) * step).toISOString(),
+      openPrice: open,
+      highPrice: close,
+      lowPrice: open,
+      closePrice: close,
+      baseVolume: '1',
+    };
+  });
+  return { venueId: 'test-venue', asOf: new Date().toISOString(), test: true, depth: count, value };
+};

@@ -82,6 +82,12 @@ export function VenueReviewRows({
       <TestMark test={status.test} />
       <dl className="lt-kv">
         <div>
+          <dt>{t('Amount review')}</dt>
+          <dd className="lt-num" data-line="amount">
+            {displayAmount(intent.amount)} {baseOf(intent.symbol)}
+          </dd>
+        </div>
+        <div>
           <dt>{t('Venue locks')}</dt>
           <dd className="lt-num" data-line="lock">
             {displayAmount(p.lock.amount)} {p.lock.asset}

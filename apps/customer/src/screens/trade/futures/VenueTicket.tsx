@@ -3,6 +3,8 @@ import { useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 
 import { limitTimeInForce, useBalance, useDeskView } from './desk-view';
 import { DecimalInput, Disclosure, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
 import { Button, Checkbox, Field, Segmented, Select, Switch } from '@intafaced/ui/lit';
+import { useLocation } from '../../../app/location';
+import { accountSheetHref } from '../perps/account-sheet-address';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
@@ -53,7 +55,7 @@ import { DailyLossConfirm, DeskDailyLoss, DailyLossRefused } from '../../../feat
 import { advisoryReached, counted, useDailyLoss } from '../../../features/trade/risk/daily-loss-source';
 import { venueRiskCopy } from './venue-risk-copy';
 import { bpsToPercent, clampToBand, planSplitOrders, projectedVenueTier, roomLeft, takenAssets } from './venue-risk-logic';
-import { canonical, exitSource, exitWrongSide, protectionClientId } from './venue-protect-logic';
+import { canonical, exitSource, exitWrongSide, limitRests, protectionClientId } from './venue-protect-logic';
 import type { RoutePreview } from '../../../features/trade/venue-api';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 
@@ -116,6 +118,7 @@ export function Ticket({
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const view = useDeskView();
+  const here = useLocation();
   const [chosenTif, setChosenTif] = useState<VenueTimeInForce | null>(null);
   const limitTif =
     chosenTif !== null && market.timeInForce.includes(chosenTif) ? chosenTif : limitTimeInForce(view.orders, market.timeInForce);
@@ -458,18 +461,6 @@ export function Ticket({
         ['take_profit', takeProfit],
       ] as const
     ).filter(([, value]) => value.trim() !== '');
-    const markRead = !reduceOnly && exits.length > 0 && exitSource(market.triggerSources) === 'mark' ? await venue.markets() : null;
-    if (ticketChangedSincePress()) return;
-    const markNow = markRead?.ok ? markRead.data.value.find((m) => m.symbol === market.symbol)?.mark : undefined;
-    const exitMark = markNow?.known ? markNow.value : null;
-    for (const [leg, value] of exits) {
-      if (exitMark === null) break;
-      const wrong = exitWrongSide(side, leg, value.trim(), exitMark);
-      if (wrong) {
-        setProblemCode('trade.protection_wrong_side');
-        return setProblem(t(`exit_wrong_side_${side}_${leg}`, { price: displayAmount(exitMark), asset: market.quoteAsset }));
-      }
-    }
     if (!(value ?? size).trim()) return setProblem(v('Enter amount'));
     // A blank worst price goes at the bound, from this fresh read when the poll has not answered; the review names it.
     // A market order's worst price on the wrong side of the best price it meets cannot fill: refused before it is sent.
@@ -523,6 +514,26 @@ export function Ticket({
       }
     }
 
+    if (!reduceOnly && exits.length > 0) {
+      const [markRead, bookRead] = await Promise.all([
+        exitSource(market.triggerSources) === 'mark' ? venue.markets() : null,
+        type === 'limit' && limitTif === 'GTC' ? venue.bestPrices(market.symbol) : null,
+      ]);
+      if (ticketChangedSincePress()) return;
+      const markNow = markRead?.ok ? markRead.data.value.find((m) => m.symbol === market.symbol)?.mark : undefined;
+      const mark = markNow?.known ? markNow.value : null;
+      const crosses = bookRead?.ok ? (side === 'buy' ? bookRead.data.value.ask : bookRead.data.value.bid) : mark;
+      const rests = type === 'limit' && limitRests(side, limitTif, effectivePrice, crosses);
+      const against = rests ? effectivePrice : mark;
+      const wrong = against === null ? undefined : exits.find(([leg, at]) => exitWrongSide(side, leg, at.trim(), against));
+      if (wrong && against !== null) {
+        setProblemCode('trade.protection_wrong_side');
+        return setProblem(
+          t(`exit_wrong_${rests ? 'entry' : 'side'}_${side}_${wrong[0]}`, { price: displayAmount(against), asset: market.quoteAsset }),
+        );
+      }
+    }
+
     const sizedAt = sizingPrice(type, side, effectivePrice, now?.ok ? now.data.value.bid : (best.data?.value.bid ?? null));
     const boughtNow = value === null ? null : sizeOfValue(value, sizedAt);
     if (boughtNow && !boughtNow.ok) {
@@ -548,10 +559,10 @@ export function Ticket({
         setProblem(r('Order above cap unsplit', { venue: status.venue.displayName, cap: split.capLabel }));
       } else if (!reduceOnly && exits.length > 0) {
         setProblemCode('trade.venue.order_above_venue_max');
-        setProblem(r('Split exits refused', { venue: status.venue.displayName, cap: split.capLabel, parts: String(split.parts.length) }));
+        setProblem(r('Split exits refused', { venue: status.venue.displayName, cap: split.capLabel, count: String(split.parts.length) }));
       } else {
         setProblemCode('trade.venue.order_above_venue_max');
-        setProblem(r('Order above cap', { venue: status.venue.displayName, cap: split.capLabel, parts: String(split.parts.length) }));
+        setProblem(r('Order above cap', { venue: status.venue.displayName, cap: split.capLabel, count: String(split.parts.length) }));
         setSplitOffer({
           parts: split.parts,
           capLabel: split.capLabel,
@@ -625,7 +636,11 @@ export function Ticket({
     if (splitOffer.parts.length > most) {
       setProblemCode('trade.venue.not_offered');
       return setProblem(
-        r('Split too many', { parts: String(splitOffer.parts.length), venue: status.venue.displayName, max: String(most) }),
+        r('Split too many', {
+          parts: r('Split order count', { count: splitOffer.parts.length }),
+          venue: status.venue.displayName,
+          max: r('Split order count', { count: most }),
+        }),
       );
     }
     const actionKey = keys.split(owner, market.symbol, draftId(Date.now(), counter.current++));
@@ -953,7 +968,7 @@ export function Ticket({
         {short !== null ? (
           <p className="lt-note lt-note-bad" role="alert" data-testid="venue-margin-short" data-short={short}>
             {t('Margin short', { short: balance(`${displayAmount(centsUp(short), 2)} ${marginAsset}`) })}{' '}
-            <a className="lt-link" href="/trade/account">
+            <a className="lt-link" href={accountSheetHref(here, true)}>
               {t('Add money')}
             </a>
           </p>
@@ -1163,20 +1178,20 @@ export function Ticket({
           <p>
             {r('Split body', {
               cap: offer.capLabel,
-              parts: String(offer.parts.length),
+              count: String(offer.parts.length),
               sizes: offer.parts.map((x) => `${x} ${market.baseAsset}`).join(', '),
               price: offer.price,
               quote: market.quoteAsset,
             })}
           </p>
           <Button tone="primary" disabled={bandRefusal !== null} onClick={() => void openSplitReview()}>
-            {r('Split button', { parts: String(offer.parts.length) })}
+            {r('Split button', { count: String(offer.parts.length) })}
           </Button>
         </section>
       ) : null}
       {splitPlaced ? (
         <div role="status" data-testid="venue-split-placed" className="lt-callout lt-stack-tight">
-          <h3 className="lt-strong">{r('Split placed heading', { parts: String(splitPlaced.count) })}</h3>
+          <h3 className="lt-strong">{r('Split placed heading', { count: String(splitPlaced.count) })}</h3>
           <ul>
             {splitPlaced.legs.map((leg, i) => (
               <li key={`${i}:${leg.size}:${leg.price}`}>

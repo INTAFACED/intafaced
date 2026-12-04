@@ -86,6 +86,7 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   // UserVenueMarginTier (J-derivatives-02 #2): the notional a tier starts at and its maintenance rate
   'fromNotional',
   'maintenanceRate',
+  'maintenanceDeduction',
   // UserVenuePosition.maintenanceMargin and UserVenueLeverageChange (J-derivatives-05 #2 #4)
   'maintenanceMargin',
   'positionSize',
@@ -292,6 +293,7 @@ export function decodeVenueWire<T>(value: unknown): T {
  * not passed through as the venue's own word.
  */
 const MONEY_VALUE_PARENTS: ReadonlySet<string> = new Set([
+  'crossAvailable',
   'liquidationPrice',
   'maintenanceMargin',
   'marginRatio',

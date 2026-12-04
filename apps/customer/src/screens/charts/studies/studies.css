@@ -25,6 +25,18 @@
   .st-pane-label-name {
     color: var(--if-fg);
   }
+  /* The indicators drawn over the price, one a line, beside the chart's own Volume label and clear of the price scale. */
+  .st-price-labels {
+    position: absolute;
+    inset-block-start: var(--if-space-1);
+    inset-inline: 5rem 5.5rem;
+    overflow: hidden;
+  }
+  .st-price-labels > .st-pane-label {
+    position: static;
+    gap: 0 var(--if-space-2);
+    padding-block-start: 0;
+  }
 
   .st {
     display: flex;
@@ -99,7 +111,7 @@
     width: 16px;
     height: 16px;
     margin: 0;
-    accent-color: var(--if-accent);
+    accent-color: var(--lit-accent);
   }
   .st-legend {
     display: flex;
@@ -201,6 +213,38 @@
     background: var(--if-field);
     color: var(--if-fg);
     font: 500 var(--if-text-base)/var(--if-leading-base) var(--if-font-ui);
+  }
+  /*
+   * The colour list: each name in its colour. Where the browser lets a page draw the list, a square of the colour stands
+   * beside each name, and beside the one picked.
+   */
+  .st-colours option {
+    background: var(--if-field);
+  }
+  @supports (appearance: base-select) {
+    .st-colours,
+    .st-colours::picker(select) {
+      appearance: base-select;
+    }
+    .st-colours {
+      align-items: center;
+    }
+    .st-colours::picker(select) {
+      border: 1px solid var(--if-line);
+      border-radius: var(--if-r-sm);
+      background: var(--if-field);
+    }
+    .st-colours option {
+      min-block-size: 2rem;
+    }
+    .st-colours::before,
+    .st-colours option::before {
+      content: '';
+      inline-size: 1rem;
+      block-size: 1rem;
+      border-radius: var(--if-r-xs);
+      background: currentColor;
+    }
   }
   .st-field input[aria-invalid='true'] {
     border-color: var(--if-down);
