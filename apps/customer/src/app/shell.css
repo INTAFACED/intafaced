@@ -2,8 +2,10 @@
  * The app's frame, the one set of styles for it: the top bar (the app's and the public pages' alike), its menus, the
  * search, the account menu, the phone dock, the session notice and the dev ribbon. The trading desk's own bar holds the
  * same keys and menus (TopBar's slots), so what is drawn here is drawn there too. Role tokens only (--lit-* from
- * packages/ui/src/lit/contracts.ts); spacing on the --if-space-* steps; sizes with no token in rem (the root is 14px,
- * so 1rem = 14px; a media query's rem is the browser's 16px).
+ * packages/ui/src/lit/contracts.ts); spacing on the --if-space-* steps. The structure's sizes are whole --if-space-*
+ * steps, as their pixel sizes were, so they keep their size when a reader enlarges the text (a menu wider in rem than a
+ * phone at 200% text would run off it); the look's sizes are rem, as they were (the root is 14px, so 1rem = 14px; a
+ * media query's rem is the browser's 16px).
  *
  * Loaded with the kit's sheets (lit-look-styles.ts), after the kit's components. Two tiers, each property drawn in one:
  * - `@layer components`: the frame's structure. A layer gives way to the Tailwind utilities a part also carries
@@ -107,18 +109,18 @@
     }
   }
   .tb-menu {
-    inset-block-start: calc(100% - 0.285714rem);
-    inset-inline-start: -1.142857rem;
-    inline-size: 24.285714rem;
+    inset-block-start: calc(100% - var(--if-space-1));
+    inset-inline-start: calc(var(--if-space-4) * -1);
+    inline-size: calc(var(--if-space-1) * 85);
     /* Money and Trade list 13 and 14 rows in Pro: a short screen scrolls the menu, so every row stays reachable. */
-    max-block-size: calc(100vh - 4.571429rem - var(--if-banner-offset, 0rem));
+    max-block-size: calc(100vh - var(--if-space-16) - var(--if-banner-offset, 0rem));
     overflow-y: auto;
   }
   .tb-menu-item {
     display: flex;
     align-items: center;
     gap: var(--if-space-3);
-    min-block-size: 4rem;
+    min-block-size: var(--if-space-14);
     padding: var(--if-space-2) var(--if-space-3);
     border-radius: var(--lit-radius-tile);
     color: var(--lit-text-1);
@@ -197,10 +199,10 @@
     color: var(--lit-text-3);
   }
   .tb-search-panel {
-    inset-block-start: calc(100% + 0.571429rem);
+    inset-block-start: calc(100% + var(--if-space-2));
     inset-inline-end: 0;
-    inline-size: 34.285714rem;
-    max-block-size: min(70vh, 37.142857rem);
+    inline-size: calc(var(--if-space-1) * 120);
+    max-block-size: min(70vh, calc(var(--if-space-1) * 130));
     overflow-y: auto;
   }
   .tb-search-panel ul {
@@ -220,7 +222,7 @@
     justify-content: space-between;
     gap: var(--if-space-3);
     padding: var(--if-space-2) var(--if-space-3);
-    border-radius: 0.571429rem;
+    border-radius: var(--if-space-2);
     font-size: var(--lit-type-body-size);
     line-height: var(--lit-type-body-line);
     color: var(--lit-text-1);
@@ -256,8 +258,8 @@
     position: relative;
     display: inline-grid;
     place-items: center;
-    inline-size: 2.285714rem;
-    block-size: 2.285714rem;
+    inline-size: var(--if-space-8);
+    block-size: var(--if-space-8);
     border-radius: var(--lit-radius-key);
     color: var(--lit-text-2);
   }
@@ -268,10 +270,10 @@
   }
   .tb-badge {
     position: absolute;
-    inset-block-start: -0.142857rem;
-    inset-inline-end: -0.285714rem;
-    min-inline-size: 1.142857rem;
-    block-size: 1.142857rem;
+    inset-block-start: calc(var(--if-space-0-5) * -1);
+    inset-inline-end: calc(var(--if-space-1) * -1);
+    min-inline-size: var(--if-space-4);
+    block-size: var(--if-space-4);
     padding: 0 var(--if-space-1);
     border-radius: var(--lit-radius-key);
     background: var(--lit-text-1);
@@ -285,9 +287,9 @@
     position: relative;
   }
   .tb-account-menu {
-    inset-block-start: calc(100% + 0.571429rem);
+    inset-block-start: calc(100% + var(--if-space-2));
     inset-inline-end: 0;
-    inline-size: 18.857143rem;
+    inline-size: calc(var(--if-space-1) * 66);
     overflow-y: auto;
   }
   .tb-account-summary {
@@ -295,7 +297,7 @@
     flex-direction: column;
     gap: var(--if-space-0-5);
     padding: var(--if-space-2-5) var(--if-space-3);
-    min-block-size: 4.571429rem;
+    min-block-size: var(--if-space-16);
     overflow-wrap: anywhere;
   }
   .tb-account-summary strong {
@@ -312,9 +314,9 @@
   }
   .tb-account-summary__skeleton {
     display: block;
-    block-size: 1.428571rem;
+    block-size: var(--if-space-5);
     inline-size: 60%;
-    border-radius: 0.428571rem;
+    border-radius: var(--if-space-1-5);
     background: var(--lit-solid-bg-raised);
   }
   .tb-account-heading {
@@ -332,7 +334,7 @@
     color: var(--lit-text-2);
   }
   .tb-profile-chip {
-    max-inline-size: 11.428571rem;
+    max-inline-size: calc(var(--if-space-1) * 40);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -380,19 +382,19 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    min-block-size: 2rem;
+    min-block-size: var(--if-space-7);
     padding: var(--if-space-1-5) var(--if-space-3);
     overflow-wrap: anywhere;
     text-align: center;
     margin: var(--if-space-2) var(--if-space-6) 0;
     border: 1px solid var(--lit-text-1);
-    border-radius: 0.285714rem;
+    border-radius: var(--if-space-1);
     color: var(--lit-text-1);
     font-size: var(--lit-type-micro-size);
     line-height: var(--lit-type-micro-line);
   }
   .tb-dev {
-    max-inline-size: 87.428571rem;
+    max-inline-size: calc(var(--if-space-1) * 306);
     margin: 0 auto;
     padding: var(--if-space-8) var(--if-space-6) var(--if-space-16);
   }
@@ -442,7 +444,7 @@
     display: inline-block;
     padding: 0 var(--if-space-2);
     border: 1px solid var(--lit-line-strong);
-    border-radius: 0.285714rem;
+    border-radius: var(--if-space-1);
     font-size: var(--lit-type-micro-size);
     line-height: var(--lit-type-label-line);
     font-weight: 500;
@@ -562,7 +564,7 @@
   align-items: center;
   block-size: 2.5714rem;
   padding-inline: 0.8571rem;
-  border-radius: 0.571429rem;
+  border-radius: var(--if-space-2);
   color: var(--lit-text-2);
   font-size: var(--lit-type-body-size);
   font-weight: 500;
@@ -578,7 +580,7 @@
   block-size: 2.2857rem;
   padding-block: 0;
   padding-inline: 0.8571rem;
-  border-radius: 0.571429rem;
+  border-radius: var(--if-space-2);
   font-size: var(--lit-type-label-size);
   font-weight: 600;
   white-space: nowrap;
@@ -613,7 +615,7 @@
 :root .tb-tab {
   align-self: center;
   block-size: 2.5714rem;
-  border-radius: 0.571429rem;
+  border-radius: var(--if-space-2);
   padding-inline: 0.8571rem;
   color: var(--lit-text-2);
   font-size: var(--lit-type-body-size);
@@ -636,7 +638,7 @@
 }
 :root .tb-search {
   block-size: 2.2857rem;
-  border-radius: 0.571429rem;
+  border-radius: var(--if-space-2);
   background: var(--lit-secondary-bg);
   box-shadow: var(--lit-secondary-shadow);
 }
@@ -669,7 +671,7 @@
   block-size: 2.2857rem;
   padding-inline: 0.8571rem;
   border: 0;
-  border-radius: 0.571429rem;
+  border-radius: var(--if-space-2);
   font-size: var(--lit-type-label-size);
   font-weight: 600;
 }
@@ -687,7 +689,7 @@
   align-items: stretch;
   padding: 0.1429rem;
   border: 0;
-  border-radius: 0.571429rem;
+  border-radius: var(--if-space-2);
   background: var(--lit-solid-bg-sunken);
   box-shadow: inset 0 0 0 1px var(--lit-line);
   font-size: 0.9286rem;
@@ -698,7 +700,7 @@
   align-items: center;
   padding-block: 0;
   padding-inline: 0.7143rem;
-  border-radius: 0.428571rem;
+  border-radius: calc(var(--if-space-2) - 0.1429rem);
   color: var(--lit-text-2);
 }
 /* One option on show (the beta hides Web3): a plain raised pill, not a track around a single key. */
@@ -756,7 +758,7 @@
   display: block;
   inline-size: 100%;
   padding: var(--if-space-2-5) var(--if-space-3);
-  border-radius: 0.571429rem;
+  border-radius: var(--if-space-2);
   font-size: var(--lit-type-body-size);
   line-height: var(--lit-type-body-line);
   text-align: start;
