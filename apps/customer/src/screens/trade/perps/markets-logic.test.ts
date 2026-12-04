@@ -1,7 +1,6 @@
 // The perp desk's markets column without React: rows from the venue's own figures, exact sorting with unknowns last, the
 // search's Recent and Popular groups and its filters, and the recent picks kept in this browser.
 import { describe, expect, it } from 'vitest';
-import type { TickerRow } from '../../../data';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import type { TickerRow } from '../../../data';
 import { pressSort, sortRowsBy, type SortState } from '@intafaced/ui/lit/templates';
