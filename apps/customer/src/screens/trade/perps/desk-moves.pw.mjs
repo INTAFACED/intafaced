@@ -99,8 +99,7 @@ test.describe('the desk moves as the redesign does when a panel moves and an ord
     expect(await ring(page, 'key-buy')).toMatchObject({ duration: '0.1s, 0.1s', delay: '0s, 0.1s', colour: up });
     expect(await ring(page, 'key-sell')).toMatchObject({ duration: '0.1s, 0.1s', colour: down });
     // Once run, it is gone: the clear leaves it unseen.
-    await page.waitForTimeout(400);
-    expect(await page.getByTestId('submit-buy').evaluate((el) => getComputedStyle(el, '::after').opacity)).toBe('0');
+    await expect.poll(() => page.getByTestId('submit-buy').evaluate((el) => getComputedStyle(el, '::after').opacity)).toBe('0');
   });
 
   test('order notices stack 8px lower and 5% smaller each, open into a list with 4px gaps, in and out over 200ms', async ({ browser }) => {

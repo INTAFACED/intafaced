@@ -145,7 +145,6 @@ const PREVIEW = {
     },
   },
 };
-const ROUTE = { side: 'buy', venues: [] };
 
 let host: HTMLDivElement;
 let root: Root | null = null;
