@@ -23,6 +23,7 @@ import type { ApiResult } from '../../shared/api';
 import { FailureNote } from '../../shared/failure-note';
 import { singleFlight } from '../../shared/password';
 import { useSession } from '../session';
+import { isHiddenPath } from '../../app/feature-registry';
 import { navigate } from '../../app/location';
 import { publicAuthContext, publicAuthHref } from './auth-context';
 import './auth-layout.css';
@@ -225,7 +226,13 @@ export function SignUp() {
                     checked={accountType === kind}
                     onSelect={() => setAccountType(kind)}
                     title={t(kind)}
-                    detail={t(kind === 'individual' ? 'individualHint' : 'businessHint')}
+                    detail={t(
+                      kind === 'individual'
+                        ? 'individualHint'
+                        : isHiddenPath('/pay/onboarding/business')
+                          ? 'businessHintNotHere'
+                          : 'businessHint',
+                    )}
                   />
                 ))}
               </fieldset>

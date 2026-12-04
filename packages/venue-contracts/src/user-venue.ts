@@ -940,9 +940,10 @@ export interface UserVenueOrder {
    * other trigger order attached to the same entry filled first, so this one never closes what that one already did;
    * `scheduled_cancel` when the account's scheduled cancel (`schedule_cancel`, J-cex-spot-07) reached its time;
    * `self_trade` when the account's own new order would have traded with it and the venue's self-trade rule
-   * (`selfTrade`, `cancel_resting`) cancelled it instead (J-derivatives-04 #7).
+   * (`selfTrade`, `cancel_resting`) cancelled it instead (J-derivatives-04 #7); `margin` when, at its fill, the account
+   * no longer had the margin for what it would open (the position it was to close had shrunk since it was placed).
    */
-  readonly cancelReason?: 'position_closed' | 'linked' | 'scheduled_cancel' | 'self_trade' | null;
+  readonly cancelReason?: 'position_closed' | 'linked' | 'scheduled_cancel' | 'self_trade' | 'margin' | null;
   /** Where the order came from, as the venue reports it (J-derivatives-04 #2). Absent on an older adapter. */
   readonly origin?: VenueOrderOrigin;
   /** The venue's own id for what placed it (e.g. a liquidation part id `liq-1-1`), when not the person directly. */

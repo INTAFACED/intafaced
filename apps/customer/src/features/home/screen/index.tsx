@@ -1,5 +1,5 @@
 // volt-room: /home
-import { Suspense, lazy, useMemo } from 'react';
+import { Suspense, useMemo } from 'react';
 import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, ChevronRight, Eye, EyeOff, QrCode, Send, TrendingUp } from 'lucide-react';
 import { ActionButton, ActionRow, Button, Fold, PageColumn, PageGrid, Surface } from '@intafaced/ui/lit';
 import { Skeleton } from '@intafaced/ui/lit/templates';
@@ -45,12 +45,13 @@ import { HomeInbox } from './HomeInbox';
 import { useHomeLayout } from './tiles-data';
 import { shownTiles, type HomeTileId } from './tiles';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
+import { lazyRoom } from '../../../shared/lazy-room';
 import { TestBuildTag } from './TestBuildTag';
 import { useSession } from '../../session';
 import './home-desk.css';
 
 // Pro Home carries Trade's client; Simple Home (the default) does not load it.
-const HomePro = lazy(() => import('./HomePro').then((module) => ({ default: module.HomePro })));
+const HomePro = lazyRoom(() => import('./HomePro').then((module) => ({ default: module.HomePro })));
 
 /**
  * Simple Home's keys (the owner's Home A): Deposit leads as the one main key, then Withdraw, Convert and Trade. An empty
