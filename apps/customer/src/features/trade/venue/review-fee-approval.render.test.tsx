@@ -106,7 +106,7 @@ async function approveWith(answer: ActionResult) {
 }
 
 describe('the order review after the builder fee approval (#13368)', () => {
-  it('says the fee was approved and the order is not sent yet, never that the venue accepted it', async () => {
+  it('says the fee was approved and the order is not sent, never that the venue accepted it', async () => {
     const lines = await approveWith({
       kind: 'outcome',
       outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf: ASOF },
@@ -116,7 +116,7 @@ describe('the order review after the builder fee approval (#13368)', () => {
     });
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain('Our builder fee is approved.');
-    expect(lines[0]).toContain('Your order is not sent yet: press Open long to send it.');
+    expect(lines[0]).toContain('Your order is not sent: press Open long to send it.');
     expect(lines[0]).not.toContain('The venue accepted it.');
   });
 

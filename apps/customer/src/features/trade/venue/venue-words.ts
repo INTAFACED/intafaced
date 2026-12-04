@@ -58,7 +58,7 @@ export const SETTLED_STATUSES: readonly string[] = ['filled', 'canceled', 'rejec
 /**
  * The words for one action's result. An order's outcome names its status on the venue. `approval` marks the result of
  * the builder fee approval asked on an order's review: its answer names the approval and says the order is not sent
- * yet, never "The venue accepted it." (#13368); `confirm` is the order's own button, named when given.
+ * (it waits for its own Confirm), never "The venue accepted it." (#13368); `confirm` is the order's own button, named when given.
  */
 export function outcomeText(t: T, result: ActionResult, approval?: { confirm?: string }): string {
   switch (result.kind) {

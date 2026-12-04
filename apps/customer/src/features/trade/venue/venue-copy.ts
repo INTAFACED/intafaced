@@ -135,9 +135,8 @@ export const venueCopy = defineCopy('trade.venue', {
   'Outcome partly': 'Partly filled on the venue.',
   'Outcome cancelled': 'Cancelled on the venue; its lock is released.',
   'Outcome done': 'The venue accepted it.',
-  // The builder fee approval's own answer on an order's review (#13368): the approval, never the order, which is not sent.
-  'Outcome fee approved': 'Our builder fee is approved. Your order is not sent yet: press {confirm} to send it.',
-  'Outcome fee approved plain': 'Our builder fee is approved. Your order is not sent yet.',
+  'Outcome fee approved': 'Our builder fee is approved. Your order is not sent: press {confirm} to send it.',
+  'Outcome fee approved plain': 'Our builder fee is approved. Your order is not sent.',
   'Outcome fee refused': 'The venue refused the builder fee approval: {detail}. Your order is not sent.',
   'Outcome refused': 'The venue refused it: {detail}',
   'Outcome id conflict':
