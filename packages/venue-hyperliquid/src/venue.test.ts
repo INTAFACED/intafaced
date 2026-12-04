@@ -1259,6 +1259,30 @@ describe('outcome classification', () => {
     expect(await code(orderStatus({ error: 'Order must have minimum value of $10.' }))).toBe('venue_rejected');
   });
 
+  it('#13409: a refusal names the market, never "asset=", and a price too far from the reference says what can be done', async () => {
+    const said = async (answer: Answer, intent?: VenueIntent) => {
+      const { outcome } = await submitWith(answer, intent);
+      if (!outcome.definite || outcome.accepted) throw new Error('expected a definite refusal');
+      expect(outcome.refusal.detail).not.toMatch(/asset=/i);
+      return outcome.refusal;
+    };
+    const far = 'Price too far from oracle asset=1';
+    for (const answer of [orderStatus({ error: far }), err(far)]) {
+      expect(await said(answer, order({ type: 'market', timeInForce: 'IOC' }))).toMatchObject({
+        code: 'venue_rejected',
+        detail:
+          "The prices in the ETH-PERP order book are too far from the venue's reference price for a market order. Place a limit order nearer the reference price, or wait for the book to come back to it.",
+      });
+    }
+    expect((await said(orderStatus({ error: far }))).detail).toBe(
+      "The order's price is too far from the venue's reference price for ETH-PERP. Place a limit order nearer the reference price, or wait for it to move.",
+    );
+    expect(await said(orderStatus({ error: 'Insufficient margin to place order. asset=1' }))).toMatchObject({
+      code: 'insufficient_balance',
+      detail: 'ETH-PERP: Insufficient margin to place order.',
+    });
+  });
+
   it('#11051: "User has pending agent removal" is agent_removal_pending, keeping the venue words', async () => {
     const { outcome } = await submitWith(err('User has pending agent removal'));
     if (!outcome.definite || outcome.accepted) throw new Error('expected a definite refusal');
@@ -3454,7 +3478,11 @@ describe('several orders in one signature (#13102): one signed `order` action, e
       accepted: false,
       refusal: { code: 'venue_rejected', detail: 'Order must have minimum value of $10.' },
     });
-    expect(unfunded).toMatchObject({ definite: true, accepted: false, refusal: { code: 'insufficient_balance' } });
+    expect(unfunded).toMatchObject({
+      definite: true,
+      accepted: false,
+      refusal: { code: 'insufficient_balance', detail: `${btcSell.symbol}: Insufficient margin to place order.` },
+    });
   });
 
   it('a whole-action error refuses them all; an answer that is lost, unreadable, short, or names a used client id is no answer', async () => {
