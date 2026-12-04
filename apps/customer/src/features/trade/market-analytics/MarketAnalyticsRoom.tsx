@@ -2,24 +2,19 @@
 import { useMemo, useState } from 'react';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import type { RoomState } from '@intafaced/ui/lit/templates';
-import { useResource } from '../../../shared/resource';
-import { useSession } from '../../session';
+import { navigate } from '../../../app/location';
+import { useWhenSet } from '../../../shared/outside';
+import { whosTradingHref } from '../../../screens/trade/perps/places';
+import { useMarketAnalytics, ANALYTICS_WINDOWS, type AnalyticsWindow } from './market-analytics-read';
 import { marketAnalyticsCopy } from './market-analytics-copy';
-import { marketAnalyticsSchema } from '@intafaced/contracts/trade-market-analytics';
-import { venueAnalyticsReadSchema } from '@intafaced/contracts/trade-venue-door';
-import { VENUE_DOOR_OFF } from '../../../data/venue-market-states';
 
 /**
- * Market analytics, /trade/analytics/:pair (SP-markets-data-03 b; J-cex-spot-14 #9), on the monitor template. When the
- * user-venue door is on, figures come from `GET /api/v1/venue/analytics?symbol=&window=`, computed on read from the
- * venue's public trade tape; only when the door refuses `trade.user_venue_off` does the room read our own engine's
- * `GET /api/v1/analytics/:symbol?window=`. A blank window is refused by the service; the room always names one.
+ * Market analytics, /trade/analytics/:pair (SP-markets-data-03 b; J-cex-spot-14 #9), on the monitor template. A perpetual's
+ * address opens the desk on that market with its market details panel on Who's trading, which shows the same figures; a
+ * spot pair keeps this room until the spot desk takes spot markets. Figures as
+ * `useMarketAnalytics` reads them: the venue's public trade tape when the user-venue door is on, else our own engine's.
  */
 
-const analyticsSchema = marketAnalyticsSchema;
-
-const WINDOWS = ['5m', '1h', '24h'] as const;
-type Window = (typeof WINDOWS)[number];
 const utc = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 
 /** "BTC-USDT" from the address, as "BTC/USDT". */
@@ -30,18 +25,21 @@ export function symbolOf(pair: string): string {
 /** "BTC/USDC" or "BTC-USDC" as the venue symbol "BTC-USDC". */
 const venueSymbolOf = (pair: string): string => pair.toUpperCase().replace(/[/_]/g, '-');
 
+/** A perpetual's address (`BTC-PERP`): the venue names every perpetual so. */
+const isPerpetual = (pair: string) => venueSymbolOf(pair).endsWith('-PERP');
+
 export function MarketAnalyticsRoom({ pair }: { pair: string }) {
+  const perpetual = isPerpetual(pair);
+  useWhenSet(perpetual ? venueSymbolOf(pair) : null, (symbol) => navigate(whosTradingHref(symbol), true));
+  return perpetual ? null : <SpotAnalytics pair={pair} />;
+}
+
+function SpotAnalytics({ pair }: { pair: string }) {
   const { t } = marketAnalyticsCopy.useCopy();
-  const { api } = useSession();
   const symbol = symbolOf(pair);
-  const venueSymbol = venueSymbolOf(pair);
   const base = symbol.split('/')[0] ?? symbol;
-  const [window, setWindow] = useState<Window>('1h');
-  const read = useResource(async (signal) => {
-    const venue = await api.rest('/venue/analytics', venueAnalyticsReadSchema, { query: { symbol: venueSymbol, window }, signal });
-    if (venue.ok || venue.code !== VENUE_DOOR_OFF) return venue;
-    return api.rest(`/analytics/${encodeURIComponent(symbol)}`, analyticsSchema, { query: { window }, signal });
-  }, `market-analytics:${symbol}:${window}`);
+  const [window, setWindow] = useState<AnalyticsWindow>('1h');
+  const read = useMarketAnalytics(pair, window);
 
   const state: RoomState = useMemo(() => {
     const r = read.resource;
@@ -96,7 +94,7 @@ export function MarketAnalyticsRoom({ pair }: { pair: string }) {
       figures={figures}
       actions={
         <div role="group" aria-label={t('window')} data-testid="analytics-windows">
-          {WINDOWS.map((w) => (
+          {ANALYTICS_WINDOWS.map((w) => (
             <button key={w} type="button" aria-pressed={w === window} onClick={() => setWindow(w)}>
               {t(`window_${w}`)}
             </button>
