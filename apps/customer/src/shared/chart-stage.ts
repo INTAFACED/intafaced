@@ -262,12 +262,17 @@ const CENTRE_WIDTH_MIN = 20;
 export function useCentredBar(
   chart: RefObject<{ timeScale(): StageTimeScale } | null>,
   focus: { index: number; nonce: number } | null | undefined,
+  /** The bar's number on the chart's scale, which counts from the earliest bar of any series on it. */
+  numberOf: (index: number) => number,
 ): void {
+  const latest = useRef(numberOf);
+  latest.current = numberOf;
   useEffect(() => {
     const api = chart.current;
     if (!focus || !api) return;
+    const at = latest.current(focus.index);
     const range = api.timeScale().getVisibleLogicalRange();
     const width = range ? Math.max(CENTRE_WIDTH_MIN, range.to - range.from) : CENTRE_WIDTH_DEFAULT;
-    api.timeScale().setVisibleLogicalRange({ from: focus.index - width / 2, to: focus.index + width / 2 });
+    api.timeScale().setVisibleLogicalRange({ from: at - width / 2, to: at + width / 2 });
   }, [chart, focus]);
 }

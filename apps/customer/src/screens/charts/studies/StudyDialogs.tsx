@@ -7,7 +7,8 @@ import { Button, Dialog } from '../deps';
 import { ALL_INTERVALS, intervalLabel } from '../workbench';
 import type { ChartInterval } from '../../trade/chart/candles';
 import {
-  PALETTE,
+  COLOUR_NAMES,
+  colourVar,
   RATING_SIGNALS,
   weightKey,
   groupByCategory,
@@ -194,10 +195,15 @@ export function StudySettings({
           })}
           <label className="st-field">
             <span>{t('Colour')}</span>
-            <select value={color} onChange={(event) => setColor(event.target.value as PaletteToken)}>
-              {PALETTE.map((token, n) => (
-                <option key={token} value={token}>
-                  {t('Colour {n}', { n: String(n + 1) })}
+            <select
+              className="st-colours"
+              style={{ color: `var(${colourVar(color)})` }}
+              value={color === 'lime' ? 'fg' : color}
+              onChange={(event) => setColor(event.target.value as PaletteToken)}
+            >
+              {Object.entries(COLOUR_NAMES).map(([token, name]) => (
+                <option key={token} value={token} style={{ color: `var(${colourVar(token)})` }}>
+                  {t(name)}
                 </option>
               ))}
             </select>
