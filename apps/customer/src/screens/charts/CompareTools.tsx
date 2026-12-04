@@ -12,7 +12,7 @@ import { toLinePoint } from '../trade/chart/chart-data';
 import type { DeskMarket } from '../trade/desk/market';
 import { zoneName } from '../trade/desk/time';
 import { barsCsv, chartLink, fileStem, visibleBars } from './chart-files';
-import type { ChartHost, ChartSeries } from './chart-host';
+import { barNumber, type ChartHost, type ChartSeries } from './chart-host';
 import { firstHeldValue, percentBase, rebasePoints, type ChartStyle, type DrawnPoint } from './chart-style';
 import { chartsCopy } from './copy';
 import { ChartLookContext, compareSeriesLook } from './chart-look';
@@ -213,10 +213,10 @@ export function CompareTools({
       setNote({ text: t('Link to copy', { link }) });
     }
   };
-  // The bars the chart draws (a replay's frozen bars while it runs): the visible range indexes that array.
+  // The bars the chart draws (a replay's frozen bars while it runs) that are in view.
   const exportBars = () => {
     const range = host?.chart.timeScale().getVisibleLogicalRange() ?? null;
-    const shown = visibleBars(bars, range);
+    const shown = visibleBars(bars, range, (bar) => (host ? barNumber(host.chart, bar) : null));
     const csv = barsCsv(shown, market.symbol, interval, zoneName(timeZone) ?? dateTimeFormatter().resolvedOptions().timeZone);
     download(`${fileStem(market.symbol, interval)}.csv`, URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), true);
   };

@@ -1,6 +1,6 @@
-import { routeDeskSettings, node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { routeDeskSettings, node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
+import { prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 
@@ -22,7 +22,7 @@ for (const [width, height] of [
       { id: 'majors', name: 'Majors', flag: null, sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: ['ETH-PERP'] }] },
     ]);
     await page.goto('/trade/perps');
-    await connectDemoWallet(page, { signedIn: true });
+    await connectDeskWallet(page);
     const panel = page.getByTestId('perps-watchlist');
     const title = panel.getByTestId('perps-watchlist-switch');
 
@@ -65,7 +65,7 @@ for (const [width, height] of [
     });
     await routeDeskSettings(page);
     await page.goto('/trade/perps');
-    await connectDemoWallet(page, { signedIn: true });
+    await connectDeskWallet(page);
     const chart = page.getByTestId('perps-chart');
     await chart.getByTestId('perps-chart-studies').click();
     await page.locator('[data-action="add-indicator"]').click();

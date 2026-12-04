@@ -98,7 +98,8 @@ export type RoomState =
       /** Part of the data is missing: the refusal names what, and `regions` blank the parts that depend on it. */
       partial?: { missing: Refusal; regions?: RegionHolds };
     }
-  | { kind: 'loading' }
+  /** Still reading. `note` says why it is taking longer ("Reconnecting…"); the frame shows it above the skeletons. */
+  | { kind: 'loading'; note?: string }
   | { kind: 'empty'; title: string; body?: string; action?: { label: string; href: string } }
   | { kind: 'refused'; refusal: Refusal }
   | { kind: 'gated'; gate: GateReason; refusal: Refusal }

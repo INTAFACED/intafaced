@@ -13,12 +13,13 @@ import { guestRefusalWords } from './support-guest';
 import '../../shared/support-desk.css';
 import '../../shared/public-pages.css';
 import { localeDateTime } from '@intafaced/i18n/display';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
 type GuestT = ReturnType<typeof guestCopy.useCopy>['t'];
 
-/** The plain sentence for a refusal of the guest path; every code is also shown as it is. */
+/** The plain sentence for a refusal of the guest path; its code is shown as a labelled reference. */
 function GuestRefusal({ refusal, t }: { refusal: Refusal; t: GuestT }) {
   const words = guestRefusalWords(refusal);
   if (words.kind === 'not-connected')
@@ -31,7 +32,7 @@ function GuestRefusal({ refusal, t }: { refusal: Refusal; t: GuestT }) {
   const sentence = words.key === 'unset' ? t('unset', { setting: words.setting }) : t(words.key);
   return (
     <p role="alert" className="support-warning" data-testid="support-guest-refusal" data-code={words.code ?? undefined}>
-      {sentence} {words.code ? <small lang="zxx">{words.code}</small> : null}
+      {sentence} {words.code ? <RefusalReference code={words.code} /> : null}
     </p>
   );
 }

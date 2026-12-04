@@ -1061,6 +1061,11 @@ export interface UserVenueAccountSummary {
    */
   readonly withdrawable?: Amount;
   /**
+   * What the account's cross positions can lose before the venue liquidates them: its cross value less their maintenance
+   * requirement. `known: false` where the venue's answer doesn't give it; absent where the adapter reads none.
+   */
+  readonly crossAvailable?: MaybeKnown<Amount>;
+  /**
    * The account's cross margin as the venue judges it (J-derivatives-26), or `null` with no cross position open (and on a
    * venue that reads none). Absent where the venue reports no cross figure at all.
    */
@@ -1653,6 +1658,11 @@ export interface UserVenueMarginTier {
   readonly fromNotional: Amount;
   readonly maxLeverageBps: number;
   readonly maintenanceRate: Amount;
+  /**
+   * Taken off `notional * maintenanceRate` at this tier, on a venue that judges a position on its value at the mark
+   * (`position-liquidation.ts`). Absent: the venue takes the rate on the position's entry value, with nothing off.
+   */
+  readonly maintenanceDeduction?: Amount;
 }
 
 /**
@@ -2280,6 +2290,19 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    */
   readonly tradesSignedBy?: VenueTradeSigner;
   readonly withdrawalAssets?: Readonly<Record<string, string>>;
+  /**
+   * The chain a withdrawal from this venue is paid on, to the person's own wallet (INTAFACED/intafaced#13178): where the
+   * venue's bridge or sender pays it, which can differ from the network the wallet signs on. A move that forwards what
+   * arrived to a pay-in on another chain is refused before anything is signed. A venue that declares none has no payout
+   * chain promised for it (`withdrawalChainOf` reads null).
+   */
+  readonly withdrawalChainId?: number;
+}
+
+/** The chain `venue` pays a withdrawal on, as it declares it; null when it declares none or what it declares is no chain id. */
+export function withdrawalChainOf(venue: Pick<UserVenueDescriptor, 'withdrawalChainId'>): number | null {
+  const id = venue.withdrawalChainId;
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
 export type VenueTradeSigner = 'owner_wallet' | 'session_key';

@@ -39,7 +39,7 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Unit quote': 'Dollars (quote currency)',
   'Not chosen': 'The market’s own',
   'Orders note':
-    'Time in force applies to limit orders: a market order is always immediate or cancel. A choice the market does not offer falls back to the market’s own. The perpetual ticket starts with its amount in the unit chosen here and can switch it.',
+    'Time in force applies to limit orders: a market order is always immediate or cancel. A choice the market does not offer falls back to the market’s own. Each ticket starts with its amount in the unit chosen here and can switch it.',
   'Signed out': 'Kept on this device. Sign in to keep order defaults with your account.',
   Loading: 'Reading your settings…',
   'Read failed': 'Your settings could not be read.',
@@ -139,6 +139,9 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Time scale note': 'The times along the chart’s foot.',
   'Order button': 'Order button',
   'Order button note': 'The desk places orders from its ticket; the chart has no order button of its own.',
+  'Option orders': 'Include option orders on underlying',
+  'Option orders note':
+    'Each resting option order on this market’s asset is drawn as a dashed line at its contract’s strike, named by the contract. Paper contracts say TEST.',
   'Shortcuts title': 'Keyboard shortcuts',
   'Shortcuts close': 'Close keyboard shortcuts',
   'Shortcut groups': 'Shortcut groups',

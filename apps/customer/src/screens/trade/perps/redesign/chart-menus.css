@@ -66,9 +66,6 @@
   text-align: start;
   cursor: pointer;
 }
-:where(.rd) .lo-fly-row:hover {
-  background: color-mix(in srgb, var(--lit-text-1) 4%, transparent);
-}
 :where(.rd) .lo-fly-label {
   flex: 1;
   min-width: 0;
@@ -96,9 +93,6 @@
   font-size: 1rem;
   text-align: start;
   cursor: pointer;
-}
-:where(.rd) .lo-draw-row:hover {
-  background: color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg));
 }
 :where(.rd) .lo-draw-row .lo-ico {
   color: color-mix(in srgb, var(--lit-text-1) 84%, var(--lit-text-2));
@@ -154,11 +148,8 @@
   text-align: start;
   white-space: nowrap;
 }
-:where(.rd) .cc-interval-option:hover {
-  background: color-mix(in srgb, var(--lit-solid-bg-raised) 82%, var(--lit-solid-bg));
-}
 :where(.rd) .cc-interval-option[aria-checked='true'] {
-  color: var(--green, var(--lit-up-text));
+  color: var(--text, var(--lit-text-1));
 }
 :where(.rd) .cc-interval-option[aria-checked='true']::after {
   content: '✓';
@@ -192,9 +183,6 @@
   color: var(--text, var(--lit-text-1));
   font: inherit;
   text-align: start;
-}
-:where(.rd) .cc-comp-result:hover {
-  background: color-mix(in srgb, var(--lit-solid-bg-raised) 82%, var(--lit-solid-bg));
 }
 @media (prefers-reduced-motion: reduce) {
   :where(.rd) .cc-interval-menu {

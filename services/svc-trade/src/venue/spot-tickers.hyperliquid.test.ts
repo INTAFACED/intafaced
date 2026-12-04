@@ -17,8 +17,8 @@ import { StoreVenueRoutingGate, type ShownListing, type VenueRoutingGate } from 
  * Every figure is TEST.
  */
 
-const RECORDING = 'J-cex-spot-01-hl-venue.json';
-/** The recording, from the Hyperliquid adapter's `recordings/` folder. */
+const RECORDING = 'frozen-2026-12-04-J-cex-spot-01.json';
+/** The recording as main held it on 4 Dec, frozen under a dated name: the daily run rewrites its `<journey>-hl-venue.json`. */
 const loadRecording = (): HlRecording =>
   parseRecording(
     JSON.parse(fs.readFileSync(new URL(`../../../../packages/venue-hyperliquid/recordings/${RECORDING}`, import.meta.url), 'utf8')),
