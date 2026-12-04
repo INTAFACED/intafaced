@@ -290,7 +290,7 @@
   padding-block-start: 1.5rem;
 }
 /* A reading or form page (the kit's reading and flow templates) takes PageGrid's width and gutter, as the desk's
-   pages do, so its panels fill the page instead of its first half (#13343). */
+   pages do, so its panels fill the page instead of its first half. */
 :root :is(.if-app, .public-shell) > main .lt-room:is([data-template='reading'], [data-template='flow']):not(.lt-room .lt-room, :has(.lt-page)) {
   max-inline-size: var(--lt-page-max);
   padding-inline: var(--lt-page-gutter);
