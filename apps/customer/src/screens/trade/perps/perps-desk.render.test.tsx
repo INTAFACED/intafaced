@@ -88,7 +88,7 @@ vi.mock('../../../features/trade/venue/shared-read', () => ({
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.leverage }, failure: null, reload: vi.fn() };
     if (key.startsWith('venue-recent-orders:'))
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.recent }, failure: null, reload: vi.fn() };
-    if (key.startsWith('venue-history:') && key.endsWith(':day'))
+    if (key.startsWith('perps-account-history:') && key.endsWith(':day'))
       return {
         data: {
           asOf: '2026-11-24T00:00:00Z',

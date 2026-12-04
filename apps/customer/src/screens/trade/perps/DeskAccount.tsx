@@ -75,9 +75,13 @@ export function useAccountSummary(owner: string | null) {
 }
 
 /** The account's value and P&L over a range, one read however many panels show it. */
-export function useAccountHistory(owner: string, range: Range) {
+export function useAccountHistory(owner: string | null, range: Range) {
   const venue = useVenueApi();
-  return useVenueRead((signal) => venue.accountHistory(owner, range, signal), `perps-account-history:${owner}:${range}`, VENUE_POLL_MS);
+  return useVenueRead(
+    (signal) => (owner ? venue.accountHistory(owner, range, signal) : Promise.resolve(null)),
+    `perps-account-history:${owner ?? ''}:${range}`,
+    VENUE_POLL_MS,
+  );
 }
 
 function Summary({ status, owner, figures }: { status: VenueUp; owner: string; figures?: React.ReactNode }) {
@@ -160,10 +164,18 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
   );
 }
 
-/** Today's change: the day's P&L series, its last point less its first, exact; null with fewer than two points or none published. */
-export function todayChange(pnl: { known: true; value: readonly { value: string }[] } | { known: false } | null): string | null {
+type PnlSeries = { known: true; value: readonly { value: string }[] } | { known: false };
+
+/** The day's P&L: the venue's series, its last point less its first, exact; null with fewer than two points or none published. */
+export function dayPnl(pnl: PnlSeries | null): string | null {
   if (!pnl?.known || pnl.value.length < 2) return null;
-  return displayAmount(subtractDecimals(pnl.value[pnl.value.length - 1]!.value, pnl.value[0]!.value));
+  return subtractDecimals(pnl.value[pnl.value.length - 1]!.value, pnl.value[0]!.value);
+}
+
+/** Today's change as the account panels show it. */
+export function todayChange(pnl: PnlSeries | null): string | null {
+  const change = dayPnl(pnl);
+  return change === null ? null : displayAmount(change);
 }
 
 export function timeText(iso: string): string {
