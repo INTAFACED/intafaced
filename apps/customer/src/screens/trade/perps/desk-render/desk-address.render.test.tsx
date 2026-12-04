@@ -131,7 +131,7 @@ describe('/trade/perps, the new perp desk', () => {
     expect(location.pathname + location.search).toBe('/trade/perps?symbol=BTC-PERP');
   });
 
-  // The beta walk (#13503): Markets, its cards, the top search and a chart's Trade this market all link to
+  // The beta walk: Markets, its cards, the top search and a chart's Trade this market all link to
   // `/trade/futures/<the venue's symbol>`, and the router writes that symbol in capitals; the desk opened on BTC-PERP for
   // every market whose venue symbol has a small letter. Each kind Markets lists: a crypto perpetual, one whose coin keeps
   // a small letter (kPEPE), a stock and a commodity a HIP-3 deployer lists (`xyz:`).

@@ -138,7 +138,7 @@ export const pairOf = (symbol: string): string => symbol.replace('/', '-');
  * The venue market `symbol` names: the one listed exactly so, else the only one that reads the same in any case; none when
  * nothing does, or when two do and the case can't tell them apart. An address writes a market in capitals (`/trade/futures/`
  * and `/trade/spot/` route through `normalizePair`), while the venue keeps its own case (`xyz:TSLA-PERP`, `kPEPE-PERP`), so
- * an exact match alone sends those markets' desks to another one (#13503).
+ * an exact match alone sends those markets' desks to another one.
  */
 export function venueMarketNamed<M extends { symbol: string }>(markets: readonly M[], symbol: string | null): M | undefined {
   if (symbol === null) return undefined;
