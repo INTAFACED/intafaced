@@ -66,7 +66,7 @@ if (!compose) {
 const dockerfile = read('Dockerfile');
 if (!dockerfile) {
   fail('root Dockerfile missing — one image for the platform; do not split into thirteen.');
-} else if (!/FROM node:22-bookworm-slim AS base/.test(dockerfile)) {
+} else if (!/FROM node:24-bookworm-slim AS base/.test(dockerfile)) {
   fail('root Dockerfile base stage missing — this is the fleet runtime, not a new kit.');
 }
 
