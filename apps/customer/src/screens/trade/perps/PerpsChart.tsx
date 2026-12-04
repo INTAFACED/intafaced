@@ -5,6 +5,7 @@ import type { DeskPanel } from '@intafaced/contracts/desk-layouts-preferences';
 import { BookLadder, Button, HIDDEN_MASK, Menu, StateBlock, TradeTape, moveFocusByArrow, type MenuItemSpec } from '@intafaced/ui/lit';
 import { DecimalInput, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
+import { chartValue } from '../../../shared/chart-value';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
 import { useUnverified } from '../../../features/trade/venue/public-reads';
@@ -20,6 +21,7 @@ import { useVenueChartMarkets } from '../../charts/venue-charts';
 import { ChartLookContext, chartColourToken, highLowOf, snapOf } from '../../charts/chart-look';
 import { CandleCountdown } from '../../charts/CandleCountdown';
 import { PriceBell } from '../../charts/PriceBell';
+import { useLatestLabel } from '../../charts/latest-label';
 import { useReadClock } from '../../charts/candle-countdown';
 import { useCrosshairSnap } from '../../../shared/crosshair-snap';
 import type { ChartOrderLine } from '../chart/PriceChart';
@@ -29,7 +31,7 @@ import { isChartInterval } from '../desk/chart-setting';
 import { CHART_INTERVALS, MORE_INTERVALS, type ChartInterval } from '../chart/candles';
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import { PriceChart } from '../chart/PriceChart';
-import { stepOf } from '../chart/chart-data';
+import { priceFormat, stepOf } from '../chart/chart-data';
 import {
   BOOK_DEPTH,
   CANDLE_LIMIT,
@@ -56,6 +58,7 @@ import { RdIcon, RdTriangle } from './redesign/icons';
 import { under } from './redesign/place';
 import { DeskChartTools, MENU_WIDTH_REM, PERP_DESK, type DeskChartMenu } from './DeskChartTools';
 import { useDeskChartSwitches } from './desk-chart-switches';
+import { OLDER_PAGE, useOlderCandles } from './older-candles';
 import { DeskChartAlerts } from './DeskChartAlerts';
 import { ChartSession } from './ChartSession';
 import './redesign/shell.css';
@@ -183,7 +186,7 @@ export function PerpsChart({
   const p = perpsCopy.useCopy().t;
   const { t } = perpsChartCopy.useCopy();
   const venue = useVenueApi();
-  const { timeZone } = usePreferences();
+  const { timeZone, language } = usePreferences();
   const ownView = useChartView(testId);
   const [{ range, picked, volume = true }, setView] = heldView ?? ownView;
   const [bookPicked, setBookOpen] = useState<boolean | null>(null);
@@ -226,10 +229,18 @@ export function PerpsChart({
   const clockOffsetMs = useReadClock(candles.data?.asOf ?? null);
   const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
   const candleNow = useFreshStep(candles.data, stepOf(interval));
-  const chart = useMemo(
+  const recent = useMemo(
     () => (candles.data && candleNow !== null ? venueChartCandles(candles.data.value, interval, candleNow, limit) : null),
     [candles.data, candleNow, interval, limit],
   );
+  const older = useOlderCandles({
+    host,
+    recent,
+    chartKey: candleKey,
+    interval,
+    read: (before) => venue.candles(symbol, interval, OLDER_PAGE, undefined, before),
+  });
+  const chart = older.bars;
   const labels = useMemo(
     () => ({
       buy: t('Side buy'),
@@ -274,6 +285,13 @@ export function PerpsChart({
   const tickerRead = useVenueTickers();
   const tickers = useMemo(() => venuePrices(tickerRead), [tickerRead]);
   const latest = chart?.[chart.length - 1];
+  const latestText = latest ? priceFormat(market.tickSize, language).formatter(chartValue(latest.c)) : '';
+  useLatestLabel(host, {
+    price: latest?.c,
+    text: look.mainName ? `${symbol} ${latestText}` : latestText,
+    shown: look.mainMarkers && look.mainPriceLabel,
+    behind: older.behind,
+  });
   const lastPrice = last?.price ?? (unverified ? latest?.c : undefined);
   const ticker = tickers.status === 'ready' ? tickers.data[symbol] : undefined;
   const dayDiff = ticker?.change24h ?? null;
@@ -439,6 +457,7 @@ export function PerpsChart({
                   showVolume={volume}
                   bare
                   opensOn={range ? undefined : OPENS_ON}
+                  behind={older.behind}
                 />
               )}
               {chart !== null && chart.length > 0 ? (
@@ -457,7 +476,12 @@ export function PerpsChart({
                   </Button>
                 </div>
               ) : null}
-              <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={interval} offsetMs={clockOffsetMs} />
+              {older.atStart && older.state !== 'idle' ? (
+                <p className="older-note" role="status" data-testid="perps-chart-older" data-state={older.state}>
+                  {t(`Older ${older.state}`)}
+                </p>
+              ) : null}
+              {older.behind ? null : <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={interval} offsetMs={clockOffsetMs} />}
               {onAlertAt ? <PriceBell host={host} bars={chart ?? NO_BARS} onAlert={onAlertAt} /> : null}
             </div>
             <DeskChartTools

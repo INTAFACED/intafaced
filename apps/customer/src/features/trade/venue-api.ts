@@ -455,8 +455,8 @@ export function venueApi(api: ApiClient) {
       read('/book', venueBookReadSchema, { symbol, depth: String(depth) }, signal),
     trades: (symbol: string, limit: number, signal?: AbortSignal) =>
       read('/trades', venueTradesReadSchema, { symbol, limit: String(limit) }, signal),
-    candles: (symbol: string, interval: string, limit: number, signal?: AbortSignal) =>
-      read('/candles', venueCandlesReadSchema, { symbol, interval, limit: String(limit) }, signal),
+    candles: (symbol: string, interval: string, limit: number, signal?: AbortSignal, before?: string) =>
+      read('/candles', venueCandlesReadSchema, { symbol, interval, limit: String(limit), before }, signal),
     gatedList: (signal?: AbortSignal) => read('/gated-list', asOf(z.array(venueGatedContractSchema)), {}, signal),
     balances: (owner: string, signal?: AbortSignal, subAccount?: string, venueId?: string) =>
       ownRead('balances', '/balances', asOf(z.array(venueBalanceSchema)), { owner, subAccount, venueId }, signal),

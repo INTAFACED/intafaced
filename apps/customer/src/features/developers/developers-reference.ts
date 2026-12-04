@@ -1015,7 +1015,7 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'accounts',
 
     summary:
-      "Candles of the venue's own prints on one listed market, oldest first, up to 720 bars with an optional start time, signed in or out",
+      "Candles of the venue's own prints on one listed market, oldest first, up to 720 bars with an optional start or end time, signed in or out",
   },
   {
     name: 'venueFundingHistory',

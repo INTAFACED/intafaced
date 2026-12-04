@@ -1884,11 +1884,12 @@ export class UserVenueDoor {
   /** The deepest history one candle read answers on the chart workbench (matches HISTORY_DEPTH). */
   static readonly CHART_CANDLE_DEPTH = 720;
 
-  async marketCandles(read: { symbol: string; interval: VenueCandleInterval; limit: number; since?: Date }) {
+  async marketCandles(read: { symbol: string; interval: VenueCandleInterval; limit: number; since?: Date; openBefore?: Date }) {
     const venue = await this.listedVenue(read.symbol);
     if (!venue.candles)
       throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no candles' });
-    const query = read.since ? { limit: read.limit, since: read.since } : read.limit;
+    const { limit, since, openBefore } = read;
+    const query = since || openBefore ? { limit, ...(since ? { since } : {}), ...(openBefore ? { openBefore } : {}) } : limit;
     return { ...(await venue.candles(read.symbol, read.interval, query)), test: isTestVenue(venue.venue) };
   }
 
@@ -1920,7 +1921,7 @@ export class UserVenueDoor {
   }
 
   /** Public chart candles (J-charts-desk-01): the venue's own candles on a listed market, signed in or signed out. */
-  async chartCandles(read: { symbol: string; interval: VenueCandleInterval; limit: number; since?: Date }) {
+  async chartCandles(read: { symbol: string; interval: VenueCandleInterval; limit: number; since?: Date; openBefore?: Date }) {
     const { symbol } = await this.resolveListedSymbol(read.symbol);
     return { ...(await this.marketCandles({ ...read, symbol })), depth: UserVenueDoor.CHART_CANDLE_DEPTH };
   }

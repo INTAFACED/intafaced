@@ -191,6 +191,7 @@ const DATE_FIELDS: ReadonlySet<string> = new Set([
   'settledAt',
   'validUntil',
   'since',
+  'openBefore',
   'lastOracleUpdateAt',
   'reopensAt',
   // UserVenueMarketEvent and UserVenueSettlement (J-derivatives-27 #9 #10)
