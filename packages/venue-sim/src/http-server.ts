@@ -68,12 +68,14 @@ import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketCon
  *                                                         reward paid, withdrawals queued up to the venue's limit)
  *        /test/vault-lockup {account,vault}               the venue's clock passes one account's lock-up in one vault
  *                                                         (J-derivatives-31 #5); every other position keeps its own
- *        /test/account-switches {owner,down?,loseAnswers?,failAfterSend?,submitDelayMs?,holdAccountReads?,refuseTriggerMoves?,refuseClose?}   one owner's account only, so a journey can
+ *        /test/account-switches {owner,down?,loseAnswers?,dropAnswers?,failAfterSend?,submitDelayMs?,holdAccountReads?,refuseTriggerMoves?,refuseClose?}   one owner's account only, so a journey can
  *                                                         take the venue away from its own person and no one else's:
  *                                                         `down` refuses every call on that owner's account venue_down
  *                                                         (and the read of its account mode as a builder);
  *                                                         `loseAnswers` applies the next N submits and answers each
- *                                                         `definite: false` (timeout); `failAfterSend` applies the next N
+ *                                                         `definite: false` (timeout); `dropAnswers` answers the next N
+ *                                                         submits `definite: false` (timeout) and applies none of them;
+ *                                                         `failAfterSend` applies the next N
  *                                                         submits and answers each HTTP 500; `submitDelayMs` holds each submit
  *                                                         that long (at most 10 s) before the venue applies it;
  *                                                         `holdAccountReads` holds `/positions` and `/open-orders` reads
@@ -489,6 +491,8 @@ export interface AccountSwitches {
    */
   figures: 'live' | 'stale' | 'unknown';
   loseAnswers: number;
+  /** The next N submits are answered `definite: false` (timeout) and never applied: the request never reached the venue. */
+  dropAnswers: number;
   failAfterSend: number;
   submitDelayMs: number;
   /**
@@ -634,6 +638,7 @@ function setAccountSwitches(
     down: false,
     figures: 'live',
     loseAnswers: 0,
+    dropAnswers: 0,
     failAfterSend: 0,
     submitDelayMs: 0,
     holdAccountReads: false,
@@ -655,13 +660,14 @@ function setAccountSwitches(
     s.holdAccountReads = body.holdAccountReads;
     if (!s.holdAccountReads) releaseAccountReads(sim, owner);
   }
-  const whole = (k: 'loseAnswers' | 'failAfterSend' | 'submitDelayMs', max: number) => {
+  const whole = (k: 'loseAnswers' | 'dropAnswers' | 'failAfterSend' | 'submitDelayMs', max: number) => {
     const v = body[k];
     if (v === undefined) return;
     if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > max) throw new VenueWireError(`${k} is a whole number 0 to ${max}`);
     s[k] = v;
   };
   whole('loseAnswers', 100);
+  whole('dropAnswers', 100);
   whole('failAfterSend', 100);
   whole('submitDelayMs', 10_000);
   if (body.refuseTriggerMoves !== undefined) {
@@ -795,6 +801,10 @@ export async function answerTestVenue(
       // Applied, then the answer is lost, as a timeout after the bytes reached the venue.
       await route({ sim, deposit }, path, body);
       mine.loseAnswers -= 1;
+      return [200, encodeVenueWire({ definite: false, reason: 'timeout' })];
+    }
+    if (path === '/submit' && mine && mine.dropAnswers > 0) {
+      mine.dropAnswers -= 1;
       return [200, encodeVenueWire({ definite: false, reason: 'timeout' })];
     }
     if (path === '/submit' && mine && mine.failAfterSend > 0) {

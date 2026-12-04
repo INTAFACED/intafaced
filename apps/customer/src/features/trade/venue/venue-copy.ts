@@ -140,6 +140,8 @@ export const venueCopy = defineCopy('trade.venue', {
   'Outcome fee approved': 'Our builder fee is approved. Your order is not sent: press {confirm} to send it.',
   'Outcome fee approved plain': 'Our builder fee is approved. Your order is not sent.',
   'Outcome fee refused': 'The venue refused the builder fee approval: {detail}. Your order is not sent.',
+  'Outcome fee unknown':
+    'Not known: the venue gave no definite answer to the builder fee approval. Its approval record is read again until it shows; press Approve to send the same signed approval again, with nothing new to sign. Your order is not sent.',
   'Outcome refused': 'The venue refused it: {detail}',
   'Outcome id conflict':
     'Refused before your wallet was asked: this client order id was already used for a different order. That order is untouched; nothing was signed or sent.',
