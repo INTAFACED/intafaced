@@ -312,6 +312,7 @@ describe('the book’s starting size', () => {
     orderLines: [],
     owner: null,
     position: null,
+    positionUnread: false,
     openOrders: 0,
     toTicket: p.toTicketOn(p.market),
   });

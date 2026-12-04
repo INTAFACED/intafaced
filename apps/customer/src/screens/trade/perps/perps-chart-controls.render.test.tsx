@@ -159,6 +159,7 @@ const layers = (patch: Partial<ChartLayers> = {}): ChartLayers => ({
   orderLines: [],
   owner: OWNER,
   position: null,
+  positionUnread: false,
   openOrders: 2,
   toTicket: vi.fn(),
   ...patch,

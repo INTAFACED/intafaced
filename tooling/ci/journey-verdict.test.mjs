@@ -103,7 +103,8 @@ if (args[0] === 'api') {
   if (hit.items) {
     const per = Number(q.get('per_page') || 30);
     const page = Number(q.get('page') || 1);
-    const items = hit.items.slice((page - 1) * per, page * per);
+    // \`most\`: GitHub serves no more of this list than that, its later pages empty (a filtered list of runs: 1,000).
+    const items = hit.items.slice(0, hit.most ?? Infinity).slice((page - 1) * per, page * per);
     out = hit.key ? { [hit.key]: items } : items;
   }
   process.stdout.write(JSON.stringify(out));
@@ -940,7 +941,7 @@ function verdictMain({ ref = 'refs/heads/main', history = {}, shallow = false } 
     const args = ['tooling/ci/journey-verdict.mjs', '--fetch', '--report', f('report.json', report(ok('J-a-01 #1')))];
     args.push('--baseline', f('baseline.json', vBaseline), '--history-out', out);
     const r = spawnSync(process.execPath, args, { cwd: ROOT, env, encoding: 'utf8' });
-    return { ...r, runs, current, written: existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null };
+    return { ...r, runs, current, calls: gh.calls(), written: existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null };
   } finally {
     gh.done();
   }
@@ -988,6 +989,66 @@ test("fetchInputs finds the stored history among main's own history runs and wri
   const partial = verdictMain({ history: { 2: { stderr: 'HTTP 403: Forbidden' } } });
   assert.match(partial.stdout, /the pass history couldn't be read/);
   assert.equal(partial.written, null, 'a history that could not be read whole writes nothing');
+});
+
+// #13394 (4 Dec 2026): main's history listing since the named run held 2,500 runs; GitHub served pages 1 to 10 full and
+// page 11 empty, so every verdict and every seal step paid one call for nothing. The stand-in serves the list as GitHub
+// does, the newest 1,000 and no more: the read stops at page 10 and holds exactly the runs it held reading page 11.
+test("#13394: fetchInputs reads main history to GitHub's 1,000 runs and no page past them, the same runs as before", () => {
+  const runs = vRuns(1200);
+  const served = runs.slice(-1000);
+  const newest = runs.at(-1);
+  const scenario = vScenario({
+    runs,
+    downloads: { [`${newest.id}/${HISTORY_ARTIFACT}`]: { files: { [HISTORY_FILE]: storedFile(newest.run_number, served) } } },
+  });
+  scenario.api[1].most = 1000;
+  const gh = fakeGh(scenario);
+  try {
+    const got = readUnder(gh, vThisMain());
+    assert.deepEqual(got.problems, []);
+    const listed = got.calls.filter((a) => a[0] === 'api' && /\/actions\/workflows\//.test(a.at(-1))).map((a) => a.at(-1));
+    assert.equal(listed.length, 10, listed.join('\n'));
+    assert.match(listed.at(-1), /per_page=100&page=10$/);
+    // The history is every run GitHub serves, as an 11-page read held: the named run and the newest 1,000, all from the
+    // stored history, none downloaded.
+    assert.deepEqual(
+      Object.keys(got.shas)
+        .map(Number)
+        .sort((a, b) => a - b),
+      [0, ...served.map((r) => r.run_number)],
+    );
+    assert.deepEqual(Object.keys(got.entries).sort(), served.map((r) => String(r.id)).sort());
+    assert.equal(got.passedSince['J-a-01#1'], newest.run_number);
+    assert.match(got.lines.join('\n'), /1000 finished run\(s\) on main after run 0, from run 1200's stored history; downloaded 0/);
+  } finally {
+    gh.done();
+  }
+  // Under 1,000, a short page still ends the read, as before: 950 runs are 10 pages, the last one short.
+  const few = vRuns(950);
+  const gh2 = fakeGh(
+    vScenario({
+      runs: few,
+      downloads: { [`${few.at(-1).id}/${HISTORY_ARTIFACT}`]: { files: { [HISTORY_FILE]: storedFile(950, few) } } },
+    }),
+  );
+  try {
+    const got = readUnder(gh2, vThisMain());
+    assert.deepEqual(got.problems, []);
+    assert.equal(got.calls.filter((a) => a[0] === 'api' && /\/actions\/workflows\//.test(a.at(-1))).length, 10);
+    assert.equal(Object.keys(got.entries).length, 950);
+  } finally {
+    gh2.done();
+  }
+});
+
+test('#13349: the verdict on main reads its own run once, for the pass history and the set-aside list both', () => {
+  const v = verdictMain();
+  assert.equal(v.status, 0, v.stdout + v.stderr);
+  const own = v.calls.filter((a) => a[0] === 'api' && a.some((x) => String(x).endsWith(`/actions/runs/${v.current.id}`)));
+  assert.equal(own.length, 1);
+  // The set-aside list still reads this run's number and start from it (the stored history's own entry is this run).
+  assert.equal(v.written.run, v.current.run_number);
 });
 
 // The set-aside (OWNER 225, 227): a step that failed, then passed on its retry, on main, is set aside by the machine for
