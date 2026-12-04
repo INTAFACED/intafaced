@@ -1,8 +1,8 @@
 /**
- * The deployed outreach overlay gives each public caller its own abuse key (#12764).
+ * The deployed outreach overlay gives each public caller its own abuse key.
  *
  * Every public enquiry reaches svc-ops through the edge, so the socket peer svc-ops sees is the edge. With an empty
- * trusted-proxy list every caller hashed to the edge's address and shared one 30-a-minute budget. The overlay now pins
+ * trusted-proxy list every caller hashes to the edge's address and shares one 30-a-minute budget. The overlay pins
  * the edge to a fixed address on its own `ops-intake` network, points the edge at svc-ops by an alias that exists on
  * that network alone (so the edge's peer address is always the pinned one), and defaults the trusted list to it.
  */
@@ -45,7 +45,7 @@ describe('outreach overlay: one abuse key per public caller behind the edge (#12
     expect(resolveClientIp(`::ffff:${peer}`, '203.0.113.9')).toBe('203.0.113.9');
   });
 
-  it('an empty list (main before this fix) would have given both callers the edge’s one key', () => {
+  it('an empty list gives both callers the edge’s one key', () => {
     const resolveClientIp = createClientIpResolver('');
     const peer = edgeIntakeAddress();
     expect(resolveClientIp(peer, '198.51.100.7')).toBe(resolveClientIp(peer, '203.0.113.9'));
