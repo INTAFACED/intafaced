@@ -110,19 +110,24 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
   expect(resting).toEqual(Object.keys(RESTING));
 
   const types = page.getByTestId('venue-order-types');
-  await expect(types.getByRole('button', { name: 'Market', exact: true })).toBeEnabled();
-  await expect(types.getByRole('button', { name: 'Limit', exact: true })).toBeEnabled();
+  await types.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await expect(types.getByRole('option', { name: 'Market', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(types.getByRole('option', { name: 'Limit', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
   const writes = [];
   page.on('request', (r) => r.method() !== 'GET' && new URL(r.url()).pathname.startsWith('/api/') && writes.push(r.url()));
   for (const x of resting) {
-    const button = types.getByRole('button', { name: `${RESTING[x]}: not offered by this venue`, exact: true });
-    await expect(button).toBeDisabled();
-    await button.click({ force: true });
+    const option = types.getByRole('option', { name: `${RESTING[x]}: not offered by this venue`, exact: true });
+    await expect(option).toHaveAttribute('aria-disabled', 'true');
+    await option.click({ force: true });
   }
-  // Each pressed type stays disabled and the desk still offers market and limit: nothing was chosen or sent.
+  // Each pressed type stays refused and the desk still offers market and limit: nothing was chosen or sent.
   for (const x of resting)
-    await expect(types.getByRole('button', { name: `${RESTING[x]}: not offered by this venue`, exact: true })).toBeDisabled();
-  await expect(types.getByRole('button', { name: 'Market', exact: true })).toBeEnabled();
+    await expect(types.getByRole('option', { name: `${RESTING[x]}: not offered by this venue`, exact: true })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  await expect(types.getByRole('option', { name: 'Market', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(types).toHaveAttribute('data-value', 'limit');
   await stepPicture();
   expect(writes).toEqual([]);
   expect(wallet.requests).toHaveLength(0);

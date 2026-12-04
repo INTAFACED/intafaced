@@ -30,9 +30,26 @@ export function sizeFromValue(input: { value: string; price: string | null; lot:
   const worth = size === null ? null : positive(valueOf(size, price));
   const min = positive(minNotional);
   if (size !== null && (min === null || (worth !== null && worth >= min))) return { ok: true, size };
+  return smallestOrder(price, lot, min);
+}
+
+function smallestOrder(price: string, lot: string, min: bigint | null): Extract<ValueSize, { reason: 'below_minimum' }> {
   const step = parseAmount(lot.trim());
   const stepWorth = positive(valueOf(lot, price));
   const steps = min === null || stepWorth === null || min <= stepWorth ? 1n : (min + stepWorth - 1n) / stepWorth;
   const minSize = formatAmount(steps * step);
   return { ok: false, reason: 'below_minimum', minSize, minValue: valueOf(minSize, price) ?? '0' };
+}
+
+export function sizeBelowMinimum(input: {
+  size: string;
+  price: string | null;
+  lot: string;
+  minNotional: string | null;
+}): Extract<ValueSize, { reason: 'below_minimum' }> | null {
+  const { size, price, lot, minNotional } = input;
+  const min = positive(minNotional);
+  if (min === null || price === null || positive(price) === null || positive(size) === null) return null;
+  const worth = positive(valueOf(size.trim(), price));
+  return worth !== null && worth >= min ? null : smallestOrder(price, lot, min);
 }
