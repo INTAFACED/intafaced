@@ -154,7 +154,6 @@ export function Blotter({
   /** Breakeven on a position's row (J-derivatives-32 #5). */
   onBreakeven: (symbol: string) => void;
   breakevenBusy: boolean;
-  /** What Breakeven pressed on this market's row came to. */
   breakevenNote: (symbol: string) => BreakevenNote | null;
   desk?: BlotterDesk;
   /** One list alone, with no tabs (the perp desk's orders panel). */
@@ -333,7 +332,6 @@ function PositionsTable({
   onDone: () => void;
   onBreakeven: (symbol: string) => void;
   breakevenBusy: boolean;
-  /** What Breakeven pressed on this market's row came to. */
   breakevenNote: (symbol: string) => BreakevenNote | null;
   /** The new perp desk's look: sortable headers, the side in the up or down colour, its own empty state. */
   desk?: { empty: React.ReactNode };

@@ -1,6 +1,5 @@
 import type { BreakevenNote } from './use-breakeven';
 
-/** What a press of Breakeven came to, drawn where it was pressed: the position's row, or the chart. */
 export function BreakevenAnswer({ note }: { note: BreakevenNote | null }) {
   if (!note) return null;
   return (

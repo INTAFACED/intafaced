@@ -70,7 +70,6 @@ export interface ExitLinesProps {
   /** Breakeven for this position (`useBreakeven`), and whether one is running. */
   breakeven: (symbol: string) => void;
   breakevenBusy: boolean;
-  /** What a press of Breakeven on this chart came to. */
   breakevenNote: BreakevenNote | null;
   /** After a move was sent: the desk reads the venue again. */
   onChanged: () => void;

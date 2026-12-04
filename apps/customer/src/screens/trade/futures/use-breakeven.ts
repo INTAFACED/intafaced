@@ -8,7 +8,6 @@ import { protectionClientId } from './venue-protect-logic';
 
 export type BreakevenNote = { tone: 'good' | 'bad'; text: string; code: string | null };
 
-/** Where Breakeven was pressed: its answer shows there, and nowhere else. */
 export type BreakevenPlace = 'row' | 'chart';
 
 /** At most this many calls per press: the cancels of the stops resting, then the new stop (svc-trade `breakeven`). */
@@ -76,7 +75,6 @@ export function useBreakeven(owner: string, onChanged: () => void) {
     },
     [exitSigner, venue, owner, connected, sign, t, v, onChanged],
   );
-  /** The last press's answer, for the place and market it was pressed on; null everywhere else. */
   const noteAt = (place: BreakevenPlace, symbol: string) =>
     said && said.owner === owner && said.place === place && said.symbol === symbol ? said.note : null;
   return { run, busy, noteAt };
