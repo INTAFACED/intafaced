@@ -16,9 +16,8 @@ const panelMarket = (testId: string) => host.querySelector<HTMLInputElement>(`[d
 const kept = () => JSON.parse(localStorage.getItem(LAYOUTS_KEY) ?? 'null') as { layouts: { id: string; name: string }[]; active: string };
 
 describe("/trade/perps's layouts", () => {
-  // Six layouts drawn in turn, every panel of each: about 1.2 s alone, past 5 s on a busy CI runner running the whole
-  // app's tests in one job. 20 s is about three times the worst seen; it checks every layout still.
-  it('shows the presets as layout tabs, each drawing its own panels; Alt with the arrows or a number switches', { timeout: 20_000 }, () => {
+  // Six presets drawn in turn: about a second alone, past 5s when one job runs every test file.
+  it('shows the presets as layout tabs, each drawing its own panels; Alt with the arrows or a number switches', { timeout: 60_000 }, () => {
     render(perps());
     expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'P&L', 'Options']);
     expect(shownTab()).toBe('Trade');

@@ -254,6 +254,18 @@ const run = (script, args, timeout) =>
   });
 
 /**
+ * Gives `fetch` a new connection pool, so the next request opens its own socket. Edge closes an idle kept-alive socket
+ * after 72 s; a worker blocked in a stack tool does not see it, and a request sent as the block ends goes out on the
+ * closed socket ("other side closed"). Requests already in flight finish on the old pool. Node has no
+ * public name for its own pool; real-app-fresh-sockets.test.mjs fails if a Node release moves it.
+ */
+function freshSockets() {
+  const pool = Symbol.for('undici.globalDispatcher.1');
+  // Unset until the process's first fetch: there is no old socket to leave behind.
+  if (globalThis[pool]) globalThis[pool] = new globalThis[pool].constructor();
+}
+
+/**
  * A stack tool, as `node tooling/scripts/<script> ...args`; returns its output. A failure, a timeout included, carries
  * the tool's own stdout and stderr.
  */
@@ -263,6 +275,8 @@ export function tool(script, ...args) {
     return run(script, args, TOOL_CAP_MS);
   } catch (error) {
     throw toolError(error, script, args);
+  } finally {
+    freshSockets();
   }
 }
 
