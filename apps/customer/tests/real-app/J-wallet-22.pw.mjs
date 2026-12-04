@@ -953,7 +953,12 @@ test(`${J} outside: a position the wallet opened shows on the futures desk in a 
     depositRef: `j-wallet-22:${runId}:${client.userId}:usdc:new-tab`,
   });
   const SYMBOL = 'BTC-PERP';
-  const PRICE = '59500';
+  // The TEST venue's BTC-PERP book already holds the TEST market maker's quotes, so the maker's ask rests just above its
+  // best bid (whole tens, so on the market's tick) and the long is priced at the best ask then on the book.
+  const book = async () => (await testVenue('/book', { symbol: SYMBOL, depth: 1 })).value;
+  const tens = (n) => String(Math.ceil(n / 10) * 10);
+  const bestBid = Number((await book()).bids[0]?.price ?? 59_000);
+  const ASK = tens(bestBid * 1.002);
   const makerName = `jw22-new-tab-maker-${randomBytes(4).toString('hex')}`;
   const maker = otherTraderKey(makerName).address.toLowerCase();
   expect(await testDeposit(maker, 'USDC', '50000', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
@@ -968,7 +973,7 @@ test(`${J} outside: a position the wallet opened shows on the futures desk in a 
       side: 'sell',
       type: 'limit',
       amount: '0.001',
-      price: PRICE,
+      price: ASK,
       timeInForce: 'GTC',
       reduceOnly: false,
       clientOrderKey: askKey,
@@ -1009,7 +1014,9 @@ test(`${J} outside: a position the wallet opened shows on the futures desk in a 
     await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
     await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
     await ticket.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill('0.001');
-    await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill(PRICE);
+    // A buy limit a little above the best ask fills at the best ask; the venue's band is far wider.
+    const price = tens(Number((await book()).asks[0].price) * 1.005);
+    await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill(price);
     await moreOrderOptions(ticket);
     const asset = ticket.getByRole('combobox', { name: 'Margin asset', exact: true });
     if (await asset.isVisible()) await asset.selectOption('USDC');
