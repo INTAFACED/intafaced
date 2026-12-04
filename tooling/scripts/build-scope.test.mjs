@@ -1,25 +1,17 @@
 // The hosted beta's builds run in their own systemd scope at a builder's weight (#12926): wrapped only under the beta's
 // switch on a host with systemd-run, untouched everywhere else, and the command's own exit status, folder and
-// environment survive the wrapping.
+// environment survive the wrapping. That the beta sets the switch and the stack's builds use it: beta-build-scope.test.mjs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { betaPaths, stackEnv } from '../beta/beta-host.mjs';
 import { BUILD_SCOPE_SWITCH, buildCommand } from './build-scope.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
 const beta = { [BUILD_SCOPE_SWITCH]: 'low', XDG_RUNTIME_DIR: '/run/user/1000' };
 const found = () => '/usr/bin/systemd-run';
 const missing = () => '';
-
-test("the beta's stack sets the switch; no other stack does", () => {
-  assert.equal(stackEnv(betaPaths('/home/x'), {})[BUILD_SCOPE_SWITCH], 'low');
-  assert.equal(stackEnv(betaPaths('/home/x'), { [BUILD_SCOPE_SWITCH]: 'other' })[BUILD_SCOPE_SWITCH], 'low');
-});
 
 test('under the beta with systemd-run, a build runs in its own scope at CPU and IO weight 10', () => {
   assert.deepEqual(buildCommand('pnpm', ['--filter', '@intafaced/customer...', 'build'], { env: beta, systemdRun: found }), [
@@ -92,16 +84,4 @@ test('a wrapped build keeps its exit status, folder and environment (a scope run
     /^--user\n--scope\n--quiet\n--collect\n-p\nCPUWeight=10\n-p\nIOWeight=10\n--\nsh\n/,
   );
   fs.rmSync(dir, { recursive: true, force: true });
-});
-
-test("the stack's build commands go through buildCommand, and nothing that serves does", () => {
-  const src = fs.readFileSync(path.join(here, 'local-test-stack.mjs'), 'utf8');
-  const body = (name) => src.slice(src.indexOf(`function ${name}(`), src.indexOf('\n}\n', src.indexOf(`function ${name}(`)));
-  assert.match(body('ensureRustBinaries'), /spawnSync\(\.\.\.buildCommand\(cargo, \['build'/, 'cargo build');
-  assert.match(body('runPnpm'), /spawnSync\(\.\.\.buildCommand\(/, 'every pnpm build (backend, customer, admin, invitation)');
-  // runPnpm runs builds only; migrations and services start through runPnpmAsync and spawn, which stay in the unit.
-  const labels = [...src.matchAll(/\brunPnpm\((\[[^\]]*\]|\[\.\.\.[^\n]*?\]), '([^']+)'/g)].map((m) => m[2]);
-  assert.equal(labels.length, src.match(/\brunPnpm\(/g).length - 1, 'every runPnpm call read (all but its definition)');
-  for (const label of labels) assert.match(label, /^build-/, `runPnpm ${label}`);
-  assert.equal(src.match(/buildCommand\(/g).length, 2, 'only those two call sites');
 });
