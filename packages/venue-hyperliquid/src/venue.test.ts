@@ -771,6 +771,174 @@ describe('cancelling orders by the client id the venue holds: one signed `cancel
   });
 });
 
+describe("the dead man's switch: one signed `scheduleCancel` (J-cex-spot-07, #13105)", () => {
+  const arm = (seconds: number, at = NOW + seconds * 1000): VenueIntent => ({
+    kind: 'schedule_cancel',
+    timeoutSec: seconds,
+    time: new Date(at).toISOString(),
+  });
+  const off: VenueIntent = { kind: 'schedule_cancel', timeoutSec: 0, time: null };
+  /** A venue whose clock the test moves. */
+  function movable(fake: Fake) {
+    const clock = { now: NOW };
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch: fake.fetch,
+      clock: () => new Date(clock.now),
+      timeoutMs: 50,
+      readBackGapMs: 0,
+    });
+    return { venue, clock };
+  }
+  const read = async (venue: UserVenue) => {
+    if (!venue.scheduledCancel) throw new Error('the adapter reads no scheduled cancel');
+    return (await venue.scheduledCancel(account)).value;
+  };
+
+  it("the descriptor declares the venue's own rules: at least 5 seconds ahead, at most 10 firings a day", () => {
+    expect(venueWith(fakeVenue()).venue.scheduledCancel).toEqual({ minLeadMs: 5_000, firesPerDay: 10 });
+  });
+
+  it("the wire form is the SDK's: `{type, time}` to set it and `{type}` alone to remove it, the same bytes as its vectors", async () => {
+    const vectors = JSON.parse(readFileSync(new URL('./fixtures/hl-python-sdk-signing-vectors.json', import.meta.url), 'utf8')) as {
+      l1: { test: string; action: Record<string, unknown> }[];
+    };
+    const sdk = (name: string) => vectors.l1.find((v) => v.test === name)!.action;
+    // The SDK's own key order, the one the hash depends on.
+    expect(Object.keys(sdk('test_schedule_cancel_action (time)'))).toEqual(['type', 'time']);
+    expect(sdk('test_schedule_cancel_action (no time)')).toEqual({ type: 'scheduleCancel' });
+
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const set = await venue.prepare(account, agentSigner, arm(30));
+    const wire = { type: 'scheduleCancel', time: NOW + 30_000 };
+    expect(Object.keys(wire)).toEqual(Object.keys(sdk('test_schedule_cancel_action (time)')));
+    expect((set.typedData as L1TypedData).message.connectionId).toBe(actionHash(wire, null, BigInt(set.nonce)));
+    expect(set.venueClientOrderId).toBeNull();
+    expect(set.builderFee).toBeNull();
+    const removed = await venue.prepare(account, agentSigner, off);
+    expect((removed.typedData as L1TypedData).message.connectionId).toBe(
+      actionHash({ type: 'scheduleCancel' }, null, BigInt(removed.nonce)),
+    );
+    // Nothing goes out at prepare.
+    expect(fake.exchangeBodies).toHaveLength(0);
+
+    expect(await venue.submit(set, await sign(agentKey, set))).toEqual({
+      definite: true,
+      accepted: true,
+      venueRef: null,
+      order: null,
+      asOf: new Date(NOW),
+    });
+    expect(fake.exchangeBodies).toHaveLength(1);
+    expect(fake.exchangeBodies[0]!.action).toEqual(wire);
+    expect(fake.exchangeBodies[0]!.nonce).toBe(Number(set.nonce));
+  });
+
+  it('set, the read names its time; removed, it names none, and the removal sends no time', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    expect(await read(venue)).toEqual({ cancelsAt: null, lastFired: null });
+    const set = await venue.prepare(account, agentSigner, arm(30));
+    await venue.submit(set, await sign(agentKey, set));
+    expect(await read(venue)).toEqual({ cancelsAt: new Date(NOW + 30_000), lastFired: null });
+    const removed = await venue.prepare(account, agentSigner, off);
+    expect((await venue.submit(removed, await sign(agentKey, removed))).definite).toBe(true);
+    expect(fake.exchangeBodies.at(-1)!.action).toEqual({ type: 'scheduleCancel' });
+    expect(await read(venue)).toEqual({ cancelsAt: null, lastFired: null });
+  });
+
+  it('refused before anything is signed: under 5 seconds ahead, a removal with a timeout, a time that is not one, a negative timeout', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const short = await refusedWith(venue.prepare(account, agentSigner, arm(4, NOW + 4_999)), 'venue_rejected');
+    expect(short.refusal.detail).toBe('a scheduled cancel must be at least 5 seconds ahead; this one is 4');
+    await venue.prepare(account, agentSigner, arm(5, NOW + 5_000 + 1));
+    await refusedWith(venue.prepare(account, agentSigner, { kind: 'schedule_cancel', timeoutSec: 30, time: null }), 'venue_rejected');
+    await refusedWith(venue.prepare(account, agentSigner, { kind: 'schedule_cancel', timeoutSec: 30, time: 'soon' }), 'venue_rejected');
+    await refusedWith(venue.prepare(account, agentSigner, { ...arm(30), timeoutSec: -1 } as VenueIntent), 'venue_rejected');
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+
+  it("an account the venue refuses it to gets the venue's own reason, and its schedule is as it was", async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const words = 'Cannot set scheduled cancel time until enough volume traded';
+    const set = await venue.prepare(account, agentSigner, arm(30));
+    fake.exchange.push(err(words));
+    const outcome = await venue.submit(set, await sign(agentKey, set));
+    expect(outcome).toEqual({
+      definite: true,
+      accepted: false,
+      refusal: { venueId: HL_TESTNET_VENUE_ID, code: 'venue_rejected', detail: words },
+      asOf: new Date(NOW),
+    });
+    expect(await read(venue)).toEqual({ cancelsAt: null, lastFired: null });
+  });
+
+  it('an answer that is lost leaves the schedule not known: the read refuses in words, never guesses, until one is answered', async () => {
+    for (const lost of ['timeout', 'drop', { status: 502, body: 'bad gateway' }, { status: 200, body: '<html>' }] as const) {
+      const fake = fakeVenue();
+      const venue = venueWith(fake);
+      const set = await venue.prepare(account, agentSigner, arm(30));
+      fake.exchange.push(lost);
+      const outcome = await venue.submit(set, await sign(agentKey, set));
+      expect(outcome.definite, JSON.stringify(lost)).toBe(false);
+      const refused = await refusedWith(read(venue), 'venue_down');
+      expect(refused.refusal.detail).toMatch(/not known/);
+      // The same signed bytes sent again and answered: the schedule is known again.
+      expect((await venue.submit(set, await sign(agentKey, set))).definite).toBe(true);
+      expect(await read(venue)).toEqual({ cancelsAt: new Date(NOW + 30_000), lastFired: null });
+    }
+  });
+
+  it("once the time has passed, the venue's order history says what it cancelled; read once, and nothing is claimed when it lists none", async () => {
+    const entry = (oid: number, status: string, at: number) => ({
+      order: {
+        coin: 'ETH',
+        side: 'B',
+        limitPx: '2000',
+        sz: '0.5',
+        origSz: '0.5',
+        oid,
+        timestamp: NOW - 60_000,
+        orderType: 'Limit',
+        tif: 'Gtc',
+        reduceOnly: false,
+      },
+      status,
+      statusTimestamp: at,
+    });
+    const fired = NOW + 30_400;
+    for (const [history, lastFired] of [
+      [
+        [
+          entry(1, 'open', NOW - 60_000),
+          entry(1, 'scheduledCancel', fired),
+          entry(2, 'scheduledCancel', fired),
+          entry(3, 'canceled', NOW - 1),
+        ],
+        { firedAt: new Date(fired), canceled: 2 },
+      ],
+      [[entry(3, 'canceled', NOW - 1)], null],
+    ] as const) {
+      const fake = fakeVenue();
+      fake.info.historicalOrders = () => history;
+      const { venue, clock } = movable(fake);
+      const set = await venue.prepare(account, agentSigner, arm(30));
+      await venue.submit(set, await sign(agentKey, set));
+      clock.now = NOW + 31_000;
+      // Not yet settled: the time stands, and the history is not read.
+      expect(await read(venue)).toEqual({ cancelsAt: new Date(NOW + 30_000), lastFired: null });
+      expect(fake.infoTypes).not.toContain('historicalOrders');
+      clock.now = NOW + 40_000;
+      expect(await read(venue)).toEqual({ cancelsAt: null, lastFired });
+      expect(await read(venue)).toEqual({ cancelsAt: null, lastFired });
+      expect(fake.infoTypes.filter((t) => t === 'historicalOrders')).toHaveLength(1);
+    }
+  });
+});
+
 describe('preview reads the venue and sends nothing', () => {
   const FEES = { userCrossRate: '0.00045', userAddRate: '0.00015', userSpotCrossRate: '0.0007', userSpotAddRate: '0.0004' };
   const book = (bids: Array<[string, string]>, asks: Array<[string, string]>) => () => ({

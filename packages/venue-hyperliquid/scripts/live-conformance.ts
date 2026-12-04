@@ -19,7 +19,8 @@
  * intent prepared and signed twice (same cloid, new nonce) must leave one order
  * on the venue, and the second answer must be `already_submitted` or a
  * definite refusal. The probe prints the venue's own words for the second
- * answer, so the adapter's duplicate-cloid matching can be checked against them.
+ * answer, so the adapter's duplicate-cloid matching can be checked against them. Then the dead man's switch
+ * (`deadManProbe`): the venue's own scheduled cancel set a minute ahead, read back and removed.
  *
  * Keys: `HL_TESTNET_KEY_FILE` is the PATH of a JSON file
  * `{ "trader": "0x…", "agent": "0x…", "other": "0x…", "third": "0x…" }` holding
@@ -36,7 +37,7 @@ import { readFileSync } from 'node:fs';
 import { deepStrictEqual } from 'node:assert/strict';
 import { privateKeyToAccount } from 'viem/accounts';
 import { compare, formatAmount, type Amount } from '@intafaced/ledger-client/money';
-import type { PlaceUserOrderIntent, PreparedVenueAction, UserVenueAccount } from '@intafaced/venue-contracts';
+import type { PlaceUserOrderIntent, PreparedVenueAction, UserVenueAccount, VenueIntent } from '@intafaced/venue-contracts';
 import { defineUserVenueConformance, type ConformanceWallet } from '@intafaced/venue-sim';
 import { HL_TESTNET_VENUE_ID, HyperliquidTestnetUserVenue, typedDataDigest, type HlTypedData, type L1TypedData } from '../src/index.js';
 import { KEY_NAMES, LIVE_PERP, SettingError, isHexKey, resolveProbe, resolveSpot, type KeyName, type Resolved } from './live-settings.js';
@@ -178,10 +179,12 @@ async function main(): Promise<void> {
   });
   process.stdout.write(`probe cleanup cancel: ${show(await venue.submit(cancel, await trader.sign(cancel)))}\n`);
 
+  const deadManPassed = await deadManProbe(venue, traderAccount, trader);
+
   // ── the shared suite ──
   if (!keys.agent || !keys.other || !keys.third) {
     process.stdout.write('conformance suite: SKIPPED (the key file needs "agent", "other" and "third" too)\n');
-    process.exit(probePassed ? 0 : 1);
+    process.exit(probePassed && deadManPassed ? 0 : 1);
   }
   const spotSettings = await settings(() => resolveSpot(venue, process.env));
   process.stdout.write(
@@ -232,9 +235,44 @@ async function main(): Promise<void> {
     }
   }
   process.stdout.write(
-    `${tests.length} checks: ${failed} failed, ${tests.filter((t) => t.skip).length} skipped; probe ${probePassed ? 'PASS' : 'FAIL'}\n`,
+    `${tests.length} checks: ${failed} failed, ${tests.filter((t) => t.skip).length} skipped; probe ${probePassed ? 'PASS' : 'FAIL'}; dead man ${deadManPassed ? 'PASS' : 'FAIL'}\n`,
   );
-  process.exit(failed === 0 && probePassed ? 0 : 1);
+  process.exit(failed === 0 && probePassed && deadManPassed ? 0 : 1);
+}
+
+/**
+ * The venue's scheduled cancel, once: set a minute ahead, read back, then removed. Every answer must be definite. An
+ * account the venue refuses it to (Hyperliquid asks for some traded volume first) passes with the venue's own words
+ * printed, which is what such a tester sees; a lost or unreadable answer, or a read that disagrees, fails.
+ */
+async function deadManProbe(venue: HyperliquidTestnetUserVenue, account: UserVenueAccount, wallet: ConformanceWallet): Promise<boolean> {
+  const send = async (intent: VenueIntent) => {
+    const prepared = await venue.prepare(account, wallet.signer, intent);
+    return venue.submit(prepared, await wallet.sign(prepared));
+  };
+  const read = async () => (await venue.scheduledCancel(account)).value;
+  const time = new Date(Date.now() + 60_000).toISOString();
+  const set = await send({ kind: 'schedule_cancel', timeoutSec: 60, time });
+  process.stdout.write(`dead man set (${time}): ${show(set)}\n`);
+  if (!set.definite) return fail1('the answer to setting it was lost');
+  if (!set.accepted) {
+    process.stdout.write(`dead man: the venue refused it to this account, in its own words: ${set.refusal.detail}; PASS\n`);
+    return true;
+  }
+  const armed = await read();
+  process.stdout.write(`dead man read: ${show(armed)}\n`);
+  if (armed.cancelsAt?.toISOString() !== time) return fail1('the read does not name the time set');
+  const removed = await send({ kind: 'schedule_cancel', timeoutSec: 0, time: null });
+  process.stdout.write(`dead man removed: ${show(removed)}\n`);
+  if (!removed.definite || !removed.accepted) return fail1('removing it was not accepted');
+  if ((await read()).cancelsAt !== null) return fail1('the read still names a time after removing it');
+  process.stdout.write('dead man: PASS\n');
+  return true;
+}
+
+function fail1(why: string): false {
+  process.stdout.write(`dead man: FAIL (${why})\n`);
+  return false;
 }
 
 main().catch((error: unknown) => {

@@ -26,6 +26,7 @@ import {
 import {
   BPS_PER_X,
   HL_CANCELS_PER_ACTION,
+  HL_SCHEDULED_CANCEL,
   PERP_COLLATERAL_ASSET,
   PERP_QUOTE,
   WITHDRAW_DECIMALS,
@@ -630,6 +631,26 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         for (const n of named) cancels.push({ asset: (await this.market(n.symbol)).asset, cloid: n.cloid });
         return l1({ type: 'cancelByCloid', cancels });
       }
+      case 'schedule_cancel': {
+        // https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint#schedule-cancel-dead-mans-switch
+        const timeoutSec = intent.timeoutSec;
+        if (!Number.isSafeInteger(timeoutSec) || timeoutSec < 0)
+          throw refusal(venueId, 'venue_rejected', 'a scheduled cancel names its timeout in whole seconds');
+        if (intent.time === null) {
+          if (timeoutSec !== 0) throw refusal(venueId, 'venue_rejected', 'removing a scheduled cancel has timeout 0');
+          return l1({ type: 'scheduleCancel' });
+        }
+        const at = typeof intent.time === 'string' ? Date.parse(intent.time) : Number.NaN;
+        if (!Number.isSafeInteger(at) || at <= 0) throw refusal(venueId, 'venue_rejected', 'a scheduled cancel names its time');
+        const lead = at - Number(nonce);
+        if (lead < HL_SCHEDULED_CANCEL.minLeadMs)
+          throw refusal(
+            venueId,
+            'venue_rejected',
+            `a scheduled cancel must be at least ${HL_SCHEDULED_CANCEL.minLeadMs / 1000} seconds ahead; this one is ${Math.max(0, Math.floor(lead / 1000))}`,
+          );
+        return l1({ type: 'scheduleCancel', time: at });
+      }
       case 'replace_order': {
         // Hyperliquid's own `modify`: the venue cancels the resting order and places the replacement in one signed
         // action, so no moment passes with neither resting (a stop's position unprotected), as a cancel then a place
@@ -869,6 +890,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     // The venue weighs an action 1, plus 1 per 40 orders or cancels it carries.
     const batch = [built.action.orders, built.action.cancels].reduce<number>((n, l) => n + (Array.isArray(l) ? l.length : 0), 0);
     this.spend(`exchange:${String(built.action.type)}`, 1 + Math.floor(batch / 40));
+    if (prepared.intent.kind === 'schedule_cancel') this.scheduledCancelSending(prepared.account);
     const sent = await this.post(body, accounts, String(built.action.type));
     if (sent.kind === 'unknown') return { definite: false, reason: sent.reason };
     const asOf = this.clock();
@@ -897,7 +919,9 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       // An answer we cannot read after the bytes went out is not an answer.
       return { definite: false, reason: 'venue_error_after_send' };
     }
-    return this.outcomeOf(prepared, line, asOf);
+    const outcome = await this.outcomeOf(prepared, line, asOf);
+    if (prepared.intent.kind === 'schedule_cancel') this.scheduledCancelAnswered(prepared.account, prepared.intent, outcome);
+    return outcome;
   }
 
   private async outcomeOf(prepared: PreparedVenueAction, line: StatusLine, asOf: Date): Promise<VenueSubmitOutcome> {
