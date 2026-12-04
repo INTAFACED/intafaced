@@ -5,6 +5,7 @@
  * of F ends: no key sends an order. Keys do nothing while focus is in a text field or a dialog is open, nor with Ctrl,
  * ⌘ or Option held (the browser's and the layouts' own keys).
  */
+import type { RefObject } from 'react';
 import type { DeskKeys } from '../futures/VenueFuturesDesk';
 import { useEventListener } from '../../../shared/outside';
 
@@ -23,6 +24,28 @@ export function useSettingsKey(open: () => void): void {
     e.preventDefault();
     open();
   });
+}
+
+/**
+ * The desk's Search key: / alone puts focus in its market search, the chart's where the layout shows one (its list
+ * opens), else the first panel's on screen. It listens first (capture), so on the desk it is the desk's search the key
+ * opens, not the app bar's that listens on the same window. Typed inside a field it is a slash; with a dialog open, or none on the desk, it does nothing.
+ */
+export function useSearchKey(room: RefObject<HTMLElement | null>): void {
+  useEventListener<KeyboardEvent>(
+    typeof window === 'undefined' ? null : window,
+    'keydown',
+    (e) => {
+      if (e.key !== '/' || keysOff(e, document)) return;
+      const shown = (selector: string) =>
+        [...(room.current?.querySelectorAll<HTMLInputElement>(selector) ?? [])].find((el) => el.getClientRects().length > 0);
+      const field = shown('input.chart-symbol') ?? shown('.pd-panel-search input');
+      if (!field) return;
+      e.preventDefault();
+      field.focus();
+    },
+    true,
+  );
 }
 
 /** Ctrl or ⌘ with / opens the keyboard shortcuts, and closes them again; not while typing. */
