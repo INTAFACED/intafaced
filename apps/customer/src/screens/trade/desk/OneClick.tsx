@@ -161,7 +161,6 @@ export function OneClickBar({
   onCloseAll: (amount: string, price: string) => void;
 }) {
   const { t } = flowCopy.useCopy();
-  // Privacy mode (the desk's): the free amount shows as the mask; one-click close still sells the real amount.
   const balance = useBalance();
   const { hideBalances } = useDeskView();
   const amountPlaces = placesOf(market.lotSize);

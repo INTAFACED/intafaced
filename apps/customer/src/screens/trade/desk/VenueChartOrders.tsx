@@ -144,8 +144,6 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
   const placeDraft = useRef<{ fields: string; id: string } | null>(null);
   const moveDraft = useRef<{ key: string; id: string } | null>(null);
 
-  // Privacy mode (the desk's): the chart draws none of my orders' lines, nor the preview, as a line on a priced axis is its
-  // price (futures/ExitLines.tsx); placing from the chart still works.
   const { hideBalances } = useDeskView();
   const lineOrders = useMemo(
     () => (hideBalances ? [] : (openOrders ?? []).filter((order) => isLineOrder(order, market.symbol))),

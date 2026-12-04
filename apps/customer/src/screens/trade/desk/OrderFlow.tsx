@@ -82,7 +82,6 @@ function Ladder<O extends WorkingOrder>({
   const ladder = useMemo(() => buildLadder(data, step, mine), [data, step, mine]);
   const amountPlaces = placesOf(market.lotSize);
   const size = (value: string) => (value === '' ? '' : fmtAmount(value, { places: amountPlaces, fixed: true }));
-  // Privacy mode (the desk's): my own orders' sizes show as the mask, and no row is marked as holding one.
   const { hideBalances } = useDeskView();
   const myOrders = (value: string) => (value === '' ? '' : hideBalances ? HIDDEN_MASK : size(value));
   const double = columns === 'double';

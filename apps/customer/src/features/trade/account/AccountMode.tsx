@@ -558,7 +558,6 @@ export function SpotShortOffer({
   onLanded: () => void;
 }) {
   const { t } = accountModeCopy.useCopy();
-  // Privacy mode (the desk's): every balance and the amount moved show as the mask; the move itself moves the real amount.
   const balance = useBalance();
   const { hideBalances } = useDeskView();
   const { run } = useVenueActions(owner);

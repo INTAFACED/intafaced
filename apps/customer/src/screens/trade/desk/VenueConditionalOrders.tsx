@@ -466,7 +466,6 @@ function legLine(t: CT, leg: SpotLegView, asset: (leg: SpotLegView) => string, s
 
 function PendingRow({ order: o, onChanged }: { order: SpotConditionalView; onChanged: () => void }) {
   const { t } = spotConditionalCopy.useCopy();
-  // Privacy mode (the desk's): the order's size, trigger and each leg's figures show as the mask.
   const balance = useBalance();
   const venue = useVenueApi();
   const [editing, setEditing] = useState(false);

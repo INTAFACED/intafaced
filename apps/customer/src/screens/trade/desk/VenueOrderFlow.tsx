@@ -195,7 +195,6 @@ function VenueQueueRow({
   const { t } = flowCopy.useCopy();
   const amountPlaces = placesOf(market.lotSize);
   const size = (value: string) => fmtAmount(value, { places: amountPlaces });
-  // Privacy mode (the desk's): my order's size and price, and what is left to fill, show as the mask.
   const balance = useBalance();
   const { hideBalances } = useDeskView();
   const mine = (value: string | undefined) => (hideBalances ? undefined : value);
