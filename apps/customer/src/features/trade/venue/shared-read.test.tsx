@@ -134,7 +134,7 @@ describe('useVenueRead', () => {
 });
 
 /**
- * #12925: after an outage or a sleep, old prices must not look live. One failed read keeps the answer (nothing flickers);
+ * After an outage or a sleep, old prices must not look live. One failed read keeps the answer (nothing flickers);
  * past max(30 s, 3 intervals) with no good answer the answer goes and the failure stays beside it, whether the reads
  * fail, hang, or the laptop slept through them.
  */

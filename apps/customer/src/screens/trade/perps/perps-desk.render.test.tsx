@@ -47,7 +47,7 @@ const mockState: {
   chartLines: Array<readonly ChartOrderLine[]>;
   /** The leverage the account set on a market (`lev:<owner>:<symbol>`), with no position needed; null reads as none set. */
   leverage: { symbol: string; leverageBps: number; marginMode: 'isolated' | 'cross' } | null;
-  /** The markets read past its age limit: no data, its failure (#12925). */
+  /** The markets read past its age limit: no data, its failure. */
   marketsStale: boolean;
   /** The book (`venue-book:<symbol>`) as of this time; null reads as not answered yet. */
   bookAsOf: string | null;
@@ -686,7 +686,7 @@ describe('/trade/perps, the new perp desk', () => {
     expect(chartMarket()).toBe('BTC-PERP');
   });
 
-  // #12925: the market on screen gone from the venue's list is said, never swapped silently for another.
+  // The market on screen gone from the venue's list is said, never swapped silently for another.
   it('a market the venue stops listing is named, the desk shows another, the address is put right and what was typed for it goes (#12925)', () => {
     history.replaceState(null, '', '/trade/perps?symbol=ETH-PERP');
     mockState.positions = [
@@ -728,7 +728,7 @@ describe('/trade/perps, the new perp desk', () => {
     expect(location.pathname + location.search).toBe('/trade/perps?symbol=BTC-PERP');
   });
 
-  // #12925: past its age limit the markets read has no data; the desk stays, its live figures go and the failure shows.
+  // Past its age limit the markets read has no data; the desk stays, its live figures go and the failure shows.
   it('a markets read gone stale keeps the desk and what is typed, with the mark price gone and the silence named (#12925)', () => {
     mockState.markets = mockState.markets.map((m) => ({ ...m, mark: { known: true, value: '61234.5' } }));
     render(today());
