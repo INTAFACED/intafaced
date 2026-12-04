@@ -62,44 +62,57 @@ export function useLiveSocket(
   opener.current = openSocket;
   useEffect(() => {
     if (url === null) return;
-    const started = latest.current;
-    let socket: SocketLike | null = null,
-      closed = false,
-      retry: ReturnType<typeof setTimeout> | undefined,
-      connections = 0;
-    const connect = () => {
-      if (closed || !started.admit()) return;
-      try {
-        socket = opener.current(url);
-      } catch {
-        retry = setTimeout(connect, retryMs);
-        return;
-      }
-      const mine = socket;
-      socket.onopen = () => {
-        if (!started.admit()) return;
-        started.open(connections++, (data) => mine.send(data));
-      };
-      socket.onmessage = (event) => {
-        if (closed || !started.admit()) return;
-        started.message(event.data);
-      };
-      socket.onerror = () => {
-        if (started.admit()) started.error();
-      };
-      socket.onclose = () => {
-        if (closed || !started.admit()) return;
-        started.reconnecting();
-        retry = setTimeout(connect, retryMs);
-      };
-    };
-    connect();
-    return () => {
-      closed = true;
-      socket?.close();
-      clearTimeout(retry);
-    };
+    return openLiveStream(url, latest.current, retryMs, (to) => opener.current(to));
   }, [url, restart, retryMs]);
+}
+
+/**
+ * The stream `useLiveSocket` keeps, for a module that keeps one socket for many rooms (the venue's live market data,
+ * `features/trade/venue/live-market.ts`): opens `url` now, reconnects `retryMs` after a close, and returns the stop.
+ */
+export function openLiveStream(
+  url: string,
+  handlers: LiveSocketHandlers,
+  retryMs: number,
+  openSocket: OpenSocket = openWebSocket,
+): () => void {
+  const started = handlers;
+  let socket: SocketLike | null = null,
+    closed = false,
+    retry: ReturnType<typeof setTimeout> | undefined,
+    connections = 0;
+  const connect = () => {
+    if (closed || !started.admit()) return;
+    try {
+      socket = openSocket(url);
+    } catch {
+      retry = setTimeout(connect, retryMs);
+      return;
+    }
+    const mine = socket;
+    socket.onopen = () => {
+      if (!started.admit()) return;
+      started.open(connections++, (data) => mine.send(data));
+    };
+    socket.onmessage = (event) => {
+      if (closed || !started.admit()) return;
+      started.message(event.data);
+    };
+    socket.onerror = () => {
+      if (started.admit()) started.error();
+    };
+    socket.onclose = () => {
+      if (closed || !started.admit()) return;
+      started.reconnecting();
+      retry = setTimeout(connect, retryMs);
+    };
+  };
+  connect();
+  return () => {
+    closed = true;
+    socket?.close();
+    clearTimeout(retry);
+  };
 }
 
 /** Calls `start` when it starts (and whenever `restart` changes), then `tick` every `ms`. */

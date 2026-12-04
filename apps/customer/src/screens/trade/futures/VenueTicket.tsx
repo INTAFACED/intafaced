@@ -5,6 +5,7 @@ import { DecimalInput, KeyValue, TextField } from '@intafaced/ui/lit/templates';
 import { Button, Checkbox, Field, Segmented, Select, Switch } from '@intafaced/ui/lit';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { liveBest } from '../../../features/trade/venue/live-reads';
 import {
   canonicalDecimal,
   draftId,
@@ -144,7 +145,12 @@ export function Ticket({
   const exitSigner = useExitSigner(owner);
   const approveAgent = useApproveProtectionAgent(owner);
   const entryExits = useEntryExits(owner);
-  const best = useVenueRead((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
+  const best = useVenueRead(
+    (signal) => venue.bestPrices(market.symbol, signal),
+    `best:${market.symbol}`,
+    VENUE_POLL_MS,
+    liveBest(market.symbol),
+  );
   const leverageSet = useVenueRead(
     (signal) => venue.leverage(owner, market.symbol, signal),
     `lev:${owner}:${market.symbol}`,

@@ -8,6 +8,7 @@ import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { liveBook, liveCandles } from '../../../features/trade/venue/live-reads';
 import { useDeviceSetting } from '../../../features/trade/hooks';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import type { VenueMarket } from '../../../features/trade/venue-api';
@@ -198,7 +199,12 @@ export function PerpsChart({
   const symbol = market.symbol;
   const { interval, limit } = range ? rangeRead(range, Date.now()) : { interval: picked, limit: CANDLE_LIMIT };
   const candleKey = `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
-  const candles = useVenueRead((signal) => venue.candles(symbol, interval, limit, signal), candleKey, VENUE_POLL_MS);
+  const candles = useVenueRead(
+    (signal) => venue.candles(symbol, interval, limit, signal),
+    candleKey,
+    VENUE_POLL_MS,
+    liveCandles(symbol, interval, limit),
+  );
   const clockOffsetMs = useReadClock(candles.data?.asOf ?? null);
   const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
   const chart = useMemo(
@@ -536,7 +542,12 @@ export function BookColumn({
     setSize(formatAmount(next < lot ? lot : next));
   };
   const pick = (price: string, side: 'ask' | 'bid') => layers.toTicket(side === 'ask' ? 'buy' : 'sell', { price, size });
-  const book = useVenueRead((signal) => venue.book(symbol, BOOK_DEPTH, signal), `venue-book:${symbol}`, VENUE_POLL_MS);
+  const book = useVenueRead(
+    (signal) => venue.book(symbol, BOOK_DEPTH, signal),
+    `venue-book:${symbol}`,
+    VENUE_POLL_MS,
+    liveBook(symbol, BOOK_DEPTH),
+  );
   const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
   const levels = BOOK_ZOOM[zoom]!;
   const asks = book.data?.value.asks.slice(0, levels) ?? [];
