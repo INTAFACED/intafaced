@@ -104,8 +104,8 @@ describe('UserVenueDoor: the venue scheduled cancel (J-cex-spot-07)', { timeout:
 
   it("carries the venue's daily limit on firings where it declares one, and nothing where it declares none (#13206)", async () => {
     const none = await door(PUBLISHED).status();
-    if (!none.available || !none.scheduledCancel) throw new Error('the venue offers a scheduled cancel');
-    expect(none.scheduledCancel).not.toHaveProperty('firesPerDay');
+    expect(none).toMatchObject({ scheduledCancel: { minLeadMs: 5_000 } });
+    expect(none).not.toHaveProperty('scheduledCancel.firesPerDay');
     venue.sim.declareScheduledCancel(5_000, 10);
     try {
       expect(await door(PUBLISHED).status()).toMatchObject({
