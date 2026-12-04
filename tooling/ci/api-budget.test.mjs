@@ -187,7 +187,11 @@ test('the merge seal job allows the wait, and its time limit holds it', () => {
   assert.ok(Number.isNaN(waitOf(yml.slice(yml.indexOf('\n  now:'), yml.indexOf('\n  seal:')))));
 });
 
-test('every Start the seal waits for any reset, inside its time limit', () => {
+test('every Start the seal, and CI jobs, waits for any reset, inside its time limit', () => {
+  const ciJobs = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')
+    .split('\n  merge-seal:\n')[1]
+    .split('\n  seal-start:\n')[0];
+  assert.ok(waitOf(ciJobs) >= 60 && limitOf(`\n${ciJobs}`) >= 20 + waitOf(ciJobs), 'CI jobs');
   for (const wf of ['ci', 'ci-review', 'real-app-journeys', 'customer-money-browser', 'model-check']) {
     const job = readFileSync(new URL(`../../.github/workflows/${wf}.yml`, import.meta.url), 'utf8').split('\n  seal-start:\n')[1];
     assert.ok(waitOf(job) >= 60 && limitOf(`\n${job}`) > waitOf(job), wf);

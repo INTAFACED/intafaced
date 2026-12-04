@@ -1154,8 +1154,11 @@ jobs:
     # sealNow). `CI merge seal` on a merge queue's commit, which merge-seal.yml never reaches.
     name: ${{ github.event_name == 'merge_group' && 'CI merge seal' || 'CI jobs' }}
     runs-on: ubuntu-24.04
-    # healthy run: seconds; up to 20 minutes when it waits for the CI review (tooling/ci/review-marker.mjs)
-    timeout-minutes: 25
+    # healthy run: seconds; up to 20 minutes when it waits for the CI review (tooling/ci/review-marker.mjs), and up to 61
+    # for a spent API budget's reset (tooling/ci/api-budget.mjs)
+    timeout-minutes: 85
+    env:
+      API_BUDGET_WAIT_MIN: 61
     if: always()
     permissions:
       contents: read
