@@ -11,6 +11,8 @@ const messages = {
   // Price card
   '{name} price': '{name} price',
   'Last trade price': 'Last trade price',
+  // A perpetual has no last print on the venue's read: its figure is the venue's mark price.
+  'Mark price': 'Mark price',
   'Closing price': 'Closing price',
   'Price in {quote}': 'Price in {quote}',
   'Chart range': 'Chart range',

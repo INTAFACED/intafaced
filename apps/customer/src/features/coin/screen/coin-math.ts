@@ -3,7 +3,7 @@
  * price into a JS number. The chart itself draws from numbers in `CoinChart.tsx`; text never comes from those.
  */
 import { classifyRefusal, partialWindowStart, dec, decOrNull, fractionDigits, ratio, roundScaled, sub, times, toFixedString } from './deps';
-import type { Candle, Decimal, Loadable, TickerRow } from './deps';
+import type { Candle, Decimal, Loadable, MarketRow, TickerRow } from './deps';
 
 export type Direction = 'up' | 'down' | 'flat';
 
@@ -128,6 +128,50 @@ export function pickQuote(quotes: readonly string[], priced: readonly string[], 
   const wanted = chosen !== null && quotes.includes(chosen) ? chosen : null;
   if (priced.length) return wanted !== null && priced.includes(wanted) ? wanted : priced[0]!;
   return wanted ?? quotes[0] ?? null;
+}
+
+/** The two coins every spot price is read against, in the order a price is looked up (UI-SPEC 1.2). */
+export const COIN_QUOTES = ['USDT', 'USDC'] as const;
+
+/**
+ * A coin's markets that take an order now, from the one market catalogue (intafaced issue 13383): its spot markets against
+ * USDT, then USDC, and its perpetual where the venue lists one. A coin that is a dollar itself has none.
+ */
+export function coinMarkets(
+  asset: string,
+  stable: boolean,
+  spot: readonly MarketRow[],
+  perpetuals: readonly MarketRow[],
+): { spot: MarketRow[]; perpetual: MarketRow | null } {
+  if (stable) return { spot: [], perpetual: null };
+  const own = spot.filter((m) => m.orderable && m.base === asset);
+  return {
+    spot: COIN_QUOTES.flatMap((q) => own.filter((m) => m.quote === q).slice(0, 1)),
+    perpetual: perpetuals.find((m) => m.orderable && m.base === asset) ?? null,
+  };
+}
+
+/**
+ * Which market the page prices and trades: the chosen (else first) spot market that can be priced, else the coin's
+ * perpetual when it can be, else none, and the page says there is no market. A market whose ticker answers "no book" or
+ * no price at all cannot be priced; one still loading can.
+ */
+export function pickMarket(
+  markets: { spot: readonly MarketRow[]; perpetual: MarketRow | null },
+  states: Readonly<Record<string, Loadable<unknown>>>,
+  chosen: string | null,
+): { market: MarketRow | null; priced: string[]; quote: string | null } {
+  const pricedOf = (m: MarketRow) => {
+    const state = states[m.symbol] ?? { status: 'loading' };
+    return state.status !== 'empty' && !isUnpricedMarket(state);
+  };
+  const quotes = markets.spot.map((m) => m.quote);
+  const priced = markets.spot.filter(pricedOf).map((m) => m.quote);
+  const quote = pickQuote(quotes, priced, chosen);
+  const spot = priced.length && quote ? (markets.spot.find((m) => m.quote === quote) ?? null) : null;
+  if (spot) return { market: spot, priced, quote };
+  const perpetual = markets.perpetual && pricedOf(markets.perpetual) ? markets.perpetual : null;
+  return { market: perpetual, priced, quote };
 }
 
 /** One coin's open position as the lot book counts it (svc-tax `lotBook`), in exact decimals. */
