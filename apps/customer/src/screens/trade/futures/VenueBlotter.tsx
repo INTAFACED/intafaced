@@ -523,7 +523,7 @@ function PositionsTable({
           </table>
         </div>
       )}
-      <AsOfLine asOf={positions?.asOf ?? null} />
+      <AsOfLine of={positions} />
       {open && dialogMarket && open.kind === 'protect' ? (
         <ProtectDialog
           market={dialogMarket}

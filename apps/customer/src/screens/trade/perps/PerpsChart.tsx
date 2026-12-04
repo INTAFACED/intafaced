@@ -7,7 +7,7 @@ import { DecimalInput, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
-import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { useFreshAsOf, useFreshStep, useVenueRead } from '../../../features/trade/venue/shared-read';
 import { useDeviceSetting } from '../../../features/trade/hooks';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import type { VenueMarket } from '../../../features/trade/venue-api';
@@ -45,7 +45,7 @@ import { futuresVenueCopy } from '../futures/venue-copy';
 import { BOOK_ZOOM, CHART_RANGES, rangeRead, type ChartRange } from './chart-ranges';
 import { perpsChartCopy } from './chart-copy';
 import { perpsCopy } from './copy';
-import { dayPnl, useAccountHistory } from './DeskAccount';
+import { dayPnl, perpUnit, useAccountHistory } from './DeskAccount';
 import { usePanelItems, type PanelHead } from './Panel';
 import { ChartSearch } from './ChartSearch';
 import { RdIcon, RdTriangle } from './redesign/icons';
@@ -202,9 +202,10 @@ export function PerpsChart({
   const candles = useVenueRead((signal) => venue.candles(symbol, interval, limit, signal), candleKey, VENUE_POLL_MS);
   const clockOffsetMs = useReadClock(candles.data?.asOf ?? null);
   const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
+  const candleNow = useFreshStep(candles.data, stepOf(interval));
   const chart = useMemo(
-    () => (candles.data ? venueChartCandles(candles.data.value, interval, Date.parse(candles.data.asOf), limit) : null),
-    [candles.data, interval, limit],
+    () => (candles.data && candleNow !== null ? venueChartCandles(candles.data.value, interval, candleNow, limit) : null),
+    [candles.data, candleNow, interval, limit],
   );
   const labels = useMemo(
     () => ({
@@ -545,6 +546,7 @@ export function BookColumn({
   const pick = (price: string, side: 'ask' | 'bid') => layers.toTicket(side === 'ask' ? 'buy' : 'sell', { price, size });
   const book = useVenueRead((signal) => venue.book(symbol, BOOK_DEPTH, signal), `venue-book:${symbol}`, VENUE_POLL_MS);
   const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
+  const bookAt = useFreshAsOf(book.data);
   const levels = BOOK_ZOOM[zoom]!;
   const asks = book.data?.value.asks.slice(0, levels) ?? [];
   const bids = book.data?.value.bids.slice(0, levels) ?? [];
@@ -704,7 +706,7 @@ export function BookColumn({
       {only === 'tape' ? null : (
         <div className="pdc-book-foot">
           <span className="lt-note" data-testid="perps-book-as-of">
-            {book.data ? t('As of', { time: asOf(book.data.asOf) }) : null}
+            {bookAt ? t('As of', { time: asOf(bookAt) }) : null}
           </span>
           <span className="pdc-zoom">
             <Button
@@ -749,7 +751,7 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: DeskParts['c
       </p>
     );
   const day = dayPnl(history.data?.value.pnl ?? null);
-  const quote = history.data?.value?.asset ?? market.quoteAsset;
+  const quote = perpUnit(history.data?.value?.asset ?? market.quoteAsset);
   const money = (v: string) =>
     hideBalances ? HIDDEN_MASK : `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''), 2)} ${quote}`;
   const direction = (v: string) => (hideBalances ? undefined : v.startsWith('-') ? 'down' : /[1-9]/.test(v) ? 'up' : 'flat');
