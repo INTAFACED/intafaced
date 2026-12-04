@@ -50,6 +50,7 @@ beforeEach(() => {
   kept = { answer: null };
   refuse = false;
   sent.length = 0;
+  sessionStorage.clear();
   vi.stubGlobal('fetch', fetchDouble);
   host = document.createElement('div');
   document.body.append(host);
@@ -108,5 +109,16 @@ describe('the beta closing question', () => {
     await settle();
     expect(host.querySelector('[data-testid="beta-move-failed"]')!.textContent).toBe('Your answer did not reach us. Try again.');
     expect(button('No').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('is put away with Not now, and stays away on the next draw of this visit (#12928)', async () => {
+    await mount();
+    await click(button('Not now'));
+    expect(host.querySelector('[data-testid="beta-move-question"]')).toBeNull();
+    expect(sent).toEqual([]);
+    act(() => root.unmount());
+    root = createRoot(host);
+    await mount();
+    expect(host.querySelector('[data-testid="beta-move-question"]')).toBeNull();
   });
 });

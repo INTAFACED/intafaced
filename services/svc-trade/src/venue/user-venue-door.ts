@@ -2110,6 +2110,14 @@ export class UserVenueDoor {
     }
   }
 
+  /**
+   * A new order on the venue in use, judged now by our listing, routing state, dates and largest order, with nothing
+   * prepared: our engine asks before it takes down an order this one would replace. Throws what `prepare` would.
+   */
+  async admitNewOrder(intent: PlaceUserOrderIntent): Promise<void> {
+    await this.admitPlace((await this.venue()).venue.id, intent);
+  }
+
   /** Refuse an optional ISO-8601 caller deadline that has already passed (J-cex-spot-04 #7). */
   assertRequestDeadline(requestDeadline: string | null | undefined): void {
     assertRequestDeadline(requestDeadline, this.deps.now());
