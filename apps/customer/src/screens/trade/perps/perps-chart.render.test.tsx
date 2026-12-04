@@ -74,7 +74,7 @@ const candle = (hour: number, open: string, close: string) => ({
   baseVolume: '3',
 });
 
-// The venue's own 24h move, the one the markets list shows (#12922): the head shows this, not a move it works out.
+// The venue's own 24h move, the one the markets list shows: the head shows this, not a move it works out.
 let dayTicker: Record<string, unknown> | undefined;
 vi.mock('../../../data', async (original) => ({
   ...(await original<typeof import('../../../data')>()),

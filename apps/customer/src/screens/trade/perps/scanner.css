@@ -47,7 +47,7 @@
   margin-block-end: 0;
 }
 /* A short scanner keeps its empty state below its title: centred only while it fits, else from the top and scrolled,
-   with less room under it (#12922). */
+   with less room under it. */
 .pds {
   container: scan / size;
 }

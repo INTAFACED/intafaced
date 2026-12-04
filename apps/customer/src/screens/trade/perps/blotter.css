@@ -141,7 +141,7 @@
   .pd-blotter [data-testid='venue-positions'] .lt-table th:last-child {
     display: none;
   }
-  /* An open order's Edit and Cancel stay pinned at the panel's end edge, the figures scrolling under them (#12922). */
+  /* An open order's Edit and Cancel stay pinned at the panel's end edge, the figures scrolling under them. */
   .pd-blotter [data-testid='venue-open-orders'] .lt-table :is(th, td):last-child {
     position: sticky;
     inset-inline-end: 0;
