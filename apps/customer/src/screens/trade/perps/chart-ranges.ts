@@ -1,4 +1,3 @@
-import { formatAmount, parseAmount } from '../../../shared/money';
 import type { ChartInterval } from '../chart/candles';
 import { CANDLE_LIMIT } from '../desk/VenueMarketData';
 
@@ -29,26 +28,6 @@ export function rangeRead(range: ChartRange, now: number): { interval: ChartInte
   if (range !== 'YTD') return RANGE_READ[range];
   const days = Math.floor((now - Date.UTC(new Date(now).getUTCFullYear(), 0, 1)) / DAY_MS) + 1;
   return days <= CANDLE_LIMIT ? { interval: '1d', limit: days } : { interval: '1w', limit: Math.ceil(days / 7) };
-}
-
-export interface Change {
-  /** The signed difference, a decimal string. */
-  diff: string;
-  /** The difference over the start, in percent to two places, signed ("-4.07"), truncated toward zero (never rounded up); null when the start is zero. */
-  pct: string | null;
-  direction: 'up' | 'down' | 'flat';
-}
-
-/** How far the price moved from `from` (the first candle's open in view) to `to` (the last close), exactly. */
-export function changeBetween(from: string, to: string): Change {
-  const start = parseAmount(from);
-  const diff = parseAmount(to) - start;
-  const direction = diff > 0n ? 'up' : diff < 0n ? 'down' : 'flat';
-  if (start === 0n) return { diff: formatAmount(diff), pct: null, direction };
-  const bp = (diff * 10_000n) / start;
-  const abs = bp < 0n ? -bp : bp;
-  const pct = `${bp < 0n ? '-' : ''}${abs / 100n}.${(abs % 100n).toString().padStart(2, '0')}`;
-  return { diff: formatAmount(diff), pct, direction };
 }
 
 /** The book's zoom: how many levels each side shows, from the closest in to the most the desk reads. */

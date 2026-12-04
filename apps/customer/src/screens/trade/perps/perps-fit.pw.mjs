@@ -583,7 +583,7 @@ async function publishLiveFigures(page, overrides = {}) {
 // change in money and percent, Mark and Volume each lie inside the column's visible box with nothing scrolled, and no
 // header's words are cut, with the figures a running venue publishes in the rows, not only the demo world's unpublished
 // dashes. The other figures, Funding and Open interest among them, scroll in whole.
-test('desk at 1440x900: the markets column shows Market, Change, Chg %, Mark and Volume whole, the rest scrolled to', async ({ page }) => {
+test('desk at 1440x900: the markets column shows Market, 24h chg, 24h %, Mark and Volume whole, the rest scrolled to', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepareDemoPage(page, {
     signedIn: true,
@@ -632,7 +632,7 @@ test('desk at 1440x900: the markets column shows Market, Change, Chg %, Mark and
   if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/watchlist-1440.png` });
   const opened = await markets.evaluate(measure);
   expect(opened.scrolled).toBe(0);
-  for (const text of ['Market', 'Change', 'Chg %', 'Mark', 'Volume']) whole(opened, text);
+  for (const text of ['Market', '24h chg', '24h %', 'Mark', 'Volume']) whole(opened, text);
   // The figures read as they come on screen widen their columns, so the end moves until they are drawn.
   await expect(async () => {
     await markets.getByRole('region', { name: 'Markets' }).evaluate((region) => region.scrollTo({ left: region.scrollWidth }));
@@ -1214,6 +1214,7 @@ test('desk at 1440x900: the chart head keeps the market, price, change and every
     node: node.url,
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
+  await routeDayTicker(page);
   await page.goto('/trade/perps');
   await connectDemoWallet(page, { signedIn: true });
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
@@ -1221,7 +1222,7 @@ test('desk at 1440x900: the chart head keeps the market, price, change and every
   const chart = page.getByTestId('perps-chart');
   await expect(chart.getByTestId('perps-chart-last')).toBeVisible();
   await expect(chart.getByTestId('perps-chart-change')).toBeVisible();
-  await expect(chart.getByTestId('perps-chart-change')).toContainText('since');
+  await expect(chart.getByTestId('perps-chart-change')).toContainText('24h');
   const row = await chart.evaluate((panel) => {
     const head = panel.querySelector('.pd-panel-head');
     const box = (el) => {
@@ -1947,3 +1948,127 @@ test('desk at 390x844: one open order’s names are drawn once, and nothing show
   });
   expect(seen, 'the bar’s own surface fills the gap above the dock').toBe(true);
 });
+
+// The new desk at the two computer sizes the beta is used at: one day's change, open orders' keys, a small scanner, the minimum.
+const DESK_SIZES = [
+  [1710, 985],
+  [1440, 900],
+];
+async function prepareDesk(page, width, height) {
+  await page.setViewportSize({ width, height });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+}
+async function deskReady(page) {
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+}
+/** The recording lists no perpetual's ticker: this TEST one gives BTC-PERP a day's move, as the venue publishes it. */
+async function routeDayTicker(page) {
+  await page.route('**/api/v1/venue/tickers*', async (route) => {
+    const r = route.request();
+    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+    const body = structuredClone(answer.json);
+    body.value = {
+      ...body.value,
+      'BTC-PERP': {
+        symbol: 'BTC-PERP',
+        last: null,
+        high: null,
+        low: null,
+        baseVolume: null,
+        quoteVolume: null,
+        bid: null,
+        ask: null,
+        spread: null,
+        mark: '58847',
+        change: '-3813',
+        changePct: '-0.0608',
+      },
+    };
+    await route.fulfill({ status: answer.status ?? 200, json: body });
+  });
+}
+
+/** `inner` lies whole inside `outer`, across. */
+const across = (inner, outer) => inner.x >= outer.x - 0.5 && inner.x + inner.width <= outer.x + outer.width + 0.5;
+
+for (const [width, height] of DESK_SIZES) {
+  test(`desk at ${width}x${height}: the chart head and the markets list show one 24h change for a market, named 24h`, async ({ page }) => {
+    await prepareDesk(page, width, height);
+    await routeDayTicker(page);
+    await deskReady(page);
+    const head = page.getByTestId('perps-chart').getByTestId('perps-chart-change');
+    await expect(head).toHaveText('−3,813 (−6.08%) 24h');
+    const row = page.getByTestId('perps-watchlist').locator('[data-symbol="BTC-PERP"]');
+    await expect(row).toContainText('−3,813');
+    await expect(row).toContainText('−6.08%');
+    const columns = page.getByTestId('perps-watchlist').getByRole('columnheader');
+    await expect(columns.filter({ hasText: /^24h chg$/ })).toHaveCount(1);
+    await expect(columns.filter({ hasText: /^24h %$/ })).toHaveCount(1);
+  });
+
+  test(`desk at ${width}x${height}: each open order's Edit and Cancel show inside the positions panel`, async ({ page }) => {
+    await prepareDesk(page, width, height);
+    await deskReady(page);
+    const panel = page.getByTestId('perps-frame').locator('[data-type="positions"]');
+    await panel.getByText('Open orders', { exact: true }).click();
+    const orders = panel.getByTestId('venue-open-orders');
+    await expect(orders.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(3);
+    const box = await panel.boundingBox();
+    for (const key of [
+      ...(await orders.getByRole('button', { name: /^Edit order/ }).all()),
+      ...(await orders.getByRole('button', { name: 'Cancel', exact: true }).all()),
+    ]) {
+      const at = await key.boundingBox();
+      expect(across(at, box), `${await key.textContent()} at ${JSON.stringify(at)} inside ${JSON.stringify(box)}`).toBe(true);
+      // Nothing is drawn over the key: a press lands on it.
+      const top = await key.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      });
+      expect(top, `${await key.textContent()} is the topmost thing at its middle`).toBe(true);
+    }
+  });
+
+  test(`desk at ${width}x${height}: a scanner added into a small slot keeps its title clear of its text`, async ({ page }) => {
+    await prepareDesk(page, width, height);
+    await deskReady(page);
+    await page.getByTestId('perps-panel-add').click();
+    await page.getByTestId('perps-gallery-scanner').click();
+    await page.keyboard.press('Escape');
+    const scan = page.getByTestId('perps-scan');
+    await expect(scan.locator('.scan-empty')).toBeVisible();
+    const { title, parts } = await scan.evaluate((el) => {
+      const box = (n) => {
+        const r = n.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom };
+      };
+      const empty = el.querySelector('.scan-empty');
+      return { title: box(el.querySelector('.scan-title')), parts: [...empty.children].map(box) };
+    });
+    // Each part of the empty state starts below the title, never risen under it.
+    for (const part of parts) expect(part.top, JSON.stringify({ title, part })).toBeGreaterThanOrEqual(title.bottom - 0.5);
+  });
+
+  test(`desk at ${width}x${height}: a book price too small for the venue's minimum says so on the ticket, before any review`, async ({
+    page,
+  }) => {
+    await prepareDesk(page, width, height);
+    await deskReady(page);
+    const ask = page.getByTestId('perps-book-row').filter({ hasText: '58,878' }).first();
+    await ask.getByRole('button').first().click();
+    const ticket = page
+      .getByRole('dialog', { name: /Order ticket/ })
+      .or(page.getByTestId('perps-ticket'))
+      .first();
+    // 0.00001 BTC at 58,878 is 0.58878 USDC; the venue's smallest order is 10 USDC, 17 lots here.
+    await expect(ticket.getByTestId('venue-ticket-below-minimum')).toHaveText(
+      'Under the venue’s smallest order: 0.00017 BTC, which is 10.00926 USDC at this price.',
+    );
+  });
+}

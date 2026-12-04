@@ -982,6 +982,7 @@ export function OrdersTable({
             {
               key: 'actions',
               label: '',
+              cellMarks: () => ({ 'data-cell': 'actions' }),
               cell: (o) => (
                 <>
                   {onEdit && o.venueClientOrderId && (o.status === 'open' || o.status === 'partially_filled') ? (

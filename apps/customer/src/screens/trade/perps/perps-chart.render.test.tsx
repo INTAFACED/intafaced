@@ -74,6 +74,12 @@ const candle = (hour: number, open: string, close: string) => ({
   baseVolume: '3',
 });
 
+// The venue's own 24h move, the one the markets list shows (#12922): the head shows this, not a move it works out.
+let dayTicker: Record<string, unknown> | undefined;
+vi.mock('../../../data', async (original) => ({
+  ...(await original<typeof import('../../../data')>()),
+  useVenueTickers: () => ({ status: 'ready', asOf: 0, data: { value: dayTicker ? { 'BTC-PERP': dayTicker } : {} } }),
+}));
 let reads: Record<string, unknown>;
 let asked: string[];
 let failing: Set<string>;
@@ -201,12 +207,19 @@ const byId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id
 const press = (el: Element) => act(() => (el as HTMLElement).click());
 
 describe('the perp chart panel', () => {
-  it("heads the panel with the venue's last price and the change from the chart's first open to its last close, naming when it starts", () => {
+  it("heads the panel with the venue's last price and the venue's own 24h change, the markets list's, named 24h", () => {
+    dayTicker = { symbol: 'BTC-PERP', last: '58847', mark: '58847', change: '-3813', changePct: '-0.0608' };
     draw(layers());
     expect(byId('perps-chart-last').textContent).toBe('60,030');
-    // The span shows in the visible words, so the change never reads as the day's move.
-    expect(byId('perps-chart-change').textContent).toBe('+2,030 (+3.50%) since 01 Dec, 01:00 UTC');
-    expect(byId('perps-chart-change').dataset.direction).toBe('up');
+    // Not the chart's own first-open-to-last-close move (+2,030 here): one rule for the list and the head.
+    expect(byId('perps-chart-change').textContent).toBe('−3,813 (−6.08%) 24h');
+    expect(byId('perps-chart-change').dataset.direction).toBe('down');
+  });
+
+  it('shows no change in the head while the venue publishes no 24h move', () => {
+    dayTicker = undefined;
+    draw(layers());
+    expect(host.querySelector('[data-testid="perps-chart-change"]')).toBeNull();
   });
 
   it('asks the venue for exactly the range picked, at the interval that spans it', () => {
