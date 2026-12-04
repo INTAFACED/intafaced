@@ -283,18 +283,4 @@
   .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
   }
-  /* A finger's whole touch area: the ticket's fields stand 44px tall... */
-  .pd [data-testid='perps-ticket'] {
-    --pdt-control-h: 2.75rem;
-  }
-  /* ...and a key drawn smaller (a size key, a row's Close or Protect) takes 44px of touch around it, its look unchanged. */
-  .pd :is([data-testid='perps-ticket'], .pd-blotter) :is(button, [role='tab'], [role='radio']):not(:disabled) {
-    position: relative;
-  }
-  .pd :is([data-testid='perps-ticket'], .pd-blotter) :is(button, [role='tab'], [role='radio']):not(:disabled)::after {
-    content: '';
-    position: absolute;
-    inset-block: min(0rem, calc((100% - 2.75rem) / 2));
-    inset-inline: min(0rem, calc((100% - 2.75rem) / 2));
-  }
 }
