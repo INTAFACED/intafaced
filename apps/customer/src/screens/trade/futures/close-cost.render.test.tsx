@@ -192,7 +192,7 @@ async function sell(size: string, value: VenuePreview) {
     ),
   );
   await act(async () => {
-    parts!.chartLayers.toTicket('sell', { size, price: '60000' });
+    parts!.toTicketOn(parts!.market)('sell', { size, price: '60000' });
   });
   const cost = document.querySelector<HTMLElement>('[data-testid="perps-ticket-cost"]')!;
   const sheet = document.querySelector<HTMLElement>('[data-testid="venue-review"]')!;
