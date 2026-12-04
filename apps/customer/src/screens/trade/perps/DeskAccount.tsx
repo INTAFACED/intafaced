@@ -14,6 +14,7 @@ import { useBalance } from '../futures/desk-view';
 import { DeskDailyLoss } from '../../../features/trade/risk/DailyLossParts';
 import { counted, useDailyLoss } from '../../../features/trade/risk/daily-loss-source';
 import { ACCOUNT_RANGES, READ_OF, cutRange, type AccountRange } from './account-ranges';
+import { accountSheetAsked, accountSheetHref } from './account-sheet-address';
 import { DeskIcon } from './desk-icons';
 import { deskMarketsCopy } from './markets-copy';
 
@@ -52,19 +53,6 @@ export function AccountEdit({ container }: { container: React.RefObject<HTMLElem
       ]}
     />
   );
-}
-
-/** Whether the address asks for the trading account's move-money sheet (`?open=account`; `/trade/account` forwards here with it). */
-export const accountSheetAsked = (here: string): boolean => new URLSearchParams(here.split('?')[1] ?? '').get('open') === 'account';
-
-/** `here` with the move-money sheet asked for, or no longer asked for: the desk stays as it is around it. */
-export function accountSheetHref(here: string, open: boolean): string {
-  const [path = '', query = ''] = here.split('?');
-  const search = new URLSearchParams(query);
-  if (open) search.set('open', 'account');
-  else search.delete('open');
-  const text = search.toString();
-  return text ? `${path}?${text}` : path;
 }
 
 const TradingAccountSheet = lazy(() => loadTradingAccountSheet().then((m) => ({ default: m.TradingAccountSheet })));

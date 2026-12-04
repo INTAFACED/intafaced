@@ -723,7 +723,8 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     type(box('perps-ticket-size'), '0.11');
     expect(short()?.getAttribute('data-short')).toBe('60.06');
     expect(short()?.textContent).toBe('Not enough margin for this order: it needs 60.06 USDC more. Add money');
-    expect(short()?.querySelector('a')?.getAttribute('href')).toBe('/trade/account');
+    // Add money opens the trading account's sheet on the desk as it is, with no redirect on the way (#13271).
+    expect(short()?.querySelector('a')?.getAttribute('href')).toBe(`${location.pathname}?open=account`);
     expect(review().disabled).toBe(true);
     // Reduce-only needs no new margin.
     act(() => (ticket().querySelector('[role="checkbox"], input[type="checkbox"]') as HTMLElement).click());

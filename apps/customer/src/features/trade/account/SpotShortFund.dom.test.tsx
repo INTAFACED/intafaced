@@ -50,7 +50,7 @@ describe('a spot buy the venue account cannot pay for', () => {
     expect(refusal?.textContent).toContain('Spot holds 0 USDC, too little for this buy’s 46.023 USDC, and perps holds 0 USDC free');
     const fund = host.querySelector<HTMLAnchorElement>('[data-testid="spot-short-fund"]');
     expect(fund?.textContent).toBe('Move to your trading account');
-    expect(fund?.getAttribute('href')).toBe('/trade/account');
+    expect(fund?.getAttribute('href')).toBe('/trade/futures?open=account');
   });
 
   it('offers the perps-to-spot move, not the fund link, when perps can pay', async () => {

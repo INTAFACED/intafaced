@@ -13,7 +13,8 @@ import { DeskIcon } from './desk-icons';
 import { tableSortsOf, type DeskSettingsRecord, type DeskSettingsValue } from './desk-settings';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from '../futures/desk-view';
-import { AccountInfo, accountSheetAsked, accountSheetHref, todayChange } from './DeskAccount';
+import { accountSheetAsked, accountSheetHref } from './account-sheet-address';
+import { AccountInfo, todayChange } from './DeskAccount';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

@@ -8,6 +8,7 @@ import { VENUE_POLL_MS } from '../venue/poll';
 import { useTradingAddress, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { accountModeCopy } from './account-mode-copy';
 import { useBalance, useDeskView } from '../../../screens/trade/futures/desk-view';
+import { accountSheetHref } from '../../../screens/trade/perps/account-sheet-address';
 import { localeNumber, localeTime } from '@intafaced/i18n/display';
 
 /**
@@ -628,7 +629,7 @@ export function SpotShortOffer({
     return (
       <div role="alert" className="lt-refusal" data-testid="spot-short" data-state="perps-short">
         <p>{t('spotShortNoPerps', { free: balance(spotFree), lock, perps: balance(perpsFree) })}</p>
-        <ButtonLink tone="primary" href="/trade/account" data-testid="spot-short-fund">
+        <ButtonLink tone="primary" href={accountSheetHref('/trade/futures', true)} data-testid="spot-short-fund">
           {t('spotShortFund')}
         </ButtonLink>
       </div>
