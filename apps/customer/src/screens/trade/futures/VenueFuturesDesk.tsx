@@ -64,6 +64,7 @@ import { VenueRoutes } from './VenueRoutes';
 import { VenueCollateral, VenueTiers } from './VenueRisk';
 import { ExitLines } from './ExitLines';
 import { feeBasis, netAt } from './exit-figures';
+import { withOwnRates } from './own-rates';
 import { useBreakeven } from './use-breakeven';
 import { positionLines, restingLines } from './risk-strip';
 import type { ChartOrderLine } from '../chart/PriceChart';
@@ -93,9 +94,14 @@ const MODES: readonly VenueMarginMode[] = ['isolated', 'cross'];
  * the new perp desk (/trade/perps, screens/trade/perps) docks them in its own columns. Neither changes a widget.
  */
 export interface DeskParts {
+  /** The kind of market the desk trades: the venue's perpetuals (the futures desk) or its spot pairs (the spot desk). */
+  kind: 'perpetual' | 'spot';
   status: VenueUp;
   market: VenueMarket;
-  /** Every perpetual the venue lists, to pick the desk's market from. */
+  /**
+   * The markets of the desk's kind the venue lists, to pick the desk's market from: every perpetual on the futures desk,
+   * every spot pair on the spot desk. (Named `perps` while the perp desk's open work lands; renamed after.)
+   */
   perps: readonly VenueMarket[];
   /** Moves the desk, every panel with it, to the market with this symbol. */
   choose: (symbol: string) => void;
@@ -109,7 +115,17 @@ export interface DeskParts {
   owner: string | null;
   /** The risk strip, the breakeven note and the flatten hold (VenueRiskRow): the account panel's totals. */
   totals: React.ReactNode;
+  /**
+   * The desk's own account panel, drawn with the totals: on a layout with no account panel, the panel that holds the
+   * totals draws it. Absent, the frame's account panel (AccountInfo) with the totals.
+   */
+  account?: (figures: React.ReactNode) => React.ReactNode;
   chart: React.ReactNode;
+  /**
+   * The desk's own chart, bound to its one market: when set, the frame draws it in its one chart panel instead of its own
+   * chart, and refuses a second chart.
+   */
+  chartPanel?: React.ReactNode;
   /**
    * The layers a chart on `shown` draws, from the account's record as it is `now`. A panel that draws them reads the
    * record itself (`useDeskLayers`), so a change to it redraws that panel, not the desk.
@@ -417,7 +433,7 @@ function tellAnswer(events: DeskEvents | undefined, intent: VenueIntent, answer:
 function Contracts({
   status,
   listing,
-  perps,
+  perps: listedPerps,
   requested,
   head,
   header,
@@ -434,23 +450,23 @@ function Contracts({
   frame?: DeskFrame;
 }) {
   const { t } = futuresVenueCopy.useCopy();
-  const listed = (symbol: string | null) => perps.find((m) => m.symbol === symbol)?.symbol;
-  const [chosen, setChosen] = useState<string>(listed(requested) ?? perps[0]!.symbol);
+  const listed = (symbol: string | null) => listedPerps.find((m) => m.symbol === symbol)?.symbol;
+  const [chosen, setChosen] = useState<string>(listed(requested) ?? listedPerps[0]!.symbol);
   const [unlisted, setUnlisted] = useState<string | null>(requested !== null && !listed(requested) ? requested : null);
   const [addressed, setAddressed] = useState(requested);
   if (addressed !== requested) {
     setAddressed(requested);
     if (requested !== null && !listed(requested)) {
       setUnlisted(requested);
-      setChosen(perps[0]!.symbol);
+      setChosen(listedPerps[0]!.symbol);
     } else if (requested !== chosen) {
       setUnlisted(null);
-      setChosen(listed(requested) ?? perps[0]!.symbol);
+      setChosen(listed(requested) ?? listedPerps[0]!.symbol);
     }
   }
   if (!listed(chosen)) {
     setUnlisted(chosen);
-    setChosen(perps[0]!.symbol);
+    setChosen(listedPerps[0]!.symbol);
   }
   const addressTo = (symbol: string, replace = false) => {
     const search = new URLSearchParams(location.search);
@@ -462,12 +478,14 @@ function Contracts({
     setUnlisted(null);
     addressTo(symbol);
   };
-  const market = perps.find((m) => m.symbol === chosen) ?? perps[0]!;
-  useWhenSet(requested !== null && !listed(requested) ? market.symbol : null, (symbol) => addressTo(symbol, true));
+  const shownSymbol = (listedPerps.find((m) => m.symbol === chosen) ?? listedPerps[0]!).symbol;
+  useWhenSet(requested !== null && !listed(requested) ? shownSymbol : null, (symbol) => addressTo(symbol, true));
   useOwnMadeWalletConnectedOnEveryDevice();
   const unverified = useUnverified();
   const connected = useOwner();
   const owner = unverified ? null : connected;
+  const perps = useOwnRates(listedPerps, owner, status.venue.id);
+  const market = perps.find((m) => m.symbol === shownSymbol) ?? perps[0]!;
   const { hideBalances, events } = useDeskView();
   const reloadAccount = useCallback(() => reloadVenueAccount(owner, { positions: true }), [owner]);
   const entryExits = owner ? <EntryExits owner={owner} /> : null;
@@ -542,6 +560,10 @@ function Contracts({
     setSide(s);
     choose(shown.symbol);
     holdTicket();
+  };
+  const placeAgain = (order: VenueOrder, fill: TicketFill) => {
+    const listed = perps.find((m) => m.symbol === order.symbol);
+    return listed ? () => toTicketOn(listed)(order.side, fill) : null;
   };
   const unlistedNotice = unlisted ? <UnlistedNotice owner={owner} unlisted={unlisted} shown={market.symbol} /> : null;
   const toTicketField = () => {
@@ -712,6 +734,7 @@ function Contracts({
         <FrameHost
           frame={frame}
           parts={{
+            kind: 'perpetual',
             status,
             market,
             perps,
@@ -740,7 +763,7 @@ function Contracts({
               <RecentOrdersRead
                 owner={owner}
                 test={status.test}
-                panel={{ venueName: status.venue.displayName, asset: market.baseAsset, onTrade: toTicketField }}
+                panel={{ venueName: status.venue.displayName, asset: market.baseAsset, onTrade: toTicketField, placeAgain }}
               />
             ) : null,
             specs,
@@ -784,8 +807,27 @@ function Contracts({
  * frame, not `Contracts` and every part with it. It is called, not mounted by its type, so a frame passed inline keeps its
  * state across the desk's redraws.
  */
-function FrameHost({ frame, parts }: { frame: DeskFrame; parts: DeskParts }) {
+export function FrameHost({ frame, parts }: { frame: DeskFrame; parts: DeskParts }) {
   return <>{frame(parts)}</>;
+}
+
+/** How often the desk reads the account's fee rates: a tier moves with days of volume, not seconds. */
+const FEE_TIER_POLL_MS = 60_000;
+
+/**
+ * The listed perpetuals with the person's own fee rates where the listing names none (`own-rates.ts`): read from the
+ * venue's `/fee-tier` answer for their address, the same read the account panel's fees tab shares.
+ */
+function useOwnRates(perps: VenueMarket[], owner: string | null, venueId: string): VenueMarket[] {
+  const venue = useVenueApi();
+  const needed = owner !== null && perps.some((m) => !m.makerFeeBps.known || !m.takerFeeBps.known);
+  const tier = useVenueRead(
+    (signal) => (needed && owner ? venue.feeTier(owner, signal, venueId) : Promise.resolve(null)),
+    needed ? `acct-tier:${venueId}:${owner}` : 'acct-tier:off',
+    FEE_TIER_POLL_MS,
+  );
+  const own = needed ? (tier.data?.value.account?.perpetual ?? null) : null;
+  return useMemo(() => withOwnRates(perps, own), [perps, own]);
 }
 
 /** A position's fee basis from the account's fills and the market it is on (J-derivatives-32). */

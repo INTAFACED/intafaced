@@ -208,6 +208,30 @@ export const motion = {
 } as const;
 
 /**
+ * The overlay motion the redesign moves with: menus, popovers, tooltips, dialogs and toggles. Overlays move,
+ * data does not. Five durations, all 0 ms under prefers-reduced-motion; three curves, medium the default; an overlay
+ * enters by fading in while it drops `enterDrop` into place, and leaves the same way in reverse.
+ */
+const overlayMotion = {
+  durations: { '50': '50ms', '100': '100ms', '200': '200ms', '300': '300ms', '600': '600ms' },
+  curves: {
+    short: 'cubic-bezier(0.22, 1, 0.36, 1)',
+    medium: 'cubic-bezier(0.05, 0.39, 0.42, 0.94)',
+    long: 'cubic-bezier(0, 0.55, 0.45, 1)',
+  },
+  enterDrop: '2.5rem',
+} as const;
+
+/** Every duration token, each 0 ms under prefers-reduced-motion. */
+const motionDurationNames = [
+  '--if-t-fast',
+  '--if-t-menu',
+  '--if-t-tab',
+  '--if-t-flash',
+  ...Object.keys(overlayMotion.durations).map((k) => `--if-dur-${k}`),
+] as const;
+
+/**
  * Layout sizes in px (critic round 1, from MEASURED-TOKENS). Emitted as `--if-<key>`.
  * Plain custom properties for CSS (`var(--if-topbar-h)`), not Tailwind keys.
  */
@@ -320,6 +344,9 @@ export function cssVars(): Record<string, string> {
   out['--if-t-menu'] = motion.menu;
   out['--if-t-tab'] = motion.tab;
   out['--if-t-flash'] = motion.flash;
+  for (const [k, v] of Object.entries(overlayMotion.durations)) out[`--if-dur-${k}`] = v;
+  for (const [k, v] of Object.entries(overlayMotion.curves)) out[`--if-ease-${k}`] = v;
+  out['--if-enter-drop'] = overlayMotion.enterDrop;
   return out;
 }
 
@@ -378,10 +405,7 @@ ${decl(redUp)}
 
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --if-t-fast: 0ms;
-    --if-t-menu: 0ms;
-    --if-t-tab: 0ms;
-    --if-t-flash: 0ms;
+${motionDurationNames.map((name) => `    ${name}: 0ms;`).join('\n')}
   }
 }
 `;
