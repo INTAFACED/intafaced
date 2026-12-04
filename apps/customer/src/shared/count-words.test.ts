@@ -46,7 +46,7 @@ describe('the trading rooms say each count with its noun in the plural form the 
     const past = `'Flatten how':\n    'Hold 0.65 s: cancels your {orders} open orders and closes your {positions} positions reduce-only at market.',`;
     expect(bareCounts(past)).toEqual(['{orders} open orders', '{positions} positions']);
     expect(bareCounts(`'Cancel all done': 'Cancelled {count} orders.',`)).toEqual(['{count} orders']);
-    // #13137: the rooms outside the desk said "No filter applied. 1 stored items." and "1 days".
+    // The rooms outside the desk said "No filter applied. 1 stored items." and "1 days".
     expect(bareCounts(`appliedNone: 'No filter applied. {count} stored items.',`)).toEqual(['{count} stored items']);
     expect(bareCounts(`days: '{n} days',`)).toEqual(['{n} days']);
     expect(bareCounts(`'{n} staking withdrawals wait'`)).toEqual(['{n} staking withdrawals']);
