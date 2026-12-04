@@ -1334,7 +1334,8 @@ test('desk at 1440x900: the order ticket shows Clear and Review long at its visi
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
   const ticket = page.getByTestId('perps-ticket');
-  await ticket.getByRole('group', { name: 'Order types' }).getByRole('button', { name: 'Limit', exact: true }).click();
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('59000');
   await ticket.getByRole('textbox', { name: /^Size/ }).fill('0.01');
   const clear = ticket.getByTestId('perps-ticket-clear');
@@ -1420,7 +1421,8 @@ for (const [width, height, place] of [
     else await page.getByTestId('perps-book-long').click();
     await expect(page.getByTestId('perps-floating-ticket')).toHaveCount(place === 'docked' ? 0 : 1);
     const ticket = page.getByTestId('perps-ticket');
-    await ticket.getByRole('group', { name: 'Order types' }).getByRole('button', { name: 'Limit', exact: true }).click();
+    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+    await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
     await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('50000');
     await ticket.getByRole('textbox', { name: /^Size/ }).fill('2');
     const review = ticket.getByRole('button', { name: 'Review long' });
