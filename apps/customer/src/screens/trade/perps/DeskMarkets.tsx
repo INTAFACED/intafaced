@@ -526,7 +526,8 @@ function ListMenu({
 /**
  * The market search, from the redesign's symbol search: the search field, the All, Perps and Spot chips, then Recent and
  * Popular (or, once something is typed, every market it matches). A row opens its market; its add key puts it on the
- * list on screen (signed out, rows only open). Escape, a press outside and the magnifier close it (the kit's popover).
+ * list on screen (signed out, rows only open). Escape, a press outside, the magnifier and, with nothing typed, the field's
+ * one key close it (the kit's popover).
  */
 function MarketSearch({
   anchor,
@@ -606,7 +607,7 @@ function MarketSearch({
       anchor={anchor}
       side="bottom"
       align="start"
-      sideOffset={2}
+      sideOffset={4}
       initialFocus={() => field.current?.querySelector('input') ?? true}
       className="pdm-search"
       aria-label={t('Search markets')}
@@ -621,12 +622,7 @@ function MarketSearch({
           autoComplete="off"
           onChange={(e) => setQuery(e.target.value)}
         />
-        {typed ? (
-          <Button tone="quiet" size="sm" aria-label={t('Clear search')} onClick={() => setQuery('')}>
-            <X aria-hidden="true" />
-          </Button>
-        ) : null}
-        <Button tone="quiet" size="sm" aria-label={t('Close')} onClick={close}>
+        <Button tone="quiet" size="sm" aria-label={typed ? t('Clear search') : t('Close')} onClick={typed ? () => setQuery('') : close}>
           <X aria-hidden="true" />
         </Button>
       </div>
