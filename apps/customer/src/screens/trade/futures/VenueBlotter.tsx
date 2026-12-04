@@ -866,7 +866,7 @@ export function RecentOrders({
   if (rows.length === 0) return null;
   return (
     <div className={panel ? 'pd-blotter' : undefined} data-testid={panel ? 'perps-recent-orders' : 'venue-recent-orders'}>
-      <TestMark test={test} />
+      {panel ? null : <TestMark test={test} />}
       <Table
         caption={t('Recent orders')}
         dense
