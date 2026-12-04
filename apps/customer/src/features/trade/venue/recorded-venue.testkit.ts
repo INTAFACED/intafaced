@@ -7,16 +7,18 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z, type ZodType } from 'zod';
 import { HyperliquidWalletReads } from '@intafaced/venue-hyperliquid/wallet-reads';
-import { parseRecording, replayRecording, type HlRecording } from '@intafaced/venue-hyperliquid';
+import { HyperliquidTestnetUserVenue, parseRecording, replayRecording, type HlRecording } from '@intafaced/venue-hyperliquid';
 import { encodeVenueWire, type UserVenueAccount } from '@intafaced/venue-contracts';
 import {
   venueBalanceSchema,
   venueMarketSchema,
   venueOrderSchema,
   venuePositionSchema,
+  venuePrintSchema,
   type VenueBalance,
   type VenueMarket,
   type VenuePosition,
+  type VenuePrint,
 } from '@intafaced/contracts/trade-venue-door';
 
 /** The recorded runs a desk test may play, as their files are named in packages/venue-hyperliquid/recordings. */
@@ -60,11 +62,27 @@ function wire<T>(schema: ZodType<T>, value: unknown): T {
   return schema.parse(JSON.parse(JSON.stringify(encodeVenueWire(value))));
 }
 
-/** The account a recording holds after its `afterWrites`-th action (its last state when omitted), read by the real adapter. */
-export async function recordedVenueAccount(run: RecordedVenueRun, opts: { afterWrites?: number } = {}): Promise<RecordedVenueAccount> {
+function loadRecording(run: RecordedVenueRun): HlRecording {
   // From the customer app's folder, where its tests run (a DOM test's module URL is not a file).
   const path = join(process.cwd(), '..', '..', 'packages', 'venue-hyperliquid', 'recordings', `${run}.json`);
-  const recording = parseRecording(JSON.parse(readFileSync(path, 'utf8')));
+  return parseRecording(JSON.parse(readFileSync(path, 'utf8')));
+}
+
+/**
+ * The venue's public prints on `symbol` as a recording last answered them (`recentTrades`), read by the venue server's
+ * own adapter and sent as the door sends them: the tape the perp desk's volume studies read.
+ */
+export async function recordedVenueTrades(run: RecordedVenueRun, symbol: string, limit = 30): Promise<VenuePrint[]> {
+  const venue = new HyperliquidTestnetUserVenue({
+    appEnv: 'test',
+    fetch: replayRecording(momentOf(loadRecording(run), undefined), { trader: RECORDED_OWNER }),
+  });
+  return wire(z.array(venuePrintSchema), (await venue.trades(symbol, limit)).value);
+}
+
+/** The account a recording holds after its `afterWrites`-th action (its last state when omitted), read by the real adapter. */
+export async function recordedVenueAccount(run: RecordedVenueRun, opts: { afterWrites?: number } = {}): Promise<RecordedVenueAccount> {
+  const recording = loadRecording(run);
   const replay = replayRecording(momentOf(recording, opts.afterWrites), { trader: RECORDED_OWNER });
   const reads = new HyperliquidWalletReads({ fetch: replay, warn: () => undefined });
   const account: UserVenueAccount = { venueId: 'hyperliquid-testnet', owner: RECORDED_OWNER, subAccount: null };

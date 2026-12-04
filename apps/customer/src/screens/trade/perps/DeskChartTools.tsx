@@ -190,6 +190,7 @@ export function DeskChartTools({
                 workbench={STUDIES_AT}
                 account={studies}
                 fresh={EMPTY_STORE}
+                leftOut={PERP_DESK.studiesLeftOut}
                 menu={{
                   managing,
                   rows: (studies, add) => (
@@ -197,6 +198,11 @@ export function DeskChartTools({
                       {studies.map((study) => (
                         <Button key={study.id} tone="bare" className="lo-fly-row lo-fly-row--plain" onClick={study.open}>
                           <span className="lo-fly-label">{study.name}</span>
+                          {study.note ? (
+                            <span className="lt-muted" role="status" data-testid="perps-study-note">
+                              {study.note}
+                            </span>
+                          ) : null}
                         </Button>
                       ))}
                       <Button tone="bare" className="lo-fly-row" data-action="add-indicator" onClick={add}>

@@ -9,6 +9,7 @@
  */
 import { DESK_CHART_MODES } from '@intafaced/contracts/desk-settings-preferences';
 import { CHART_STYLES, type ChartStyle } from './chart-style';
+import type { StudyKind } from './studies/catalogue';
 
 export interface ChartFeatureset {
   /** The styles the desk's style control offers and draws. */
@@ -19,6 +20,11 @@ export interface ChartFeatureset {
   readonly drawings: boolean;
   /** Save and apply chart templates. */
   readonly templates: boolean;
+  /**
+   * The indicators this desk does not offer, because its markets have no data they read: the dialog leaves them out, and
+   * one already kept (from a template or another chart) is listed with the reason and draws nothing. Absent: none.
+   */
+  readonly studiesLeftOut?: readonly StudyKind[];
 }
 
 export const CHART_DESKS = ['workbench', 'spot-desk', 'perp-desk'] as const;
@@ -27,7 +33,16 @@ export type ChartDesk = (typeof CHART_DESKS)[number];
 export const FEATURESETS: Readonly<Record<ChartDesk, ChartFeatureset>> = {
   workbench: { styles: CHART_STYLES, studies: true, drawings: true, templates: true },
   'spot-desk': { styles: ['candles', 'line'], studies: false, drawings: false, templates: false },
-  'perp-desk': { styles: DESK_CHART_MODES, studies: true, drawings: true, templates: true },
+  'perp-desk': {
+    styles: DESK_CHART_MODES,
+    studies: true,
+    drawings: true,
+    templates: true,
+    // A venue market has no open interest or on-chain series we serve (both refuse there by design). The venue's public
+    // tape is only its newest prints (ten, under a minute of trading): never a whole bar, so Volume delta and Volume
+    // profile have nothing to count, and the house exchange's tape lists no venue market (intafaced #12906).
+    studiesLeftOut: ['open-interest', 'on-chain', 'volume-delta', 'volume-profile'],
+  },
 };
 
 /** The parts a desk turns on, as one attribute value ("styles=candles,line studies=off …") a person or a test can read. */
