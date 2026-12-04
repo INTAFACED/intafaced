@@ -11,6 +11,7 @@ import { apiKeysCopy as copy, scopeWords, type ApiKeysPlainKey } from './api-key
 import { KeySafety } from './ApiKeys';
 import type { Subaccount } from './subaccount-guards';
 import {
+  capRefusal,
   createDeveloperKey,
   createRefusal,
   endOfDayUtc,
@@ -44,7 +45,7 @@ const PRESET_SUMMARY: Record<Preset, ApiKeysPlainKey> = {
 };
 
 /** `subaccounts` null: they could not be read, so the form makes a key for this account only and says so. */
-type Ready = { keys: ApiKeyList['keys']; scopes: ApiKeyScopeEntry[]; subaccounts: Subaccount[] | null };
+type Ready = { keys: ApiKeyList['keys']; cap: ApiKeyList['cap']; scopes: ApiKeyScopeEntry[]; subaccounts: Subaccount[] | null };
 
 async function readForm(api: ReturnType<typeof useSession>['api'], signal: AbortSignal): Promise<ApiResult<Ready>> {
   const [keys, scopes, subaccounts] = await Promise.all([
@@ -55,7 +56,10 @@ async function readForm(api: ReturnType<typeof useSession>['api'], signal: Abort
   if (!keys.ok) return keys;
   if (!scopes.ok) return scopes;
   // Choosing a sub-account is optional: a failed read leaves the form open for a key of this account.
-  return { ok: true, data: { keys: keys.data.keys, scopes: scopes.data.scopes, subaccounts: subaccounts.ok ? subaccounts.data : null } };
+  return {
+    ok: true,
+    data: { ...keys.data, scopes: scopes.data.scopes, subaccounts: subaccounts.ok ? subaccounts.data : null },
+  };
 }
 
 const plainText = (text: string) => new Blob([text], { type: 'text/plain' });
@@ -188,7 +192,9 @@ export function ApiKeyCreate() {
       </div>
     );
 
-  const { keys, scopes, subaccounts } = resource.data;
+  const { keys, cap, scopes, subaccounts } = resource.data;
+  const capped = capRefusal(cap);
+  const cappedBy = capped ? 'api-key-capped' : undefined;
   // A key for an organisation (DV-console-01): opened from that organisation's area on the key page. The form says so,
   // and it must name the sub-account the key reaches.
   const orgId = new URLSearchParams(window.location.search).get('org') ?? '';
@@ -259,6 +265,11 @@ export function ApiKeyCreate() {
               void submit(event.currentTarget, 'code');
             }}
           >
+            {capped && (
+              <p id={cappedBy} role="status">
+                {t(capped)}
+              </p>
+            )}
             <Field label={t('name')} hint={t('nameHint')} name="name" autoComplete="off" maxLength={64} />
             <SelectField
               label={t('subaccount')}
@@ -344,12 +355,13 @@ export function ApiKeyCreate() {
             {refusal && <p role="alert">{t(refusal)}</p>}
             {failure && <Failure result={failure} />}
             <div className="lt-actions">
-              <Button tone="primary" type="submit" disabled={busy}>
+              <Button tone="primary" type="submit" disabled={busy || capped !== null} aria-describedby={cappedBy}>
                 {busy ? t('working') : t('submit')}
               </Button>
               <Button
                 tone="secondary"
-                disabled={busy}
+                disabled={busy || capped !== null}
+                aria-describedby={cappedBy}
                 onClick={(event) => {
                   const form = event.currentTarget.form;
                   if (form) void submit(form, 'passkey');

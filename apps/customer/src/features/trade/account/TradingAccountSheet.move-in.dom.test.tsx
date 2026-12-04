@@ -3,9 +3,10 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BANK_OWN_MOVES_LIST, BANK_OWN_MOVES_RECORD_DEPOSIT } from '@intafaced/contracts/bank-own-moves-procedures';
+import type { VenueUp } from '../venue-api';
 import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 
-// The trading account room's move in, its second leg: the wallet's own deposit to the venue is asked of the wallet
+// The trading account sheet's move in, its second leg: the wallet's own deposit to the venue is asked of the wallet
 // once per move, whether svc-bank's record of it fails, the button is pressed twice, or two tabs press it; and the room
 // says the venue credited it only when the venue's own deposit record for the sent hash says so.
 
@@ -82,7 +83,7 @@ const STATUS = {
   chainId: null,
   venue: { id: 'test-venue', displayName: 'TEST venue simulator', proofLevel: 'simulator' },
   venues: [],
-};
+} as Partial<VenueUp> as VenueUp;
 
 vi.mock('../../session', async (original) => ({
   ...(await original<typeof import('../../session')>()),
@@ -93,12 +94,6 @@ vi.mock('../venue/VenueKit', async (original) => ({
   useVenueApi: () => venueApi,
   useOwner: () => OWNER,
   useVenueActions: () => ({ run: vi.fn() }),
-  WalletBar: () => null,
-}));
-vi.mock('../use-venue-mode', () => ({ useVenueMode: () => ({ mode: 'on', status: STATUS, reload: () => {} }) }));
-vi.mock('../venue/volt/VoltVenue', async (original) => ({
-  ...(await original<typeof import('../venue/volt/VoltVenue')>()),
-  VenueFrame: ({ children }: { children: unknown }) => children,
 }));
 vi.mock('./TradingStatement', () => ({ TradingStatement: () => null }));
 vi.mock('../../protocol', async (original) => ({
@@ -119,7 +114,7 @@ vi.mock('../../../shared/preferences', async (original) => {
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { TradingAccountRoom } = await import('./TradingAccountRoom');
+const { TradingAccountSheet } = await import('./TradingAccountSheet');
 const recorded = await recordedVenueAccount('J-derivatives-03-hl-venue');
 
 /** Web Locks across the tabs of one browser: a lock asked for "if available" while held answers null. */
@@ -164,7 +159,7 @@ async function openTab() {
   document.body.append(host);
   const root = createRoot(host);
   tabs.push({ host, root });
-  await act(async () => root.render(<TradingAccountRoom />));
+  await act(async () => root.render(<TradingAccountSheet status={STATUS} onClose={() => {}} />));
   await advance(10);
   return host;
 }

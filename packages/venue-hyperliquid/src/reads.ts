@@ -549,10 +549,18 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    */
   async accountMode(account: UserVenueAccount): Promise<AsOf<UserVenueAccountMode>> {
     const user = this.user(account);
-    const [reported, both] = await Promise.all([this.info({ type: 'userAbstraction', user }), this.spotAndPerps(user)]);
-    const mode = typeof reported === 'string' ? (ABSTRACTION_MODE[reported] ?? null) : null;
+    const [mode, both] = await Promise.all([this.reportedMode(account), this.spotAndPerps(user)]);
     const standard = mode === 'standard';
     return this.asOf({ mode, spot: standard ? both.spot : null, perps: standard ? both.perps : null, actions: null }, both.time);
+  }
+
+  /**
+   * The account's mode alone, as the venue's `userAbstraction` reports it; `null` for an answer we don't know. `fresh`
+   * goes past a kept answer to the venue: a switch is read back this way before it is called done.
+   */
+  protected async reportedMode(account: UserVenueAccount, { fresh = false }: { fresh?: boolean } = {}): Promise<VenueAccountMode | null> {
+    const reported = await this.info({ type: 'userAbstraction', user: this.user(account) }, { fresh });
+    return typeof reported === 'string' ? (ABSTRACTION_MODE[reported] ?? null) : null;
   }
 
   /** The account's spot balances, and its perp account's USDC (named `USDC`; none while it holds nothing). */

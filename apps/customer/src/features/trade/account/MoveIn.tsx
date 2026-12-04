@@ -227,7 +227,7 @@ export function MoveIn({
       },
       () => {
         setStage({ at: 'idle' });
-        setRefusal({ body: t('moveOtherTab') });
+        setRefusal({ body: t('moveAlreadyAsked') });
         return null;
       },
     );

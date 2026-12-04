@@ -98,11 +98,14 @@
   gap: 0.25rem;
 }
 
-/* Place again on a finished order shows over its row where a pointer can hover it, and whenever it has the
-   keyboard's focus; a touch screen, which cannot hover, always shows it. */
+/* On a desk wide enough for the table, Place again on a finished order shows over its row where a pointer can hover
+   it, and whenever it has the keyboard's focus; a touch screen, which cannot hover, always shows it. A phone-width
+   card always shows it, since its key has a line of its own and hiding it leaves that line blank. */
 @media (hover: hover) {
-  .pd-blotter tbody tr:not(:hover):not(:focus-within) td[data-cell='again'] button {
-    opacity: 0;
+  @container room (min-width: 600px) {
+    .pd-blotter tbody tr:not(:hover):not(:focus-within) td[data-cell='again'] button {
+      opacity: 0;
+    }
   }
 }
 /* A phone's stacked card draws the Place again cell only when it holds the key, so an order with none ends at its time. */
