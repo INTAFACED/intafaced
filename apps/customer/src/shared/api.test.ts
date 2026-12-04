@@ -333,7 +333,7 @@ describe('a read refused on a token the session has since replaced', () => {
         return successor;
       },
       fetch: async (_url, init) => {
-        const bearer = (init?.headers as Record<string, string>).authorization;
+        const bearer = ((init?.headers ?? {}) as Record<string, string>).authorization;
         seen.push(bearer);
         return live.has(bearer ?? '') ? answered() : refused();
       },
