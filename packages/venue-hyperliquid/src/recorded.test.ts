@@ -438,4 +438,39 @@ describe('replaying a write priced from a book that moved between two polls', ()
     const bigger = await replayClose('1464.4', '0.0075');
     expect(bigger.answer).toBeInstanceOf(NotRecordedError);
   });
+
+  // J-derivatives-03's 4 Dec run read its book, then approved an agent and set a leverage, then opened at a price from
+  // that first book: two writes with no price sit between the book and the order.
+  const AGENT = { action: { type: 'approveAgent', agentAddress: `0x${'a9'.repeat(20)}` }, nonce: 3 };
+  const LEVERAGE = { action: { type: 'updateLeverage', asset: 4, isCross: true, leverage: 3 }, nonce: 4 };
+  async function replayAfter(between: readonly unknown[], p: string) {
+    const replay = replayRecording({
+      label: 'TEST',
+      note: 'TEST',
+      calls: [
+        call('/info', BOOK, book('1627.9', '1628.8')),
+        ...between.map((w) => call('/exchange', w, { status: 'ok' })),
+        call('/info', BOOK, book('1627.1', '1628.8')),
+        call('/exchange', close('1465.2'), FILLED),
+      ],
+    });
+    await replay(INFO, sent(BOOK));
+    for (const w of between) await replay(EXCHANGE, sent(w));
+    await replay(INFO, sent(BOOK));
+    const answer = await replay(EXCHANGE, sent(close(p))).then(
+      async (r) => JSON.parse(await r.text()) as unknown,
+      (err: unknown) => err,
+    );
+    return { answer, misses: replay.misses.length };
+  }
+
+  it('reads back past writes that carry no price to the book the recorded price came from', async () => {
+    expect(await replayAfter([AGENT, LEVERAGE], '1464.4')).toEqual({ answer: FILLED, misses: 0 });
+  });
+
+  it('never past a write that carried a price: a book from before an order accounts for no later price', async () => {
+    const after = await replayAfter([close('1465.0'), CANCEL], '1464.4');
+    expect(after.answer).toBeInstanceOf(NotRecordedError);
+    expect(after.misses).toBe(1);
+  });
 });

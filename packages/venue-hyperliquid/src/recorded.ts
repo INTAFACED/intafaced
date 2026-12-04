@@ -29,8 +29,9 @@ import type { FetchLike } from './core.js';
  * An order write may differ from the next recorded one in its prices alone (`repriced`): live, a price can come from a
  * book the service still kept from an earlier poll, which reached no network and so is in no recording, while the replay
  * answers the epoch's last book. Such a write is the recorded one when each price that differs stands to the book the
- * replay last answered exactly as the recorded price stood to another book recorded in this epoch or the one before
- * (within one unit in the last place shown): the same rule on the same venue's book, from the other poll.
+ * replay last answered exactly as the recorded price stood to another book recorded since the last write that carried a
+ * price, and at least in this epoch or the one before (within one unit in the last place shown): the same rule on the
+ * same venue's book, from the other poll.
  * A request with no answer is never sent on and never given another request's answer: the fetch throws
  * `NotRecordedError` (the adapter reads it as the venue down, or a submit's answer lost) and the request is kept in the
  * replay's `misses`, so a run can fail on it by name.
@@ -321,13 +322,15 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
   let epoch = 0;
   /**
    * Whether `request` is the next recorded write `next` with only its prices moved, each priced from the book the replay
-   * last answered as the recorded one was from another book recorded in this epoch or the one before (the module comment).
+   * last answered as the recorded one was from another book recorded since the last priced write (the module comment).
    */
   const repriced = (request: unknown, next: (typeof writes)[number]): boolean => {
     const now = orderPrices(request);
     const then = orderPrices(next.call.request);
     if (now === null || then === null || now.length !== then.length) return false;
     if (requestKey('/exchange', withoutPrices(request), (c) => toRecorded.get(c)) !== next.unpriced) return false;
+    const pricedBefore = writes.slice(0, epoch).findLastIndex((w) => orderPrices(w.call.request) !== null);
+    const from = Math.min(pricedBefore + 1, epoch - 1);
     return now.every((price, i) => {
       const recorded = then[i];
       if (recorded === undefined) return false;
@@ -337,7 +340,7 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
         if (!served) continue;
         const touchNow = touchOf(served.answer);
         for (const entry of reads.get(book) ?? []) {
-          if (entry.epoch !== epoch && entry.epoch !== epoch - 1) continue;
+          if (entry.epoch < from || entry.epoch > epoch) continue;
           const touchThen = touchOf(entry.call.answer);
           for (const side of [0, 1] as const) {
             const s = touchNow[side];
