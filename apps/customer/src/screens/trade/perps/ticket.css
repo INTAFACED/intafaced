@@ -78,6 +78,22 @@
   color: var(--lit-text-2);
   font-size: var(--pdt-size);
 }
+/* The Order type list: its key the width of every other control, its list as wide as its longest option and whole,
+   held to the key's end edge, so a refused type's words read on one line. */
+.pd [data-testid='venue-order-types'] > .lt-select {
+  inline-size: var(--pdt-control-w);
+}
+.pd [data-testid='venue-order-types'] .lt-select-button {
+  min-block-size: var(--pdt-control-h);
+  font-size: var(--pdt-size);
+}
+.pd [data-testid='venue-order-types'] .lt-select-list {
+  inset-inline: auto 0;
+  min-inline-size: 100%;
+  inline-size: max-content;
+  max-block-size: none;
+  white-space: nowrap;
+}
 
 /* Size from my risk: its words at the start, the switch at the end, as every row. */
 .pd [data-testid='perps-ticket'] .xd-switch-row {

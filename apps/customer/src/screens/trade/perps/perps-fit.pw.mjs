@@ -1332,6 +1332,47 @@ test('desk at 390x844: the layout strip fades at its end edge until scrolled the
   await expect.poll(measure, { timeout: 10_000 }).toEqual({ more: true, faded: false, add: true, last: true });
 });
 
+// The ticket's Order type list at a 1440x900 computer: opened, every option shows whole on one line inside the window,
+// a refused type's words included, none scrolled out of the list (a proof read saw them wrapped one word
+// a line in a strip as narrow as the key).
+test('desk at 1440x900: the order ticket’s Order type list shows every option whole, each on one line', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+  const types = page.getByTestId('perps-ticket').getByTestId('venue-order-types');
+  await types.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  const list = types.getByRole('listbox');
+  await expect(list).toBeVisible();
+  const seen = await list.evaluate((box) => {
+    const at = box.getBoundingClientRect();
+    return {
+      scrolls: box.scrollHeight > box.clientHeight + 0.5,
+      options: [...box.querySelectorAll('[role="option"]')].map((o) => {
+        const b = o.getBoundingClientRect();
+        const line = parseFloat(getComputedStyle(o).lineHeight) || parseFloat(getComputedStyle(o).fontSize) * 1.5;
+        const range = document.createRange();
+        range.selectNodeContents(o);
+        return {
+          text: o.textContent,
+          lines: range.getClientRects().length,
+          inList: b.top >= at.top - 0.5 && b.bottom <= at.bottom + 0.5 && b.left >= at.left - 0.5 && b.right <= at.right + 0.5,
+          inWindow: b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth,
+          tall: b.height < line * 2.5,
+        };
+      }),
+    };
+  });
+  expect(seen.options.length, 'the list has its options').toBeGreaterThanOrEqual(2);
+  expect(seen.scrolls, 'the list scrolls inside itself').toBe(false);
+  for (const o of seen.options) expect(o, o.text ?? '').toMatchObject({ lines: 1, inList: true, inWindow: true, tall: true });
+});
+
 // The Trade layout at a 1440x900 computer: a limit order filled in, the ticket at its top. Its foot, Clear and
 // Review long, sits inside the panel's visible body with nothing drawn under it, the fields scrolling above (issue 12329).
 test('desk at 1440x900: the order ticket shows Clear and Review long at its visible foot with nothing scrolled', async ({ page }) => {
@@ -2193,6 +2234,90 @@ test('desk at 1440x900: each new layout opens with its tab whole in the strip', 
   // The strip did run past its edge, so the check above saw a tab that had to be brought into view.
   expect((await seen()).more).toBe(true);
 });
+
+// The desk's watchlist and indicator panes at the two computer sizes the beta is used at.
+for (const [width, height] of [
+  [1710, 985],
+  [1440, 900],
+]) {
+  test(`desk at ${width}x${height}: a watchlist is named, a second one added and renamed, and a row's menu puts a market on it`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await prepareDemoPage(page, {
+      signedIn: true,
+      node: node.url,
+      refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+    });
+    await routeDeskSettings(page, 'trade.watchlists', [
+      { id: 'majors', name: 'Majors', flag: null, sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: ['ETH-PERP'] }] },
+    ]);
+    await page.goto('/trade/perps');
+    await connectDemoWallet(page, { signedIn: true });
+    const panel = page.getByTestId('perps-watchlist');
+    const title = panel.getByTestId('perps-watchlist-switch');
+
+    await title.click();
+    await panel.getByTestId('perps-watchlist-new').click();
+    await panel.getByLabel('List name').fill('TEST Alts');
+    await panel.getByRole('button', { name: 'Save' }).click();
+    await expect(title).toHaveText('TEST Alts');
+
+    await title.click();
+    await panel.getByTestId('perps-watchlist-rename').click();
+    await expect(panel.getByLabel('List name')).toHaveValue('TEST Alts');
+    await panel.getByLabel('List name').fill('TEST Core');
+    await panel.getByRole('button', { name: 'Save' }).click();
+    await expect(title).toHaveText('TEST Core');
+    await title.click();
+    await expect(page.getByRole('menuitemradio')).toHaveText(['Perpetuals', 'Majors', 'TEST Core']);
+    await page.getByRole('menuitemradio', { name: 'Perpetuals' }).click();
+
+    const row = panel.locator('tbody tr[data-symbol="BTC-PERP"]');
+    const more = row.getByRole('button', { name: 'More for BTC-PERP' });
+    await row.hover();
+    await expect(more).toBeInViewport();
+    await more.click();
+    await expect(page.getByRole('menuitem')).toHaveText(['Add to Majors', 'Add to TEST Core']);
+    await page.getByRole('menuitem', { name: 'Add to TEST Core' }).click();
+    await title.click();
+    await page.getByRole('menuitemradio', { name: 'TEST Core' }).click();
+    await expect
+      .poll(() => panel.locator('tbody tr[data-symbol]').evaluateAll((all) => all.map((r) => r.dataset.symbol)))
+      .toEqual(['BTC-PERP']);
+  });
+
+  test(`desk at ${width}x${height}: an indicator's pane carries its name and its value`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await prepareDemoPage(page, {
+      signedIn: true,
+      node: node.url,
+      refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+    });
+    await routeDeskSettings(page);
+    await page.goto('/trade/perps');
+    await connectDemoWallet(page, { signedIn: true });
+    const chart = page.getByTestId('perps-chart');
+    await chart.getByTestId('perps-chart-studies').click();
+    await page.locator('[data-action="add-indicator"]').click();
+    await page.getByRole('button', { name: 'Add Relative Strength Index' }).click();
+    await page.keyboard.press('Escape');
+
+    // The desk's own Volume pane is labelled too; the new one is under it.
+    await expect(chart.locator('.st-pane-label .st-pane-label-name')).toHaveText(['Volume', 'RSI 14']);
+    const label = chart.locator('.st-pane-label').filter({ hasText: 'RSI 14' });
+    if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/pane-labels-${width}.png` });
+    await expect(label.locator('.st-pane-label-value')).toHaveText(/^\d+(\.\d+)?$/);
+    // The label sits at the top of the indicator's own pane, under the price pane, inside the chart.
+    const at = await label.evaluate((el) => {
+      const host = el.closest('.st-pane-labels').parentElement.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      return { top: r.top - host.top, bottom: r.bottom - host.top, height: host.height };
+    });
+    expect(at.top, JSON.stringify(at)).toBeGreaterThan(at.height / 3);
+    expect(at.bottom, JSON.stringify(at)).toBeLessThanOrEqual(at.height);
+  });
+}
 
 // The new desk at the two computer sizes the beta is used at: one day's change, open orders' keys, a small scanner, the minimum.
 const DESK_SIZES = [

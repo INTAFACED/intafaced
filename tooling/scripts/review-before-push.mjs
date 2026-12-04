@@ -9,7 +9,7 @@
  *
  * The brief and the test part's brief come from the merge base with origin/main, never the branch's copies; the step
  * words from project-state's main (a token from `gh auth token`). It decides nothing: the CI review on the pull request
- * stays the one judge. Not included: look-baseline images. The prompt holds private step words: it stays on this machine.
+ * stays the one judge. Not included: the look gate's pictures. The prompt holds private step words: it stays on this machine.
  */
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
