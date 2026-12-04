@@ -461,14 +461,16 @@ test(`${J} #7 opens the trading account statement: the venue's liquidation and f
     const job = await (await asked).json();
     expect(job).toMatchObject({ status: 'finished', owner, from: `${today}T00:00:00.000Z` });
     expect(job.rows.liquidations).toBe(liquidation.parts.length);
+    // Each count is said with its noun in the form the count needs: 1 trade, 2 orders.
+    const counted = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
     await expect(statement.getByTestId('statement-job')).toHaveText(
-      `Statement ${job.id}: ${job.rows.orders} orders, ${job.rows.trades} trades, ${liquidation.parts.length} liquidation parts and ${job.rows.movements} money movements, from ${venue.name}’s records.`,
+      `Statement ${job.id}: ${counted(job.rows.orders, 'order')}, ${counted(job.rows.trades, 'trade')}, ${counted(liquidation.parts.length, 'liquidation part')} and ${counted(job.rows.movements, 'money movement')}, from ${venue.name}’s records.`,
       { timeout: 30_000 },
     );
 
     // The statement shows each part of the venue's liquidation, with its fee and the venue's part and liquidation ids.
     const shown = statement.getByTestId('statement-liquidations');
-    await expect(shown).toContainText(`${liquidation.parts.length} liquidation parts, with ${venue.name}’s fee and ids:`);
+    await expect(shown).toContainText(`${counted(liquidation.parts.length, 'liquidation part')}, with ${venue.name}’s fee and ids:`);
     await expect(shown.locator('tr[data-part]')).toHaveCount(liquidation.parts.length);
     for (const part of liquidation.parts) {
       const row = shown.locator(`tr[data-part="${part.partId}"]`);
