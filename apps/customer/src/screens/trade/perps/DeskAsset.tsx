@@ -3,7 +3,7 @@ import { Button } from '@intafaced/ui/lit';
 import { direction, fmtAmount, fmtPct, fmtPrice, UNKNOWN, useVenueDays, useVenueTickers, useVenueYear, venuePrices } from '../../../data';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
-import type { DeskParts } from '../futures/VenueFuturesDesk';
+import type { ChartLayers } from '../futures/VenueFuturesDesk';
 import { assetName, marketsCopy } from '../markets/copy';
 import { assetCopy } from './asset-copy';
 import { averageSwing, averageVolume, largestMoves, rangeOf, spanOf, type PriceRange } from './asset-figures';
@@ -19,15 +19,7 @@ type Tab = (typeof TABS)[number];
  * The market the scanner's panels are on (the redesign's asset panel): its price and change, keys that bring the order
  * ticket up on a side, its 24-hour and 52-week ranges and its volume; then how much it moves, and its contract.
  */
-export function DeskAsset({
-  test,
-  market,
-  toTicket,
-}: {
-  test: boolean;
-  market: VenueMarket;
-  toTicket: DeskParts['chartLayers']['toTicket'];
-}) {
+export function DeskAsset({ test, market, toTicket }: { test: boolean; market: VenueMarket; toTicket: ChartLayers['toTicket'] }) {
   const { t } = assetCopy.useCopy();
   const names = marketsCopy.useCopy();
   const [tab, setTab] = useState<Tab>('Summary');

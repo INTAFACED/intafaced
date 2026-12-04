@@ -19,10 +19,12 @@ import {
   keys,
   leverageBpsOf,
   leverageTimes,
+  type VenueFill,
   type VenueGatedContract,
   type VenueIntent,
   type VenueMarginMode,
   type VenueMarket,
+  type VenueOrder,
   type VenuePosition,
   type VenueUp,
 } from '../../../features/trade/venue-api';
@@ -42,6 +44,7 @@ import {
   useAsOfText,
   useOwner,
   useTradingAddress,
+  reloadVenueAccount,
   useVenueAccount,
   useVenueActions,
   useVenueApi,
@@ -70,7 +73,7 @@ import { EntryExits } from './EntryExits';
 import { Ticket, type TicketFill, type TicketHandle } from './VenueTicket';
 import { useDeskView, type DeskEvents } from './desk-view';
 import { Blotter, RecentOrders } from './VenueBlotter';
-import { VenueRiskRow, VenueTopRow } from './VenueTopRow';
+import { VenueRiskRow, VenueTopRow, type VenueTopRowProps } from './VenueTopRow';
 import { ContractStrip, MarketRules } from './VenueContractRules';
 
 export { percentOf, totalToCommit } from './VenueTicket';
@@ -101,23 +104,12 @@ export interface DeskParts {
   totals: React.ReactNode;
   chart: React.ReactNode;
   /**
-   * What today's chart draws over itself and beside it, for a frame that draws its own chart panel (the perp desk's,
-   * screens/trade/perps/PerpsChart): the draggable exit lines, the position's lines, the wallet, the position on this
-   * market, its open orders' count and the keys that bring the ticket up on a side.
+   * The layers a chart on `shown` draws, from the account's record as it is `now`. A panel that draws them reads the
+   * record itself (`useDeskLayers`), so a change to it redraws that panel, not the desk.
    */
-  chartLayers: {
-    orders: ((host: ChartOrderHost | null) => React.ReactNode) | undefined;
-    lines: readonly ChartOrderLine[];
-    /** The person's other open orders on this market (not the position's stop and target), each a line of its kind. */
-    orderLines: readonly ChartOrderLine[];
-    owner: string | null;
-    position: VenuePosition | null;
-    openOrders: number;
-    /** Brings the ticket up on a side; with a fill, its size too, and with a price, a limit order there in review. */
-    toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => void;
-  };
-  /** The same layers for a chart on another listed market (a second chart in its own link group). */
-  chartLayersOf: (market: VenueMarket) => DeskParts['chartLayers'];
+  layersFor: (shown: VenueMarket, now: AccountNow) => ChartLayers;
+  /** Brings the ticket up on a side for `shown`, moving the desk to it first when it is another market. */
+  toTicketOn: (shown: VenueMarket) => ChartLayers['toTicket'];
   ticket: React.ReactNode;
   /**
    * Set by a frame whose ticket can be off the desk or hidden: shows it. Every key that brings the ticket up (the book's
@@ -140,6 +132,55 @@ export interface DeskParts {
   specs: React.ReactNode;
 }
 
+/**
+ * What today's chart draws over itself and beside it, for a frame that draws its own chart panel (the perp desk's,
+ * screens/trade/perps/PerpsChart): the draggable exit lines, the position's lines, the wallet, the position on this
+ * market, its open orders' count and the keys that bring the ticket up on a side.
+ */
+export interface ChartLayers {
+  orders: ((host: ChartOrderHost | null) => React.ReactNode) | undefined;
+  lines: readonly ChartOrderLine[];
+  /** The person's other open orders on this market (not the position's stop and target), each a line of its kind. */
+  orderLines: readonly ChartOrderLine[];
+  owner: string | null;
+  position: VenuePosition | null;
+  openOrders: number;
+  /** Brings the ticket up on a side; with a fill, its size too, and with a price, a limit order there in review. */
+  toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => void;
+}
+
+/** The account's record the chart's layers are drawn from. */
+export interface AccountNow {
+  positions: VenuePosition[];
+  orders: VenueOrder[];
+  fills: VenueFill[];
+}
+
+const NONE = Object.freeze([]) as never[];
+const nowOf = (account: Pick<VenueAccount, 'positions' | 'openOrders' | 'fills'>): AccountNow => ({
+  positions: account.positions.data?.value ?? NONE,
+  orders: account.openOrders.data?.value ?? NONE,
+  fills: account.fills.data?.value ?? NONE,
+});
+
+/** The chart layers on `shown`, from the account's record read here: only the panel that draws them redraws when it changes. */
+function useDeskLayers(parts: Pick<DeskParts, 'owner' | 'layersFor'>, shown: VenueMarket): ChartLayers {
+  return parts.layersFor(shown, nowOf(useVenueAccount(parts.owner, { positions: true })));
+}
+
+/** Draws `children` with the chart layers on `shown` (useDeskLayers). */
+export function WithLayers({
+  parts,
+  shown,
+  children,
+}: {
+  parts: Pick<DeskParts, 'owner' | 'layersFor'>;
+  shown: VenueMarket;
+  children: (layers: ChartLayers) => React.ReactNode;
+}) {
+  return <>{children(useDeskLayers(parts, shown))}</>;
+}
+
 export interface DeskKeys {
   /** A market order, or a limit at the best price it meets, on the ticket with its review open. */
   trade: (side: 'buy' | 'sell', type: 'market' | 'limit') => void;
@@ -148,7 +189,7 @@ export interface DeskKeys {
   letGoFlatten: () => void;
 }
 
-/** A layout of the desk's parts; absent, today's DeskTemplate arrangement. */
+/** A layout of the desk's parts, drawn in a component of its own (FrameHost); absent, today's DeskTemplate arrangement. */
 export type DeskFrame = (parts: DeskParts) => React.ReactNode;
 
 /** The futures desk in venue mode: every perpetual the venue lists, on the customer's own venue account. */
@@ -333,10 +374,10 @@ function Contracts({
   const market = perps.find((m) => m.symbol === chosen) ?? perps[0]!;
   const owner = useOwner();
   const { hideBalances, events } = useDeskView();
-  const account = useVenueAccount(owner, { positions: true });
+  const reloadAccount = useCallback(() => reloadVenueAccount(owner, { positions: true }), [owner]);
   const entryExits = owner ? <EntryExits owner={owner} /> : null;
   useWhenSet(events ?? null, (desk) => desk.ready());
-  useWhenSet(account.fills.data?.value ?? null, (fills) => owner && events?.fills(owner, fills));
+  const fillSounds = owner && events ? <FillSounds owner={owner} events={events} /> : null;
   // A venue whose orders a trading session's key signs (status `tradesSignedBy`): the desk signs with this tab's live key.
   const session = useDeskSession(owner, status);
   const actions = useVenueActions(owner, session.signing);
@@ -366,19 +407,7 @@ function Contracts({
   const holdTicket = () => {
     if (ticketRef.current && !ticketRef.current.closest('[data-trading-keys]')) holdInView(ticketRef.current);
   };
-  // J-derivatives-32: every stop and target in dollars after the venue's fee and ours, from the venue's own figures.
-  const positionsNow = account.positions.data?.value ?? [];
-  const ordersNow = account.openOrders.data?.value ?? [];
-  const fillsNow = account.fills.data?.value ?? [];
-  const basisOf = (p: VenuePosition) =>
-    feeBasis(
-      p,
-      fillsNow,
-      perps.find((m) => m.symbol === p.symbol),
-      status,
-    );
-  const netFor = (p: VenuePosition, price: string) => netAt(p, price, basisOf(p));
-  const breakeven = useBreakeven(owner ?? '', account.reload);
+  const breakeven = useBreakeven(owner ?? '', reloadAccount);
   // A phone: the ticket is far below the chart, so Long and Short wait at the bottom and bring it into view.
   const ticketHandle = useRef<TicketHandle | null>(null);
   const pendingFill = useRef<{ side: 'buy' | 'sell'; fill: TicketFill } | null>(null);
@@ -424,27 +453,20 @@ function Contracts({
     holdTicket();
     ticketRef.current?.querySelector<HTMLElement>('input:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true });
   };
-  const topRow = {
+  const topRow: AccountRowBase = {
     status,
     perps,
     market,
     onChoose: choose,
     owner,
-    positions: positionsNow,
-    orders: ordersNow,
-    netAt: netFor,
-    whyUnknown: (p: VenuePosition) => {
-      const basis = basisOf(p);
-      return basis.ok ? null : basis.missing;
-    },
     breakevenNote: breakeven.note,
     run,
     heldKey: (id: string) => flattenKeys?.get(id),
-    onSettled: account.reload,
+    onSettled: reloadAccount,
     flattenHold,
   };
   const look = useContext(ChartLookContext);
-  const layersFor = (shown: VenueMarket): DeskParts['chartLayers'] => {
+  const layersFor = (shown: VenueMarket, { positions: positionsNow, orders: ordersNow, fills: fillsNow }: AccountNow): ChartLayers => {
     const heldThere = positionsNow.find((p) => p.symbol === shown.symbol && parseAmount(p.size) > 0n) ?? null;
     const position = positionsNow.find((p) => p.symbol === shown.symbol);
     return {
@@ -456,11 +478,11 @@ function Contracts({
               owner={owner}
               position={heldThere}
               openOrders={ordersNow}
-              basis={heldThere ? basisOf(heldThere) : null}
+              basis={heldThere ? basisIn(heldThere, fillsNow, perps, status) : null}
               movesInPlace={status.movesTriggersInPlace === true}
               breakeven={(symbol) => void breakeven.run(symbol)}
               breakevenBusy={breakeven.busy}
-              onChanged={account.reload}
+              onChanged={reloadAccount}
             />
           )
         : undefined,
@@ -486,18 +508,20 @@ function Contracts({
       toTicket: toTicketOn(shown),
     };
   };
-  const { orders: chartOrders, lines: chartLines } = layersFor(market);
   const chart = (
-    <VenueMarketPanel
-      key={`m:${market.symbol}`}
-      market={market}
-      test={status.test}
-      venueName={status.venue.displayName}
-      collapsibleBookTape
-      chartTools={<WorkbenchLink symbol={market.symbol} />}
-      chartOrders={chartOrders}
-      chartLines={chartLines}
-    />
+    <WithLayers key={`m:${market.symbol}`} parts={{ owner, layersFor }} shown={market}>
+      {(layers) => (
+        <VenueMarketPanel
+          market={market}
+          test={status.test}
+          venueName={status.venue.displayName}
+          collapsibleBookTape
+          chartTools={<WorkbenchLink symbol={market.symbol} />}
+          chartOrders={layers.orders}
+          chartLines={layers.lines}
+        />
+      )}
+    </WithLayers>
   );
   const ticket = (
     <div className="lt-stack" ref={watchTicket}>
@@ -510,12 +534,11 @@ function Contracts({
       {owner ? null : <WalletBar />}
       {owner && needsSession ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
       {owner ? (
-        <Ticket
+        <TicketRead
           key={`t:${market.symbol}`}
           status={status}
           market={market}
           owner={owner}
-          account={account}
           run={run}
           resend={resend}
           side={side}
@@ -530,11 +553,7 @@ function Contracts({
         <MarketMarginStep key={`mm:${market.symbol}`} market={market} owner={owner} run={run} test={status.test} />
       ) : null}
       {owner ? <MarginStep key={market.symbol} market={market} owner={owner} run={run} test={status.test} disabled={false} /> : null}
-      <ReadProblem failure={account.balances.failure} venueName={status.venue.displayName} />
-      {owner ? <BalancesPanel balances={account.balances.data} test={status.test} hidden={hideBalances} /> : null}
-      {owner ? (
-        <VenueCollateral market={market} venueName={status.venue.displayName} balances={account.balances.data} test={status.test} />
-      ) : null}
+      {owner ? <TicketBalances owner={owner} market={market} status={status} hidden={hideBalances} /> : null}
     </div>
   );
   const blotterProps = (wallet: string) => ({
@@ -542,7 +561,6 @@ function Contracts({
     market,
     perps,
     owner: wallet,
-    account,
     run,
     onBreakeven: (symbol: string) => void breakeven.run(symbol),
     breakevenBusy: breakeven.busy,
@@ -550,10 +568,10 @@ function Contracts({
   });
   const blotter = (
     <div className="lt-stack">
-      {owner ? <Blotter {...blotterProps(owner)} /> : null}
+      {owner ? <BlotterRead {...blotterProps(owner)} /> : null}
       {owner && status.routes ? <PrimaryLeverageRoutes symbol={market.symbol} owner={owner} side={side} run={run} /> : null}
       {owner ? <VenueAccountPanel status={status} owner={owner} /> : null}
-      {betaRooms() ? owner ? <BetaMoveWhenTraded account={account} /> : <BetaMoveFromReads /> : null}
+      {betaRooms() ? <BetaMoveFromReads owner={owner} /> : null}
     </div>
   );
   const specs = (
@@ -583,40 +601,43 @@ function Contracts({
   if (frame)
     return (
       <DeskSigningContext.Provider value={session.signing}>
-        {frame({
-          status,
-          market,
-          perps,
-          choose,
-          header,
-          alerts: (
-            <>
-              {alerts}
-              {entryExits}
-            </>
-          ),
-          listing,
-          owner,
-          totals: <VenueRiskRow {...topRow} />,
-          chart,
-          chartLayers: layersFor(market),
-          chartLayersOf: layersFor,
-          ticket,
-          openTicket,
-          keys,
-          blotter,
-          orders: owner ? <Blotter {...blotterProps(owner)} only="orders" /> : null,
-          recentOrders: owner ? (
-            <RecentOrders
-              owner={owner}
-              fills={account.fills.data?.value ?? null}
-              test={status.test}
-              panel={{ venueName: status.venue.displayName, asset: market.baseAsset, onTrade: toTicketField }}
-            />
-          ) : null,
-          specs,
-        })}
+        <FrameHost
+          frame={frame}
+          parts={{
+            status,
+            market,
+            perps,
+            choose,
+            header,
+            alerts: (
+              <>
+                {alerts}
+                {entryExits}
+              </>
+            ),
+            listing,
+            owner,
+            totals: <AccountRow row={VenueRiskRow} {...topRow} />,
+            chart,
+            layersFor,
+            toTicketOn,
+            ticket,
+            openTicket,
+            keys,
+            blotter,
+            orders: owner ? <BlotterRead {...blotterProps(owner)} only="orders" /> : null,
+            recentOrders: owner ? (
+              <RecentOrdersRead
+                owner={owner}
+                test={status.test}
+                panel={{ venueName: status.venue.displayName, asset: market.baseAsset, onTrade: toTicketField }}
+              />
+            ) : null,
+            specs,
+          }}
+        />
         {phoneBar}
+        {fillSounds}
       </DeskSigningContext.Provider>
     );
   return (
@@ -629,7 +650,7 @@ function Contracts({
           <div className="lt-stack-tight">
             {head}
             {entryExits}
-            <VenueTopRow {...topRow} />
+            <AccountRow row={VenueTopRow} {...topRow} />
           </div>
         }
         chart={chart}
@@ -642,8 +663,86 @@ function Contracts({
         }
       />
       {phoneBar}
+      {fillSounds}
     </DeskSigningContext.Provider>
   );
+}
+
+/**
+ * Draws the frame as a component of its own: what the frame holds (its dialogs, its drag, the alerts it opens) redraws the
+ * frame, not `Contracts` and every part with it. It is called, not mounted by its type, so a frame passed inline keeps its
+ * state across the desk's redraws.
+ */
+function FrameHost({ frame, parts }: { frame: DeskFrame; parts: DeskParts }) {
+  return <>{frame(parts)}</>;
+}
+
+/** A position's fee basis from the account's fills and the market it is on (J-derivatives-32). */
+function basisIn(p: VenuePosition, fills: readonly VenueFill[], perps: readonly VenueMarket[], status: VenueUp) {
+  return feeBasis(
+    p,
+    fills,
+    perps.find((m) => m.symbol === p.symbol),
+    status,
+  );
+}
+
+type AccountRowBase = Omit<VenueTopRowProps, 'positions' | 'orders' | 'netAt' | 'whyUnknown'>;
+
+/**
+ * The risk strip (or today's top row) with the account's positions and orders read here, every stop and target in dollars
+ * after the venue's fee and ours, from the venue's own figures (J-derivatives-32).
+ */
+function AccountRow({ row: Row, ...base }: AccountRowBase & { row: (props: VenueTopRowProps) => React.ReactNode }) {
+  const now = nowOf(useVenueAccount(base.owner, { positions: true }));
+  const basisOf = (p: VenuePosition) => basisIn(p, now.fills, base.perps, base.status);
+  return (
+    <Row
+      {...base}
+      positions={now.positions}
+      orders={now.orders}
+      netAt={(p, price) => netAt(p, price, basisOf(p))}
+      whyUnknown={(p) => {
+        const basis = basisOf(p);
+        return basis.ok ? null : basis.missing;
+      }}
+    />
+  );
+}
+
+/** The order ticket, with the account's record read here. */
+function TicketRead(props: Omit<React.ComponentProps<typeof Ticket>, 'account'>) {
+  return <Ticket {...props} account={useVenueAccount(props.owner, { positions: true })} />;
+}
+
+/** The positions, orders and history tabs, with the account's record read here. */
+function BlotterRead(props: Omit<React.ComponentProps<typeof Blotter>, 'account'>) {
+  return <Blotter {...props} account={useVenueAccount(props.owner, { positions: true })} />;
+}
+
+/** The wallet's last orders, with its fills read here. */
+function RecentOrdersRead(props: Omit<React.ComponentProps<typeof RecentOrders>, 'fills'>) {
+  const account = useVenueAccount(props.owner, { positions: true });
+  return <RecentOrders {...props} fills={account.fills.data?.value ?? null} />;
+}
+
+/** The balances under the ticket and the collateral they hold, with a balances read's refusal. */
+function TicketBalances({ owner, market, status, hidden }: { owner: string; market: VenueMarket; status: VenueUp; hidden: boolean }) {
+  const { balances } = useVenueAccount(owner, { positions: true });
+  return (
+    <>
+      <ReadProblem failure={balances.failure} venueName={status.venue.displayName} />
+      <BalancesPanel balances={balances.data} test={status.test} hidden={hidden} />
+      <VenueCollateral market={market} venueName={status.venue.displayName} balances={balances.data} test={status.test} />
+    </>
+  );
+}
+
+/** Tells the desk's sounds of each new fills list the account's record reads; draws nothing. */
+function FillSounds({ owner, events }: { owner: string; events: DeskEvents }) {
+  const { fills } = useVenueAccount(owner, { positions: true });
+  useWhenSet(fills.data?.value ?? null, (list) => events.fills(owner, list));
+  return null;
 }
 
 /**
@@ -659,8 +758,9 @@ function BetaMoveWhenTraded({ account }: { account: Pick<VenueAccount, 'openOrde
   return traded ? <BetaMoveQuestion /> : null;
 }
 
-function BetaMoveFromReads() {
-  const account = useVenueAccount(useTradingAddress(), { positions: true });
+function BetaMoveFromReads({ owner }: { owner: string | null }) {
+  const trading = useTradingAddress();
+  const account = useVenueAccount(owner ?? trading, { positions: true });
   return <BetaMoveWhenTraded account={account} />;
 }
 

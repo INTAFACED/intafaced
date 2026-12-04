@@ -37,7 +37,7 @@ import {
   withDepth,
 } from '../desk/VenueMarketData';
 import { dayTime, zoneName } from '../desk/time';
-import type { DeskParts } from '../futures/VenueFuturesDesk';
+import type { ChartLayers } from '../futures/VenueFuturesDesk';
 import { useDeskView } from '../futures/desk-view';
 import { engineProtectionLines } from '../futures/chart-lines';
 import { futuresVenueCopy } from '../futures/venue-copy';
@@ -143,7 +143,7 @@ export function PerpsChart({
   test: boolean;
   venueId?: string;
   venueName: string;
-  layers: DeskParts['chartLayers'];
+  layers: ChartLayers;
   /** The panel header's market search and menu, shared with the desk's other panels. */
   head: PanelHead;
   /** The frame's own items in the panel's menu (a price alert on this market). */
@@ -514,7 +514,7 @@ export function BookColumn({
   id: string;
   market: VenueMarket;
   venueName: string;
-  layers: DeskParts['chartLayers'];
+  layers: ChartLayers;
   hidden?: boolean;
   only?: 'book' | 'tape';
 }) {
@@ -728,7 +728,7 @@ export function BookColumn({
 }
 
 /** The position's open P&L on this market, its open orders, and the account's P&L over the day, each the venue's own. */
-function PnlHead({ market, layers }: { market: VenueMarket; layers: DeskParts['chartLayers'] }) {
+function PnlHead({ market, layers }: { market: VenueMarket; layers: ChartLayers }) {
   const { t } = perpsChartCopy.useCopy();
   const { hideBalances } = useDeskView();
   const owner = layers.owner;
