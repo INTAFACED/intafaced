@@ -136,6 +136,7 @@ async function ticket(
         account={ACCOUNT}
         worst={over.worst ?? null}
         bid={over.bid ?? null}
+        ask={null}
         sizeUnit={over.sizeUnit ?? 'quote'}
         capSet
         run={() => Promise.reject(new Error('TEST: nothing is sent'))}
