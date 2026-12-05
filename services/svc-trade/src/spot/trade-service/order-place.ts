@@ -39,6 +39,7 @@ import { attributionFromPrincipal, withCallAttribution, type AuthAttribution } f
 import { type LifecycleAdmissionProof } from '../../lifecycle-proof.js';
 import { TradeError, type Market, type OrderRecord, type OrderType, type TimeInForce } from '../types.js';
 import { spotOrderMove, startSpotOrder } from '../order-status.js';
+import type { Queryable } from '@intafaced/db';
 import type { PlaceOrderInput, TradeServiceInternal } from '../trade-service.js';
 import { assertSamePlaceCommand } from './internal.js';
 import { assertAdmittedUnderOverload } from '../../futures/overload.js';
@@ -620,7 +621,8 @@ export async function placePaperOrderIsolated(
   const existing = await svc.findOrder(orderId);
   if (existing) return assertSamePlaceCommand(existing, input, orderType, tif, false);
 
-  const inserted = await svc.sql<Array<{ id: string }>>`
+  const insertOrder = (db: Queryable) =>
+    db`
     INSERT INTO trade.orders (
       id, user_id, sub_account_id, market_id, client_order_id, side, type,
       price, qty, status, tif, hold_asset, hold_amount, fee_discount_bps, protection_price, seeded, lifecycle_proof,
@@ -640,6 +642,27 @@ export async function placePaperOrderIsolated(
     ON CONFLICT DO NOTHING
     RETURNING id
   `;
+  // A paper option order holds its cost from the paper options balance and fills against the contract's own quote
+  // (paper-options.ts): the order row, its hold and any fill are written in one transaction. Nothing here is posted.
+  if (market.kind === 'options') {
+    if (input.price == null) throw new TradeError('a paper option order rests as a limit and needs a price', 'trade.invalid_price');
+    let wrote = false;
+    await svc.paperOptions.place({
+      orderId,
+      userId,
+      market,
+      side: input.side,
+      price: input.price,
+      qty: input.qty,
+      insertOrder: async (tx) => (wrote = (await insertOrder(tx)).length === 1),
+    });
+    const placed = await svc.findOrder(orderId);
+    if (!placed) throw new TradeError(`order ${orderId} vanished during paper place`, 'trade.order_not_found');
+    if (!wrote) return assertSamePlaceCommand(placed, input, orderType, tif, false);
+    await svc.publishOrderUpdated(placed);
+    return placed;
+  }
+  const inserted = await insertOrder(svc.sql);
   if (inserted.length === 0) {
     const raced = await svc.findOrder(orderId);
     if (raced) return assertSamePlaceCommand(raced, input, orderType, tif, false);
