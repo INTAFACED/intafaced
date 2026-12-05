@@ -2596,6 +2596,23 @@ button.lt-tab:focus-visible {
   font-size: var(--lit-type-label-size);
 }
 
+/* A key to the lines: each name beside a short piece of its own line, the keys together at the start. */
+.lt-timeline figcaption[data-keys] {
+  justify-content: flex-start;
+  gap: var(--lit-gap-item);
+}
+
+.lt-chart-key {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.lt-timeline .lt-line-sample {
+  inline-size: 2rem;
+  block-size: 0.5rem;
+}
+
 .lt-timeline-empty {
   margin: 0;
   color: var(--lit-text-2);
