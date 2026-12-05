@@ -161,12 +161,13 @@ describe('useVenueMode', () => {
     });
     await flush();
     expect(venueStatus).toHaveBeenCalledTimes(2);
-    expect(latest).toMatchObject({ mode: 'on', status: VENUE_UP });
+    expect(latest).toMatchObject({ mode: 'on', status: VENUE_UP, retrying: true });
 
     await act(async () => void vi.advanceTimersByTime(1_000));
     await flush();
     expect(venueStatus).toHaveBeenCalledTimes(3);
     expect(latest).toMatchObject({ mode: 'on', status: down });
+    expect(latest).not.toHaveProperty('retrying');
   });
 
   it('settles reload() to off once bounded retries are exhausted', async () => {
@@ -187,7 +188,7 @@ describe('useVenueMode', () => {
     for (const wait of [1_000, 2_000, 4_000, 8_000]) {
       await act(async () => void vi.advanceTimersByTime(wait));
       await flush();
-      expect(latest).toMatchObject({ mode: 'on', status: VENUE_UP });
+      expect(latest).toMatchObject({ mode: 'on', status: VENUE_UP, retrying: true });
     }
     await act(async () => void vi.advanceTimersByTime(15_000));
     await flush();
