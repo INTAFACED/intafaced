@@ -99,7 +99,7 @@ const invited = z
   })
   .strict();
 
-export const merchantPayEventSchema = z.discriminatedUnion('name', [paymentRefunded, railRefused, disputeDue, invited]);
+const merchantPayEventSchema = z.discriminatedUnion('name', [paymentRefunded, railRefused, disputeDue, invited]);
 export type MerchantPayEvent = z.infer<typeof merchantPayEventSchema>;
 
 const SOURCE_SUBJECT = 'pay.merchant.email';
@@ -134,7 +134,7 @@ export interface RenderedMerchantEmail {
   readonly href: string;
 }
 
-export function portalPath(event: MerchantPayEvent): string {
+function portalPath(event: MerchantPayEvent): string {
   switch (event.name) {
     case 'payment.refunded':
       return `/pay/payments/${encodeURIComponent(event.paymentId)}`;

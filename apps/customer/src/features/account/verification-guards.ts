@@ -2,9 +2,6 @@ import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
 import { verificationRecord, verificationStatusSchema } from '@intafaced/contracts/customer-account-verification-guards';
 import { verificationOriginal } from './verification-guards-stored';
-export { verificationOriginal } from './verification-guards-stored';
-export { verificationInstant, verificationTier, verificationRecord } from '@intafaced/contracts/customer-account-verification-guards';
-
 export const requestedTier = z.enum(['basic', 'full', 'institutional']);
 export type RequestedTier = z.infer<typeof requestedTier>;
 export type VerificationRecord = z.infer<typeof verificationRecord>;
