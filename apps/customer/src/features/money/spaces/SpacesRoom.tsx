@@ -1,7 +1,7 @@
 // volt-room: /bank/spaces
 import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { OverviewTemplate } from '@intafaced/ui/lit/templates';
+import { OverviewTemplate, Table } from '@intafaced/ui/lit/templates';
 import { BANK_SPACES_UNNAMED } from '@intafaced/contracts/bank-spaces-procedures';
 import { ReadView } from '../../../shared/read-state';
 import { useSession } from '../../session';
@@ -100,56 +100,77 @@ export function SpacesRoom({ open, search }: { open: (spec: ActionSpec) => void;
                   return (
                     <>
                       {rows.length ? (
-                        <ul className="lt-rows">
-                          {rows.map((space) => (
-                            <li key={space.id}>
-                              <article className="lt-stack">
-                                <header className="lt-title-row">
-                                  <div className="lt-lines">
-                                    <h3>{space.name}</h3>
-                                    <p className="lt-hint">
-                                      {space.assetId} ·{' '}
-                                      {space.kind === 'primary'
-                                        ? copyText('rooms.primary.included.in.your.user.ledger.projection')
-                                        : copyText('rooms.named.ledger.subaccount')}
-                                    </p>
-                                  </div>
-                                  <strong className="lt-mono lt-nowrap">{funds(space.balance, space.assetId)}</strong>
-                                </header>
-                                <dl className="lt-kv">
-                                  <div>
-                                    <dt>
-                                      <Text k="rooms.target" />
-                                    </dt>
-                                    <dd>
-                                      {space.goalTarget === null ? <spaceCopy.Copy k="noGoal" /> : funds(space.goalTarget, space.assetId)}
-                                    </dd>
-                                  </div>
-                                  <div>
-                                    <dt>
-                                      <Text k="rooms.bank.lock" />
-                                    </dt>
-                                    <dd>{date(space.lockedUntil)}</dd>
-                                  </div>
-                                  <EarlyUnlock space={space} />
-                                  <div>
-                                    <dt>
-                                      <Text k="rooms.space.reference" />
-                                    </dt>
-                                    <dd>
-                                      <details>
-                                        <summary>{spaceCopy.t('details')}</summary>
-                                        <span lang="zxx">{space.id}</span>
-                                      </details>
-                                    </dd>
-                                  </div>
-                                </dl>
-                                <GoalProgress balance={space.balance} target={space.goalTarget} assetId={space.assetId} />
-                                <SpaceActions space={space} open={open} />
-                              </article>
-                            </li>
-                          ))}
-                        </ul>
+                        <Table
+                          caption={copyText('rooms.your.spaces')}
+                          dense
+                          rows={rows}
+                          rowKey={(space) => space.id}
+                          rowMarks={(space) => ({ 'data-testid': 'money-space', 'data-space': space.id })}
+                          columns={[
+                            {
+                              key: 'name',
+                              label: copyText('rooms.space'),
+                              cell: (space) => (
+                                <div className="lt-lines">
+                                  <strong>{space.name}</strong>
+                                  <span className="lt-hint">
+                                    {space.assetId} ·{' '}
+                                    {space.kind === 'primary'
+                                      ? copyText('rooms.primary.included.in.your.user.ledger.projection')
+                                      : copyText('rooms.named.ledger.subaccount')}
+                                  </span>
+                                </div>
+                              ),
+                            },
+                            {
+                              key: 'balance',
+                              label: copyText('rooms.balance'),
+                              align: 'end',
+                              cell: (space) => <span className="lt-mono lt-nowrap">{funds(space.balance, space.assetId)}</span>,
+                            },
+                            {
+                              key: 'target',
+                              label: copyText('rooms.target'),
+                              align: 'end',
+                              cell: (space) => (
+                                <div className="lt-lines">
+                                  <span className="lt-mono lt-nowrap">
+                                    {space.goalTarget === null ? <spaceCopy.Copy k="noGoal" /> : funds(space.goalTarget, space.assetId)}
+                                  </span>
+                                  <GoalProgress balance={space.balance} target={space.goalTarget} assetId={space.assetId} />
+                                </div>
+                              ),
+                            },
+                            {
+                              key: 'lock',
+                              label: copyText('rooms.bank.lock'),
+                              cell: (space) => (
+                                <div className="lt-lines">
+                                  <span className="lt-mono lt-nowrap">{date(space.lockedUntil)}</span>
+                                  <dl className="lt-kv">
+                                    <EarlyUnlock space={space} />
+                                  </dl>
+                                </div>
+                              ),
+                            },
+                            {
+                              key: 'reference',
+                              label: copyText('rooms.space.reference'),
+                              cell: (space) => (
+                                <details>
+                                  <summary>{spaceCopy.t('details')}</summary>
+                                  <span lang="zxx">{space.id}</span>
+                                </details>
+                              ),
+                            },
+                            {
+                              key: 'actions',
+                              label: copyText('rooms.actions'),
+                              align: 'end',
+                              cell: (space) => <SpaceActions space={space} open={open} />,
+                            },
+                          ]}
+                        />
                       ) : context.status === 'none' ? (
                         <NoRows title={copyText('rooms.no.spaces.returned')}>
                           <Text k="rooms.create.a.named.space.its.balance.will" />
