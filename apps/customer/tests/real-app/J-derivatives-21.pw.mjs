@@ -246,9 +246,13 @@ test(`${J} #3 tries an open above the venue's leverage cap: refused with the cap
   await margin.getByRole('textbox', { name: 'Leverage (times)' }).fill(String(cap * 2));
   await margin.getByRole('button', { name: 'Sign this leverage setting' }).click();
   // The venue's own refusal, naming its cap, before the wallet is asked.
-  const outcome = margin.getByTestId('venue-outcome');
-  await expect(outcome).toContainText('The venue refused it:', { timeout: 15_000 });
-  await expect(outcome).toContainText(`${SYMBOL} allows at most ${cap}x`);
+  // Refused before the wallet, a session or the venue is asked, naming the cap the venue publishes beside the box.
+  await expect(margin.getByTestId('venue-leverage-cap')).toHaveText(`Up to ${cap}x: the cap the venue publishes for ${SYMBOL}.`);
+  await expect(margin.getByRole('alert')).toHaveText(
+    `${cap * 2}x is above the venue’s cap: ${SYMBOL} allows at most ${cap}x. Nothing was signed or sent.`,
+    { timeout: 15_000 },
+  );
+  await expect(margin.getByTestId('venue-outcome')).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: 'Check before you sign' })).toHaveCount(0);
   // The open itself above the cap: on this venue an order carries no leverage of its own (its leverage is the account's
   // signed setting, as on Hyperliquid), so the venue lowers its cap (TEST control) below the leverage the person holds,
