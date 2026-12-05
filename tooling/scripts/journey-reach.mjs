@@ -48,7 +48,7 @@ import { STACK_PORTS } from './local-test-facts.mjs';
 import { TICK_MS } from './service-reach.mjs';
 
 export const REACH_ATTACHMENT = 'journey-reach';
-export const REACH_VERSION = 2;
+const REACH_VERSION = 2;
 export const POSITIONS_SUFFIX = '.positions.json';
 
 /** The only reasons a record may give for being incomplete. */
@@ -150,7 +150,7 @@ export function decodeMappings(mappings) {
 }
 
 /** A map `sources` entry as the repository path it names (`apps/customer/src/x.tsx`), or null (a dependency, outside). */
-export function repoSource(root, mapFile, source, sourceRoot = '') {
+function repoSource(root, mapFile, source, sourceRoot = '') {
   const abs = path.resolve(path.dirname(mapFile), sourceRoot || '', String(source).replace(/^[a-z]+:\/\/\/?/i, ''));
   const rel = path.relative(root, abs).split(path.sep).join('/');
   if (rel.startsWith('..') || path.isAbsolute(rel) || rel.split('/').includes('node_modules') || !REPO_SOURCE.test(rel)) return null;

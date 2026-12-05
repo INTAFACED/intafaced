@@ -73,7 +73,7 @@ export const HSTS_MAX_AGE_LIMIT_SECONDS = 63072000;
 /** One day: the gentle value shipped before the variables existed, and the default when they are unset. */
 export const HSTS_DEFAULT_MAX_AGE_SECONDS = 86400;
 /** Without production posture (APP_ENV dev/test/unset on a laptop), more than this is refused: a copied prod .env must not pin a non-prod host. */
-export const HSTS_NON_PRODUCTION_MAX_AGE_SECONDS = 86400;
+const HSTS_NON_PRODUCTION_MAX_AGE_SECONDS = 86400;
 /** Stable refusal code printed when the HSTS settings are invalid. The per-problem codes are the `code` of each issue. */
 export const HSTS_REFUSE_CODE = 'config.hsts_invalid';
 

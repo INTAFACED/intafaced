@@ -14,9 +14,9 @@ const TRADE = ['screens/trade', 'features/trade'];
 
 /** A string literal, with the plural form it is written for when it is one ("one: '…'"). */
 const LITERAL = /(?<![\w])(?:(zero|one|two|few|many|other)\s*:\s*)?(['`"])((?:\\.|(?!\2).)*)\2/g;
-/** "{count} orders", "{n} open orders", "{days} days": a count placeholder followed by a plural noun. */
+/** "{count} orders", "{n} open spot orders", "{days} days": a count placeholder followed by a plural noun. */
 const COUNT_NOUN =
-  /\{(\w+)\}\s+(?:(?:open|closed|more|newest|latest|money|liquidation|significant|balance|reduce-only|stored|staking|prior local)\s+)?([a-z]+s)\b/g;
+  /\{(\w+)\}\s+(?:(?:open|closed|more|newest|latest|money|liquidation|significant|balance|reduce-only|stored|staking|prior|local|spot)\s+){0,2}([a-z]+s)\b/g;
 /** Units said the same for one and many. */
 const SAME_EITHER_WAY = new Set(['bps']);
 /** A placeholder that carries a count. */
@@ -50,6 +50,8 @@ describe('the trading rooms say each count with its noun in the plural form the 
     expect(bareCounts(`appliedNone: 'No filter applied. {count} stored items.',`)).toEqual(['{count} stored items']);
     expect(bareCounts(`days: '{n} days',`)).toEqual(['{n} days']);
     expect(bareCounts(`'{n} staking withdrawals wait'`)).toEqual(['{n} staking withdrawals']);
+    // Two words before the noun: the spot cancel-all said "1 open spot orders are cancelled".
+    expect(bareCounts(`'Cancel spot intro': '{count} open spot orders are cancelled.',`)).toEqual(['{count} open spot orders']);
   });
 
   it('passes a plural message and a word that is not a count', () => {

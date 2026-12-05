@@ -173,7 +173,7 @@ function ever(resource: Resource<{ found: boolean }>, verify: StepStatus): EverR
  * balances for the person's trading account (add money), the money history and the venue's fills (first trade) and price alerts. Nothing is
  * stored on this device, so clearing the browser changes no step. A read that fails is `unknown`, never `done`.
  */
-export function useGetStarted(enabled: boolean): Step[] {
+function useGetStarted(enabled: boolean): Step[] {
   const kyc = useRecordProbe(enabled, 'kyc', IDENTITY_KYC_STATUS, { limit: 10 });
   const passkeys = useProbe(enabled, 'passkeys', IDENTITY_WEBAUTHN_LIST, { limit: 10 }, startedPasskeysSchema);
   const alerts = useRecordProbe(enabled, 'alerts', NOTIFY_ALERTS, { limit: 100 });

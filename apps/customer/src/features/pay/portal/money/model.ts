@@ -29,8 +29,6 @@ export function statementTies(s: Pick<Settlement, 'gross' | 'fees' | 'net'>): bo
   return parseAmount(s.gross) - parseAmount(s.fees) === parseAmount(s.net);
 }
 
-export const payoutStates: readonly PayoutState[] = ['ready', 'awaiting_approval', 'approved', 'rejected', 'paid_out', 'failed', 'unknown'];
-
 /** The newest approval request for one settlement, or null. */
 export function latestApproval(approvals: readonly Approval[], settlementId: string): Approval | null {
   return (
@@ -245,7 +243,6 @@ export type RailWords = 'crypto' | 'bank' | 'other';
 export function destinationKindOfRail(railId: string): 'crypto' | 'bank' {
   return railId === 'crypto-native' ? 'crypto' : 'bank';
 }
-export const kindWords = (kind: string): RailWords => (kind === 'crypto' ? 'crypto' : kind === 'bank' ? 'bank' : 'other');
 
 /** The one Settlement-like and Payout-like row the lists share. */
 export type PayoutLike = { id: string; status: 'pending' | 'posted' | 'paid_out' | 'failed' };
