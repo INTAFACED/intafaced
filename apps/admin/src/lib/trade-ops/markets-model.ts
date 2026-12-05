@@ -8,8 +8,6 @@ import type { Outcome } from './outcome';
  * No network, no clock, no browser: safe to run in tests. Counts are whole numbers; money stays a decimal string elsewhere.
  */
 
-// ── Lifecycle wording ────────────────────────────────────────────────────────
-
 export type StatusGroup = 'open' | 'restricted' | 'halted' | 'ended' | 'not_live' | 'unknown';
 
 export interface LifecycleLook {
@@ -60,8 +58,6 @@ export function recordStatusLook(status: MarketRecordStatus): { word: string; to
       return { word: 'Delisted', tone: 'neutral', glyph: '✕' };
   }
 }
-
-// ── Joining markets, lifecycle and open orders ──────────────────────────────
 
 export interface OrderTally {
   readonly open: number;
@@ -141,8 +137,6 @@ function viewLook(view: MarketRowView): LifecycleLook {
   return lifecycleLook(lifecycleOf(view)?.state ?? null);
 }
 
-// ── Filters ──────────────────────────────────────────────────────────────────
-
 export interface MarketFilter {
   readonly status: 'all' | MarketRecordStatus;
   readonly kind: 'all' | MarketRow['kind'];
@@ -160,8 +154,6 @@ export function filterMarkets(rows: readonly MarketRowView[], f: MarketFilter): 
       (q === '' || r.market.symbol.toLowerCase().includes(q)),
   );
 }
-
-// ── Health counts ────────────────────────────────────────────────────────────
 
 export interface MarketCounts {
   readonly total: number;

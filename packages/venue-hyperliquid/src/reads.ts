@@ -604,8 +604,6 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return this.asOf(rows.slice(-limit));
   }
 
-  // ── account reads ──────────────────────────────────────────────────────
-
   async balances(account: UserVenueAccount): Promise<AsOf<readonly UserVenueBalance[]>> {
     const { spot, perps, time } = await this.spotAndPerps(this.user(account));
     const list: UserVenueBalance[] = [...spot];

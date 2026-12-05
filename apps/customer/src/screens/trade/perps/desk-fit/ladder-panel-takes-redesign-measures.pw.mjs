@@ -9,7 +9,7 @@ useDemoNode();
 // before the Hide P&L key;
 // Long, the size and Short in three equal 32px columns 8 apart, the side keys raised with their words bold in the side's
 // colour, the size a raised track with 24px − and +; the limit key on a 32px row of its own 8 under them; a rule 12 under it; price rows every 28px, the price centred in
-// the body font at 13px; the last-price pill 21 tall and bold; the zoom keys two joined 33px boxes.
+// the body font at 13px; the last-price pill 21 tall and bold; the zoom keys two joined 34px boxes (the redesign's code, issue 13770).
 test('desk at 1710x985: the ladder panel takes the redesign ladder picture measures', async ({ page }) => {
   await page.setViewportSize({ width: 1710, height: 985 });
   await prepareDemoPage(page, {
@@ -17,7 +17,7 @@ test('desk at 1710x985: the ladder panel takes the redesign ladder picture measu
     node: node.url,
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
   await page.getByTestId('perps-panel-add').click();
@@ -152,8 +152,8 @@ test('desk at 1710x985: the ladder panel takes the redesign ladder picture measu
 
   const [out, into] = m.zoom;
   for (const key of m.zoom) {
-    expect(key.width, at).toBeCloseTo(33, 0);
-    expect(key.height, at).toBeCloseTo(33, 0);
+    expect(key.width, at).toBeCloseTo(34, 0);
+    expect(key.height, at).toBeCloseTo(34, 0);
     expect(key.border, at).toBe('1px');
   }
   // Joined: the second box shares the first's edge.

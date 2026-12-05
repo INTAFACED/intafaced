@@ -426,10 +426,13 @@
   margin: 0;
   color: var(--lit-text-3);
 }
+/* Long, the size and Short with no gap between them: the − and + are 24px boxes round a smaller icon, so they keep the
+   keys apart, and the side keys' words keep their 12 of room each side in the narrow book (issue 13770). */
 .pdc-sides {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  gap: 0.25rem;
+  column-gap: 0;
+  row-gap: 0.25rem;
   align-items: center;
 }
 /* The book's limit key (the redesign strip's Buy limit and its price), after Short on a row of its own across the column,
@@ -441,15 +444,17 @@
   margin-inline-start: 0.5rem;
   font-variant-numeric: tabular-nums;
 }
-/* The ladder's order size between Long and Short, on their row: minus, the size, plus. */
+/* The ladder's order size between Long and Short, on their row: minus, the size, plus; the size 68 wide and 32 tall, as
+   the redesign's code draws it (issue 13770; 4.8571rem and 2.2857rem at the desk's 14px root). */
 .pdc-size {
   display: grid;
-  grid-template-columns: auto 4rem auto;
+  grid-template-columns: auto 4.8571rem auto;
   align-items: center;
 }
 .pdc-size input {
   inline-size: 100%;
   min-inline-size: 0;
+  block-size: 2.2857rem;
   padding-inline: 0.125rem;
   text-align: center;
 }
@@ -598,7 +603,7 @@
   }
   /* The plot's height and the readout's two lines are held while the candles are read, so nothing below them jumps. */
   .pdc-main > .chart-body {
-    min-block-size: 20.5rem;
+    min-block-size: 18rem;
   }
   .order-bar > .ohlc:empty {
     min-block-size: 3rem;
