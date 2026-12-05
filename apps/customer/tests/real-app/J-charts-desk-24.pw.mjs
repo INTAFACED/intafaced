@@ -341,6 +341,7 @@ test(`${J} #4 picks the P&L layout and the month range: the account's value over
 test(`${J} #5 picks the Scanner layout, presses Biggest gainers and chooses a row: perpetual markets, biggest rise first, a market with no figure last; the chart and the order panel switch to the chosen market`, async ({
   stepPicture,
 }) => {
+  test.setTimeout(180_000);
   // TEST: the venue publishes a price 24 hours ago on three perpetuals (BTC-PERP, ETH-PERP, XAU-PERP); every other
   // perpetual publishes none, so it has no 24 h figure.
   const listed = (await testVenue('/markets', {})).body.value;
@@ -377,9 +378,13 @@ test(`${J} #5 picks the Scanner layout, presses Biggest gainers and chooses a ro
   expect(withFigure).toHaveLength(3);
   expect(without.length).toBeGreaterThan(0);
   const rows = scanner.getByTestId('perps-scan').locator('tbody tr[data-symbol]');
+  // The desk reads the venue's prices every 30 s (data/venue-market-states.ts), so the figures set above reach it on
+  // its next read: wait for that read, then hold the order to the venue's own figures.
   await expect
-    .poll(() => rows.evaluateAll((trs) => trs.map((tr) => tr.dataset.symbol)), { timeout: 30_000 })
-    .toEqual(expect.arrayContaining([...withFigure, ...without]));
+    .poll(async () => (await rows.evaluateAll((trs) => trs.map((tr) => tr.dataset.symbol))).slice(0, withFigure.length), {
+      timeout: 75_000,
+    })
+    .toEqual(withFigure);
   const order = await rows.evaluateAll((trs) => trs.map((tr) => tr.dataset.symbol));
   expect(order, 'perpetual markets only, each once').toHaveLength(perps.length);
   expect(order.slice(0, withFigure.length), 'biggest rise first').toEqual(withFigure);
