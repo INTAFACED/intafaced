@@ -72,7 +72,7 @@
   min-block-size: 0;
 }
 /* A panel's place, and the box it is drawn in: both the size of the cell. While a panel is dragged over it, the part it
-   would take is lit. */
+   would take is lit (.pd-drop). While panels settle into a new layout (desk-settle.ts), each is drawn whole. */
 .pd-slot {
   position: relative;
   min-inline-size: 0;
@@ -101,27 +101,27 @@
 .pd-column-window + .pd-column-window {
   margin-block-start: 0.285714286rem;
 }
-.pd-slot[data-drop]::after {
-  content: '';
-  position: absolute;
-  inset: 0;
+.pd-room[data-settling] .lt-split-cell {
+  overflow: visible;
+}
+/* Where a dragged panel would land (PerpsFrame's DropTarget): one lit box over the desk, at the place or the half of it
+   the pointer is over (--pd-drop-x, -y, -w, -h, the window's pixels), gliding from one place to the next in 100ms on the
+   long curve (0 under reduced motion). */
+.pd-drop {
+  position: fixed;
+  inset: 0 auto auto 0;
   z-index: 20;
+  box-sizing: border-box;
+  inline-size: calc(var(--pd-drop-w) * 1px);
+  block-size: calc(var(--pd-drop-h) * 1px);
+  translate: calc(var(--pd-drop-x) * 1px) calc(var(--pd-drop-y) * 1px);
   border: 1px solid var(--lit-up);
   background: var(--lit-header-tint);
   opacity: 0.7;
   pointer-events: none;
-}
-.pd-slot[data-drop='start']::after {
-  inset-inline-end: 50%;
-}
-.pd-slot[data-drop='end']::after {
-  inset-inline-start: 50%;
-}
-.pd-slot[data-drop='top']::after {
-  inset-block-end: 50%;
-}
-.pd-slot[data-drop='bottom']::after {
-  inset-block-start: 50%;
+  transition-property: translate, inline-size, block-size;
+  transition-duration: var(--if-dur-100);
+  transition-timing-function: var(--if-ease-long);
 }
 
 /* The layout tabs (S10): their look is frame.css's; + opens the new-layout popover.
@@ -453,6 +453,23 @@
   }
   [data-type='order-entry'] > .pd-panel-body {
     padding-inline: 0.5rem;
+  }
+  /* The Order part: the ticket's foot (the estimate, Clear and Review) rests on the window's foot, over the dock, from the
+     moment Long shows the part until the order is reviewed, with a keyboard up too, and the fields scroll under it (issue
+     13370). It stays inside the ticket's own card, so the card keeps its look and the sections after it scroll on. */
+  .pd-phone-part [data-type='order-entry'],
+  .pd-phone-part [data-type='order-entry'] [data-testid='venue-ticket'] {
+    overflow: visible;
+  }
+  .pd-phone-part [data-type='order-entry'] .xd-ticket-go {
+    position: sticky;
+    inset-block-end: env(safe-area-inset-bottom, 0rem);
+    z-index: 1;
+  }
+  @media (max-width: 767px) {
+    .pd-phone-part [data-type='order-entry'] .xd-ticket-go {
+      inset-block-end: calc(var(--lit-dock-h, 0rem) + env(safe-area-inset-bottom, 0rem));
+    }
   }
   .pd-panel-head:where(:not(.chart-header)) {
     flex: none;

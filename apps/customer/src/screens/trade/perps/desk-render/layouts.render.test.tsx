@@ -54,6 +54,26 @@ describe("/trade/perps's layouts", () => {
     expect(document.activeElement).toBe(add);
   });
 
+  it('Alt+N puts focus on the first new layout choice, and Escape takes focus back to where it was (#13517)', () => {
+    render(perps());
+    const clear = host.querySelector<HTMLButtonElement>('[data-testid="venue-ticket"] button')!;
+    act(() => clear.focus());
+    act(() => clear.dispatchEvent(new KeyboardEvent('keydown', { key: 'ñ', code: 'KeyN', altKey: true, bubbles: true })));
+    const scratch = host.querySelector<HTMLButtonElement>('[data-testid="perps-preset-scratch"]')!;
+    expect(scratch).not.toBeNull();
+    expect(document.activeElement).toBe(scratch);
+    act(() => scratch.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })));
+    expect(host.querySelector('[data-testid="perps-presets"]')).toBeNull();
+    expect(document.activeElement).toBe(clear);
+    // From nowhere: focus goes to the first choice, and back to nowhere, not to +.
+    act(() => clear.blur());
+    key({ key: 'ñ', code: 'KeyN', altKey: true });
+    expect(document.activeElement).toBe(host.querySelector('[data-testid="perps-preset-scratch"]'));
+    act(() => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })));
+    expect(host.querySelector('[data-testid="perps-presets"]')).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('+ opens the new-layout popover: from scratch or one of the presets; a layout is renamed and deleted; all of it kept on the device', () => {
     render(perps());
     press(host.querySelector('[data-testid="perps-layout-add"]'));
