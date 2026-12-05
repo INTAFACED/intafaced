@@ -6,7 +6,7 @@
  */
 import type { Queryable } from '@intafaced/db';
 import { clearingPendingMessage, heldInSettlementOf } from './funds.js';
-import { postPayLedger } from '../ledger-receipt.js';
+import { postPayRecipe } from '../ledger-receipt.js';
 import { FRESH, settleGuardRefusal } from '../seams/guards.js';
 import type { Sql } from 'postgres';
 import { formatAmount, merchantProceeds, parseAmount, recipes } from '@intafaced/ledger-client';
@@ -343,7 +343,7 @@ export async function payoutSettlement(
         // recovery. Recovery means the hold is already on the ledger (value in
         // flight); an admitted payout that has moved nothing yet is `fresh`,
         // so a halt still stops it.
-        const holdBooked = resumedAdmission && (await svc.ledger.getTxByKey(plan.hold.idempotencyKey)) !== null;
+        const holdBooked = resumedAdmission && (await svc.ledger.getTxByKey(plan.holdKey)) !== null;
         await svc.guards.beforePayoutExecute({
           sql: connection,
           settlementId: admission.settlement_id,
@@ -355,12 +355,12 @@ export async function payoutSettlement(
           attempt: admission.attempt,
           replay: holdBooked ? { kind: 'recovery', reason: 'payout_hold_booked' } : FRESH,
         });
-        await postPayLedger(svc.ledger, plan.hold);
+        await postPayRecipe(svc.ledger, plan.hold);
         // The ledger hold is already durable. This transaction commits the
         // marker, including that hold's key, before the rail is asked.
         if (!priorDispatched) {
           await payoutTransaction(connection, async (tx) => {
-            await tx`INSERT INTO pay.payout_outcomes(admission_id,kind,payload) VALUES(${admission!.id},'dispatched',${tx.json(dispatchedMarker(idempotencyKey, plan.hold.idempotencyKey))}) ON CONFLICT DO NOTHING`;
+            await tx`INSERT INTO pay.payout_outcomes(admission_id,kind,payload) VALUES(${admission!.id},'dispatched',${tx.json(dispatchedMarker(idempotencyKey, plan.holdKey))}) ON CONFLICT DO NOTHING`;
           });
         }
         const unknownDispatch = (message: string) =>
@@ -408,7 +408,7 @@ export async function payoutSettlement(
         }
       }
       if (!accepted) {
-        await postPayLedger(svc.ledger, plan.reverse);
+        await postPayRecipe(svc.ledger, plan.reverse);
         await payoutTransaction(connection, async (tx) => {
           await tx`INSERT INTO pay.payout_outcomes(admission_id,kind,payload) VALUES(${admission!.id},'reversed','{}') ON CONFLICT DO NOTHING`;
           await moveSettlement(tx, settlement.id, {
@@ -431,7 +431,7 @@ export async function payoutSettlement(
         }
         throw new PayError(refused?.failureReason ?? 'Rail refused payout', 'pay.rail_failed', { failureCode: refused?.failureCode });
       }
-      await postPayLedger(svc.ledger, plan.settle);
+      await postPayRecipe(svc.ledger, plan.settle);
       await payoutTransaction(connection, async (tx) => {
         await tx`INSERT INTO pay.payout_outcomes(admission_id,kind,payload) VALUES(${admission!.id},'settled','{}') ON CONFLICT DO NOTHING`;
         await moveSettlement(tx, settlement.id, { to: 'paid_out', payoutMethod: admission!.rail_id, payoutRef: accepted!.railRef });
@@ -472,7 +472,9 @@ export async function reconcileDispatchedPayout(svc: PayServiceInternal, settlem
       const accepted = outcomes.find((outcome) => outcome.kind === 'rail_accepted')?.payload as { railRef: string } | undefined;
       const reversed = outcomes.some((outcome) => outcome.kind === 'reversed');
       const settled = outcomes.some((outcome) => outcome.kind === 'settled');
-      if (reversed || settlement.status === 'failed') return svc.getSettlement(settlementId, connection);
+      // Only this admission's own outcome says it is finished. A retry runs from a settlement still marked `failed`
+      // (the earlier attempt's reversal), so that status alone is not proof this attempt was reversed.
+      if (reversed) return svc.getSettlement(settlementId, connection);
       const proceedsPlan = settlementLedgerPlan({
         settlementId: admission.settlement_id,
         payoutAttempt: admission.attempt,
@@ -532,10 +534,22 @@ export async function reconcileDispatchedPayout(svc: PayServiceInternal, settlem
             state: 'dispatched',
           });
         }
-        if (queried.status === 'not_sent') {
-          const failureCode = 'rail.not_sent';
-          const failureReason = 'Rail status query confirmed the original key was not sent';
-          await postPayLedger(svc.ledger, plan.reverse);
+        // A send the chain mined and reverted moved nothing, so it never settles. Below the rail's finality depth a reorg
+        // could still drop the revert and mine the same signed send: the hold stays. At it, the hold goes back like a refusal.
+        if (queried.status === 'reverted' && !queried.final) {
+          throw new PayError('Payout send reverted on the chain, not final yet; hold stays', 'pay.rail_outcome_unknown', {
+            settlementId,
+            idempotencyKey,
+            state: 'dispatched',
+          });
+        }
+        if (queried.status === 'not_sent' || queried.status === 'reverted') {
+          const failureCode = queried.status === 'reverted' ? 'rail.reverted' : 'rail.not_sent';
+          const failureReason =
+            queried.status === 'reverted'
+              ? 'Rail status query found the original key sent and reverted on the chain'
+              : 'Rail status query confirmed the original key was not sent';
+          await postPayRecipe(svc.ledger, plan.reverse);
           await payoutTransaction(connection, async (tx) => {
             await tx`INSERT INTO pay.payout_outcomes(admission_id,kind,payload) VALUES(${admission.id},'rail_refused',${tx.json({ failureReason, failureCode })}) ON CONFLICT DO NOTHING`;
             await tx`INSERT INTO pay.payout_outcomes(admission_id,kind,payload) VALUES(${admission.id},'reversed','{}') ON CONFLICT DO NOTHING`;
@@ -570,7 +584,7 @@ export async function reconcileDispatchedPayout(svc: PayServiceInternal, settlem
         await connection`INSERT INTO pay.payout_outcomes(admission_id,kind,payload) VALUES(${admission.id},'rail_accepted',${connection.json({ railRef })})`;
       }
       if (settled) return svc.getSettlement(settlementId, connection);
-      await postPayLedger(svc.ledger, plan.settle);
+      await postPayRecipe(svc.ledger, plan.settle);
       await payoutTransaction(connection, async (tx) => {
         await tx`INSERT INTO pay.payout_outcomes(admission_id,kind,payload) VALUES(${admission.id},'settled','{}') ON CONFLICT DO NOTHING`;
         await moveSettlement(tx, settlement.id, { to: 'paid_out', payoutMethod: admission.rail_id, payoutRef: railRef! });

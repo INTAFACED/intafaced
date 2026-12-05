@@ -224,6 +224,18 @@ describe.skipIf(!available)('draws (J-campaigns-12)', () => {
     expect(await intentCount()).toBe(0);
   });
 
+  it('the pass counts chances in a draw activated before its start time, whose stored state is still scheduled (#10260)', async () => {
+    const c = await live();
+    // Activated ahead of startsAt, the row keeps state 'scheduled' after the start passes; nothing rewrites it.
+    await db!.sql`UPDATE campaigns.campaigns SET state = 'scheduled' WHERE id = ${c.id}`;
+    await enter(c.id, ANN);
+    fills.set(ANN, [fill('f1')]);
+    await draws.tick();
+    const [row] = await db!.sql<{ n: number }[]>`
+      SELECT COALESCE(sum(chances), 0)::int AS n FROM campaigns.draw_chances WHERE campaign_id = ${c.id} AND account_id = ${ANN}`;
+    expect(row!.n).toBe(2);
+  });
+
   it('names a read that failed and keeps the chances as last counted, never zero', async () => {
     const c = await live();
     await enter(c.id, ANN);

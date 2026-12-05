@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { isExplicitDevOrTest } from '@intafaced/config';
-import type { BuilderAccountReport, BuilderAccountVenue } from './venues.js';
+import type { BuilderAccountVenue } from './venues.js';
+import { TEST_VENUE_RECORDS } from './test-venue-records.js';
+
+export { TEST_VENUE_RECORDS } from './test-venue-records.js';
 
 /**
  * THE TEST VENUES FOR THE CAPITAL MONITOR, AND THEY ARE TEST FIXTURES (J-ops-console-24 #1).
@@ -30,29 +33,6 @@ export const opsTestVenueSettingSchema = z.preprocess(
 
 export const OPS_CAPITAL_BUILDER_ACCOUNT_UNSET = 'ops.capital.builder_account_unset' as const;
 export const OPS_CAPITAL_TEST_VENUE_OUTSIDE_DEV_TEST = 'ops.capital.test_venue_outside_dev_test' as const;
-
-interface TestVenueRecord {
-  readonly venueId: string;
-  readonly displayName: string;
-  readonly balance: { readonly assetId: string; readonly amount: string };
-  readonly minimum: BuilderAccountReport['minimum'];
-}
-
-/** The TEST venues' own records. Every figure is TEST: they stand in for a venue on the test stack only. */
-export const TEST_VENUE_RECORDS: readonly TestVenueRecord[] = Object.freeze([
-  {
-    venueId: 'test-perp',
-    displayName: 'Perpetuals venue',
-    balance: { assetId: 'USDC', amount: '125.5' },
-    minimum: { status: 'published', assetId: 'USDC', amount: '100' },
-  },
-  {
-    venueId: 'test-spot',
-    displayName: 'Spot venue',
-    balance: { assetId: 'USDC', amount: '0.25' },
-    minimum: { status: 'not_published' },
-  },
-]);
 
 /** Why svc-ops will not start with a TEST venue chosen. */
 export class TestVenueRefusedError extends Error {

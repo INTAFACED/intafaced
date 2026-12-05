@@ -27,7 +27,7 @@ export type ApiResult<T> =
       code?: string;
       status?: number;
       requestId?: string;
-      /** Only on `auth.too_many_attempts`: whole seconds until a retry can help, as the service sent it. */
+      /** Whole seconds until a retry can help, as the service sent it (`auth.too_many_attempts`, a busy venue's 503). */
       retryAfterSeconds?: number;
       /** Only on sign-in's `auth.account_frozen`, sent after the password verified: which state the account is in. */
       accountState?: 'frozen' | 'closed';
@@ -70,6 +70,20 @@ export type RestOptions = RequestOptions & {
  * restart or a timeout, so the HTTP status alone never means "not connected".
  */
 export const isServiceNotConnected = (code: string | undefined): boolean => code === 'edge.upstream_unwired';
+
+/** The verification gates' own sentence ('Verification tier "full" required for bank in XX'): a tier, a module and a region code no customer reads. */
+const VERIFY_SENTENCE = /^Verification tier "[^"]*" (?:is )?required\b/;
+/**
+ * A refusal for want of identity verification: the jurisdiction gate's `denied.kyc_required`, the tier guard's
+ * `tier.insufficient`, or either's sentence under another code. Its words are the app's own (`verifyFirst`), never the gate's.
+ */
+export function needsVerification(code: string | undefined, message: string | undefined): boolean {
+  return code === 'denied.kyc_required' || code === 'tier.insufficient' || VERIFY_SENTENCE.test(message ?? '');
+}
+/** A failure already worded as a refusal for want of verification (`needsVerification`), whichever path made it. */
+export function isVerifyFirst(result: { messageCopy?: UiMessage; code?: string | null }): boolean {
+  return result.messageCopy?.key === 'verifyFirst' || needsVerification(result.code ?? undefined, undefined);
+}
 
 /** Keep authored copy separate from opaque service explanations. The descriptor
  * also lets a mounted refusal follow a later device-language change. */
@@ -184,6 +198,7 @@ export function createApiClient(
         const message = error?.message ?? data?.message;
         // The service's own reference for this request, when it sends one (error body or `x-request-id`). Never made up.
         const requestId = error?.data?.requestId ?? response.headers.get('x-request-id') ?? undefined;
+        const retryAfterSeconds = error?.data?.retryAfterSeconds ?? data?.retryAfterSeconds;
         let reason: RefusalReason = 'error';
         if (response.status === 401) {
           reason = 'unauthorized';
@@ -191,26 +206,28 @@ export function createApiClient(
         } else if (response.status === 403) reason = 'forbidden';
         else if (response.status === 404) reason = 'not_mounted';
         else if (response.status === 501) reason = 'not_supported';
-        else if (response.status >= 500) reason = method === 'GET' ? 'unreachable' : 'uncertain';
+        else if (response.status >= 500) reason = method === 'GET' ? 'unreachable' : data?.sent === false ? 'error' : 'uncertain';
         return {
-          ...(message === undefined
-            ? authoredRefusal(
-                reason,
-                {
-                  key: isServiceNotConnected(code)
-                    ? 'serviceNotConnected'
-                    : reason === 'uncertain'
-                      ? 'gatewayUncertain'
-                      : reason === 'unreachable'
-                        ? 'serviceNoAnswer'
-                        : 'serviceRefusal',
-                },
-                response.status,
-              )
-            : { ok: false as const, reason, message, status: response.status }),
+          ...(needsVerification(code, message)
+            ? authoredRefusal(reason, { key: 'verifyFirst' }, response.status)
+            : message === undefined
+              ? authoredRefusal(
+                  reason,
+                  {
+                    key: isServiceNotConnected(code)
+                      ? 'serviceNotConnected'
+                      : reason === 'uncertain'
+                        ? 'gatewayUncertain'
+                        : reason === 'unreachable'
+                          ? 'serviceNoAnswer'
+                          : 'serviceRefusal',
+                  },
+                  response.status,
+                )
+              : { ok: false as const, reason, message, status: response.status }),
           ...(code ? { code } : {}),
           ...(requestId ? { requestId } : {}),
-          ...(error?.data?.retryAfterSeconds ? { retryAfterSeconds: error.data.retryAfterSeconds } : {}),
+          ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
           ...(code === 'auth.account_frozen' && error?.data?.accountState ? { accountState: error.data.accountState } : {}),
           ...(error?.data?.p2pLimit ? { p2pLimit: error.data.p2pLimit } : {}),
           ...(code === 'auth.device_authorisation_required' && error?.data?.deviceAuthorisation
@@ -279,22 +296,6 @@ export function createApiClient(
       const bearer = rest.bearer ?? scopedBearer?.(record.module, record.path);
       return request(base, 'POST', schema, input ?? {}, false, bearer === undefined ? rest : { ...rest, bearer });
     },
-    query<T>(module: string, procedure: string, input: unknown, schema: ZodType<T>, opts: RequestOptions = {}) {
-      const url = `/api/${encodeURIComponent(module)}/trpc/${encodeURIComponent(procedure)}${input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`}`;
-      return request(url, 'GET', schema, undefined, false, opts);
-    },
-    mutate<T>(module: string, procedure: string, input: unknown, schema: ZodType<T>, opts: RequestOptions = {}) {
-      // A call that names its own bearer keeps it; otherwise the registered resolver may supply one for this procedure only.
-      const bearer = opts.bearer ?? scopedBearer?.(module, procedure);
-      return request(
-        `/api/${encodeURIComponent(module)}/trpc/${encodeURIComponent(procedure)}`,
-        'POST',
-        schema,
-        input ?? {},
-        false,
-        bearer === undefined ? opts : { ...opts, bearer },
-      );
-    },
     rest<T>(path: string, schema: ZodType<T>, opts: RestOptions = {}) {
       const query = new URLSearchParams();
       for (const [key, value] of Object.entries(opts.query ?? {})) if (value !== undefined) query.set(key, String(value));
@@ -321,6 +322,27 @@ export function createApiClient(
 export type ApiClient = ReturnType<typeof createApiClient>;
 /** A record an app can call: a tRPC procedure the edge routes under a module. */
 export type AppProcedure = ProcedureRecord & TrpcTransport & { readonly module: string };
-export function unavailable<T = never>(message: string): ApiResult<T> {
-  return { ok: false, reason: 'not_supported', message };
+/**
+ * `api.call`'s `accept` for a caller that reads the record's answer through its own, stricter schema (a field it shows
+ * must read as an amount, an id it keys on must not be blank): an answer the schema refuses reads as unverified.
+ */
+export const parsesAs =
+  (schema: ZodType) =>
+  (data: unknown): boolean =>
+    schema.safeParse(data).success;
+
+/**
+ * One call by its record, read through the caller's own stricter schema (a `.refine()`, or a schema built for this owner):
+ * an answer that schema refuses reads as unverified, and the caller gets what the schema parses, as when it called by name.
+ */
+export async function callAs<R extends AppProcedure, T>(
+  api: Pick<ApiClient, 'call'>,
+  record: R,
+  input: ProcedureInput<R>,
+  schema: ZodType<T>,
+  opts: RequestOptions = {},
+): Promise<ApiResult<T>> {
+  const result = await api.call(record, input, { ...opts, accept: parsesAs(schema) });
+  if (!result.ok) return result;
+  return { ok: true, data: schema.parse(result.data) };
 }

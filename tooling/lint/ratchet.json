@@ -7,13 +7,26 @@
     "garden/no-call-by-name",
     "garden/no-source-text-test",
     "garden/no-runtime-swap",
-    "garden/no-cross-feature-import"
+    "garden/no-raw-ledger-post",
+    "garden/no-hand-post-outcome",
+    "garden/no-unlocked-read-modify-write",
+    "garden/no-cross-feature-import",
+    "garden/entry-only-reexports",
+    "garden/no-raw-stream",
+    "garden/no-bank-list",
+    "garden/no-box-own-read",
+    "garden/no-old-kit",
+    "garden/no-own-market-read",
+    "garden/no-read-only-use-owner",
+    "garden/no-duplicate-wallet-bar",
+    "garden/no-hand-venue-answer"
   ],
   "fixes": {
     "eslint/no-console": "log through the service's structured logger (Fastify's app.log or req.log, an object first, then the message), not console.",
     "eslint/max-params": "take one object of named fields instead of more than three positional parameters (the limit of 3 is ours).",
     "typescript/consistent-type-assertions": "don't cast: parse the value at its boundary with its schema, annotate the type (`const x: T = v`), or check it with `satisfies T`.",
     "typescript/no-non-null-assertion": "don't assert with `!`: check for the missing value and refuse or fall back (`if (x === undefined) throw \u2026`, `?.`, `??`).",
+    "garden/no-new-comment": "say it in code (a name, a type, a test), or delete the comment. Kept: a licence header; a directive or suppression; a /** */ doc comment on a declaration, member or field (outside a function body); an outside constraint with its link (a URL, owner/repo#n, or an RFC, EIP, ERC or BIP number).",
     "suppression": "fix the finding instead of silencing it: a correctness rule is fixed, not silenced; a new suppression counts as a finding of its rule."
   }
 }

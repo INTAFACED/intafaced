@@ -1,17 +1,14 @@
-import { useEffect, useState } from 'react';
-import { z } from 'zod';
+import { useDebouncedValue } from '../../shared/use-debounced';
+import { held, useResource } from '../../shared/resource';
+import type { ProcedureOutput } from '@intafaced/contracts/procedure';
+import { PAY_WITHDRAWAL_DESTINATION } from '@intafaced/contracts/pay-withdrawal-procedures';
 import { useSession } from '../session';
 
 /** The rail svc-pay records for a send to another account's platform address (W-withdraw-14). */
 export const INTERNAL_RAIL = 'internal';
 
-// hand-declared-ok: svc-pay declares `withdrawal.destination`'s output in its router; there is no contracts schema for it.
-/** svc-pay `withdrawal.destination`: where an address leads. It never names the other account. */
-export const withdrawDestinationSchema = z.union([
-  z.object({ kind: z.enum(['internal', 'self', 'external']) }),
-  z.object({ kind: z.literal('unavailable'), reason: z.enum(['expired', 'unavailable']) }),
-]);
-export type WithdrawDestination = z.infer<typeof withdrawDestinationSchema>;
+/** svc-pay `withdrawal.destination`, by its record: where an address leads. It never names the other account. */
+export type WithdrawDestination = ProcedureOutput<typeof PAY_WITHDRAWAL_DESTINATION>;
 
 export type DestinationRead = { state: 'idle' } | { state: 'checking' } | { state: 'failed' } | ({ state: 'known' } & WithdrawDestination);
 
@@ -27,26 +24,15 @@ export function useWithdrawDestination(address: string): DestinationRead {
   const { api } = useSession();
   const ref = address.trim();
   const whole = ADDRESS_LIKE.test(ref);
-  const [read, setRead] = useState<{ ref: string; read: DestinationRead }>({ ref: '', read: { state: 'idle' } });
-  useEffect(() => {
-    if (!whole) return;
-    const controller = new AbortController();
-    // A short pause, so a pasted address is asked about once and typing does not ask on every key.
-    const timer = setTimeout(() => {
-      void api
-        .query('pay', 'withdrawal.destination', { destination: { kind: 'crypto', ref } }, withdrawDestinationSchema, {
-          signal: controller.signal,
-        })
-        .then((result) => {
-          if (controller.signal.aborted) return;
-          setRead({ ref, read: result.ok ? { state: 'known', ...result.data } : { state: 'failed' } });
-        });
-    }, 250);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [api, ref, whole]);
+  // A short pause, so a pasted address is asked about once and typing does not ask on every key.
+  const asked = useDebouncedValue(ref, 250);
+  const askable = ADDRESS_LIKE.test(asked);
+  const read = useResource(
+    (signal) =>
+      askable ? api.call(PAY_WITHDRAWAL_DESTINATION, { destination: { kind: 'crypto', ref: asked } }, { signal }) : held<never>(),
+    `withdraw-destination:${askable}:${asked}`,
+  );
   if (!whole) return { state: 'idle' };
-  return read.ref === ref ? read.read : { state: 'checking' };
+  if (asked !== ref || read.resource.status === 'loading') return { state: 'checking' };
+  return read.resource.status === 'ready' ? { state: 'known', ...read.resource.data } : { state: 'failed' };
 }

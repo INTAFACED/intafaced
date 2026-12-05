@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { moneyGuardAt } from './journey-verdict.mjs';
 import {
+  client,
   REAL_APP,
   RECORD_MARK,
   REFRESH_MAX,
@@ -46,6 +47,8 @@ import {
   settledFor,
   shardOf,
   spentWhy,
+  isCiRevert,
+  ciBack,
   subjectPr,
 } from './journeys-revert.mjs';
 
@@ -255,6 +258,17 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
     false,
     'the newest run decides',
   );
+  // intafaced #11548 (issue #11559): "Update branch" added a merge of main, so the revert no longer held one commit and
+  // test-diff-guard judged it as new code. A revert holding more than its one commit is rebased back to it at the next
+  // merge into main, even when its checks ran after main's head.
+  const updated = { ...at, runs: rruns({ run_started_at: '2026-11-13T01:00:00Z' }), commits: 2 };
+  const merged = refreshWhy(rpr(), updated);
+  eq(merged.refresh, true, '#11548: a merge of main on the branch: rebased back to its one commit');
+  eq(merged.why, 'it holds 2 commits, not its one revert', 'says why');
+  eq(refreshWhy(rpr(), { ...updated, runs: rruns({ conclusion: 'success' }) }).refresh, true, 'even with every check green');
+  eq(refreshWhy(rpr(), { ...updated, commits: 1 }).refresh, false, 'its one commit, checks after main: left');
+  eq(refreshWhy(rpr(), { ...updated, rebased: REFRESH_MAX }).refresh, false, 'still bounded by REFRESH_MAX');
+  eq(refreshWhy(rpr({ user: { login: 'ZenYoda3', type: 'User' } }), updated).refresh, false, "a person's pull request: never");
   const conflicted = breakIssueNotes({ steps: ['J-c-03#4'], conflict: '#7 (`abcdef0123`)', redRunUrl: 'u' });
   eq(
     conflicted.map((n) => [n.labels, n.opens]),
@@ -633,6 +647,43 @@ test('spent: an open automatic revert closes once main passes its failing steps 
   left({ pr: pr({ draft: true }) }, 'a draft: never');
 });
 
+// project-state #2065, 2 Dec: #12096 and #12157, reverts of merges that turned main's CI red, stayed armed 9 to 12 hours
+// after main's CI went green with their culprits in: their Failing line names tests, never steps, so stepsBack left them.
+test("spent: a revert of main's CI red closes once main's CI passes on its first attempt with the culprit still in", () => {
+  const body = [
+    'Automatic revert by the revert on main (tooling/ci/journeys-revert.mjs, OWNER 249 (3): "a red main is reverted").',
+    '',
+    '- Red run: https://github.com/o/r/actions/runs/46641399870 on `main`',
+    '- Failing: `apps/customer/src/screens/trade/perps/desk-settings.render.test.tsx`, the Typecheck & build job',
+    '- Culprit: #12121, commit `8db5c193dc` fix(customer): x (#12121)',
+  ].join('\n');
+  const pr = (over = {}) => ({
+    number: 12157,
+    draft: false,
+    title: "Revert #12121, which turned main's CI red (run 46641399870)",
+    body,
+    user: { login: 'intafaced-mac-agents[bot]', type: 'Bot' },
+    head: { ref: 'revert/auto-8db5c193dc', sha: 'c'.repeat(40), repo: { full_name: 'o/r' } },
+    ...over,
+  });
+  const green = { id: 46661115939, conclusion: 'success', attempt: 1, head: 'd'.repeat(40) };
+  const at = { repo: 'o/r', states: new Map(), holdsCulprit: true, pastRed: true, ci: green };
+  assert.equal(isCiRevert(pr()), true);
+  assert.equal(isCiRevert(pr({ title: "ci: revert #12121, which turned main's CI red (run 4)" })), true);
+  assert.equal(isCiRevert(pr({ title: 'Revert #12121, which turned the Real-app journeys red (run 4)' })), false);
+  const d = spentWhy(pr(), at);
+  assert.equal(d.close, true, '#12157: main CI green with its culprit in: closed');
+  assert.match(d.why, /CI run 46661115939 passed on its first attempt with the culprit still in/);
+  const left = (over, why) => assert.equal(spentWhy(over.pr ?? pr(), { ...at, ...over }).close, false, why);
+  left({ ci: { ...green, conclusion: 'failure' } }, "main's CI still red: left");
+  left({ ci: { ...green, attempt: 2 } }, 'green only on a re-run: left');
+  left({ ci: null }, "main's CI unread: left");
+  left({ holdsCulprit: false }, 'the merge already gone from that head: left');
+  left({ pastRed: undefined }, "a compare that couldn't say: left");
+  left({ pr: pr({ user: { login: 'ZenYoda3', type: 'User' } }) }, "a person's pull request: never");
+  assert.equal(ciBack(green, { holdsCulprit: true, pastRed: true }).close, true);
+});
+
 test("early: its own GitHub error stops it and hands the run to the run-end start, never failing main's run (project-state#2548)", async () => {
   const env = {
     GITHUB_REPOSITORY: 'INTAFACED/intafaced',
@@ -675,4 +726,73 @@ test("early: its own GitHub error stops it and hands the run to the run-end star
     /stopped \(GitHub 403 on GET \/repos\/INTAFACED\/intafaced\/actions\/runs\/44608160601: stopping, not retrying\); the run-end start \(main trust\) decides/,
   );
   assert.match(text, /is not on main; nothing to do/);
+});
+
+// project-state#2548: run 47435779073 (J-cex-spot-04#3, 4 Dec 2026 22:11 UTC) found no culprit because its first read,
+// GET /repos/INTAFACED/intafaced/actions/runs/47431407113, answered 403 with the hourly budget at 0, and the client stopped.
+// No revert opened, and the money step held every pull request on main for hours. A step that allows a wait now waits for
+// the reset once and asks again; a refusal that is not the budget still stops at once.
+test('the revert client waits out a spent hourly budget once, and still stops at once on any other 403', async () => {
+  const real = globalThis.fetch;
+  const wait = process.env.API_BUDGET_WAIT_MIN;
+  const log = console.log;
+  console.log = () => {};
+  const now = Date.UTC(2026, 11, 4, 22, 11, 30);
+  const reset = Math.floor(now / 1000) + 50 * 60; // that run's reset was about 50 minutes off
+  const spent = () =>
+    new Response('{"message":"API rate limit exceeded for installation."}', {
+      status: 403,
+      headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(reset) },
+    });
+  const path = '/repos/INTAFACED/intafaced/actions/runs/47431407113';
+  try {
+    let calls = 0;
+    const slept = [];
+    const deps = { sleep: async (ms) => slept.push(ms), now: () => now };
+    // The step allows a wait (main-bisect.yml sets 61): one wait to the reset, then the run is read.
+    process.env.API_BUDGET_WAIT_MIN = '61';
+    globalThis.fetch = async () => (++calls === 1 ? spent() : new Response('{"id":47431407113}', { status: 200 }));
+    const read = await client('t', deps)('GET', path);
+    assert.deepEqual(read, { status: 200, json: { id: 47431407113 } }, 'the read after the reset is used');
+    assert.equal(calls, 2, 'asked once more, after the wait');
+    assert.equal(slept.length, 1, 'one wait');
+    assert.ok(slept[0] >= 50 * 60_000 && slept[0] < 51 * 60_000, `waited to the reset, not less: ${slept[0]} ms`);
+
+    // Still spent after the wait: it stops, saying it was the budget; no loop.
+    calls = 0;
+    slept.length = 0;
+    globalThis.fetch = async () => (calls++, spent());
+    await assert.rejects(client('t', deps)('GET', path), (e) => {
+      assert.match(
+        e.message,
+        /^GitHub 403 on GET \/repos\/INTAFACED\/intafaced\/actions\/runs\/47431407113: stopping, not retrying; judge down: GitHub's hourly API budget is spent until 23:01 UTC/,
+      );
+      return true;
+    });
+    assert.equal(calls, 2, 'a budget still spent: two asks, then the stop');
+
+    // A secondary limit or a missing permission (no "remaining 0"): a refusal, one call, no wait, as before.
+    calls = 0;
+    slept.length = 0;
+    globalThis.fetch = async () => (
+      calls++,
+      new Response('{"message":"You have exceeded a secondary rate limit"}', { status: 403, headers: { 'retry-after': '60' } })
+    );
+    await assert.rejects(client('t', deps)('GET', path), (e) => /^GitHub 403 on GET \S+: stopping, not retrying$/.test(e.message));
+    assert.equal(calls, 1, 'a refusal stops at once');
+    assert.equal(slept.length, 0, 'and waits for nothing');
+
+    // A step that allows no wait (no API_BUDGET_WAIT_MIN): the budget stops it at once, as before, saying so.
+    delete process.env.API_BUDGET_WAIT_MIN;
+    calls = 0;
+    globalThis.fetch = async () => (calls++, spent());
+    await assert.rejects(client('t', deps)('GET', path), /stopping, not retrying; judge down: GitHub's hourly API budget is spent/);
+    assert.equal(calls, 1, 'no wait allowed: one call');
+    assert.equal(slept.length, 0);
+  } finally {
+    globalThis.fetch = real;
+    console.log = log;
+    if (wait === undefined) delete process.env.API_BUDGET_WAIT_MIN;
+    else process.env.API_BUDGET_WAIT_MIN = wait;
+  }
 });

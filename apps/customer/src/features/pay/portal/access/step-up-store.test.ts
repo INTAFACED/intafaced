@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { wireRecord } from '../../../../shared/record.testkit';
 import { z } from 'zod';
 import { createApiClient, setScopedBearer, type ApiResult } from '../../../../shared/api';
 import { createStepUpStore, mintPayStepUp, REUSE_MARGIN_MS, TOKEN_MAX_MS, type StepUpSnapshot } from './step-up-store';
@@ -244,10 +245,10 @@ describe('through the transport', () => {
       },
     });
     setScopedBearer((module, procedure) => (module === 'pay' ? store.bearerFor(procedure) : undefined));
-    await api.mutate('pay', 'payment.refund', {}, z.unknown());
+    await api.call(wireRecord('pay', 'payment.refund', 'mutation', z.unknown()), {});
     session = 'SESSION-2'; // an ordinary refresh changes the session token; it never touches the confirmation token
-    await api.mutate('pay', 'merchant.createLink', {}, z.unknown());
-    await api.mutate('identity', 'auth.refresh', {}, z.unknown());
+    await api.call(wireRecord('pay', 'merchant.createLink', 'mutation', z.unknown()), {});
+    await api.call(wireRecord('identity', 'auth.refresh', 'mutation', z.unknown()), {});
     expect(seen).toEqual([
       ['payment.refund', 'Bearer TEST-confirm-token'],
       ['merchant.createLink', 'Bearer SESSION-2'],

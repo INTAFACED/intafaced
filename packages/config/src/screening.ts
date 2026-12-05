@@ -1,3 +1,5 @@
+import { hasLocalTestMarker } from './app-env.js';
+
 /**
  * SANCTIONS / REGION SCREENING LIST — §24 Lane A, as configuration.
  *
@@ -232,8 +234,9 @@ function row(region: string, reason: string): SanctionedRow {
 }
 
 /**
- * The owner's launch default (OWNER 258 (1)): the comprehensively sanctioned territories, residence (1.6 (b)) and
- * citizenship (1.6 (c)) alike. Unsigned. Counsel reviews at launch prep.
+ * The owner's launch default (OWNER 258 (1)): the comprehensively sanctioned territories, and the Ukrainian regions
+ * whose occupied areas are under sanctions, residence (1.6 (b)) and citizenship (1.6 (c)) alike. Unsigned. Counsel
+ * reviews at launch prep.
  */
 export const SANCTIONED_LIST_ROWS: readonly SanctionedRow[] = [
   row('CU', 'Cuba: comprehensively sanctioned (OFAC Cuba sanctions)'),
@@ -244,6 +247,8 @@ export const SANCTIONED_LIST_ROWS: readonly SanctionedRow[] = [
   row('UA-40', 'Sevastopol, Crimea region of Ukraine: comprehensively sanctioned (OFAC Ukraine-/Russia-related sanctions)'),
   row('UA-14', 'Donetsk region of Ukraine: comprehensively sanctioned (OFAC Ukraine-/Russia-related sanctions)'),
   row('UA-09', 'Luhansk region of Ukraine: comprehensively sanctioned (OFAC Ukraine-/Russia-related sanctions)'),
+  row('UA-65', 'Kherson region of Ukraine: not served, as its occupied areas are under Ukraine-/Russia-related sanctions'),
+  row('UA-23', 'Zaporizhzhia region of Ukraine: not served, as its occupied areas are under Ukraine-/Russia-related sanctions'),
 ];
 
 /** Provenance of a list built from the rows. Names the config, never a value from the env. */
@@ -318,6 +323,7 @@ export type ScreeningMoneyGrade = 'unconfigured' | 'fixture' | 'counsel';
 
 export function screeningLooksLikeFixture(...texts: readonly string[]): boolean {
   return texts.some((text) => {
+    if (hasLocalTestMarker(text)) return true;
     const lower = text.toLowerCase();
     return SCREENING_FIXTURE_MARKERS.some((marker) => lower.includes(marker));
   });
@@ -329,7 +335,7 @@ export function screeningLooksLikeFixture(...texts: readonly string[]): boolean 
  */
 export function screeningMoneyGrade(list: ScreeningList): ScreeningMoneyGrade {
   if (list.declaration === 'unset') return 'unconfigured';
-  if (screeningLooksLikeFixture(list.source, ...list.regions.map((r) => r.reason))) return 'fixture';
+  if (screeningLooksLikeFixture(list.source, ...list.regions.flatMap((r) => [r.source, r.reason]))) return 'fixture';
   return 'counsel';
 }
 

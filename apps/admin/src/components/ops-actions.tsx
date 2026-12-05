@@ -3,9 +3,8 @@
 import { useRef, useState } from 'react';
 import { StepReplyView } from '@/components/approval-workbench';
 import { ControlDesk, type ControlAction } from '@/components/control-desk';
+import { REASON_MAX, REASON_MIN } from '@/lib/approval-fields';
 import {
-  REASON_MAX,
-  REASON_MIN,
   validReason,
   type CardFundingKind,
   type CardStatus,
@@ -440,7 +439,7 @@ const FUNDING_KEYS: Record<CardFundingKind, string> = { fund: 'fund', defund: 'd
 const POSITIVE = /^(?:0|[1-9]\d{0,19})(?:\.\d{1,18})?$/;
 
 /** Each kind's offer state, from the desk's own read of svc-bank (`bank.card-funding-offers`); null when that read failed. */
-export function fundingOffers(outcome: ReadOutcome | undefined): Record<CardFundingKind, string> | null {
+function fundingOffers(outcome: ReadOutcome | undefined): Record<CardFundingKind, string> | null {
   if (!outcome || outcome.part.kind !== 'ok' || outcome.part.data.shape !== 'record') return null;
   const cells = outcome.part.data.cells;
   const of = (key: string) => {

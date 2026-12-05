@@ -56,7 +56,7 @@ Empty facts never get a live badge even when lag is live.
 
 ### 1.5 Cube metrics stay definition + fixture until ETL exists
 
-Slice B view SQL remains documentation + fixture-tested. Stage-1 does **not** claim a running ClickHouse/dbt job. Vendor warehouse products stay Phase B late (Internet leverage full-horizon).
+Slice B cube views are fixture-tested and hold no SQL: each fact comes from the service that owns it. Stage-1 does **not** claim a running ClickHouse/dbt job. Vendor warehouse products stay Phase B late (Internet leverage full-horizon).
 
 ---
 

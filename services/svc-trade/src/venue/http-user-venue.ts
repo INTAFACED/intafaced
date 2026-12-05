@@ -1,4 +1,5 @@
 import {
+  VENUE_LANE_HEADER,
   VenueRefusalError,
   decodeVenueWire,
   encodeVenueWire,
@@ -8,10 +9,15 @@ import {
   type UserVenueDepositRoute,
   type UserVenueDescriptor,
   type UserVenueReads,
+  type AsOf,
+  type VenueBook,
+  type VenueBookListener,
   type VenueRefusal,
   type VenueSignature,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
+import { readServerEvents } from '@intafaced/contracts/push-stream';
+import { inPersonLane } from './venue-lane.js';
 
 /**
  * A `UserVenue` reached over HTTP: the TEST venue simulator's loopback server today
@@ -32,6 +38,8 @@ export interface HttpUserVenueOptions {
   /** Per call, milliseconds. */
   readonly timeoutMs: number;
   readonly fetch?: typeof fetch;
+  /** Told each read's path as it is sent, from inside the caller's call (venue-read-callers.ts names who asked). */
+  readonly onRead?: (path: string) => void;
 }
 
 /** `GET /venue`: the descriptor and the EIP-712 chain id the venue's actions name. */
@@ -40,6 +48,33 @@ export interface HttpVenueInfo {
   readonly chainId: number;
   /** Where a wallet sends a token to fund its account on this venue; `null` when the venue names none. */
   readonly depositRoute: UserVenueDepositRoute | null;
+  /** Where a person's browser makes their own-wallet reads itself; `null` when every read comes through the venue. */
+  readonly walletReads: VenueWalletReads | null;
+}
+
+/**
+ * A venue's public read endpoint, by address with no key, as `GET /venue` names it: the desk's own-wallet reads
+ * go there from the person's own browser, so they count against the person's IP and not the box's one.
+ */
+export interface VenueWalletReads {
+  /** An https origin, nothing after it. */
+  readonly baseUrl: string;
+  /** The venue's named perp DEXs, read beside its main one. */
+  readonly perpDexs: readonly string[];
+}
+
+/** The venue's wallet reads as `GET /venue` names them, or null; one that is named but malformed is not used. */
+export function readWalletReads(raw: unknown): VenueWalletReads | null {
+  if (raw === null || raw === undefined || typeof raw !== 'object' || !('baseUrl' in raw) || !('perpDexs' in raw)) return null;
+  const { baseUrl, perpDexs } = raw;
+  if (typeof baseUrl !== 'string' || !/^https:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(baseUrl)) return null;
+  if (!Array.isArray(perpDexs)) return null;
+  const dexs: string[] = [];
+  for (const d of perpDexs) {
+    if (typeof d !== 'string' || !/^[a-z0-9]{1,15}$/.test(d)) return null;
+    dexs.push(d);
+  }
+  return { baseUrl, perpDexs: dexs };
 }
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
@@ -69,6 +104,7 @@ export function readDepositRoute(raw: unknown): UserVenueDepositRoute | null {
   const confirmations =
     typeof r.confirmations === 'number' && Number.isSafeInteger(r.confirmations) && r.confirmations > 0 ? r.confirmations : null;
   const network = typeof r.network === 'string' && r.network.trim() !== '' ? r.network : null;
+  const warning = typeof r.warning === 'string' && r.warning.trim() !== '' ? r.warning : null;
   return {
     chainId: r.chainId,
     token,
@@ -78,6 +114,7 @@ export function readDepositRoute(raw: unknown): UserVenueDepositRoute | null {
     minimum,
     confirmations,
     network,
+    warning,
   };
 }
 
@@ -107,18 +144,24 @@ export function classifyFetchFailure(err: unknown): Failure {
 /** The client `connect` answers: the transport and `submit`, with every read from USER_VENUE_READS on it. */
 export type ConnectedHttpUserVenue = HttpUserVenue & UserVenueReads;
 
-export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit'> {
+/** After a book stream breaks, it is opened again no sooner than this. */
+const BOOK_STREAM_RETRY_MS = 1_000;
+/** A book stream that has sent nothing, not even its keepalive, for this long is treated as broken. */
+const BOOK_STREAM_SILENT_MS = 40_000;
+
+export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watchBook'> {
   private constructor(
     readonly venue: UserVenueDescriptor,
     readonly chainId: number,
     private readonly opts: HttpUserVenueOptions,
     readonly depositRoute: UserVenueDepositRoute | null = null,
+    readonly walletReads: VenueWalletReads | null = null,
   ) {}
 
   /** Read the venue's descriptor (`GET /venue`) and build the client. Throws `VenueRefusalError('venue_down')` when unreachable. */
   static async connect(opts: HttpUserVenueOptions): Promise<ConnectedHttpUserVenue> {
     const info = await HttpUserVenue.info(opts);
-    const client = new HttpUserVenue(info.venue, info.chainId, opts, info.depositRoute);
+    const client = new HttpUserVenue(info.venue, info.chainId, opts, info.depositRoute, info.walletReads);
     // Every read (venue-contracts user-venue-calls.ts): a new read is a line there, never a method here.
     return Object.assign(
       client,
@@ -135,7 +178,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit'> {
     } catch (err) {
       throw new VenueRefusalError({ ...unknownVenue, detail: `the venue did not answer: ${classifyFetchFailure(err).detail}` });
     }
-    let body: { venue?: UserVenueDescriptor; chainId?: unknown; deposit?: unknown };
+    let body: { venue?: UserVenueDescriptor; chainId?: unknown; deposit?: unknown; walletReads?: unknown };
     try {
       body = (await res.json()) as typeof body;
     } catch {
@@ -153,7 +196,12 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit'> {
     ) {
       throw new VenueRefusalError({ ...unknownVenue, detail: `the venue's descriptor is not usable (HTTP ${res.status})` });
     }
-    return { venue: v, chainId: body.chainId, depositRoute: readDepositRoute(body.deposit) };
+    return {
+      venue: v,
+      chainId: body.chainId,
+      depositRoute: readDepositRoute(body.deposit),
+      walletReads: readWalletReads(body.walletReads),
+    };
   }
 
   private down(detail: string): VenueRefusalError {
@@ -167,7 +215,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit'> {
     try {
       res = await f(new URL(path, this.opts.baseUrl), {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...(inPersonLane() ? { [VENUE_LANE_HEADER]: 'person' } : {}) },
         body: JSON.stringify(encodeVenueWire(body)),
         signal: AbortSignal.timeout(this.opts.timeoutMs),
       });
@@ -202,9 +250,72 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit'> {
 
   /** A call that moves nothing: any failure is the venue being down. */
   private async read<T>(path: string, body: unknown): Promise<T> {
+    this.opts.onRead?.(path);
     const answer = await this.post<T>(path, body);
     if (!answer.ok) throw this.down(`${this.venue.displayName}: ${path}: ${answer.failure.detail}`);
     return answer.value;
+  }
+
+  /**
+   * `UserVenue.watchBook`: the venue's `GET /book-stream`, its book pushed as it moves. A stream that breaks,
+   * ends or goes silent is told as `venue_down` and opened again after `BOOK_STREAM_RETRY_MS`; its first event is the
+   * whole book again, so nothing missed while it was away is kept.
+   */
+  watchBook(symbol: string, depth: number, listener: VenueBookListener): () => void {
+    const f = this.opts.fetch ?? fetch;
+    let stopped = false;
+    let current: AbortController | null = null;
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    const down = (detail: string) =>
+      listener.onRefusal({ venueId: this.venue.id, code: 'venue_down', detail: `${this.venue.displayName}: /book-stream: ${detail}` });
+    const open = async (): Promise<void> => {
+      if (stopped) return;
+      const abort = new AbortController();
+      current = abort;
+      let silence: ReturnType<typeof setTimeout> | null = null;
+      const heard = () => {
+        if (silence) clearTimeout(silence);
+        silence = setTimeout(() => abort.abort(new Error('silent')), BOOK_STREAM_SILENT_MS);
+        silence.unref?.();
+      };
+      try {
+        const url = new URL('/book-stream', this.opts.baseUrl);
+        url.searchParams.set('symbol', symbol);
+        url.searchParams.set('depth', String(depth));
+        const res = await f(url, { method: 'GET', headers: { accept: 'text/event-stream' }, signal: abort.signal });
+        if (!res.ok || !res.body) {
+          await res.body?.cancel();
+          down(`HTTP ${res.status}`);
+        } else {
+          heard();
+          await readServerEvents(
+            res.body,
+            (event) => {
+              if (stopped) return;
+              if (event.event === 'refusal') {
+                const refusal = decodeVenueWire<VenueRefusal>(JSON.parse(event.data));
+                listener.onRefusal({ ...refusal, venueId: refusal.venueId ?? this.venue.id });
+              } else listener.onBook(decodeVenueWire<AsOf<VenueBook>>(JSON.parse(event.data)));
+            },
+            heard,
+          );
+          if (!stopped) down('the stream ended');
+        }
+      } catch (err) {
+        if (!stopped) down(err instanceof Error ? err.message : String(err));
+      } finally {
+        if (silence) clearTimeout(silence);
+      }
+      if (stopped) return;
+      retry = setTimeout(() => void open(), BOOK_STREAM_RETRY_MS);
+      retry.unref?.();
+    };
+    void open();
+    return () => {
+      stopped = true;
+      if (retry) clearTimeout(retry);
+      current?.abort();
+    };
   }
 
   async submit(prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome> {

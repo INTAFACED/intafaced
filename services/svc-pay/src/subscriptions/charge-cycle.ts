@@ -107,6 +107,90 @@ export type StallReason = (typeof STALL_REASONS)[number];
 /** Statuses an execution row can carry (0010's enum). */
 export type CycleStatus = 'pending' | 'invoiced' | 'settled' | 'rejected' | 'skipped';
 
+export type FailureClass = 'soft' | 'hard';
+
+export const SOFT_FAILURE_CODES = [
+  'pay.rail_failed',
+  'pay.rail_outcome_unknown',
+  'pay.rail_pending',
+  'pay.failed',
+  'pay.subscription_driver_absent',
+  'rail.failed',
+  'rail.unavailable',
+  'rail.down',
+  'rail.timeout',
+  'rail.health_stale',
+  'rail.probe_failed',
+  'rail.marked_down',
+  'acquirer.unavailable',
+  'chain.unavailable',
+  'chain.broadcast_failed',
+  'chain.insufficient_confirmations',
+  'card.insufficient_funds',
+  'insufficient_funds',
+  'card.try_again_later',
+  'card.issuer_unavailable',
+  'card.network_error',
+  'card.processing_error',
+  'card.exceeds_withdrawal_limit',
+  'card.velocity_limit',
+  'card.temporary_hold',
+  'card.soft_decline',
+  'invoice.failed',
+] as const;
+
+export const HARD_DECLINE_CODES = [
+  'card.do_not_honor',
+  'do_not_honor',
+  'card.closed_account',
+  'card.account_closed',
+  'account_closed',
+  'card.declined',
+  'card.stolen',
+  'card.lost',
+  'card.expired',
+  'card.invalid',
+  'card.invalid_number',
+  'card.invalid_account',
+  'card.fraud',
+  'card.fraudulent',
+  'card.suspected_fraud',
+  'card.pickup',
+  'card.restricted',
+  'card.revoked',
+  'card.revocation_of_authorization',
+  'card.stop_payment',
+  'card.transaction_not_permitted',
+  'card.hard_decline',
+  'pay.rail_declined',
+  'pay.subscription_exceeds_mandate',
+  'pay.subscription_invoice_unpaid',
+  'pay.mandate_inactive',
+  'pay.mandate_not_found',
+  'pay.mandate_rail_absent',
+  'pay.merchant_inactive',
+  'pay.kyb_required',
+  'authorize.invalid_amount',
+  'bank.rejected',
+] as const;
+
+const SOFT_FAILURE_SET = new Set<string>(SOFT_FAILURE_CODES);
+const HARD_DECLINE_SET = new Set<string>(HARD_DECLINE_CODES);
+
+export function classifyFailureCode(code: string | null | undefined): FailureClass {
+  if (code == null) return 'soft';
+  const normalized = code.trim().toLowerCase();
+  if (normalized === '') return 'soft';
+  if (HARD_DECLINE_SET.has(normalized)) return 'hard';
+  if (SOFT_FAILURE_SET.has(normalized)) return 'soft';
+  if (normalized.startsWith('card.')) return 'hard';
+  return 'soft';
+}
+
+export function isHardDecline(code: string | null | undefined): boolean {
+  return classifyFailureCode(code) === 'hard';
+}
+
 /**
  * THE BUSINESS IDEMPOTENCY KEY.
  *
@@ -270,6 +354,7 @@ export interface LastCycle {
   readonly exhausted: boolean;
   /** When the last attempt on this period ran, for retry spacing. */
   readonly lastAttemptAt: Date | null;
+  readonly rejectionCode?: string | null;
 }
 
 export interface CycleFrame {
@@ -409,9 +494,13 @@ export function planChargeCycle(input: { frame: CycleFrame; last: LastCycle | nu
 
   // ── An unsettled period blocks the next one (futures ADR §Funding) ────────
   if (last !== null && last.status !== 'settled' && last.status !== 'skipped') {
-    if (last.exhausted || last.attemptCount >= MAX_ATTEMPTS_PER_CYCLE) {
-      // Every attempt spent. The period is NOT rolled forward and NOT recorded
-      // as zero — it stands as a failed period and the subscription stalls.
+    if (
+      last.exhausted ||
+      last.attemptCount >= MAX_ATTEMPTS_PER_CYCLE ||
+      (last.status === 'rejected' && isHardDecline(last.rejectionCode))
+    ) {
+      // Every attempt spent or a hard decline: the period is NOT rolled forward
+      // and NOT recorded as zero — it stands failed and the subscription stalls.
       return { kind: 'blocked', occurrence: last.occurrence, reason: 'arrears', nextRunAt: now };
     }
     const due = retryDueAt(frame, last.occurrence, last.attemptCount);

@@ -20,7 +20,7 @@ import { findMarket, pairOf, type DeskMarket } from '../trade/desk/market';
 import type { ChartHost } from './chart-host';
 import { CHART_STYLES, type ChartStyle, type ColourScheme } from './chart-style';
 import { chartsCopy } from './copy';
-import { Dialog, DialogContent, DialogTitle, navigate, StateBlock } from './deps';
+import { Dialog, navigate, StateBlock } from './deps';
 import {
   applyChange,
   cellsFor,
@@ -48,7 +48,8 @@ import { MarketChartWidget, type AddonView, type WidgetProps } from './MarketCha
 import { joinedNonce, type GroupCommands } from './group-commands';
 import { StudiesBar } from './studies/StudiesBar';
 import type { StudyKind } from './studies/catalogue';
-import { OWNER_VALUE_UNSET, ownerValue, useChartOwnerValues } from './owner-values';
+import { OWNER_VALUE_UNSET, ownerValue, useChartOwnerCounts, useChartOwnerValues } from './owner-values';
+import { useChartSource } from '../trade/chart/chart-source';
 import { chartsHref, type WorkbenchSetting } from './workbench';
 
 const LAYOUT_LABEL = {
@@ -61,7 +62,7 @@ const GROUP_LABEL = { blue: 'Group blue', green: 'Group green', orange: 'Group o
 const SYNC_LABEL = { symbol: 'Sync symbol', interval: 'Sync interval', crosshair: 'Sync crosshair', range: 'Sync range' } as const;
 
 /** Every key the workbench binds, in the order the help list shows them. The help list is built from this table. */
-export const SHORTCUTS = [
+const SHORTCUTS = [
   { keys: 'Alt+Enter', action: 'Key maximise' },
   { keys: 'Alt+1 … Alt+6', action: 'Key style' },
   { keys: 'Alt+R', action: 'Key replay' },
@@ -95,7 +96,10 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
   const [grid, setGrid] = useDeviceSetting<GridSetting>(gridKey(userId, workbench), DEFAULT_GRID, isGridSetting);
   // The object tree's indicator slot, filled by the main chart's studies bar.
   const [treeSlot, setTreeSlot] = useState<HTMLElement | null>(null);
-  const owner = useChartOwnerValues(market.symbol);
+  const source = useChartSource();
+  const engineOwner = useChartOwnerValues(market.symbol, source.kind === 'engine');
+  const venueOwner = useChartOwnerCounts(source.kind === 'venue');
+  const owner = source.kind === 'venue' ? venueOwner : engineOwner;
   const limit: LimitRead = ownerValue(owner, 'chartCountLimit');
   const limitKey = limit.ok ? String(limit.value) : limit.why;
   const [refused, setRefused] = useState<LayoutId | null>(null);
@@ -523,9 +527,8 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
           />
         )}
       </div>
-      <Dialog open={help} onOpenChange={setHelp}>
-        <DialogContent>
-          <DialogTitle>{t('Shortcuts')}</DialogTitle>
+      {help ? (
+        <Dialog title={t('Shortcuts')} closeLabel={t('Close shortcuts')} onClose={() => setHelp(false)}>
           <dl className="cg-keys" data-testid="shortcut-list">
             {SHORTCUTS.map((row) => (
               <div key={row.keys}>
@@ -537,8 +540,8 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
             ))}
           </dl>
           <p className="cg-keys-note">{t('Keys note')}</p>
-        </DialogContent>
-      </Dialog>
+        </Dialog>
+      ) : null}
     </div>
   );
 }

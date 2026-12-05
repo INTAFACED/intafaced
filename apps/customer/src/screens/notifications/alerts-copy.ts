@@ -2,6 +2,7 @@ import { defineCopy } from '../../shared/i18n';
 
 // Price alerts in the Notifications centre. Plain words: no service names, no codes. Every switched-off control has its reason beside it.
 const en = {
+  deskAlerts: 'Open your alerts on the futures desk',
   deliveryLegend: 'Where this alert reaches you',
   deliveryInApp: 'In the app (always on)',
   deliveryEmail: 'Email',
@@ -117,6 +118,12 @@ const en = {
   below: 'At or below',
   priceLabel: 'Price ({quote})',
   priceLabelNoMarket: 'Price',
+  quoteLast: 'Last price',
+  quoteBid: 'Best bid',
+  quoteAsk: 'Best ask',
+  quoteLoading: 'Reading this market’s price…',
+  quoteFailed: 'This market’s price could not be read right now.',
+  quoteEmpty: 'This market has no price yet: no trades and no orders.',
   priceHint: 'Digits and one decimal point, for example 65000.50. The price is saved exactly as you type it.',
   priceEmpty: 'Enter a price.',
   priceInvalid: 'Enter a price above zero, using digits and at most one decimal point.',
@@ -333,6 +340,7 @@ const en = {
 } as const;
 
 const es = {
+  deskAlerts: 'Abre tus alertas en la mesa de futuros',
   deliveryLegend: 'Por dónde te llega esta alerta',
   deliveryInApp: 'En la aplicación (siempre activo)',
   deliveryEmail: 'Correo electrónico',
@@ -449,6 +457,12 @@ const es = {
   below: 'En o por debajo de',
   priceLabel: 'Precio ({quote})',
   priceLabelNoMarket: 'Precio',
+  quoteLast: 'Último precio',
+  quoteBid: 'Mejor oferta de compra',
+  quoteAsk: 'Mejor oferta de venta',
+  quoteLoading: 'Leyendo el precio de este mercado…',
+  quoteFailed: 'No se pudo leer el precio de este mercado ahora mismo.',
+  quoteEmpty: 'Este mercado aún no tiene precio: no hay operaciones ni órdenes.',
   priceHint: 'Dígitos y un solo punto decimal, por ejemplo 65000.50. El precio se guarda exactamente como lo escribes.',
   priceEmpty: 'Introduce un precio.',
   priceInvalid: 'Introduce un precio mayor que cero, con dígitos y como máximo un punto decimal.',
@@ -617,6 +631,7 @@ const es = {
 } as const;
 
 const fr = {
+  deskAlerts: 'Ouvrir vos alertes sur le poste de contrats à terme',
   deliveryLegend: 'Par où cette alerte vous parvient',
   deliveryInApp: 'Dans l’application (toujours actif)',
   deliveryEmail: 'E-mail',
@@ -737,6 +752,12 @@ const fr = {
   below: 'Au niveau ou en dessous de',
   priceLabel: 'Prix ({quote})',
   priceLabelNoMarket: 'Prix',
+  quoteLast: 'Dernier prix',
+  quoteBid: 'Meilleure offre d’achat',
+  quoteAsk: 'Meilleure offre de vente',
+  quoteLoading: 'Lecture du prix de ce marché…',
+  quoteFailed: 'Le prix de ce marché n’a pas pu être lu pour le moment.',
+  quoteEmpty: 'Ce marché n’a pas encore de prix : aucune transaction ni ordre.',
   priceHint: 'Des chiffres et un seul point décimal, par exemple 65000.50. Le prix est enregistré exactement comme vous le saisissez.',
   priceEmpty: 'Saisissez un prix.',
   priceInvalid: 'Saisissez un prix supérieur à zéro, avec des chiffres et au plus un point décimal.',

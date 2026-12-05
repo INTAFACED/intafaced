@@ -62,6 +62,8 @@ export class SigninMethodError extends Error {
   constructor(
     readonly code: SigninMethodCode,
     message: string = code,
+    /** `retryAfterSeconds` on `identity.phone_code_too_soon`: when the next texted code may be asked for. */
+    readonly details?: { readonly retryAfterSeconds: number },
   ) {
     super(message);
     this.name = 'SigninMethodError';
@@ -317,11 +319,17 @@ export async function sendPhoneLinkCode(sql: Sql, config: PhoneConfig, userId: s
   const expiresAt = new Date(now.getTime() + PHONE_CODE_TTL_MS);
   await transaction(sql, async (tx) => {
     await readUser(tx, userId, true);
-    const [recent] = await tx<Array<{ n: number; last: Date | null }>>`
-      SELECT count(*)::int AS n, max(created_at) AS last FROM auth_flows
+    const [recent] = await tx<Array<{ n: number; last: Date | null; oldest: Date | null }>>`
+      SELECT count(*)::int AS n, max(created_at) AS last, min(created_at) AS oldest FROM auth_flows
       WHERE user_id = ${userId} AND kind = 'phone_link' AND created_at > ${new Date(now.getTime() - 3_600_000)}`;
-    if (recent && (recent.n >= PHONE_CODE_HOURLY || (recent.last && now.getTime() - recent.last.getTime() < PHONE_CODE_RESEND_MS))) {
-      throw new SigninMethodError('identity.phone_code_too_soon', 'Wait a little before asking for another code');
+    const free = Math.max(
+      recent?.last ? recent.last.getTime() + PHONE_CODE_RESEND_MS : 0,
+      recent && recent.n >= PHONE_CODE_HOURLY && recent.oldest ? recent.oldest.getTime() + 3_600_000 : 0,
+    );
+    if (free > now.getTime()) {
+      throw new SigninMethodError('identity.phone_code_too_soon', 'Wait a little before asking for another code', {
+        retryAfterSeconds: Math.max(1, Math.ceil((free - now.getTime()) / 1000)),
+      });
     }
     await tx`
       UPDATE auth_flows SET status = 'consumed', consumed_at = ${now}

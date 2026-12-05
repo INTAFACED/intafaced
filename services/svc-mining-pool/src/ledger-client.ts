@@ -1,5 +1,6 @@
 import { createHttpLedgerClient, type LedgerClient } from '@intafaced/ledger-client';
-import { serviceCallSigner, type ServiceAuthMode, type ServiceSigner } from '@intafaced/contracts';
+import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
 /**
  * Budget for svc-ledger posts.
@@ -46,7 +47,7 @@ export function createLedgerClient(
   baseUrl: string,
   internalSecret: string,
   s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
-): Pick<LedgerClient, 'post' | 'getTxByKey'> {
+): Pick<LedgerClient, 'postRecipe' | 'getTxByKey'> {
   const writer = createHttpLedgerClient({
     baseUrl,
     sign: serviceCallSigner({ service: 'svc-mining-pool', audience: 'svc-ledger', legacySecret: internalSecret, s2s }),
@@ -57,7 +58,7 @@ export function createLedgerClient(
   });
 
   return {
-    post: (request) => writer.post(request),
+    postRecipe: (call) => writer.postRecipe(call),
     getTxByKey: (idempotencyKey) => writer.getTxByKey(idempotencyKey),
   };
 }

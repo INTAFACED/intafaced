@@ -3,6 +3,7 @@
 // touched files gain a finding, in CI and before a push; tooling/lint/ratchet.json names the few rules that only print.
 import { copyRules } from './copy-rules.js';
 import { absentRules } from './absent-rule.js';
+import { boxOwnReadRules } from './box-own-read-rule.js';
 import { assetIdRules } from './asset-id-rule.js';
 import { moneyRules } from './money-rules.js';
 import { sharedMarketRules } from './shared-market-rule.js';
@@ -16,17 +17,34 @@ import { retryActionRules } from './retry-action-rule.js';
 import { signInRetryRules } from './sign-in-retry-rule.js';
 import { signInInStepRules } from './sign-in-in-step-rule.js';
 import { historyCommentRules } from './history-comment-rule.js';
+import { newCommentRules } from './new-comment-rule.js';
 import { journeyCopyRules } from './journey-copy-rule.js';
 import { repeatRules } from './repeat-rules.js';
 import { staleReadRules } from './stale-read-rule.js';
 import { stepPictureRules } from './step-picture-rule.js';
 import { handClockRules } from './hand-clock-rule.js';
+import { deepEntryRules } from './deep-entry-rule.js';
 import { restartServiceRules } from './restart-service-rule.js';
 import { storedSearchRules } from './stored-search-rule.js';
 import { callByNameRules } from './call-by-name-rule.js';
 import { runtimeSwapRules } from './runtime-swap-rule.js';
+import { rawLedgerPostRules } from './raw-ledger-post-rule.js';
+import { postOutcomeRules } from './post-outcome-rule.js';
+import { unlockedReadRules } from './unlocked-read-rule.js';
+import { switchRouterRules } from './switch-router-rule.js';
+import { bankListRules } from './bank-list-rule.js';
 import { crossFeatureImportRules } from './cross-feature-import-rule.js';
 import { sourceTextTestRules } from './source-text-test-rule.js';
+import { composeOnlyRules } from './compose-only-rule.js';
+import { serviceSentenceRules } from './service-sentence-rule.js';
+import { kitLookRules } from './kit-look-rules.js';
+import { testPostgresRules } from './test-postgres-rule.js';
+import { localeFormatRules } from './locale-format-rule.js';
+import { rawStreamRules } from './raw-stream-rule.js';
+import { oldKitRules } from './old-kit-rule.js';
+import { ownMarketReadRules } from './own-market-read-rule.js';
+import { tradingWalletRules } from './trading-wallet-rule.js';
+import { handVenueAnswerRules } from './hand-venue-answer-rule.js';
 
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__)\/)/u;
 const isTest = (context) => TEST_FILE.test(context.filename ?? context.getFilename());
@@ -134,10 +152,11 @@ const containsSetTimeout = (node) => {
   return found;
 };
 // What a fixed wait in a test becomes. A record's expiry or window passing: age that record with the TEST age door
-// (agePast, the test-age helper in apps/customer/tests/real-app; svc-trade, svc-campaigns and svc-bank mount it so far). Something that happens: await its locator, response or event.
-// A unit test's timer: vi.useFakeTimers(). Proving nothing happens for a while has no event: keep the wait and say why.
+// (agePast, the test-age helper in apps/customer/tests/real-app). Something that happens: await its locator, response or event.
+// A unit test's timer: vi.useFakeTimers(). Proving a timer's worker did nothing: run one pass of it through its service's
+// signed job door (jobPass) and check what the pass did. Only a wait no pass replaces is kept, with its reason.
 const waitFix = (rule) =>
-  `an expiry or window: age the record with agePast (the test-age helper in apps/customer/tests/real-app; svc-trade, svc-campaigns and svc-bank have the door today, another service mounts packages/service-kit test-age.ts first); an outcome: await its locator, response or event; a unit test's timer: vi.useFakeTimers(); proving nothing happens: keep the wait with \`// oxlint-disable-next-line garden/${rule} -- why\``;
+  `an expiry or window: age the record with agePast (the test-age helper in apps/customer/tests/real-app; a service with TEST_AGE_DOOR in tooling/scripts/local-stack-services has the door, another mounts packages/service-kit test-age-door.ts first); an outcome: await its locator, response or event; a unit test's timer: vi.useFakeTimers(); proving a timer's worker did nothing: run one pass through its service's signed job door with jobPass (apps/customer/tests/real-app/job-pass.mjs; export the service's pass there, as botPass is) and check what the pass did; a wait no pass replaces: keep it with \`// oxlint-disable-next-line garden/${rule} -- why\``;
 const SLEEP_CALLS = new Set(['sleep', 'delay', 'wait', 'pause', 'waitMs']);
 const noRealClockWaitInTests = {
   meta: { type: 'problem', docs: { description: 'Tests wait on an event or a fake clock, never on the wall clock.' } },
@@ -208,6 +227,7 @@ export default {
     'no-wait-for-timeout': noWaitForTimeout,
     ...copyRules,
     ...absentRules,
+    ...boxOwnReadRules,
     ...assetIdRules,
     ...moneyRules,
     ...sharedMarketRules,
@@ -220,16 +240,33 @@ export default {
     ...signInRetryRules,
     ...signInInStepRules,
     ...historyCommentRules,
+    ...newCommentRules,
     ...journeyCopyRules,
     ...repeatRules,
     ...staleReadRules,
     ...stepPictureRules,
     ...handClockRules,
+    ...deepEntryRules,
+    ...testPostgresRules,
     ...restartServiceRules,
     ...storedSearchRules,
     ...callByNameRules,
     ...runtimeSwapRules,
+    ...rawLedgerPostRules,
+    ...postOutcomeRules,
+    ...unlockedReadRules,
+    ...switchRouterRules,
+    ...bankListRules,
     ...crossFeatureImportRules,
     ...sourceTextTestRules,
+    ...composeOnlyRules,
+    ...serviceSentenceRules,
+    ...kitLookRules,
+    ...localeFormatRules,
+    ...rawStreamRules,
+    ...oldKitRules,
+    ...ownMarketReadRules,
+    ...tradingWalletRules,
+    ...handVenueAnswerRules,
   },
 };

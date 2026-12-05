@@ -1,17 +1,16 @@
 import { AuthError, requireScope, type Principal } from '@intafaced/auth';
-import { createEdgeContext, type EdgeRequest } from '@intafaced/contracts';
+import type { EdgeRequest } from '@intafaced/contracts';
+import { createEdgeContext } from '@intafaced/contracts/edge';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { classifyPostOutcome, formatAmount, LedgerError, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { classifyPostOutcome, formatAmount, LedgerError, parseAmount, type Amount, provesPostNotCommitted } from '@intafaced/ledger-client';
 import { mul } from '@intafaced/ledger-client/money';
 import { edgeTrustFromEnv } from '@intafaced/config';
 import { env } from '../env.js';
 import { orderIdFor } from './ids.js';
 import { readNetPositionOnMatching } from './matching-close.js';
 import type { MatchingClient } from './matching-client.js';
-import { classifyHoldPostError } from './hold-outcome.js';
 import { TradeService, type PlaceOrderInput } from './trade-service.js';
 // The close is reduce-only at the engine; that door forwards the flag, so it is installed wherever the close is.
-import './reduce-only-place.js';
 import { TradeError, type Market, type OrderRecord, type OrderSide } from './types.js';
 import type { EdgeTrust } from '../edge-trust.js';
 import { POSTING_FROZEN, POSTING_FROZEN_MESSAGE, publicLedgerCode, SETTLEMENT_PENDING } from '../ledger-public-code.js';
@@ -41,8 +40,6 @@ export type CloseSpotPositionInput = {
   clientOrderId: string;
 };
 
-const FLAG = Symbol.for('intafaced.trade.closeSpotPosition');
-
 let boundTrade: TradeService | null = null;
 
 export function bindCloseSpotTrade(svc: TradeService): void {
@@ -68,11 +65,12 @@ export function sumBuyFillNotional(fills: readonly { readonly price: string; rea
 }
 
 /**
- * Unit tests in close-position.flatten-hold and slice-futures-amounts still call this. A definite refusal is the one
- * set in `hold-outcome.ts`, so the two never drift. The close itself now holds before the engine (`placeOrder`).
+ * Unit tests in close-position.flatten-hold and slice-futures-amounts still call this. Only a named refusal of the
+ * only attempt (`provesPostNotCommitted`, `classifyPostOutcome`) deletes. The close itself now holds before the engine
+ * (`placeOrder`).
  */
 export function closeHoldFailureAction(err: unknown): 'keep_recovery' | 'delete_intent' {
-  return classifyHoldPostError(err) === 'refused' ? 'delete_intent' : 'keep_recovery';
+  return provesPostNotCommitted(err) && classifyPostOutcome(err) === 'refused' ? 'delete_intent' : 'keep_recovery';
 }
 
 function closeOrderInput(marketId: string, clientOrderId: string, side: OrderSide, qty: Amount): PlaceOrderInput {
@@ -138,15 +136,11 @@ export class CloseNotFundedError extends Error {
   }
 }
 
-export function installClosePosition(ctor: typeof TradeService): void {
-  const proto = ctor.prototype as unknown as {
-    closeSpotPosition?: (principal: Principal, input: CloseSpotPositionInput) => Promise<OrderRecord>;
-    [FLAG]?: true;
-  };
-  if (proto[FLAG]) return;
-  proto[FLAG] = true;
-  proto.closeSpotPosition = function (this: TradeService, principal: Principal, input: CloseSpotPositionInput) {
-    return closeSpotPosition(this, principal, input);
+export function withClosePosition(Base: typeof TradeService): typeof TradeService {
+  return class ClosePosition extends Base {
+    closeSpotPosition(principal: Principal, input: CloseSpotPositionInput) {
+      return closeSpotPosition(this, principal, input);
+    }
   };
 }
 
@@ -257,5 +251,3 @@ export function attachBoundClosePosition(app: FastifyInstance): void {
     closeSpotPosition: (principal, input) => closeSpotPosition(trade, principal, input),
   });
 }
-
-installClosePosition(TradeService);

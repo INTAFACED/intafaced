@@ -223,20 +223,37 @@ test(`${J} #8 a private address while signed out goes to sign-in and back to tha
   await expect(page.getByRole('main').getByRole('link', { name: 'Sign in' })).toHaveCount(0);
 });
 
-test(`${J} #2 several wrong passwords give a typed lockout with the minutes left`, async ({ page, browser }) => {
+test(`${J} #2 several wrong passwords give a typed lockout with the minutes left`, async ({ page, browser, stepPicture }) => {
   const who = await account(browser);
   await page.goto('/login');
   const refusal = page.getByTestId('failure');
-  // The stack's TEST owner value: ten wrong passwords in fifteen minutes, then a pause.
+  /** The page's own auth.login answer to one sign-in: its status, typed code and the seconds left it carries. */
+  const signIn = async (password) => {
+    const answered = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/auth.login'));
+    await fillSignIn(page, who.email, password);
+    const res = await answered;
+    const data = (await res.json()).error?.data ?? {};
+    return { status: res.status(), code: data.intafacedCode ?? data.cause?.code ?? data.code, retryAfterSeconds: data.retryAfterSeconds };
+  };
+  // svc-identity's password policy (ATTEMPT_POLICY.password): ten wrong passwords in fifteen minutes lock sign-in for
+  // fifteen minutes. All ten are still checked and refused as wrong passwords; the tenth is the last permitted guess and
+  // sets the lock (attempt-lockout.ts), so a lock after nine fails here.
   for (let i = 0; i < 10; i++) {
-    await fillSignIn(page, who.email, `${who.password}-wrong-${i}`);
+    expect((await signIn(`${who.password}-wrong-${i}`)).code, `wrong password ${i + 1}`).toBe('auth.invalid_credentials');
     await expect(refusal).toContainText('Those details did not work');
     await page.reload();
   }
-  await fillSignIn(page, who.email, who.password);
-  // Even the right password waits out the pause, and the page says how long.
-  await expect(page.getByRole('alert')).toContainText(/Too many tries\. You can try again in \d+ min\./);
+  // Even the right password waits out the pause: a typed lockout, with the time left in the reply.
+  const locked = await signIn(who.password);
+  expect(locked.status).toBe(429);
+  expect(locked.code).toBe('auth.too_many_attempts');
+  expect(locked.retryAfterSeconds).toBeGreaterThan(0);
+  expect(locked.retryAfterSeconds).toBeLessThanOrEqual(15 * 60);
+  // The page says the minutes left, the reply's seconds rounded up to whole minutes, and stays on sign-in.
+  const minutes = Math.max(1, Math.ceil(locked.retryAfterSeconds / 60));
+  await expect(refusal).toHaveText(`Too many tries. You can try again in ${minutes} min.`);
   await expect(page).toHaveURL(/\/login/);
+  await stepPicture();
 });
 
 /**
@@ -475,7 +492,7 @@ test(`${J} #5 a new device's sign-in waits until a signed-in session on a truste
 
   // The signed-in session sees the waiting sign-in and approves it, confirmed with its authenticator.
   await trusted.goto('/uc/safe');
-  const card = trusted.locator('section.security__trusted-devices');
+  const card = trusted.locator('section[data-card="trusted-devices"]');
   await expect(card.getByRole('heading', { name: 'Waiting for your approval' })).toBeVisible({ timeout: 15_000 });
   const approve = card.getByRole('button', { name: /^Approve / });
   await expect(approve).toHaveCount(1);
@@ -674,7 +691,11 @@ test.describe('passkeys', () => {
     ).toHaveCount(1);
   });
 
-  test(`${J} #6 a second step: the authenticator code or a passkey; a code used twice is refused`, async ({ page, browser }) => {
+  test(`${J} #6 a second step: the authenticator code or a passkey; a code used twice is refused`, async ({
+    page,
+    browser,
+    stepPicture,
+  }) => {
     test.setTimeout(150_000);
     const { totp } = await import(path.join(ROOT, 'services/svc-identity/dist/auth/totp.js'));
     const who = person('mf');
@@ -685,42 +706,67 @@ test.describe('passkeys', () => {
     await forgetSession(page);
     await page.goto('/login');
     await page.fill('input[name=identifier]', who.handle);
-    await page.getByRole('button', { name: 'Use a passkey' }).click();
+    await page.getByRole('button', { name: 'Use a passkey', exact: true }).click();
     await expect(page).not.toHaveURL(/\/login/);
-    let { secret, step } = await addAuthenticator(page, totp);
+    let { secret, step } = await addAuthenticator(page, totp, { passkey: true });
 
+    /** The page's own auth.login answer to one password sign-in: its status and typed code. */
+    const signIn = async (on) => {
+      const answered = on.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/auth.login'));
+      await fillSignIn(on, who.email, who.password);
+      const res = await answered;
+      const data = (await res.json()).error?.data ?? {};
+      return { status: res.status(), code: data.intafacedCode ?? data.cause?.code ?? data.code };
+    };
+    const askedBoth =
+      'Your password is right. Confirm with one of your passkeys, or enter your password again with the six-digit code from your authenticator app or a recovery code.';
+
+    // The passkey as the second step: the right password alone is answered with the second step, on this page, offering
+    // the account's passkey or the authenticator code (I-signin-sessions-10); the passkey answers it and signs in.
+    await forgetSession(page);
+    await page.goto('/login');
+    expect(await signIn(page)).toEqual({ status: 401, code: 'auth.mfa_required' });
+    await expect(page.getByRole('alert')).toContainText(askedBoth);
+    await expect(page).toHaveURL(/\/login/);
+    const passkeyStep = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/auth.loginSecondStepPasskey'));
+    await page.getByRole('button', { name: 'Use your passkey', exact: true }).click();
+    const passkeyAnswer = await passkeyStep;
+    expect(passkeyAnswer.status()).toBe(200);
+    expect((await passkeyAnswer.json()).result.data.accessToken).toBeTruthy();
+    await expect(page).not.toHaveURL(/\/login/);
+    // Signed in: Security opens with this session in its device list.
+    await page.goto('/uc/safe');
+    await expect(
+      page.getByRole('region', { name: 'Your devices', exact: true }).getByTestId('security__row').filter({ hasText: 'This device' }),
+    ).toHaveCount(1);
+
+    // The authenticator code as the second step, on another browser: asked the same, then the password again with the
+    // code signs in.
     const fresh = await browser.newContext({ baseURL: PASSKEY_ORIGIN });
     const other = await fresh.newPage();
     await other.goto('/login');
-    await fillSignIn(other, who.email, who.password);
-    // The right password alone asks for the second step, on this page: the account's passkey, or the authenticator code
-    // with the password again (I-signin-sessions-10).
-    await expect(other.getByRole('alert')).toContainText(
-      'Confirm with one of your passkeys, or enter your password again with the six-digit code from your authenticator app',
-    );
+    expect(await signIn(other)).toEqual({ status: 401, code: 'auth.mfa_required' });
+    await expect(other.getByRole('alert')).toContainText(askedBoth);
     await expect(other).toHaveURL(/\/login/);
     let used;
     ({ code: used, step } = await nextCode(totp, secret, step));
     await other.fill('input[name=totp]', used);
-    await fillSignIn(other, who.email, who.password);
+    const withCode = await signIn(other);
+    expect(withCode.status).toBe(200);
     await expect(other).not.toHaveURL(/\/login/);
     await fresh.close();
 
-    // The same code again, from another browser, is refused.
+    // The same code again, from a third browser, is refused with its typed code and stays on sign-in.
     const again = await browser.newContext({ baseURL: PASSKEY_ORIGIN });
     const third = await again.newPage();
     await third.goto('/login');
     await third.fill('input[name=totp]', used);
-    await fillSignIn(third, who.email, who.password);
-    await expect(third.getByRole('alert')).toContainText('That code did not work. Every code works only once');
+    expect(await signIn(third)).toEqual({ status: 401, code: 'auth.mfa_invalid' });
+    await expect(third.getByRole('alert')).toContainText(
+      'That code did not work. Every code works only once, and an app code changes every 30 seconds. Enter your password again with a new code.',
+    );
     await expect(third).toHaveURL(/\/login/);
+    await stepPicture(third);
     await again.close();
-
-    // A passkey is a second step on its own.
-    await forgetSession(page);
-    await page.goto('/login');
-    await page.fill('input[name=identifier]', who.handle);
-    await page.getByRole('button', { name: 'Use a passkey' }).click();
-    await expect(page).not.toHaveURL(/\/login/);
   });
 });

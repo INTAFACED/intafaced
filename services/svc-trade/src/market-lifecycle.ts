@@ -20,7 +20,7 @@ import {
   type CorrectionLink,
 } from '@intafaced/exchange-contract';
 import { authorityEvidenceSchema } from '@intafaced/exchange-contract';
-import { isScheduleKey, isScheduleOpen, TRADING_SCHEDULES } from '@intafaced/contracts';
+import { isScheduleKey, isScheduleOpen, TRADING_SCHEDULES } from '@intafaced/contracts/instruments';
 import type { Market } from './spot/types.js';
 import type { MatchingClient, MatchingUnavailableError } from './spot/matching-client.js';
 
@@ -195,11 +195,12 @@ export class MarketLifecyclePublicationChainError extends Error {
 /**
  * LOCAL-TEST STAND-INS (Nitro-approved 2026-10-13, local only).
  *
- * The local test stack publishes lifecycle records whose `authority.actorId`,
- * `authority.grantId` or `dossier.dossierId` start with `local-test:`. Such a
- * record is a stand-in for a real authority decision. It may exist only when
- * `APP_ENV` is exactly `dev` or `test`; an unset or empty `APP_ENV` counts as
- * NOT dev (the raw value is read, never the schema's `dev` default).
+ * The local test stack publishes lifecycle records carrying a `local-test:`
+ * marker in any field (or in `authorityScope`'s action segment after
+ * `market:<marketId>:`). Such a record is a stand-in for a real authority
+ * decision. It may exist only when `APP_ENV` is exactly `dev` or `test`; an
+ * unset or empty `APP_ENV` counts as NOT dev (the raw value is read, never
+ * the schema's `dev` default).
  *
  *   publish  outside dev/test -> 409 `trade.lifecycle_local_test_fixture_refused`, nothing written
  *   read     outside dev/test -> treated as no authority (AUTHORITY_UNAVAILABLE, orders refused)
@@ -215,12 +216,37 @@ export class MarketLifecycleLocalTestFixtureError extends Error {
   }
 }
 
+function collectLocalTestMarkerFields(value: unknown, path: string, out: string[]): void {
+  if (typeof value === 'string') {
+    if (hasLocalTestMarker(value)) out.push(path);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i += 1) {
+      collectLocalTestMarkerFields(value[i], `${path}[${i}]`, out);
+    }
+    return;
+  }
+  if (value !== null && typeof value === 'object') {
+    for (const [key, entry] of Object.entries(value)) {
+      collectLocalTestMarkerFields(entry, path === '' ? key : `${path}.${key}`, out);
+    }
+  }
+}
+
 /** The publication fields that carry a `local-test:` marker. Empty means the record is not a stand-in. */
 export function lifecycleLocalTestMarkerFields(publication: MarketLifecyclePublication): string[] {
   const fields: string[] = [];
-  if (hasLocalTestMarker(publication.authority.actorId)) fields.push('authority.actorId');
-  if (hasLocalTestMarker(publication.authority.grantId)) fields.push('authority.grantId');
-  if (hasLocalTestMarker(publication.dossier.dossierId)) fields.push('dossier.dossierId');
+  collectLocalTestMarkerFields(publication, '', fields);
+  const trimmedScope = publication.authorityScope.trim();
+  const scopePrefix = `market:${publication.marketId.trim()}:`;
+  if (
+    !fields.includes('authorityScope') &&
+    trimmedScope.startsWith(scopePrefix) &&
+    hasLocalTestMarker(trimmedScope.slice(scopePrefix.length))
+  ) {
+    fields.push('authorityScope');
+  }
   return fields;
 }
 
@@ -240,13 +266,27 @@ function isRefusedLocalTestPublication(publication: MarketLifecyclePublication, 
  */
 export async function assertNoLocalTestLifecycleRows(sql: Sql, env: LifecycleEnv = process.env): Promise<void> {
   if (isExplicitDevOrTest(env.APP_ENV)) return;
-  const pattern = `${LOCAL_TEST_MARKER_PREFIX}%`;
+  const markerRegex = `^[[:space:]]*${LOCAL_TEST_MARKER_PREFIX}`;
+  const jsonPath = `$.** ? (@.type() == "string" && @ like_regex "${markerRegex}" flag "i")`;
   const rows = await sql<Array<{ evidence_id: string }>>`
     SELECT evidence_id FROM trade.market_lifecycle_evidence
     WHERE evidence_kind = 'AUTHORITY_DOSSIER'
-      AND (   lower(btrim(publication #>> '{authority,actorId}')) LIKE ${pattern}
-           OR lower(btrim(publication #>> '{authority,grantId}')) LIKE ${pattern}
-           OR lower(btrim(publication #>> '{dossier,dossierId}')) LIKE ${pattern})
+      AND (
+        jsonb_path_exists(publication, ${jsonPath}::jsonpath)
+        OR (
+          jsonb_typeof(publication) = 'object'
+          AND publication ? 'marketId'
+          AND publication ? 'authorityScope'
+          AND left(
+                regexp_replace(publication->>'authorityScope', '^[[:space:]]+', ''),
+                length('market:' || regexp_replace(publication->>'marketId', '^[[:space:]]+|[[:space:]]+$', '', 'g') || ':')
+              ) = ('market:' || regexp_replace(publication->>'marketId', '^[[:space:]]+|[[:space:]]+$', '', 'g') || ':')
+          AND substr(
+                regexp_replace(publication->>'authorityScope', '^[[:space:]]+', ''),
+                length('market:' || regexp_replace(publication->>'marketId', '^[[:space:]]+|[[:space:]]+$', '', 'g') || ':') + 1
+              ) ~* ${markerRegex}
+        )
+      )
     LIMIT 5
   `;
   if (rows.length > 0) {
@@ -526,6 +566,14 @@ export class MarketLifecycleAuthority implements MarketLifecyclePort {
   }
 }
 
+/**
+ * A paper option order is recorded by svc-trade alone: it never reaches the matching engine or the ledger
+ * (`placePaperOrderIsolated`). So it needs no book there, and it stops only when every plane is off, as placement does.
+ */
+export function isPaperOption(market: Pick<Market, 'kind' | 'paper'>): boolean {
+  return market.kind === 'options' && market.paper;
+}
+
 /** SQL-backed authority used by every projection and fresh-order gate. */
 export class SqlMarketLifecycleAuthority implements MarketLifecyclePort {
   constructor(
@@ -544,7 +592,12 @@ export class SqlMarketLifecycleAuthority implements MarketLifecyclePort {
       risk?: AdmissionReadiness;
       matching?: AdmissionReadiness;
     } = {};
-    const productEnabled = market.kind === 'futures' ? this.options.futuresEnabled : this.options.spotEnabled;
+    const paperOption = isPaperOption(market);
+    const productEnabled = paperOption
+      ? this.options.spotEnabled || this.options.futuresEnabled
+      : market.kind === 'futures'
+        ? this.options.futuresEnabled
+        : this.options.spotEnabled;
     const status = String(market.status);
     const knownStatus = new Set(['pending', 'active', 'halted', 'delisted']).has(status);
     if (!knownStatus) {
@@ -564,24 +617,9 @@ export class SqlMarketLifecycleAuthority implements MarketLifecyclePort {
     } else {
       readiness.risk = { status: 'READY', evidenceRefs: [evidenceId(market, 'status-risk')] };
     }
-    try {
-      const memberships = await this.matching.listMarkets();
-      readiness.matching = memberships.markets.includes(market.id)
-        ? { status: 'READY', evidenceRefs: [evidenceId(market, 'matching-membership')] }
-        : {
-            status: 'SOCKET',
-            socketId: evidenceId(market, 'matching-missing'),
-            reasonCode: 'trade.matching_market_missing',
-            evidenceRefs: [evidenceId(market, 'matching-membership')],
-          };
-    } catch (error) {
-      readiness.matching = {
-        status: 'SOCKET',
-        socketId: evidenceId(market, 'matching-unreachable'),
-        reasonCode: (error as MatchingUnavailableError).code ?? 'trade.matching_unavailable',
-        evidenceRefs: [],
-      };
-    }
+    readiness.matching = paperOption
+      ? { status: 'READY', evidenceRefs: [evidenceId(market, 'paper-no-book')] }
+      : await this.matchingReadiness(market);
 
     const authority = publication.authority;
     const publicationRef = lifecyclePublicationId(publication.marketId, publication.idempotencyKey);
@@ -627,6 +665,27 @@ export class SqlMarketLifecycleAuthority implements MarketLifecyclePort {
       effectiveAt: options.effectiveAt ?? publication.effectiveAt,
       evidence: { authority, dossier, readiness, transition: (storedTransition ?? null) as MarketTransitionRecord | null },
     });
+  }
+
+  private async matchingReadiness(market: Market): Promise<AdmissionReadiness> {
+    try {
+      const memberships = await this.matching.listMarkets();
+      return memberships.markets.includes(market.id)
+        ? { status: 'READY', evidenceRefs: [evidenceId(market, 'matching-membership')] }
+        : {
+            status: 'SOCKET',
+            socketId: evidenceId(market, 'matching-missing'),
+            reasonCode: 'trade.matching_market_missing',
+            evidenceRefs: [evidenceId(market, 'matching-membership')],
+          };
+    } catch (error) {
+      return {
+        status: 'SOCKET',
+        socketId: evidenceId(market, 'matching-unreachable'),
+        reasonCode: (error as MatchingUnavailableError).code ?? 'trade.matching_unavailable',
+        evidenceRefs: [],
+      };
+    }
   }
 
   private async readLatestTransition(marketId: string): Promise<unknown | null> {

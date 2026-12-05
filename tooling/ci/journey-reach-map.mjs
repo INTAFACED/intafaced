@@ -13,22 +13,23 @@
  *     customer: { 'apps/customer/src/…': [journey index] }, consumers: { 'packages/x': [consumer dir] },
  *     dependents: { 'packages/x': [package dir] }, harness: [dir], subscribers: [service dir], money: [dir],
  *     importers?: { 'apps/customer/src/…': [path] } (only the customer files no run recorded), built?: [path],
- *     computed?: [path], busLogged?: true (every record it is built from ran with a bus that logs each delivery) }
+ *     computed?: [path], screens?: [path] (the screens SCREENS loads only when they open), busLogged?: true (every record it is built from ran with a bus that logs each delivery) }
  * Built (buildMap) only from main's full runs that are whole: every journey file at the run's head in its report, and a
  * record for each. A journey whose record is incomplete (a reason code, or an afterAll record that never came) or that
  * has no record in a run where it existed reaches everything: it runs for every product change. With fewer than
  * MIN_RUNS whole runs the builder refuses: it writes a map whose mode is 'full', and nothing narrows.
  * A journey's reach comes only from the runs where every one of its tests passed, or where each test that didn't pass is
- * a step main's journey baseline calls unbuilt (or a test skipped after one), red in every run the map is built from,
- * all of which hold the file (speaksFor); with no such run it reaches everything. The baseline is the checkout's own
+ * a step main's journey baseline calls unbuilt (or a test skipped after one) or a test with no step title, red in every
+ * run the map is built from, all of which hold the file (speaksFor); with no such run it reaches everything. The baseline is the checkout's own
  * copy, so `verify` on main rebuilds it from the same baseline. Open edge, not covered: a service that publishes an
  * event from background work without logging while a journey runs is not tied to the journey that sees the
  * subscriber's effect (review 7561-R1 #3;
  * subscribers are full). A pull request that changes the committed map is held to `verify` (the Doctrine gates job in
  * ci.yml, main's copy of this file in a worktree of main): it rebuilds the map from main's runs up to the newest run the
  * map names and compares it byte for byte, so a hand-edited map, or one built from hand-picked runs, fails (review
- * 7561-R1 #2). The Touched-journeys map workflow (journey-reach-map.yml) builds it in CI with the workflow's own
- * read-only token and keeps it as an artifact; nothing pushes it to main.
+ * 7561-R1 #2). The Touched-journeys map workflow (journey-reach-map.yml, started by Main trust after each green journeys
+ * run on main) builds it in CI with the workflow's own read-only token and keeps it as an artifact; nothing pushes it to
+ * main.
  *
  * What a product path selects (reachSelect), else the full suite:
  *   - services/svc-x/…: the journeys whose stack log shows svc-x served or logged while they ran. Full when no journey
@@ -40,7 +41,8 @@
  *     A file no journey reached (a new file, a style sheet, one the build doesn't map) runs only where a file loading it
  *     runs, so it takes the journeys of the files that load it at the head (`importers`, read at the map's newest run's
  *     head; the files main changed since, up to the pull request's merge base; and the pull request's own changed files
- *     that name it), followed up through files no journey reached either. Full when the map holds no `importers`, the
+ *     that name it), followed up through files no journey reached either, but not from a screen no journey opened to the
+ *     registry that loads it only when it opens (`screens`, mayOpen). Full when the map holds no `importers`, the
  *     head or main's changes since the map can't be read whole, a file the map doesn't know is on the pull request's
  *     merge base (main added it after the map was built) or shares its import name with another at the head (`x.ts` beside `x.tsx`: an
  *     unchanged import may now load it), the app's Node code runs it (`built`), something outside the customer source
@@ -69,6 +71,7 @@ import { tmpdir } from 'node:os';
 import { join, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isMainRun, manifestsAt, moneyCodeDirs, rootInputs, stepOf, testPassed } from './journey-verdict.mjs';
+import { countCall } from './api-count.mjs';
 
 /**
  * The off switch: 'full' sends every product change to the full suite, whatever the map says. 'reach' uses the map.
@@ -222,12 +225,20 @@ export function unbuiltSteps(baseline) {
  * Whether each whole run can speak for a journey file: an array of booleans, one per run in `whole` (false where the run
  * doesn't hold the file). `unbuilt`: unbuiltSteps of the baseline. A run counts when the file is not broken in it and
  * every test of it passed there, or when each test that didn't pass is excused:
- *   - it is a numbered step of this file the baseline calls unbuilt, or a test skipped after such a step in the same
- *     file and project; and
+ *   - it is a numbered step of this file the baseline calls unbuilt, a test with no step title (`starts:`, `ends:`,
+ *     `outside:`, `part of #n`) that ran and failed, or a test skipped after such an unbuilt step in the same file and
+ *     project; and
  *   - it didn't pass in any whole run, and every whole run the map is built from (at least MIN_RUNS) holds the file.
- * Every other test that didn't pass stops the journey short, so the run doesn't count (review 7561-R1): a setup or end
- * test, a `regression` step, a step the baseline doesn't list, a test skipped with no excused step before it, a test
- * that passed in another run (flaky), a test another run lacks, and any red test of a file some whole run doesn't hold.
+ * A test with no step title that never passed is, to the journey verdict, work not built yet that stays out until it
+ * first passes (journey-verdict.mjs), as an unbuilt step is; and the tests that did pass ran whole and are recorded.
+ * Its excuse does not reach the tests skipped after it: a red setup test whose steps were skipped leaves the run unable
+ * to speak, so the file is full, not the setup's own small reach. (Failure it prevents: J-dex-protocol-11, -13 and -20,
+ * J-more-catalogue-15, J-agents-12 and J-pay-03, each with a `starts:`, `ends:`, `outside:` or `part of #1` test red in
+ * all three main runs the map was built from on 22 Nov 2026 and every other test green or unbuilt, read as reaching
+ * everything, so every pull request ran them.)
+ * Every other test that didn't pass stops the journey short, so the run doesn't count (review 7561-R1): a `regression`
+ * step, a step the baseline doesn't list, a test skipped with no excused unbuilt step before it, a test that passed in
+ * another run (flaky), a test another run lacks, and any red test of a file some whole run doesn't hold.
  *
  * Why an excused red test leaves the run's reach sound (project-state#1574): the reach taken is still every record of
  * the file in that run (runReach), never only the passing tests' records, since each record holds only what its worker
@@ -252,7 +263,7 @@ export function speaksFor(whole, f, unbuilt = new Map()) {
     for (const [key, t] of o.tests) {
       if (t.passed) continue;
       const isUnbuilt = !!t.step && unbuilt.get(t.step) === f;
-      if (!persistent(key) || !(isUnbuilt || (t.skipped && after.has(t.project)))) return false;
+      if (!persistent(key) || !(isUnbuilt || (!t.step && !t.skipped) || (t.skipped && after.has(t.project)))) return false;
       if (isUnbuilt) after.add(t.project);
     }
     return true;
@@ -362,7 +373,11 @@ export function consumersOf({ dirs, deps }) {
  * change there reaches every journey.
  */
 export function harnessImports(root = ROOT, ws = workspace(root)) {
-  const queue = execFileSync('git', ['ls-files', 'tooling/scripts', REAL_APP], { cwd: root, encoding: 'utf8' })
+  const queue = execFileSync('git', ['ls-files', 'tooling/scripts', REAL_APP], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  })
     .split('\n')
     .filter((f) => SCRIPT.test(f) && !/\.(test|spec)\./.test(f));
   const seen = new Set(queue);
@@ -413,10 +428,11 @@ function resolveImport(root, p) {
 }
 
 const CUSTOMER_DIR = 'apps/customer/src/';
-/** A test no journeys run runs, so it loads nothing into a journey: a unit test (vitest, node:test), and a Playwright file
- *  or config inside the customer source (each run by its own config; the journeys' config runs tests/real-app). */
-const isTest = (f) =>
-  /\.(test|spec)\.[cm]?[jt]sx?$/.test(f) || (f.startsWith(CUSTOMER_DIR) && /(\.pw\.mjs|playwright\.config\.[cm]?[jt]s)$/.test(f));
+/** A test no journeys run runs, so it loads nothing into a journey: a unit test (vitest, node:test) or a helper only unit
+ *  tests import (`*.test-util.ts`), and a Playwright file or config inside the customer source (each run by its own
+ *  config; the journeys' config runs tests/real-app). */
+export const isTest = (f) =>
+  /\.(test|spec|test-util)\.[cm]?[jt]sx?$/.test(f) || (f.startsWith(CUSTOMER_DIR) && /(\.pw\.mjs|playwright\.config\.[cm]?[jt]s)$/.test(f));
 /** The files whose text can name another file to load: scripts, style sheets and pages. */
 const GRAPH_FILE = /\.(?:[cm]?[jt]sx?|mts|cts|css|html?)$/;
 /**
@@ -585,10 +601,44 @@ export function nodeTargets(text, file) {
       if (/^\.\.?\//.test(s)) out.add(posix.normalize(posix.join(posix.dirname(file), s)));
       else if (at >= 0) out.add(posix.normalize(s.slice(at)));
       else if (file.startsWith('apps/customer/') && /^\/?src\//.test(s)) out.add(posix.normalize(`apps/customer/${s.replace(/^\//, '')}`));
-      else if (!/\s/.test(s) && !/^(apps|packages|services|tooling)\//.test(s) && /\/src(\/|$)/.test(s)) any = true;
+      else if (!/\s/.test(s) && !/^(apps|packages|services|tooling|crates)\//.test(s) && /\/src(\/|$)/.test(s)) any = true;
     }
   }
   return { targets: [...out].filter((p) => !p.startsWith('..')).map((p) => p.replace(/\/$/, '')), any };
+}
+
+/** The app's screen registry: it names every screen and loads each one only when it opens, so a journey that ran this
+ *  file need not have run the screen. */
+const SCREENS = `${CUSTOMER_DIR}app/screens.ts`;
+
+/**
+ * The screens the registry's text loads (`byKey`: files by the path an import names them by) only when
+ * they open (`() => import('…')`) and no other way. `text(f)`: a screen's own text; one that only passes another file's component
+ * on is left out, since a build maps no code to it and no run could record it opening.
+ */
+function lazyScreens(registry, byKey, text) {
+  const all = (t) => new Set(importTargets(t, SCREENS).flatMap((p) => byKey.get(p) ?? []));
+  const eager = all(registry.replace(/=>\s*import\(\s*(['"])[^'"\n]+\1\s*\)/g, ''));
+  return [...all(registry)].filter((f) => !eager.has(f) && /^export default (?:async )?function\b/m.test(text(f) ?? '')).sort();
+}
+
+/**
+ * Whether what changed since the map may open a screen no journey had opened: the app's own code (its registry, rooms
+ * and routing), or a file main changed that names the screen's address, outside the screen's own folder. A pull request's
+ * own new link needs no rule: the journeys that run the file holding it are picked for that file.
+ */
+function mayOpen(screen, { texts, based }) {
+  const folder = posix.dirname(screen);
+  const id = folder
+    .slice(CUSTOMER_DIR.length)
+    .replace(/^(?:screens|features)\//, '')
+    .replace(/\/screen$/, '');
+  const named = new RegExp(`['"\`](?!\\.)[^'"\`\\s]*\\b${id}(?![\\w-])`);
+  return [...texts].some(
+    ([g, t]) =>
+      (g.startsWith(`${CUSTOMER_DIR}app/`) && !g.endsWith('.css') && !isTest(g)) ||
+      (based.has(g) && !g.startsWith(`${folder}/`) && named.test(t ?? '')),
+  );
 }
 
 /** The texts of `files` at commit `at`, read in one `git cat-file --batch`: a lookup, undefined for a path that is no blob. */
@@ -610,7 +660,7 @@ function blobs(git, at, files) {
 /**
  * Who loads each customer source file (every file under apps/customer/src but a unit test), from the text of every
  * script, style sheet and page under apps, packages, services and tooling (importTargets): { importers: { file: [path] },
- * built, computed }. A test (isTest) loads nothing here. A customer file that loads something it doesn't spell
+ * built, computed, screens (lazyScreens) }. A test (isTest) loads nothing here. A customer file that loads something it doesn't spell
  * (COMPUTED_LOAD) is taken to load every customer file; `computed` lists them, since they load a new file too. `built`:
  * the customer files Node code runs (nodeRoot: the journey harness and the app's build; nodeTargets), followed down
  * through their imports; a change there reaches every journey, or what the build emits, which no record ties to a
@@ -670,7 +720,9 @@ export function customerImporters(root = ROOT, at = null) {
       built.add(t);
       queue.push(t);
     }
+  const registry = targets.includes(SCREENS) ? read(SCREENS) : '';
   return {
+    screens: lazyScreens(registry, byKey, read),
     importers: Object.fromEntries([...importers].sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, s]) => [t, [...s].sort()])),
     built: [...built].sort(),
     computed: computed.sort(),
@@ -728,7 +780,7 @@ export async function subscribesVia(path, read, cap = 400) {
 
 /** The services that subscribe to bus events, from their own non-test sources. */
 export function subscribers(root = ROOT) {
-  const files = execFileSync('git', ['ls-files', 'services'], { cwd: root, encoding: 'utf8' })
+  const files = execFileSync('git', ['ls-files', 'services'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
     .split('\n')
     .filter((f) => /\/src\/.*\.[cm]?[jt]sx?$/.test(f) && !/\.(test|spec)\./.test(f));
   const out = new Set();
@@ -753,6 +805,7 @@ export function buildMap({
   importers = null,
   built = [],
   computed = [],
+  screens = [],
   graph = null,
   baseline = null,
   minRuns = MIN_RUNS,
@@ -779,7 +832,7 @@ export function buildMap({
       why: `built from ${whole.length} whole main run(s) holding records; it needs ${minRuns}, so every product change runs the full suite`,
     };
   // The file graph read at the newest run's head (customerImporters), so what main changed since is known (sinceMap).
-  if (graph) ({ importers, built, computed } = graph(whole[0].head));
+  if (graph) ({ importers, built, computed, screens = [] } = graph(whole[0].head));
   const journeys = [...whole[0].files].sort();
   const reach = whole.map((r) => runReach(r.records, services));
   const full = {};
@@ -808,7 +861,7 @@ export function buildMap({
     });
     if (!why && !clean)
       why =
-        "no run the map is built from speaks for it: in each, a spec held no test, or a test didn't pass that is not an unbuilt step of main's baseline (or skipped after one) red in every run, all of which hold the file";
+        "no run the map is built from speaks for it: in each, a spec held no test, or a test didn't pass that is not an unbuilt step of main's baseline (or skipped after one) or a test with no step title, red in every run, all of which hold the file";
     if (why) {
       full[f] = why;
       continue;
@@ -844,6 +897,7 @@ export function buildMap({
           importers: sorted(Object.fromEntries(Object.entries(importers).filter(([f]) => !Object.hasOwn(customer, f)))),
           built: [...built].sort(),
           computed: [...computed].sort(),
+          screens: screens.filter((f) => !Object.hasOwn(customer, f)).sort(),
         }
       : {}),
   };
@@ -881,31 +935,45 @@ export function runsBehind(map, runs, repo = REPO) {
 /** The workflow that builds the map after every green full run on main, and the artifact it uploads. */
 export const MAP_WORKFLOW = 'journey-reach-map.yml';
 export const MAP_ARTIFACT = 'journey-reach-map';
+/** Who starts a counted dispatch: the workflow token of Main trust's `map` job. A person's or an agent's dispatch never
+ *  counts. Read from the run's `actor`, its first dispatcher, never `triggering_actor`, which a re-run changes. */
+export const MAP_STARTER = 'github-actions[bot]';
 
 /**
- * Which build of the map speaks for main, from a list of MAP_WORKFLOW's runs: the newest one that succeeded (so its
- * verify step passed) and was started by main's own journeys run (`workflow_run`, which always runs the default
- * branch's workflow and skips its build for any other branch's run; a dispatch runs whatever ref it names, so it never
- * counts), in this repository, and was created no later than `before` (ms; the journeys run's own creation,
- * so its touch job and the seal pick the same build), or null. (Failure it prevents: on 9 Nov 2026 the committed map
- * was built from runs up to 8 Nov 20:39 UTC, and since nobody pays for a map pull request, every product pull request's
- * journeys ran all 33 shards from 18:00 UTC: the OG on project-state#1574, 23:51 UTC.) Pure.
+ * The builds of the map that may speak for main, newest first, from a list of MAP_WORKFLOW's runs: each succeeded (so
+ * its verify step passed), ran on main in this repository, was created no later than `before` (ms; the journeys run's
+ * own creation, so its touch job and the seal pick the same build), and was started either by main's own journeys run
+ * (`workflow_run`, which always runs the default branch's workflow; its builds until 24 Nov 2026) or by a dispatch on
+ * main by MAP_STARTER (Main trust's `map` job starts one after each green journeys run on main, project-state#4001 step
+ * 4a). A dispatch runs whatever ref it names, and a tag called main reads as branch main, so builtMap takes a dispatched
+ * build only when its commit is in main's history (onMain). (Failure it prevents: on 9 Nov 2026 the committed map was built from runs up
+ * to 8 Nov 20:39 UTC, and since nobody pays for a map pull request, every product pull request's journeys ran all 33
+ * shards from 18:00 UTC: the OG on project-state#1574, 23:51 UTC.) Pure.
  */
-export function mapBuild(runs, { before = Infinity, repo = REPO } = {}) {
-  return (
-    (runs ?? [])
-      .filter(
-        (r) =>
-          r?.status === 'completed' &&
-          r?.conclusion === 'success' &&
-          r?.head_branch === 'main' &&
-          r?.head_repository?.full_name === repo &&
-          r?.event === 'workflow_run' &&
-          String(r?.path ?? '').endsWith(`/${MAP_WORKFLOW}`) &&
-          Date.parse(r?.created_at) <= before,
-      )
-      .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null
-  );
+export function mapBuilds(runs, { before = Infinity, repo = REPO } = {}) {
+  return (runs ?? [])
+    .filter(
+      (r) =>
+        r?.status === 'completed' &&
+        r?.conclusion === 'success' &&
+        r?.head_branch === 'main' &&
+        r?.head_repository?.full_name === repo &&
+        (r?.event === 'workflow_run' || (r?.event === 'workflow_dispatch' && r?.actor?.login === MAP_STARTER)) &&
+        String(r?.path ?? '').endsWith(`/${MAP_WORKFLOW}`) &&
+        Date.parse(r?.created_at) <= before,
+    )
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+}
+
+/** The newest of mapBuilds, or null. Pure. */
+export const mapBuild = (runs, opts) => mapBuilds(runs, opts)[0] ?? null;
+
+/** Whether commit `sha` is in main's history: branch main (refs/heads/main, never a tag of that name) is identical to it
+ *  or ahead of it (`get` returns the API's JSON; a read that fails throws, and builtMap then reads null). */
+export async function onMain(sha, { get, repo = REPO }) {
+  if (!/^[0-9a-f]{40}$/i.test(String(sha ?? ''))) return false;
+  const status = (await get(`/repos/${repo}/compare/${sha}...refs/heads/main?per_page=1`))?.status;
+  return status === 'identical' || status === 'ahead';
 }
 
 /** Whether a map holds what mapProblem needs before its age: version, reach mode, enough runs, journeys. Pure. */
@@ -934,7 +1002,14 @@ export async function builtMap({ get, raw, before = Date.now(), repo = REPO }) {
   try {
     const runs = (await get(`/repos/${repo}/actions/workflows/${MAP_WORKFLOW}/runs?branch=main&status=success&per_page=100`))
       ?.workflow_runs;
-    const run = mapBuild(runs, { before, repo });
+    // The newest build, a dispatched one only when its commit is main's: one that isn't counts for nothing, never a stop.
+    let run = null;
+    for (const r of mapBuilds(runs, { before, repo })) {
+      if (r.event === 'workflow_run' || (await onMain(r.head_sha, { get, repo }))) {
+        run = r;
+        break;
+      }
+    }
     if (!run) return null;
     const art = ((await get(`/repos/${repo}/actions/runs/${run.id}/artifacts?name=${MAP_ARTIFACT}`))?.artifacts ?? []).find(
       (a) => a?.name === MAP_ARTIFACT && !a?.expired,
@@ -1029,6 +1104,8 @@ function loadersReach(map, path, head) {
     const loaders = [...from].filter((g) => !isTest(g));
     if (!loaders.length) return { full: `${why}, and nothing but tests loads ${f} (an entry, or a file outside the app)` };
     for (const g of loaders) {
+      // Running the registry is no sign that a journey opened this screen.
+      if (g === SCREENS && map.screens?.includes(f) && !mayOpen(f, head)) continue;
       if (!g.startsWith(CUSTOMER_DIR) || /\.html?$/.test(g)) return { full: `${why}, and ${g} loads ${f}, which no record covers` };
       if (map.built?.includes(g))
         return { full: `${why}, and Node code (the journey harness or the app's build) runs ${g}, which loads it` };
@@ -1088,11 +1165,13 @@ export function pathReach(map, path, subscribesHere = false, head = null) {
 
 /**
  * The journey files the map can't speak for, which run with every change: its `full` journeys and every journey file at
- * the head (`atHead`, a Set of names) it doesn't know. Read only from a map mapProblem passes.
+ * the head (`atHead`, a Set of names) it doesn't know, each one a file the head holds: a map built on a newer main may
+ * name a journey file the head never had (#11139: run 46006107912's Plan threw on J-cex-spot-01-hl-venue.pw.mjs). Read
+ * only from a map mapProblem passes.
  */
 export function alwaysRun(map, atHead) {
   const known = new Set(map?.journeys ?? []);
-  return [...Object.keys(map?.full ?? {}), ...[...atHead].filter((f) => !known.has(f))];
+  return [...Object.keys(map?.full ?? {}).filter((f) => atHead.has(f)), ...[...atHead].filter((f) => !known.has(f))];
 }
 
 /**
@@ -1129,12 +1208,15 @@ export function reachSelect({ map, paths, behind, atHead, subscribes = () => fal
 
 // ---- The builder's I/O ----
 
-const gh = (args) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 2 ** 20 });
+const gh = (args) => {
+  countCall();
+  return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 2 ** 20 });
+};
 
 /** The journey files at a commit, from git (the commit must be fetched). */
 export const filesAt = (sha, root = ROOT) =>
   new Set(
-    execFileSync('git', ['ls-tree', '--name-only', `${sha}:${REAL_APP}`], { cwd: root, encoding: 'utf8' })
+    execFileSync('git', ['ls-tree', '--name-only', `${sha}:${REAL_APP}`], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
       .split('\n')
       .filter((f) => JOURNEY_FILE.test(f)),
   );

@@ -1,11 +1,12 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { navigate } from '../../../app/location';
 import { useApi } from '../../session';
 import { usePreferences } from '../../../shared/preferences';
-import { useResource } from '../../../shared/resource';
+import { held, useResource, type Resource } from '../../../shared/resource';
 import { useDebouncedValue } from '../../../shared/use-debounced';
 import type { ApiResult } from '../../../shared/api';
-import { Button, DataTable, Loading, Panel } from '../../../shared/ui';
+import { Button, Tag } from '@intafaced/ui/lit';
+import { DataTable, Loading, Panel } from '../volt/parts';
 import { KNOWN_NETWORKS, networkLabel } from '../blockers';
 import type { ChainRef } from '../NetworkPanels';
 import { explorerCopy, type ExplorerTranslate } from './copy';
@@ -20,6 +21,7 @@ import {
 } from './explorer-api';
 import { BlockerNote, NoteRow, refusalWords, short, TxTable, txStatusWords } from './pages';
 import { classifyQuery, pathFor, type ExplorerQuery } from './search';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * Chain home (D-explorer-07): the explorer search, the latest blocks and transactions on the network the indexer reads,
@@ -35,7 +37,7 @@ export function ChainHome({ chain }: { chain: ChainRef }) {
   const network = chainId === null ? null : networkLabel(chainId).name;
   return (
     <>
-      <p className="explorer-intachain" data-testid="chain-intachain">
+      <p className="lt-hint" data-testid="chain-intachain">
         {network ? t('intachainLine', { network }) : t('intachainLineUnknown')}
       </p>
       <ExplorerSearch api={api} chain={chain} t={t} />
@@ -54,7 +56,7 @@ function LatestBlocks({ api, chain, locale, t }: { api: ExplorerApi; chain: Chai
     `explorer:blocks:${chainId ?? 'none'}`,
   );
   const headers = [t('hdrBlock'), t('hdrTime'), t('hdrTxs'), t('hdrGas')];
-  const when = (date: Date) => date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (date: Date) => localeDateTime(date, { dateStyle: 'medium', timeStyle: 'short' }, locale);
   const { resource } = blocks;
   let body: ReactNode;
   let asOf: string | null = null;
@@ -76,7 +78,7 @@ function LatestBlocks({ api, chain, locale, t }: { api: ExplorerApi; chain: Chai
         <BlockerNote
           title={t('blocksRefused', { reason: refusalWords(resource.failure, t) })}
           action={
-            <Button variant="secondary" onClick={blocks.reload}>
+            <Button tone="secondary" onClick={blocks.reload}>
               {t('retry')}
             </Button>
           }
@@ -97,22 +99,22 @@ function LatestBlocks({ api, chain, locale, t }: { api: ExplorerApi; chain: Chai
           {/* A height opens the canonical block, so a reorged row shows its height and hash without a link to another block. */}
           {row.orphaned ? (
             <>
-              {row.height} <span className="badge">{t('blockOrphaned', { reason: row.orphaned.reason })}</span>{' '}
-              <span className="muted">{short(row.hash)}</span>
+              {row.height} <Tag>{t('blockOrphaned', { reason: row.orphaned.reason })}</Tag>{' '}
+              <span className="lt-hint">{short(row.hash)}</span>
             </>
           ) : (
             <a href={`/chain/blocks/${row.height}`}>{row.height}</a>
           )}
         </th>
         <td>{when(new Date(row.timestamp * 1000))}</td>
-        <td className="numeric">{row.txCount}</td>
-        <td className="numeric">{row.gasUsed}</td>
+        <td className="lt-mono">{row.txCount}</td>
+        <td className="lt-mono">{row.gasUsed}</td>
       </tr>
     ));
   }
   return (
     <Panel title={t('latestBlocks')}>
-      {asOf && <p className="muted">{t('blocksAsOf', { time: when(new Date(asOf)) })}</p>}
+      {asOf && <p className="lt-hint">{t('blocksAsOf', { time: when(new Date(asOf)) })}</p>}
       <DataTable label={t('latestBlocks')} headers={headers}>
         {body}
       </DataTable>
@@ -166,40 +168,37 @@ function elsewhereAnswer(network: { chainId: number; name: string }, answer: Els
  * up on every network this explorer knows, and each network says Found, Not found or why it was not checked. Any other
  * text is a token symbol: every contract on the network that says it has that symbol is listed, one result each.
  */
+/** A read's answer once it is in (its data or its refusal), null while it loads. */
+function answerOf<T>(resource: Resource<T>): ApiResult<T> | null {
+  if (resource.status === 'ready') return { ok: true, data: resource.data };
+  return resource.status === 'failed' ? resource.failure : null;
+}
+
 function ExplorerSearch({ api, chain, t }: { api: ExplorerApi; chain: ChainRef; t: ExplorerTranslate }) {
   const chainId = chain.status === 'ready' ? chain.chainId : null;
   const [text, setText] = useState('');
   // Each search is its own attempt, so searching the same hash again asks the indexer again.
   const [searched, setSearched] = useState<{ hash: string; attempt: number } | null>(null);
-  const [lookup, setLookup] = useState<{ hash: string; attempt: number; chainId: number; result: ApiResult<ExplorerTx> } | null>(null);
-  const [elsewhere, setElsewhere] = useState<{ hash: string; attempt: number; result: ApiResult<ExplorerTxNetworks> } | null>(null);
   // Never reset, so an answer for an earlier search can never be read as the answer for a later one.
   const attempts = useRef(0);
   const listId = useId();
   const query = classifyQuery(text);
 
   // The configured network is asked once the room knows which one it is, so a search sent while it loads is still answered.
-  useEffect(() => {
-    if (searched === null || chainId === null) return;
-    const controller = new AbortController();
-    void api.tx(chainId, searched.hash, controller.signal).then((result) => {
-      if (!controller.signal.aborted) setLookup({ hash: searched.hash, attempt: searched.attempt, chainId, result });
-    });
-    return () => controller.abort();
-  }, [api, searched, chainId]);
+  const lookup = answerOf(
+    useResource(
+      (signal) => (searched !== null && chainId !== null ? api.tx(chainId, searched.hash, signal) : held<ExplorerTx>()),
+      `explorer:tx:${searched?.attempt ?? ''}:${searched?.hash ?? ''}:${chainId ?? ''}`,
+    ).resource,
+  );
 
   // The other networks the indexer searches do not wait for the configured one: each answers from its own node.
-  useEffect(() => {
-    if (searched === null) return;
-    const controller = new AbortController();
-    void api.txNetworks(searched.hash, controller.signal).then((result) => {
-      if (!controller.signal.aborted) setElsewhere({ hash: searched.hash, attempt: searched.attempt, result });
-    });
-    return () => controller.abort();
-  }, [api, searched]);
-
-  const current =
-    elsewhere && searched && elsewhere.hash === searched.hash && elsewhere.attempt === searched.attempt ? elsewhere.result : null;
+  const current = answerOf(
+    useResource(
+      (signal) => (searched !== null ? api.txNetworks(searched.hash, signal) : held<ExplorerTxNetworks>()),
+      `explorer:tx-networks:${searched?.attempt ?? ''}:${searched?.hash ?? ''}`,
+    ).resource,
+  );
   const elsewhereIds = current?.ok ? current.data.networks.map((answer) => answer.chainId) : [];
 
   const answers: NetworkAnswer[] | null =
@@ -215,9 +214,8 @@ function ExplorerSearch({ api, chain, t }: { api: ExplorerApi; chain: ChainRef; 
             if (chainId === null) return { ...network, state: 'not_checked', reason: t('reasonChainUnknown') };
             return { ...network, state: 'not_checked', reason: t('reasonOtherNetwork', { network: networkLabel(chainId).name }) };
           }
-          if (!lookup || lookup.hash !== searched.hash || lookup.attempt !== searched.attempt || lookup.chainId !== chainId)
-            return { ...network, state: 'checking' };
-          const { result } = lookup;
+          if (!lookup) return { ...network, state: 'checking' };
+          const result = lookup;
           if (result.ok) return { ...network, state: 'found', tx: result.data };
           if (isNotFound(result.code)) return { ...network, state: 'not_found' };
           return { ...network, state: 'not_checked', reason: refusalWords(result, t) };
@@ -239,7 +237,7 @@ function ExplorerSearch({ api, chain, t }: { api: ExplorerApi; chain: ChainRef; 
 
   return (
     <Panel title={t('homeTitle')}>
-      <form role="search" className="explorer-search" onSubmit={submit}>
+      <form role="search" className="lt-toolbar" onSubmit={submit}>
         <input
           type="search"
           aria-label={t('searchLabel')}
@@ -251,7 +249,7 @@ function ExplorerSearch({ api, chain, t }: { api: ExplorerApi; chain: ChainRef; 
             setSearched(null);
           }}
         />
-        <Button type="submit" variant="secondary">
+        <Button type="submit" tone="secondary">
           {t('searchSubmit')}
         </Button>
       </form>
@@ -261,7 +259,7 @@ function ExplorerSearch({ api, chain, t }: { api: ExplorerApi; chain: ChainRef; 
         <SearchResults id={listId} query={query} onPick={open} t={t} />
       )}
       {answers && (
-        <ul className="explorer-networks" aria-label={t('networksSearched')}>
+        <ul className="lt-rows" aria-label={t('networksSearched')}>
           {answers.map((network) => (
             <li key={network.chainId} data-state={network.state === 'found_elsewhere' ? 'found' : network.state}>
               {network.state === 'checking' && t('searchingNetwork', { network: network.name })}
@@ -315,17 +313,17 @@ function TokenResults({
       chainId === null || !fits ? Promise.resolve({ ok: true as const, data: null }) : api.tokensBySymbol(chainId, settled, signal),
     `explorer:tokens:${chainId ?? 'none'}:${settled}`,
   );
-  if (chain.status === 'failed') return <p className="muted">{t('tokensChainUnknown')}</p>;
+  if (chain.status === 'failed') return <p className="lt-hint">{t('tokensChainUnknown')}</p>;
   const network = chainId === null ? '' : networkLabel(chainId).name;
   const { resource } = tokens;
   if (chain.status === 'loading' || settled !== symbol || resource.status === 'loading')
-    return <p className="muted">{t('tokensSearching', { network: network || '…' })}</p>;
-  if (resource.status === 'failed') return <p className="muted">{t('tokensRefused', { reason: refusalWords(resource.failure, t) })}</p>;
+    return <p className="lt-hint">{t('tokensSearching', { network: network || '…' })}</p>;
+  if (resource.status === 'failed') return <p className="lt-hint">{t('tokensRefused', { reason: refusalWords(resource.failure, t) })}</p>;
   const rows: readonly ExplorerToken[] = resource.data?.rows ?? [];
-  if (rows.length === 0) return <p className="muted">{t('tokensNone', { network, symbol })}</p>;
+  if (rows.length === 0) return <p className="lt-hint">{t('tokensNone', { network, symbol })}</p>;
   return (
     <>
-      <ul id={id} role="listbox" aria-label={t('resultsLabel')} className="explorer-results">
+      <ul id={id} role="listbox" aria-label={t('resultsLabel')} className="lt-rows">
         {rows.map((token) => {
           const pick = () => navigate(`/chain/address/${token.address}`);
           return (
@@ -342,13 +340,13 @@ function TokenResults({
                 if (event.key === 'Enter') pick();
               }}
             >
-              <span className="badge">{t('resultToken')}</span> <span>{token.symbol ?? t('tokenNoSymbol')}</span>
-              {token.name && <span className="muted"> {token.name}</span>} <span className="explorer-results__value">{token.address}</span>
+              <Tag>{t('resultToken')}</Tag> <span>{token.symbol ?? t('tokenNoSymbol')}</span>
+              {token.name && <span className="lt-hint"> {token.name}</span>} <span className="lt-mono">{token.address}</span>
             </li>
           );
         })}
       </ul>
-      {resource.data?.more && <p className="muted">{t('tokensMore')}</p>}
+      {resource.data?.more && <p className="lt-hint">{t('tokensMore')}</p>}
     </>
   );
 }
@@ -358,7 +356,7 @@ function SearchResults({ id, query, onPick, t }: { id: string; query: ExplorerQu
   if (query.kind === 'empty' || query.kind === 'text') return null;
   const label = query.kind === 'address' ? t('resultAddress') : query.kind === 'tx' ? t('resultTx') : t('resultBlock');
   return (
-    <ul id={id} role="listbox" aria-label={t('resultsLabel')} className="explorer-results">
+    <ul id={id} role="listbox" aria-label={t('resultsLabel')} className="lt-rows">
       <li
         role="option"
         aria-selected="false"
@@ -370,8 +368,7 @@ function SearchResults({ id, query, onPick, t }: { id: string; query: ExplorerQu
           if (event.key === 'Enter') onPick();
         }}
       >
-        <span className="badge">{label}</span>{' '}
-        <span className="explorer-results__value">{query.kind === 'tx' ? short(query.value) : query.value}</span>
+        <Tag>{label}</Tag> <span className="lt-mono">{query.kind === 'tx' ? short(query.value) : query.value}</span>
       </li>
     </ul>
   );

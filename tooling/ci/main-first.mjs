@@ -7,7 +7,7 @@
  * job, `--release`), re-runs the newest deferred run of each branch, whose jobs then queue behind main's. It never gives
  * up on main (a deferred run starts only when main's shards are queued), never waits on a runner, never fails a run and
  * never touches a main run; an unreadable API lets the run go on at once. A targeted run (TARGETED: the touch job gave it
- * journey files, so the planner packs it into at most 30 shards, journey-shards.mjs PR_MAX_SHARDS) never waits for
+ * journey files, so the planner packs it into at most 60 shards, journey-shards.mjs PR_MAX_SHARDS) never waits for
  * main: only a full run off main does (theo-01 part 0, project-state#2065, 11 Nov 2026: 20 of the 100 newest pull
  * request runs were deferred on their first attempt and re-run a median 39 minutes later, and the approved design had
  * struck main-first priority; main's 32 shards lost at most 10 runners to one such run then; on 20 Nov 2026, with main
@@ -15,8 +15,13 @@
  * (DISPATCH_FULL) is also deferred while DISPATCH_CAP other hand-dispatched full runs run, and each of those, when it
  * ends, lets the deferred ones go too.
  *
- *   GH_TOKEN=... REPO=owner/name [TARGETED=true] [DISPATCH_FULL=true RUN_ID=…] node tooling/ci/main-first.mjs   (writes deferred=true|false)
- *   GH_TOKEN=... REPO=owner/name node tooling/ci/main-first.mjs --release                          (re-runs deferred runs)
+ * A pull request's run that finds the hourly API budget spent is deferred too (budgetSpent), targeted or not: its pick read
+ * nothing, so it would run only the CANARY, which the seal, judging its own pick, never accepts (#13110's run 47314023784
+ * did so on both attempts, 4 Dec 2026, and its seal asked for journeys no run had been given).
+ *
+ *   REPO=owner/name [TARGETED=true] [DISPATCH_FULL=true RUN_ID=…] node tooling/ci/main-first.mjs   (writes deferred=true|false)
+ *   REPO=owner/name node tooling/ci/main-first.mjs --release                                  (re-runs deferred runs)
+ *   CI sets GH_TOKEN; run by hand, it reads through the logged-in gh (github-fetch.mjs).
  *
  * Why it never gives up (project-state#1906, the guide's round 2, 9 Nov 2026): with a 30-minute limit, branch runs went
  * on while main waited, so at 09:33 UTC main's run 2866 had been queued since 08:34 behind 13 hand-dispatched full runs
@@ -34,8 +39,11 @@
  * only unstarted job is waiting for a runner reads `queued` (42542683115, its scoreboard job, at 03:13 UTC); and a job
  * waiting on `needs` is not listed until it is created (42542683115's jobs at 02:49 UTC listed no scoreboard job).
  */
+import { runJobs } from './run-jobs.mjs';
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { isBudgetResponse } from './api-budget.mjs';
+import { githubFetch, githubToken } from './github-fetch.mjs';
 
 export const WORKFLOW = 'real-app-journeys.yml';
 /** The touch job's step that marks a deferred run (real-app-journeys.yml; workflow-concurrency.test.mjs holds the
@@ -145,8 +153,13 @@ export async function toRelease(runs, jobsOf, now = Date.now()) {
   return out;
 }
 
+/** Why a pull request's pick can't be trusted: GitHub answers one read (`ask()`, a Response) that the hourly budget is spent. */
+export async function budgetSpent(ask) {
+  return isBudgetResponse(await ask()) ? "GitHub's hourly API budget is spent, so what this pull request touches couldn't be read" : null;
+}
+
 async function api(repo, path, token, method = 'GET') {
-  const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
+  const res = await githubFetch(`https://api.github.com/repos/${repo}${path}`, {
     method,
     headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
     signal: AbortSignal.timeout(30_000),
@@ -164,9 +177,12 @@ const get = (repo, path, token) => api(repo, path, token);
  * (dispatchBusy), or null when this is not a hand-dispatched full run. A re-run (`attempt` past 1) is one the release let
  * go once main's shards were queued, and main's shards are then exactly the jobs still waiting, so it doesn't wait for
  * main again (it would defer every time, and nothing would release it until the next main run). The cap still holds.
- * A targeted run (`targeted`) never waits for main either: main's wait is for full runs only.
+ * A targeted run (`targeted`) never waits for main either: main's wait is for full runs only. `budget()` (budgetSpent, a
+ * pull request's run only) comes first and holds a re-run too: the pick is made afresh on each attempt.
  */
-export async function deferWhy({ attempt = 1, main, cap = null, targeted = false }) {
+export async function deferWhy({ attempt = 1, main, cap = null, targeted = false, budget = null }) {
+  const spent = budget ? await budget() : null;
+  if (spent) return spent;
   const why = targeted || Number(attempt) > 1 ? null : await main();
   return why || (cap ? await cap() : null);
 }
@@ -181,9 +197,10 @@ export async function decide(read) {
 }
 
 async function main() {
-  const { GH_TOKEN, REPO, DISPATCH_FULL, RUN_ID, RUN_ATTEMPT, TARGETED, GITHUB_OUTPUT } = process.env;
-  if (!GH_TOKEN || !REPO) return console.log('::notice::main-first has no GH_TOKEN or REPO; going on');
-  const jobsOf = async (id) => (await get(REPO, `/actions/runs/${id}/jobs?filter=latest&per_page=100`, GH_TOKEN))?.jobs;
+  const GH_TOKEN = githubToken();
+  const { REPO, DISPATCH_FULL, RUN_ID, RUN_ATTEMPT, TARGETED, GITHUB_OUTPUT } = process.env;
+  if (!REPO) return console.log('::notice::main-first has no REPO; going on');
+  const jobsOf = (id) => runJobs(`/actions/runs/${id}/jobs?filter=latest`, (p) => get(REPO, p, GH_TOKEN));
   if (process.argv.includes('--release')) {
     const list = await get(REPO, `/actions/workflows/${WORKFLOW}/runs?per_page=100`, GH_TOKEN);
     const ids = await toRelease(list?.workflow_runs, jobsOf);
@@ -194,6 +211,16 @@ async function main() {
     deferWhy({
       attempt: RUN_ATTEMPT,
       targeted: TARGETED === 'true',
+      budget:
+        process.env.GITHUB_EVENT_NAME === 'pull_request'
+          ? () =>
+              budgetSpent(() =>
+                githubFetch(`https://api.github.com/repos/${REPO}`, {
+                  headers: { authorization: `Bearer ${GH_TOKEN}`, accept: 'application/vnd.github+json' },
+                  signal: AbortSignal.timeout(30_000),
+                }),
+              )
+          : null,
       main: async () => {
         const lists = await Promise.all(
           ['queued', 'in_progress'].map((s) =>

@@ -14,8 +14,8 @@
     reason = "a test: a failure is the point"
 )]
 
-mod community_support;
-mod support;
+use crate::community_support;
+use crate::support;
 
 use community_support::{
     FakeBus, arr, at, b, code, course, data, door, enrol, get, mutate, n, one, refused, s, setup,
@@ -616,4 +616,27 @@ fn the_door_answers_a_team_change_and_refuses_its_proposer_confirming_it() {
     ));
     assert_eq!(s(&done, "state"), "confirmed");
     assert_eq!(s(&done, "confirmedBy"), B);
+}
+
+#[test]
+fn a_narrowed_founder_without_roles_assign_cannot_create_a_custom_role() {
+    let Some((db, store)) = setup() else { return };
+    give(&store, None, "limited_staff");
+    let attempt = team::save_custom_role(
+        &Db(&store),
+        Some(5),
+        &SaveCustomRole {
+            name: "report_viewer",
+            permissions: strings(&["reports"]),
+            reason: "TEST",
+            request_id: "cr-narrowed",
+            caller: founder(B),
+            now: now(),
+        },
+    );
+    assert_eq!(code(attempt), "academy.permission_denied");
+    assert_eq!(
+        one(&db, "SELECT count(*)::text FROM academy.custom_roles"),
+        "0"
+    );
 }

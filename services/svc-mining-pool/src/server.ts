@@ -3,8 +3,8 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import postgres from 'postgres';
 import type { LedgerClient } from '@intafaced/ledger-client';
-import { s2sFromEnv } from '@intafaced/contracts';
-import { baseEnvSchema, otelEnvSchema } from '@intafaced/config';
+import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
+import { baseEnvSchema, loadEnv, otelEnvSchema } from '@intafaced/config';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { miningHealthHonesty } from './health-honesty.js';
 import { createMiningRequestHandler } from './http.js';
@@ -22,7 +22,7 @@ const databaseUrl = process.env.DATABASE_URL?.trim();
 const edgeSecret = process.env.EDGE_PRINCIPAL_SECRET;
 // Per-service keys (S2S v3): unset S2S_AUTH_MODE leaves the ledger calls on the shared secret alone.
 const s2s = s2sFromEnv(process.env, 'svc-mining-pool');
-const ledger: (Pick<LedgerClient, 'post'> & Pick<LedgerClient, 'getTxByKey'>) | null =
+const ledger: Pick<LedgerClient, 'postRecipe' | 'getTxByKey'> | null =
   ledgerUrl && internalSecret
     ? createLedgerClient(ledgerUrl, internalSecret, s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined)
     : null;
@@ -66,7 +66,10 @@ function isDirectRun(): boolean {
 }
 
 if (isDirectRun()) {
-  const otel = baseEnvSchema.merge(otelEnvSchema).parse({ ...process.env, SERVICE_NAME: process.env.SERVICE_NAME ?? 'svc-mining-pool' });
+  const otel = loadEnv(baseEnvSchema.merge(otelEnvSchema), {
+    ...process.env,
+    SERVICE_NAME: process.env.SERVICE_NAME ?? 'svc-mining-pool',
+  });
   registerProcessHooks(
     startTelemetry({
       serviceName: otel.SERVICE_NAME,

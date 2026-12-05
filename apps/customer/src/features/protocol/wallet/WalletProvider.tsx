@@ -1,6 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Button, Dialog } from '../../../shared/ui';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Button } from '@intafaced/ui/lit';
+import { Dialog } from '../volt/parts';
+import { useIdleTimeout } from '../../../shared/idle';
+import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
+import { useDiscoveredWallets } from '../../../shared/wallet-discovery';
+import { useWalletEvents } from '../../../shared/wallet-events';
 import { walletCopy } from './copy';
 import {
   APP_CHAIN_ID,
@@ -8,15 +13,14 @@ import {
   describeRequest,
   payloadText,
   refuseReason,
-  discoverWallets,
   firstAddress,
+  isRejection,
   parseChainId,
   runSignRequest,
   SIGN_TIMEOUT_MS,
   toHexChainId,
   type ChainGuard,
   type DiscoveredWallet,
-  type Eip1193Provider,
   type SignRequest,
   type SignResult,
   type TypedDataDocument,
@@ -51,13 +55,15 @@ function browserStore(): Storage | undefined {
 
 /** The node reads a room may make through the wallet. Nothing here can sign or send. */
 /** Read-only node calls. `eth_getBlockByNumber`, `eth_getBalance` and `eth_call` at one block let Assets read a wallet as of one block. */
-export type ReadMethod = 'eth_getTransactionReceipt' | 'eth_blockNumber' | 'eth_getBlockByNumber' | 'eth_getBalance' | 'eth_call';
+export type ReadMethod =
+  'eth_getTransactionReceipt' | 'eth_blockNumber' | 'eth_getBlockByNumber' | 'eth_getBalance' | 'eth_call' | 'eth_getTransactionCount';
 const READ_METHODS: ReadonlySet<string> = new Set<ReadMethod>([
   'eth_getTransactionReceipt',
   'eth_blockNumber',
   'eth_getBlockByNumber',
   'eth_getBalance',
   'eth_call',
+  'eth_getTransactionCount',
 ]);
 type TransactionRequest = Extract<SignRequest, { kind: 'transaction' }>;
 /**
@@ -79,6 +85,11 @@ export interface Sequence {
   steps: SequenceStep[];
   /** Facts the person checks before every step, such as each token's contract address. */
   facts?: Array<{ label: string; value: string }>;
+  /**
+   * The network the steps are sent on, when it is not the room's own: a bridge's mint on its destination chain. The
+   * wallet is asked to switch there after the person continues, and back to the room's network once the steps end.
+   */
+  chainId?: number;
 }
 export type SequenceResult =
   | { status: 'sent'; hashes: string[]; signatures?: string[] }
@@ -151,7 +162,7 @@ export function WalletGate({ children }: { children: ReactNode }) {
   const { language } = usePreferences();
   const { t } = walletCopy.forLocale(language);
   return status === 'restoring' ? (
-    <p className="muted" role="status" aria-busy="true" data-wallet="restoring">
+    <p className="lt-hint" role="status" aria-busy="true" data-wallet="restoring">
       {t('restoring')}
     </p>
   ) : (
@@ -230,11 +241,10 @@ export function WalletProvider({
 }) {
   const { language } = usePreferences();
   const { t } = walletCopy.forLocale(language);
-  const [wallets, setWallets] = useState<DiscoveredWallet[]>([]);
   const store = useMemo(browserStore, []);
   const [status, setStatus] = useState<WalletStatus>(() => (remembered(store) ? 'restoring' : 'disconnected'));
-  // Every wallet this page will see has answered discovery: the request was made once the page had loaded.
-  const [discovered, setDiscovered] = useState(!discovery);
+  // `discovered`: every wallet this page will see has answered discovery, the request made once the page had loaded.
+  const { wallets, discovered } = useDiscoveredWallets(discovery);
   const [connected, setConnected] = useState<DiscoveredWallet | null>(null);
   const [address, setAddress] = useState<string | null>(null);
   const [chainId, setChainId] = useState<number | null>(null);
@@ -242,25 +252,8 @@ export function WalletProvider({
   const [pending, setPending] = useState<Pending | null>(null);
   const [sequence, setSequence] = useState<PendingSequence | null>(null);
   const [idleMinutes, setIdleMinutes] = useState<number | null>(null);
+  const [restoreStarted, setRestoreStarted] = useState(false);
   const restored = useRef(false);
-
-  useEffect(() => {
-    if (!discovery || typeof window === 'undefined') {
-      setDiscovered(true);
-      return;
-    }
-    const stop = discoverWallets(window, setWallets);
-    if (document.readyState === 'complete') {
-      setDiscovered(true);
-      return stop;
-    }
-    const loaded = () => setDiscovered(true);
-    window.addEventListener('load', loaded, { once: true });
-    return () => {
-      window.removeEventListener('load', loaded);
-      stop();
-    };
-  }, [discovery]);
 
   const adopt = useCallback((wallet: DiscoveredWallet, accounts: unknown, chain: unknown) => {
     const next = firstAddress(accounts);
@@ -306,15 +299,14 @@ export function WalletProvider({
   );
 
   // A wallet that is still authorised comes back without a prompt (eth_accounts never asks).
-  useEffect(() => {
-    if (restored.current || status !== 'restoring') return;
-    const rdns = remembered(store);
-    const wallet = rdns ? wallets.find((entry) => entry.info.rdns === rdns) : undefined;
-    if (!wallet) {
-      if (discovered) setStatus('disconnected');
-      return;
-    }
+  const restoring = !restoreStarted && status === 'restoring';
+  const rememberedRdns = restoring ? remembered(store) : null;
+  const restoreFrom = rememberedRdns ? (wallets.find((entry) => entry.info.rdns === rememberedRdns) ?? null) : null;
+  if (restoring && !restoreFrom && discovered) setStatus('disconnected');
+  useWhenSet(restoreFrom, (wallet) => {
+    if (restored.current) return;
     restored.current = true;
+    setRestoreStarted(true);
     let answered = false;
     const unanswered = setTimeout(() => {
       answered = true;
@@ -337,79 +329,52 @@ export function WalletProvider({
         clearTimeout(unanswered);
       }
     })();
-  }, [wallets, discovered, status, store, adopt]);
+  });
 
   // A move to another room cancels a sheet that is still open: the room that asked for it is gone.
-  const scopeRef = useRef(scope);
-  useEffect(() => {
-    if (scopeRef.current === scope) return;
-    scopeRef.current = scope;
-    setPending((current) => {
-      if (current) {
-        current.started = true;
-        current.resolve({ status: 'rejected' });
-      }
-      return null;
-    });
-    setSequence((current) => {
-      if (current) {
-        current.started = true;
-        current.resolve({ status: 'rejected', sent: [] });
-      }
-      return null;
-    });
-  }, [scope]);
+  const [scopeSeen, setScopeSeen] = useState(scope);
+  if (scopeSeen !== scope) {
+    setScopeSeen(scope);
+    if (pending) {
+      pending.started = true;
+      pending.resolve({ status: 'rejected' });
+      setPending(null);
+    }
+    if (sequence) {
+      sequence.started = true;
+      sequence.resolve({ status: 'rejected', sent: [] });
+      setSequence(null);
+    }
+  }
 
   // Account and chain changes made inside the wallet.
-  useEffect(() => {
-    const provider: Eip1193Provider | undefined = connected?.provider;
-    if (!provider?.on) return;
-    // A change made in the wallet while the sheet is open voids the sheet: what it showed is no longer what would be signed.
-    const closeOpenRequest = (result: SignResult) => {
-      setPending((current) => {
-        current?.resolve(result);
-        return null;
-      });
-      // A sheet of several steps is void too; nothing in it was sent.
-      setSequence((current) => {
-        current?.resolve(
-          result.status === 'failed' ? { status: 'failed', step: 0, sent: [], message: result.message } : { status: 'rejected', sent: [] },
-        );
-        return null;
-      });
-    };
-    const onAccounts = (accounts: unknown) => {
-      closeOpenRequest({ status: 'rejected' });
-      if (!firstAddress(accounts)) disconnect();
-      else setAddress(firstAddress(accounts));
-    };
-    const onChain = (chain: unknown) => {
-      closeOpenRequest({ status: 'failed', reason: 'chain_mismatch', message: t('signWrongNetwork') });
-      setChainId(parseChainId(chain));
-    };
-    provider.on('accountsChanged', onAccounts);
-    provider.on('chainChanged', onChain);
-    return () => {
-      provider.removeListener?.('accountsChanged', onAccounts);
-      provider.removeListener?.('chainChanged', onChain);
-    };
-  }, [connected, disconnect, t]);
+  // A change made in the wallet while the sheet is open voids the sheet: what it showed is no longer what would be signed.
+  const closeOpenRequest = (result: SignResult) => {
+    setPending((current) => {
+      current?.resolve(result);
+      return null;
+    });
+    // A sheet of several steps is void too; nothing in it was sent.
+    setSequence((current) => {
+      current?.resolve(
+        result.status === 'failed' ? { status: 'failed', step: 0, sent: [], message: result.message } : { status: 'rejected', sent: [] },
+      );
+      return null;
+    });
+  };
+  const onAccounts = (accounts: unknown) => {
+    closeOpenRequest({ status: 'rejected' });
+    if (!firstAddress(accounts)) disconnect();
+    else setAddress(firstAddress(accounts));
+  };
+  const onChain = (chain: unknown) => {
+    closeOpenRequest({ status: 'failed', reason: 'chain_mismatch', message: t('signWrongNetwork') });
+    setChainId(parseChainId(chain));
+  };
+  useWalletEvents(connected?.provider, { accountsChanged: onAccounts, chainChanged: onChain });
 
   // Disconnect on idle: the person sets the time; blank means never.
-  useEffect(() => {
-    if (status !== 'connected' || idleMinutes === null || typeof window === 'undefined') return;
-    let timer = setTimeout(disconnect, idleMinutes * 60_000);
-    const touch = () => {
-      clearTimeout(timer);
-      timer = setTimeout(disconnect, idleMinutes * 60_000);
-    };
-    const events = ['pointerdown', 'keydown'] as const;
-    for (const name of events) window.addEventListener(name, touch);
-    return () => {
-      clearTimeout(timer);
-      for (const name of events) window.removeEventListener(name, touch);
-    };
-  }, [status, idleMinutes, disconnect]);
+  useIdleTimeout(status === 'connected' && idleMinutes !== null ? idleMinutes * 60_000 : null, disconnect);
 
   const switchNetwork = useCallback(async () => {
     if (!connected) return;
@@ -502,72 +467,91 @@ export function WalletProvider({
         return Promise.resolve({ status: 'failed', step: 0, sent: [], message: t('signWrongNetwork') });
       const wallet = connected;
       const account = address;
+      const target = next.chainId ?? configured;
       return new Promise<SequenceResult>((resolve) => {
         setSequence({
           sequence: next,
           account,
-          chainId: chainId ?? configured,
+          chainId: next.chainId ?? chainId ?? configured,
           resolve,
           run: async () => {
-            const sent: string[] = [];
-            const signatures: string[] = [];
-            for (const [index, step] of next.steps.entries()) {
-              if ('sign' in step) {
-                const signed = await runSignRequest(
-                  wallet.provider,
-                  account,
-                  { kind: 'typedData', typedData: step.sign },
-                  SIGN_TIMEOUT_MS,
-                  configured,
-                );
-                if (signed.status === 'rejected') return { status: 'rejected', sent };
-                if (signed.status !== 'signed')
-                  return {
-                    status: 'failed',
-                    step: index,
-                    sent,
-                    message: signed.status === 'failed' ? signed.message : t('signNotConnected'),
-                  };
-                signatures.push(signed.signature);
-                continue;
-              }
-              let request: TransactionRequest;
-              if ('prepare' in step) {
-                const built = await step.prepare([...signatures]);
-                if (!built.ok) return { status: 'failed', step: index, sent, message: built.message };
-                const refused = refuseReason(built.request);
-                if (refused) return { status: 'failed', step: index, sent, message: `${refused} Nothing was signed or sent.` };
-                request = built.request;
-              } else request = step.request;
-              const result = await runSignRequest(wallet.provider, account, request, SIGN_TIMEOUT_MS, configured);
-              if (result.status === 'rejected') return { status: 'rejected', sent };
-              if (result.status !== 'sent')
-                return {
-                  status: 'failed',
-                  step: index,
-                  sent,
-                  message: result.status === 'failed' ? result.message : t('signNotConnected'),
-                };
-              sent.push(result.hash);
-              if (index === next.steps.length - 1) break;
-              const provider = wallet.provider;
-              const mined = await waitMined(
-                (hash) => provider.request({ method: 'eth_getTransactionReceipt', params: [hash] }),
-                result.hash,
-                STEP_MINED_TIMEOUT_MS,
-              );
-              if (mined.status !== 'success')
-                return {
-                  status: 'failed',
-                  step: index,
-                  sent,
-                  reverted: mined.status === 'reverted',
-                  message: t(mined.status === 'reverted' ? 'seqReverted' : 'seqNotMined'),
-                };
+            if (target === configured) return runSteps();
+            try {
+              await wallet.provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: toHexChainId(target) }] });
+            } catch (error) {
+              if (isRejection(error)) return { status: 'rejected', sent: [] };
+              return { status: 'failed', step: 0, sent: [], message: t('switchFailed') };
             }
-            return { status: 'sent', hashes: sent, signatures };
+            try {
+              return await runSteps();
+            } finally {
+              // Back to the room's own network, whatever the steps did; the room reads the wallet's chain again.
+              await wallet.provider
+                .request({ method: 'wallet_switchEthereumChain', params: [{ chainId: toHexChainId(configured) }] })
+                .catch(() => undefined);
+              setChainId(parseChainId(await wallet.provider.request({ method: 'eth_chainId' }).catch(() => null)));
+            }
           },
         });
+        const runSteps = async (): Promise<SequenceResult> => {
+          const sent: string[] = [];
+          const signatures: string[] = [];
+          for (const [index, step] of next.steps.entries()) {
+            if ('sign' in step) {
+              const signed = await runSignRequest(
+                wallet.provider,
+                account,
+                { kind: 'typedData', typedData: step.sign },
+                SIGN_TIMEOUT_MS,
+                target,
+              );
+              if (signed.status === 'rejected') return { status: 'rejected', sent };
+              if (signed.status !== 'signed')
+                return {
+                  status: 'failed',
+                  step: index,
+                  sent,
+                  message: signed.status === 'failed' ? signed.message : t('signNotConnected'),
+                };
+              signatures.push(signed.signature);
+              continue;
+            }
+            let request: TransactionRequest;
+            if ('prepare' in step) {
+              const built = await step.prepare([...signatures]);
+              if (!built.ok) return { status: 'failed', step: index, sent, message: built.message };
+              const refused = refuseReason(built.request);
+              if (refused) return { status: 'failed', step: index, sent, message: `${refused} Nothing was signed or sent.` };
+              request = built.request;
+            } else request = step.request;
+            const result = await runSignRequest(wallet.provider, account, request, SIGN_TIMEOUT_MS, target);
+            if (result.status === 'rejected') return { status: 'rejected', sent };
+            if (result.status !== 'sent')
+              return {
+                status: 'failed',
+                step: index,
+                sent,
+                message: result.status === 'failed' ? result.message : t('signNotConnected'),
+              };
+            sent.push(result.hash);
+            if (index === next.steps.length - 1) break;
+            const provider = wallet.provider;
+            const mined = await waitMined(
+              (hash) => provider.request({ method: 'eth_getTransactionReceipt', params: [hash] }),
+              result.hash,
+              STEP_MINED_TIMEOUT_MS,
+            );
+            if (mined.status !== 'success')
+              return {
+                status: 'failed',
+                step: index,
+                sent,
+                reverted: mined.status === 'reverted',
+                message: t(mined.status === 'reverted' ? 'seqReverted' : 'seqNotMined'),
+              };
+          }
+          return { status: 'sent', hashes: sent, signatures };
+        };
       });
     },
     [connected, address, chainId, configured, t],
@@ -637,7 +621,7 @@ export function WalletProvider({
 }
 
 /** The plain-words sheet that comes before every wallet prompt: what, which contract, amount, spender and expiry. */
-export function SignSheet({
+function SignSheet({
   request,
   account,
   chainId,
@@ -657,10 +641,10 @@ export function SignSheet({
     <Dialog title={t('sheetTitle')} onClose={onCancel}>
       <div data-sheet="sign">
         <p>{t(request.kind === 'transaction' ? 'sheetSends' : request.kind === 'message' ? 'sheetSignsMessage' : 'sheetSignsData')}</p>
-        <dl className="protocol-facts">
+        <dl className="lt-kv">
           <div>
             <dt>{t('fact_account')}</dt>
-            <dd className="numeric">{account}</dd>
+            <dd className="lt-mono">{account}</dd>
           </div>
           <div>
             <dt>{t('fact_network')}</dt>
@@ -669,21 +653,23 @@ export function SignSheet({
           {facts.map((fact, index) => (
             <div key={`${fact.label}:${index}`}>
               <dt>{t(`fact_${fact.label}`)}</dt>
-              <dd className="numeric">{fact.value}</dd>
+              <dd className="lt-mono">{fact.value}</dd>
             </div>
           ))}
         </dl>
         <details open>
           <summary>{t('sheetExact')}</summary>
-          <pre className="numeric" data-sheet-payload>
+          <pre className="lt-code lt-wrap" data-sheet-payload>
             {payloadText(request, account, chainId)}
           </pre>
         </details>
-        <p className="muted">
+        <p className="lt-hint">
           {t(request.kind === 'transaction' ? 'sheetMovesFunds' : request.kind === 'message' ? 'sheetMovesNothing' : 'sheetMayAuthorise')}
         </p>
-        <Button onClick={onContinue}>{t('sheetContinue')}</Button>{' '}
-        <Button variant="secondary" onClick={onCancel}>
+        <Button tone="primary" onClick={onContinue}>
+          {t('sheetContinue')}
+        </Button>{' '}
+        <Button tone="secondary" onClick={onCancel}>
           {t('sheetCancel')}
         </Button>
       </div>
@@ -692,7 +678,7 @@ export function SignSheet({
 }
 
 /** The plain-words sheet for several transactions: every step listed in order, each with its exact data, one Continue. */
-export function SequenceSheet({
+function SequenceSheet({
   sequence,
   account,
   chainId,
@@ -718,10 +704,10 @@ export function SequenceSheet({
               })
             : t('seqSends', { count: String(sequence.steps.length) })}
         </p>
-        <dl className="protocol-facts">
+        <dl className="lt-kv">
           <div>
             <dt>{t('fact_account')}</dt>
-            <dd className="numeric">{account}</dd>
+            <dd className="lt-mono">{account}</dd>
           </div>
           <div>
             <dt>{t('fact_network')}</dt>
@@ -730,7 +716,7 @@ export function SequenceSheet({
           {(sequence.facts ?? []).map((fact) => (
             <div key={fact.label}>
               <dt>{fact.label}</dt>
-              <dd className="numeric">{fact.value}</dd>
+              <dd className="lt-mono">{fact.value}</dd>
             </div>
           ))}
         </dl>
@@ -742,7 +728,7 @@ export function SequenceSheet({
         <details>
           <summary>{t('sheetExact')}</summary>
           {sequence.steps.map((step, index) => (
-            <pre key={index} className="numeric" data-sheet-payload>
+            <pre key={index} className="lt-code lt-wrap" data-sheet-payload>
               {'request' in step
                 ? payloadText(step.request, account, chainId)
                 : 'sign' in step
@@ -751,9 +737,11 @@ export function SequenceSheet({
             </pre>
           ))}
         </details>
-        <p className="muted">{t('sheetMovesFunds')}</p>
-        <Button onClick={onContinue}>{t('sheetContinue')}</Button>{' '}
-        <Button variant="secondary" onClick={onCancel}>
+        <p className="lt-hint">{t('sheetMovesFunds')}</p>
+        <Button tone="primary" onClick={onContinue}>
+          {t('sheetContinue')}
+        </Button>{' '}
+        <Button tone="secondary" onClick={onCancel}>
           {t('sheetCancel')}
         </Button>
       </div>

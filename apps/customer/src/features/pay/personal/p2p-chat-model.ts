@@ -1,5 +1,6 @@
 import type { ApiResult } from '../../../shared/api';
 import type { ChatMessage, ChatPage, ChatSent, Contacts } from '../schemas';
+import { localeDateTime, localeTime } from '@intafaced/i18n/display';
 
 /**
  * Order chat and contacts, as the screens need them. Everything here is a plain function or a small store, so the
@@ -122,8 +123,8 @@ export function chatTime(iso: string, locale: string, now: number): string {
   if (!Number.isFinite(date.getTime())) return iso;
   const sameDay = new Date(now).toDateString() === date.toDateString();
   return sameDay
-    ? date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
-    : date.toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    ? localeTime(date, { hour: '2-digit', minute: '2-digit' }, locale)
+    : localeDateTime(date, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }, locale);
 }
 
 // ── Polling ─────────────────────────────────────────────────────────────────────────────────────────────────────

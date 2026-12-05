@@ -1,13 +1,13 @@
 import { t as copyText, Text } from './copy';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { useApi, useSession } from '../session';
-import { useResource } from '../../shared/resource';
-import { decimalSchema, signedDecimalSchema, displayAmount } from '../../shared/money';
+import { held, useResource } from '../../shared/resource';
+import { signedDecimalSchema, displayAmount } from '../../shared/money';
 import { Button, Failure, Field, Loading, Panel } from '../../shared/ui';
 import { Details, presentActionFailure, Read, Select, TextArea, useAction } from './common';
 import { preservePaperHref } from './trade-context';
-import { authoredRefusal, type ApiResult } from '../../shared/api';
+import { authoredRefusal, parsesAs, type ApiResult } from '../../shared/api';
 import { refusalCopy } from '../../data/refusals';
 import {
   COST_MODELS,
@@ -24,6 +24,10 @@ import {
 } from './quant-analysis';
 import { QuantHistoricalRecord } from './QuantHistoricalRecord';
 import { quantStrategyHeadSchema, type QuantSignalRules } from '@intafaced/contracts/quant-algo';
+import { QUANT_BACKTEST_RUN } from '@intafaced/contracts/quant-backtest-procedures';
+import { QUANT_SANDBOX_CAPABILITIES, QUANT_SANDBOX_RUN } from '@intafaced/contracts/quant-sandbox-procedures';
+import { QUANT_SANDBOX_LANGUAGES } from '@intafaced/contracts/quant-wire';
+import { QUANT_STUDIO_GET } from '@intafaced/contracts/quant-studio-procedures';
 import { emptyDraft, readDraft, writeDraft } from './quant-draft';
 import { analysisCopy } from './quant-analysis-copy';
 import {
@@ -48,72 +52,12 @@ import {
   PaperOrders,
 } from '../quant';
 import './quant-analysis.css';
+import { runSchema } from '@intafaced/contracts/customer-more-quant';
 /** A service sometimes answers with its own refusal code; customers read the plain sentence for it instead. */
 const RAW_CODE = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/i;
-const stamp = z.object({
-  environment: z.enum(['paper', 'backtest', 'shadow']),
-  kind: z.enum(['paper', 'simulated']),
-  claimLabel: z.enum(['Paper — not live performance', 'Historical simulation — not a forecast', 'Shadow — not live performance']),
-  live: z.literal(false),
-  simulated: z.literal(true),
-});
-const runSchema = stamp.extend({
-  ok: z.literal(true),
-  language: z.enum(['javascript', 'typescript', 'python']),
-  logs: z.array(z.string()),
-  cash: signedDecimalSchema,
-  pnl: signedDecimalSchema,
-  fills: z.array(
-    z.object({ side: z.enum(['buy', 'sell']), symbol: z.string(), qty: decimalSchema, price: decimalSchema, venue: z.literal('internal') }),
-  ),
-  positions: z.array(z.object({ symbol: z.string(), qty: signedDecimalSchema })),
-  events: z.array(
-    z.object({
-      seq: z.number().int(),
-      order: z.string(),
-      kind: z.enum(['new', 'accepted', 'filled', 'rejected', 'cancel_pending', 'cancelled']),
-      type: z.enum(['market', 'limit']),
-      side: z.enum(['buy', 'sell']),
-      symbol: z.string(),
-      qty: z.string(),
-      tif: z.enum(['gtc', 'ioc']),
-      market: z.string(),
-      limit: z.string().optional(),
-      price: z.string().optional(),
-      reason: z.string().optional(),
-      notional: z.string().optional(),
-      fee: z.string().optional(),
-      cash: z.string().optional(),
-      position: z.string().optional(),
-      reserved: z.string().optional(),
-    }),
-  ),
-  legs: z.array(
-    z.object({
-      leg: z.enum(['close', 'open']),
-      side: z.enum(['buy', 'sell']),
-      symbol: z.string(),
-      qty: z.string(),
-      checked: z.literal(true),
-      outcome: z.enum(['filled', 'refused']),
-      order: z.string(),
-      reason: z.string().nullable(),
-    }),
-  ),
-  ticks: z.object({ label: z.literal('TEST'), path: z.record(z.string(), z.array(z.string())) }),
-  venue: z.literal('internal'),
-  venueVault: z.enum(['unset', 'set']),
-  limits: z
-    .object({
-      wallClockMs: z.number().int().nullable(),
-      memoryBytes: z.number().int().nullable(),
-      outputBytes: z.number().int().nullable(),
-      maxOps: z.number().int().nullable(),
-      maxSource: z.number().int().nullable(),
-    })
-    .nullable()
-    .optional(),
-});
+type SandboxLanguage = (typeof QUANT_SANDBOX_LANGUAGES)[number];
+/** Each sandbox language by its own name, as its makers write it. */
+const LANGUAGE_NAME: Record<SandboxLanguage, string> = { javascript: 'JavaScript', typescript: 'TypeScript', python: 'Python' };
 /** A result table that carries its own name, so the fills and positions read as named tables. */
 function NamedTable({ headers, label, children }: { headers: readonly ReactNode[]; label: string; children: ReactNode }) {
   return (
@@ -142,7 +86,7 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
     { userId } = useSession(),
     action = useAction(`quant-${mode}`);
   const [draftStart] = useState(() => (mode === 'studio' ? (readDraft(userId ?? null) ?? emptyDraft()) : emptyDraft()));
-  const [language, setLanguage] = useState('javascript'),
+  const [language, setLanguage] = useState<SandboxLanguage>('javascript'),
     [source, setSource] = useState(''),
     [cash, setCash] = useState(draftStart.cash),
     [name, setName] = useState(draftStart.name),
@@ -196,29 +140,25 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
     lastAttempt.result.reason !== 'uncertain'
       ? lastAttempt
       : null;
-  const capabilities = useResource(
-    (signal) =>
-      api.query(
-        'quant',
-        'sandbox.capabilities',
-        undefined,
-        z.object({
-          isolate: z.enum(['wired', 'unwired']),
-          languages: z.array(z.enum(['javascript', 'typescript', 'python'])),
-          venueVault: z.enum(['trade-only', 'unset']),
-          refuse: z.string().nullable(),
-        }),
-        { signal },
-      ),
-    'quant-capabilities',
-  );
+  const capabilities = useResource((signal) => api.call(QUANT_SANDBOX_CAPABILITIES, undefined, { signal }), 'quant-capabilities');
   const validCash = signedDecimalSchema.safeParse(cash).success;
-  useEffect(() => {
-    if (mode === 'studio') writeDraft(userId ?? null, { name, cash, blocks, modules, drawdown, notional, kill });
-  }, [mode, userId, name, cash, blocks, modules, drawdown, notional, kill]);
-  useEffect(() => {
-    if (mode === 'studio') writeLink(userId ?? null, link);
-  }, [mode, userId, link]);
+  const studio = { name, cash, blocks, modules, drawdown, notional, kill };
+  function keepStudio(next: typeof studio, nextLink?: StudioLink) {
+    if (mode !== 'studio') return;
+    writeDraft(userId ?? null, next);
+    if (nextLink) writeLink(userId ?? null, nextLink);
+  }
+  function editStudio(patch: Partial<typeof studio>) {
+    const next = { ...studio, ...patch };
+    if ('name' in patch) setName(next.name);
+    if ('cash' in patch) setCash(next.cash);
+    if ('blocks' in patch) setBlocks(next.blocks);
+    if ('modules' in patch) setModules(next.modules);
+    if ('drawdown' in patch) setDrawdown(next.drawdown);
+    if ('notional' in patch) setNotional(next.notional);
+    if ('kill' in patch) setKill(next.kill);
+    keepStudio(next);
+  }
   const rules = { name, cash, blocks, modules, risk: { maxDrawdown: drawdown, maxNotional: notional, kill } };
   const blankRules = fingerprint({
     name: '',
@@ -243,15 +183,25 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
     nextLink: StudioLink,
   ) => {
     const draft = next ?? { ...emptyDraft(), risk: { maxDrawdown: '', maxNotional: '', kill: '' } };
-    setName(draft.name);
-    setCash(draft.cash);
-    // A strategy of signal rules has no blocks; the form still keeps one blank block row for switching back.
-    setBlocks(draft.blocks.length ? draft.blocks.map((b) => ({ ...b })) : emptyDraft().blocks);
-    setModules(draft.modules ? structuredClone(draft.modules) : null);
-    setDrawdown(draft.risk.maxDrawdown);
-    setNotional(draft.risk.maxNotional);
-    setKill(draft.risk.kill);
+    const filled = {
+      name: draft.name,
+      cash: draft.cash,
+      // A strategy of signal rules has no blocks; the form still keeps one blank block row for switching back.
+      blocks: draft.blocks.length ? draft.blocks.map((b) => ({ ...b })) : emptyDraft().blocks,
+      modules: draft.modules ? structuredClone(draft.modules) : null,
+      drawdown: draft.risk.maxDrawdown,
+      notional: draft.risk.maxNotional,
+      kill: draft.risk.kill,
+    };
+    setName(filled.name);
+    setCash(filled.cash);
+    setBlocks(filled.blocks);
+    setModules(filled.modules);
+    setDrawdown(filled.drawdown);
+    setNotional(filled.notional);
+    setKill(filled.kill);
     setLink(nextLink);
+    keepStudio(filled, nextLink);
   };
   // "Open in Studio" from a strategy's page: /quant/studio?open=<id> loads that strategy's newest version into the form,
   // as the library's Open does, then drops the parameter so a reload keeps whatever is edited since.
@@ -260,29 +210,29 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
   );
   // The form waits for the strategy, so nothing typed before it arrives is overwritten; a failed read says so.
   const [openFailure, setOpenFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
-  useEffect(() => {
-    if (!opening) return;
-    const controller = new AbortController();
-    void api.query('quant', 'studio.get', { id: opening }, quantStrategyHeadSchema, { signal: controller.signal }).then((res) => {
-      if (controller.signal.aborted) return;
-      if (!res.ok) {
-        setOpenFailure(res);
-        return;
-      }
-      const head = res.data;
-      load(head, { clientStrategyId: head.clientStrategyId, strategyId: head.id, version: head.version, saved: fingerprint(head) });
-      const url = new URL(window.location.href);
-      url.searchParams.delete('open');
-      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-      setOpening(null);
-    });
-    return () => controller.abort();
-    // `load` only sets this form's state; the open is read once, on arrival.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api]);
+  useResource(
+    (signal) =>
+      opening
+        ? api.call(QUANT_STUDIO_GET, { id: opening }, { signal, accept: parsesAs(quantStrategyHeadSchema) }).then((res) => {
+            if (signal.aborted) return res;
+            if (!res.ok) {
+              setOpenFailure(res);
+              return res;
+            }
+            const head = res.data;
+            load(head, { clientStrategyId: head.clientStrategyId, strategyId: head.id, version: head.version, saved: fingerprint(head) });
+            const url = new URL(window.location.href);
+            url.searchParams.delete('open');
+            window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+            setOpening(null);
+            return res;
+          })
+        : held<never>(),
+    `quant-studio-open:${userId}:${opening ?? ''}`,
+  );
   return (
     <div className="more-grid">
-      <QuantRooms active={mode} paper={paper} />
+      {mode === 'backtest' ? null : <QuantRooms paper={paper} />}
       <p className="more-badge">
         <Text k="quant.simulated.no.live.trading.authority" />
       </p>
@@ -291,7 +241,7 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
           <Panel title={copyText('quant.strategy.sandbox')}>
             <Read resource={capabilities.resource} retry={capabilities.reload}>
               {(c) => (
-                <p className="muted">
+                <p className="lt-muted">
                   <Text k={c.isolate === 'wired' ? 'quant.isolate' : 'quant.runner.off'} />{' '}
                   <Text k={c.venueVault === 'trade-only' ? 'quant.trade.only.vault' : 'quant.exchange.off'} />
                   {c.refuse && <span lang="zxx"> {RAW_CODE.test(c.refuse) ? refusalCopy(c.refuse).body : c.refuse}</span>}
@@ -309,25 +259,25 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                   content: () => (
                     <Details
                       items={[
-                        [copyText('quant.language'), <span lang="zxx">{language}</span>],
+                        [copyText('quant.language'), <span lang="zxx">{LANGUAGE_NAME[language]}</span>],
                         [copyText('quant.starting.cash'), copyText('quant.simulated.units', { amount: cash })],
                         [copyText('quant.environment'), copyText('quant.paper.never.live.performance')],
                       ]}
                     />
                   ),
                   run: async () => {
-                    const res = await api.mutate(
-                      'quant',
-                      'sandbox.run',
+                    const res = await api.call(
+                      QUANT_SANDBOX_RUN,
                       { language, source, cash, environment: 'paper', presentedAs: 'paper', idempotencyKey },
-                      runSchema.refine(
-                        (data) =>
+                      {
+                        // The simulation result must match the reviewed language and environment.
+                        accept: (data) =>
+                          parsesAs(runSchema)(data) &&
                           data.language === language &&
                           data.environment === 'paper' &&
                           data.kind === 'paper' &&
                           data.claimLabel === 'Paper — not live performance',
-                        'The simulation result does not match the reviewed language and environment',
-                      ),
+                      },
                     );
                     if (res.ok && action.isCurrent()) setResult(res.data);
                     // A plan limit that refused the start, or that ended the run, is named in the plan's words (J-algo-dev-12).
@@ -349,8 +299,11 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
               <Select
                 label={copyText('quant.language')}
                 value={language}
-                onChange={setLanguage}
-                options={['javascript', 'typescript', 'python']}
+                onChange={(value) => {
+                  const picked = QUANT_SANDBOX_LANGUAGES.find((option) => option === value);
+                  if (picked) setLanguage(picked);
+                }}
+                options={QUANT_SANDBOX_LANGUAGES.map((option) => ({ value: option, label: LANGUAGE_NAME[option] }))}
               />
               <Field
                 label={copyText('quant.simulated.starting.cash')}
@@ -362,7 +315,7 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
               <TextArea label={copyText('quant.strategy.source')} value={source} onChange={setSource} maxLength={200000} />
               <section aria-label={researchCopy.t('pyTitle')} data-testid="quant-python">
                 <h4>{researchCopy.t('pyTitle')}</h4>
-                <p className="muted">{researchCopy.t('pyIntro')}</p>
+                <p className="lt-muted">{researchCopy.t('pyIntro')}</p>
                 <Button
                   type="button"
                   variant="secondary"
@@ -373,7 +326,7 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                 >
                   {researchCopy.t('pyTemplate')}
                 </Button>{' '}
-                <a className="text-link" href="/developers/quant#python" data-testid="quant-python-package">
+                <a className="lt-link" href="/developers/quant#python" data-testid="quant-python-package">
                   {researchCopy.t('pyPackage')}
                 </a>
               </section>
@@ -390,7 +343,7 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                 <Text k="quant.review.simulation" />
               </Button>
             </form>
-            <p className="muted">
+            <p className="lt-muted">
               <Text k="quant.live.deployment.requires.a.separate.approved.execution" />
             </p>
           </Panel>
@@ -460,7 +413,7 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                 )}
               </>
             ) : (
-              <p className="muted">
+              <p className="lt-muted">
                 <Text k="quant.run.the.connected.isolate.to.receive.its" />
               </p>
             )}
@@ -476,23 +429,28 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
         <div className="more-columns">
           <Panel title={copyText('quant.build.a.strategy')}>
             <form onSubmit={(e) => e.preventDefault()}>
-              <Field label={copyText('quant.strategy.name')} value={name} onChange={(e) => setName(e.target.value)} maxLength={128} />
+              <Field
+                label={copyText('quant.strategy.name')}
+                value={name}
+                onChange={(e) => editStudio({ name: e.target.value })}
+                maxLength={128}
+              />
               <Field
                 label={copyText('quant.simulated.starting.cash')}
                 value={cash}
-                onChange={(e) => setCash(e.target.value)}
+                onChange={(e) => editStudio({ cash: e.target.value })}
                 inputMode="decimal"
               />
               <Select
                 label={builderCopy.t('rulesKind')}
                 value={modules ? 'signal' : 'blocks'}
-                onChange={(v) => setModules(v === 'signal' ? (modules ?? emptySignalRules()) : null)}
+                onChange={(v) => editStudio({ modules: v === 'signal' ? (modules ?? emptySignalRules()) : null })}
                 options={[
                   { value: 'blocks', label: builderCopy.t('kindBlocks') },
                   { value: 'signal', label: builderCopy.t('kindSignal') },
                 ]}
               />
-              {modules && <SignalBuilder value={modules} onChange={setModules} />}
+              {modules && <SignalBuilder value={modules} onChange={(rules) => editStudio({ modules: rules })} />}
               {!modules &&
                 blocks.map((b, i) => (
                   <fieldset key={i}>
@@ -503,23 +461,26 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                     <Select
                       label={copyText('quant.block.side', { value1: i + 1 })}
                       value={b.side}
-                      onChange={(v) => setBlocks((rows) => rows.map((r, j) => (j === i ? { ...r, side: v as 'buy' | 'sell' } : r)))}
-                      options={['buy', 'sell']}
+                      onChange={(v) => editStudio({ blocks: blocks.map((r, j) => (j === i ? { ...r, side: v as 'buy' | 'sell' } : r)) })}
+                      options={[
+                        { value: 'buy', label: copyText('quant.side.buy') },
+                        { value: 'sell', label: copyText('quant.side.sell') },
+                      ]}
                     />
                     <Field
                       label={copyText('quant.block.symbol', { value1: i + 1 })}
                       value={b.symbol}
-                      onChange={(e) => setBlocks((rows) => rows.map((r, j) => (j === i ? { ...r, symbol: e.target.value } : r)))}
+                      onChange={(e) => editStudio({ blocks: blocks.map((r, j) => (j === i ? { ...r, symbol: e.target.value } : r)) })}
                       maxLength={32}
                     />
                     <Field
                       label={copyText('quant.block.quantity', { value1: i + 1 })}
                       value={b.qty}
-                      onChange={(e) => setBlocks((rows) => rows.map((r, j) => (j === i ? { ...r, qty: e.target.value } : r)))}
+                      onChange={(e) => editStudio({ blocks: blocks.map((r, j) => (j === i ? { ...r, qty: e.target.value } : r)) })}
                       inputMode="decimal"
                     />
                     {blocks.length > 1 && (
-                      <Button variant="ghost" onClick={() => setBlocks((rows) => rows.filter((_, j) => j !== i))}>
+                      <Button variant="ghost" onClick={() => editStudio({ blocks: blocks.filter((_, j) => j !== i) })}>
                         <Text k="quant.remove.block" />
                         {i + 1}
                       </Button>
@@ -527,30 +488,32 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                   </fieldset>
                 ))}
               {!modules && (
-                <Button variant="secondary" onClick={() => setBlocks((rows) => [...rows, { side: 'buy', symbol: '', qty: '' }])}>
+                <Button variant="secondary" onClick={() => editStudio({ blocks: [...blocks, { side: 'buy', symbol: '', qty: '' }] })}>
                   <Text k="quant.add.block" />
                 </Button>
               )}
               <Field
                 label={copyText('quant.max.drawdown.service.unit.unspecified')}
                 value={drawdown}
-                onChange={(e) => setDrawdown(e.target.value)}
+                onChange={(e) => editStudio({ drawdown: e.target.value })}
               />
               <Field
                 label={copyText('quant.max.notional.service.unit.unspecified')}
                 value={notional}
-                onChange={(e) => setNotional(e.target.value)}
+                onChange={(e) => editStudio({ notional: e.target.value })}
               />
               <Field
                 label={copyText('quant.kill.threshold.service.unit.unspecified')}
                 value={kill}
-                onChange={(e) => setKill(e.target.value)}
+                onChange={(e) => editStudio({ kill: e.target.value })}
               />
               <StudioSave
                 rules={rules}
                 link={link}
                 onSaved={(head, saved) => {
-                  setLink({ clientStrategyId: head.clientStrategyId, strategyId: head.id, version: head.version, saved });
+                  const savedLink = { clientStrategyId: head.clientStrategyId, strategyId: head.id, version: head.version, saved };
+                  setLink(savedLink);
+                  if (mode === 'studio') writeLink(userId ?? null, savedLink);
                   setLibraryRevision((n) => n + 1);
                 }}
               />
@@ -619,14 +582,14 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                 <Copy k="originalAttempt" />
               </p>
               <code lang="zxx">{action.unresolvedId}</code>
-              <p className="muted">
+              <p className="lt-muted">
                 <Copy k="unknownBody" />
               </p>
-              <div className="actions">
-                <a className="button button--secondary" href="/support">
+              <div className="lt-actions">
+                <a className="lt-button lt-button-secondary" href="/support">
                   <Copy k="contact" />
                 </a>
-                <a className="button button--secondary" href={preservePaperHref('/quant/studio', paper)}>
+                <a className="lt-button lt-button-secondary" href={preservePaperHref('/quant/studio', paper)}>
                   <Text k="quant.studio" />
                 </a>
               </div>
@@ -647,13 +610,13 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
             </div>
             <div className="quant-analysis-draft" ref={draft}>
               <Panel title={t('draft')}>
-                <p className="muted">
+                <p className="lt-muted">
                   <Copy k="draftBody" />
                 </p>
-                <p className="muted">
+                <p className="lt-muted">
                   <Copy k="fullStrategy" />
                 </p>
-                <p className="muted">
+                <p className="lt-muted">
                   <Copy k="utc" />
                 </p>
                 <form
@@ -716,27 +679,27 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                               ),
                             ]}
                           />
-                          <p className="muted">
+                          <p className="lt-muted">
                             <Copy k="fullStrategy" />
                           </p>
                         </>
                       ),
                       run: async (canDispatch) => {
                         if (!canDispatch()) return authoredRefusal('aborted', { key: 'beforeDispatch' });
-                        const response = await api.mutate(
-                          'quant',
-                          'backtest.run',
-                          request,
-                          historicalResultSchema.refine(
-                            (data) => matchesHistoricalRequest(data, request),
-                            'The historical result does not match the reviewed strategy, windows and declared verdict',
-                          ),
-                        );
+                        // The historical result must match the reviewed strategy, windows and declared verdict.
+                        const response = await api.call(QUANT_BACKTEST_RUN, request, {
+                          accept: (data) => {
+                            const read = historicalResultSchema.safeParse(data);
+                            return read.success && matchesHistoricalRequest(read.data, request);
+                          },
+                        });
+                        // Accepted above, so the reply reads as this room's historical result.
+                        const read = response.ok ? { ...response, data: historicalResultSchema.parse(response.data) } : response;
                         if (action.isCurrent()) {
-                          setLastAttempt({ request, view, result: response });
-                          if (response.ok) setBt({ data: response.data, request, view });
+                          setLastAttempt({ request, view, result: read });
+                          if (read.ok) setBt({ data: read.data, request, view });
                         }
-                        return response;
+                        return read;
                       },
                     });
                   }}
@@ -752,16 +715,16 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                           ...strategyNames.map((name) => ({ value: name, label: name })),
                         ]}
                       />
-                      <p className="muted">
+                      <p className="lt-muted">
                         <Copy k="strategyNote" />
                       </p>
                     </>
                   ) : (
-                    <div className="field" role="group" aria-label={t('strategyLabel')}>
+                    <div className="lt-field" role="group" aria-label={t('strategyLabel')}>
                       <span>{t('strategyLabel')}</span>
-                      <p className="muted">
+                      <p className="lt-muted">
                         <Copy k={studioDraft ? 'strategyUnnamed' : 'strategyNone'} />{' '}
-                        <a className="text-link" href={preservePaperHref('/quant/studio', paper)}>
+                        <a className="lt-link" href={preservePaperHref('/quant/studio', paper)}>
                           <Copy k="strategyOpenStudio" />
                         </a>
                       </p>
@@ -797,7 +760,7 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                     onChange={(value) => setVerdict(value as (typeof HYPOTHESES)[number])}
                     options={HYPOTHESES.map((value) => ({ value, label: t(HYPOTHESIS_COPY[value]) }))}
                   />
-                  <p className="muted">
+                  <p className="lt-muted">
                     <Copy k="hypothesisNote" />
                   </p>
                   <Field
@@ -825,7 +788,7 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                     </fieldset>
                   ))}
                   {!validAnalysis && (
-                    <p className="muted" id="quant-backtest-reason">
+                    <p className="lt-muted" id="quant-backtest-reason">
                       <Copy k="invalid" />
                     </p>
                   )}

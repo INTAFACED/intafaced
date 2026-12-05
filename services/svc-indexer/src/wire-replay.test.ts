@@ -37,6 +37,11 @@ import { CHAIN_ID } from './testing/conformance.js';
  */
 
 const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
+/**
+ * Error replies no longer carry tRPC's stack. Recordings made before that hold `"stack":"<stack>"` in their error bodies;
+ * it is dropped on reading, while the live side still turns any stack into `<stack>`, so a stack that comes back fails.
+ */
+const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
 const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
 /** One review part holds 400 KB and a new file is one hunk, so each recorded file stays under this. */
 const SHARD_BYTES = 350_000;
@@ -257,15 +262,9 @@ const CALLS: Record<string, { valid: unknown; alt: unknown }> = {
   'explorer.pools.swaps': { valid: { chainId: CHAIN_ID, address: FACTORY }, alt: { chainId: OTHER_CHAIN, address: FACTORY } },
   'explorer.tx.get': { valid: { chainId: CHAIN_ID, hash: HASH }, alt: { chainId: OTHER_CHAIN, hash: HASH } },
   'explorer.tx.networks': { valid: { hash: HASH }, alt: { hash: '0x1' } },
-  health: { valid: undefined, alt: { extra: 1 } },
   status: { valid: undefined, alt: { extra: 1 } },
-  markets: { valid: { limit: 10 }, alt: { limit: 0 } },
   book: { valid: { market: MARKET, depth: 10 }, alt: { market: MARKET } },
-  fills: { valid: { market: MARKET, limit: 10 }, alt: { market: MARKET, limit: 501 } },
-  accountFills: { valid: { account: ACCOUNT, limit: 10 }, alt: { account: 'not-an-address', limit: 10 } },
-  position: { valid: { market: MARKET, account: ACCOUNT }, alt: { market: 'NONE-USD', account: ACCOUNT } },
   positions: { valid: { account: ACCOUNT, limit: 10 }, alt: { account: ACCOUNT } },
-  stream: { valid: { market: MARKET, depth: 10 }, alt: { depth: 10 } },
 };
 
 function inputs(call: { valid: unknown; alt: unknown }): Array<[string, unknown]> {
@@ -398,11 +397,11 @@ async function writeGolden(g: Golden) {
 
 function readGolden(): Golden {
   const g: Golden = {
-    callers: JSON.parse(readFileSync(new URL('./wire-replay.golden/callers.json', import.meta.url), 'utf8')),
+    callers: JSON.parse(readFileSync(new URL('./wire-replay.golden/callers.json', import.meta.url), 'utf8').replaceAll(RECORDED_STACK, '')),
     answers: {},
   };
   for (const file of readdirSync(GOLDEN).filter((f) => f !== 'callers.json')) {
-    const shard = JSON.parse(readFileSync(goldenJson(file.replace(/\.json$/, '')), 'utf8')) as {
+    const shard = JSON.parse(readFileSync(goldenJson(file.replace(/\.json$/, '')), 'utf8').replaceAll(RECORDED_STACK, '')) as {
       bodies: string[];
       answers: Record<string, Record<string, [number, number]>>;
     };
@@ -430,7 +429,7 @@ describe('the wire replay: svc-indexer answers as main did before its calls were
     if (process.env.WIRE_REPLAY_WRITE === '1') await writeGolden(now);
     const golden = readGolden();
     expect(Object.keys(golden.answers).sort()).toEqual(Object.keys(now.answers).sort());
-    expect(Object.values(golden.answers).reduce((n, row) => n + Object.keys(row).length, 0)).toBe(1680);
+    expect(Object.values(golden.answers).reduce((n, row) => n + Object.keys(row).length, 0)).toBe(1248);
     expect(now.callers).toEqual(golden.callers);
     const diffs = Object.entries(golden.answers).flatMap(([call, row]) =>
       Object.entries(row)

@@ -3,12 +3,12 @@
  *
  * Money, in order:
  *   1. place: the row is written `placing`, then the whole source amount is held on the ledger
- *      (`recipes.orderHold`, key `order.hold:<id>`), then the row is `waiting`. A refused hold (not enough) ends the
+ *      (`orderHold` on the ledger's `postRecipe` door, key `order.hold:<id>`), then the row is `waiting`. A refused hold (not enough) ends the
  *      row and holds nothing. A crash between the row and the hold is finished by the sweep with the same key.
  *   2. the sweep, each tick: a firm convert quote is priced for the amount (book plus spread, as Convert prices). Only
  *      when that quote's own rate reaches the target (a buy pays at most the target per coin, a sell receives at least
  *      it) is the quote stored and the row claimed `waiting -> triggered` with that quote id: one worker wins.
- *   3. triggered: the hold is given back whole (`recipes.orderHoldRelease`, key `order.release:<id>:0`), then that one
+ *   3. triggered: the hold is given back whole (`orderHoldRelease` on the door, key `order.release:<id>:0`), then that one
  *      quote settles through the ordinary convert path (its ledger keys are the quote's, so it fills once). What the
  *      fill did not use stays free: nothing is held after. A crash anywhere here replays the same release and the same
  *      quote: a settled quote answers its fill, an expired one ends the row with its code and the source free.
@@ -16,6 +16,8 @@
  *
  * Whose funds are stranded if this crashes here? None: before the release they are held under the row and the sweep
  * finishes the step; after it they are the customer's free balance, and the quote settles or refuses on its own keys.
+ *
+ * Each post names its recipe and inputs on the door and the ledger builds it; this file holds no raw post.
  *
  * The settle is a delegated child of the limit's own `strategy.start` admission (as a grid level is of its bot), so a
  * sweep acts with the authority the customer granted when placing, never a credential minted from a user id.
@@ -28,15 +30,16 @@ import {
   parseAmount,
   POST_IN_FLIGHT_BOUND_SECONDS,
   provesPostNotCommitted,
-  recipes,
   SCALE,
   type Amount,
 } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { TradingControlError } from '../../controls/trading-controls.js';
 import { checkMaxOrderNotional, resolveAdmissionLimits } from '../../futures/pretrade-limits.js';
 import { TradeError, type TradeErrorCode } from '../types.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 import type { FirmConvertQuote } from '../../convert/quote.js';
+import { dbNowText } from './holds.js';
 
 export type LimitConvertStatus = 'placing' | 'waiting' | 'triggered' | 'filled' | 'cancelling' | 'cancelled' | 'ended';
 
@@ -145,8 +148,18 @@ export function rateReached(side: 'buy' | 'sell', target: Amount, inAmount: Amou
   return inAmount > 0n && outAmount * SCALE >= target * inAmount;
 }
 
+/** The row's hold on the door: the whole source amount, under `order:<id>`. */
+function holdCall(row: Row): PostRecipeCall {
+  return { recipe: 'orderHold', input: holdOf(row) };
+}
+
+/** Its one release, back to the customer's available: sequence 0, key `order.release:<id>:0`. */
+function releaseCall(row: Row): PostRecipeCall {
+  return { recipe: 'orderHoldRelease', input: { ...holdOf(row), sequence: 0 } };
+}
+
 function holdOf(row: Row) {
-  return { orderId: row.id, userId: row.user_id, assetId: row.from_asset, amount: amountOf(row.amount) };
+  return { orderId: row.id, userId: row.user_id, assetId: row.from_asset, amount: formatAmount(amountOf(row.amount)) };
 }
 
 /** A refusal that leaves nothing in flight: the row may end and the source is free. Anything else is retried. */
@@ -232,20 +245,27 @@ export async function placeLimitConvert(
  * ends the row.
  */
 async function finishPlacing(svc: TradeServiceInternal, row: Row, first = false): Promise<Row> {
-  const hold = recipes.orderHold(holdOf(row));
+  const hold = holdCall(row);
+  const { request } = postRecipeRequest(hold);
   if (first) {
     try {
-      await svc.ledger.post(hold);
+      await svc.ledger.postRecipe(hold);
     } catch (err) {
       if (provesPostNotCommitted(err)) await endPlacing(svc, row, err instanceof LedgerError ? err.code : 'ledger.refused');
       throw err;
     }
-  } else if ((await svc.ledger.getTxByKey(hold.idempotencyKey)) == null) {
-    const [ended] = await svc.sql<Row[]>`UPDATE trade.convert_limits SET status = 'ended', end_code = 'trade.convert_limit_hold_not_booked',
-        updated_at = now()
-      WHERE id = ${row.id} AND status = 'placing'
-        AND updated_at < now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS}) RETURNING *`;
-    return ended ?? row;
+  } else {
+    const readStartedAt = await dbNowText(svc.sql);
+    if ((await svc.ledger.getTxByKey(request.idempotencyKey)) == null) {
+      if (!readStartedAt) return row;
+      const [ended] = await svc.sql<
+        Row[]
+      >`UPDATE trade.convert_limits SET status = 'ended', end_code = 'trade.convert_limit_hold_not_booked',
+          updated_at = now()
+        WHERE id = ${row.id} AND status = 'placing'
+          AND updated_at < ${readStartedAt}::timestamptz - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS}) RETURNING *`;
+      return ended ?? row;
+    }
   }
   const [waiting] = await svc.sql<Row[]>`UPDATE trade.convert_limits SET status = 'waiting', updated_at = now()
     WHERE id = ${row.id} AND status = 'placing' RETURNING *`;
@@ -288,7 +308,7 @@ export async function cancelLimitConvert(svc: TradeServiceInternal, principal: P
 }
 
 async function finishCancel(svc: TradeServiceInternal, row: Row): Promise<Row> {
-  await svc.ledger.post(recipes.orderHoldRelease({ ...holdOf(row), sequence: 0 }));
+  await svc.ledger.postRecipe(releaseCall(row));
   const [done] = await svc.sql<Row[]>`UPDATE trade.convert_limits SET status = 'cancelled', updated_at = now()
     WHERE id = ${row.id} AND status = 'cancelling' RETURNING *`;
   return done ?? (await load(svc, row.id));
@@ -378,7 +398,7 @@ async function tryTrigger(svc: TradeServiceInternal, row: Row): Promise<Row | nu
 
 /** Gives the hold back, then settles the claimed quote once; a definite refusal ends the row with the source free. */
 async function settleTriggered(svc: TradeServiceInternal, row: Row): Promise<Row> {
-  await svc.ledger.post(recipes.orderHoldRelease({ ...holdOf(row), sequence: 0 }));
+  await svc.ledger.postRecipe(releaseCall(row));
   const quoteId = row.quote_id as string;
   try {
     const fill = await svc.convertExecuteFor(row.user_id, { quoteId }, (businessId, payload) => admitChild(svc, row, businessId, payload));

@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react';
-import { HideBalancesProvider, ToastProvider, TooltipProvider, BrandBar } from '@intafaced/ui';
+import { HideBalancesProvider, ToastProvider, TooltipProvider, BrandBar } from '@intafaced/ui/lit';
 import { isServiceNotConnected, networkLabel } from '../features/protocol/blockers';
 import { createProtocolApi } from '../features/protocol/api';
 import { protocolCopy } from '../features/protocol/copy';
@@ -11,8 +11,10 @@ import { useApi, useSession } from '../features/session/session';
 import { usePreferences } from '../shared/preferences';
 import { useResource } from '../shared/resource';
 import { SessionNotice } from './SessionNotice';
+import { isHiddenPath } from './feature-registry';
 import { shellCopy } from './shell-copy';
 import '../features/protocol/web3-shell.css';
+import { AlertPopups } from '../screens/notifications/AlertPopups';
 
 /** Web3 nav (IA-SPEC 2.8): label key, route, and the path prefixes that mark it current. */
 const NAV = [
@@ -64,19 +66,20 @@ function Web3Frame({ path, children }: { path: string; children: ReactNode }) {
   return (
     <HideBalancesProvider hidden={false}>
       <TooltipProvider>
-        <ToastProvider>
+        <ToastProvider closeLabel={shell('Dismiss')}>
+          <AlertPopups />
           <div className="if-app web3-app" data-shell="web3">
             <a href="#main" className="skip-link">
               {t('skip')}
             </a>
-            <header data-testid="tb" className="tb web3-bar">
+            <header data-testid="tb" className="tb web3-bar" data-obscures="top">
               <a className="tb-brand" href="/home" aria-label={t('shellHome')}>
                 <BrandBar />
               </a>
               <ShellSwitch current="web3" here={path} />
               <nav data-testid="tb-nav" className="tb-nav" aria-label={t('shellNav')}>
                 <ul>
-                  {NAV.map((item) => (
+                  {NAV.filter((item) => !isHiddenPath(item.href)).map((item) => (
                     <li key={item.key} data-testid="tb-item" className="tb-item">
                       <a data-testid="tb-tab" className="tb-tab" href={item.href} aria-current={item.match(path) ? 'page' : undefined}>
                         {t(item.key)}
@@ -140,7 +143,7 @@ function Web3Frame({ path, children }: { path: string; children: ReactNode }) {
             <nav className="mobile-doors web3-doors" aria-label={t('shellNavPhone')}>
               {PHONE.map((key) => {
                 const item = NAV.find((entry) => entry.key === key)!;
-                return (
+                return isHiddenPath(item.href) ? null : (
                   <a key={key} href={item.href} aria-current={item.match(path) ? 'page' : undefined}>
                     {t(key)}
                   </a>

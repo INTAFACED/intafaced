@@ -67,11 +67,6 @@ pub fn user_copy(code: &str) -> Option<&'static str> {
         .map(|(_, _, _, copy)| *copy)
 }
 
-/// Whether `code` is one of `ACADEMY_ERROR_CODES`.
-pub fn is_code(code: &str) -> bool {
-    ERRORS.iter().any(|(c, ..)| *c == code)
-}
-
 /// The tRPC code a catalogue code is answered with.
 fn trpc_code(code: &str) -> Option<(&'static str, Send, &'static str)> {
     ERRORS
@@ -126,6 +121,8 @@ impl Refusal {
                 message: "Request failed".to_owned(),
                 intafaced_code: None,
                 cause: code.clone(),
+                preview: None,
+                spend: None,
             },
             Refusal::Academy(e) => match trpc_code(&e.code) {
                 Some((trpc, send, copy)) => {
@@ -160,6 +157,8 @@ impl Refusal {
             message,
             intafaced_code: None,
             cause: code,
+            preview: None,
+            spend: None,
         }
     }
 }

@@ -21,31 +21,6 @@ pub const BUILTIN_ROLES: [&str; 9] = [
 /// `ACADEMY_DISCUSSION_GENERAL_TOPIC`.
 pub const GENERAL_TOPIC: &str = "general";
 
-/// Every refine the schemas name.
-pub const NAMES: [&str; 21] = [
-    "grant_or_public_id",
-    "not_builtin_role",
-    "pricing_holds",
-    "has_nonzero_digit",
-    "link_has_url",
-    "unique_question_ids",
-    "graded_has_keys",
-    "only_survey_anonymous",
-    "after_last_needs_limit",
-    "unique_choice_ids",
-    "single_key_is_choice",
-    "multi_keys_are_choices",
-    "partial_credit_splits",
-    "not_negative",
-    "text_or_file",
-    "levels_ascend",
-    "unique_topic_ids",
-    "unique_course_slugs",
-    "not_general_topic",
-    "only_delayed_has_delay",
-    "course_or_certificate",
-];
-
 pub struct AcademyRefines;
 
 /// `new Set(values).size === values.length`, for the strings, numbers and booleans these hold (an object is never equal

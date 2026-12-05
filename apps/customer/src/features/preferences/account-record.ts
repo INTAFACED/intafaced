@@ -4,11 +4,15 @@
  * runs on the record as read, and on a conflict once more on the newer record. Only the signed-in account's own record is
  * ever read.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
+import { useCallback, useRef, useState } from 'react';
 import type { ZodType } from 'zod';
 import { useSession } from '../session';
-import type { ApiResult } from '../../shared/api';
+import type { ApiClient, ApiResult } from '../../shared/api';
 import { CONFLICT, rebaseAndWrite, type RecordIo } from '../watchlists';
+import { callAs } from '../../shared/api';
+import { useResource } from '../../shared/resource';
+import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -22,18 +26,43 @@ export const REPLY_UNKNOWN = 'reply.unknown';
 const isConflict = (result: Failure) => result.status === 409 || result.code === 'CONFLICT' || result.message.includes(CONFLICT);
 const isUncertain = (result: Failure) => result.reason === 'uncertain' || result.reason === 'unreachable';
 
-export function useAccountRecord<T>(options: {
+export interface AccountRecordKind<T> {
   namespace: string;
   schema: ZodType<{ version: number; value: T | null }>;
   /** The reply to a stored write: the schema with `outcome: 'stored'`. */
   stored: ZodType<{ version: number; value: T | null }>;
   empty: T;
   requestId: (userId: string, ifVersion: number, value: T) => string;
-}) {
+}
+
+/** The reads and compare-and-set writes of one person's record, each through the client `client` names when it is sent. */
+export function accountRecordIo<T extends JsonValue>(
+  { namespace, schema, stored, requestId }: AccountRecordKind<T>,
+  userId: string,
+  client: () => Pick<ApiClient, 'call'>,
+): RecordIo<T> {
+  return {
+    read: async () => {
+      const result = await callAs(client(), IDENTITY_PREFERENCES_GET, { namespace }, schema);
+      return result.ok ? { version: result.data.version, value: result.data.value } : null;
+    },
+    write: async (value, ifVersion) => {
+      const result = await callAs(
+        client(),
+        IDENTITY_PREFERENCES_SET,
+        { namespace, value, ifVersion, clientRequestId: requestId(userId, ifVersion, value) },
+        stored,
+      );
+      if (result.ok) return { ok: true, version: result.data.version, value: result.data.value };
+      return { ok: false, code: isConflict(result) ? CONFLICT : isUncertain(result) ? REPLY_UNKNOWN : (result.code ?? result.message) };
+    },
+  };
+}
+
+export function useAccountRecord<T extends JsonValue>(options: AccountRecordKind<T>) {
   const { namespace, schema, stored, empty, requestId } = options;
   const { api, userId } = useSession();
   const [record, setRecord] = useState<AccountRecord<T>>(userId ? { status: 'loading' } : { status: 'signed-out' });
-  const [revision, setRevision] = useState(0);
   const held = useRef<{ version: number; value: T } | null>(null);
 
   // The client is read through a ref: a session that hands out a new client object on a render must not read the record
@@ -42,7 +71,7 @@ export function useAccountRecord<T>(options: {
   const client = useRef(api);
   client.current = api;
   const read = useCallback(
-    async (signal?: AbortSignal) => client.current.query('identity', 'preferences.get', { namespace }, schema, { signal }),
+    async (signal?: AbortSignal) => callAs(client.current, IDENTITY_PREFERENCES_GET, { namespace }, schema, { signal }),
     [namespace, schema],
   );
   const adopt = useCallback(
@@ -53,42 +82,27 @@ export function useAccountRecord<T>(options: {
     [empty],
   );
 
-  useEffect(() => {
-    held.current = null;
-    if (!userId) {
-      setRecord({ status: 'signed-out' });
-      return;
-    }
-    const controller = new AbortController();
-    setRecord({ status: 'loading' });
-    void read(controller.signal).then((result) => {
-      if (controller.signal.aborted) return;
-      if (result.ok) adopt(result.data.version, result.data.value);
-      else setRecord({ status: 'failed', reload: () => setRevision((count) => count + 1) });
-    });
-    return () => controller.abort();
-  }, [userId, read, adopt, revision]);
+  const { resource, reload } = useResource(
+    (signal) => (userId ? read(signal) : Promise.resolve({ ok: true as const, data: null })),
+    `account-record:${namespace}:${userId}`,
+  );
+  const phase = resource.status === 'loading' ? 'loading' : resource;
+  const [seen, setSeen] = useState<typeof phase | null>(null);
+  if (phase !== seen) {
+    setSeen(phase);
+    if (phase === 'loading') {
+      held.current = null;
+      setRecord(userId ? { status: 'loading' } : { status: 'signed-out' });
+    } else if (phase.status === 'failed') setRecord({ status: 'failed', reload });
+    else if (phase.data) adopt(phase.data.version, phase.data.value);
+    else setRecord({ status: 'signed-out' });
+  }
 
   const change = useCallback(
     async (update: (value: T) => T): Promise<RecordWrite> => {
       const start = held.current;
       if (!userId || !start) return { ok: false, code: 'auth.required' };
-      const io: RecordIo<T> = {
-        read: async () => {
-          const result = await read();
-          return result.ok ? { version: result.data.version, value: result.data.value } : null;
-        },
-        write: async (value, ifVersion) => {
-          const result = await api.mutate(
-            'identity',
-            'preferences.set',
-            { namespace, value, ifVersion, clientRequestId: requestId(userId, ifVersion, value) },
-            stored,
-          );
-          if (result.ok) return { ok: true, version: result.data.version, value: result.data.value };
-          return { ok: false, code: isConflict(result) ? CONFLICT : isUncertain(result) ? REPLY_UNKNOWN : (result.code ?? result.message) };
-        },
-      };
+      const io = accountRecordIo({ namespace, schema, stored, empty, requestId }, userId, () => api);
       const written = await rebaseAndWrite(start, io, update, empty);
       if (written.record) adopt(written.record.version, written.record.value);
       if (written.outcome.ok) return { ok: true };
@@ -98,7 +112,7 @@ export function useAccountRecord<T>(options: {
       }
       return { ok: false, code: written.outcome.code };
     },
-    [api, userId, namespace, read, stored, adopt, empty, requestId],
+    [api, userId, namespace, schema, stored, adopt, empty, requestId],
   );
 
   return { record, change };

@@ -5,6 +5,19 @@
  */
 import { NOTIFY_INBOX_POLICY } from '@intafaced/contracts/notify-inbox-policy';
 import {
+  NOTIFY_CHANNELS,
+  NOTIFY_DELIVERIES,
+  NOTIFY_MARK_ALL_READ,
+  NOTIFY_MARK_READ,
+  NOTIFY_PUSH_KEY,
+  NOTIFY_REGISTER_TARGET,
+  NOTIFY_REMOVE_TARGET,
+  NOTIFY_TARGETS,
+  NOTIFY_UNREAD_COUNT,
+  NOTIFY_VERIFY_TARGET,
+} from '@intafaced/contracts/notify-procedures';
+import type { ProcedureInput, ProcedureOutput } from '@intafaced/contracts/procedure';
+import {
   ALERT_CONDITIONS,
   ALERT_KINDS,
   ALERT_SOURCES,
@@ -12,62 +25,49 @@ import {
   CATEGORY_IDS,
   WEBHOOK_CAUSES,
   alertEvaluationSchema,
-  alertListSchema,
-  alertQuotaSchema,
   alertTriggerSchema,
-  alertTriggersSchema,
   cancelAlertReplySchema,
   categoryRowSchema,
-  categoryRowsSchema,
   createAlertReplySchema,
   createAlertsReplySchema,
   createWatchRuleReplySchema,
-  deleteAlertReplySchema,
   notificationSchema,
-  notifyChannelsSchema,
-  notifyCountSchema,
-  notifyDeliverySchema,
-  notifyListSchema,
-  notifyMarkedSchema,
-  notifyOutOfAppSchema,
   notifyPrefsSchema,
-  notifyPushKeySchema,
-  notifyRemovedSchema,
-  notifyTargetsSchema,
   priceAlertSchema,
-  registerResultSchema,
   setAlertActiveReplySchema,
-  setCategoryPrefReplySchema,
   stopWatchRuleReplySchema,
   updateAlertReplySchema,
-  verifyResultSchema,
   watchRuleSchema,
-  watchRulesSchema,
   webhookAttemptSchema,
-  webhookPolicySchema,
 } from '@intafaced/contracts/notify-room';
 import { z } from 'zod';
-import type { ApiClient, ApiResult } from '../../shared/api';
+import { parsesAs, type ApiClient, type ApiResult } from '../../shared/api';
+import {
+  NOTIFY_MUTE_PREFS,
+  NOTIFY_SET_MUTE,
+  NOTIFY_ALERTS,
+  NOTIFY_CREATE_ALERT,
+  NOTIFY_CANCEL_ALERT,
+  NOTIFY_CATEGORY_PREFS,
+  NOTIFY_SET_CATEGORY_PREF,
+  NOTIFY_UPDATE_ALERT,
+  NOTIFY_SET_ALERT_ACTIVE,
+  NOTIFY_DELETE_ALERT,
+  NOTIFY_ALERT_WEBHOOK_POLICY,
+  NOTIFY_ALERT_TRIGGERS,
+  NOTIFY_ALERT_QUOTA,
+  NOTIFY_CREATE_ALERTS,
+  NOTIFY_WATCHLIST_ALERTS,
+  NOTIFY_CREATE_WATCHLIST_ALERT,
+  NOTIFY_STOP_WATCHLIST_ALERT,
+  NOTIFY_LIST,
+} from '@intafaced/contracts/notify-notify-procedures';
 
-export {
-  ALERT_CONDITIONS,
-  ALERT_KINDS,
-  ALERT_SOURCES,
-  CATEGORY_CHANNELS,
-  CATEGORY_IDS,
-  WEBHOOK_CAUSES,
-  alertEvaluationSchema,
-  alertTriggerSchema,
-  notificationSchema,
-  priceAlertSchema,
-  registerResultSchema,
-  verifyResultSchema,
-  watchRuleSchema,
-};
+export { ALERT_CONDITIONS, ALERT_SOURCES, CATEGORY_CHANNELS, CATEGORY_IDS };
 
 export type Notification = z.infer<typeof notificationSchema>;
 
-export type InboxPage = z.infer<typeof notifyListSchema>;
+export type InboxPage = ProcedureOutput<typeof NOTIFY_LIST>;
 
 export interface ListArgs {
   limit: number;
@@ -76,17 +76,15 @@ export interface ListArgs {
 }
 
 export function listNotifications(api: ApiClient, args: ListArgs, signal?: AbortSignal): Promise<ApiResult<InboxPage>> {
-  return api.query(
-    'notify',
-    'notify.list',
+  return api.call(
+    NOTIFY_LIST,
     { limit: args.limit, ...(args.cursor ? { cursor: args.cursor } : {}), ...(args.unreadOnly ? { unreadOnly: true } : {}) },
-    notifyListSchema,
     { signal },
   );
 }
 
 export async function unreadCount(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<number>> {
-  const result = await api.query('notify', 'notify.unreadCount', undefined, notifyCountSchema, { signal });
+  const result = await api.call(NOTIFY_UNREAD_COUNT, undefined, { signal });
   return result.ok ? { ok: true, data: result.data.count } : result;
 }
 
@@ -98,20 +96,20 @@ export async function inboxPolicy(api: ApiClient, signal?: AbortSignal): Promise
 }
 
 export function markRead(api: ApiClient, ids: readonly string[]): Promise<ApiResult<{ marked: number }>> {
-  return api.mutate('notify', 'notify.markRead', { ids }, notifyMarkedSchema);
+  return api.call(NOTIFY_MARK_READ, { ids: [...ids] });
 }
 
 export function markAllRead(api: ApiClient): Promise<ApiResult<{ marked: number }>> {
-  return api.mutate('notify', 'notify.markAllRead', {}, notifyMarkedSchema);
+  return api.call(NOTIFY_MARK_ALL_READ, undefined);
 }
 
-export type OutOfAppChannel = z.infer<typeof notifyOutOfAppSchema>;
-export type ChannelRow = z.infer<typeof notifyChannelsSchema>[number];
-export type MutePref = z.infer<typeof notifyPrefsSchema>[number];
-export type TargetRow = z.infer<typeof notifyTargetsSchema>[number];
+export type OutOfAppChannel = ProcedureInput<typeof NOTIFY_REMOVE_TARGET>['channel'];
+export type ChannelRow = ProcedureOutput<typeof NOTIFY_CHANNELS>[number];
+export type MutePref = ProcedureOutput<typeof NOTIFY_MUTE_PREFS>[number];
+export type TargetRow = ProcedureOutput<typeof NOTIFY_TARGETS>[number];
 
-export type RegisterResult = z.infer<typeof registerResultSchema>;
-export type VerifyResult = z.infer<typeof verifyResultSchema>;
+export type RegisterResult = ProcedureOutput<typeof NOTIFY_REGISTER_TARGET>;
+export type VerifyResult = ProcedureOutput<typeof NOTIFY_VERIFY_TARGET>;
 
 /** Save an address for a channel and ask the service to send it a six-digit code. A new request replaces the earlier code. */
 export function registerTarget(
@@ -120,42 +118,36 @@ export function registerTarget(
   address: string,
   locale: string,
 ): Promise<ApiResult<RegisterResult>> {
-  return api.mutate(
-    'notify',
-    'notify.registerTarget',
-    { channel, address, locale },
-    registerResultSchema.refine((row) => row.channel === channel, 'Wrong registration channel'),
-  );
+  return api.call(NOTIFY_REGISTER_TARGET, { channel, address, locale }, { accept: (row) => row.channel === channel });
 }
 export const verifyTarget = (api: ApiClient, channel: OutOfAppChannel, code: string): Promise<ApiResult<VerifyResult>> =>
-  api.mutate('notify', 'notify.verifyTarget', { channel, code }, verifyResultSchema);
+  api.call(NOTIFY_VERIFY_TARGET, { channel, code });
 export const removeTarget = (api: ApiClient, channel: OutOfAppChannel): Promise<ApiResult<{ removed: boolean }>> =>
-  api.mutate('notify', 'notify.removeTarget', { channel }, notifyRemovedSchema);
+  api.call(NOTIFY_REMOVE_TARGET, { channel });
 
-export type Delivery = z.infer<typeof notifyDeliverySchema>;
+export type Delivery = ProcedureOutput<typeof NOTIFY_DELIVERIES>[number];
 /** What happened to one of the signed-in person's notifications on each channel. An id that is not theirs returns an empty list. */
 export const deliveries = (api: ApiClient, notificationId: string, signal?: AbortSignal): Promise<ApiResult<Delivery[]>> =>
-  api.query('notify', 'notify.deliveries', { notificationId }, z.array(notifyDeliverySchema).max(8), { signal });
+  api.call(NOTIFY_DELIVERIES, { notificationId }, { signal });
 
-export const channelStatus = (api: ApiClient, signal?: AbortSignal) =>
-  api.query('notify', 'notify.channels', undefined, notifyChannelsSchema, { signal });
-export const mutePrefs = (api: ApiClient, signal?: AbortSignal) =>
-  api.query('notify', 'notify.mutePrefs', undefined, notifyPrefsSchema, { signal });
-export type PushKey = z.infer<typeof notifyPushKeySchema>;
+export const channelStatus = (api: ApiClient, signal?: AbortSignal) => api.call(NOTIFY_CHANNELS, undefined, { signal });
+export const mutePrefs = (api: ApiClient, signal?: AbortSignal) => api.call(NOTIFY_MUTE_PREFS, undefined, { signal });
+export type PushKey = ProcedureOutput<typeof NOTIFY_PUSH_KEY>;
 /** The push gateway's public application key a browser needs to subscribe; null while push delivery is not configured. */
-export const pushKey = (api: ApiClient, signal?: AbortSignal) =>
-  api.query('notify', 'notify.pushKey', undefined, notifyPushKeySchema, { signal });
-export const targets = (api: ApiClient, signal?: AbortSignal) =>
-  api.query('notify', 'notify.targets', undefined, notifyTargetsSchema, { signal });
+export const pushKey = (api: ApiClient, signal?: AbortSignal) => api.call(NOTIFY_PUSH_KEY, undefined, { signal });
+export const targets = (api: ApiClient, signal?: AbortSignal) => api.call(NOTIFY_TARGETS, undefined, { signal });
 export function setMute(api: ApiClient, channel: OutOfAppChannel, muted: boolean): Promise<ApiResult<MutePref[]>> {
-  return api.mutate(
-    'notify',
-    'notify.setMute',
+  return api.call(
+    NOTIFY_SET_MUTE,
     { channel, muted },
-    notifyPrefsSchema.refine(
-      (rows) => rows.some((row) => row.channel === channel && row.muted === muted),
-      'Returned preference does not match',
-    ),
+    {
+      accept: parsesAs(
+        notifyPrefsSchema.refine(
+          (rows) => rows.some((row) => row.channel === channel && row.muted === muted),
+          'Returned preference does not match',
+        ),
+      ),
+    },
   );
 }
 
@@ -165,26 +157,17 @@ export type CategoryPrefRow = z.infer<typeof categoryRowSchema>;
 
 /** `notify.categoryPrefs`: one row per category and channel for the signed-in person. */
 export const categoryPrefs = (api: ApiClient, signal?: AbortSignal): Promise<ApiResult<CategoryPrefRow[]>> =>
-  api.query('notify', 'notify.categoryPrefs', undefined, categoryRowsSchema, { signal });
+  api.call(NOTIFY_CATEGORY_PREFS, undefined, { signal });
 
 /** `notify.setCategoryPref`: the service answers with every row, and `locked: true` when the cell cannot be changed. */
 export function setCategoryPref(
   api: ApiClient,
   cell: { category: CategoryId; channel: CategoryChannel; enabled: boolean },
 ): Promise<ApiResult<{ rows: CategoryPrefRow[]; locked: boolean }>> {
-  return api.mutate(
-    'notify',
-    'notify.setCategoryPref',
-    { ...cell, clientRequestId: `catpref:${cell.category}:${cell.channel}:${cell.enabled}:${crypto.randomUUID()}` },
-    setCategoryPrefReplySchema,
-  );
-}
-
-/** An out-of-app channel the service can really send through today. */
-export function availableChannels(rows: readonly ChannelRow[]): OutOfAppChannel[] {
-  return rows
-    .filter((row): row is ChannelRow & { channel: OutOfAppChannel } => row.channel !== 'inapp' && row.configured && row.available)
-    .map((row) => row.channel);
+  return api.call(NOTIFY_SET_CATEGORY_PREF, {
+    ...cell,
+    clientRequestId: `catpref:${cell.category}:${cell.channel}:${cell.enabled}:${crypto.randomUUID()}`,
+  });
 }
 
 /** Tells the bell (and any open list) that something was read, so the count updates at once instead of at the next poll. */
@@ -211,14 +194,17 @@ export type AlertFrequency = 'once' | 'every_crossing';
 
 export type AlertEvaluation = z.infer<typeof alertEvaluationSchema>;
 
-export type AlertList = z.infer<typeof alertListSchema>;
+export type AlertList = ProcedureOutput<typeof NOTIFY_ALERTS>;
 
 /** The latest 100 watches, newest first. `limit` is always sent: the service refuses a list without one. */
 export const listAlerts = (api: ApiClient, signal?: AbortSignal): Promise<ApiResult<AlertList>> =>
-  api.query('notify', 'notify.alerts', { limit: 100 }, alertListSchema, { signal });
+  api.call(NOTIFY_ALERTS, { limit: 100 }, { signal });
 
 export interface AlertIntent {
+  /** One of our own markets by its id, or with `venue` set, the venue's own symbol (`BTC-PERP`). */
   marketId: string;
+  /** The market is one the venue door lists, named by its symbol; the service refuses `alert.venue_market_unlisted` otherwise. */
+  venue?: boolean;
   /** What the condition means as a side. A level (`greater_than`, `less_than`) is exactly this; `crossing` has none, and `above` is sent. */
   direction: AlertDirection;
   /** A positive decimal string, exactly as the person typed it (trimmed). */
@@ -242,7 +228,7 @@ export interface AlertIntent {
 }
 
 /** Out-of-app channels an alert may use. */
-export const ALERT_CHANNELS = ['email', 'push'] as const;
+const ALERT_CHANNELS = ['email', 'push'] as const;
 export type AlertChannel = (typeof ALERT_CHANNELS)[number];
 
 export type AlertExtra = NonNullable<PriceAlert['extras']>[number];
@@ -262,7 +248,10 @@ const levelOfDirection = (direction: AlertDirection): AlertCondition => (directi
 export function isIntent(
   row: Pick<PriceAlert, 'kind' | 'marketId' | 'direction' | 'targetPrice'> &
     Partial<
-      Pick<PriceAlert, 'condition' | 'name' | 'message' | 'expiresAt' | 'extras' | 'frequency' | 'source' | 'channels' | 'webhookUrl'>
+      Pick<
+        PriceAlert,
+        'market' | 'condition' | 'name' | 'message' | 'expiresAt' | 'extras' | 'frequency' | 'source' | 'channels' | 'webhookUrl'
+      >
     >,
   intent: AlertIntent,
 ): boolean {
@@ -271,6 +260,7 @@ export function isIntent(
   return (
     row.kind === 'price' &&
     row.marketId === intent.marketId &&
+    (row.market?.kind ?? 'ours') === (intent.venue ? 'venue' : 'ours') &&
     stored === wanted &&
     canonicalPrice(row.targetPrice) === canonicalPrice(intent.targetPrice) &&
     (row.frequency ?? 'once') === (intent.frequency ?? 'once') &&
@@ -319,12 +309,11 @@ export function createPriceAlert(
   intent: AlertIntent,
   userId: string,
 ): Promise<ApiResult<{ alert: PriceAlert; evaluation: AlertEvaluation }>> {
-  return api.mutate(
-    'notify',
-    'notify.createAlert',
+  return api.call(
+    NOTIFY_CREATE_ALERT,
     {
       kind: 'price',
-      marketId: intent.marketId,
+      ...(intent.venue ? { market: { kind: 'venue', symbol: intent.marketId } } : { marketId: intent.marketId }),
       direction: intent.direction,
       targetPrice: intent.targetPrice,
       ...(intent.condition ? { condition: intent.condition } : {}),
@@ -337,12 +326,16 @@ export function createPriceAlert(
       ...(intent.channels ? { channels: intent.channels } : {}),
       ...(intent.webhookUrl ? { webhookUrl: intent.webhookUrl } : {}),
     },
-    createAlertReplySchema.extend({
-      alert: createAlertReplySchema.shape.alert.refine(
-        (row) => row.userId === userId && row.status === 'active' && row.firedAt === null && isIntent(row, intent),
-        'Returned alert does not match',
+    {
+      accept: parsesAs(
+        createAlertReplySchema.extend({
+          alert: createAlertReplySchema.shape.alert.refine(
+            (row) => row.userId === userId && row.status === 'active' && row.firedAt === null && isIntent(row, intent),
+            'Returned alert does not match',
+          ),
+        }),
       ),
-    }),
+    },
   );
 }
 
@@ -352,15 +345,18 @@ export function cancelPriceAlert(
   id: string,
   userId: string,
 ): Promise<ApiResult<{ cancelled: boolean; alert: PriceAlert | null }>> {
-  return api.mutate(
-    'notify',
-    'notify.cancelAlert',
+  return api.call(
+    NOTIFY_CANCEL_ALERT,
     { id },
-    cancelAlertReplySchema
-      .extend({
-        alert: priceAlertSchema.refine((row) => row.id === id && row.userId === userId, 'Returned alert does not match').nullable(),
-      })
-      .refine((data) => data.cancelled === (data.alert?.status === 'cancelled'), 'Inconsistent cancel answer'),
+    {
+      accept: parsesAs(
+        cancelAlertReplySchema
+          .extend({
+            alert: priceAlertSchema.refine((row) => row.id === id && row.userId === userId, 'Returned alert does not match').nullable(),
+          })
+          .refine((data) => data.cancelled === (data.alert?.status === 'cancelled'), 'Inconsistent cancel answer'),
+      ),
+    },
   );
 }
 
@@ -381,23 +377,26 @@ export interface AlertEdit {
 
 /** Change an alert that is active or stopped. The answer must be this person's alert showing the values just sent, or it is not believed. */
 export function updatePriceAlert(api: ApiClient, id: string, edit: AlertEdit, userId: string): Promise<ApiResult<{ alert: PriceAlert }>> {
-  return api.mutate(
-    'notify',
-    'notify.updateAlert',
+  return api.call(
+    NOTIFY_UPDATE_ALERT,
     { id, ...edit },
-    updateAlertReplySchema.extend({
-      alert: updateAlertReplySchema.shape.alert.refine(
-        (row) =>
-          row.id === id &&
-          row.userId === userId &&
-          (edit.targetPrice === undefined || canonicalPrice(row.targetPrice) === canonicalPrice(edit.targetPrice)) &&
-          (edit.condition === undefined || row.condition === edit.condition) &&
-          (edit.name === undefined || (row.name ?? null) === edit.name) &&
-          (edit.message === undefined || (row.message ?? null) === edit.message) &&
-          (edit.source === undefined || (row.source ?? 'mark') === edit.source),
-        'Returned alert does not match',
+    {
+      accept: parsesAs(
+        updateAlertReplySchema.extend({
+          alert: updateAlertReplySchema.shape.alert.refine(
+            (row) =>
+              row.id === id &&
+              row.userId === userId &&
+              (edit.targetPrice === undefined || canonicalPrice(row.targetPrice) === canonicalPrice(edit.targetPrice)) &&
+              (edit.condition === undefined || row.condition === edit.condition) &&
+              (edit.name === undefined || (row.name ?? null) === edit.name) &&
+              (edit.message === undefined || (row.message ?? null) === edit.message) &&
+              (edit.source === undefined || (row.source ?? 'mark') === edit.source),
+            'Returned alert does not match',
+          ),
+        }),
       ),
-    }),
+    },
   );
 }
 
@@ -408,29 +407,35 @@ export function setPriceAlertActive(
   active: boolean,
   userId: string,
 ): Promise<ApiResult<{ changed: boolean; alert: PriceAlert }>> {
-  return api.mutate(
-    'notify',
-    'notify.setAlertActive',
+  return api.call(
+    NOTIFY_SET_ALERT_ACTIVE,
     { id, active },
-    setAlertActiveReplySchema.extend({
-      alert: setAlertActiveReplySchema.shape.alert.refine((row) => row.id === id && row.userId === userId, 'Returned alert does not match'),
-    }),
+    {
+      accept: parsesAs(
+        setAlertActiveReplySchema.extend({
+          alert: setAlertActiveReplySchema.shape.alert.refine(
+            (row) => row.id === id && row.userId === userId,
+            'Returned alert does not match',
+          ),
+        }),
+      ),
+    },
   );
 }
 
 /** Delete an alert whatever its state. `deleted: false` means it was already gone. */
 export const deletePriceAlert = (api: ApiClient, id: string): Promise<ApiResult<{ deleted: boolean }>> =>
-  api.mutate('notify', 'notify.deleteAlert', { id }, deleteAlertReplySchema);
+  api.call(NOTIFY_DELETE_ALERT, { id });
 
 export type WebhookCause = (typeof WEBHOOK_CAUSES)[number];
 export type WebhookAttempt = z.infer<typeof webhookAttemptSchema>;
 
 export type AlertTrigger = z.infer<typeof alertTriggerSchema>;
 
-export type WebhookPolicy = z.infer<typeof webhookPolicySchema>;
+export type WebhookPolicy = ProcedureOutput<typeof NOTIFY_ALERT_WEBHOOK_POLICY>;
 export const readWebhookPolicy = (api: ApiClient, signal?: AbortSignal): Promise<ApiResult<WebhookPolicy>> =>
-  api.query('notify', 'notify.alertWebhookPolicy', undefined, webhookPolicySchema, { signal });
-export type AlertTriggerPage = z.infer<typeof alertTriggersSchema>;
+  api.call(NOTIFY_ALERT_WEBHOOK_POLICY, undefined, { signal });
+export type AlertTriggerPage = ProcedureOutput<typeof NOTIFY_ALERT_TRIGGERS>;
 
 /** The person's triggers, newest first. `limit` is always sent. Refuses `notify.alert_trigger_log_retention_unset` while the platform has not set how long they are kept. */
 export const listAlertTriggers = (
@@ -438,11 +443,9 @@ export const listAlertTriggers = (
   args: { alertId?: string; limit: number },
   signal?: AbortSignal,
 ): Promise<ApiResult<AlertTriggerPage>> =>
-  api.query(
-    'notify',
-    'notify.alertTriggers',
+  api.call(
+    NOTIFY_ALERT_TRIGGERS,
     { limit: args.limit, ...(args.alertId ? { alertId: args.alertId } : {}) },
-    alertTriggersSchema,
     {
       signal,
     },
@@ -450,11 +453,11 @@ export const listAlertTriggers = (
 
 // ── How many alerts a person may hold (C-alerts-scan-03a) ───────────────────────────────────────────────────────
 
-export type AlertQuota = z.infer<typeof alertQuotaSchema>;
+export type AlertQuota = ProcedureOutput<typeof NOTIFY_ALERT_QUOTA>;
 
 /** The price alerts the person holds open and the cap the platform set. `max: null` means the cap is not set, and a create is refused. */
 export const readAlertQuota = (api: ApiClient, signal?: AbortSignal): Promise<ApiResult<AlertQuota>> =>
-  api.query('notify', 'notify.alertQuota', undefined, alertQuotaSchema, { signal });
+  api.call(NOTIFY_ALERT_QUOTA, undefined, { signal });
 
 // ── A watchlist alert (C-alerts-scan-03c) ───────────────────────────────────────────────────────────────────────
 
@@ -476,30 +479,33 @@ export function createPriceAlerts(
   userId: string,
 ): Promise<ApiResult<{ alerts: PriceAlert[]; evaluation: AlertEvaluation }>> {
   const wanted = [...new Set(intent.marketIds)].sort();
-  return api.mutate(
-    'notify',
-    'notify.createAlerts',
+  return api.call(
+    NOTIFY_CREATE_ALERTS,
     {
       marketIds: intent.marketIds,
       direction: intent.direction,
       condition: intent.condition,
       targetPrice: intent.targetPrice,
     },
-    createAlertsReplySchema.extend({
-      alerts: createAlertsReplySchema.shape.alerts.refine(
-        (rows) =>
-          rows.every(
-            (row) =>
-              row.userId === userId &&
-              row.kind === 'price' &&
-              row.status === 'active' &&
-              row.firedAt === null &&
-              canonicalPrice(row.targetPrice) === canonicalPrice(intent.targetPrice) &&
-              (row.condition ?? levelOfDirection(row.direction)) === intent.condition,
-          ) && JSON.stringify(rows.map((row) => row.marketId).sort()) === JSON.stringify(wanted),
-        'Returned alerts do not match',
+    {
+      accept: parsesAs(
+        createAlertsReplySchema.extend({
+          alerts: createAlertsReplySchema.shape.alerts.refine(
+            (rows) =>
+              rows.every(
+                (row) =>
+                  row.userId === userId &&
+                  row.kind === 'price' &&
+                  row.status === 'active' &&
+                  row.firedAt === null &&
+                  canonicalPrice(row.targetPrice) === canonicalPrice(intent.targetPrice) &&
+                  (row.condition ?? levelOfDirection(row.direction)) === intent.condition,
+              ) && JSON.stringify(rows.map((row) => row.marketId).sort()) === JSON.stringify(wanted),
+            'Returned alerts do not match',
+          ),
+        }),
       ),
-    }),
+    },
   );
 }
 
@@ -508,7 +514,7 @@ export function createPriceAlerts(
 // the account's own (`trade.watchlists`), read by the service from identity: the page sends only which list, never its markets.
 
 /** Why the last check of a followed list added nothing it should have. Null when it had nothing to refuse. */
-export const WATCH_RULE_SYNC_CODES = [
+const WATCH_RULE_SYNC_CODES = [
   'identity.watchlists_unavailable',
   'alert.watchlist_not_found',
   'alert.markets_unavailable',
@@ -521,7 +527,7 @@ export type WatchRuleSyncCode = (typeof WATCH_RULE_SYNC_CODES)[number];
 export type WatchRule = z.infer<typeof watchRuleSchema>;
 
 export const listWatchRules = (api: ApiClient, signal?: AbortSignal): Promise<ApiResult<{ items: WatchRule[] }>> =>
-  api.query('notify', 'notify.watchlistAlerts', undefined, watchRulesSchema, { signal });
+  api.call(NOTIFY_WATCHLIST_ALERTS, undefined, { signal });
 
 export interface FollowIntent {
   listId: string;
@@ -536,37 +542,43 @@ export function createWatchRule(
   intent: FollowIntent,
   userId: string,
 ): Promise<ApiResult<{ rule: WatchRule; alerts: PriceAlert[] }>> {
-  return api.mutate(
-    'notify',
-    'notify.createWatchlistAlert',
+  return api.call(
+    NOTIFY_CREATE_WATCHLIST_ALERT,
     { listId: intent.listId, condition: intent.condition, targetPrice: intent.targetPrice },
-    createWatchRuleReplySchema.refine(
-      ({ rule, alerts }) =>
-        rule.listId === intent.listId &&
-        rule.condition === intent.condition &&
-        canonicalPrice(rule.targetPrice) === canonicalPrice(intent.targetPrice) &&
-        alerts.every(
-          (row) =>
-            row.userId === userId &&
-            row.kind === 'price' &&
-            row.status === 'active' &&
-            row.condition === intent.condition &&
-            canonicalPrice(row.targetPrice) === canonicalPrice(intent.targetPrice),
-        ) &&
-        JSON.stringify(alerts.map((row) => row.marketId).sort()) === JSON.stringify([...rule.markets].sort()),
-      'Returned alerts do not match',
-    ),
+    {
+      accept: parsesAs(
+        createWatchRuleReplySchema.refine(
+          ({ rule, alerts }) =>
+            rule.listId === intent.listId &&
+            rule.condition === intent.condition &&
+            canonicalPrice(rule.targetPrice) === canonicalPrice(intent.targetPrice) &&
+            alerts.every(
+              (row) =>
+                row.userId === userId &&
+                row.kind === 'price' &&
+                row.status === 'active' &&
+                row.condition === intent.condition &&
+                canonicalPrice(row.targetPrice) === canonicalPrice(intent.targetPrice),
+            ) &&
+            JSON.stringify(alerts.map((row) => row.marketId).sort()) === JSON.stringify([...rule.markets].sort()),
+          'Returned alerts do not match',
+        ),
+      ),
+    },
   );
 }
 
 /** Stop following a list. Its alerts stay. Stopping twice is harmless. */
 export const stopWatchRule = (api: ApiClient, id: string): Promise<ApiResult<{ rule: WatchRule | null }>> =>
-  api.mutate(
-    'notify',
-    'notify.stopWatchlistAlert',
+  api.call(
+    NOTIFY_STOP_WATCHLIST_ALERT,
     { id },
-    stopWatchRuleReplySchema.refine(
-      ({ rule }) => rule === null || (rule.id === id && rule.status === 'stopped'),
-      'Returned rule does not match',
-    ),
+    {
+      accept: parsesAs(
+        stopWatchRuleReplySchema.refine(
+          ({ rule }) => rule === null || (rule.id === id && rule.status === 'stopped'),
+          'Returned rule does not match',
+        ),
+      ),
+    },
   );

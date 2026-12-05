@@ -5,7 +5,7 @@ import type { MatchingOrderCommand } from './command.js';
 import { postMatchingSubmit } from './matching-port.js';
 import { createMarketLifecycleAdmissionProof } from '@intafaced/exchange-contract';
 
-/** A TEST market lifecycle admission proof for BTC/USDT: svc-fix has no real source of one (see `lifecycleProof`). */
+/** A TEST market lifecycle admission proof for BTC/USDT, standing in for svc-trade's (see `lifecycleProof`). */
 const testProof = createMarketLifecycleAdmissionProof(
   {
     marketId: 'BTC/USDT',

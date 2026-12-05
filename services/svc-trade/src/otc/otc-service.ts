@@ -9,6 +9,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { formatAmount, parseAmount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { TIER_ORDER, type Principal } from '@intafaced/auth';
 import { otcSettleIdsFor } from '../spot/ids.js';
 import {
@@ -38,7 +39,7 @@ import {
   type OtcQuote,
   type OtcSide,
 } from './rfq.js';
-import { planOtcSettle, postOtcSettle } from './settle.js';
+import { otcSettleKey, planOtcSettle, postOtcSettle } from './settle.js';
 import {
   assertOtcConvertBounds,
   describeOtcConvertBounds,
@@ -103,6 +104,12 @@ function assertDeskLevel(law: Extract<OtcDeskLaw, { published: true }>, principa
   }
 }
 
+/**
+ * The desk's ledger: the key read a late settle checks, and the `postRecipe` door it settles on. A raw post does not
+ * compile here; the ledger builds every post from the recipe named.
+ */
+export type OtcLedger = Pick<LedgerClient, 'getTxByKey'> & RecipePoster;
+
 export class OtcDeskService {
   private readonly accountAdmission: TradingAdmissionPort | undefined;
   private readonly emailProof: EmailProofSource | undefined;
@@ -117,7 +124,7 @@ export class OtcDeskService {
   private readonly now: () => Date;
 
   constructor(
-    private readonly ledger: LedgerClient,
+    private readonly ledger: OtcLedger,
     private readonly stakes: OtcStakeSource,
     options: OtcDeskServiceOptions = {},
   ) {
@@ -473,7 +480,7 @@ export class OtcDeskService {
     // CB-otc-07: past the settle deadline a bound quote no longer settles. A settle that already began in time (its
     // first post, the house hold, is on the ledger) must still finish on retry, or the funds it held stay stranded.
     const deadline = otcSettleDeadline(law, stored);
-    if (this.now().getTime() > deadline && !(await this.ledger.getTxByKey(plan.mmHold.idempotencyKey))) {
+    if (this.now().getTime() > deadline && !(await this.ledger.getTxByKey(otcSettleKey(plan.mmHold)))) {
       throw new OtcError(
         `The settlement window for this quote closed at ${new Date(deadline).toISOString()} — nothing was settled or held`,
         'trade.rfq_window_passed',

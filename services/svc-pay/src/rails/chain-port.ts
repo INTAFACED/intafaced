@@ -108,6 +108,11 @@ export interface CryptoChainPort {
    */
   lookupSend(idempotencyKey: string): Promise<ChainSendLookup>;
   /**
+   * Read-only check of whether this business key already has a journalled hash (`sent`) or signed bytes (`unknown`).
+   * Unlike `lookupSend`, `none` does NOT close the key, so a caller may still proceed to `send` when nothing was sent.
+   */
+  peekSend(idempotencyKey: string): Promise<ChainSendPeek>;
+  /**
    * How deep the outbound transfer journalled for this business key is now: the blocks that include it and every block
    * after (W-withdraw-06). `null` means this port cannot say (it never saw the send, or forgot it): never a guess, so a
    * withdrawal waiting on it stays held. A send the chain mined and reverted is `{ reverted: true, depth }`: it moved
@@ -126,6 +131,11 @@ export type ChainSendLookup =
   /** Never sent, and never will be: `closed` is the proof `BroadcastStore.close` took the key. */
   | { readonly state: 'not_sent'; readonly closed: KeyClosed }
   | { readonly state: 'unknown' };
+
+export type ChainSendPeek =
+  | { readonly state: 'sent'; readonly txHash: string; readonly amount: Amount | null; readonly assetId: string | null }
+  | { readonly state: 'unknown' }
+  | { readonly state: 'none' };
 
 /**
  * Dev and test only (J-wallet-05 #8): how the in-memory chain paces a send, so a real send can be watched on its page.
@@ -220,6 +230,12 @@ export class MemoryChain implements CryptoChainPort {
       if (closed === 'held') throw new Error(`MemoryChain: key ${idempotencyKey} is held with no send recorded`);
       return { state: 'not_sent', closed };
     }
+    return { state: 'sent', txHash: hit.txHash, amount: hit.amount, assetId: hit.assetId };
+  }
+
+  async peekSend(idempotencyKey: string): Promise<ChainSendPeek> {
+    const hit = this.outbound.find((row) => row.idempotencyKey === idempotencyKey);
+    if (!hit) return { state: 'none' };
     return { state: 'sent', txHash: hit.txHash, amount: hit.amount, assetId: hit.assetId };
   }
 
@@ -442,6 +458,10 @@ export class UnconfiguredChain implements CryptoChainPort {
   async lookupSend(): Promise<ChainSendLookup> {
     // Not `not_sent`. That would let a reconciler reverse a payout whose
     // broadcast this process can no longer see because nothing is configured.
+    throw new ChainNotConfiguredError('look up an outbound transfer');
+  }
+
+  async peekSend(): Promise<ChainSendPeek> {
     throw new ChainNotConfiguredError('look up an outbound transfer');
   }
 

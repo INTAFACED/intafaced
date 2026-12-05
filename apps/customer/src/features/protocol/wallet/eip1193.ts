@@ -23,7 +23,11 @@ export type SignResult =
   | { status: 'signed'; signature: string }
   | { status: 'sent'; hash: string }
   | { status: 'rejected' }
-  | { status: 'failed'; reason: 'timeout' | 'wallet_error' | 'chain_mismatch' | 'not_connected' | 'invalid_request'; message: string };
+  | {
+      status: 'failed';
+      reason: 'timeout' | 'wallet_error' | 'busy' | 'chain_mismatch' | 'not_connected' | 'invalid_request';
+      message: string;
+    };
 
 export type SignRequest =
   | { kind: 'typedData'; typedData: TypedDataDocument }
@@ -56,8 +60,14 @@ export interface TypedDataDocument {
 }
 
 const REJECTED_CODES = new Set([4001, 'ACTION_REJECTED']);
-function isRejection(error: unknown): boolean {
+export function isRejection(error: unknown): boolean {
   return typeof error === 'object' && error !== null && REJECTED_CODES.has((error as { code?: number | string }).code as number);
+}
+
+/** EIP-1474's "limit exceeded": the wallet's provider is over its own signing limit, not the person's doing. */
+const LIMIT_EXCEEDED = -32005;
+function isLimitExceeded(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === LIMIT_EXCEEDED;
 }
 
 export const SIGN_TIMEOUT_MS = 120_000;
@@ -117,6 +127,13 @@ export async function runSignRequest(
         : { status: 'failed', reason: 'wallet_error', message: 'The wallet returned no transaction hash.' };
     } catch (error) {
       if (isRejection(error)) return { status: 'rejected' };
+      if (isLimitExceeded(error))
+        return {
+          status: 'failed',
+          reason: 'busy',
+          message:
+            'The wallet provider has reached its signing limit, which you cannot fix from here. Nothing was signed or sent. Try again later.',
+        };
       return {
         status: 'failed',
         reason: 'wallet_error',
@@ -166,7 +183,7 @@ type Leaf = { name: string; value: string };
  * Walks `message` exactly as `types[typeName]` declares it (nested structs and arrays included) and returns every leaf
  * with its field name. A field the types do not declare is never read, and `undeclared` lists the names so they can be refused.
  */
-export function walkTyped(typedData: TypedDataDocument): { leaves: Leaf[]; undeclared: string[] } {
+function walkTyped(typedData: TypedDataDocument): { leaves: Leaf[]; undeclared: string[] } {
   const leaves: Leaf[] = [];
   const undeclared: string[] = [];
   const visit = (typeName: string, value: unknown, depth: number) => {
@@ -264,7 +281,7 @@ export function describeRequest(request: SignRequest): SheetFact[] {
 }
 
 /** The one object both the sheet and the wallet call use, so what is shown is what is sent. */
-export function transactionParams(request: Extract<SignRequest, { kind: 'transaction' }>, account: string, chainId: number) {
+function transactionParams(request: Extract<SignRequest, { kind: 'transaction' }>, account: string, chainId: number) {
   return {
     from: account,
     to: request.to,

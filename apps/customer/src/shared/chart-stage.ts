@@ -10,10 +10,11 @@
  * - `useChartOptionsInPlace`: options applied to the chart in place whenever their key changes.
  * - `useMainSeriesLines`: labelled lines on the main series, drawn again whenever their key or the host changes.
  * - `useMainSeriesBars`: the bars on the main series: `update` for the newest, a full reset when the window moved, the
- *   view fitted once per fit key and otherwise kept on the same bars when older ones are put in front.
+ *   view fitted once per fit key; when older bars are put in front the library keeps the view on the same bars.
  * - `useCentredBar`: moves the view so an asked bar is in the middle, keeping the zoom.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { boxColours } from './box-colours';
 
 export interface LogicalRange {
   from: number;
@@ -138,7 +139,8 @@ export function useChartStage<L, C extends StageChart<S>, S, H>(
 export function useChartOptionsInPlace(
   chart: RefObject<{ applyOptions(options: Record<string, unknown>): void } | null>,
   ready: boolean,
-  options: Record<string, unknown>,
+  /** The options, or a function that makes them when they are applied (to read the chart's element then). */
+  options: Record<string, unknown> | (() => Record<string, unknown>),
   key: string,
 ): void {
   const latest = useRef(options);
@@ -146,7 +148,8 @@ export function useChartOptionsInPlace(
   useEffect(() => {
     const api = chart.current;
     if (!ready || !api) return;
-    api.applyOptions(latest.current);
+    const made = latest.current;
+    api.applyOptions(typeof made === 'function' ? made() : made);
   }, [chart, ready, key]);
 }
 
@@ -167,7 +170,7 @@ export interface SeriesLineSpec {
  */
 export function useMainSeriesLines<S extends StageSeries>(
   main: RefObject<S | null>,
-  host: unknown,
+  host: { element: Element } | null,
   lines: readonly SeriesLineSpec[],
   key: string,
   onDrawn?: (drawn: unknown[]) => void,
@@ -179,11 +182,11 @@ export function useMainSeriesLines<S extends StageSeries>(
     const series = main.current;
     if (!series) return;
     if (drawn.current && drawn.current.series === series) for (const line of drawn.current.lines) series.removePriceLine(line);
-    const css = getComputedStyle(document.documentElement);
+    const colour = boxColours(host?.element);
     const made = latest.current.lines.map((line) =>
       series.createPriceLine({
         price: line.price,
-        color: css.getPropertyValue(line.token).trim(),
+        color: colour(line.token),
         lineWidth: line.lineWidth,
         lineStyle: line.lineStyle,
         axisLabelVisible: true,
@@ -235,15 +238,13 @@ export function useMainSeriesBars<B extends { t: number }, S extends StageSeries
     const plan = now.plan(before, bars);
     const { points, report } = now.points();
     if (plan.kind === 'reset') {
-      const range = api.timeScale().getVisibleLogicalRange();
-      const prepended = before && before.length > 0 ? bars.findIndex((bar) => bar.t === before[0]!.t) : -1;
+      // Older bars put in front need no move: the library keeps the view on the same bars by itself, and a study's
+      // series may have grown the time scale before this runs, so a move here would shift the view a second time.
       series.setData(points);
       if (fittedFor.current !== now.fitKey) {
         api.timeScale().fitContent();
         fittedFor.current = now.fitKey;
         now.onFit?.();
-      } else if (range && prepended > 0) {
-        api.timeScale().setVisibleLogicalRange({ from: range.from + prepended, to: range.to + prepended });
       }
     } else {
       for (const point of points.slice(plan.from)) series.update(point);
@@ -261,12 +262,17 @@ const CENTRE_WIDTH_MIN = 20;
 export function useCentredBar(
   chart: RefObject<{ timeScale(): StageTimeScale } | null>,
   focus: { index: number; nonce: number } | null | undefined,
+  /** The bar's number on the chart's scale, which counts from the earliest bar of any series on it. */
+  numberOf: (index: number) => number,
 ): void {
+  const latest = useRef(numberOf);
+  latest.current = numberOf;
   useEffect(() => {
     const api = chart.current;
     if (!focus || !api) return;
+    const at = latest.current(focus.index);
     const range = api.timeScale().getVisibleLogicalRange();
     const width = range ? Math.max(CENTRE_WIDTH_MIN, range.to - range.from) : CENTRE_WIDTH_DEFAULT;
-    api.timeScale().setVisibleLogicalRange({ from: focus.index - width / 2, to: focus.index + width / 2 });
+    api.timeScale().setVisibleLogicalRange({ from: at - width / 2, to: at + width / 2 });
   }, [chart, focus]);
 }

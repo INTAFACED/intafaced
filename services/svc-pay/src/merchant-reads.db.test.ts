@@ -1,8 +1,9 @@
+import { payLedgerOver } from './ledger-client.js';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
@@ -50,7 +51,7 @@ const SECRET = 'sk_live_provider_secret_do_not_echo';
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_merchant_reads_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -89,7 +90,7 @@ describe('merchant team reads, list pages, and stored detail', () => {
     const rails = new RailRegistry([
       new CardSandboxAdapter({ secret: 'svc-pay-test-secret-at-least-32-characters', toleranceSeconds: 300 }),
     ]);
-    pay = new PayService(sql, ledger, rails, {
+    pay = new PayService(sql, payLedgerOver(ledger), rails, {
       checkoutRiskBand: 'low',
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,
@@ -99,7 +100,7 @@ describe('merchant team reads, list pages, and stored detail', () => {
     router = createPayRouter(
       pay,
       rails,
-      new UserMoneyService(sql, ledger, rails, { operatorCreditRails: [] }),
+      new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: [] }),
       null,
       undefined,
       undefined,
@@ -329,7 +330,14 @@ describe('merchant team reads, list pages, and stored detail', () => {
       code: 'pay.list_amount_invalid',
     });
 
+    // The reference the merchant typed comes back on both reads; a payment created without one reads null.
+    const listed = (await owner.payment.list({ merchantId: mine.id, limit: 10 })).items;
+    expect(listed.find((item) => item.id === other.id)?.customerRef).toBe('cust-beta');
+    expect(listed.find((item) => item.id === named.id)?.customerRef).toBeNull();
+    expect((await owner.payment.get({ paymentId: other.id })).customerRef).toBe('cust-beta');
+
     const detail = await owner.payment.get({ paymentId: named.id });
+    expect(detail.customerRef).toBeNull();
     expect(detail.railRef).toEqual(expect.any(String));
     expect(detail.attempts).toHaveLength(1);
     expect(detail.attempts[0]).toMatchObject({ status: 'authorized', mapsTo: 'authorized' });

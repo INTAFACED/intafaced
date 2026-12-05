@@ -2,6 +2,15 @@ import { test, expect } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { NOTIFY_INBOX_POLICY } from '@intafaced/contracts/notify-inbox-policy';
+import { NOTIFY_LIST, NOTIFY_MUTE_PREFS, NOTIFY_SET_MUTE } from '@intafaced/contracts/notify-notify-procedures';
+import {
+  NOTIFY_CHANNELS,
+  NOTIFY_MARK_ALL_READ,
+  NOTIFY_MARK_READ,
+  NOTIFY_TARGETS,
+  NOTIFY_UNREAD_COUNT,
+} from '@intafaced/contracts/notify-procedures';
 import { BTC_MARKET, cancelled, channelsEmail, channelsOff, fill, inbox, markets } from './notifications.fixtures.mjs';
 
 const shots = process.env.NOTIFY_SHOTS ?? join(tmpdir(), 'intafaced-notify-shots');
@@ -11,7 +20,15 @@ const forbidden = /unavailable|not connected|restricted|fixture|lifecycle/i;
 const uuidText = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const rawKey = /notify\.[a-z_.]+/;
 
-const trpc = (data) => ({ status: 200, json: { result: { data } } });
+/**
+ * A mocked answer, checked against the call's record first: when the service's reply changes shape, the mock fails here by
+ * name instead of the room quietly drawing its error state.
+ */
+const reply = (record, data) => {
+  const checked = record.output.safeParse(data);
+  if (!checked.success) throw new Error(`mock for ${record.path} no longer matches its record: ${checked.error.message}`);
+  return { status: 200, json: { result: { data } } };
+};
 
 /**
  * Answer svc-notify (`/api/notify/trpc/<procedure>`) and the market list. State lives in the test, so a mutation changes what the next read
@@ -48,21 +65,23 @@ async function mock(page, options = {}) {
     state.calls.push({ procedure, input });
     switch (procedure) {
       case 'notify.unreadCount':
-        return route.fulfill(trpc({ count: unread() }));
+        return route.fulfill(reply(NOTIFY_UNREAD_COUNT, { count: unread() }));
       case 'notify.list': {
         const answer = () => {
           if (state.fail) return route.fulfill({ status: 500, body: 'no' });
           let rows = state.items.filter((item) => !input.unreadOnly || !item.readAt);
           if (input.cursor) rows = rows.slice(rows.findIndex((item) => item.id === input.cursor) + 1);
           const page = rows.slice(0, input.limit);
-          return route.fulfill(trpc({ items: page, nextCursor: rows.length > page.length ? page[page.length - 1].id : null }));
+          return route.fulfill(
+            reply(NOTIFY_LIST, { items: page, nextCursor: rows.length > page.length ? page[page.length - 1].id : null }),
+          );
         };
         if (state.hold) return void state.held.push(answer);
         return answer();
       }
       case 'notify.markRead': {
         for (const item of state.items) if (input.ids.includes(item.id) && !item.readAt) item.readAt = new Date().toISOString();
-        return route.fulfill(trpc({ marked: input.ids.length }));
+        return route.fulfill(reply(NOTIFY_MARK_READ, { marked: input.ids.length }));
       }
       case 'notify.markAllRead': {
         let marked = 0;
@@ -71,22 +90,34 @@ async function mock(page, options = {}) {
             item.readAt = new Date().toISOString();
             marked += 1;
           }
-        return route.fulfill(trpc({ marked }));
+        return route.fulfill(reply(NOTIFY_MARK_ALL_READ, { marked }));
       }
       case 'notify.channels':
-        return route.fulfill(trpc(state.channels));
+        return route.fulfill(reply(NOTIFY_CHANNELS, state.channels));
       case 'notify.mutePrefs':
-        return route.fulfill(trpc(state.prefs));
+        return route.fulfill(reply(NOTIFY_MUTE_PREFS, state.prefs));
       case 'notify.inboxPolicy':
         // The stack's LOCAL TEST owner values (tooling/scripts/local-stack-services/notify.mjs).
-        return route.fulfill(trpc({ pageSize: 20, unreadCap: 99, inventsLimits: false }));
+        return route.fulfill(
+          reply(NOTIFY_INBOX_POLICY, {
+            pageSize: 20,
+            pageSizeUnsetCode: null,
+            unreadCap: 99,
+            unreadCapUnsetCode: null,
+            retentionDays: null,
+            retention: 'keeps_every_row',
+            inventsLimits: false,
+          }),
+        );
       case 'notify.targets':
         return route.fulfill(
-          trpc([{ channel: 'email', address: 'test-friend@local.test', locale: 'en', verifiedAt: new Date().toISOString() }]),
+          reply(NOTIFY_TARGETS, [
+            { channel: 'email', address: 'test-friend@local.test', locale: 'en', verifiedAt: new Date().toISOString() },
+          ]),
         );
       case 'notify.setMute': {
         state.prefs = state.prefs.map((row) => (row.channel === input.channel ? { ...row, muted: input.muted } : row));
-        return route.fulfill(trpc(state.prefs));
+        return route.fulfill(reply(NOTIFY_SET_MUTE, state.prefs));
       }
       default:
         return route.fulfill({ status: 404, json: { error: { message: 'not mocked' } } });
@@ -107,6 +138,12 @@ async function mock(page, options = {}) {
   };
 }
 
+/** The kit's record row in Simple, `--lit-row-h` (packages/ui/src/lit/lit.css): every row, and every ghost row standing in for one. */
+const ROW_H = 41;
+/** A fill's link opens Activity's Trades on that coin and on that very fill. */
+const fillHref = (item) => `/money/activity?tab=trades&asset=BTC&fill=${item.params.fillId}`;
+const title = (page) => page.getByRole('heading', { level: 1 });
+const ghosts = (locator) => locator.locator('[data-kind="loading"] .lt-ghost-item');
 const bell = (page) => page.getByTestId('tb-bell');
 const popup = (page) => page.getByTestId('nf-pop');
 const shoot = (page, name) => page.screenshot({ path: join(shots, `${name}.png`) });
@@ -150,10 +187,10 @@ test('bell: count, popover layout, words, and a click opens the trade in Activit
   expect((await size(popup(page))).width).toBe(400);
   await expect(page.getByTestId('nf-pop__title')).toHaveText('Notifications');
   await expect(page.getByRole('button', { name: 'Mark all as read' })).toBeEnabled();
-  // Up to 8 rows, newest first, 72 px each; the list asked for exactly 8.
+  // Up to 8 rows, newest first, each the kit's row height; the list asked for exactly 8.
   expect(await page.getByTestId('nf-row').count()).toBe(8);
   expect(api.calls('notify.list')[0].input).toEqual({ limit: 8 });
-  for (const row of await page.getByTestId('nf-row').all()) expect((await size(row)).height).toBe(72);
+  for (const row of await page.getByTestId('nf-row').all()) expect((await size(row)).height).toBe(ROW_H);
   const first = page.getByTestId('nf-row').first();
   await expect(first.getByTestId('nf-title')).toHaveText('Order filled');
   await expect(first.getByTestId('nf-body')).toHaveText('Bought 0.00015 BTC at 64,733.35 USDT');
@@ -173,12 +210,43 @@ test('bell: count, popover layout, words, and a click opens the trade in Activit
 
   // A fill opens the Trades tab of Activity, marks itself read and closes the popover; the count follows.
   await first.click();
-  await expect(page.getByTestId('standin')).toHaveText('Stand-in page /money/activity?tab=trades&asset=BTC');
+  await expect(page.getByTestId('standin')).toHaveText(`Stand-in page ${fillHref(api.state.items[0])}`);
   await expect(popup(page)).toHaveCount(0);
   await expect.poll(() => api.calls('notify.markRead').length).toBe(1);
   expect(api.calls('notify.markRead')[0].input.ids).toHaveLength(1);
   await expect(bell(page).getByTestId('tb-badge')).toHaveText('2');
   expect(errors).toEqual([]);
+});
+
+// A page scroll while a row is pressed must not move the popover with the page, or the press begins on one row, ends off
+// it, and the click opens nothing. The bell sits in the sticky top bar, so the popover stays put too.
+test('bell: a page scroll under the open popover leaves every row where it was', async ({ page }) => {
+  await mock(page);
+  await page.goto('/home');
+  await expect(bell(page)).toBeVisible();
+  await page.evaluate(() => {
+    const tall = document.createElement('div');
+    tall.style.height = '3000px';
+    document.getElementById('main').append(tall);
+  });
+  await bell(page).click();
+  await expect(page.getByTestId('nf-row')).toHaveCount(8);
+  await expect(popup(page)).not.toHaveAttribute('data-starting-style');
+  // Scrolled and read in one task, before any scroll handler could put a moved popover back.
+  const moved = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('[data-testid="nf-row"]')];
+    const before = rows.map((row) => row.getBoundingClientRect().top);
+    window.scrollBy(0, 200);
+    if (window.scrollY !== 200) return `the page did not scroll (scrollY ${window.scrollY})`;
+    return rows
+      .map((row, i) => {
+        const box = row.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.left + box.width / 2, before[i] + box.height / 2)?.closest('[data-testid="nf-row"]');
+        return box.top === before[i] && hit === row ? null : `row ${i} moved from ${before[i]} to ${box.top}`;
+      })
+      .filter(Boolean);
+  });
+  expect(moved).toEqual([]);
 });
 
 test('bell: cancelled order opens Orders; Mark all as read clears the dots and the badge', async ({ page }) => {
@@ -201,14 +269,14 @@ test('bell: cancelled order opens Orders; Mark all as read clears the dots and t
 
 test('bell: empty, loading, error with Try again, and a refused answer', async ({ page }) => {
   const errors = watch(page);
-  // Loading: skeleton rows of the final row height, no layout words.
+  // Loading: ghost rows of the final row height, no layout words.
   const api = await mock(page, { hold: true });
   await page.goto('/home');
   await bell(page).click();
   await expect(popup(page).locator('[data-kind="loading"]')).toBeVisible();
-  const skeletons = popup(page).locator('[data-slot="skeleton"]');
+  const skeletons = ghosts(popup(page));
   expect(await skeletons.count()).toBe(3);
-  expect((await size(skeletons.first())).height).toBe(72);
+  for (const ghost of await skeletons.all()) expect((await size(ghost)).height).toBe(ROW_H);
   await shootBoth(page, 'bell-loading');
 
   // Error inside the popover only; the bell and page stay put. Try again recovers.
@@ -279,17 +347,20 @@ test('page: All and Unread tabs, rows, Load more by cursor, empty Unread, 1440 a
   many.push(fill(99, 60 * 24 * 3, new Date().toISOString())); // three days old: shows a date, not "h ago"
   const api = await mock(page, { items: many });
   await page.goto('/notifications');
-  await expect(page.getByTestId('nf-h1')).toHaveText('Notifications');
-  // Container 760 wide, centred.
-  const card = await page.getByTestId('nf-card').boundingBox();
-  expect(Math.round(card.width)).toBe(760);
-  expect(Math.round(card.x + card.width / 2)).toBe(720);
+  await expect(title(page)).toHaveText('Notifications');
+  // The room's frame and width are the record-list template's.
+  await expect(page.locator('[data-template="record-list"]')).toHaveCount(1);
   await expect(page.getByTestId('nf-row')).toHaveCount(20);
   expect(api.calls('notify.list')[0].input).toEqual({ limit: 20 });
   await expect(page.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true');
   expect(await texts(page.locator('[role="tab"]'))).toEqual(['All', 'Unread']);
-  // No settings link: no outside channel is set up on this service.
-  await expect(page.getByRole('link', { name: 'Notification settings' })).toHaveCount(0);
+  // The centre's four parts are always linked, preferences included, whatever is set up.
+  expect(await texts(page.getByRole('navigation', { name: 'Notifications sections' }).getByRole('link'))).toEqual([
+    'Inbox',
+    'Price alerts',
+    'Preferences',
+    'Delivery history',
+  ]);
   await shootBoth(page, 'page-loaded');
 
   // Load more follows the cursor and appends.
@@ -310,7 +381,7 @@ test('page: All and Unread tabs, rows, Load more by cursor, empty Unread, 1440 a
   // Links and times: a read fill still links to Trades; the time is shown in the viewer's zone (UTC here).
   await page.getByRole('tab', { name: 'All' }).click();
   await expect(page.getByTestId('nf-row').first()).toHaveAttribute('href', '/money/activity?tab=orders');
-  await expect(page.getByTestId('nf-row').nth(1)).toHaveAttribute('href', '/money/activity?tab=trades&asset=BTC');
+  await expect(page.getByTestId('nf-row').nth(1)).toHaveAttribute('href', fillHref(many[1]));
   await page.getByRole('button', { name: 'Load more' }).click();
   await expect(page.getByTestId('nf-row')).toHaveCount(31);
   const old = await page.getByTestId('nf-row').locator('time').last().textContent();
@@ -326,7 +397,7 @@ test('page: empty inbox, error with Try again, and loading', async ({ page }) =>
   const api = await mock(page, { items: [], hold: true });
   await page.goto('/notifications');
   await expect(page.getByTestId('nf-card').locator('[data-kind="loading"]')).toBeVisible();
-  expect(await page.getByTestId('nf-card').locator('[data-slot="skeleton"]').count()).toBe(5);
+  expect(await ghosts(page.getByTestId('nf-card')).count()).toBe(5);
   await shootBoth(page, 'page-loading');
   await api.release();
   await expect(page.getByText("You're all caught up.")).toBeVisible();
@@ -343,33 +414,49 @@ test('page: empty inbox, error with Try again, and loading', async ({ page }) =>
   await expect(page.getByText("You're all caught up.")).toBeVisible();
 });
 
-test('settings: link appears only when an outside channel is set up; a switch saves', async ({ page }) => {
+// The preferences are always one link away: every way of reaching the person is listed with its real state, and
+// what the platform cannot send yet says so instead of being hidden.
+test('settings: the Preferences link opens every channel with its real state; a switch saves', async ({ page }) => {
   const api = await mock(page, { channels: channelsEmail });
   await page.goto('/notifications');
-  const link = page.getByRole('link', { name: 'Notification settings' });
+  const link = page.getByRole('navigation', { name: 'Notifications sections' }).getByRole('link', { name: 'Preferences' });
   await expect(link).toHaveAttribute('href', '/notifications?view=settings');
   await link.click();
-  await expect(page.getByTestId('nf-h1')).toHaveText('Notification settings');
-  // Only the channel that is really set up is listed.
-  await expect(page.locator('.nf-channel')).toHaveCount(1);
-  await expect(page.locator('.nf-channel')).toContainText('Email');
-  await expect(page.locator('.nf-channel')).toContainText('test-friend@local.test · Confirmed');
-  const toggle = page.getByRole('switch', { name: 'Send me these: Email' });
+  await expect(title(page)).toHaveText('Notification preferences');
+  const card = (channel) => page.locator(`[data-testid="nf-channelcard"][data-channel="${channel}"]`);
+  await expect(card('email').getByTestId('nf-title')).toHaveText('Email');
+  await expect(card('email').getByTestId('nf-body')).toHaveText('On. Updates are sent here.');
+  await expect(card('email')).toContainText('test-friend@local.test');
+  await expect(card('email')).toContainText('Confirmed');
+  for (const channel of ['push', 'sms'])
+    await expect(card(channel).getByTestId('nf-body')).toHaveText('Not switched on for this platform, so nothing can be sent here.');
+  const toggle = page.getByRole('switch', { name: 'Send me updates by Email' });
   await expect(toggle).toBeChecked();
   await shootBoth(page, 'settings-loaded');
   await toggle.click();
-  await expect(page.getByTestId('nf-channel__state')).toHaveText('Saved');
+  await expect(card('email').getByTestId('nf-channel__state')).toHaveText('Saved');
   await expect(toggle).not.toBeChecked();
   expect(api.calls('notify.setMute').at(-1).input).toEqual({ channel: 'email', muted: true });
   const words = await page.getByTestId('if-notify').first().innerText();
   expect(words).not.toMatch(forbidden);
 });
 
-test('settings: with nothing set up the page sends you back to your inbox', async ({ page }) => {
-  await mock(page);
+test('settings: with nothing set up, each outside channel says so and its switch stays off with the reason', async ({ page }) => {
+  const api = await mock(page);
   await page.goto('/notifications?view=settings');
-  await expect(page.getByTestId('nf-h1')).toHaveText('Notifications');
-  expect(new URL(page.url()).search).toBe('');
+  await expect(title(page)).toHaveText('Notification preferences');
+  expect(new URL(page.url()).search).toBe('?view=settings');
+  for (const [channel, name] of [
+    ['email', 'Email'],
+    ['push', 'Phone notifications'],
+    ['sms', 'Text message'],
+  ]) {
+    const card = page.locator(`[data-testid="nf-channelcard"][data-channel="${channel}"]`);
+    await expect(card.getByTestId('nf-body')).toHaveText('Not switched on for this platform, so nothing can be sent here.');
+    await expect(card.getByRole('switch', { name: `Send me updates by ${name}` })).toBeDisabled();
+    await expect(card.getByText('Switched off: this way of reaching you is not set up on the platform.')).toBeVisible();
+  }
+  expect(api.calls('notify.setMute')).toHaveLength(0);
 });
 
 test('keyboard: Tab reaches the bell, Enter opens it, rows and See all are focusable, Escape closes and returns focus', async ({
@@ -414,6 +501,6 @@ test('tied to market: a fill row is not drawn, so cannot be opened, before the m
   await expect(popup(page).locator('[data-kind="loading"]')).toBeVisible();
   await expect(page.getByTestId('nf-row')).toHaveCount(0);
   await api.releaseMarkets();
-  await expect(page.getByTestId('nf-row')).toHaveAttribute('href', '/money/activity?tab=trades&asset=BTC');
+  await expect(page.getByTestId('nf-row')).toHaveAttribute('href', fillHref(api.state.items[0]));
   await expect(page.getByTestId('nf-body')).toHaveText('Bought 0.00015 BTC at 64,733.35 USDT');
 });

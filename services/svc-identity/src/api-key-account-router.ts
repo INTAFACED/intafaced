@@ -1,12 +1,13 @@
 import { keyRateLimitSchema, type KeyRateLimit } from '@intafaced/contracts/api-rate-limits';
 import { z } from 'zod';
-import { publicProcedure, router, scopedProcedure, TRPCError } from '@intafaced/contracts';
+import { publicProcedure, router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
 import { ApiKeyAccountError } from './auth/api-key-account.js';
 import { AuthError, assertDelegateCannotGrant } from './auth/auth-service.js';
 import { optionalFactorProof, guardedApiKeyAction, type ApiKeyFactorGate } from './auth/api-key-fresh-factor.js';
 import { assertApiKeyAccount, assertPortfolioKeyRoom, bindApiKeyAccount, requestAccountAls } from './auth/bind-api-key-account.js';
 import { assertEdgeSignedRequest, requestSignAls, requestSignWireSchema } from './auth/api-key-request-sign.js';
+import { assertNotOrderKeyOnLegacyDoor } from './auth/api-key-signs-by-default.js';
 import { mintApiKeyBoundToAccount } from './auth/mint-api-key-account.js';
 import type { ApiKeyMinter } from './auth/mint-api-key-ip.js';
 import { userCopy } from './user-copy.js';
@@ -26,6 +27,7 @@ type AccountExchanger = ApiKeyMinter & {
     requireNonEmptyIpAllowlist?: boolean;
     ipAllowlist?: string[];
     rateLimit?: KeyRateLimit | null;
+    apiVersionDefault?: string | null;
   }>;
 };
 
@@ -121,6 +123,7 @@ export function createApiKeyAccountRouter(
       .mutation(async ({ ctx, input }) => {
         try {
           assertDelegateCannotGrant(ctx.principal.kid);
+          assertNotOrderKeyOnLegacyDoor(input.scopes);
           return await guardedApiKeyAction(gate, ctx.principal, input.factorProof, { action: 'create', scopes: input.scopes }, (scope) =>
             mintApiKeyBoundToAccount(scope, scope.tx, {
               userId: ctx.principal.userId,
@@ -173,6 +176,7 @@ export function createApiKeyAccountRouter(
           requireNonEmptyIpAllowlist: z.boolean().optional(),
           ipAllowlist: z.array(z.string()).optional(),
           rateLimit: keyRateLimitSchema.nullable().optional(),
+          apiVersionDefault: z.string().nullable().optional(),
         }),
       )
       .mutation(async ({ input, ctx }) => {
@@ -194,6 +198,7 @@ export function createApiKeyAccountRouter(
             ...(result.requireNonEmptyIpAllowlist === undefined ? {} : { requireNonEmptyIpAllowlist: result.requireNonEmptyIpAllowlist }),
             ...(result.ipAllowlist === undefined ? {} : { ipAllowlist: result.ipAllowlist }),
             ...(result.rateLimit === undefined ? {} : { rateLimit: result.rateLimit }),
+            ...(result.apiVersionDefault === undefined ? {} : { apiVersionDefault: result.apiVersionDefault }),
           };
         } catch (err) {
           toAccountTrpc(err);

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { UI_ACTIVE_PROFILE_PATTERN, UI_DISPLAY_CURRENCIES } from '@intafaced/contracts/ui-view-preferences';
+import { dateTimeFormatter, setDisplayLocale } from '@intafaced/i18n/display';
 import { canonicalUiLocale } from './locale';
 
 const fields = z.object({
@@ -15,6 +16,16 @@ const fields = z.object({
       return z.NEVER;
     }),
   hideBalances: z.boolean().default(false),
+  /** Gains and losses drawn in a pair told apart without red and green (the account's `ui.view.accessibleColours`). */
+  accessibleColours: z.boolean().default(false),
+  /** Sounds while a screen loads and on a trading event (the account's `ui.view.sounds`). Off until the person turns one on. */
+  soundLoading: z.boolean().default(false),
+  soundTrading: z.boolean().default(false),
+  /**
+   * The trading desk's single-key shortcuts (B, S, F, Shift+Q, `,` and `/`; the account's `ui.view.deskKeys`). On until the
+   * person turns them off, so speech input or a stray press can't open an order review or start the flatten hold (WCAG 2.1.4).
+   */
+  deskKeys: z.boolean().default(true),
   displayCurrency: z.enum(UI_DISPLAY_CURRENCIES).default('USD'),
   phoneChart: z.enum(['top', 'bottom', 'hidden']).default('top'),
   upColor: z.enum(['green', 'red']).default('green'),
@@ -29,7 +40,7 @@ const fields = z.object({
     .transform((value, context) => {
       try {
         if (!/^[A-Za-z_+-]+(?:\/[A-Za-z0-9_+-]+)*$/.test(value.trim())) throw new Error();
-        return new Intl.DateTimeFormat('en', { timeZone: value.trim() }).resolvedOptions().timeZone;
+        return dateTimeFormatter({ timeZone: value.trim() }, 'en').resolvedOptions().timeZone;
       } catch {
         context.addIssue({ code: z.ZodIssueCode.custom, message: 'Unsupported time zone' });
         return z.NEVER;
@@ -49,7 +60,7 @@ const fields = z.object({
     .catch([]),
   favoritesView: z.enum(['list', 'cards']).default('list'),
   /**
-   * Simple (Robinhood-like) or Pro (dense desk). Layout only: it never changes data, prices or what an action does.
+   * Simple (a plain consumer-app layout) or Pro (dense desk). Layout only: it never changes data, prices or what an action does.
    * A first visit lands on Simple, for everyone (owner decision 2026-10-26, replacing PLT-0009's Pro); a stored Pro choice
    * stays Pro.
    */
@@ -77,6 +88,7 @@ try {
 } catch {
   /* Device storage is optional. */
 }
+setDisplayLocale(snapshot.language);
 const listeners = new Set<() => void>();
 let dailyEpoch = 0;
 let preferenceObservation = 0;
@@ -146,6 +158,7 @@ if (typeof window !== 'undefined') {
       return;
     }
     snapshot = next;
+    setDisplayLocale(snapshot.language);
     notifyChanges();
   });
 }
@@ -153,6 +166,7 @@ export type PreferencePersistence = 'device' | 'visit';
 export function savePreferences(patch: Partial<Preferences>): PreferencePersistence {
   snapshot = schema.parse({ ...snapshot, ...patch, ...(patch.timeZone !== undefined ? { timeZoneChosen: true } : {}) });
   observeDaily(snapshot);
+  setDisplayLocale(snapshot.language);
   let persistence: PreferencePersistence = 'visit';
   try {
     const raw = JSON.stringify(snapshot);
@@ -209,7 +223,7 @@ export function resolvePreviewScheme(search: string = typeof location === 'undef
 /**
  * The theme the app draws. Light is out of scope, so every stored value (`light`, `system`, or an old `light` from an
  * earlier build) still renders dark; the stored value is kept untouched, ready for the day light ships. The one way to
- * see light is the look's preview switch (`?scheme=light`, look.ts), asked for on this device.
+ * see light is the scheme switch (`?scheme=light`), asked for on this device; the beta is dark only.
  */
 export function useResolvedTheme(_theme: Preferences['theme']): 'light' | 'dark' {
   return resolvePreviewScheme();

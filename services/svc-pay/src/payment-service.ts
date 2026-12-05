@@ -1,4 +1,5 @@
 import { heldClearingOf, type HeldClearing } from './payment-service/funds.js';
+import { payableOnLink } from './payment-service/link-overpayment.js';
 import { checkoutUrlFor, paymentLinkCreateFingerprint, paymentLinkCreateKey } from './payment-link-create.js';
 import { linkPrice } from './link-price.js';
 import { checkoutLookOf, type CheckoutLook } from './checkout-branding/branding.js';
@@ -16,14 +17,15 @@ import {
   type CaptureReconcileReport,
 } from './capture-reconcile.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { preparePaymentAdmission, type PreparedPaymentOperation } from './payment-admission.js';
+import { preparePaymentAdmission, type PreparedLifecyclePaymentOperation } from './payment-admission.js';
 import { FRESH, NOOP_GUARDS, type GuardReplay, type PayGuards } from './seams/guards.js';
 import { type PayHaltStore } from './halts/store.js';
 import type { PayHaltTarget } from './halts/types.js';
 import type { OwnerIdentityAuthorityPort } from './payment-authority.js';
 import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
-import { formatAmount, parseAmount, type Amount, type LedgerClient, type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, type Amount, type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
+import type { PayLedger } from './ledger-client.js';
 import { liveAccountsIn } from './sandbox-ledger-guard.js';
 import { type PaymentIntent, type RailAdapter, type RailEvent, type RailWebhookRequest } from './rails/rail-adapter.js';
 import type { RailRegistry } from './rails/registry.js';
@@ -82,6 +84,7 @@ import {
   toMerchant,
   listFilters,
   paymentCreationPayload,
+  paymentCustodyFor,
   insertPayment,
   appendEvent,
   totalsFor,
@@ -207,6 +210,8 @@ export type PayErrorCode =
   | 'pay.link_expired'
   /** The link's `maxUses` has been reached. Never resolved by retrying. */
   | 'pay.link_exhausted'
+  /** Payments opened on a capped link that can still be paid fill its remaining uses. Nothing was written. */
+  | 'pay.link_payment_waiting'
   /** A merchant asked for a link that never expires, or one past the lifetime cap. */
   | 'pay.link_expiry_invalid'
   /** Confirmation message or redirect was blank. Nothing was stored. */
@@ -279,6 +284,8 @@ export type PayErrorCode =
    */
   | 'pay.refund_id_spent'
   | 'pay.refund_id_conflict'
+  | 'pay.refund_id_required'
+  | 'pay.invalid_refund_id'
   /** A redelivered chargeback names a different amount than the opening already planned for that dispute. */
   | 'pay.chargeback_plan_conflict'
   /** Merchant pots cannot cover the dispute and the insurance fund cannot cover the rest. */
@@ -453,6 +460,11 @@ export type PayErrorCode =
    */
   | 'pay.sandbox_looks_live'
   /**
+   * A sandbox API key named a live merchant record that has no sandbox mode
+   * (balances, payment links, webhook endpoints, PayFac grants). NOTHING WAS ATTEMPTED.
+   */
+  | 'pay.sandbox_key_refused'
+  /**
    * A sandbox key, or a payment created with one, named a recipe whose
    * accounts are the live book (clearing, proceeds, the owner's balance,
    * house fees, the insurance fund, or a live rail). NOTHING WAS POSTED.
@@ -575,6 +587,10 @@ export type PayErrorCode =
    * completed. Paused still counts: the schedule exists.
    */
   | 'pay.subscription_mandate_open'
+  /** Legacy subscription execution has NULL original business key or attempt time and cannot be retried/reused. */
+  | 'pay.subscription_legacy_identity_unknown'
+  /** Stored subscription execution business key does not match the period's original business key. */
+  | 'pay.subscription_identity_mismatch'
   /** A subscription started from a catalogue price: no such price of this business. */
   | 'pay.price_not_found'
   /** That price is archived (or replaced), so nothing new starts on it. */
@@ -800,6 +816,8 @@ export interface PaymentRecord {
 export interface PaymentView extends PaymentRecord {
   capturedAmount: Amount;
   refundedAmount: Amount;
+  /** The merchant's own reference for the customer, from the `created` event. Null when none was given. */
+  customerRef: string | null;
 }
 
 /** A payment read: the row, plus the fee snapshot and failure stored for it. Both are null when nothing was stored. */
@@ -1306,7 +1324,6 @@ export type PayServiceInternal = { [K in keyof PayService]: PayService[K] } & {
   markDisputedIfLive: PayService['markDisputedIfLive'];
   markFailed: PayService['markFailed'];
   notifyPayAffiliateAccrue: PayService['notifyPayAffiliateAccrue'];
-  notifyPayAffiliatePayout: PayService['notifyPayAffiliatePayout'];
   notifyPaymentEvent: PayService['notifyPaymentEvent'];
   now: PayService['now'];
   paymentFactsFor: PayService['paymentFactsFor'];
@@ -1385,7 +1402,7 @@ export class PayService {
 
   constructor(
     private readonly sql: Sql,
-    private readonly ledger: LedgerClient,
+    private readonly ledger: PayLedger,
     private readonly rails: RailRegistry,
     options: PayServiceOptions = {},
   ) {
@@ -2500,7 +2517,7 @@ export class PayService {
         // or the acquiring partner, and our ledger records only our fee: the business's price on its own wallet, our rate
         // with the partner on the partner's. A blank one refuses here, before the payer is shown where to pay: once they
         // have paid someone else's wallet, nothing of ours could refuse it.
-        const custody: PaymentCustody = this.custodyLayer === 'on' ? 'platform' : method === 'crypto' ? 'merchant_wallet' : 'partner';
+        const custody = paymentCustodyFor(this.custodyLayer, adapter);
         if (custody === 'merchant_wallet') paymentFeeBpsOf(merchant, this.defaultFeeBps);
         if (custody === 'partner') partnerFeeBpsOf(this.partnerFeeBps, adapter.id);
 
@@ -2516,6 +2533,15 @@ export class PayService {
           throw new PayError(`Too many checkout sessions are already open on this payment link`, 'pay.checkout_busy', {
             limit,
           });
+        }
+
+        if (link.remainingUses !== null) {
+          const waiting = await payableOnLink(tx, link.id);
+          if (waiting >= link.remainingUses) {
+            throw new PayError('a payment opened on this payment link is still waiting to be paid', 'pay.link_payment_waiting', {
+              waiting,
+            });
+          }
         }
 
         // ── THE AMOUNT. The link always wins. ──
@@ -2804,13 +2830,13 @@ export class PayService {
   }
 
   private async admitPaymentOperation<T>(
-    input: PreparedPaymentOperation,
+    input: PreparedLifecyclePaymentOperation,
     effect: (tx: Queryable, admitted: boolean) => Promise<T>,
   ): Promise<T> {
     return lifecycle.admitPaymentOperation(this.internal, input, effect);
   }
 
-  private async classifyPaymentAdmission(tx: Queryable, input: PreparedPaymentOperation): Promise<GuardReplay> {
+  private async classifyPaymentAdmission(tx: Queryable, input: PreparedLifecyclePaymentOperation): Promise<GuardReplay> {
     return lifecycle.classifyPaymentAdmission(this.internal, tx, input);
   }
 
@@ -2849,11 +2875,27 @@ export class PayService {
     return lifecycle.reconcileAuthorizedCaptures(this.internal, input, mode);
   }
 
-  async refund(paymentId: string, amount: Amount, options: { refundId?: string; keyEnv?: 'sandbox' } = {}): Promise<PaymentView> {
+  async refund(
+    paymentId: string,
+    amount: Amount,
+    options: {
+      refundId?: string;
+      keyEnv?: 'sandbox';
+      identityAuthority?: import('@intafaced/contracts').IdentityOperationIntent['authority'];
+    } = {},
+  ): Promise<PaymentView> {
     return refunds.refund(this.internal, paymentId, amount, options);
   }
 
-  private async refundInner(paymentId: string, amount: Amount, options: { refundId?: string; keyEnv?: 'sandbox' }): Promise<PaymentView> {
+  private async refundInner(
+    paymentId: string,
+    amount: Amount,
+    options: {
+      refundId?: string;
+      keyEnv?: 'sandbox';
+      identityAuthority?: import('@intafaced/contracts').IdentityOperationIntent['authority'];
+    },
+  ): Promise<PaymentView> {
     return refunds.refundInner(this.internal, paymentId, amount, options);
   }
 
@@ -2958,8 +3000,8 @@ export class PayService {
     return settlement.notifyPayAffiliateAccrue(this.internal, posted, merchantUserId);
   }
 
-  private async notifyPayAffiliatePayout(posted: SettlementRecord, merchantUserId: string): Promise<void> {
-    return settlement.notifyPayAffiliatePayout(this.internal, posted, merchantUserId);
+  async sweepAffiliateAccruals(limit?: number): Promise<settlement.PayAffiliateAccrualSweepResult> {
+    return settlement.sweepAffiliateAccruals(this.internal, limit);
   }
 
   private async prepareSettlement(input: {
@@ -3192,7 +3234,7 @@ export class PayService {
 
   private async view(sql: Queryable, row: PaymentRow): Promise<PaymentView> {
     const totals = await totalsFor(sql, row.id);
-    return { ...toPayment(row), capturedAmount: totals.captured, refundedAmount: totals.refunded };
+    return { ...toPayment(row), capturedAmount: totals.captured, refundedAmount: totals.refunded, customerRef: totals.customerRef };
   }
 
   /**

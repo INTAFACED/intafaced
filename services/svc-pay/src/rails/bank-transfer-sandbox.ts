@@ -8,6 +8,7 @@ import {
   RAIL_HEALTH_MAX_STALENESS_MS,
   RAIL_MARKED_DOWN,
   RAIL_SANDBOX_ONLY,
+  type CaptureRailStatus,
   type PaymentIntent,
   type RailAdapter,
   type RailCapability,
@@ -17,7 +18,7 @@ import {
   type RailResult,
   type RailWebhookRequest,
 } from './rail-adapter.js';
-import { signPayload, verifySignature } from './webhook-signature.js';
+import { requireToleranceSeconds, signPayload, verifySignature } from './webhook-signature.js';
 import { PAYER_NAME_MAX } from '../payer-name/match.js';
 
 /**
@@ -61,6 +62,7 @@ interface BankAccount {
   authorized: Amount | null;
   payerNames: readonly (string | null)[];
   captured: boolean;
+  capturedAt?: Date;
 }
 
 export const BANK_TRANSFER_SANDBOX_SECRET_ENV = 'PAY_BANK_TRANSFER_SANDBOX_WEBHOOK_SECRET';
@@ -105,6 +107,7 @@ export class BankTransferSandboxAdapter implements RailAdapter {
   private up = true;
 
   constructor(private readonly options: BankTransferSandboxOptions) {
+    requireToleranceSeconds(options.toleranceSeconds);
     this.now = options.now ?? (() => new Date());
     this.lastContact = this.now();
   }
@@ -236,8 +239,21 @@ export class BankTransferSandboxAdapter implements RailAdapter {
     const forced = this.takeForcedFailure(ref, account.authorized, account.assetId);
     if (forced) return forced;
     // Idempotent: the transfer was taken once, and asking again answers the same.
+    if (!account.captured) account.capturedAt = this.now();
     account.captured = true;
     return this.result(account, 'captured', account.authorized);
+  }
+
+  async queryCapture(ref: string): Promise<CaptureRailStatus> {
+    const account = this.accounts.get(ref);
+    if (!account || !account.captured || account.authorized === null) return { status: 'not_captured' };
+    return {
+      status: 'captured',
+      railRef: account.ref,
+      amount: account.authorized,
+      assetId: account.assetId,
+      at: account.capturedAt ?? this.now(),
+    };
   }
 
   async refund(ref: string, amount: Amount): Promise<RailResult> {

@@ -3,16 +3,33 @@ import {
   edgeCall,
   explainRefusal,
   failureRefusal,
-  founderCall,
+  founderAskedCall,
+  founderRecordCall,
   type DeskRequest,
   type ExecuteFn,
   type ExecuteReply,
   type FounderCallContext,
+  founderRecordRead,
 } from '@/lib/desk';
-import { treasuryTransport } from '@/lib/ledger';
+import { treasuryWriteTransport } from '@/lib/ledger';
 import { marketTargetId, poolTargetId } from '@intafaced/contracts/protocol-ops';
+import { MARKET_OPS_TAKEDOWN_LISTING, MARKET_VET } from '@intafaced/contracts/market-procedures';
 import { normaliseCostAmount } from '@/lib/venue-economics';
 import { isRecord } from '@intafaced/contracts/guards';
+import { ACADEMY_ADMIN_GRANT_CERT_EXCEPTION, ACADEMY_ADMIN_REVOKE_CERT } from '@intafaced/contracts/academy-admin-records';
+import { ACADEMY_APPOINT_AMBASSADOR } from '@intafaced/contracts/academy-appoint-ambassador-procedures';
+import { ACADEMY_DECIDE_RESIDENCY } from '@intafaced/contracts/academy-decide-residency-procedures';
+import { OPS_CAPITAL_SET_THRESHOLD } from '@intafaced/contracts/ops-capital-procedures';
+import { OPS_RECORD_VENUE_COST } from '@intafaced/contracts/ops-record-venue-cost-procedures';
+import { BANK_OPS_SET_CARD_STATUS } from '@intafaced/contracts/bank-ops-procedures';
+import {
+  OPS_PROTOCOL_LISTING_POOLS_HIDE,
+  OPS_PROTOCOL_LISTING_POOLS_RESTORE,
+  OPS_PROTOCOL_LISTING_MARKETS_DELIST,
+  OPS_PROTOCOL_LISTING_MARKETS_RESTORE,
+} from '@intafaced/contracts/ops-protocol-listing-procedures';
+import { ACADEMY_FREEZE_AMBASSADOR } from '@intafaced/contracts/academy-freeze-ambassador-procedures';
+import { ACADEMY_UNFREEZE_AMBASSADOR } from '@intafaced/contracts/academy-unfreeze-ambassador-procedures';
 
 /**
  * Run an approved Market or Academy request against the owning service, as the signed-in founder.
@@ -22,18 +39,6 @@ import { isRecord } from '@intafaced/contracts/guards';
  * service's operator scope (market:ops, admin:write) and a verified second factor; the service checks both itself and
  * its refusal is shown in words (admin-BACKEND-NEEDS.md, item 27).
  */
-
-interface VetAnswer {
-  readonly changed: boolean;
-  readonly vendorId: string;
-  readonly status: string;
-}
-
-export function readVetAnswer(raw: unknown): VetAnswer | null {
-  if (!isRecord(raw) || typeof raw.changed !== 'boolean' || !isRecord(raw.vendor)) return null;
-  const { id, status } = raw.vendor;
-  return typeof id === 'string' && typeof status === 'string' ? { changed: raw.changed, vendorId: id, status } : null;
-}
 
 interface AmbassadorAnswer {
   readonly userId: string;
@@ -61,7 +66,7 @@ interface CertRevocationAnswer {
   readonly revokedAt: string;
 }
 
-export function readCertRevocationAnswer(raw: unknown): CertRevocationAnswer | null {
+function readCertRevocationAnswer(raw: unknown): CertRevocationAnswer | null {
   if (!isRecord(raw) || typeof raw.publicId !== 'string' || typeof raw.reason !== 'string' || typeof raw.revokedAt !== 'string')
     return null;
   return { publicId: raw.publicId, reason: raw.reason, revokedAt: raw.revokedAt };
@@ -74,7 +79,7 @@ interface CertExceptionAnswer {
   readonly reason: string;
 }
 
-export function readCertExceptionAnswer(raw: unknown): CertExceptionAnswer | null {
+function readCertExceptionAnswer(raw: unknown): CertExceptionAnswer | null {
   if (!isRecord(raw)) return null;
   const { publicId, userId, certId, reason } = raw;
   if (typeof publicId !== 'string' || typeof userId !== 'string' || typeof certId !== 'string' || typeof reason !== 'string') return null;
@@ -107,20 +112,10 @@ function canonicalDecimal(d: string): string {
   return `${whole.replace(/^0+(?=\d)/, '')}${f ? `.${f}` : ''}`;
 }
 
-export function readCardFundingAnswer(raw: unknown): CardFundingAnswer | null {
+function readCardFundingAnswer(raw: unknown): CardFundingAnswer | null {
   if (!isRecord(raw) || typeof raw.kind !== 'string' || typeof raw.amount !== 'string' || typeof raw.partnerRef !== 'string') return null;
   if (!(raw.threshold === null || typeof raw.threshold === 'string')) return null;
   return { kind: raw.kind, amount: raw.amount, threshold: raw.threshold, partnerRef: raw.partnerRef };
-}
-
-interface TakedownAnswer {
-  readonly listingId: string;
-  readonly status: string;
-}
-
-export function readTakedownAnswer(raw: unknown): TakedownAnswer | null {
-  if (!isRecord(raw) || typeof raw.listingId !== 'string' || typeof raw.status !== 'string') return null;
-  return { listingId: raw.listingId, status: raw.status };
 }
 
 interface VenueCostAnswer {
@@ -152,31 +147,11 @@ interface CapitalThresholdAnswer {
   readonly version: number;
 }
 
-export function readCapitalThresholdAnswer(raw: unknown): CapitalThresholdAnswer | null {
+function readCapitalThresholdAnswer(raw: unknown): CapitalThresholdAnswer | null {
   if (!isRecord(raw)) return null;
   const { assetId, minimum, contact, version } = raw;
   return typeof assetId === 'string' && typeof minimum === 'string' && typeof contact === 'string' && typeof version === 'number'
     ? { assetId, minimum, contact, version }
-    : null;
-}
-
-interface ListingAnswer {
-  readonly action: string;
-  readonly targetId: string;
-  readonly state: string;
-  readonly outcome: string;
-  readonly note: string | null;
-}
-
-export function readListingAnswer(raw: unknown): ListingAnswer | null {
-  if (!isRecord(raw)) return null;
-  const { action, targetId, state, outcome, note } = raw;
-  return typeof action === 'string' &&
-    typeof targetId === 'string' &&
-    typeof state === 'string' &&
-    typeof outcome === 'string' &&
-    (note === null || typeof note === 'string')
-    ? { action, targetId, state, outcome, note }
     : null;
 }
 
@@ -185,9 +160,16 @@ type ListingRequest = Extract<
   { kind: 'protocol.pool.hide' | 'protocol.pool.restore' | 'protocol.market.delist' | 'protocol.market.restore' }
 >;
 
-/** The svc-ops procedure, its input (before the approval ids) and the state the answer must show for one listing request. */
+/** The svc-ops call each listing request is sent as. */
+const LISTING_CALLS = {
+  'protocol.pool.hide': { record: OPS_PROTOCOL_LISTING_POOLS_HIDE },
+  'protocol.pool.restore': { record: OPS_PROTOCOL_LISTING_POOLS_RESTORE },
+  'protocol.market.delist': { record: OPS_PROTOCOL_LISTING_MARKETS_DELIST },
+  'protocol.market.restore': { record: OPS_PROTOCOL_LISTING_MARKETS_RESTORE },
+} as const;
+
+/** The input (before the approval ids) and the state the answer must show for one listing request. */
 function listingCall(request: ListingRequest): {
-  procedure: string;
   input: Record<string, unknown>;
   targetId: string;
   state: 'hidden' | 'visible';
@@ -195,28 +177,24 @@ function listingCall(request: ListingRequest): {
   switch (request.kind) {
     case 'protocol.pool.hide':
       return {
-        procedure: 'protocolListing.pools.hide',
         input: { chainId: request.chainId, poolAddress: request.poolAddress, reasonCode: request.reasonCode, reason: request.reason },
         targetId: poolTargetId(request.chainId, request.poolAddress),
         state: 'hidden',
       };
     case 'protocol.pool.restore':
       return {
-        procedure: 'protocolListing.pools.restore',
         input: { chainId: request.chainId, poolAddress: request.poolAddress },
         targetId: poolTargetId(request.chainId, request.poolAddress),
         state: 'visible',
       };
     case 'protocol.market.delist':
       return {
-        procedure: 'protocolListing.markets.delist',
         input: { symbol: request.symbol, reasonCode: request.reasonCode, reason: request.reason },
         targetId: marketTargetId(request.symbol),
         state: 'hidden',
       };
     case 'protocol.market.restore':
       return {
-        procedure: 'protocolListing.markets.restore',
         input: { symbol: request.symbol },
         targetId: marketTargetId(request.symbol),
         state: 'visible',
@@ -232,57 +210,46 @@ const WRONG_STATE: ExecuteReply = {
 export function opsExecute(ctx: FounderCallContext): ExecuteFn {
   return async (request: DeskRequest, ids: { approvalId: string; operationId: string }): Promise<ExecuteReply> => {
     if (request.kind === 'market.vendor.vet') {
-      const result = await founderCall(
-        ctx,
-        'market',
-        'vet',
-        'POST',
-        { vendorId: request.vendorId, decision: request.decision, reason: request.reason, ...ids },
-        readVetAnswer,
-      );
+      const result = await founderRecordCall(ctx, MARKET_VET, {
+        vendorId: request.vendorId,
+        decision: request.decision,
+        reason: request.reason,
+        ...ids,
+      });
       if (result.kind !== 'ok') return failureRefusal('svc-market', 'market', result);
-      const a = result.data;
-      if (a.vendorId !== request.vendorId || a.status !== request.decision) return WRONG_STATE;
+      const { changed, vendor } = result.data;
+      if (vendor.id !== request.vendorId || vendor.status !== request.decision) return WRONG_STATE;
       return {
         ok: true,
-        detail: `svc-market answered and its returned vendor record is ${a.status}${a.changed ? '' : ' (it already was, so nothing changed)'}.`,
+        detail: `svc-market answered and its returned vendor record is ${vendor.status}${changed ? '' : ' (it already was, so nothing changed)'}.`,
       };
     }
     if (request.kind === 'academy.ambassador.freeze' || request.kind === 'academy.ambassador.unfreeze') {
       const freeze = request.kind === 'academy.ambassador.freeze';
-      const result = await founderCall(
-        ctx,
-        'academy',
-        freeze ? 'freezeAmbassador' : 'unfreezeAmbassador',
-        'POST',
-        freeze ? { userId: request.userId, reason: request.reason, ...ids } : { userId: request.userId, ...ids },
-        readAmbassadorAnswer,
-      );
+      const result = await (freeze
+        ? founderRecordRead(
+            ctx,
+            ACADEMY_FREEZE_AMBASSADOR,
+            { userId: request.userId, reason: request.reason, ...ids },
+            readAmbassadorAnswer,
+          )
+        : founderRecordRead(ctx, ACADEMY_UNFREEZE_AMBASSADOR, { userId: request.userId, ...ids }, readAmbassadorAnswer));
       if (result.kind !== 'ok') return failureRefusal('svc-academy', 'academy', result);
       const a = result.data;
       if (a.userId !== request.userId || a.status !== (freeze ? 'frozen' : 'active')) return WRONG_STATE;
       return { ok: true, detail: `svc-academy answered and its returned ambassador record is ${a.status}.` };
     }
     if (request.kind === 'academy.ambassador.appoint') {
-      const result = await founderCall(
-        ctx,
-        'academy',
-        'appointAmbassador',
-        'POST',
-        { userId: request.userId, ...ids },
-        readAmbassadorAnswer,
-      );
+      const result = await founderRecordRead(ctx, ACADEMY_APPOINT_AMBASSADOR, { userId: request.userId, ...ids }, readAmbassadorAnswer);
       if (result.kind !== 'ok') return failureRefusal('svc-academy', 'academy', result);
       const a = result.data;
       if (a.userId !== request.userId || a.status !== 'active') return WRONG_STATE;
       return { ok: true, detail: `svc-academy answered and its returned ambassador record is ${a.status}.` };
     }
     if (request.kind === 'academy.residency.decide') {
-      const result = await founderCall(
+      const result = await founderRecordRead(
         ctx,
-        'academy',
-        'decideResidency',
-        'POST',
+        ACADEMY_DECIDE_RESIDENCY,
         { id: request.id, decision: request.decision, ...ids },
         readResidencyAnswer,
       );
@@ -292,11 +259,9 @@ export function opsExecute(ctx: FounderCallContext): ExecuteFn {
       return { ok: true, detail: `svc-academy answered and its returned application is ${a.status}.` };
     }
     if (request.kind === 'academy.cert.revoke') {
-      const result = await founderCall(
+      const result = await founderRecordRead(
         ctx,
-        'academy',
-        'admin.revokeCert',
-        'POST',
+        ACADEMY_ADMIN_REVOKE_CERT,
         { publicId: request.publicId, reason: request.reason, ...ids },
         readCertRevocationAnswer,
       );
@@ -306,11 +271,9 @@ export function opsExecute(ctx: FounderCallContext): ExecuteFn {
       return { ok: true, detail: `svc-academy answered: certificate ${a.publicId} is revoked, recorded ${a.revokedAt} ("${a.reason}").` };
     }
     if (request.kind === 'academy.cert.exception') {
-      const result = await founderCall(
+      const result = await founderRecordRead(
         ctx,
-        'academy',
-        'admin.grantCertException',
-        'POST',
+        ACADEMY_ADMIN_GRANT_CERT_EXCEPTION,
         { userId: request.userId, certId: request.certId, reason: request.reason, ...ids },
         readCertExceptionAnswer,
       );
@@ -323,13 +286,9 @@ export function opsExecute(ctx: FounderCallContext): ExecuteFn {
       };
     }
     if (request.kind === 'bank.card.status') {
-      const result = await founderCall(
+      const result = await founderRecordRead(
         ctx,
-        'bank',
-        'ops.setCardStatus',
-        'POST',
-        // The operation id is the client key, so running the same approved request twice replays the first
-        // result at the service instead of acting twice.
+        BANK_OPS_SET_CARD_STATUS,
         { cardId: request.cardId, status: request.status, reason: request.reason, ...ids, clientRequestId: ids.operationId },
         readCardStatusAnswer,
       );
@@ -345,10 +304,8 @@ export function opsExecute(ctx: FounderCallContext): ExecuteFn {
       // svc-bank asks for `admin:treasury`, which a founder session never carries, so the instruction goes on the console's
       // treasury transport (`ADMIN_TREASURY_TOKEN`), as the posting freeze, the reconciliation run and staff holds do. The
       // two founders' approval still binds it. A console without that credential sends nothing and names the setting.
-      const transport = treasuryTransport();
-      if ('reason' in transport) {
-        return { ok: false, refusal: { ...explainRefusal('admin.ledger_unconfigured', 503, false), body: transport.reason } };
-      }
+      const transport = treasuryWriteTransport(ctx.session.userId);
+      if ('blocked' in transport) return { ok: false, refusal: transport.blocked.refusal };
       const result = await edgeCall(
         transport,
         'bank',
@@ -375,25 +332,21 @@ export function opsExecute(ctx: FounderCallContext): ExecuteFn {
       return { ok: true, detail: `svc-bank answered: the card partner took the instruction, reference ${a.partnerRef}.` };
     }
     if (request.kind === 'market.listing.takedown') {
-      const result = await founderCall(
-        ctx,
-        'market',
-        'ops.takedownListing',
-        'POST',
-        { listingId: request.listingId, reason: request.reason, ...ids, clientRequestId: ids.operationId },
-        readTakedownAnswer,
-      );
+      const result = await founderRecordCall(ctx, MARKET_OPS_TAKEDOWN_LISTING, {
+        listingId: request.listingId,
+        reason: request.reason,
+        ...ids,
+        clientRequestId: ids.operationId,
+      });
       if (result.kind !== 'ok') return failureRefusal('svc-market', 'market', result);
       const a = result.data;
       if (a.listingId !== request.listingId || a.status !== 'taken_down') return WRONG_STATE;
       return { ok: true, detail: 'svc-market answered and its returned listing is taken down.' };
     }
     if (request.kind === 'ops.capital.threshold.set') {
-      const result = await founderCall(
+      const result = await founderRecordRead(
         ctx,
-        'ops',
-        'capital.setThreshold',
-        'POST',
+        OPS_CAPITAL_SET_THRESHOLD,
         {
           assetId: request.assetId,
           minimum: request.minimum,
@@ -419,11 +372,9 @@ export function opsExecute(ctx: FounderCallContext): ExecuteFn {
     }
     if (request.kind === 'ops.venue_cost.record') {
       const amount = normaliseCostAmount(request.amount);
-      const result = await founderCall(
+      const result = await founderRecordRead(
         ctx,
-        'ops',
-        'recordVenueCost',
-        'POST',
+        OPS_RECORD_VENUE_COST,
         {
           period: request.period,
           category: request.category,
@@ -452,7 +403,9 @@ export function opsExecute(ctx: FounderCallContext): ExecuteFn {
       request.kind === 'protocol.market.restore'
     ) {
       const call = listingCall(request);
-      const result = await founderCall(ctx, 'ops', call.procedure, 'POST', { ...call.input, ...ids }, readListingAnswer);
+      const spec = LISTING_CALLS[request.kind];
+      // The record checks the input the request built and parses the answer svc-ops sends.
+      const result = await founderAskedCall(ctx, spec.record, { ...call.input, ...ids });
       if (result.kind !== 'ok') return failureRefusal('svc-ops', 'ops', result);
       const a = result.data;
       if (a.action !== request.kind || a.targetId !== call.targetId || a.state !== call.state) return WRONG_STATE;

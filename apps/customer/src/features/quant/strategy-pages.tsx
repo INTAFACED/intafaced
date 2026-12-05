@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
-import type { ZodType } from 'zod';
-import type { ApiResult } from '../../shared/api';
+import { useState } from 'react';
+import type { ApiClient, ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, Failure, Loading } from '../../shared/ui';
+import { Button } from '@intafaced/ui/lit';
+import { FailureBox, LoadingLine } from '../../shared/record/record-parts';
 import { useApi } from '../session';
 import { studioCopy } from './studio-copy';
 
@@ -11,28 +11,35 @@ export const STRATEGY_PAGE = 20;
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type Page<T> = { strategies: T[]; nextCursor: string | null };
+/** One page read of a strategy list: the first (no cursor) or the next one. */
+export type StrategyPageRead<T> = (
+  api: ApiClient,
+  input: { limit: number; cursor?: string },
+  signal?: AbortSignal,
+) => Promise<ApiResult<Page<T>>>;
 
 /**
  * One list of saved strategies, a page at a time: the first read, then Show more reads the next page with the cursor
- * the service gave. Studio, the Algo dev home and the strategy list all page the same way.
+ * the service gave. Studio, the Algo dev home and the strategy list all page the same way. `name` keys the read.
  */
-export function useStrategyPages<T>(procedure: 'studio.list' | 'studio.listDeleted', schema: ZodType<Page<T>>, reloadKey: string) {
+export function useStrategyPages<T>(name: string, read: StrategyPageRead<T>, reloadKey: string) {
   const api = useApi();
-  const first = useResource(
-    (signal) => api.query('quant', procedure, { limit: STRATEGY_PAGE }, schema, { signal }),
-    `quant-${procedure}:${reloadKey}`,
-  );
+  const first = useResource((signal) => read(api, { limit: STRATEGY_PAGE }, signal), `quant-${name}:${reloadKey}`);
   const [later, setLater] = useState<{ rows: T[]; cursor: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failed | null>(null);
-  useEffect(() => {
+  const answer: unknown =
+    first.resource.status === 'ready' ? first.resource.data : first.resource.status === 'failed' ? first.resource.failure : 'loading';
+  const [firstSeen, setFirstSeen] = useState(answer);
+  if (answer !== firstSeen) {
+    setFirstSeen(answer);
     setLater(null);
     setFailure(null);
-  }, [first.resource]);
+  }
   async function more(cursor: string) {
     setBusy(true);
     setFailure(null);
-    const res = await api.query('quant', procedure, { limit: STRATEGY_PAGE, cursor }, schema);
+    const res = await read(api, { limit: STRATEGY_PAGE, cursor });
     setBusy(false);
     if (res.ok) setLater((prev) => ({ rows: [...(prev?.rows ?? []), ...res.data.strategies], cursor: res.data.nextCursor }));
     else setFailure(res);
@@ -51,10 +58,10 @@ export function MorePages(props: { cursor: string | null; busy: boolean; failure
   const { cursor } = props;
   return (
     <>
-      {props.busy && <Loading />}
-      {props.failure && <Failure result={props.failure} retry={() => cursor && props.more(cursor)} />}
+      {props.busy && <LoadingLine />}
+      {props.failure && <FailureBox result={props.failure} retry={() => cursor && props.more(cursor)} />}
       {cursor && !props.busy && (
-        <Button variant="secondary" onClick={() => props.more(cursor)}>
+        <Button tone="secondary" onClick={() => props.more(cursor)}>
           {t('showMore')}
         </Button>
       )}

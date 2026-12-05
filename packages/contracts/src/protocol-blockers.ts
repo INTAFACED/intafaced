@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { DexHealth } from './dex-procedures.js';
 
 /**
  * PROTOCOL BLOCKERS — the one engine that says what stands in front of each Protocol action, and the wire contract of the
@@ -21,9 +22,20 @@ export const KNOWN_NETWORKS: Readonly<Record<number, { name: string; note: strin
   84532: { name: 'Base Sepolia test network', note: 'Testnet only.' },
   31337: { name: 'Local test chain', note: 'Used for automated checks only.' },
 };
+/**
+ * Test networks the app names but its explorer does not search: the venue's network (421614), which the person's wallet
+ * switches to for the venue and Money reads it on. Kept apart from KNOWN_NETWORKS, the explorer's own list.
+ */
+const NAMED_NETWORKS: Readonly<Record<number, { name: string; note: string }>> = {
+  421614: { name: 'Arbitrum Sepolia test network', note: 'Testnet only.' },
+};
 export function networkLabel(chainId: number | null | undefined): { name: string; note: string; known: boolean } {
   if (chainId === null || chainId === undefined) return { name: 'No chain reported', note: 'Not confirmed as INTACHAIN.', known: false };
-  const known = Object.hasOwn(KNOWN_NETWORKS, chainId) ? KNOWN_NETWORKS[chainId] : undefined;
+  const known = Object.hasOwn(KNOWN_NETWORKS, chainId)
+    ? KNOWN_NETWORKS[chainId]
+    : Object.hasOwn(NAMED_NETWORKS, chainId)
+      ? NAMED_NETWORKS[chainId]
+      : undefined;
   return known ? { ...known, known: true } : { name: 'Unrecognised network', note: 'Not confirmed as INTACHAIN.', known: false };
 }
 
@@ -86,16 +98,10 @@ export const indexerStatusSchema = z.object({
   chain: z.object({ reachable: z.boolean(), chainHeight: z.number().nullable(), reason: z.string().nullable() }).nullable(),
   clob: z.object({ live: z.boolean(), kind: z.enum(['unset', 'fixture', 'sovereign-venue', 'unpublished']) }),
 });
-export const dexHealthSchema = z.object({
-  ammVenueWired: z.boolean(),
-  externalVenueWired: z.boolean(),
-  internalBook: z.object({ enabled: z.boolean() }).passthrough(),
-});
 export type ProtocolChainStatus = z.infer<typeof protocolChainStatusSchema>;
 export type ProtocolAuditStatus = z.infer<typeof protocolAuditStatusSchema>;
 export type ProtocolServiceHealth = z.infer<typeof protocolServiceHealthSchema>;
 export type IndexerStatus = z.infer<typeof indexerStatusSchema>;
-export type DexHealth = z.infer<typeof dexHealthSchema>;
 
 /** `code` is the gateway's own refusal code when there was one. */
 export type BlockerSource<T> =
@@ -174,7 +180,9 @@ export type BlockerCode = (typeof BLOCKER_CODES)[number];
 /**
  * Which allowlisted NotConnected code (platform/foundations/NOT-CONNECTED-ALLOWLIST.md) a blocker shows as, or null when it
  * is our own missing build or a plain label. `p1_go` is cleared and never shown as a refusal. A not-launched INTACHAIN action
- * is `chain.go`; our own missing chain or bridge back end is "needs build", never NotConnected.
+ * is `chain.go`: stake, unstake and bridge are INTACHAIN-native, so their `no_chain_service` and `no_bridge_service` writes
+ * wait on the INTACHAIN launch go-ahead (J-dex-protocol-16: "chain.go for every write"). Our own missing build on a Base
+ * action (no suite, no token factory, no AMM wiring) is "needs build", never NotConnected.
  */
 export const BLOCKER_REFUSAL: Readonly<Record<BlockerCode, 'rail.crypto' | 'chain.go' | 'audit.external' | 'owner.decision' | null>> = {
   p1_go: null,

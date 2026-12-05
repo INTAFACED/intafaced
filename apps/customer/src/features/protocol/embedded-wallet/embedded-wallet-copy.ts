@@ -5,6 +5,9 @@ import { defineCopy } from '../../../shared/i18n';
 // the region's own reason, which is the owner's words on the per-country switch.
 const en = {
   title: 'My wallet',
+  // The wallet's name where a room offers to connect a browser wallet ("Connect {name}").
+  announceName: 'INTAFACED wallet',
+  announceNameTest: 'INTAFACED wallet (TEST)',
   description: 'Your own self-custody wallet, made with a passkey. No seed phrase to write down.',
   backToWallet: 'Wallet',
   stepCreate: 'Create',
@@ -44,6 +47,7 @@ const en = {
   sessionReadFailed: 'Your trading session could not be read: {reason}',
   sessionAbout:
     'Start a session to trade on {venue}. Your wallet signs one approval, after your passkey, for a new session key made on this device. The key can place and cancel orders and can never withdraw. It ends at its expiry, when you end the session, or when you sign out.',
+  sessionReading: 'Reading your trading session on the venue…',
   sessionStart: 'Start trading session',
   sessionStartNew: 'Start a new session',
   sessionLive: 'Session on. Your session key can trade on {venue} and can never withdraw.',
@@ -63,6 +67,7 @@ const en = {
   builderNote: 'Orders through INTAFACED carry our builder fee of {fee} basis points. Your wallet approves it once, after your passkey.',
   builderApprove: 'Approve the builder fee',
   builderApproved: 'Your wallet has approved our builder fee.',
+  builderReading: 'Reading whether your wallet has approved our builder fee…',
   builderUnset: 'Our builder fee is not published, so no order can be placed.',
   withdrawNever: 'The session key never signs a withdrawal or an approval. Those always need your wallet and your passkey.',
   orderTitle: 'Place an order',
@@ -75,6 +80,13 @@ const en = {
   orderPlace: 'Place order',
   orderPlaced: 'Order on {venue}: {status}. Signed by your session key, with no passkey.',
   orderUncertain: 'The order was sent and no answer came back yet. Press Place order again to read it back. It is never sent twice.',
+  orderChecking: 'Checking the status of your earlier order on {venue}…',
+  orderMaybeOpen:
+    'Your earlier order had no definite answer and may already be open on {venue}. Check Open orders before placing a new order.',
+  orderOpenOrders: 'Open orders',
+  orderCheckAgain: 'Check order status',
+  orderDismissUncertain: 'I checked Open orders',
+  orderNotSent: 'Your earlier order was not sent to the venue. Nothing was placed.',
   orderRefused: 'The venue refused the order: {detail}',
   orderKeyEnded: 'Your session key can no longer trade. Start a new session to keep trading.',
   summaryTitle: 'What you get',
@@ -92,7 +104,9 @@ const en = {
   unwiredTitle: 'Your wallet provider can’t be used in this build',
   unwiredBody: 'The wallet provider that is set has no adapter in this build, so no wallet can be made. Nothing was made.',
   downTitle: 'Your wallet provider is not answering',
-  downBody: '{provider} is not answering. Nothing was made, signed or sent. Try again in a moment.',
+  downBody:
+    '{provider} stopped answering after your passkey, so whether it signed or sent anything is not known. Check your wallet before you try again.',
+  downNothingBody: '{provider} is not answering. Nothing was made, signed or sent. Try again in a moment.',
   mismatchTitle: 'That wallet is not yours',
   mismatchBody: 'Your wallet provider returned a wallet that is not yours, so nothing was recorded.',
   regionTitle: 'Not available in your region',
@@ -100,8 +114,15 @@ const en = {
   passkeyTitle: 'Your passkey check did not pass',
   passkeyBody:
     'Nothing was signed or sent. On a new device, use a passkey saved for this wallet or your recovery passkey; a device without one cannot sign.',
+  busyTitle: 'Your wallet provider is at its signing limit',
+  busyBody: '{provider} has reached its signing limit, which you cannot fix from here. Nothing was signed or sent. Try again later.',
   refusedTitle: 'Your wallet provider refused',
   refusedBody: '{provider} did not accept the passkey check. Nothing was signed or sent.',
+  chainTitle: 'The chain refused this transaction',
+  chainBody: 'The chain refused this transaction before it was sent. Nothing was sent.',
+  inDoubtTitle: 'An earlier transaction may already be on the chain',
+  inDoubtBody:
+    'An earlier transaction from your wallet got no answer, and it may already be on the chain. Nothing more was sent. Check your wallet’s balance and activity before you send again.',
   spentTitle: 'This key was already exported',
   spentBody: '{provider} shows your key only once, and it was already shown. No key was shown or sent this time.',
   unsupportedTitle: 'Passkeys are not available here',

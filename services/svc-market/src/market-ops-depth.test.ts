@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { actionApprovalSchema } from '@intafaced/contracts';
 import { MemoryLedger, formatAmount, mulBps, parseAmount, recipes } from '@intafaced/ledger-client';
@@ -12,6 +12,7 @@ import { CommerceService, type ListingSort } from './commerce/commerce-service.j
 import { MARKET_OPS_SCOPE, VendorService } from './vendor-service.js';
 import type { SlotEntitlementSource, VendorEntitlement } from './stake-source.js';
 import { reviewMean, ReviewsService } from './reviews/reviews-service.js';
+import { marketLedgerOver } from './ledger-client.js';
 
 /**
  * MARKETBE acceptance: operator sales, takedown, catalogue paging, reviews, earnings.
@@ -44,7 +45,7 @@ class FixedEntitlement implements SlotEntitlementSource {
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_h8a_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -99,7 +100,7 @@ describe('market ops depth', () => {
     stakes = new FixedEntitlement(200);
     vendors = new VendorService(sql, stakes);
     ledger = new MemoryLedger();
-    commerce = new CommerceService(sql, vendors, ledger, { commissionBps: 500 });
+    commerce = new CommerceService(sql, vendors, marketLedgerOver(ledger), { commissionBps: 500 });
     reviews = new ReviewsService(sql);
   });
 
@@ -151,7 +152,7 @@ describe('market ops depth', () => {
       await sale(listingA!.id, vendorA, VENDOR_USER, '4', 500, 'pending');
       await sale(listingB!.id, vendorB, VENDOR_USER_B, '3', 250, 'settled');
 
-      const later = new CommerceService(sql, vendors, ledger, { commissionBps: 100 });
+      const later = new CommerceService(sql, vendors, marketLedgerOver(ledger), { commissionBps: 100 });
       const page = await later.opsSales({
         actorScope: MARKET_OPS_SCOPE,
         from: FROM,
@@ -584,8 +585,8 @@ describe('market ops depth', () => {
         recipes.deposit({ userId: BUYER, assetId: 'BTC', amount: parseAmount('1000'), rail: 'test', railRef: 'buyer-earn-b' }),
       );
       const at500 = commerce;
-      const at250 = new CommerceService(sql, vendors, ledger, { commissionBps: 250 });
-      const reader = new CommerceService(sql, vendors, ledger, { commissionBps: 100 });
+      const at250 = new CommerceService(sql, vendors, marketLedgerOver(ledger), { commissionBps: 250 });
+      const reader = new CommerceService(sql, vendors, marketLedgerOver(ledger), { commissionBps: 100 });
       const usdt = await at500.createListing({
         userId: VENDOR_USER,
         title: 'USDT pack',

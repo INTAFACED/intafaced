@@ -1,18 +1,8 @@
+import type { ListingReviewState } from '@intafaced/contracts/market-procedures';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { transaction, type Queryable } from '@intafaced/db';
-import {
-  formatAmount,
-  IDEMPOTENCY_CONFLICT_CODE,
-  LedgerError,
-  MoneyError,
-  parseAmount,
-  recipes,
-  sub,
-  type Amount,
-  type LedgerClient,
-  type LedgerTx,
-  type PostRequest,
-} from '@intafaced/ledger-client';
+import { formatAmount, MoneyError, parseAmount, sub, type Amount, type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
 import { decimalPriceFromDriver, purchasePriceTermsMatch } from './commerce-price.js';
 import type { ActionApproval } from '@intafaced/contracts';
 import { marketActionPayloadHash, readApprovalIds, type ActionApprovalConsumer } from '../action-approval-consume.js';
@@ -35,7 +25,9 @@ import {
 } from './listing-categories.js';
 import { MARKET_OPS_SCOPE, MarketError, type PublicVendorProfile, type VendorService } from '../vendor-service.js';
 import { PAID_STATUSES, toPurchase, type PurchaseRecord, type PurchaseRow, type PurchaseStatus } from './purchase-record.js';
-import { requireMatchingReceipt } from './ledger-receipt.js';
+import { marketPost, postWithReceipt, requireMatchingReceipt } from './ledger-receipt.js';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import type { MarketLedger } from '../ledger-client.js';
 import { claimFlow, HeldPurchases, MARKET_PURCHASE_ALREADY_HELD, type PurchaseHoldConfig, type RefundPolicy } from './held-purchase.js';
 
 export type { PurchaseFlow, PurchaseRecord, PurchaseStatus } from './purchase-record.js';
@@ -116,6 +108,14 @@ export type OfferType = 'one_time' | 'subscription';
 export type ListingStatus = 'active' | 'archived' | 'taken_down';
 export type ListingSort = 'newest' | 'priceAsc' | 'priceDesc' | 'title';
 
+/** Post-await sellability state for `assertListingSellable`, parsed where read. */
+const SellableStateRow = z.object({
+  listing_status: z.enum(['active', 'archived', 'taken_down']),
+  vendor_status: z.enum(['applied', 'approved', 'rejected', 'suspended']).nullable(),
+  vendor_has_slot: z.boolean(),
+  listing_has_slot: z.boolean(),
+});
+
 /**
  * Where a listing stands in the Market's review, the same for every kind (strategy subscription or one-time listing in
  * any category). A seller is reviewed once, by two operators (`vet`, four-eyes), and every listing they publish stands
@@ -126,9 +126,6 @@ export type ListingSort = 'newest' | 'priceAsc' | 'priceDesc' | 'title';
  * The public catalogue only ever holds approved sellers' live listings, so a public row reads `approved`; the seller's
  * own list shows every state. A rejected or suspended seller's state reaches only that seller (see `eligibilityFor`).
  */
-export const LISTING_REVIEW_STATES = ['in_review', 'approved', 'rejected', 'suspended', 'taken_down'] as const;
-export type ListingReviewState = (typeof LISTING_REVIEW_STATES)[number];
-
 export function listingReviewState(
   listingStatus: ListingStatus,
   vendorStatus: 'applied' | 'approved' | 'rejected' | 'suspended',
@@ -315,6 +312,20 @@ export interface SubscriptionAccess {
   accessUntil: string;
 }
 
+/** A pay-through sale's `marketPurchase` on the ledger's door: the purchase row's ids, and the price and commission snapshotted on its claim. */
+const saleCall = (p: PurchaseRecord, price: Amount, commissionBps: number): PostRecipeCall => ({
+  recipe: 'marketPurchase',
+  input: {
+    purchaseId: p.id,
+    listingId: p.listingId,
+    buyerId: p.buyerId,
+    vendorUserId: p.vendorUserId,
+    assetId: p.assetId,
+    price: formatAmount(price),
+    commissionBps,
+  },
+});
+
 function addSeconds(from: Date, seconds: number): Date {
   return new Date(from.getTime() + seconds * 1000);
 }
@@ -349,7 +360,7 @@ export class CommerceService {
   constructor(
     private readonly sql: Sql,
     private readonly vendors: VendorService,
-    private readonly ledger: LedgerClient,
+    private readonly ledger: MarketLedger,
     private readonly config: CommerceConfig,
   ) {
     this.affiliateAccrue = config.affiliateAccrue ?? new NoopAffiliateAccrue();
@@ -882,26 +893,10 @@ export class CommerceService {
     if (claimed.flow === 'hold') return this.ensureSubscriptionAccess(await this.held.hold(claimed), liveListing);
 
     try {
-      const request = recipes.marketPurchase({
-        purchaseId: claimed.id,
-        listingId: claimed.listingId,
-        buyerId: claimed.buyerId,
-        vendorUserId: claimed.vendorUserId,
-        assetId: claimed.assetId,
-        price: snapshotPrice,
-        commissionBps: snapshotBps,
-      });
-      const tx = await this.ledger.post(request).catch((error: unknown) => {
-        // The ledger refuses a reused key whose body differs: another buyer's or other terms' payment
-        // already holds this purchase id. Same answer as the receipt check below.
-        if (error instanceof LedgerError && error.code === IDEMPOTENCY_CONFLICT_CODE) {
-          throw new MarketError('Ledger receipt does not match this purchase', 'market.purchase_receipt_mismatch');
-        }
-        throw error;
-      });
-      // Older clients return the original receipt even when this key was used
-      // with different terms. Never settle that different payment as this sale.
-      if (tx.entries.length > 0) await this.requireMatchingReceipt(tx, request);
+      // The ledger refuses a reused key whose body differs (another buyer's or other terms' payment already holds this
+      // purchase id), and a receipt for other terms is never settled as this sale: both `market.purchase_receipt_mismatch`.
+      // Too little balance is `market.insufficient_funds`.
+      const tx = await postWithReceipt(this.ledger, saleCall(claimed, snapshotPrice, snapshotBps));
 
       // One update from pending. 0005 refuses a pending ledger_tx_id, and
       // refuses a later status rewrite. This service does not post a reverse.
@@ -1489,15 +1484,7 @@ export class CommerceService {
     if (!tx) return null;
     await this.requireMatchingReceipt(
       tx,
-      recipes.marketPurchase({
-        purchaseId: purchase.id,
-        listingId: purchase.listingId,
-        buyerId: purchase.buyerId,
-        vendorUserId: purchase.vendorUserId,
-        assetId: purchase.assetId,
-        price: this.positiveDecimalPrice(purchase.price),
-        commissionBps: purchase.commissionBps,
-      }),
+      marketPost(saleCall(purchase, this.positiveDecimalPrice(purchase.price), purchase.commissionBps)),
     );
     return { id: tx.id };
   }
@@ -1648,6 +1635,8 @@ export class CommerceService {
    * Vendor still listed + this listing still holds its own open slot + the
    * listing is inside the usable stake quota (oldest open slots first).
    * Used before claim and again immediately before ledger post (TOCTOU close).
+   * Revalidates current listing, vendor, and slot state after the second stake
+   * await (`entitledListingRefs`) so mid-flight changes never grant sellability.
    */
   private async assertListingSellable(listing: ListingRecord): Promise<void> {
     const eligibility = await this.vendors.listingEligibility({ vendorId: listing.vendorId });
@@ -1661,7 +1650,54 @@ export class CommerceService {
       );
     }
     const entitled = await this.vendors.entitledListingRefs(listing.vendorId);
+
+    const [current] = SellableStateRow.array().parse(
+      await this.sql`
+        SELECT
+          l.status AS listing_status,
+          v.status AS vendor_status,
+          EXISTS (
+            SELECT 1 FROM market.vendor_slots s
+             WHERE s.vendor_id = l.vendor_id
+               AND s.released_at IS NULL
+          ) AS vendor_has_slot,
+          EXISTS (
+            SELECT 1 FROM market.vendor_slots s
+             WHERE s.vendor_id = l.vendor_id
+               AND s.ref = ${listing.id}
+               AND s.released_at IS NULL
+          ) AS listing_has_slot
+        FROM market.listings l
+        LEFT JOIN market.vendors v ON v.id = l.vendor_id
+        WHERE l.id = ${listing.id}
+          AND l.vendor_id = ${listing.vendorId}
+      `,
+    );
+    if (current?.listing_status === 'taken_down') {
+      throw new MarketError(MARKET_LISTING_TAKEN_DOWN, MARKET_LISTING_TAKEN_DOWN);
+    }
+    if (!current || current.listing_status !== 'active') {
+      throw new MarketError('No active listing with that id', 'market.listing_not_found');
+    }
+    if (!current.vendor_status) {
+      throw new MarketError('No vendor application for that id.', 'market.vendor_not_found');
+    }
+    if (current.vendor_status !== 'approved') {
+      throw new MarketError('Only an approved vendor can be listed.', 'market.vendor_not_approved');
+    }
+    if (!current.vendor_has_slot) {
+      throw new MarketError('An approved vendor is listed once they hold a listing slot. Claim one.', 'market.slot_required');
+    }
+    if (!current.listing_has_slot) {
+      throw new MarketError(
+        'This listing has no live slot — it cannot be sold until the vendor reclaims one',
+        'market.listing_slot_missing',
+      );
+    }
     if (!entitled.has(listing.id)) {
+      if (entitled.size === 0) {
+        throw new MarketError('Your stake no longer covers a listing slot. Stake IFC to be listed again.', 'market.stake_required');
+      }
       throw new MarketError(
         'This listing is outside the vendor stake quota — only the oldest live slots remain sellable',
         'market.listing_over_capacity',

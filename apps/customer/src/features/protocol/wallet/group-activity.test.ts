@@ -6,13 +6,14 @@ const row = (hash: string, timestamp: number, direction: 'in' | 'out', amount: s
   chainId: 84532,
   hash,
   blockHeight: timestamp,
+  blockHash: `0x${'b'.repeat(64)}`,
   index: 0,
   timestamp,
   from: '0x1',
   to: '0x2',
   status,
   revertReason: null,
-  transfers: [{ token, amount, direction }],
+  transfers: [{ token, from: direction === 'out' ? '0x1' : '0x2', to: direction === 'out' ? '0x2' : '0x1', amount, direction }],
 });
 const words = { sent: (w: string) => `${w} sent`, received: (w: string) => `${w} received`, call: 'Contract call' };
 

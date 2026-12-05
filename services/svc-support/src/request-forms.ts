@@ -10,21 +10,24 @@
  * No kind carries money, an account or an identity copy; a decimal answer is a decimal string with no currency.
  */
 import { type Queryable, requireConnection } from '@intafaced/db';
+import type {
+  SupportCreateForm,
+  SupportField,
+  SupportFieldDefineInput,
+  SupportFieldKind,
+  SupportFieldValue,
+  SupportForm,
+  SupportFormDefineInput,
+  SupportRequestForms,
+  SupportTicketFieldValues,
+} from '@intafaced/contracts';
 import {
   SUPPORT_FIELD_KINDS,
   supportFieldDefinitionProblem,
   supportFormValuesProblem,
   supportFormValuesTrimmed,
-  type SupportCreateForm,
-  type SupportField,
-  type SupportFieldDefineInput,
-  type SupportFieldKind,
-  type SupportFieldValue,
-  type SupportForm,
-  type SupportFormDefineInput,
-  type SupportRequestForms,
-  type SupportTicketFieldValues,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/support-forms';
+import type { ConsumedSupportApproval } from './action-approval-consume.js';
 
 export class RequestFormError extends Error {
   constructor(
@@ -58,6 +61,7 @@ export interface FormsStore {
     at: string,
     by: string,
     reason: string,
+    approval?: ConsumedSupportApproval,
   ): Promise<PutResult>;
   values(ticketId: string): Promise<SupportTicketFieldValues | null>;
   /** Keep the answers of a request once; a second write for the same request changes nothing. */
@@ -112,12 +116,12 @@ export class RequestForms {
     return { forms, fields };
   }
 
-  async defineField(input: SupportFieldDefineInput, by: string): Promise<SupportField> {
+  async defineField(input: SupportFieldDefineInput, by: string, approval?: ConsumedSupportApproval): Promise<SupportField> {
     const cap = this.caps.fields;
     if (cap === null) throw new RequestFormError('the field cap is not set', 'support.field_cap_unset');
     if (!(SUPPORT_FIELD_KINDS as readonly string[]).includes(input.kind))
       throw new RequestFormError(`field kind ${input.kind} is not offered`, 'support.field_kind_unsupported');
-    const { expectedRevision, reason, ...rest } = input;
+    const { expectedRevision, reason, approvalId: _approvalId, operationId: _operationId, ...rest } = input;
     const definition = { ...rest, kind: input.kind as SupportFieldKind };
     const problem = supportFieldDefinitionProblem(definition);
     if (problem) throw new RequestFormError(problem, 'support.form_definition_invalid');
@@ -135,7 +139,7 @@ export class RequestForms {
       if (prior && prior.kind !== definition.kind)
         throw new RequestFormError('a field keeps its kind; define a new field instead', 'support.form_definition_invalid');
       if (prior) await this.checkUsers(store, definition, fields);
-      return (await this.write(store, 'field', definition, expectedRevision, cap, by, reason)) as SupportField;
+      return (await this.write(store, 'field', definition, expectedRevision, cap, by, reason, approval)) as SupportField;
     });
   }
 
@@ -166,14 +170,14 @@ export class RequestForms {
     for (const form of forms) assertFormFits(form, next);
   }
 
-  async defineForm(input: SupportFormDefineInput, by: string): Promise<SupportForm> {
+  async defineForm(input: SupportFormDefineInput, by: string, approval?: ConsumedSupportApproval): Promise<SupportForm> {
     const cap = this.caps.forms;
     if (cap === null) throw new RequestFormError('the form cap is not set', 'support.form_cap_unset');
-    const { expectedRevision, reason, ...definition } = input;
+    const { expectedRevision, reason, approvalId: _approvalId, operationId: _operationId, ...definition } = input;
     return this.store.exclusive(async (store) => {
       // Retiring a form only takes it off the picker; it need not still fit fields that changed since.
       if (definition.retired !== true) assertFormFits(definition, new Map((await this.fields(store)).map((field) => [field.id, field])));
-      return (await this.write(store, 'form', definition, expectedRevision, cap, by, reason)) as SupportForm;
+      return (await this.write(store, 'form', definition, expectedRevision, cap, by, reason, approval)) as SupportForm;
     });
   }
 
@@ -185,9 +189,10 @@ export class RequestForms {
     cap: number,
     by: string,
     reason: string,
+    approval?: ConsumedSupportApproval,
   ) {
     const at = this.now();
-    const result = await store.put(kind, definition.id, definition, expected, cap, at, by, reason);
+    const result = await store.put(kind, definition.id, definition, expected, cap, at, by, reason, approval);
     if (result === 'stale') throw new RequestFormError('the definition changed since it was read', 'support.form_revision_stale');
     if (result === 'cap_reached')
       throw kind === 'field'
@@ -248,7 +253,16 @@ function assertFormFits(definition: Pick<SupportForm, 'fields'>, fields: Readonl
 export class MemoryFormsStore implements FormsStore {
   private readonly rows = new Map<string, Stored<unknown>>();
   private readonly answers = new Map<string, SupportTicketFieldValues>();
-  readonly log: { kind: Kind; id: string; revision: number; by: string; reason: string; at: string }[] = [];
+  readonly log: {
+    kind: Kind;
+    id: string;
+    revision: number;
+    by: string;
+    reason: string;
+    at: string;
+    approvedBy?: string;
+    approvalId?: string;
+  }[] = [];
   private queue: Promise<unknown> = Promise.resolve();
 
   exclusive<R>(work: (store: FormsStore) => Promise<R>): Promise<R> {
@@ -270,6 +284,7 @@ export class MemoryFormsStore implements FormsStore {
     at: string,
     by: string,
     reason: string,
+    approval?: ConsumedSupportApproval,
   ): Promise<PutResult> {
     const key = `${kind}:${id}`;
     if ((this.rows.get(key)?.revision ?? 0) !== expected) return 'stale';
@@ -279,7 +294,15 @@ export class MemoryFormsStore implements FormsStore {
     ).length;
     if (definition.retired !== true && others >= cap) return 'cap_reached';
     this.rows.set(key, { definition, revision: expected + 1, updatedAt: at });
-    this.log.push({ kind, id, revision: expected + 1, by, reason, at });
+    this.log.push({
+      kind,
+      id,
+      revision: expected + 1,
+      by,
+      reason,
+      at,
+      ...(approval ? { approvedBy: approval.approvedBy, approvalId: approval.approvalId } : {}),
+    });
     return 'written';
   }
 
@@ -328,6 +351,7 @@ export class SqlFormsStore implements FormsStore {
     at: string,
     by: string,
     reason: string,
+    approval?: ConsumedSupportApproval,
   ): Promise<PutResult> {
     // One definition writer at a time, so the revision and the live count read here are what the write lands on.
     return this.exclusive(async (store) => {
@@ -360,8 +384,9 @@ export class SqlFormsStore implements FormsStore {
             `;
       if (written.length === 0) return 'stale' as const;
       await tx`
-        INSERT INTO support.request_definition_log (kind, id, revision, definition, actor_id, reason, at)
-        VALUES (${kind}, ${id}, ${expected + 1}, ${tx.json(definition as never)}, ${by}, ${reason}, ${at})
+        INSERT INTO support.request_definition_log (kind, id, revision, definition, actor_id, reason, approved_by, approval_id, at)
+        VALUES (${kind}, ${id}, ${expected + 1}, ${tx.json(definition as never)}, ${by}, ${reason},
+                ${approval?.approvedBy ?? null}, ${approval?.approvalId ?? null}, ${at})
       `;
       return 'written' as const;
     });

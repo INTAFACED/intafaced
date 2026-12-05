@@ -5,6 +5,7 @@ import { founderSessionScopesFromEnv } from '@intafaced/auth';
 import { assertWebauthnPosture } from './webauthn-posture.js';
 import { parseInviteExpiry, parseInviteHashes } from './auth/founder-enrolment.js';
 import { parseRefreshRecoverySeconds } from './auth/refresh-cookie.js';
+import { parseRegistrationAllowlist } from './registration-allowlist.js';
 import { parseDisplayCurrencyList } from './preferences/account-display.js';
 import { parseMembershipTiers } from './membership/membership-offer.js';
 import { parseSelfFreezeLiftWait } from './auth/self-freeze-lift.js';
@@ -118,6 +119,25 @@ const schema = serviceEnvSchema
        */
       REGISTRATION_OPEN: registrationOpen,
       /**
+       * Invited addresses that may sign up while REGISTRATION_OPEN=false (a staging stack open to a short list).
+       * Comma-separated emails. Ignored while registration is open; refuses nothing while unset.
+       * Blank / unset → no list. Malformed → fail boot.
+       */
+      REGISTRATION_EMAIL_ALLOWLIST: z
+        .string()
+        .optional()
+        .transform((raw, ctx) => {
+          try {
+            return parseRegistrationAllowlist(raw ?? '');
+          } catch (err) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: err instanceof Error ? err.message : 'REGISTRATION_EMAIL_ALLOWLIST is malformed',
+            });
+            return z.NEVER;
+          }
+        }),
+      /**
        * WebAuthn relying party. Defaults suit local dev; production must set
        * the real registrable domain and HTTPS origin.
        */
@@ -152,6 +172,22 @@ const schema = serviceEnvSchema
        * Dual-read still accepts legacy unprefixed plaintext until re-enrol.
        */
       IDENTITY_TOTP_SECRET_KEY: z.string().optional().default(''),
+      /**
+       * The owner's embedded-wallet provider's organisation and backend API key pair (P-256, hex), J-wallet-22
+       * (src/embedded-wallet/turnkey.ts). All blank: `embeddedWallet.provision` refuses `wallet.embedded_provider_unset`.
+       * Any one set: every one must be, well formed, or boot refuses, naming the setting, never its value. The key only
+       * identifies INTAFACED's parent organisation and is never a member of a person's wallet. Secrets: never logged.
+       */
+      TURNKEY_ORGANIZATION_ID: z.string().max(64).optional(),
+      TURNKEY_API_PUBLIC_KEY: z.string().max(200).optional(),
+      TURNKEY_API_PRIVATE_KEY: z.string().max(200).optional(),
+      /**
+       * Which accounts get their new wallet at the labelled TEST provider while the beta runs the owner's paid one
+       * (src/embedded-wallet/route.ts): `TEST:<email prefix>` the automated walkers sign up under, and `TEST:<email>` the
+       * one walker account opted in to the owner's provider. Blank: every account goes to the owner's provider.
+       */
+      IDENTITY_EMBEDDED_WALLET_WALKERS: z.string().max(80).optional(),
+      IDENTITY_EMBEDDED_WALLET_OWNER_WALK: z.string().max(420).optional(),
       /**
        * Access-token signing keys for rotation: `id:secret,id2:secret2` (each secret at least 32 characters;
        * the id `legacy` is JWT_ACCESS_SECRET). Blank = no rotation possible; `authKeys.rotate` refuses.
@@ -768,6 +804,15 @@ const schema = serviceEnvSchema
         return v;
       }, z.coerce.number().int().min(1).max(86_400).optional()),
       /**
+       * Owner-published reset and username-recovery requests per caller address inside the window.
+       * Blank / unset stays unpublished and refuses (`auth.reset_unwired`). Ceiling is technical, not a default.
+       */
+      IDENTITY_PASSWORD_RESET_SOURCE_REQUEST_MAX: z.preprocess((v) => {
+        if (v === undefined || v === null) return undefined;
+        if (typeof v === 'string' && v.trim() === '') return undefined;
+        return v;
+      }, z.coerce.number().int().min(1).max(10_000).optional()),
+      /**
        * Secret that turns an address into the identifier recovery flows are counted by (an HMAC key).
        * Blank / unset → unpublished; recovery requests refuse (`auth.reset_unwired`). At least 32 characters.
        */
@@ -811,12 +856,42 @@ const schema = serviceEnvSchema
         return v;
       }, z.coerce.number().int().min(1).max(5).optional()),
       /**
-       * Mail transport. Blank / unset → unwired; confirmation and reset requests
-       * refuse. `local-outbox` is the only implemented transport and is refused
-       * at boot unless APP_ENV is exactly dev or test. Any other name refuses
-       * at boot. No provider is configured here.
+       * Mail transport (`auth/local-mail.ts`). `local-outbox` (a LOCAL-TEST file) is refused at boot unless APP_ENV is
+       * exactly dev or test; `http-gateway` posts each mail to IDENTITY_MAIL_GATEWAY_URL. Any other name refuses at boot.
+       * Blank / unset: dev and test run unwired (confirmation, sign-up and reset requests refuse); staging and prod
+       * refuse at boot. No provider is configured here.
        */
       IDENTITY_MAIL_TRANSPORT: z.preprocess((v) => {
+        if (v === undefined || v === null) return undefined;
+        if (typeof v === 'string' && v.trim() === '') return undefined;
+        return typeof v === 'string' ? v.trim() : v;
+      }, z.string().optional()),
+      /** The mail gateway's https address, for `http-gateway`. Required when that transport is selected. */
+      IDENTITY_MAIL_GATEWAY_URL: z.preprocess((v) => {
+        if (v === undefined || v === null) return undefined;
+        if (typeof v === 'string' && v.trim() === '') return undefined;
+        return typeof v === 'string' ? v.trim() : v;
+      }, z.string().optional()),
+      /** The mail gateway's bearer key: a secret, set on the host only. Required for `http-gateway`. */
+      IDENTITY_MAIL_GATEWAY_KEY: z.preprocess((v) => {
+        if (v === undefined || v === null) return undefined;
+        if (typeof v === 'string' && v.trim() === '') return undefined;
+        return typeof v === 'string' ? v.trim() : v;
+      }, z.string().optional()),
+      /** The address mail is sent from, for `http-gateway`. Required when that transport is selected. */
+      IDENTITY_MAIL_FROM: z.preprocess((v) => {
+        if (v === undefined || v === null) return undefined;
+        if (typeof v === 'string' && v.trim() === '') return undefined;
+        return typeof v === 'string' ? v.trim() : v;
+      }, z.string().optional()),
+      /** The customer app's https address; a mail's link is a path under it. Required for `http-gateway`. */
+      IDENTITY_MAIL_LINK_BASE: z.preprocess((v) => {
+        if (v === undefined || v === null) return undefined;
+        if (typeof v === 'string' && v.trim() === '') return undefined;
+        return typeof v === 'string' ? v.trim() : v;
+      }, z.string().optional()),
+      /** The founder console's https address, for the staff invite's link. Unset: a staff invite refuses to send. */
+      IDENTITY_MAIL_CONSOLE_LINK_BASE: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return typeof v === 'string' ? v.trim() : v;
@@ -868,6 +943,15 @@ const schema = serviceEnvSchema
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(86_400).optional()),
+      /**
+       * Owner-published confirmation requests per caller address inside the rate window.
+       * Blank / unset stays unpublished and refuses (`auth.email_confirm_unwired`). Ceiling is technical, not a default.
+       */
+      IDENTITY_EMAIL_CONFIRM_SOURCE_RATE_MAX: z.preprocess((v) => {
+        if (v === undefined || v === null) return undefined;
+        if (typeof v === 'string' && v.trim() === '') return undefined;
+        return v;
+      }, z.coerce.number().int().min(1).max(10_000).optional()),
       /**
        * Owner-published seconds before another confirmation mail to the same account (J-identity-01 #7). Blank / unset
        * refuses every request (`auth.email_confirm_unwired`). The ceiling is technical, not a default.
@@ -940,6 +1024,15 @@ const schema = serviceEnvSchema
         return v;
       }, z.coerce.number().int().min(1).max(86400).optional()),
       /**
+       * Owner-published sign-ups and resends per caller address inside the window. NO DEFAULT (`identity.signup_unwired`).
+       * Ceiling is technical, not a default.
+       */
+      IDENTITY_SIGNUP_SOURCE_REQUEST_MAX: z.preprocess((v) => {
+        if (v === undefined || v === null) return undefined;
+        if (typeof v === 'string' && v.trim() === '') return undefined;
+        return v;
+      }, z.coerce.number().int().min(1).max(10_000).optional()),
+      /**
        * Owner-published lifetime of a sign-in code, in seconds (I-signin-sessions-19). NO DEFAULT: blank / unset refuses
        * every code sign-in (`auth.codes_unwired`), as do the four sign-in code numbers below. One day is the ceiling.
        */
@@ -982,6 +1075,15 @@ const schema = serviceEnvSchema
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(86400).optional()),
+      /**
+       * Owner-published sign-in codes per caller address inside the window, resends included. NO DEFAULT
+       * (`auth.codes_unwired`). Ceiling is technical, not a default.
+       */
+      IDENTITY_LOGIN_CODE_SOURCE_REQUEST_MAX: z.preprocess((v) => {
+        if (v === undefined || v === null) return undefined;
+        if (typeof v === 'string' && v.trim() === '') return undefined;
+        return v;
+      }, z.coerce.number().int().min(1).max(10_000).optional()),
       /**
        * The owner's breached-password list (I-signin-sessions-04): a file of SHA-1 digests, one per line (`HASH` or
        * `HASH:count`), read once at boot. A new password on it is refused (`auth.password_breached`). Blank: nothing is

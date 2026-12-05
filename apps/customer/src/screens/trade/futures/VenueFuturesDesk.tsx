@@ -1,39 +1,38 @@
-import { useMemo, useRef, useState } from 'react';
-import { Button, DataTable, Tabs } from '../../../shared/ui';
-import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
+import { ActionLimitWarning } from '../../../features/trade';
+import { useCallback, useContext, useMemo, useRef, useState, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
+import { Skeleton } from '@intafaced/ui/lit/templates';
+import { navigate } from '../../../app/location';
+import { useVenueMarketStates, useVenueTickers } from '../../../data';
+import { isVerifyFirst } from '../../../shared/api';
+import { VerifyFirstNote } from '../../../shared/verify-first';
+import '../desk/venue-widgets.css';
+import { Button } from '@intafaced/ui/lit';
+import { parseAmount } from '../../../shared/money';
 import type { VenueMode } from '../../../features/trade/use-venue-mode';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { publicMarkets, UnverifiedContext, useUnverified } from '../../../features/trade/venue/public-reads';
+import { useFreshAsOf, useVenueRead } from '../../../features/trade/venue/shared-read';
+import { useWhenSet } from '../../../shared/outside';
+import { holdInView } from '../../../shared/hold-in-view';
+import type { FlattenHoldHandle } from './VenueFlatten';
 import {
   canonicalDecimal,
   draftId,
   keys,
   leverageBpsOf,
   leverageTimes,
-  onStep,
-  partOf,
-  sumDecimals,
-  type AsOf,
-  type MaybeKnown,
-  type OrderIntent,
   type VenueFill,
-  type VenueBestPrices,
   type VenueGatedContract,
+  type VenueIntent,
   type VenueMarginMode,
   type VenueMarket,
   type VenueOrder,
   type VenuePosition,
-  type VenuePreview,
-  type VenueSession,
-  type VenueMarketEvent,
-  type VenueSettlement,
   type VenueUp,
 } from '../../../features/trade/venue-api';
 import {
   AsOfLine,
   BalancesPanel,
-  FillsTable,
-  Known,
-  OrdersTable,
   OutcomeLine,
   ReadProblem,
   TestMark,
@@ -42,114 +41,368 @@ import {
   VenueHeader,
   WalletBar,
   heldKeys,
-  heldTags,
-  outcomeText,
+  DeskSigningContext,
   keepsDraft,
-  ReadBack,
   useAsOfText,
   useOwner,
+  useOwnMadeWalletConnectedOnEveryDevice,
+  useTradingAddress,
+  reloadVenueAccount,
   useVenueAccount,
   useVenueActions,
   useVenueApi,
-  word,
   type ActionResult,
   type RunAction,
   type VenueAccount,
 } from '../../../features/trade/venue/VenueKit';
-import { ReviewDialog } from '../../../features/trade/venue/VenueReview';
+import { VenueSessionPanel, useDeskSession } from '../../../features/trade/venue/VenueSession';
+import { AllVenuesPositions } from '../../../features/trade/positions/AllVenuesPositions';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
-import { slippageLimit } from '../desk/venue-desk';
-import { VenueCancelMany, VenueEditOrder } from '../desk/VenueOrderChanges';
-import { VenueDeadMan } from '../desk/VenueDeadMan';
-import { spotVenueCopy } from '../desk/venue-copy';
-import { RoutedReview, VenueRoutes } from './VenueRoutes';
-import { ProtectDialog, ReverseDialog, refusalOf, useSignPrepared } from './VenueProtect';
-import { venueProtectCopy } from './venue-protect-copy';
+import { VenueRoutes } from './VenueRoutes';
 import { VenueCollateral, VenueTiers } from './VenueRisk';
-import { venueRiskCopy } from './venue-risk-copy';
-import { VenueFunding } from './VenueFunding';
+import { ExitLines } from './ExitLines';
+import { feeBasis, netAt } from './exit-figures';
+import { withOwnRates } from './own-rates';
+import { useBreakeven } from './use-breakeven';
+import { positionLines, restingLines } from './risk-strip';
+import type { ChartOrderLine } from '../chart/PriceChart';
+import { ChartLookContext, drawsOrderKind, orderKindOf } from '../../charts/chart-look';
+import { chartLineOf, openOrderLines } from './chart-lines';
+import type { ChartOrderHost } from '../../charts/chart-host';
+import { NextStep } from './NextStep';
+import { TicketPreview } from './TicketPreview';
 import { VenueAccount as VenueAccountPanel } from './VenueAccount';
-import { intervalText } from './venue-funding-logic';
-import { roomLeft, takenAssets } from './venue-risk-logic';
-import { canonical, protectionClientId } from './venue-protect-logic';
-import type { RoutePreview } from '../../../features/trade/venue-api';
+import { BetaMoveQuestion } from '../../../app/BetaMoveQuestion';
+import { betaRooms } from '../../../app/beta-volt';
+import { EntryExits } from './EntryExits';
+import { Ticket, type TicketFill, type TicketHandle } from './VenueTicket';
+import { useDeskView, type DeskEvents } from './desk-view';
+import { Blotter, RecentOrders } from './VenueBlotter';
+import { DeskEmpty } from '../perps/desk-empty';
+import { VenueRiskRow, type VenueRiskRowProps } from './VenueRiskRow';
+import { ContractStrip, MarketRules } from './VenueContractRules';
 
-/** Resting order types the futures desk names; any the venue does not list is shown with its refusal and sends nothing. */
-const RESTING_TYPES = ['stop', 'take_profit', 'trailing_stop'] as const;
+export { percentOf, totalToCommit } from './VenueTicket';
+export { closeMarketPrice, closeWorstPrice } from './VenueBlotter';
+
 const MODES: readonly VenueMarginMode[] = ['isolated', 'cross'];
-/** How far from the mark a close's worst price sits when it is a limit order (no market type), in percent. */
-const CLOSE_SLIPPAGE_PERCENT = 5n;
-/** A label the person puts on an order: the orders room's own rule (up to 36 letters, digits and . _ : -, no spaces). */
-export const ORDER_LABEL = /^[A-Za-z0-9._:-]{1,36}$/;
+
+/**
+ * The desk's parts, each a widget wired once in `Contracts`, for the frame to lay out: the perp desk (screens/trade/perps)
+ * docks them in its own columns.
+ */
+export interface DeskParts {
+  /** The kind of market the desk trades: the venue's perpetuals (the futures desk) or its spot pairs (the spot desk). */
+  kind: 'perpetual' | 'spot';
+  status: VenueUp;
+  market: VenueMarket;
+  /**
+   * The markets of the desk's kind the venue lists, to pick the desk's market from: every perpetual on the futures desk,
+   * every spot pair on the spot desk. (Named `perps` while the perp desk's open work lands; renamed after.)
+   */
+  perps: readonly VenueMarket[];
+  /** Moves the desk, every panel with it, to the market with this symbol. */
+  choose: (symbol: string) => void;
+  /** The venue's header: its name, trading mode and the email notice. */
+  header: React.ReactNode;
+  /** The action limit warning and a markets read problem, above the desk. */
+  alerts: React.ReactNode;
+  /** Every market the venue lists, spot included (the new desk's market search and watchlists). */
+  listing: VenueMarket[];
+  /** The connected wallet the venue account belongs to, or null with none. */
+  owner: string | null;
+  /** The risk strip and the flatten hold (VenueRiskRow): the account panel's totals. */
+  totals: React.ReactNode;
+  /**
+   * The desk's own account panel, drawn with the totals: on a layout with no account panel, the panel that holds the
+   * totals draws it. Absent, the frame's account panel (AccountInfo) with the totals.
+   */
+  account?: (figures: React.ReactNode) => React.ReactNode;
+  /**
+   * The desk's own chart, bound to its one market: when set, the frame draws it in its one chart panel instead of its own
+   * chart, and refuses a second chart.
+   */
+  chartPanel?: React.ReactNode;
+  /**
+   * The layers a chart on `shown` draws, from the account's record as it is `now`. A panel that draws them reads the
+   * record itself (`useDeskLayers`), so a change to it redraws that panel, not the desk.
+   */
+  layersFor: (shown: VenueMarket, now: AccountNow) => ChartLayers;
+  /** Brings the ticket up on a side for `shown`, moving the desk to it first when it is another market. */
+  toTicketOn: (shown: VenueMarket) => ChartLayers['toTicket'];
+  ticket: React.ReactNode;
+  /** The one key this person presses next before they can trade (NextStep), or nothing once they can. */
+  nextStep: React.ReactNode;
+  /**
+   * Set by a frame whose ticket can be off the desk or hidden: shows it. Every key that brings the ticket up (the book's
+   * Long and Short, a price on the ladder, an empty tab's Trade, the trading keys) calls it first, and the ticket is drawn
+   * at once, so that key fills it.
+   */
+  openTicket: RefObject<(() => void) | null>;
+  /**
+   * What the perp desk's trading keys do: each only fills the ticket and opens its review, puts focus on its size,
+   * or starts and lets go of the flatten hold. None sends an order.
+   */
+  keys: DeskKeys;
+  /** The positions, orders and history tabs (Blotter), the routes and the venue account. */
+  blotter: React.ReactNode;
+  /** The open orders alone, the same list as the blotter's Orders tab; null with no wallet. */
+  orders: React.ReactNode;
+  /** The wallet's last orders, every status (the blotter's History lists them too); null with no wallet. */
+  recentOrders: React.ReactNode;
+  /** The contract's fixed specs, the gated list, the market's rules and its margin tiers. */
+  specs: React.ReactNode;
+  /** The beta's closing question once the tester has closed a trade, else null: a strip the frame draws above its panels. */
+  question: React.ReactNode;
+}
+
+/**
+ * What the frame's chart panel (screens/trade/perps/PerpsChart) draws over itself and beside it: the draggable exit lines,
+ * the position's lines, the wallet, the position on this market, its open orders' count and the keys that bring the ticket up on a side.
+ */
+export interface ChartLayers {
+  orders: ((host: ChartOrderHost | null) => React.ReactNode) | undefined;
+  lines: readonly ChartOrderLine[];
+  /** The person's other open orders on this market (not the position's stop and target), each a line of its kind. */
+  orderLines: readonly ChartOrderLine[];
+  owner: string | null;
+  position: VenuePosition | null;
+  /** The positions read has no answer (loading, or failed with nothing kept): "no position" would be a guess. */
+  positionUnread: boolean;
+  openOrders: number;
+  /** Brings the ticket up on a side; with a fill, its size too, and with a price, a limit order there in review. */
+  toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => void;
+}
+
+/** The account's record the chart's layers are drawn from. */
+export interface AccountNow {
+  positions: VenuePosition[];
+  /** False while the positions read has no answer: `positions` is then empty because nothing was read, not because none are held. */
+  positionsAnswered: boolean;
+  orders: VenueOrder[];
+  fills: VenueFill[];
+}
+
+const NONE = Object.freeze([]) as never[];
+const nowOf = (account: Pick<VenueAccount, 'positions' | 'openOrders' | 'fills'>): AccountNow => ({
+  positions: account.positions.data?.value ?? NONE,
+  positionsAnswered: account.positions.data !== null,
+  orders: account.openOrders.data?.value ?? NONE,
+  fills: account.fills.data?.value ?? NONE,
+});
+
+/** The chart layers on `shown`, from the account's record read here: only the panel that draws them redraws when it changes. */
+function useDeskLayers(parts: Pick<DeskParts, 'owner' | 'layersFor'>, shown: VenueMarket): ChartLayers {
+  return parts.layersFor(shown, nowOf(useVenueAccount(parts.owner, { positions: true })));
+}
+
+/** Draws `children` with the chart layers on `shown` (useDeskLayers). */
+export function WithLayers({
+  parts,
+  shown,
+  children,
+}: {
+  parts: Pick<DeskParts, 'owner' | 'layersFor'>;
+  shown: VenueMarket;
+  children: (layers: ChartLayers) => React.ReactNode;
+}) {
+  return <>{children(useDeskLayers(parts, shown))}</>;
+}
+
+export interface DeskKeys {
+  /**
+   * A market order, or a limit at the best price it meets, on the ticket with its review open; with `on`, on that market
+   * (the chart, ladder or asset panel in use), the desk moving to it first as the ladder's prices do.
+   */
+  trade: (side: 'buy' | 'sell', type: 'market' | 'limit', on?: VenueMarket) => void;
+  focusSize: () => void;
+  /** The flatten hold; with a market, that market's open orders and position alone. */
+  holdFlatten: (only?: string) => void;
+  letGoFlatten: () => void;
+}
+
+/** A layout of the desk's parts, drawn in a component of its own (FrameHost). */
+export type DeskFrame = (parts: DeskParts) => React.ReactNode;
 
 /** The futures desk in venue mode: every perpetual the venue lists, on the customer's own venue account. */
-export function VenueFuturesDesk({ mode, symbol }: { mode: Extract<VenueMode, { mode: 'on' }>; symbol: string | null }) {
+export function VenueFuturesDesk({
+  mode,
+  symbol,
+  frame,
+}: {
+  mode: Extract<VenueMode, { mode: 'on' }>;
+  symbol: string | null;
+  frame: DeskFrame;
+}) {
   return (
     <VenueFrame mode={mode}>
-      <Desk status={mode.status} requested={symbol} />
+      <Desk status={mode.status} requested={symbol} frame={frame} />
     </VenueFrame>
   );
 }
 
-function Desk({ status, requested }: { status: Extract<VenueMode, { mode: 'on' }>['status']; requested: string | null }) {
+function Desk({
+  status,
+  requested,
+  frame,
+}: {
+  status: Extract<VenueMode, { mode: 'on' }>['status'];
+  requested: string | null;
+  frame: DeskFrame;
+}) {
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
-  const markets = usePolled((signal) => venue.markets(signal), 'venue-markets', 5_000);
+  const markets = useVenueRead((signal) => venue.markets(signal), 'venue-markets', 5_000);
+  const lastListing = useRef<VenueMarket[] | null>(null);
+  if (markets.data) lastListing.current = markets.data.value;
+  const kept = lastListing.current;
+  const listing = markets.data?.value ?? (kept && markets.failure ? kept.map(withoutFigures) : null);
   if (!status.available) {
     return (
-      <div data-testid="if-futures" className="if-desk" data-venue="on">
-        <p className="failure" role="alert" data-testid="venue-down">
+      <div data-testid="if-futures" className="lt-stack" data-venue="on">
+        <p className="lt-callout lt-callout-bad" role="alert" data-testid="venue-down">
           {v('Venue unavailable', { detail: status.refusal.detail })}
         </p>
       </div>
     );
   }
-  const perps = (markets.data?.value ?? []).filter((m) => m.kind === 'perpetual');
+  const perps = (listing ?? []).filter((m) => m.kind === 'perpetual');
   const down = markets.failure?.code === 'trade.venue.venue_down';
-  return (
-    <div data-testid="if-futures" className="if-desk" data-venue="on">
-      <VenueHeader status={status} title={t('Futures on venue')} />
+  const header = <VenueHeader status={status} title={t('Futures on venue')} />;
+  const alerts = (
+    <>
+      <ActionLimitWarning venueName={status.venue.displayName} />
       {down || markets.failure ? <ReadProblem failure={markets.failure} venueName={status.venue.displayName} /> : null}
-      <section className="dk-panel" aria-label={t('Contracts')} data-testid="venue-contracts">
-        <h2 className="dk-tab-title">{t('Contracts')}</h2>
+    </>
+  );
+  if (listing && perps.length > 0)
+    return (
+      <div data-testid="if-futures" className="xd" data-venue="on">
+        <Contracts status={status} listing={listing} perps={perps} requested={requested} header={header} alerts={alerts} frame={frame} />
+      </div>
+    );
+  const refused = (
+    <div data-testid="if-futures" className="lt-stack" data-venue="on">
+      {header}
+      {alerts}
+      {/* The contracts band: its titles and lists keep the desk's inner margin. */}
+      <div className="lt-stack">
         {markets.data && perps.length === 0 ? (
-          <div data-testid="venue-no-contract">
-            <p>{t('No contract')}</p>
-            <p className="muted">{t('No contract reason', { venue: status.venue.displayName })}</p>
-          </div>
+          <section className="lt-panel" aria-label={t('Contracts')} data-testid="venue-contracts">
+            <h2 className="lt-panel-title">{t('Contracts')}</h2>
+            <div data-testid="venue-no-contract">
+              <p>{t('No contract')}</p>
+              <p className="lt-quiet">{t('No contract reason', { venue: status.venue.displayName })}</p>
+            </div>
+          </section>
         ) : null}
-      </section>
-      <GatedList status={status} />
-      {markets.data && perps.length > 0 ? <Contracts status={status} perps={perps} requested={requested} /> : null}
+        <GatedList status={status} />
+      </div>
     </div>
   );
+  if (!markets.data && !markets.failure)
+    return (
+      <div data-testid="if-futures" className="lt-stack" data-venue="on">
+        {alerts}
+        <div role="status" aria-busy="true" data-testid="venue-markets-reading">
+          <Skeleton shape="chart" />
+        </div>
+      </div>
+    );
+  if (!markets.data && markets.failure && isVerifyFirst(markets.failure))
+    return <UnverifiedDesk status={status} requested={requested} frame={frame} header={header} refused={refused} />;
+  if (!markets.data)
+    return (
+      <div data-testid="if-futures" className="lt-stack" data-venue="on">
+        {alerts}
+        <GatedList status={status} />
+      </div>
+    );
+  return refused;
+}
+
+/**
+ * The desk for a person who has not verified their identity: the venue's public markets, chart and book, with trading closed
+ * and verification as the next step. `refused` while the public markets don't answer.
+ */
+function UnverifiedDesk({
+  status,
+  requested,
+  frame,
+  header,
+  refused,
+}: {
+  status: VenueUp;
+  requested: string | null;
+  frame: DeskFrame;
+  header: React.ReactNode;
+  refused: React.ReactNode;
+}) {
+  const states = useVenueMarketStates();
+  const tickers = useVenueTickers();
+  if (states.status === 'loading')
+    return (
+      <div role="status" aria-busy="true">
+        <Skeleton shape="chart" />
+      </div>
+    );
+  const listing = states.status === 'ready' ? publicMarkets(states.data, tickers.status === 'ready' ? tickers.data : null) : [];
+  const perps = listing.filter((m) => m.kind === 'perpetual');
+  if (perps.length === 0) return refused;
+  return (
+    <UnverifiedContext.Provider value={true}>
+      <div data-testid="if-futures" className="xd" data-venue="on">
+        <Contracts status={status} listing={listing} perps={perps} requested={requested} header={header} alerts={null} frame={frame} />
+      </div>
+    </UnverifiedContext.Provider>
+  );
+}
+
+/** A market with every live figure taken out: its specs alone, for a desk whose markets read has gone stale. */
+function withoutFigures(market: VenueMarket): VenueMarket {
+  return {
+    ...market,
+    mark: { known: false },
+    funding: { known: false },
+    feed: { known: false },
+    ...(market.openInterest ? { openInterest: { known: false } } : {}),
+    ...(market.priceBand ? { priceBand: { known: false } } : {}),
+  };
 }
 
 /**
  * J-derivatives-01 #2: every contract marked open or blocked for this account, with each reason as svc-trade's gated list
  * names it (the region and level gate, our builder fee, our listing, the venue's own state). It reads on its own, so a
- * person the region or level gate blocks still sees why.
+ * person the region or level gate blocks still sees why. Drawn as one compact strip so the order ticket stays above the fold.
  */
 function GatedList({ status }: { status: VenueUp }) {
   const { t } = futuresVenueCopy.useCopy();
   const venue = useVenueApi();
   const asOfText = useAsOfText();
-  const gated = usePolled((signal) => venue.gatedList(signal), 'venue-gated-list', 5_000);
+  const gated = useVenueRead((signal) => venue.gatedList(signal), 'venue-gated-list', 5_000);
+  const gatedAt = useFreshAsOf(gated.data);
   const rows: VenueGatedContract[] = gated.data?.value ?? [];
   return (
-    <section className="dk-panel" aria-label={t('Gated list')} data-testid="venue-gated-list">
-      <h2 className="dk-tab-title">
-        {t('Gated list')} <TestMark test={status.test} />
-      </h2>
+    <section className="lt-panel" aria-label={t('Gated list')} data-testid="venue-gated-list">
+      <div className="lt-row lt-row-between">
+        <h2 className="lt-panel-title">
+          {t('Gated list')} <TestMark test={status.test} />
+        </h2>
+        {gatedAt ? (
+          <p className="lt-quiet" data-testid="venue-gated-as-of">
+            {asOfText(gatedAt)}
+          </p>
+        ) : null}
+      </div>
       <ReadProblem failure={gated.failure} venueName={status.venue.displayName} />
-      <ul className="form-stack">
+      <ul className="lt-toolbar">
         {rows.map((c) => (
           <li key={c.symbol} data-testid="venue-gate" data-symbol={c.symbol} data-open={c.open ? 'true' : 'false'}>
             <strong>{c.symbol}</strong> <span data-testid="venue-gate-state">{c.open ? t('Gated open') : t('Gated blocked')}</span>
             {c.blockers.length > 0 ? (
-              <ul>
+              <ul className="lt-stack-tight">
                 {c.blockers.map((b) => (
                   <li key={b.code} data-code={b.code}>
                     {b.message}
@@ -160,347 +413,468 @@ function GatedList({ status }: { status: VenueUp }) {
           </li>
         ))}
       </ul>
-      {gated.data ? (
-        <p className="muted" data-testid="venue-gated-as-of">
-          {asOfText(gated.data.asOf)}
-        </p>
-      ) : null}
     </section>
   );
 }
 
-/** A venue that is down is named above; its controls still answer, each with the venue's typed refusal and nothing sent. */
-function Contracts({ status, perps, requested }: { status: VenueUp; perps: VenueMarket[]; requested: string | null }) {
+/** Tells the desk what an order came to; any other action's answer is its own panel's alone. */
+function tellAnswer(events: DeskEvents | undefined, intent: VenueIntent, answer: Promise<ActionResult>): Promise<ActionResult> {
+  if (events && (intent.kind === 'place_order' || intent.kind === 'place_orders')) void answer.then(events.answered, () => undefined);
+  return answer;
+}
+
+/**
+ * The perps desk: its market, its signing and its widgets, handed to the frame as parts. A venue that is down is
+ * named above; its controls still answer, each with the venue's typed refusal and nothing sent.
+ */
+function Contracts({
+  status,
+  listing,
+  perps: listedPerps,
+  requested,
+  header,
+  alerts,
+  frame,
+}: {
+  status: VenueUp;
+  listing: VenueMarket[];
+  perps: VenueMarket[];
+  requested: string | null;
+  header: React.ReactNode;
+  alerts: React.ReactNode;
+  frame: DeskFrame;
+}) {
   const { t } = futuresVenueCopy.useCopy();
-  const [chosen, setChosen] = useState<string>(perps.find((m) => m.symbol === requested)?.symbol ?? perps[0]!.symbol);
-  const market = perps.find((m) => m.symbol === chosen) ?? perps[0]!;
-  const owner = useOwner();
-  const account = useVenueAccount(owner, { positions: true });
-  const { run, resend } = useVenueActions(owner);
+  const listed = (symbol: string | null) => listedPerps.find((m) => m.symbol === symbol)?.symbol;
+  const [chosen, setChosen] = useState<string>(listed(requested) ?? listedPerps[0]!.symbol);
+  const [unlisted, setUnlisted] = useState<string | null>(requested !== null && !listed(requested) ? requested : null);
+  const [addressed, setAddressed] = useState(requested);
+  if (addressed !== requested) {
+    setAddressed(requested);
+    if (requested !== null && !listed(requested)) {
+      setUnlisted(requested);
+      setChosen(listedPerps[0]!.symbol);
+    } else if (requested !== chosen) {
+      setUnlisted(null);
+      setChosen(listed(requested) ?? listedPerps[0]!.symbol);
+    }
+  }
+  if (!listed(chosen)) {
+    setUnlisted(chosen);
+    setChosen(listedPerps[0]!.symbol);
+  }
+  const addressTo = (symbol: string, replace = false) => {
+    const search = new URLSearchParams(location.search);
+    search.set('symbol', symbol);
+    navigate(`${location.pathname}?${search.toString()}${location.hash}`, replace);
+  };
+  const choose = (symbol: string) => {
+    setChosen(symbol);
+    setUnlisted(null);
+    addressTo(symbol);
+  };
+  const shownSymbol = (listedPerps.find((m) => m.symbol === chosen) ?? listedPerps[0]!).symbol;
+  useWhenSet(requested !== null && !listed(requested) ? shownSymbol : null, (symbol) => addressTo(symbol, true));
+  useOwnMadeWalletConnectedOnEveryDevice();
+  const unverified = useUnverified();
+  const connected = useOwner();
+  const owner = unverified ? null : connected;
+  const perps = useOwnRates(listedPerps, owner, status.venue.id);
+  const market = perps.find((m) => m.symbol === shownSymbol) ?? perps[0]!;
+  const { hideBalances, events } = useDeskView();
+  const reloadAccount = useCallback(() => reloadVenueAccount(owner, { positions: true }), [owner]);
+  const entryExits = owner ? <EntryExits owner={owner} /> : null;
+  useWhenSet(events ?? null, (desk) => desk.ready());
+  const fillSounds = owner && events ? <FillSounds owner={owner} events={events} /> : null;
+  // A venue whose orders a trading session's key signs (status `tradesSignedBy`): the desk signs with this tab's live key.
+  const session = useDeskSession(owner, status);
+  const actions = useVenueActions(owner, session.signing);
+  const run: RunAction = (intent, opts) => tellAnswer(events, intent, actions.run(intent, opts));
+  const resend: typeof actions.resend = (intent, opts) => tellAnswer(events, intent, actions.resend(intent, opts));
+  // A venue a session key signs, with no live session in this tab: nothing can be sent until one starts.
+  const needsSession = session.on && session.signing.live === null;
+  const flattenKeys = useMemo(() => (owner ? heldKeys(owner) : null), [owner]);
   const [side, setSide] = useState<'buy' | 'sell'>('buy');
-  return (
-    <>
-      <ul className="form-stack" aria-label={t('Contracts')} data-testid="venue-contract-list">
-        {perps.map((m) => (
-          <li key={m.symbol}>
-            <Button
-              variant={m.symbol === market.symbol ? 'primary' : 'secondary'}
-              aria-pressed={m.symbol === market.symbol}
-              onClick={() => setChosen(m.symbol)}
-            >
-              {t('Contract on venue', { symbol: m.symbol, venue: status.venue.displayName })}
-            </Button>{' '}
-            <TestMark test={status.test} />
-          </li>
-        ))}
-      </ul>
-      <ContractStrip market={market} test={status.test} />
-      <MarketRules market={market} venueName={status.venue.displayName} test={status.test} />
-      <VenueTiers market={market} venueName={status.venue.displayName} test={status.test} />
-      <WalletBar />
-      <ReadProblem failure={account.balances.failure} venueName={status.venue.displayName} />
-      {owner ? <BalancesPanel balances={account.balances.data} test={status.test} /> : null}
+  const ticketRef = useRef<HTMLDivElement | null>(null);
+  const openTicket = useRef<(() => void) | null>(null);
+  const needTicket = () => flushSync(() => openTicket.current?.());
+  const holdTicket = () => {
+    if (ticketRef.current && !ticketRef.current.closest('[data-trading-keys]')) holdInView(ticketRef.current);
+  };
+  const breakeven = useBreakeven(owner ?? '', reloadAccount);
+  const ticketHandle = useRef<TicketHandle | null>(null);
+  const pendingTicket = useRef<((h: TicketHandle) => void) | null>(null);
+  const takeTicket = useCallback((h: TicketHandle | null) => {
+    ticketHandle.current = h;
+    const pending = pendingTicket.current;
+    if (!h || !pending) return;
+    pendingTicket.current = null;
+    pending(h);
+  }, []);
+  const toTicket = (s: 'buy' | 'sell', fill?: TicketFill) => {
+    needTicket();
+    setSide(s);
+    if (fill) ticketHandle.current?.fill(s, fill);
+    holdTicket();
+  };
+  const flattenHold = useRef<FlattenHoldHandle | null>(null);
+  const keys: DeskKeys = {
+    trade: (s, type, on) => {
+      needTicket();
+      setSide(s);
+      if (on && on.symbol !== market.symbol) {
+        pendingTicket.current = (h) => h.key(s, type);
+        choose(on.symbol);
+        holdTicket();
+        return;
+      }
+      holdTicket();
+      ticketHandle.current?.key(s, type);
+    },
+    focusSize: () => {
+      needTicket();
+      holdTicket();
+      ticketHandle.current?.focusSize();
+    },
+    holdFlatten: (only) => flattenHold.current?.start(only ?? market.symbol),
+    letGoFlatten: () => flattenHold.current?.stop(),
+  };
+  const toTicketOn = (shown: VenueMarket) => (s: 'buy' | 'sell', fill?: TicketFill) => {
+    if (shown.symbol === market.symbol) return toTicket(s, fill);
+    needTicket();
+    pendingTicket.current = fill ? (h) => h.fill(s, fill) : null;
+    setSide(s);
+    choose(shown.symbol);
+    holdTicket();
+  };
+  const placeAgain = (order: VenueOrder, fill: TicketFill) => {
+    const listed = perps.find((m) => m.symbol === order.symbol);
+    return listed ? () => toTicketOn(listed)(order.side, fill) : null;
+  };
+  const unlistedNotice = unlisted ? <UnlistedNotice owner={owner} unlisted={unlisted} shown={market.symbol} /> : null;
+  const toTicketField = () => {
+    needTicket();
+    holdTicket();
+    ticketRef.current?.querySelector<HTMLElement>('input:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true });
+  };
+  const riskRow: AccountRowBase = {
+    status,
+    perps,
+    market,
+    owner,
+    run,
+    heldKey: (id: string) => flattenKeys?.get(id),
+    onSettled: reloadAccount,
+    flattenHold,
+  };
+  const look = useContext(ChartLookContext);
+  const layersFor = (
+    shown: VenueMarket,
+    { positions: positionsNow, positionsAnswered, orders: ordersNow, fills: fillsNow }: AccountNow,
+  ): ChartLayers => {
+    const heldThere = positionsNow.find((p) => p.symbol === shown.symbol && parseAmount(p.size) > 0n) ?? null;
+    const position = positionsNow.find((p) => p.symbol === shown.symbol);
+    return {
+      orders: owner
+        ? (host) => (
+            <ExitLines
+              host={host}
+              market={shown}
+              owner={owner}
+              position={heldThere}
+              openOrders={ordersNow}
+              basis={heldThere ? basisIn(heldThere, fillsNow, perps, status) : null}
+              movesInPlace={status.movesTriggersInPlace === true}
+              breakeven={(symbol) => void breakeven.run(symbol, 'chart')}
+              breakevenBusy={breakeven.busy}
+              breakevenNote={breakeven.noteAt('chart', shown.symbol)}
+              onChanged={reloadAccount}
+            />
+          )
+        : undefined,
+      lines: positionLines(position, ordersNow)
+        // With a wallet, the stop and target are the draggable lines the venue holds (ExitLines), drawn once.
+        .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
+        .filter((line) => (line.order ? drawsOrderKind(look, orderKindOf(line.order)) : look.openPositions))
+        .map((line) => chartLineOf(line, t, position, look.pnlUnit))
+        .concat(
+          restingLines(
+            shown.symbol,
+            ordersNow.filter((o) => drawsOrderKind(look, orderKindOf(o))),
+          ).map((o) => ({
+            price: o.price,
+            side: o.side,
+            title: t(o.side === 'buy' ? 'Line order buy' : 'Line order sell', { size: o.size }),
+          })),
+        ),
+      orderLines: openOrderLines(shown.symbol, position, ordersNow, look, t),
+      owner,
+      position: heldThere,
+      positionUnread: !positionsAnswered,
+      openOrders: ordersNow.filter((o) => o.symbol === shown.symbol).length,
+      toTicket: toTicketOn(shown),
+    };
+  };
+  const ticket = unverified ? (
+    <div className="lt-stack" ref={ticketRef}>
+      <VerifyFirstNote />
+    </div>
+  ) : (
+    <div className="lt-stack" ref={ticketRef}>
+      {/* No wallet yet: the order form with its one step, connecting it; then the wallet. Connected: the ticket
+          comes first, the wallet under it; with no live trading session on a venue a session signs, starting one
+          comes first and the ticket waits for it. */}
+      {owner ? null : (
+        <TicketPreview key={`p:${market.symbol}`} status={status} market={market} side={side} setSide={setSide} handle={takeTicket} />
+      )}
+      {owner ? null : <WalletBar />}
+      {owner && needsSession ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
       {owner ? (
-        <VenueCollateral market={market} venueName={status.venue.displayName} balances={account.balances.data} test={status.test} />
-      ) : null}
-      {owner && market.marginAccount?.known ? (
-        <MarketMarginStep key={`mm:${market.symbol}`} market={market} owner={owner} run={run} test={status.test} />
-      ) : null}
-      {owner ? <MarginStep key={market.symbol} market={market} owner={owner} run={run} test={status.test} disabled={false} /> : null}
-      {owner ? (
-        <Ticket
+        <TicketRead
           key={`t:${market.symbol}`}
           status={status}
           market={market}
           owner={owner}
-          account={account}
           run={run}
           resend={resend}
           side={side}
           setSide={setSide}
-          disabled={false}
+          disabled={needsSession}
+          handle={takeTicket}
         />
       ) : null}
+      {owner ? <WalletBar /> : null}
+      {owner && !needsSession ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
+      {owner && market.marginAccount?.known ? (
+        <MarketMarginStep key={`mm:${market.symbol}`} market={market} owner={owner} run={run} test={status.test} />
+      ) : null}
+      {owner ? <MarginStep key={market.symbol} market={market} owner={owner} run={run} test={status.test} disabled={false} /> : null}
+      {owner ? <TicketBalances owner={owner} market={market} status={status} hidden={hideBalances} /> : null}
+    </div>
+  );
+  const blotterProps = (wallet: string) => ({
+    status,
+    market,
+    perps,
+    owner: wallet,
+    run,
+    onBreakeven: (symbol: string) => void breakeven.run(symbol, 'row'),
+    breakevenBusy: breakeven.busy,
+    breakevenNote: (symbol: string) => breakeven.noteAt('row', symbol),
+    desk: { onTrade: toTicketField, allVenues: <AllVenuesPositions status={status} run={run} /> },
+  });
+  const question = betaRooms() ? <BetaMoveFromReads owner={owner} /> : null;
+  const blotter = (
+    <div className="lt-stack">
+      {owner ? (
+        <BlotterRead {...blotterProps(owner)} />
+      ) : (
+        <section className="lt-panel pd-blotter" aria-label={t('Positions')}>
+          <h2 className="lt-panel-title">{t('Positions')}</h2>
+          <DeskEmpty kind="positions" text={t('Positions show here')} asset={market.baseAsset} onTrade={toTicketField} />
+        </section>
+      )}
       {owner && status.routes ? <PrimaryLeverageRoutes symbol={market.symbol} owner={owner} side={side} run={run} /> : null}
-      {owner ? <Blotter status={status} market={market} owner={owner} account={account} run={run} /> : null}
       {owner ? <VenueAccountPanel status={status} owner={owner} /> : null}
+    </div>
+  );
+  const specs = (
+    <div className="lt-stack">
+      {/* The contract's fixed specs sit under the positions: the top of the desk is for prices and risk. */}
+      <ContractStrip market={market} test={status.test} />
+      <GatedList status={status} />
+      <MarketRules market={market} venueName={status.venue.displayName} test={status.test} />
+      <VenueTiers market={market} venueName={status.venue.displayName} test={status.test} />
+    </div>
+  );
+  return (
+    <DeskSigningContext.Provider value={session.signing}>
+      <FrameHost
+        frame={frame}
+        parts={{
+          kind: 'perpetual',
+          status,
+          market,
+          perps,
+          choose,
+          header,
+          alerts: (
+            <>
+              {alerts}
+              {unlistedNotice}
+              {entryExits}
+            </>
+          ),
+          listing,
+          owner,
+          totals: <AccountRow {...riskRow} />,
+          layersFor,
+          toTicketOn,
+          ticket,
+          nextStep: <NextStep owner={owner} startTrading={needsSession && session.read ? toTicketField : null} />,
+          openTicket,
+          keys,
+          blotter,
+          orders: owner ? <BlotterRead {...blotterProps(owner)} only="orders" /> : null,
+          recentOrders: owner ? (
+            <RecentOrdersRead
+              owner={owner}
+              test={status.test}
+              panel={{ venueName: status.venue.displayName, asset: market.baseAsset, onTrade: toTicketField, placeAgain }}
+            />
+          ) : null,
+          specs,
+          question,
+        }}
+      />
+      {fillSounds}
+    </DeskSigningContext.Provider>
+  );
+}
+
+/**
+ * Draws the frame as a component of its own: what the frame holds (its dialogs, its drag, the alerts it opens) redraws the
+ * frame, not `Contracts` and every part with it. It is called, not mounted by its type, so a frame passed inline keeps its
+ * state across the desk's redraws.
+ */
+export function FrameHost({ frame, parts }: { frame: DeskFrame; parts: DeskParts }) {
+  return <>{frame(parts)}</>;
+}
+
+/** How often the desk reads the account's fee rates: a tier moves with days of volume, not seconds. */
+const FEE_TIER_POLL_MS = 60_000;
+
+/**
+ * The listed perpetuals with the person's own fee rates where the listing names none (`own-rates.ts`): read from the
+ * venue's `/fee-tier` answer for their address, the same read the account panel's fees tab shares.
+ */
+function useOwnRates(perps: VenueMarket[], owner: string | null, venueId: string): VenueMarket[] {
+  const venue = useVenueApi();
+  const needed = owner !== null && perps.some((m) => !m.makerFeeBps.known || !m.takerFeeBps.known);
+  const tier = useVenueRead(
+    (signal) => (needed && owner ? venue.feeTier(owner, signal, venueId) : Promise.resolve(null)),
+    needed ? `acct-tier:${venueId}:${owner}` : 'acct-tier:off',
+    FEE_TIER_POLL_MS,
+  );
+  const own = needed ? (tier.data?.value.account?.perpetual ?? null) : null;
+  return useMemo(() => withOwnRates(perps, own), [perps, own]);
+}
+
+/** A position's fee basis from the account's fills and the market it is on (J-derivatives-32). */
+function basisIn(p: VenuePosition, fills: readonly VenueFill[], perps: readonly VenueMarket[], status: VenueUp) {
+  return feeBasis(
+    p,
+    fills,
+    perps.find((m) => m.symbol === p.symbol),
+    status,
+  );
+}
+
+type AccountRowBase = Omit<VenueRiskRowProps, 'positions' | 'orders' | 'netAt' | 'whyUnknown'>;
+
+/**
+ * The risk strip with the account's positions and orders read here, every stop and target in dollars
+ * after the venue's fee and ours, from the venue's own figures (J-derivatives-32).
+ */
+function AccountRow(base: AccountRowBase) {
+  const now = nowOf(useVenueAccount(base.owner, { positions: true }));
+  const basisOf = (p: VenuePosition) => basisIn(p, now.fills, base.perps, base.status);
+  return (
+    <VenueRiskRow
+      {...base}
+      positions={now.positionsAnswered ? now.positions : null}
+      orders={now.orders}
+      netAt={(p, price) => netAt(p, price, basisOf(p))}
+      whyUnknown={(p) => {
+        const basis = basisOf(p);
+        return basis.ok ? null : basis.missing;
+      }}
+    />
+  );
+}
+
+/** The market the address asked for is not listed: the notice, with a key to a position still held on it, read here. */
+function UnlistedNotice({ owner, unlisted, shown }: { owner: string | null; unlisted: string; shown: string }) {
+  const { t } = futuresVenueCopy.useCopy();
+  const { positions } = useVenueAccount(owner, { positions: true });
+  const held = (positions.data?.value ?? NONE).find((p) => p.symbol === unlisted && parseAmount(p.size) !== 0n);
+  const toPosition = () => {
+    const row = held
+      ? document.querySelector<HTMLElement>(`[data-testid="venue-positions"] tr[data-symbol="${CSS.escape(held.symbol)}"]`)
+      : null;
+    if (!row) return;
+    holdInView(row);
+    (row.querySelector<HTMLElement>('button:not([disabled])') ?? row).focus({ preventScroll: true });
+  };
+  return (
+    <p className="lt-note lt-note-bad" role="alert" data-testid="venue-market-unlisted" data-symbol={unlisted}>
+      {t('Market not listed', { gone: unlisted, shown })}{' '}
+      {held ? (
+        <Button tone="quiet" size="sm" data-testid="venue-market-unlisted-position" onClick={toPosition}>
+          {t('Go to unlisted position', { symbol: held.symbol })}
+        </Button>
+      ) : null}
+    </p>
+  );
+}
+
+/** The order ticket, with the account's record read here. */
+function TicketRead(props: Omit<React.ComponentProps<typeof Ticket>, 'account'>) {
+  return <Ticket {...props} account={useVenueAccount(props.owner, { positions: true })} />;
+}
+
+/** The positions, orders and history tabs, with the account's record read here. */
+function BlotterRead(props: Omit<React.ComponentProps<typeof Blotter>, 'account'>) {
+  return <Blotter {...props} account={useVenueAccount(props.owner, { positions: true })} />;
+}
+
+/** The wallet's last orders, with its fills read here. */
+function RecentOrdersRead(props: Omit<React.ComponentProps<typeof RecentOrders>, 'fills'>) {
+  const account = useVenueAccount(props.owner, { positions: true });
+  return <RecentOrders {...props} fills={account.fills.data?.value ?? null} />;
+}
+
+/** The balances under the ticket and the collateral they hold, with a balances read's refusal. */
+function TicketBalances({ owner, market, status, hidden }: { owner: string; market: VenueMarket; status: VenueUp; hidden: boolean }) {
+  const { balances } = useVenueAccount(owner, { positions: true });
+  return (
+    <>
+      <ReadProblem failure={balances.failure} venueName={status.venue.displayName} />
+      <BalancesPanel balances={balances.data} test={status.test} hidden={hidden} />
+      <VenueCollateral market={market} venueName={status.venue.displayName} balances={balances.data} test={status.test} />
     </>
   );
+}
+
+/** Tells the desk's sounds of each new fills list the account's record reads; draws nothing. */
+function FillSounds({ owner, events }: { owner: string; events: DeskEvents }) {
+  const { fills } = useVenueAccount(owner, { positions: true });
+  useWhenSet(fills.data?.value ?? null, (list) => events.fills(owner, list));
+  return null;
+}
+
+/**
+ * The beta's closing question, once the trading wallet has closed a trade on the venue: a fill that closed or reduced a
+ * position, the one kind the venue reports a realised P&L for (an opening fill's is null). Reading and answering it signs
+ * nothing, so it is asked whichever network the wallet is on: with no wallet on the venue's network, the trading
+ * wallet's own read-only reads decide.
+ */
+function BetaMoveWhenClosed({ account }: { account: Pick<VenueAccount, 'fills'> }) {
+  const closed = (account.fills.data?.value ?? []).some((fill) => fill.realisedPnl !== null);
+  return closed ? <BetaMoveQuestion /> : null;
+}
+
+function BetaMoveFromReads({ owner }: { owner: string | null }) {
+  const trading = useTradingAddress();
+  const account = useVenueAccount(owner ?? trading, { positions: true });
+  return <BetaMoveWhenClosed account={account} />;
 }
 
 /** The venues strip, with the leverage the person set on the primary venue for "set here" on the others (J-derivatives-28). */
 function PrimaryLeverageRoutes({ symbol, owner, side, run }: { symbol: string; owner: string; side: 'buy' | 'sell'; run: RunAction }) {
   const venue = useVenueApi();
-  const lev = usePolled((signal) => venue.leverage(owner, symbol, signal), `lev:${owner}:${symbol}`, VENUE_POLL_MS);
+  const lev = useVenueRead((signal) => venue.leverage(owner, symbol, signal), `lev:${owner}:${symbol}`, VENUE_POLL_MS);
   return <VenueRoutes symbol={symbol} owner={owner} side={side} run={run} leverage={lev.data?.value ?? null} />;
-}
-
-function ContractStrip({ market, test }: { market: VenueMarket; test: boolean }) {
-  const { t } = futuresVenueCopy.useCopy();
-  const funding = market.funding.known ? market.funding.value : null;
-  return (
-    <section className="dk-panel" aria-label={t('Contract strip')} data-testid="venue-contract-strip">
-      <h2 className="dk-tab-title">
-        {market.symbol} <TestMark test={test} />
-      </h2>
-      <dl className="protocol-facts">
-        <div>
-          <dt>{t('Family')}</dt>
-          <dd data-testid="venue-family">{t('family_perpetual')}</dd>
-        </div>
-        <div>
-          <dt>{t('Settle asset')}</dt>
-          <dd data-testid="venue-settle-asset">{market.quoteAsset}</dd>
-        </div>
-        <div>
-          <dt>{t('Contract size')}</dt>
-          <dd className="numeric" data-testid="venue-contract-size">
-            {market.contractSize.known
-              ? t('Contract size value', { size: market.contractSize.value, base: market.baseAsset })
-              : t('Not published')}
-          </dd>
-        </div>
-        <div>
-          <dt>{t('Lot size')}</dt>
-          <dd className="numeric">{t('Lot size value', { lot: market.lotSize, base: market.baseAsset })}</dd>
-        </div>
-        <div>
-          <dt>{t('Tick size')}</dt>
-          <dd className="numeric">{market.tickSize}</dd>
-        </div>
-        <div>
-          <dt>{t('Max leverage')}</dt>
-          <dd className="numeric" data-testid="venue-max-leverage">
-            {market.maxLeverageBps === null ? <Known value={{ known: false }} /> : `${leverageTimes(market.maxLeverageBps)}x`}
-          </dd>
-        </div>
-        <div>
-          <dt>{t('Mark price')}</dt>
-          <dd className="numeric" data-testid="venue-mark" data-value={market.mark.known ? market.mark.value : undefined}>
-            {market.mark.known ? displayAmount(market.mark.value) : t('Not published')}
-          </dd>
-        </div>
-        <div>
-          <dt>{t('Funding')}</dt>
-          <dd data-testid="venue-funding" data-rate={funding?.rate}>
-            {funding ? (
-              <>
-                <span className="numeric" data-testid="venue-funding-rate">
-                  {t('Funding rate value', { percent: percentOf(funding.rate), every: intervalText(funding.intervalSeconds) })}
-                </span>{' '}
-                {t('Funding next')}{' '}
-                <time dateTime={funding.nextFundingAt} data-testid="venue-funding-next">
-                  {funding.nextFundingAt}
-                </time>
-              </>
-            ) : (
-              t('Not published')
-            )}
-          </dd>
-        </div>
-      </dl>
-    </section>
-  );
-}
-
-/** A signed scaled fraction as a percent, digit for digit (`0.0000125` is `0.00125`): the decimal point moved two places. */
-export function percentOf(fraction: string): string {
-  const negative = fraction.startsWith('-');
-  const [whole = '0', part = ''] = (negative ? fraction.slice(1) : fraction).split('.');
-  const padded = part.padEnd(2, '0');
-  const int = `${whole}${padded.slice(0, 2)}`.replace(/^0+(?=\d)/, '');
-  const rest = padded.slice(2).replace(/0+$/, '');
-  const out = rest ? `${int}.${rest}` : int;
-  return negative && /[1-9]/.test(out) ? `-${out}` : out;
-}
-
-/**
- * The market's own published rules, read from the venue (J-derivatives-21 #1, #4): who lists it, the oracle and mark
- * rules it is priced by, its trading hours, and its price feed's state with the venue's rule while it is stale. Each is
- * the venue's text as published, or "not published by this venue"; nothing here is ours, and nothing claims a
- * protection the venue does not give.
- */
-function MarketRules({ market, venueName, test }: { market: VenueMarket; venueName: string; test: boolean }) {
-  const { t } = futuresVenueCopy.useCopy();
-  const text = (value: MaybeKnown<string>) => (value.known ? value.value : t('Not published'));
-  const feed = market.feed.known ? market.feed.value : null;
-  return (
-    <section className="dk-panel" aria-label={t('Market rules', { symbol: market.symbol })} data-testid="venue-market-rules">
-      <h2 className="dk-tab-title">
-        {t('Market rules', { symbol: market.symbol })} <TestMark test={test} />
-      </h2>
-      {feed?.state === 'stale' ? (
-        <p role="status" data-testid="venue-feed-stale">
-          {t('Feed stale notice', {
-            venue: venueName,
-            symbol: market.symbol,
-            rule: feed.staleRule.known ? feed.staleRule.value : t('Not published'),
-          })}
-        </p>
-      ) : null}
-      <dl className="protocol-facts">
-        <div>
-          <dt>{t('Listed by')}</dt>
-          <dd data-testid="venue-listing" data-listing={market.listedBy.known ? market.listedBy.value.kind : 'unknown'}>
-            {market.listedBy.known ? t(`listing_${market.listedBy.value.kind}`, { name: market.listedBy.value.name }) : t('Not published')}
-          </dd>
-        </div>
-        <div>
-          <dt>{t('Oracle rule')}</dt>
-          <dd data-testid="venue-oracle-rule">{text(market.oracleRule)}</dd>
-        </div>
-        <div>
-          <dt>{t('Mark rule')}</dt>
-          <dd data-testid="venue-mark-rule">{text(market.markRule)}</dd>
-        </div>
-        <div>
-          <dt>{t('Trading hours')}</dt>
-          <dd data-testid="venue-trading-hours">{text(market.tradingHours)}</dd>
-        </div>
-        <div>
-          <dt>{t('Price feed')}</dt>
-          <dd data-testid="venue-feed-state" data-state={feed?.state ?? 'unknown'}>
-            {feed ? (
-              <>
-                {t(feed.state === 'stale' ? 'feed_stale' : 'feed_live')}{' '}
-                <time dateTime={feed.lastOracleUpdateAt} data-testid="venue-feed-updated">
-                  {feed.lastOracleUpdateAt}
-                </time>
-              </>
-            ) : (
-              t('Not published')
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt>{t('Stale rule')}</dt>
-          <dd data-testid="venue-stale-rule">{feed ? text(feed.staleRule) : t('Not published')}</dd>
-        </div>
-        {market.openInterest?.known ? (
-          <>
-            <div>
-              <dt>{t('Open interest')}</dt>
-              <dd className="numeric" data-testid="venue-open-interest">
-                {t('Open interest value', { size: market.openInterest.value.size, base: market.baseAsset })}
-              </dd>
-            </div>
-            <div>
-              <dt>{t('Open interest cap')}</dt>
-              <dd className="numeric" data-testid="venue-open-interest-cap">
-                {market.openInterest.value.capSize === null
-                  ? t('Open interest no cap')
-                  : market.listedBy.known && market.listedBy.value.kind === 'venue'
-                    ? t('Open interest venue cap value', { cap: market.openInterest.value.capSize, base: market.baseAsset })
-                    : t('Open interest cap value', { cap: market.openInterest.value.capSize, base: market.baseAsset })}
-              </dd>
-            </div>
-          </>
-        ) : null}
-      </dl>
-      {market.session.known ? <SessionRules session={market.session.value} symbol={market.symbol} venueName={venueName} /> : null}
-      {market.lastEvent?.known ? <MarketEvent event={market.lastEvent.value} symbol={market.symbol} venueName={venueName} /> : null}
-    </section>
-  );
-}
-
-/**
- * The latest deployer's halt or split the venue reports on the market (J-derivatives-27 #9 #10): when, the price it
- * settled every position at, that it cancelled every order, and whether and when it reopened. The venue's report; the
- * app adds no protection of its own.
- */
-function MarketEvent({ event, symbol, venueName }: { event: VenueMarketEvent; symbol: string; venueName: string }) {
-  const { t } = futuresVenueCopy.useCopy();
-  return (
-    <div
-      role="status"
-      data-testid="venue-market-event"
-      data-kind={event.kind}
-      data-at={event.eventAt}
-      data-price={event.settlementPrice}
-      data-reopened={event.reopenedAt ?? ''}
-    >
-      {event.kind === 'deployer_halt' ? (
-        <>
-          <p data-testid="venue-market-event-words">
-            {t('event_deployer_halt', { venue: venueName, symbol, at: event.eventAt, price: event.settlementPrice })}
-          </p>
-          <p data-testid="venue-market-event-state">
-            {event.reopenedAt === null
-              ? t('event_halt_open', { symbol })
-              : t('event_halt_reopened', { symbol, reopened: event.reopenedAt })}
-          </p>
-        </>
-      ) : (
-        <p data-testid="venue-market-event-words">
-          {t('event_split', {
-            venue: venueName,
-            symbol,
-            ratio: event.splitRatio ?? '',
-            at: event.eventAt,
-            price: event.settlementPrice,
-            reopened: event.reopenedAt ?? '',
-          })}
-        </p>
-      )}
-    </div>
-  );
-}
-
-/**
- * A stock perpetual's home market, read from the venue (J-derivatives-27 #4): whether it is open now, and the venue's own
- * off-hours mode, band, leverage, reopen time and refusal rule, each in its words or "not published by this venue".
- */
-function SessionRules({ session, symbol, venueName }: { session: VenueSession; symbol: string; venueName: string }) {
-  const { t } = futuresVenueCopy.useCopy();
-  const text = (value: MaybeKnown<string>) => (value.known ? value.value : t('Not published'));
-  const closed = session.state === 'off_hours';
-  return (
-    <div data-testid="venue-session" data-state={session.state}>
-      {closed ? (
-        <p role="status" data-testid="venue-off-hours">
-          {t('Off-hours notice', { venue: venueName, home: session.homeMarket, symbol, rule: text(session.offHoursRule) })}
-        </p>
-      ) : null}
-      <dl className="protocol-facts">
-        <div>
-          <dt>{t('Home market')}</dt>
-          <dd data-testid="venue-home-market">{t(closed ? 'session_off_hours' : 'session_open', { home: session.homeMarket })}</dd>
-        </div>
-        <div>
-          <dt>{t('Off-hours mode')}</dt>
-          <dd data-testid="venue-off-hours-mode">{text(session.offHoursMode)}</dd>
-        </div>
-        <div>
-          <dt>{t('Off-hours band')}</dt>
-          <dd data-testid="venue-off-hours-band">{text(session.offHoursBand)}</dd>
-        </div>
-        <div>
-          <dt>{t('Off-hours leverage')}</dt>
-          <dd className="numeric" data-testid="venue-off-hours-leverage">
-            {session.offHoursMaxLeverageBps === null
-              ? t('Not published')
-              : t('Off-hours leverage times', { times: String(leverageTimes(session.offHoursMaxLeverageBps)) })}
-          </dd>
-        </div>
-        <div>
-          <dt>{t('Reopens')}</dt>
-          <dd data-testid="venue-reopens">
-            {!closed ? (
-              t('Reopens while open')
-            ) : session.reopensAt === null ? (
-              t('Not published')
-            ) : (
-              <time dateTime={session.reopensAt}>{session.reopensAt}</time>
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt>{t('Off-hours rule')}</dt>
-          <dd data-testid="venue-off-hours-rule">{text(session.offHoursRule)}</dd>
-        </div>
-      </dl>
-    </div>
-  );
 }
 
 /**
@@ -511,7 +885,7 @@ function SessionRules({ session, symbol, venueName }: { session: VenueSession; s
 function MarketMarginStep({ market, owner, run, test }: { market: VenueMarket; owner: string; run: RunAction; test: boolean }) {
   const { t } = futuresVenueCopy.useCopy();
   const venue = useVenueApi();
-  const read = usePolled((signal) => venue.marketMargin(owner, market.symbol, signal), `mm:${owner}:${market.symbol}`, VENUE_POLL_MS);
+  const read = useVenueRead((signal) => venue.marketMargin(owner, market.symbol, signal), `mm:${owner}:${market.symbol}`, VENUE_POLL_MS);
   const rule = market.marginAccount?.known ? market.marginAccount.value : null;
   const [amount, setAmount] = useState('');
   const [result, setResult] = useState<ActionResult | null>(null);
@@ -543,13 +917,13 @@ function MarketMarginStep({ market, owner, run, test }: { market: VenueMarket; o
 
   const held = read.data?.value ?? null;
   return (
-    <section className="dk-panel form-stack" aria-label={t('Market margin')} data-testid="venue-market-margin">
-      <h2 className="dk-tab-title">
+    <section className="lt-panel" aria-label={t('Market margin')} data-testid="venue-market-margin">
+      <h2 className="lt-panel-title">
         {t('Market margin')} <TestMark test={test} />
       </h2>
       <p data-testid="venue-market-margin-note">{t('Market margin note', { name: rule.name, symbol: market.symbol })}</p>
       <ReadProblem failure={read.failure} venueName={rule.name} />
-      <dl className="protocol-facts">
+      <dl className="lt-kv">
         <div>
           <dt>{t('Market margin name')}</dt>
           <dd data-testid="venue-market-margin-name">{rule.name}</dd>
@@ -566,25 +940,25 @@ function MarketMarginStep({ market, owner, run, test }: { market: VenueMarket; o
         </div>
         <div>
           <dt>{t('Market margin free')}</dt>
-          <dd className="numeric" data-testid="venue-market-margin-free">
+          <dd className="lt-num" data-testid="venue-market-margin-free">
             {held ? held.free : ''}
           </dd>
         </div>
         <div>
           <dt>{t('Market margin used')}</dt>
-          <dd className="numeric" data-testid="venue-market-margin-used">
+          <dd className="lt-num" data-testid="venue-market-margin-used">
             {held ? held.locked : ''}
           </dd>
         </div>
         <div>
           <dt>{t('Market margin total')}</dt>
-          <dd className="numeric" data-testid="venue-market-margin-total">
+          <dd className="lt-num" data-testid="venue-market-margin-total">
             {held ? held.total : ''}
           </dd>
         </div>
       </dl>
-      {read.data ? <AsOfLine asOf={read.data.asOf} /> : null}
-      <label className="field">
+      <AsOfLine of={read.data} />
+      <label className="lt-field">
         <span>{t('Market margin amount', { asset: rule.collateralAsset })}</span>
         <input
           inputMode="decimal"
@@ -593,12 +967,14 @@ function MarketMarginStep({ market, owner, run, test }: { market: VenueMarket; o
           onChange={(e) => setAmount(e.target.value)}
         />
       </label>
-      <Button onClick={() => void move('into_market')}>{t('Market margin in')}</Button>
-      <Button variant="secondary" onClick={() => void move('out_of_market')}>
+      <Button tone="secondary" onClick={() => void move('into_market')}>
+        {t('Market margin in')}
+      </Button>
+      <Button tone="secondary" onClick={() => void move('out_of_market')}>
         {t('Market margin out')}
       </Button>
       {problem ? (
-        <p className="failure" role="alert">
+        <p className="lt-callout lt-callout-bad" role="alert">
           {problem}
         </p>
       ) : null}
@@ -624,7 +1000,7 @@ function MarginStep({
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
-  const current = usePolled((signal) => venue.leverage(owner, market.symbol, signal), `lev:${owner}:${market.symbol}`, VENUE_POLL_MS);
+  const current = useVenueRead((signal) => venue.leverage(owner, market.symbol, signal), `lev:${owner}:${market.symbol}`, VENUE_POLL_MS);
   const [mode, setMode] = useState<VenueMarginMode>(market.marginModes[0] ?? 'isolated');
   const [times, setTimes] = useState('10');
   const [result, setResult] = useState<ActionResult | null>(null);
@@ -649,15 +1025,15 @@ function MarginStep({
 
   const set = current.data?.value ?? null;
   return (
-    <section className="dk-panel form-stack" aria-label={t('Margin step')} data-testid="venue-margin">
-      <h2 className="dk-tab-title">
+    <section className="lt-panel" aria-label={t('Margin step')} data-testid="venue-margin">
+      <h2 className="lt-panel-title">
         {t('Margin step')} <TestMark test={test} />
       </h2>
       <div role="radiogroup" aria-label={t('Margin mode')}>
         {MODES.map((m) => {
           const offered = market.marginModes.includes(m);
           return (
-            <label key={m} className="field" data-mode={m} data-offered={offered ? 'true' : 'false'}>
+            <label key={m} className="lt-field" data-mode={m} data-offered={offered ? 'true' : 'false'}>
               <input
                 type="radio"
                 name={`mode-${market.symbol}`}
@@ -681,15 +1057,15 @@ function MarginStep({
             ? t('Leverage not set')
             : ''}
       </p>
-      <label className="field">
+      <label className="lt-field">
         <span>{t('Leverage x')}</span>
         <input inputMode="numeric" aria-label={t('Leverage x')} value={times} onChange={(e) => setTimes(e.target.value)} />
       </label>
-      <Button disabled={disabled} onClick={() => void sign()}>
+      <Button tone="secondary" disabled={disabled} onClick={() => void sign()}>
         {t('Sign leverage')}
       </Button>
       {problem ? (
-        <p className="failure" role="alert">
+        <p className="lt-callout lt-callout-bad" role="alert">
           {problem}
         </p>
       ) : null}
@@ -698,826 +1074,4 @@ function MarginStep({
   );
 }
 
-function Ticket({
-  status,
-  market,
-  owner,
-  account,
-  run,
-  resend,
-  side,
-  setSide,
-  disabled,
-}: {
-  status: VenueUp;
-  market: VenueMarket;
-  owner: string;
-  account: VenueAccount;
-  run: RunAction;
-  resend: (intent: OrderIntent, opts: { venueId?: string }) => Promise<ActionResult>;
-  side: 'buy' | 'sell';
-  setSide: (s: 'buy' | 'sell') => void;
-  disabled: boolean;
-}) {
-  const { t } = futuresVenueCopy.useCopy();
-  const v = venueCopy.useCopy().t;
-  const venue = useVenueApi();
-  const [routed, setRouted] = useState<{ intent: OrderIntent; route: RoutePreview } | null>(null);
-  const [type, setType] = useState<'limit' | 'market'>(market.orderTypes.includes('market') ? 'market' : 'limit');
-  const [size, setSize] = useState('');
-  const [price, setPrice] = useState('');
-  const [marginAsset, setMarginAsset] = useState(market.quoteAsset);
-  const [takeProfit, setTakeProfit] = useState('');
-  const [stopLoss, setStopLoss] = useState('');
-  const [reduceOnly, setReduceOnly] = useState(false);
-  const [label, setLabel] = useState('');
-  const [attached, setAttached] = useState<Attached | null>(null);
-  const p = venueProtectCopy.useCopy().t;
-  const r = venueRiskCopy.useCopy().t;
-  const signPrepared = useSignPrepared(owner);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [review, setReview] = useState<{ intent: OrderIntent; preview: AsOf<VenuePreview> } | null>(null);
-  const [result, setResult] = useState<ActionResult | null>(null);
-  const [last, setLast] = useState<ActionResult | null>(null);
-  const counter = useRef(0);
-  const sending = useRef(false);
-  const keysHeld = useMemo(() => heldKeys(owner), [owner]);
-  const tags = useMemo(() => heldTags(owner), [owner]);
-  /** The order's key held for a Cancel after a reload, and its label kept beside it (the venue stores no label). */
-  const hold = (answer: ActionResult, intent: OrderIntent) => {
-    if ((answer.kind === 'outcome' || answer.kind === 'unknown') && answer.clientOrderId) {
-      keysHeld.set(answer.clientOrderId, intent.clientOrderKey);
-      if (label.trim() !== '') tags.set(answer.clientOrderId, label.trim());
-    }
-  };
-  const assets = [...new Set([market.quoteAsset, ...(account.balances.data?.value.map((b) => b.asset) ?? [])])];
-  const offered = market.orderTypes.filter((x): x is 'limit' | 'market' => x === 'limit' || x === 'market');
-
-  async function openReview() {
-    setProblem(null);
-    setResult(null);
-    setAttached(null);
-    // What the venue publishes it takes as margin decides, naming the venue (J-derivatives-02 #4); with no list published,
-    // a perpetual's margin is its settle asset.
-    const taken = takenAssets(market);
-    if (taken && !taken.includes(marginAsset))
-      return setProblem(
-        r('Margin not taken', { venue: status.venue.displayName, asset: marginAsset, symbol: market.symbol, taken: taken.join(', ') }),
-      );
-    if (!taken && marginAsset !== market.quoteAsset)
-      return setProblem(t('Margin mismatch', { symbol: market.symbol, settle: market.quoteAsset, asset: marginAsset }));
-    if (label.trim() !== '' && !ORDER_LABEL.test(label.trim())) return setProblem(t('Label bad'));
-    if (!size.trim()) return setProblem(v('Enter amount'));
-    if (!price.trim()) return setProblem(v('Enter price'));
-    if (!onStep(size, market.lotSize)) return setProblem(v('Not a step', { field: v('Amount'), step: market.lotSize }));
-    if (!onStep(price, market.tickSize)) return setProblem(v('Not a step', { field: v('Price'), step: market.tickSize }));
-    const intent: OrderIntent = {
-      kind: 'place_order',
-      symbol: market.symbol,
-      side,
-      type,
-      amount: canonicalDecimal(size),
-      price: canonicalDecimal(price),
-      timeInForce: type === 'market' ? 'IOC' : (market.timeInForce[0] ?? 'GTC'),
-      reduceOnly,
-      clientOrderKey: keys.order(owner, market.symbol, draftId(Date.now(), counter.current++)),
-      builderFee: null,
-    };
-    if (status.routes) {
-      // J-derivatives-28: several venues, so the router chooses one for this order and says why.
-      const route = await venue.routePreview(owner, intent);
-      if (!route.ok) return setProblem(v('Outcome refused', { detail: route.message }));
-      setRouted({ intent, route: route.data });
-      return;
-    }
-    const preview = await venue.preview(owner, intent);
-    if (!preview.ok) {
-      // Past the open-interest cap: the venue's reason, and the room left where the venue reports both figures (J-derivatives-02 #7).
-      // The figures are read fresh from the venue, so the room is the venue's now, not the desk's last poll.
-      const fresh = preview.code === 'trade.venue.open_interest_above_cap' ? await venue.markets() : null;
-      const now = fresh?.ok ? fresh.data.value.find((m) => m.symbol === market.symbol) : undefined;
-      const room = now ? roomLeft(now) : null;
-      const refused = v('Outcome refused', { detail: preview.message });
-      return setProblem(room === null ? refused : `${refused}. ${r('Room left', { room: displayAmount(room), base: market.baseAsset })}`);
-    }
-    setReview({ intent, preview: preview.data });
-  }
-
-  async function confirm() {
-    if (!review || sending.current) return;
-    sending.current = true;
-    const answer = await run(review.intent);
-    sending.current = false;
-    hold(answer, review.intent);
-    setResult(answer);
-    setLast(answer);
-    account.reload();
-    if (answer.kind === 'outcome' && answer.outcome.accepted) await attach(review.intent, answer.outcome.order?.filled ?? '0');
-  }
-
-  /**
-   * The ticket's take profit and stop loss, attached to the entry once it filled (J-derivatives-03 #4): each on the size it
-   * filled, on the other side, and each a trigger order the person signs in their wallet.
-   */
-  async function attach(entry: OrderIntent, filledRaw: string) {
-    const legs = (
-      [
-        ['take_profit', takeProfit.trim()],
-        ['stop_loss', stopLoss.trim()],
-      ] as const
-    ).filter(([, price]) => price !== '');
-    if (entry.reduceOnly || legs.length === 0) return;
-    const filled = canonical(filledRaw);
-    if (parseAmount(filled) <= 0n) return setAttached({ state: 'nothing' });
-    setAttached({ state: 'working' });
-    const set: Array<'take_profit' | 'stop_loss'> = [];
-    for (const [kind, price] of legs) {
-      const created = await venue.createProtection({
-        owner,
-        symbol: entry.symbol,
-        kind,
-        side: entry.side === 'buy' ? 'sell' : 'buy',
-        quantity: filled,
-        triggerPrice: canonical(price),
-        triggerSource: (market.triggerSources ?? []).includes('mark') ? 'mark' : (market.triggerSources?.[0] ?? 'mark'),
-        clientOrderId: protectionClientId(Date.now(), counter.current++),
-        attachTo: entry.clientOrderKey,
-      });
-      const refused = !created.ok
-        ? { message: created.message, code: created.code ?? null }
-        : created.data.restsOn === 'venue'
-          ? refusalOf(await signPrepared(created.data), (r) => outcomeText(v, r))
-          : null;
-      if (refused) return setAttached({ state: 'failed', kind, filled, set, refusal: refused });
-      set.push(kind);
-    }
-    setAttached({ state: 'done', filled, set });
-  }
-
-  const perp = review?.preview.value.perpetual ?? null;
-  const total = review ? totalToCommit(review.preview.value) : null;
-  return (
-    <section className="dk-panel form-stack" aria-label={t('Ticket')} data-testid="venue-ticket">
-      <h2 className="dk-tab-title">{t('Ticket')}</h2>
-      <Tabs
-        items={['buy', 'sell']}
-        value={side}
-        onChange={(s) => setSide(s as 'buy' | 'sell')}
-        label={t('Ticket')}
-        labels={{ buy: t('Long'), sell: t('Short') }}
-      />
-      <div role="group" aria-label={t('Order types')} data-testid="venue-order-types">
-        {offered.map((x) => (
-          <Button key={x} variant={type === x ? 'primary' : 'secondary'} aria-pressed={type === x} onClick={() => setType(x)}>
-            {word(v, 'type', x)}
-          </Button>
-        ))}
-        {RESTING_TYPES.filter((x) => !market.orderTypes.includes(x)).map((x) => (
-          <Button key={x} variant="secondary" disabled aria-disabled="true" data-not-offered={x}>
-            {word(v, 'type', x)}: {v('Not offered')}
-          </Button>
-        ))}
-      </div>
-      <label className="field">
-        <span>{t('Size', { asset: market.baseAsset })}</span>
-        <input
-          inputMode="decimal"
-          aria-label={t('Size', { asset: market.baseAsset })}
-          value={size}
-          onChange={(e) => setSize(e.target.value)}
-        />
-      </label>
-      <label className="field">
-        <span>{type === 'market' ? t('Worst price') : t('Price')}</span>
-        <input
-          inputMode="decimal"
-          aria-label={type === 'market' ? t('Worst price') : t('Price')}
-          value={price}
-          onChange={(e) => setPrice(e.target.value)}
-        />
-      </label>
-      <label className="field">
-        <span>{p('Take profit optional')}</span>
-        <input
-          inputMode="decimal"
-          aria-label={p('Take profit optional')}
-          value={takeProfit}
-          onChange={(e) => setTakeProfit(e.target.value)}
-        />
-      </label>
-      <label className="field">
-        <span>{p('Stop loss optional')}</span>
-        <input inputMode="decimal" aria-label={p('Stop loss optional')} value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} />
-      </label>
-      <label className="field">
-        <input type="checkbox" checked={reduceOnly} onChange={(e) => setReduceOnly(e.target.checked)} />
-        <span>{p('Reduce-only')}</span>
-      </label>
-      <label className="field">
-        <span>{t('Label optional')}</span>
-        <input aria-label={t('Label optional')} value={label} onChange={(e) => setLabel(e.target.value)} />
-      </label>
-      <label className="field">
-        <span>{t('Margin asset')}</span>
-        <select aria-label={t('Margin asset')} value={marginAsset} onChange={(e) => setMarginAsset(e.target.value)}>
-          {assets.map((a) => (
-            <option key={a} value={a}>
-              {a}
-            </option>
-          ))}
-        </select>
-      </label>
-      <Button disabled={disabled} onClick={() => void openReview()}>
-        {side === 'buy' ? t('Review long') : t('Review short')}
-      </Button>
-      {problem ? (
-        <p className="failure" role="alert">
-          {problem}
-        </p>
-      ) : null}
-      <OutcomeLine result={review || routed ? null : last} owner={owner} />
-      {routed ? (
-        <RoutedReview
-          title={t('Review open', { side: side === 'buy' ? t('Long').toLowerCase() : t('Short').toLowerCase() })}
-          route={routed.route}
-          intent={routed.intent}
-          status={status}
-          owner={owner}
-          run={run}
-          resend={resend}
-          confirmLabel={side === 'buy' ? t('Open long') : t('Open short')}
-          onSent={(answer) => {
-            hold(answer, routed.intent);
-            setLast(answer);
-            account.reload();
-          }}
-          onClose={() => setRouted(null)}
-        />
-      ) : null}
-      {review ? (
-        <ReviewDialog
-          title={t('Review open', { side: side === 'buy' ? t('Long').toLowerCase() : t('Short').toLowerCase() })}
-          preview={review.preview}
-          intent={review.intent}
-          status={status}
-          account={account}
-          owner={owner}
-          run={run}
-          confirmLabel={side === 'buy' ? t('Open long') : t('Open short')}
-          result={result}
-          onConfirm={() => void confirm()}
-          onClose={() => {
-            setReview(null);
-            setResult(null);
-            setAttached(null);
-          }}
-          after={attached ? <AttachedLine attached={attached} /> : null}
-          extra={
-            perp ? (
-              <>
-                <div>
-                  <dt>{t('Initial margin')}</dt>
-                  <dd className="numeric" data-line="initial-margin">
-                    <Known value={perp.initialMargin} />
-                  </dd>
-                </div>
-                <div>
-                  <dt>{t('Liquidation price')}</dt>
-                  <dd className="numeric" data-line="liquidation">
-                    <Known value={perp.liquidationPrice} />
-                  </dd>
-                </div>
-                <div>
-                  <dt>{t('Leverage and mode')}</dt>
-                  <dd data-line="leverage">
-                    {t('Leverage value', { times: String(leverageTimes(perp.leverageBps)), mode: t(`mode_${perp.marginMode}`) })}
-                  </dd>
-                </div>
-                <div>
-                  <dt>{t('Total to commit')}</dt>
-                  <dd className="numeric" data-line="total">
-                    <Known value={total === null ? { known: false } : { known: true, value: total }} /> {market.quoteAsset}
-                  </dd>
-                </div>
-              </>
-            ) : null
-          }
-        />
-      ) : null}
-    </section>
-  );
-}
-
-type Attached =
-  | { state: 'working' }
-  | { state: 'nothing' }
-  | { state: 'done'; filled: string; set: Array<'take_profit' | 'stop_loss'> }
-  | {
-      state: 'failed';
-      kind: 'take_profit' | 'stop_loss';
-      filled: string;
-      set: Array<'take_profit' | 'stop_loss'>;
-      refusal: { message: string; code: string | null };
-    };
-
-/** What became of the take profit and stop loss attached to an entry order. */
-function AttachedLine({ attached }: { attached: Attached }) {
-  const { t } = venueProtectCopy.useCopy();
-  const setWords = (set: Array<'take_profit' | 'stop_loss'>, filled: string) =>
-    set.length === 2
-      ? t('Attached both', { filled })
-      : set[0] === 'take_profit'
-        ? t('Attached take profit', { filled })
-        : set[0] === 'stop_loss'
-          ? t('Attached stop loss', { filled })
-          : '';
-  if (attached.state === 'failed') {
-    return (
-      <div role="alert" className="failure" data-testid="venue-attached-failed">
-        {attached.set.length > 0 ? <p>{setWords(attached.set, attached.filled)}</p> : null}
-        <p>{t('Attach failed', { kind: t(`kind_${attached.kind}`).toLowerCase(), detail: attached.refusal.message })}</p>
-        {attached.refusal.code ? <p className="muted">{t('Code', { code: attached.refusal.code })}</p> : null}
-      </div>
-    );
-  }
-  return (
-    <p role="status" data-testid="venue-attached">
-      {attached.state === 'working'
-        ? t('Attaching')
-        : attached.state === 'nothing'
-          ? t('Attach nothing filled')
-          : setWords(attached.set, attached.filled)}
-    </p>
-  );
-}
-
-/** Initial margin plus the venue's fee plus our builder fee, all the venue's figures in the settle asset; null when any is not known. */
-export function totalToCommit(p: VenuePreview): string | null {
-  const perp = p.perpetual;
-  if (!perp || !perp.initialMargin.known || !p.venueFee.known || !p.builderFee.known) return null;
-  if (p.venueFee.value.asset !== p.lock.asset || p.builderFee.value.asset !== p.lock.asset) return null;
-  return sumDecimals([perp.initialMargin.value, p.venueFee.value.amount, p.builderFee.value.amount]);
-}
-
-/**
- * A market close's worst price: the owner's price protection from the venue's best price on the side the close meets,
- * as svc-trade bounds every market order (`slippageLimit`, the spot desk's own). With the cap blank or no best price on
- * that side, the mark-based price goes and svc-trade refuses it by name (`trade.slippage_cap_unset`,
- * `trade.no_reference_price`); never an unbounded order.
- */
-export function closeMarketPrice(
-  position: VenuePosition,
-  tick: string,
-  read: { value: VenueBestPrices; slippageCapBps: MaybeKnown<string> } | null,
-): string {
-  const side = position.side === 'long' ? 'sell' : 'buy';
-  const bound = read && read.slippageCapBps.known ? slippageLimit(side, read.value, read.slippageCapBps.value, tick) : null;
-  return bound ?? closeWorstPrice(position, tick);
-}
-
-/** A close's worst price: CLOSE_SLIPPAGE_PERCENT from the mark, on the tick, against the position. */
-export function closeWorstPrice(position: VenuePosition, tick: string): string {
-  const mark = parseAmount(position.markPrice);
-  const step = parseAmount(tick);
-  const raw = position.side === 'long' ? (mark * (100n - CLOSE_SLIPPAGE_PERCENT)) / 100n : (mark * (100n + CLOSE_SLIPPAGE_PERCENT)) / 100n;
-  const onTick = step > 0n ? (position.side === 'long' ? (raw / step) * step : ((raw + step - 1n) / step) * step) : raw;
-  return formatAmount(onTick);
-}
-
-function Blotter({
-  status,
-  market,
-  owner,
-  account,
-  run,
-}: {
-  status: VenueUp;
-  market: VenueMarket;
-  owner: string;
-  account: VenueAccount;
-  run: RunAction;
-}) {
-  const { t } = futuresVenueCopy.useCopy();
-  const s = spotVenueCopy.useCopy().t;
-  const [tab, setTab] = useState<'positions' | 'orders' | 'history' | 'funding'>('positions');
-  const keysHeld = useMemo(() => heldKeys(owner), [owner]);
-  const tags = useMemo(() => heldTags(owner), [owner]);
-  const tagOf = (clientOrderId: string) => tags.get(clientOrderId);
-  const [cancelResult, setCancelResult] = useState<ActionResult | null>(null);
-  // J-derivatives-04 #3, #4: a resting order changed (amended in place, or a reviewed cancel-and-replace) and orders
-  // cancelled by id, by contract and by label, singly and in one signed batch.
-  const [editing, setEditing] = useState<VenueOrder | null>(null);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const open = account.openOrders.data?.value ?? [];
-  const positions = account.positions.data;
-  return (
-    <section className="dk-panel" data-testid="venue-blotter">
-      <Tabs
-        items={['positions', 'orders', 'history', 'funding']}
-        value={tab}
-        onChange={(x) => setTab(x as typeof tab)}
-        label={t('Positions')}
-        labels={{ positions: t('Positions'), orders: t('Orders'), history: t('History'), funding: t('Funding') }}
-      />
-      {tab === 'funding' ? <VenueFunding market={market} owner={owner} venueName={status.venue.displayName} test={status.test} /> : null}
-      {tab === 'positions' ? (
-        <PositionsTable
-          positions={positions}
-          market={market}
-          owner={owner}
-          run={run}
-          test={status.test}
-          venueName={status.venue.displayName}
-          ordersPerAction={status.ordersPerAction ?? 1}
-          onDone={account.reload}
-        />
-      ) : tab === 'orders' ? (
-        <>
-          <OrdersTable
-            orders={account.openOrders.data}
-            test={status.test}
-            cancelled={[]}
-            tagOf={tagOf}
-            onEdit={setEditing}
-            select={{
-              selected,
-              header: s('Select'),
-              label: (id) => s('Select order', { id }),
-              onToggle: (id) =>
-                setSelected((now) => {
-                  const next = new Set(now);
-                  if (next.has(id)) next.delete(id);
-                  else next.add(id);
-                  return next;
-                }),
-            }}
-            onCancel={(o) => {
-              const id = o.venueClientOrderId;
-              if (!id) return;
-              const key = keysHeld.get(id);
-              const done = (r: ActionResult) => (setCancelResult(r), account.reload());
-              if (key) void run({ kind: 'cancel_order', symbol: o.symbol, clientOrderKey: key }).then(done);
-              // An order this page didn't place (a replacement, or one placed elsewhere) is cancelled by its venue id,
-              // under one key per order, so a second press is the same cancel.
-              else if ((status.cancelsPerAction ?? 0) >= 1)
-                void run(
-                  { kind: 'cancel_orders', orders: [{ symbol: o.symbol, venueClientOrderId: id }] },
-                  { actionKey: keys.cancelBatch(owner, `one-${id.slice(2)}`) },
-                ).then(done);
-            }}
-          />
-          <OutcomeLine result={cancelResult} owner={owner} />
-          <VenueDeadMan status={status} owner={owner} run={run} />
-          <VenueCancelMany
-            orders={open}
-            market={market}
-            markets={[market]}
-            status={status}
-            owner={owner}
-            run={run}
-            spotOnly={false}
-            labelOf={tagOf}
-            selected={open.filter((o) => o.venueClientOrderId && selected.has(o.venueClientOrderId))}
-            onDone={() => {
-              setSelected(new Set());
-              account.reload();
-            }}
-          />
-          {editing ? (
-            <VenueEditOrder
-              key={editing.venueClientOrderId ?? ''}
-              order={editing}
-              market={editing.symbol === market.symbol ? market : null}
-              status={status}
-              owner={owner}
-              run={run}
-              onDone={account.reload}
-              onClose={() => setEditing(null)}
-            />
-          ) : null}
-        </>
-      ) : tab === 'funding' ? null : (
-        <>
-          <Settlements owner={owner} test={status.test} />
-          <History fills={account.fills.data} test={status.test} />
-        </>
-      )}
-    </section>
-  );
-}
-
-function PositionsTable({
-  positions,
-  market,
-  owner,
-  run,
-  test,
-  venueName,
-  ordersPerAction,
-  onDone,
-}: {
-  positions: AsOf<VenuePosition[]> | null;
-  market: VenueMarket;
-  owner: string;
-  run: RunAction;
-  test: boolean;
-  venueName: string;
-  /** The most orders the venue takes in one signed action (status `ordersPerAction`). */
-  ordersPerAction: number;
-  onDone: () => void;
-}) {
-  const { t } = futuresVenueCopy.useCopy();
-  const v = venueCopy.useCopy().t;
-  const p = venueProtectCopy.useCopy().t;
-  const rows = positions?.value ?? [];
-  // The open dialog, with the position as it was when it was opened: it stays open when the position closes.
-  const [open, setOpen] = useState<{ kind: 'protect' | 'reverse'; position: VenuePosition } | null>(null);
-  const liveOf = (symbol: string) => rows.find((r) => r.symbol === symbol && parseAmount(r.size) > 0n) ?? null;
-  const dialogMarket = open && open.position.symbol === market.symbol ? market : null;
-  return (
-    <div data-testid="venue-positions">
-      <TestMark test={test} />
-      {rows.length === 0 ? (
-        <p className="muted">{t('No positions')}</p>
-      ) : (
-        <DataTable
-          label={t('Positions')}
-          headers={[
-            v('Market'),
-            v('Side'),
-            t('Size', { asset: market.baseAsset }),
-            t('Entry'),
-            t('Mark'),
-            t('Unrealised'),
-            t('Margin'),
-            t('Leverage'),
-            t('Liquidation price'),
-            '',
-          ]}
-        >
-          {rows.map((row) => (
-            <tr key={row.symbol} data-symbol={row.symbol}>
-              <td>{row.symbol}</td>
-              <td>{word(v, 'side', row.side)}</td>
-              <td className="numeric" data-cell="size">
-                {row.size}
-              </td>
-              <td className="numeric" data-cell="entry">
-                {row.entryPrice}
-              </td>
-              <td className="numeric" data-cell="mark">
-                {row.markPrice}
-              </td>
-              <td className="numeric" data-cell="unrealised">
-                {row.unrealisedPnl}
-              </td>
-              <td className="numeric" data-cell="margin">
-                {row.margin}
-              </td>
-              <td className="numeric" data-cell="leverage">
-                {`${leverageTimes(row.leverageBps)}x ${t(`mode_${row.marginMode}`)}`}
-              </td>
-              <td className="numeric" data-cell="liquidation">
-                <Known value={row.liquidationPrice} render={(x) => x} />
-              </td>
-              <td>
-                <CloseControl position={row} market={market} owner={owner} run={run} onDone={onDone} />
-                {row.symbol === market.symbol ? (
-                  <>
-                    <Button variant="secondary" onClick={() => setOpen({ kind: 'protect', position: row })}>
-                      {p('Protect button', { symbol: row.symbol })}
-                    </Button>{' '}
-                    <Button variant="secondary" onClick={() => setOpen({ kind: 'reverse', position: row })}>
-                      {p('Reverse button', { symbol: row.symbol })}
-                    </Button>
-                  </>
-                ) : null}
-              </td>
-            </tr>
-          ))}
-        </DataTable>
-      )}
-      <AsOfLine asOf={positions?.asOf ?? null} />
-      {open && dialogMarket && open.kind === 'protect' ? (
-        <ProtectDialog
-          market={dialogMarket}
-          position={liveOf(open.position.symbol)}
-          side={open.position.side}
-          owner={owner}
-          venueName={venueName}
-          run={run}
-          onClose={() => setOpen(null)}
-        />
-      ) : null}
-      {open && dialogMarket && open.kind === 'reverse' ? (
-        <ReverseDialog
-          snapshot={open.position}
-          live={liveOf(open.position.symbol)}
-          market={dialogMarket}
-          owner={owner}
-          run={run}
-          together={ordersPerAction >= 2}
-          worstPrice={(position) => closeWorstPrice(position, dialogMarket.tickSize)}
-          onDone={onDone}
-          onClose={() => setOpen(null)}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-/**
- * Close part of a position: one reduce-only order at the market with its own close id. The id is held until the venue
- * answers definitely, so a double press or a lost answer is the same close, sent once: an answer that is not definite is
- * read back by its client id and Close waits for it. After a definite answer (filled, or a refused or cancelled IOC) the
- * next press is a new close with a new id.
- */
-function CloseControl({
-  position,
-  market,
-  owner,
-  run,
-  onDone,
-}: {
-  position: VenuePosition;
-  market: VenueMarket;
-  owner: string;
-  run: RunAction;
-  onDone: () => void;
-}) {
-  const { t } = futuresVenueCopy.useCopy();
-  const v = venueCopy.useCopy().t;
-  const venue = useVenueApi();
-  const [percent, setPercent] = useState('40');
-  const [result, setResult] = useState<{ amount: string; result: ActionResult } | null>(null);
-  // The worst price is read once per close id, so a double press sends the same close at the same price.
-  const draft = useRef<{ percent: string; size: string; id: string; price: Promise<string> } | null>(null);
-  // The client id of a not-definite close the venue's own record has since settled.
-  const [settledId, setSettledId] = useState<string | null>(null);
-  const read = result?.result.kind === 'unknown' ? result.result : null;
-  const unknown = read && read.clientOrderId !== settledId ? read : null;
-
-  async function close() {
-    if (unknown) return;
-    const p = Number(percent);
-    if (!Number.isInteger(p) || p < 1 || p > 100) return;
-    // One close id per (percent, size) until a definite answer: a second press is the same close.
-    const type = market.orderTypes.includes('market') ? 'market' : 'limit';
-    if (!draft.current || draft.current.percent !== percent || draft.current.size !== position.size)
-      draft.current = {
-        percent,
-        size: position.size,
-        id: draftId(),
-        price:
-          type === 'market'
-            ? venue.bestPrices(position.symbol).then(
-                (best) => closeMarketPrice(position, market.tickSize, best.ok ? best.data : null),
-                () => closeMarketPrice(position, market.tickSize, null),
-              )
-            : Promise.resolve(closeWorstPrice(position, market.tickSize)),
-      };
-    const { id, price } = draft.current;
-    const amount = p === 100 ? position.size : partOf(position.size, p, market.lotSize);
-    const answer = await run({
-      kind: 'place_order',
-      symbol: position.symbol,
-      side: position.side === 'long' ? 'sell' : 'buy',
-      type,
-      amount,
-      price: await price,
-      timeInForce: 'IOC',
-      reduceOnly: true,
-      clientOrderKey: keys.close(owner, position.symbol, id),
-      builderFee: null,
-    });
-    if (!keepsDraft(answer)) draft.current = null;
-    setResult({ amount, result: answer });
-    onDone();
-  }
-
-  return (
-    <div className="form-stack" data-testid="venue-close">
-      <label className="field">
-        <span>{t('Close percent', { symbol: position.symbol })}</span>
-        <input
-          inputMode="numeric"
-          aria-label={t('Close percent', { symbol: position.symbol })}
-          value={percent}
-          onChange={(e) => setPercent(e.target.value)}
-        />
-      </label>
-      <Button disabled={unknown !== null} onClick={() => void close()}>
-        {t('Close button', { percent })}
-      </Button>
-      {result ? (
-        <p role="status" data-testid="venue-close-outcome">
-          {t('Close sent', { amount: displayAmount(result.amount), asset: market.baseAsset, outcome: outcomeText(v, result.result) })}
-        </p>
-      ) : null}
-      {read?.clientOrderId ? (
-        <ReadBack
-          owner={owner}
-          clientOrderId={read.clientOrderId}
-          onSettled={() => {
-            if (settledId === read.clientOrderId) return;
-            // The venue's own record settled the close: the next press is a new close.
-            draft.current = null;
-            setSettledId(read.clientOrderId);
-            onDone();
-          }}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-/** History: the closed positions' realised result and fees, summed from the venue's fills, then every fill. */
-function History({ fills, test }: { fills: AsOf<VenueFill[]> | null; test: boolean }) {
-  const { t } = futuresVenueCopy.useCopy();
-  const v = venueCopy.useCopy().t;
-  const closing = (fills?.value ?? []).filter((f) => f.realisedPnl !== null);
-  const bySymbol = new Map<string, VenueFill[]>();
-  for (const f of fills?.value ?? [])
-    if (closing.some((c) => c.symbol === f.symbol)) bySymbol.set(f.symbol, [...(bySymbol.get(f.symbol) ?? []), f]);
-  return (
-    <div data-testid="venue-history">
-      {bySymbol.size > 0 ? (
-        <DataTable label={t('Closed positions')} headers={[v('Market'), v('Realised result'), v('Venue fee'), v('Our builder fee')]}>
-          {[...bySymbol.entries()].map(([symbol, list]) => (
-            <tr key={symbol} data-closed={symbol}>
-              <td>{symbol}</td>
-              <td className="numeric" data-cell="realised">
-                {sumSigned(list.filter((f) => f.realisedPnl !== null).map((f) => f.realisedPnl!))}
-              </td>
-              <td className="numeric" data-cell="venue-fees">
-                {sumSigned(list.map((f) => f.venueFee))}
-              </td>
-              <td className="numeric" data-cell="builder-fees">
-                {sumDecimals(list.map((f) => f.builderFee))}
-              </td>
-            </tr>
-          ))}
-        </DataTable>
-      ) : null}
-      <FillsTable fills={fills} test={test} />
-    </div>
-  );
-}
-
-/** How far back the history reads the venue's settlements. */
-const SETTLEMENTS_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
-
-/**
- * The person's positions the venue settled, and orders it cancelled, when a market's deployer halted it or it split
- * (J-derivatives-27 #9 #10): each as the venue records it, with its time and realised result.
- */
-function Settlements({ owner, test }: { owner: string; test: boolean }) {
-  const { t } = futuresVenueCopy.useCopy();
-  const venue = useVenueApi();
-  const since = useMemo(() => new Date(Date.now() - SETTLEMENTS_WINDOW_MS).toISOString(), []);
-  const read = usePolled((signal) => venue.settlements(owner, since, signal), `settlements:${owner}`, VENUE_POLL_MS);
-  const rows: VenueSettlement[] = read.data?.value ?? [];
-  if (rows.length === 0) return null;
-  return (
-    <div data-testid="venue-settlements">
-      <DataTable
-        label={t('Settlements')}
-        headers={[
-          t('Settlement market'),
-          t('Settlement why'),
-          t('Settlement position'),
-          t('Settlement price'),
-          t('Settlement result'),
-          t('Settlement cancelled'),
-          t('Settlement time'),
-        ]}
-      >
-        {rows.map((s) => (
-          <tr key={`${s.symbol}:${s.settledAt}`} data-settled={s.symbol} data-kind={s.kind} data-at={s.settledAt}>
-            <td>
-              {s.symbol} <TestMark test={test} />
-            </td>
-            <td data-cell="why">{t(`settlement_${s.kind}`)}</td>
-            <td className="numeric" data-cell="position">
-              {s.side === null ? t('Settlement no position') : t('Settlement position value', { side: t(`side_${s.side}`), size: s.size })}
-            </td>
-            <td className="numeric" data-cell="price">
-              {s.price}
-            </td>
-            <td className="numeric" data-cell="realised">
-              {s.realisedPnl}
-            </td>
-            <td className="numeric" data-cell="cancelled">
-              {String(s.cancelledOrders.length)}
-            </td>
-            <td data-cell="time">
-              <time dateTime={s.settledAt}>{s.settledAt}</time>
-            </td>
-          </tr>
-        ))}
-      </DataTable>
-    </div>
-  );
-}
-
-const sumSigned = (values: string[]) => formatAmount(values.reduce((total, x) => total + parseAmount(x), 0n));
+/** A position line in the chart's words: "Long 0.25 · +285.00", "Stop −260.00", "Target +890.00", "Liquidation, est.". */

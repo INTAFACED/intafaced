@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +15,7 @@ import {
   rewardOwedAccount,
   rewardsEngine,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
   type RewardCeiling,
 } from '@intafaced/ledger-client';
@@ -105,7 +106,7 @@ async function joined(over: Partial<CampaignDefinitionInput> = {}, who = ME) {
 /** svc-ledger with the custodial layer off: a post that touches a customer account is refused; `frozen` refuses all. */
 function custodyOff(inner: MemoryLedger) {
   const mode = { frozen: false, loseNextReply: false, posts: [] as string[] };
-  const ledger: LedgerClient = {
+  const ledger: MemoryLedgerBook = {
     post: async (request: PostRequest) => {
       if (mode.frozen) throw new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
       if (movesCustomerBalance(request.entries)) throw new LedgerError('custody layer off', CUSTODY_LAYER_OFF_CODE);
@@ -132,7 +133,7 @@ let saga: PayoutSaga;
 let clock: Date | null = null;
 
 function wireUp(ceiling: RewardCeiling | undefined) {
-  saga = new PayoutSaga({ sql: db!.sql, ledger: wire.ledger, reconcileAfterSeconds: 1, rewardCeiling: ceiling });
+  saga = new PayoutSaga({ sql: db!.sql, ledger: campaignsLedgerOver(wire.ledger), reconcileAfterSeconds: 1, rewardCeiling: ceiling });
   tasks = new TaskService({
     sql: db!.sql,
     participants,

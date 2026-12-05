@@ -12,9 +12,14 @@ import {
 } from '@simplewebauthn/server';
 import { transaction } from '@intafaced/db';
 import type { Sql } from 'postgres';
-import { checkMayAddFactor, type FactorActor } from './factor-gate.js';
+import { z } from 'zod';
+import { accountHasSecondFactor, checkMayAddFactor, type FactorActor } from './factor-gate.js';
 import { queueFactorChangedNotice } from './factor-changed-notice.js';
+import { assertNotSecurityLocked } from './security-lock.js';
 import { SqlChallengeStore, type ChallengeStorePort } from './webauthn.js';
+import { syncNavigatorSessionClosed } from '../agents/navigator-session-projection-sync.js';
+
+const RevokedSessionRow = z.object({ id: z.string() });
 
 export class EnrollPasskeyError extends Error {
   constructor(
@@ -232,11 +237,12 @@ export async function enrollPasskey(
   // passkey cannot be written back. The add-a-factor gate runs here too, on the
   // locked row: the router's unlocked check is only a fast refusal, and two
   // parallel password-only first-factor enrolments would otherwise both pass it.
-  await transaction(sql, async (tx) => {
+  const revokedIds = await transaction(sql, async (tx) => {
     const locked = await tx<Array<{ totp_secret: string | null; webauthn_creds: unknown }>>`
       SELECT totp_secret, webauthn_creds FROM users WHERE id = ${userId} FOR UPDATE
     `;
     if (!locked[0]) throw new EnrollPasskeyError('User not found', 'auth.not_found');
+    await assertNotSecurityLocked(tx, userId);
     checkMayAddFactor(locked[0], actor);
     const existing = asCreds(locked[0].webauthn_creds);
     if (existing.some((c) => c.credentialId === stored.credentialId)) {
@@ -246,6 +252,7 @@ export async function enrollPasskey(
     if (limits.maxPerAccount !== undefined && existing.length >= limits.maxPerAccount) {
       throw new EnrollPasskeyError('Passkey limit reached', 'identity.passkey_limit');
     }
+    const isFirstFactor = !accountHasSecondFactor(locked[0]);
     const next = [...existing, stored];
     await tx`
       UPDATE users
@@ -253,6 +260,19 @@ export async function enrollPasskey(
        WHERE id = ${userId}
     `;
     await queueFactorChangedNotice(tx, { userId, change: 'passkey_added', now: new Date() });
+    if (isFirstFactor && actor.sessionId) {
+      const revoked = RevokedSessionRow.array().parse(
+        await tx`
+          UPDATE sessions
+             SET revoked = true
+           WHERE user_id = ${userId} AND revoked = false AND id <> ${actor.sessionId}
+           RETURNING id
+        `,
+      );
+      return revoked.map((r) => r.id);
+    }
+    return [];
   });
+  for (const id of revokedIds) await syncNavigatorSessionClosed(sql, id);
   return { credentialId: stored.credentialId };
 }

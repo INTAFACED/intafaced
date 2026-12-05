@@ -39,6 +39,8 @@ import { TIMEFRAMES } from './trade-api';
 import { PriceAlerts } from './PriceAlerts';
 import { utc8DailyStart } from './daily-history';
 import { currentRoute, subscribeRoute } from '../../shared/route-watch';
+import { boxColours } from '../../shared/box-colours';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** A trade print the chart accepts: a positive price and quantity. */
 const printSchema = tradePrintSchema.extend({
@@ -130,7 +132,7 @@ function ZonedSource({ metadata }: { metadata: DailyMetadata }) {
         k="dailyZoneWindow"
         params={{
           source: metadata.sourceInterval,
-          days: metadata.priorDates,
+          count: metadata.priorDates,
           since: tradeDate(metadata.sinceMs),
           read: tradeDate(metadata.readAtMs),
         }}
@@ -175,8 +177,8 @@ type Engine = {
   LineSeries: unknown;
   HistogramSeries: unknown;
 };
-function chartAppearance() {
-  const css = getComputedStyle(document.documentElement),
+function chartAppearance(box: Element | null) {
+  const css = { getPropertyValue: boxColours(box) },
     up = css.getPropertyValue('--chart-up').trim() || css.getPropertyValue('--color-positive').trim() || '#c8f64a',
     down = css.getPropertyValue('--chart-down').trim() || css.getPropertyValue('--color-negative').trim() || '#f05a68',
     background = css.getPropertyValue('--color-shell').trim() || '#111111',
@@ -241,7 +243,7 @@ function ema(values: number[], period: number) {
     return current;
   });
 }
-function addStudies(chart: ChartApi, engine: Engine, bars: Bar[], studies: Study[]) {
+function addStudies(chart: ChartApi, engine: Engine, bars: Bar[], studies: Study[], box: Element) {
   const updates: ((bars: Bar[]) => void)[] = [];
   let nextPane = 1;
   const line = (calculate: (bars: Bar[]) => (number | null)[], color: string, pane = 0) => {
@@ -267,9 +269,9 @@ function addStudies(chart: ChartApi, engine: Engine, bars: Bar[], studies: Study
   if (studies.includes('Volume')) {
     const series = chart.addSeries(engine.HistogramSeries, { priceFormat: { type: 'volume' }, priceLineVisible: false }, nextPane++);
     updates.push((rows) => {
-      const css = getComputedStyle(document.documentElement),
-        up = css.getPropertyValue('--chart-up').trim() || css.getPropertyValue('--color-positive').trim(),
-        down = css.getPropertyValue('--chart-down').trim() || css.getPropertyValue('--color-negative').trim();
+      const v = boxColours(box),
+        up = v('--chart-up') || v('--color-positive'),
+        down = v('--chart-down') || v('--color-negative');
       series.setData(rows.map((row) => ({ time: row.time, value: row.volume, color: row.close >= row.open ? up : down })));
     });
   }
@@ -657,7 +659,7 @@ export function MarketChart({
       ready: () => resource.status === 'ready' && resource.data.rows.length > 0 && history.current(),
       admit: () => history.current() && comparison.current(),
       build: (engine: Engine, element: HTMLElement, session: ChartSession<ChartApi>) => {
-        const appearance = chartAppearance();
+        const appearance = chartAppearance(element);
         try {
           const bars = chartBars(barHistory.current, type);
           rawPrice.current = new Map(barHistory.current.map((row) => [Math.floor(row[0] / 1000), row[4]]));
@@ -668,11 +670,14 @@ export function MarketChart({
             timeScale: { ...appearance.chart.timeScale, timeVisible: true },
             localization: {
               timeFormatter: (timestamp: number) =>
-                new Intl.DateTimeFormat(preferences.language, {
-                  dateStyle: 'short',
-                  timeStyle: 'short',
-                  ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
-                }).format(new Date(timestamp * 1000)),
+                dateTimeFormatter(
+                  {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                    ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
+                  },
+                  preferences.language,
+                ).format(new Date(timestamp * 1000)),
             },
             crosshair: { mode: 0 },
           });
@@ -682,7 +687,7 @@ export function MarketChart({
             borderVisible: false,
           });
           series.setData(type === 'Line' ? bars.map((bar) => ({ time: bar.time, value: bar.close })) : bars);
-          studyUpdate.current = addStudies(chart, engine, chartBars(barHistory.current, 'Candles'), studies);
+          studyUpdate.current = addStudies(chart, engine, chartBars(barHistory.current, 'Candles'), studies, element);
           if (phone) chart.panes().forEach((pane, index) => pane.setStretchFactor(index === 0 ? 4 : 1));
           orderLines.current = [];
           fillLines.current = [];
@@ -730,7 +735,7 @@ export function MarketChart({
         studyUpdate.current = null;
       },
       restyle: () => {
-        const appearance = chartAppearance();
+        const appearance = chartAppearance(host.current);
         chartRef.current?.applyOptions(appearance.chart);
         seriesRef.current?.applyOptions(appearance.series);
         studyUpdate.current?.(chartBars(barHistory.current, 'Candles'));
@@ -771,13 +776,12 @@ export function MarketChart({
     () => {
       const lines: Record<string, unknown>[] = [];
       if (preferences.showFills && fills.resource.status === 'ready') {
-        const css = getComputedStyle(document.documentElement);
+        const v = boxColours(host.current);
         for (const fill of fills.resource.data)
           lines.push({
             price: chartValue(fill.price),
             color:
-              css.getPropertyValue(fill.side === 'buy' ? '--chart-up' : '--chart-down').trim() ||
-              css.getPropertyValue(fill.side === 'buy' ? '--color-positive' : '--color-negative').trim(),
+              v(fill.side === 'buy' ? '--chart-up' : '--chart-down') || v(fill.side === 'buy' ? '--color-positive' : '--color-negative'),
             lineStyle: 3,
             lineWidth: 1,
             title: copy.t('chartFill', { id: fill.id.slice(0, 6) }),
@@ -796,9 +800,9 @@ export function MarketChart({
       for (const position of positions ?? []) {
         if (position.symbol !== market.symbol) continue;
         for (const [kind, title, value, color] of [
-          ['entry', copy.t('positionEntry', { side: position.side }), position.entryPrice, 'var(--color-warning)'],
+          ['entry', copy.t('positionEntry', { side: position.side }), position.entryPrice, 'var(--lit-warn-text)'],
           ['mark', copy.t('positionAcceptedMark'), position.markPrice, 'var(--color-muted)'],
-          ['liquidation', copy.t('positionLiquidation'), position.liquidationPrice, 'var(--color-negative)'],
+          ['liquidation', copy.t('positionLiquidation'), position.liquidationPrice, 'var(--lit-down)'],
         ] as const) {
           if (
             (!showPosition && kind === 'entry') ||
@@ -809,7 +813,7 @@ export function MarketChart({
             !Number.isFinite(chartValue(value))
           )
             continue;
-          const resolvedColor = getComputedStyle(document.documentElement).getPropertyValue(color.slice(4, -1)).trim();
+          const resolvedColor = boxColours(host.current)(color.slice(4, -1));
           lines.push({
             price: chartValue(value),
             color: resolvedColor,
@@ -1260,10 +1264,10 @@ export function MarketChart({
       </div>
       {stageDestination === 'trade' && inspected && !tool && resource.status === 'ready' && selectionCurrent() && (
         <div className="trade-holding-close">
-          <span className="muted">
+          <span className="lt-muted">
             <CopyText k="holdingSelectedClose" params={{ base: market.base, quote: market.quote }} />
           </span>
-          <strong className="numeric">{inspected[4]}</strong>
+          <strong className="lt-num">{inspected[4]}</strong>
           <Button
             onClick={() => {
               if (selectionCurrent()) onStagePrice(inspected[4], selectionCurrent);
@@ -1271,7 +1275,7 @@ export function MarketChart({
           >
             <CopyText k="holdingUseClose" />
           </Button>
-          <span className="muted">
+          <span className="lt-muted">
             <CopyText k="holdingDraftOnly" params={{ symbol: market.symbol }} />
           </span>
         </div>
@@ -1355,7 +1359,7 @@ export function MarketChart({
     </section>
   );
 }
-export function SecondaryChart({
+function SecondaryChart({
   api,
   symbol,
   interval,
@@ -1390,18 +1394,21 @@ export function SecondaryChart({
       admit: () => result.current(),
       build: (engine: Engine, element: HTMLElement, session: ChartSession<ChartApi>) => {
         try {
-          const appearance = chartAppearance();
+          const appearance = chartAppearance(element);
           const chart = engine.createChart(element, {
             autoSize: true,
             ...appearance.chart,
             timeScale: { ...appearance.chart.timeScale, timeVisible: true },
             localization: {
               timeFormatter: (timestamp: number) =>
-                new Intl.DateTimeFormat(preferences.language, {
-                  dateStyle: 'short',
-                  timeStyle: 'short',
-                  ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
-                }).format(new Date(timestamp * 1000)),
+                dateTimeFormatter(
+                  {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                    ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
+                  },
+                  preferences.language,
+                ).format(new Date(timestamp * 1000)),
             },
           });
           session.chart = chart;
@@ -1424,7 +1431,7 @@ export function SecondaryChart({
         seriesRef.current = null;
       },
       restyle: () => {
-        const appearance = chartAppearance();
+        const appearance = chartAppearance(host.current);
         chartRef.current?.applyOptions(appearance.chart);
         seriesRef.current?.applyOptions(appearance.series);
       },

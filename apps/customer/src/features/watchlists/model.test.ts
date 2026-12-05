@@ -7,14 +7,17 @@ import {
   createList,
   hasSymbol,
   listedSymbol,
+  moveSymbol,
   nextSort,
   quoteState,
   removeSymbol,
+  renameList,
   rowsOf,
   searchMarkets,
   setSectionCollapsed,
   slugId,
   sortRows,
+  symbolsOf,
   type WatchRow,
 } from './model';
 import { exportFileName, exportListCsv, importSummary, readImportCsv, splitCsvLine } from './csv';
@@ -71,6 +74,16 @@ describe('watchlist lists', () => {
     expect(hasSymbol(lists[0]!, 'ETH/USDT')).toBe(true);
     lists = removeSymbol(lists, 'majors', 'BTC/USDT');
     expect(lists[0]!.sections[0]!.symbols).toEqual([]);
+  });
+
+  it('renames a list, trimmed, keeping its id and its rows', () => {
+    let lists: WatchlistsValue = addSymbol(createList(createList([], 'Majors'), 'Alts'), 'majors', 'main', 'BTC/USDT');
+    lists = renameList(lists, 'majors', '  Core  ');
+    expect(lists.map((list) => [list.id, list.name])).toEqual([
+      ['majors', 'Core'],
+      ['alts', 'Alts'],
+    ]);
+    expect(symbolsOf(lists[0]!)).toEqual(['BTC/USDT']);
   });
 
   it('minimises a section without touching its rows', () => {
@@ -132,6 +145,15 @@ describe('search and the listing', () => {
     expect(listedSymbol(listing, 'BTC/USDT')?.symbol).toBe('BTC/USDT');
     expect(listedSymbol(listing, 'DOGE/USDT')).toBeUndefined();
   });
+
+  it('names a listed venue market from its symbol typed in any case (#12017)', () => {
+    const venues = [...listing, market('BTC-PERP'), market('xyz:TSLA-PERP')];
+    expect(listedSymbol(venues, 'BTC-PERP')?.symbol).toBe('BTC-PERP');
+    expect(listedSymbol(venues, 'btc-perp')?.symbol).toBe('BTC-PERP');
+    expect(listedSymbol(venues, 'XYZ:tsla-perp')?.symbol).toBe('xyz:TSLA-PERP');
+    expect(listedSymbol(venues, 'btc-usdt')?.symbol).toBe('BTC/USDT');
+    expect(listedSymbol(venues, 'eth-perp')).toBeUndefined();
+  });
 });
 
 describe('CSV in and out', () => {
@@ -182,5 +204,19 @@ describe('the device view', () => {
     store.data['intafaced.customer.watchlists.view.v1:u1'] = '{"sort":{"column":"nope","direction":"asc"},"widths":{"last":9999}}';
     expect(readWatchlistView('u1', store)).toEqual({ sort: null, widths: {} });
     expect(readWatchlistView('u1', null)).toEqual(DEFAULT_VIEW);
+  });
+});
+
+describe('moving a symbol', () => {
+  const section = (id: string, symbols: string[]) => ({ id, title: id, collapsed: false, symbols });
+  const lists: WatchlistsValue = [{ id: 'mine', name: 'Mine', flag: null, sections: [section('a', ['A', 'B']), section('b', ['C'])] }];
+  const order = (value: WatchlistsValue) => value[0]!.sections.map((one) => one.symbols);
+
+  it('trades places with its neighbour, across a section’s edge too, and stops at the ends', () => {
+    expect(order(moveSymbol(lists, 'mine', 'B', -1))).toEqual([['B', 'A'], ['C']]);
+    expect(order(moveSymbol(lists, 'mine', 'B', 1))).toEqual([['A', 'C'], ['B']]);
+    expect(order(moveSymbol(lists, 'mine', 'A', -1))).toEqual([['A', 'B'], ['C']]);
+    expect(order(moveSymbol(lists, 'mine', 'C', 1))).toEqual([['A', 'B'], ['C']]);
+    expect(order(moveSymbol(lists, 'mine', 'GONE', 1))).toEqual([['A', 'B'], ['C']]);
   });
 });

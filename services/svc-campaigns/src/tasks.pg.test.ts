@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +13,7 @@ import {
   recipes,
   rewardsEngine,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import type { CampaignParticipant } from '@intafaced/contracts';
@@ -129,7 +130,7 @@ const fill = (userId: string, over: Partial<FillEvent> = {}): FillEvent => ({
  */
 function flaky(inner: MemoryLedger) {
   const mode = { next: 'ok' as 'ok' | 'lose-reply' | 'never-sent', frozen: false };
-  const ledger: LedgerClient = {
+  const ledger: MemoryLedgerBook = {
     post: async (request: PostRequest) => {
       if (mode.frozen) throw new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
       const now = mode.next;
@@ -217,7 +218,7 @@ if (!db) {
       book = new MemoryLedger();
       wire = flaky(book);
       clock = null;
-      saga = new PayoutSaga({ sql: db.sql, ledger: wire.ledger, reconcileAfterSeconds: 1 });
+      saga = new PayoutSaga({ sql: db.sql, ledger: campaignsLedgerOver(wire.ledger), reconcileAfterSeconds: 1 });
       tasks = new TaskService({
         sql: db.sql,
         participants,
@@ -327,7 +328,7 @@ if (!db) {
       expect(claimed.reward.reason).toBe('ledger.insufficient_funds');
       expect(claimed.reward.rewardKey).toBe(rewardKeyOf(c.id, ME, 'once'));
       // The budget holds the reward while it waits.
-      expect((await campaigns().get({ id: c.id, accountId: ME })).budget.left).toBe('90');
+      expect((await campaigns().get({ id: c.id, accountId: ME })).budget?.left).toBe('90');
 
       await earnFees('25');
       expect(await code(tasks.approveFunding({ reference: 'TEST-none', actor: B }))).toBe('campaigns.funding_unknown');
@@ -354,7 +355,7 @@ if (!db) {
       await tasks.claim({ campaignId: c.id, accountId: ME });
       await reconcileLater();
       expect(await free(ME)).toBe(parseAmount('10'));
-      expect((await campaigns().get({ id: c.id, accountId: ME })).budget.left).toBe('90');
+      expect((await campaigns().get({ id: c.id, accountId: ME })).budget?.left).toBe('90');
       await reconciles(parseAmount('20'));
     });
 
@@ -400,7 +401,7 @@ if (!db) {
       expect(p.reward?.reason).toBe('campaigns.claim_expired');
       const again = await tasks.claim({ campaignId: c.id, accountId: ME });
       expect(again).toMatchObject({ created: false, reward: { state: 'forfeited' } });
-      expect((await campaigns().get({ id: c.id, accountId: ME })).budget.left).toBe('100');
+      expect((await campaigns().get({ id: c.id, accountId: ME })).budget?.left).toBe('100');
       expect(await free(ME)).toBe(0n);
     });
 
@@ -444,7 +445,7 @@ if (!db) {
       expect(claimed.reward).toMatchObject({ state: 'held', ledgerTxId: null });
       const until = new Date(claimed.reward.holdUntil!).getTime();
       expect(Math.abs(until - (Date.now() + 600_000))).toBeLessThan(5_000);
-      expect((await campaigns().get({ id: c.id, accountId: ME })).budget.left).toBe('90');
+      expect((await campaigns().get({ id: c.id, accountId: ME })).budget?.left).toBe('90');
       // Before the hold ends: claiming again, the reconciler and a release pass post nothing.
       expect(await tasks.claim({ campaignId: c.id, accountId: ME })).toMatchObject({ created: false, reward: { state: 'held' } });
       expect(await tasks.releaseHolds()).toBe(0);

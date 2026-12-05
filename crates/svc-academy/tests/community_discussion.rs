@@ -11,8 +11,8 @@
     reason = "a test: a failure is the point"
 )]
 
-mod community_support;
-mod support;
+use crate::community_support;
+use crate::support;
 
 use std::sync::Mutex;
 
@@ -667,4 +667,34 @@ fn the_door_posts_with_the_owner_limits_and_refuses_by_name_while_they_are_blank
         Some(&Json::obj([("courseSlug", Json::str("risk-basics"))])),
     ));
     assert_eq!(cause, "academy.enrolment_required");
+}
+
+/// #10298: a request id already used on one course, sent again on another, refuses `academy.request_reused` and
+/// writes nothing; it never answers with the first course's post.
+#[test]
+fn reusing_a_client_request_id_on_another_course_refuses_request_reused() {
+    let Some((db, store)) = setup() else { return };
+    course(&db);
+    let other_id = community_support::course(&db, "markets-101", "published", STAFF, NOW_ISO);
+    community_support::enrol(&db, &other_id, ME, NOW_ISO);
+    post(&store, LIMITS, &Post::default()).unwrap();
+    let d = Post::default();
+    let second = discussion::create_post(
+        &Db(&store),
+        LIMITS,
+        &NewPost {
+            course_slug: "markets-101",
+            topic_slug: "general",
+            kind: d.kind,
+            title: d.title,
+            body: d.body,
+            anonymous: false,
+            image: None,
+            client_request_id: d.request,
+            user_id: ME,
+            now: now(),
+        },
+    );
+    assert_eq!(code(second), "academy.request_reused");
+    assert_eq!(count(&db, "discussion_posts"), "1");
 }

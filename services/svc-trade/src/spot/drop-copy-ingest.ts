@@ -7,7 +7,8 @@
  * Never ui, never fix (FIX already publishes acks), never guessed ws/algo/broker.
  */
 
-import { serviceCallSigner, type ServiceAuthMode, type ServiceSigner } from '@intafaced/contracts';
+import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { FIX_DROP_COPY_FILL } from '@intafaced/contracts/fix-procedures';
 import { callHttpRecord } from '@intafaced/contracts/procedure-http';
 import type { ProcedureInput } from '@intafaced/contracts/procedure';
@@ -49,13 +50,17 @@ function readNonEmpty(raw: string | null | undefined): string | null {
   return trimmed.length === 0 ? null : trimmed;
 }
 
-/** Awaited after ledger settle; never throws. */
-export async function fireDropCopyFill(port: DropCopyIngestPort, fill: DropCopyFillWire): Promise<void> {
+/** Awaited after ledger settle; never throws. A fill whose fields cannot be read is not posted and is logged. */
+export async function fireDropCopyFill(
+  port: DropCopyIngestPort,
+  fillId: string,
+  fill: DropCopyFillWire | (() => Promise<DropCopyFillWire>),
+): Promise<void> {
   try {
-    await port.postFill(fill);
+    await port.postFill(typeof fill === 'function' ? await fill() : fill);
   } catch (err) {
     console.warn(
-      `svc-trade: drop-copy ingest failed fillId=${fill.fillId} — fill already settled`,
+      `svc-trade: drop-copy ingest failed fillId=${fillId} — fill already settled`,
       err instanceof Error ? err.message : String(err),
     );
   }

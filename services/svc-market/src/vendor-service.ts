@@ -1,4 +1,5 @@
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { transaction, type Queryable } from '@intafaced/db';
 import { withMarketSpan } from './tracing.js';
 import { decideVendorSlot, usableSlots, type SlotDecision } from './slot-access.js';
@@ -163,6 +164,15 @@ export interface VendorStatusEventRecord {
   actorScope: string;
   createdAt: string;
 }
+
+/** The one column `userIdOf` reads, parsed where it is read. */
+const VendorUserRow = z.object({ user_id: z.string().uuid() });
+
+/** Post-await status and open slot ref for `entitledListingRefs`, parsed where read. */
+const EntitledSlotRow = z.object({
+  status: z.enum(['applied', 'approved', 'rejected', 'suspended']),
+  ref: z.string().nullable(),
+});
 
 interface VendorRow {
   id: string;
@@ -1005,6 +1015,9 @@ export class VendorService {
    * which listings stay sellable: oldest open slot first (`claimed_at ASC`),
    * cap = usable. Excess refs refuse with `market.listing_over_capacity`.
    *
+   * Re-reads vendor status and open slots together in one snapshot after the
+   * stake await so a revocation or slot release in flight never grants refs.
+   *
    * Throws `market.stake_unavailable` the same way `listingEligibility` does —
    * "we could not check" is not a vendor finding.
    */
@@ -1016,18 +1029,40 @@ export class VendorService {
     if (!row || row.status !== 'approved') return new Set();
 
     const entitlement = await this.stakes.entitlementOf(row.user_id);
-    const slots = await this.sql<Array<{ ref: string | null }>>`
-      SELECT ref FROM market.vendor_slots
-       WHERE vendor_id = ${vendorId} AND released_at IS NULL
-       ORDER BY claimed_at ASC
-    `;
-    const usable = usableSlots({ status: row.status, capacity: entitlement.vendorSlots }, { open: slots.length });
+
+    const rows = EntitledSlotRow.array().parse(
+      await this.sql`
+        SELECT v.status, s.ref
+          FROM market.vendors v
+          LEFT JOIN market.vendor_slots s
+            ON s.vendor_id = v.id AND s.released_at IS NULL
+         WHERE v.id = ${vendorId}
+         ORDER BY s.claimed_at ASC, s.id ASC
+      `,
+    );
+    const currentStatus = rows[0]?.status;
+    if (!currentStatus || currentStatus !== 'approved') return new Set();
+
+    const openRefs: string[] = [];
+    for (const r of rows) {
+      if (r.ref !== null) openRefs.push(r.ref);
+    }
+    const usable = usableSlots({ status: currentStatus, capacity: entitlement.vendorSlots }, { open: openRefs.length });
     const out = new Set<string>();
-    for (const s of slots) {
+    for (const ref of openRefs) {
       if (out.size >= usable) break;
-      if (s.ref) out.add(s.ref);
+      out.add(ref);
     }
     return out;
+  }
+
+  /**
+   * The user behind a vendor, for a read svc-market makes on the server (the listing's track record in svc-trade).
+   * Never sent to a client: the public listing names the seller by their vendor profile only.
+   */
+  async userIdOf(vendorId: string): Promise<string | null> {
+    const [row] = VendorUserRow.array().parse(await this.sql`SELECT user_id FROM market.vendors WHERE id = ${vendorId}`);
+    return row?.user_id ?? null;
   }
 
   /**

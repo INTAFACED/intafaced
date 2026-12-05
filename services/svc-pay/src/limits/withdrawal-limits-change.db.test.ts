@@ -1,9 +1,10 @@
+import { payLedgerOver } from '../ledger-client.js';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SESSION_SCOPES, type Principal } from '@intafaced/auth';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import type { ActionApprovalConsumeInput } from '@intafaced/contracts';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
@@ -42,7 +43,7 @@ const migrations = readdirSync(drizzleDir)
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_withdrawal_limit_change_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -288,7 +289,7 @@ describe('owner-set withdrawal limits (real Postgres)', () => {
     const noOverride: LimitOverrideOf = async () => null;
     /** `null` leaves the override read unwired. */
     const money = (tierOf?: KycTierOf, mode: 'off' | 'required' = 'required', overrideOf: LimitOverrideOf | null = noOverride) =>
-      new UserMoneyService(db.sql, ledger, rails, {
+      new UserMoneyService(db.sql, payLedgerOver(ledger), rails, {
         operatorCreditRails: ['card-sandbox'],
         guards: composeGuards(
           createWithdrawalLimitGuards({ sql: db.sql, mode, source: source(), tierOf, overrideOf: overrideOf ?? undefined }),
@@ -466,7 +467,7 @@ describe('owner-set withdrawal limits (real Postgres)', () => {
     });
 
     it('a service with no reader wired refuses rather than answering', async () => {
-      const bare = new UserMoneyService(db.sql, ledger, rails, { operatorCreditRails: [] });
+      const bare = new UserMoneyService(db.sql, payLedgerOver(ledger), rails, { operatorCreditRails: [] });
       expect((await refusal(bare.withdrawalAllowance(USER, 'USDT'))).code).toBe('pay.guard_withdrawal_limits_unwired');
     });
   });

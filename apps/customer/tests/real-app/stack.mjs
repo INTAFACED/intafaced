@@ -101,6 +101,13 @@ export function recordSignIn(url, body) {
 }
 
 /** One file per journey run, so a later step (a new worker after a failure) finds the account an earlier step made. */
+/** The account an earlier step of `journey` kept in its journey state (`run.write({ who })`); a step with none fails in words. */
+export function stepAccount(run, journey) {
+  const kept = run.read().who;
+  if (!kept) throw new Error(`${journey}: step 1 left no account, so this step has no one to sign in`);
+  return kept;
+}
+
 export function journeyState(id) {
   const file = path.join(RUN, `${id}.json`);
   return {
@@ -247,6 +254,18 @@ const run = (script, args, timeout) =>
   });
 
 /**
+ * Gives `fetch` a new connection pool, so the next request opens its own socket. Edge closes an idle kept-alive socket
+ * after 72 s; a worker blocked in a stack tool does not see it, and a request sent as the block ends goes out on the
+ * closed socket ("other side closed"). Requests already in flight finish on the old pool. Node has no
+ * public name for its own pool; real-app-fresh-sockets.test.mjs fails if a Node release moves it.
+ */
+function freshSockets() {
+  const pool = Symbol.for('undici.globalDispatcher.1');
+  // Unset until the process's first fetch: there is no old socket to leave behind.
+  if (globalThis[pool]) globalThis[pool] = new globalThis[pool].constructor();
+}
+
+/**
  * A stack tool, as `node tooling/scripts/<script> ...args`; returns its output. A failure, a timeout included, carries
  * the tool's own stdout and stderr.
  */
@@ -256,6 +275,8 @@ export function tool(script, ...args) {
     return run(script, args, TOOL_CAP_MS);
   } catch (error) {
     throw toolError(error, script, args);
+  } finally {
+    freshSockets();
   }
 }
 
@@ -373,6 +394,18 @@ export function restartWithSetting(service, envKey, value) {
     if (before === undefined) delete process.env[envKey];
     else process.env[envKey] = before;
   }
+}
+
+/** The LOCAL-TEST text-message codes the stack sent to `phone` (svc-identity's sms-outbox.log), oldest first. */
+export function textedCodes(phone) {
+  const file = stackFile('sms-outbox.log');
+  if (!existsSync(file)) return [];
+  const digits = phone.replace(/\D/g, '');
+  return readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((line) => line.replace(/\D/g, '').includes(digits))
+    .map((line) => /code=(\d{6})/.exec(line)?.[1])
+    .filter(Boolean);
 }
 
 /** Every LOCAL-TEST sign-up code the stack's identity service mailed to `email`, oldest first (its outbox file). */
@@ -579,6 +612,24 @@ const frozenAt = new Map();
 export async function staffRestore(userId, reason = 'LOCAL TEST journey freeze lifted') {
   const expectedVersion = frozenAt.get(userId);
   if (!expectedVersion) throw new Error(`no staffFreeze of ${userId} in this run to lift`);
+  await restoreAt(userId, expectedVersion, reason);
+}
+
+/**
+ * Lifts a freeze a founder set some other way (the console's Account controls), at the version identity holds now, the
+ * same two-founder way as `staffRestore`.
+ */
+export async function staffRestoreCurrent(userId, reason = 'LOCAL TEST journey freeze lifted') {
+  const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
+  const ctx = await gates.makeContext({ log: () => {} });
+  const founders = await gates.approverSessions(ctx);
+  const read = await ctx.edge.query('identity', 'accountControls.getState', { target: { area: 'identity', userId } }, founders.a.token);
+  const current = read.json?.result?.data;
+  if (!current?.restricted) throw new Error(`no freeze of ${userId} to lift: ${read.status} ${read.text.slice(0, 300)}`);
+  await restoreAt(userId, current.version, reason);
+}
+
+async function restoreAt(userId, expectedVersion, reason) {
   const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
   const ctx = await gates.makeContext({ log: () => {} });
   const founders = await gates.approverSessions(ctx);

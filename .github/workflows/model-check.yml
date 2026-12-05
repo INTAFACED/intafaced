@@ -1,5 +1,6 @@
-# Model check: every TLA+ model in the repo (services/<service>/model/, found by tooling/ci/model-check.mjs) on every
-# pull request that touches a modelled service, a file under services/ or packages/ a model's COVERS files name, or
+# Model check: every TLA+ model in the repo (services/<service>/model/ or crates/<service>/model/, found by
+# tooling/ci/model-check.mjs) on every pull request that touches a modelled service, a file under services/, packages/
+# or crates/ a model's COVERS files name, or
 # this check. Each model's check.sh
 # must pass the code as it is and show each deliberately broken version failing on its rule.
 #
@@ -19,6 +20,7 @@ on:
     paths:
       - services/**
       - packages/**
+      - crates/**
       - .github/workflows/model-check.yml
       - tooling/ci/model-check.mjs
   workflow_dispatch:
@@ -43,31 +45,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - name: Plan
         id: plan
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
-          PR: ${{ github.event.pull_request.number }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
         run: |
           set -euo pipefail
           changed="$RUNNER_TEMP/changed.txt"
           all=false
+          # Read from git, never the API, so a spent hourly budget can't fail it: a pull request's checkout is its merge
+          # commit, whose first parent is the base. A rename counts under both names.
           case "$EVENT" in
-            pull_request)
-              gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate --jq '.[] | .filename, (.previous_filename // empty)' > "$changed"
-              # GitHub lists at most 3,000 files of a pull request: past that, check every model.
-              [ "$(wc -l < "$changed")" -lt 3000 ] || all=true ;;
+            pull_request) git diff -z --no-renames --name-only HEAD^1 HEAD | tr "\0" "\n" > "$changed" ;;
             push)
               if [ -z "$BEFORE" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then all=true
               else
-                gh api "repos/$REPO/compare/$BEFORE...$AFTER" > "$RUNNER_TEMP/compare.json"
-                jq -r '.files[] | .filename, (.previous_filename // empty)' "$RUNNER_TEMP/compare.json" > "$changed"
-                # The compare lists at most 300 files: past that, check every model.
-                [ "$(jq '.files | length' "$RUNNER_TEMP/compare.json")" -lt 300 ] || all=true
+                git fetch --quiet --no-tags --depth=1 origin "$BEFORE"
+                git diff -z --no-renames --name-only "$BEFORE" "$AFTER" | tr "\0" "\n" > "$changed"
               fi ;;
             *) all=true ;;
           esac
@@ -122,7 +119,7 @@ jobs:
     needs: [plan, model]
     if: always()
     runs-on: ubuntu-24.04
-    timeout-minutes: 2
+    timeout-minutes: 65 # healthy run: seconds; up to 60 for a spent API budget's reset
     permissions:
       actions: read # this run's model jobs, for their Could not check step
     steps:
@@ -139,8 +136,20 @@ jobs:
           set -euo pipefail
           down=0
           if [ "$RUN" = true ] && [ "$MODELS" = success ]; then
-            down=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" --paginate \
-              --jq '.jobs[] | select(any(.steps[]?; .name == "Could not check" and .conclusion == "success")) | .name' | wc -l | tr -d ' ')
+            jobs() {
+              gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=30" --paginate \
+                --jq '.jobs[] | select(any(.steps[]?; .name == "Could not check" and .conclusion == "success")) | .name' 2> "$RUNNER_TEMP/gh.err"
+            }
+            # A spent hourly budget: wait for its reset (`gh api rate_limit` spends no call) and ask once more.
+            if ! names=$(jobs); then
+              cat "$RUNNER_TEMP/gh.err" >&2
+              grep -qi 'API rate limit exceeded' "$RUNNER_TEMP/gh.err"
+              reset=$(gh api rate_limit --jq .resources.core.reset)
+              left=$((reset - $(date +%s)))
+              sleep $(((left > 0 ? left : 0) + 5))
+              names=$(jobs)
+            fi
+            down=$(grep -c . <<<"$names" || true)
           fi
           echo "down=$down" >> "$GITHUB_OUTPUT"
       - name: Judge down
@@ -169,7 +178,7 @@ jobs:
     needs: [plan, model, verdict]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 6 # healthy run: seconds; waiting out a seal that is already running takes up to 4 minutes
+    timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset
     permissions:
       contents: read
       actions: write # start or re-run merge-seal.yml's seal on this head through the Actions API
@@ -181,6 +190,7 @@ jobs:
           persist-credentials: false
       - name: Start the seal
         env:
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.event.pull_request.head.sha }}

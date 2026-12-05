@@ -22,6 +22,7 @@ import {
 import { isExplicitDevOrTest } from '@intafaced/config';
 import { assertPlaceEligible } from '../../spot/place-eligibility.js';
 import { agentAddressFor, agentKeyFor } from '../../venue/agent-key.js';
+import { agentValidUntil } from '../../venue/server-agent-keys.js';
 import type { UserVenueDoor } from '../../venue/user-venue-door.js';
 import { AccountFreezeUnavailable, StrategySourceUnavailable, type AccountFreezeRead, type StrategySource } from './ports.js';
 import type { HaltView, StrategyHaltRead } from './halts.js';
@@ -40,6 +41,7 @@ import {
   type LiveRunStatePolicy,
   type LiveRunStore,
 } from './store.js';
+import { venueBoundPrice } from '../../venue/venue-price.js';
 
 /**
  * STOP, LIQUIDATE OR RECOVER A LIVE STRATEGY (J-algo-dev-07; AL-live-03, AL-live-04).
@@ -262,12 +264,6 @@ function amountOf(raw: unknown, field: string, unset: LiveRunCode): Amount {
   }
   if (compare(v, ZERO) <= 0) fail('quant.live_request_invalid', `${field} must be more than zero`, 400, { field });
   return v;
-}
-
-function toStep(v: Amount, step: Amount, dir: 'up' | 'down'): Amount {
-  const r = v % step;
-  if (r === ZERO) return v;
-  return dir === 'down' ? v - r : v - r + step;
 }
 
 /** The person this run belongs to, as the door knows them, for what the supervisor does with no request in hand. */
@@ -573,14 +569,20 @@ export class LiveRuns {
           this.workers.add(this.id(r));
         }
       } else {
+        const approveKey = liveApproveKey(r.strategyId, r.runId);
+        const stored = await this.deps.door.stored(principal, approveKey);
+        const validUntil =
+          stored?.prepared.intent.kind === 'approve_agent' && stored.prepared.intent.validUntil !== null
+            ? stored.prepared.intent.validUntil
+            : agentValidUntil(r.createdAt, venue.venue.agentValidityMaxMs);
         const answer = await this.deps.door.prepare(
           principal,
           {
             owner: r.owner,
             subAccount: r.subAccount,
             signer: { role: 'owner', address: r.owner },
-            intent: { kind: 'approve_agent', agentAddress: r.agentAddress, agentName: `algo-${r.runId.slice(0, 8)}`, validUntil: null },
-            actionKey: liveApproveKey(r.strategyId, r.runId),
+            intent: { kind: 'approve_agent', agentAddress: r.agentAddress, agentName: `algo-${r.runId.slice(0, 8)}`, validUntil },
+            actionKey: approveKey,
           },
           { liveRun: true },
         );
@@ -694,6 +696,7 @@ export class LiveRuns {
           marks: look,
           priceMarks: look,
           bounds: this.deps.values.bounds,
+          pending: (account) => this.deps.door.pendingAgentActions(r.userId, account),
           now: this.deps.now,
         }),
         marks,
@@ -733,9 +736,18 @@ export class LiveRuns {
     const mid = await this.mid(venue, symbol);
     if (mid === null)
       fail('quant.order_rejected', `${symbol} has no two-sided book just now, so no worst price can be set; nothing was sent`, 422);
+    // On the venue's price rule, toward the mid: the tick and 5 significant figures.
     return side === 'buy'
-      ? toStep(div(mul(mid, add(TEN_THOUSAND, bps), 'floor'), TEN_THOUSAND, 'floor'), market.tickSize, 'down')
-      : toStep(div(mul(mid, sub(TEN_THOUSAND, bps), 'ceil'), TEN_THOUSAND, 'ceil'), market.tickSize, 'up');
+      ? venueBoundPrice('buy', {
+          moved: div(mul(mid, add(TEN_THOUSAND, bps), 'floor'), TEN_THOUSAND, 'floor'),
+          reference: mid,
+          tick: market.tickSize,
+        })
+      : venueBoundPrice('sell', {
+          moved: div(mul(mid, sub(TEN_THOUSAND, bps), 'ceil'), TEN_THOUSAND, 'ceil'),
+          reference: mid,
+          tick: market.tickSize,
+        });
   }
 
   /**
@@ -1354,8 +1366,10 @@ export class LiveRuns {
         continue;
       }
       const v = await this.deps.door.orderByKey(principal, o.actionKey);
-      if ((v.state === 'accepted' || v.state === 'refused') && v.state !== o.state)
-        await this.deps.store.setOrderState(run.userId, run.runId, o.seq, v.state);
+      if (v.state === 'accepted' || v.state === 'refused') {
+        if (v.venueClientOrderId) this.signers.get(run.agentAddress)?.signer.settle(v.venueClientOrderId);
+        if (v.state !== o.state) await this.deps.store.setOrderState(run.userId, run.runId, o.seq, v.state);
+      }
       read += 1;
     }
     const ordersNow = await this.deps.store.orders(run.userId, run.runId);

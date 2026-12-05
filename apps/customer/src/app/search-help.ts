@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
-import { z } from 'zod';
+import { useState } from 'react';
 import { OPS_HOME_CONFIG } from '@intafaced/contracts/ops-public-procedures';
+import { SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
 import { publishedCopy, publishedLanguageFor } from '../shared/copy';
 import type { ApiClient } from '../shared/api';
 import { useApi } from '../features/session/session';
-import { useResource } from '../shared/resource';
+import { held, useResource } from '../shared/resource';
+import { useTimeout } from '../shared/outside';
 import { helpHref } from '../features/public/help-guards';
 import { HIDDEN_FEATURE_ARTICLES } from '../features/more/support-desk';
-import { kbSchema, type KbArticle } from '../features/more/support-schemas';
+import type { KbArticle } from '../features/more/support-schemas';
 import { isHiddenPath } from './feature-registry';
 
 /**
@@ -17,7 +18,7 @@ import { isHiddenPath } from './feature-registry';
  */
 export type HelpCap = number | null | 'loading' | 'failed';
 export const HELP_MIN_CHARS = 2;
-export const HELP_DEBOUNCE_MS = 250;
+const HELP_DEBOUNCE_MS = 250;
 
 export interface HelpRow {
   id: string;
@@ -49,7 +50,7 @@ export function helpRows(articles: readonly KbArticle[], cap: number, depositsHi
 
 /** One help search. A refused or lost answer is `failed`; nothing is retried. */
 export async function searchHelp(
-  api: Pick<ApiClient, 'query'>,
+  api: Pick<ApiClient, 'call'>,
   query: string,
   cap: number | null,
   signal: AbortSignal,
@@ -58,7 +59,7 @@ export async function searchHelp(
   const q = query.trim();
   if (q.length < HELP_MIN_CHARS) return { status: 'idle' };
   if (cap === null || !Number.isInteger(cap) || cap < 1) return { status: 'unset' };
-  const answer = await api.query('support', 'searchKb', { q, limit: cap }, z.array(kbSchema), { signal });
+  const answer = await api.call(SUPPORT_SEARCH_KB, { q, limit: cap }, { signal });
   return answer.ok ? { status: 'ready', rows: helpRows(answer.data, cap, depositsHidden) } : { status: 'failed' };
 }
 
@@ -69,12 +70,11 @@ export async function searchHelp(
 export function useHelpResultCap(open: boolean): HelpCap {
   const api = useApi();
   const { resource, reload } = useResource((signal) => api.call(OPS_HOME_CONFIG, undefined, { signal }), 'search-help-cap');
-  const failed = resource.status === 'failed';
-  const wasOpen = useRef(open);
-  useEffect(() => {
-    if (open && !wasOpen.current && failed) reload();
-    wasOpen.current = open;
-  }, [open, failed, reload]);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open && resource.status === 'failed') reload();
+  }
   if (resource.status === 'loading') return 'loading';
   return resource.status === 'ready' ? resource.data.searchResultCap : 'failed';
 }
@@ -82,24 +82,21 @@ export function useHelpResultCap(open: boolean): HelpCap {
 /** The Help group of the header search: waits for a pause in typing, drops an answer the person has typed past. */
 export function useHelpSearch(query: string, enabled: boolean, cap: HelpCap): HelpState {
   const api = useApi();
-  const [state, setState] = useState<HelpState>({ status: 'idle' });
   const q = query.trim();
-  useEffect(() => {
-    if (!enabled || q.length < HELP_MIN_CHARS) return setState({ status: 'idle' });
-    if (cap === 'loading') return setState({ status: 'loading' });
-    if (cap === 'failed') return setState({ status: 'failed' });
-    if (cap === null) return setState({ status: 'unset' });
-    const controller = new AbortController();
-    setState({ status: 'loading' });
-    const timer = setTimeout(() => {
-      searchHelp(api, q, cap, controller.signal)
-        .then((next) => !controller.signal.aborted && setState(next))
-        .catch(() => !controller.signal.aborted && setState({ status: 'failed' }));
-    }, HELP_DEBOUNCE_MS);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [api, q, enabled, cap]);
-  return state;
+  const asking = enabled && q.length >= HELP_MIN_CHARS && typeof cap === 'number' ? { q, cap } : null;
+  const wanted = asking ? `${asking.cap}:${asking.q}` : null;
+  const [settled, setSettled] = useState<string | null>(null);
+  if (wanted === null && settled !== null) setSettled(null);
+  useTimeout(() => setSettled(wanted), wanted !== null && wanted !== settled ? HELP_DEBOUNCE_MS : null, wanted);
+  const ready = asking !== null && settled === wanted;
+  const { resource } = useResource<HelpState>(
+    (signal) => (ready ? searchHelp(api, asking.q, asking.cap, signal).then((data) => ({ ok: true as const, data })) : held<HelpState>()),
+    ready ? `search-help:${settled}` : 'search-help:waiting',
+  );
+  if (!enabled || q.length < HELP_MIN_CHARS) return { status: 'idle' };
+  if (cap === 'loading') return { status: 'loading' };
+  if (cap === 'failed') return { status: 'failed' };
+  if (cap === null) return { status: 'unset' };
+  if (!ready || resource.status === 'loading') return { status: 'loading' };
+  return resource.status === 'ready' ? resource.data : { status: 'failed' };
 }

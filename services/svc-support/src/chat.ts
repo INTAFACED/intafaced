@@ -25,9 +25,28 @@
  */
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Sql } from 'postgres';
+import type {
+  ServiceAuthMode,
+  ServiceSigner,
+  SupportChatAgents,
+  SupportChatAvailability,
+  SupportChatDeskSession,
+  SupportChatEmailResult,
+  SupportChatEnquiry,
+  SupportChatIdentityToken,
+  SupportChatMessage,
+  SupportChatOpenInput,
+  SupportChatOpenResult,
+  SupportChatPrechatField,
+  SupportChatProfileType,
+  SupportChatSession,
+  SupportChatStatus,
+  SupportRequestSource,
+  SupportTicket,
+} from '@intafaced/contracts';
+import { campaignParticipantSchema } from '@intafaced/contracts/identity';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import {
-  campaignParticipantSchema,
-  serviceCallSigner,
   SUPPORT_CHAT_AGENT_NOT_ONLINE,
   SUPPORT_CHAT_AGENT_UNAVAILABLE,
   SUPPORT_CHAT_ALREADY_ACCEPTED,
@@ -42,28 +61,13 @@ import {
   SUPPORT_CHAT_PRECHAT_INVALID,
   SUPPORT_CHAT_RATE_LIMITED,
   SUPPORT_CHAT_RATE_LIMIT_UNSET,
+} from '@intafaced/contracts/support-chat';
+import {
   SUPPORT_GUEST_ADDRESS_KEY_UNSET,
   SUPPORT_GUEST_RATE_LIMITED,
   SUPPORT_GUEST_RATE_LIMIT_UNSET,
   SUPPORT_GUEST_RETENTION_UNSET,
-  type ServiceAuthMode,
-  type ServiceSigner,
-  type SupportChatAgents,
-  type SupportChatAvailability,
-  type SupportChatDeskSession,
-  type SupportChatEmailResult,
-  type SupportChatEnquiry,
-  type SupportChatIdentityToken,
-  type SupportChatMessage,
-  type SupportChatOpenInput,
-  type SupportChatOpenResult,
-  type SupportChatPrechatField,
-  type SupportChatProfileType,
-  type SupportChatSession,
-  type SupportChatStatus,
-  type SupportRequestSource,
-  type SupportTicket,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/support-guest';
 import { NO_CHAT_MAIL, chatMailRequest, type ChatMailPort } from './chat-email.js';
 import { seal } from './guest-requests.js';
 import { refuseCommentSecret, SupportError } from './support-service.js';
@@ -82,6 +86,8 @@ export interface ChatTicketDesk {
     body: string;
     clientRequestId: string;
   }): Promise<SupportTicket>;
+  /** Refuses as not found a ticket outside the viewer's desk groups; a missing ticket is left to the caller. */
+  assertDeskVisible(viewerId: string, ticketId: string): Promise<void>;
 }
 
 /** The profile type of an account, read from svc-identity per chat; null when identity could not answer. */
@@ -90,7 +96,7 @@ export interface ChatProfileSource {
 }
 
 /** Identity not wired: every account reads unread, never an invented type. */
-export const UNREAD_PROFILES: ChatProfileSource = { profileOf: async () => null };
+const UNREAD_PROFILES: ChatProfileSource = { profileOf: async () => null };
 
 /**
  * svc-identity's `GET /internal/campaign-participant/:userId` (`campaignParticipantSchema`), which answers the account
@@ -156,7 +162,7 @@ export function agentsNow(staff: readonly Pick<StaffMember, 'availability'>[]): 
 
 const b64 = (value: string | Buffer) => Buffer.from(value).toString('base64url');
 const mac = (secret: string, payload: string) => createHmac('sha256', secret).update(`support.chat.identity.v1:${payload}`).digest();
-export const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 
 /** A claim naming one account, signed by svc-support, working until `expiresAt`. */
 export function signIdentityClaim(secret: string, userId: string, expiresAt: Date): string {
@@ -904,7 +910,9 @@ export class SupportChat {
     return this.book.enquiries(sessionId, limit);
   }
 
-  async requestSource(ticketId: string): Promise<SupportRequestSource | null> {
+  /** Desk scope first: a ticket the operator may not see answers not found, as on every operator door. */
+  async requestSource(operatorId: string, ticketId: string): Promise<SupportRequestSource | null> {
+    await this.desk.assertDeskVisible(operatorId, ticketId);
     const s = await this.book.sourceOf(ticketId);
     if (!s) return null;
     return {

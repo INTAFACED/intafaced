@@ -487,6 +487,21 @@ describe('boot guard — production-like postures refuse to start unscreened', (
     }
   });
 
+  it('refuses a local-test:-sourced list in prod/staging — local-test: is not counsel', () => {
+    const localTestList = parseScreeningList('KP:programme-ref', 'local-test:sanctions');
+    expect(screeningMoneyGrade(localTestList)).toBe('fixture');
+    expect(consultScreeningList(localTestList, 'DE').outcome).toBe('fixture');
+    for (const appEnv of SCREENING_ENFORCED_ENVS) {
+      expect(() =>
+        assertScreeningConfigured({
+          APP_ENV: appEnv,
+          INTAFACED_SANCTIONS_REGIONS: 'KP:programme-ref',
+          INTAFACED_SANCTIONS_LIST_SOURCE: 'local-test:sanctions',
+        }),
+      ).toThrow(ScreeningMoneyPostureError);
+    }
+  });
+
   it('boots in prod once a counsel-grade list is supplied', () => {
     const status = assertScreeningConfigured({
       APP_ENV: 'prod',

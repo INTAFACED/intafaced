@@ -1475,11 +1475,6 @@ pub fn assert_peer_counts_set(tx: &mut Transaction<'_>, course_id: &str) -> Resu
     super::release::assert_peer_counts_set(tx, course_id)
 }
 
-/// The JSON of a stored `price` for a repeat: never a float.
-pub fn price_param(price: Option<&str>) -> Option<String> {
-    canonical_price(price)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

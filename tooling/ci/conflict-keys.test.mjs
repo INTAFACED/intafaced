@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   blankJsComments,
   findingId,
@@ -8,10 +11,16 @@ import {
   insertsWithTarget,
   judge,
   resolveTable,
+  scan,
   schemaFromSql,
   targetText,
   unabsorbedKeys,
 } from './conflict-keys.mjs';
+import * as conflictKeys from './conflict-keys.mjs';
+
+// The Rust readers came with #11797's fix; read off the module so this file still loads on the code before it, where
+// the crate test below fails by its own assertion.
+const { rustBoundValues, rustSqlText } = conflictKeys;
 
 /** What the check says about one source file against one service's migrations: the open keys per insert. */
 function check(migrations, source) {
@@ -208,4 +217,108 @@ test('a finding the baseline does not list fails, and an entry nothing matches i
     ['gone.ts'],
   );
   assert.equal(known.length, 1);
+});
+
+// ── the third past mistake: the Rust crates were not read (#11797) ───────────
+
+// crates/svc-academy/migrations/0004_certs.sql (the keys only)
+const CERTS = `CREATE TABLE IF NOT EXISTS "academy"."cert_grants" (
+  "user_id"           uuid NOT NULL,
+  "cert_id"           text NOT NULL,
+  "granted_at"        timestamptz NOT NULL DEFAULT now(),
+  "idempotency_key"   text NOT NULL,
+  PRIMARY KEY ("user_id", "cert_id"),
+  CONSTRAINT "cert_grants_idempotency_uq" UNIQUE ("idempotency_key")
+);`;
+
+// crates/svc-academy/src/certs/service.rs at ffa7e5b, before #11795 (#8907's race, ported to Rust)
+const CERTS_BEFORE = `
+    /// \`insertCertGrant\`: a new serial; nothing when the learner already holds this certificate.
+    fn insert_cert_grant(&self, grant: &Grant) -> Result<Option<(Grant, String)>, Refusal> {
+        let public_id = random_public_id()?;
+        self.with(|c| {
+            q(
+                c,
+                &format!(
+                    "INSERT INTO academy.cert_grants (user_id, cert_id, granted_at, idempotency_key) \\
+                     VALUES ($1::text::uuid, $2, $3::text::timestamptz, $4) \\
+                     ON CONFLICT (user_id, cert_id) DO NOTHING \\
+                     RETURNING user_id::text, cert_id, {}, idempotency_key",
+                    ms("granted_at")
+                ),
+                &[&grant.user_id, &grant.cert_id, &at(grant.granted_at), &grant.idempotency_key],
+            )
+        })
+    }
+`;
+const CERTS_AFTER = CERTS_BEFORE.replace('ON CONFLICT (user_id, cert_id) DO NOTHING', 'ON CONFLICT DO NOTHING');
+
+/** A repo holding one Rust crate, with the given migration and source, and an empty services/. */
+function crateRepo(source) {
+  const root = mkdtempSync(join(tmpdir(), 'conflict-keys-'));
+  mkdirSync(join(root, 'services'));
+  mkdirSync(join(root, 'crates/svc-academy/migrations'), { recursive: true });
+  mkdirSync(join(root, 'crates/svc-academy/src/certs'), { recursive: true });
+  writeFileSync(join(root, 'crates/svc-academy/migrations/0004_certs.sql'), CERTS);
+  writeFileSync(join(root, 'crates/svc-academy/migrations/0004_certs.down.sql'), 'DROP TABLE "academy"."cert_grants";');
+  writeFileSync(join(root, 'crates/svc-academy/src/certs/service.rs'), source);
+  return root;
+}
+
+test("fails a Rust crate's cert grant insert before #11795 and passes it after (#11797)", () => {
+  const before = findings(scan(crateRepo(CERTS_BEFORE)));
+  assert.deepEqual(
+    before.map((f) => `${f.file}:${f.line} | ${f.table} | ${f.target} | ${f.constraint}`),
+    ['crates/svc-academy/src/certs/service.rs:9 | cert_grants | (user_id, cert_id) | cert_grants_idempotency_uq'],
+  );
+  assert.deepEqual(findings(scan(crateRepo(CERTS_AFTER))), []);
+});
+
+test("a Rust source's SQL is read from its string literals, never its comments or a second literal", () => {
+  const src = [
+    '// INSERT INTO academy.cert_grants (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING',
+    "fn f<'a>(c: &'a str) -> char {",
+    '    let q = r#"INSERT INTO "{}"."event_outbox" (idempotency_key) VALUES ($1) ON CONFLICT (idempotency_key) DO NOTHING"#;',
+    '    let insert = "INSERT INTO bank.card_settlements (authorization_id, sequence) VALUES ($1, $2)";',
+    '    let _ = format!("{insert} ON CONFLICT (authorization_id, sequence) DO NOTHING");',
+    "    '\"'",
+    '}',
+  ].join('\n');
+  const text = rustSqlText(src);
+  assert.equal(text.length, src.length);
+  assert.equal(text.split('\n').length, src.split('\n').length);
+  assert.deepEqual(
+    insertsWithTarget(src, text).map((i) => [i.line, i.table, targetText(i.target), i.reason]),
+    [
+      [3, 'event_outbox', '(idempotency_key)', null],
+      [5, null, '(authorization_id, sequence)', 'no INSERT INTO in the same SQL text'],
+    ],
+  );
+});
+
+test("a Rust insert's `$n` is read through its bound argument, so a random id the code makes is fresh", () => {
+  const migrations = [`CREATE TABLE bank.sends (id uuid PRIMARY KEY, user_id text NOT NULL, key text NOT NULL, UNIQUE (user_id, key));`];
+  const src = (id) => `
+    let id = random_uuid()?;
+    let other = format!("send:{user}");
+    tx.execute(
+        "INSERT INTO bank.sends (id, user_id, key) VALUES ($1::text::uuid, $2, $3) ON CONFLICT (user_id, key) DO NOTHING",
+        &[&${id}, &input.user_id, &key],
+    )?;`;
+  const open = (source) => {
+    const schema = schemaFromSql(migrations);
+    const text = rustSqlText(source);
+    return insertsWithTarget(source, text).map((ins) =>
+      unabsorbedKeys(
+        { ...ins, values: rustBoundValues(ins, text, source) },
+        schema.tables.get(ins.table),
+        new Set(),
+        freshNames(source),
+      ).open.map((k) => k.name),
+    );
+  };
+  assert.deepEqual(open(src('id')), [[]]);
+  assert.deepEqual(open(src('other')), [['sends_pkey']]);
+  // a field is not the random name it shares (svc-bank card_bulk_cards, #11800)
+  assert.deepEqual(open(src('card.id')), [['sends_pkey']]);
 });

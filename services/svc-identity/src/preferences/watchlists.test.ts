@@ -49,6 +49,11 @@ describe('watchlists (trade.watchlists)', () => {
     expect(codeOf(() => parseWatchlists([{ ...list([]), colour: 'pink' }], caps))).not.toBeNull();
     expect(codeOf(() => parseWatchlists([list(['no slash'])], caps))).not.toBeNull();
   });
+  it('round-trips a list holding venue markets: a perpetual and a named DEX perpetual, beside our own', () => {
+    const value = [list(['BTC-PERP', 'xyz:TSLA-PERP'])];
+    expect(parseWatchlists(JSON.parse(JSON.stringify(value)), caps)).toEqual(value);
+    expect(codeOf(() => parseWatchlists([list(['BTC-PERP', 'xyz:TSLA-PERP', 'BTC/USDT'])], caps))).toBe(WATCHLIST_CAP_EXCEEDED);
+  });
   it('lets a blank-cap account clear its lists (nothing to cap)', () => {
     expect(parseWatchlists([], { listCap: null, symbolCap: null, savedScreenCap: null })).toEqual([]);
   });

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Local agent-rule drift check. Called from .githooks/pre-push.
+ * Local agent-rule drift check. A Doctrine gate (tooling/ci/gates.mjs), run in CI.
  * Not a GitHub workflow. Exit 1 with a plain message. No dependencies.
  *
  *   node tooling/scripts/truth-check.mjs [--root dir]
@@ -125,7 +125,12 @@ function hasBanner(text) {
 }
 
 function git(root, args) {
-  return spawnSync('git', args, { cwd: root, encoding: 'utf8', env: { ...process.env, GIT_NO_LAZY_FETCH: '1' } });
+  return spawnSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+    env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
+  });
 }
 
 function lines(result) {

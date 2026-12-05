@@ -1,3 +1,4 @@
+import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
@@ -20,7 +21,8 @@ export interface LakeRow {
   readonly kind: LakeKind;
   readonly symbol: string;
   readonly observedAt: string;
-  readonly payload: Record<string, unknown>;
+  /** A jsonb row as stored: JSON values only, as the catalogue answers it. */
+  readonly payload: Record<string, JsonValue>;
 }
 
 export interface LakePass {
@@ -186,23 +188,28 @@ export interface CoverageRange {
  * range; anything longer between them, or a failed pass, is a hole. One pass alone covers its own instant.
  */
 export function coverageOf(passes: readonly LakePass[], captureSeconds: number): { ranges: CoverageRange[]; holes: CoverageRange[] } {
-  const ok = passes
-    .filter((p) => p.ok)
-    .map((p) => Date.parse(p.at))
-    .sort((a, b) => a - b);
+  // Every pass in time order, failed ones included: a failed pass between two ok passes breaks the range.
+  // At one instant an ok pass sorts before a failed one, so a failure there still ends the range.
+  const timeline = passes.map((p) => ({ t: Date.parse(p.at), ok: p.ok })).sort((a, b) => a.t - b.t || Number(b.ok) - Number(a.ok));
   const ranges: CoverageRange[] = [];
   const holes: CoverageRange[] = [];
   const limit = 2 * captureSeconds * 1000;
   let start: number | null = null;
   let prev: number | null = null;
-  for (const t of ok) {
-    if (prev !== null && t - prev > limit) {
+  let failedSince = false;
+  for (const { t, ok } of timeline) {
+    if (!ok) {
+      failedSince = prev !== null;
+      continue;
+    }
+    if (prev !== null && (failedSince || t - prev > limit)) {
       ranges.push({ from: new Date(start!).toISOString(), to: new Date(prev).toISOString() });
       holes.push({ from: new Date(prev).toISOString(), to: new Date(t).toISOString() });
       start = t;
     }
     if (start === null) start = t;
     prev = t;
+    failedSince = false;
   }
   if (start !== null && prev !== null) ranges.push({ from: new Date(start).toISOString(), to: new Date(prev).toISOString() });
   return { ranges, holes };
@@ -287,7 +294,7 @@ export function createPostgresLakeStore(sql: Sql): LakeStore {
       return { count: Number(row?.count ?? 0), first: row?.first ? iso(row.first) : null, last: row?.last ? iso(row.last) : null };
     },
     async latest(symbol, kind, limit) {
-      const rows = await sql<{ source_key: string; observed_at: Date; payload: Record<string, unknown> }[]>`
+      const rows = await sql<{ source_key: string; observed_at: Date; payload: Record<string, JsonValue> }[]>`
         SELECT source_key, observed_at, payload FROM quant.lake_rows WHERE symbol = ${symbol} AND kind = ${kind}
         ORDER BY observed_at DESC, source_key DESC LIMIT ${limit}`;
       return rows.map((r) => ({ sourceKey: r.source_key, kind, symbol, observedAt: iso(r.observed_at), payload: r.payload }));

@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { formatAsOf } from '@/lib/as-of';
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import { rateOf, routeRequestId, routeSay } from '@/lib/agents-routes/model';
@@ -185,9 +186,7 @@ export function AgentsRoutesDesk() {
     setDesk({ ...(answer.data as Omit<Desk, 'asOf'>), asOf: new Date().toISOString() });
   }, []);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useResource(() => load(), 'agents-routes:desk');
 
   const who = (id: string | null | undefined) => (id ? (desk?.handles[id.toLowerCase()] ?? id) : NOT_SET);
 

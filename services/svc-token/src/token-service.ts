@@ -1,18 +1,17 @@
+import { z } from 'zod';
 import type { Sql } from 'postgres';
-import { transaction, type Queryable } from '@intafaced/db';
+import { jsonValueSchema, type JsonValue } from '@intafaced/contracts/procedure-strict-schema';
+import { claimRow, transaction, type Queryable } from '@intafaced/db';
 import type { EventBus } from '@intafaced/events';
 import {
   formatAmount,
   parseAmount,
-  recipes,
-  rewardsEngine,
   burnAccount,
   houseFees,
   tokenStakeAccount,
   InsufficientFundsError,
   MoneyError,
   type Amount,
-  type LedgerClient,
 } from '@intafaced/ledger-client';
 import {
   STAKE_TIERS,
@@ -32,6 +31,7 @@ import {
 import { distributeYield, splitBuyback, type BuybackParams } from './economics/buyback.js';
 import { cumulativeEmission, epochReward, type EmissionParams } from './economics/emission.js';
 import { withMoneySpan } from './tracing.js';
+import type { TokenLedger } from './ledger-client.js';
 import {
   BALLOT_BPS,
   BallotError,
@@ -95,6 +95,8 @@ import {
   setGovernanceFollow,
   type ProposalAccess,
 } from './governance-home.js';
+
+const YieldSourceRow = z.object({ module: z.string(), amount: z.string() });
 
 /**
  * svc-token — THE NATIVE ECONOMY (§4.3).
@@ -754,7 +756,7 @@ export class TokenService {
 
   constructor(
     private readonly sql: Sql,
-    private readonly ledger: LedgerClient,
+    private readonly ledger: TokenLedger,
     private readonly bus: EventBus,
     private readonly options: TokenServiceOptions,
   ) {
@@ -827,15 +829,16 @@ export class TokenService {
         }
 
         try {
-          await this.ledger.post(
-            recipes.stake({
+          await this.ledger.postRecipe({
+            recipe: 'stake',
+            input: {
               stakeId: claimed.id,
               userId: claimed.userId,
               assetId: this.assetId,
-              amount: claimed.amount,
+              amount: formatAmount(claimed.amount),
               tier: claimed.tier,
-            }),
-          );
+            },
+          });
         } catch (err) {
           // Delete only on confirmed insufficient funds. Any other error may
           // have applied under `token.stake:${id}` — keep the pending row so
@@ -1054,15 +1057,16 @@ export class TokenService {
       { isolation: 'read committed', maxAttempts: 5 },
     );
 
-    await this.ledger.post(
-      recipes.unstake({
+    await this.ledger.postRecipe({
+      recipe: 'unstake',
+      input: {
         stakeId: claimed.id,
         userId: claimed.userId,
         assetId: this.assetId,
-        amount: claimed.amount,
+        amount: formatAmount(claimed.amount),
         tier: claimed.tier,
-      }),
-    );
+      },
+    });
 
     // Close is conditional so concurrent unstakes cannot both report success.
     // Ledger key is idempotent (second post is a no-op); only one UPDATE from
@@ -1474,9 +1478,10 @@ export class TokenService {
    * The stored fee-decay schedule as the owner's door sees it: the row, or null while blank, and its version. A row
    * that does not parse is returned as stored, so the owner can see what to replace.
    */
-  async feeDiscountScheduleRow(): Promise<{ schedule: unknown; version: string }> {
+  async feeDiscountScheduleRow(): Promise<{ schedule: JsonValue; version: string }> {
     const raw = await readFeeDiscountRow(this.sql);
-    return { schedule: feeDiscountScheduleBlank(raw) ? null : raw, version: feeDiscountScheduleVersion(raw) };
+    // A jsonb column: a JSON document whatever was stored, checked as one here.
+    return { schedule: feeDiscountScheduleBlank(raw) ? null : jsonValueSchema.parse(raw), version: feeDiscountScheduleVersion(raw) };
   }
 
   /**
@@ -1599,6 +1604,27 @@ export class TokenService {
     return { staked, tier: accessTierFor(staked), feeDiscountBps: feeDiscountBps(staked, schedule) };
   }
 
+  /**
+   * What `GET /internal/stake/:userId` answers. The stake and its tier never depend on the fee-decay ladder, so a blank
+   * ladder answers `feeDiscountBps: null` rather than refusing the whole read, so every stake gate (the quote desk, staked
+   * lobbies, vendor slots) can still read the stake. The one consumer of the discount, svc-trade's token-fee path,
+   * refuses on null.
+   */
+  async stakeAccessOf(userId: string) {
+    const [staked, schedule] = await Promise.all([
+      this.stakeOf(userId),
+      this.feeDiscountSchedule().catch((err: unknown) => {
+        if (err instanceof TokenError && err.code === 'token.params_unset') return null;
+        throw err;
+      }),
+    ]);
+    return {
+      staked,
+      tier: accessTierFor(staked),
+      feeDiscountBps: schedule === null ? null : feeDiscountBps(staked, schedule),
+    };
+  }
+
   // ── Real yield (§4.3) ──────────────────────────────────────────────────────
 
   /**
@@ -1695,17 +1721,13 @@ export class TokenService {
     // An empty settlement still claims the header so a later stake cannot
     // re-plan the same window id (0004). Sweep after claim so a re-run with a
     // mismatched total refuses before moving more fees.
-    const plan = await this.planYieldWindow(input.windowId, total);
+    const plan = await this.planYieldWindow(input.windowId, total, byModule);
 
     for (const [module, amount] of byModule) {
-      await this.ledger.post(
-        recipes.sweepFeesToRewards({
-          windowId: input.windowId,
-          sourceModule: module,
-          assetId: this.assetId,
-          amount,
-        }),
-      );
+      await this.ledger.postRecipe({
+        recipe: 'sweepFeesToRewards',
+        input: { windowId: input.windowId, sourceModule: module, assetId: this.assetId, amount: formatAmount(amount) },
+      });
     }
 
     if (plan.rows.length === 0) {
@@ -1732,15 +1754,16 @@ export class TokenService {
         continue;
       }
 
-      const posted = await this.ledger.post(
-        recipes.rewardPay({
+      const posted = await this.ledger.postRecipe({
+        recipe: 'rewardPay',
+        input: {
           rewardId: `yield:${input.windowId}:${row.userId}`,
           userId: row.userId,
           assetId: this.assetId,
-          amount: row.amount,
+          amount: formatAmount(row.amount),
           reason: 'token.yield.distributed',
-        }),
-      );
+        },
+      });
 
       // After the post, never before: a row that says "paid" must have a
       // transaction to point at, which is what `yield_payouts_paid_has_tx_ck`
@@ -1789,10 +1812,15 @@ export class TokenService {
    * and the pro-rata answer at first claim, so asking twice cannot give two
    * answers (including the empty answer).
    */
-  private async planYieldWindow(windowId: string, total: Amount): Promise<{ rows: YieldPlanRow[]; skipped: number }> {
+  private async planYieldWindow(
+    windowId: string,
+    total: Amount,
+    byModule: ReadonlyMap<string, Amount>,
+  ): Promise<{ rows: YieldPlanRow[]; skipped: number }> {
     const existingHeader = await this.readYieldWindowHeader(this.sql, windowId);
     if (existingHeader !== null) {
       this.assertWindowTotal(windowId, existingHeader, total);
+      await this.assertSameSources(this.sql, windowId, byModule);
       return { rows: await this.readYieldPlan(this.sql, windowId), skipped: 0 };
     }
 
@@ -1807,6 +1835,7 @@ export class TokenService {
         const racedHeader = await this.readYieldWindowHeader(tx, windowId);
         if (racedHeader !== null) {
           this.assertWindowTotal(windowId, racedHeader, total);
+          await this.assertSameSources(tx, windowId, byModule);
           return { rows: await this.readYieldPlan(tx, windowId), skipped: 0 };
         }
 
@@ -1816,6 +1845,12 @@ export class TokenService {
           INSERT INTO token.yield_windows (window_id, total_amount)
           VALUES (${windowId}, ${formatAmount(total)}::numeric)
         `;
+        for (const [module, amount] of byModule) {
+          await tx`
+            INSERT INTO token.yield_window_sources (window_id, module, amount)
+            VALUES (${windowId}, ${module}, ${formatAmount(amount)}::numeric)
+          `;
+        }
 
         const stakes = await tx<Array<{ id: string; user_id: string; amount: string; tier: StakeTier; multiplier_bps: string }>>`
           SELECT id, user_id, amount, tier, multiplier_bps FROM token.stakes WHERE status = 'active' ORDER BY id ASC
@@ -1892,6 +1927,35 @@ export class TokenService {
       },
       { isolation: 'read committed', maxAttempts: 5 },
     );
+  }
+
+  async claimedYieldSources(windowId: string): Promise<Array<{ module: string; amount: Amount }> | null> {
+    return this.readYieldSources(this.sql, windowId);
+  }
+
+  private async readYieldSources(sql: Queryable, windowId: string): Promise<Array<{ module: string; amount: Amount }> | null> {
+    const rows = YieldSourceRow.array().parse(
+      await sql`
+        SELECT module, amount::text AS amount FROM token.yield_window_sources WHERE window_id = ${windowId} ORDER BY module ASC
+      `,
+    );
+    if (rows.length === 0) return null;
+    return rows.map((r) => ({ module: r.module, amount: parseAmount(r.amount) }));
+  }
+
+  private async assertSameSources(sql: Queryable, windowId: string, byModule: ReadonlyMap<string, Amount>): Promise<void> {
+    const claimed = await this.readYieldSources(sql, windowId);
+    if (claimed === null) return;
+    const same = claimed.length === byModule.size && claimed.every((c) => byModule.get(c.module) === c.amount);
+    if (!same) {
+      const named = [...byModule].map(([module, amount]) => `${module} ${formatAmount(amount)}`).join(', ');
+      const held = claimed.map((c) => `${c.module} ${formatAmount(c.amount)}`).join(', ');
+      throw new TokenError(
+        `Window ${windowId} was already claimed from ${held} ${this.assetId}, but this call names ${named} — a re-run must ` +
+          `sweep the same fee pots for the same amounts. Use a new window id for other revenue`,
+        'token.yield_window_mismatch',
+      );
+    }
   }
 
   private async readYieldWindowHeader(sql: Queryable, windowId: string): Promise<Amount | null> {
@@ -2110,55 +2174,76 @@ export class TokenService {
       toBurn: planned.toBurn,
       toRewards: planned.toRewards,
     });
-    // A resumed claim keeps the split it was made with. The params may have moved since, and the burn key is the run id,
-    // so posting a different amount would either conflict with an earlier attempt or burn more than the row records.
-    const toBurn = claimed.burned;
-    const toRewards = claimed.toRewards;
+    let toBurn = claimed.burned;
+    let toRewards = claimed.toRewards;
 
     if (claimed.status === 'settled') {
       return { runId: claimed.id, burned: claimed.burned, toRewards: claimed.toRewards };
     }
 
+    let stampedAt: string | null = null;
     if (toBurn > 0n) {
-      const stamped = await this.stampBuybackPostAttempt(claimed.id);
-      if (!stamped) {
-        const held = await this.sql<Array<{ status: BuybackRunStatus; tokens_burned: string; tokens_to_rewards: string }>>`
-          SELECT status, tokens_burned, tokens_to_rewards FROM token.buyback_runs WHERE id = ${claimed.id}
-        `;
-        const row = held[0];
-        if (row?.status === 'settled') {
-          return { runId: claimed.id, burned: parseAmount(row.tokens_burned), toRewards: parseAmount(row.tokens_to_rewards) };
-        }
+      const attempt = await this.stampBuybackPostAttempt(claimed.id);
+      if (attempt.outcome === 'settled') {
+        return { runId: claimed.id, burned: attempt.burned, toRewards: attempt.toRewards };
+      }
+      if (attempt.outcome !== 'stamped') {
         throw new TokenError(
           `Buyback run ${input.runId} is no longer a pending claim — refusing to burn. The quiet-period release won the row, and NOTHING was posted`,
           'token.buyback_run_conflict',
         );
       }
+      toBurn = attempt.burned;
+      toRewards = attempt.toRewards;
+      stampedAt = attempt.stampedAt;
     }
 
     try {
       if (toBurn > 0n) {
-        await this.ledger.post(
-          recipes.burn({
-            runId: input.runId,
-            assetId: this.assetId,
-            amount: toBurn,
-            from: rewardsEngine(this.assetId),
-          }),
-        );
+        await this.ledger.postRecipe({
+          recipe: 'burn',
+          input: { runId: input.runId, assetId: this.assetId, amount: formatAmount(toBurn) },
+        });
       }
     } catch (err) {
       if (err instanceof InsufficientFundsError && claimed.fresh) {
-        await this.sql`
-          DELETE FROM token.buyback_runs WHERE id = ${claimed.id} AND status = 'pending'
-        `;
+        const buybackStampRow = z.object({
+          status: z.enum(['pending', 'settled']),
+          last_post_at: z.string().nullable(),
+        });
+        await claimRow(this.sql, {
+          lock: (tx) => tx`
+            SELECT status, last_post_at::text AS last_post_at
+              FROM token.buyback_runs
+             WHERE id = ${claimed.id}
+             FOR UPDATE
+          `,
+          decide: async (rows, tx) => {
+            const [row] = buybackStampRow.array().parse(rows);
+            if (!row || row.status !== 'pending') return;
+            if (stampedAt !== null && row.last_post_at !== stampedAt) return;
+            await tx`
+              DELETE FROM token.buyback_runs WHERE id = ${claimed.id} AND status = 'pending'
+            `;
+          },
+        });
       }
       throw err;
     }
 
-    await this.sql`
-      UPDATE token.buyback_runs SET status = 'settled' WHERE id = ${claimed.id} AND status = 'pending'
-    `;
+    const buybackStatusRow = z.object({ status: z.enum(['pending', 'settled']) });
+    await claimRow(this.sql, {
+      lock: (tx) => tx`
+        SELECT status FROM token.buyback_runs WHERE id = ${claimed.id} FOR UPDATE
+      `,
+      decide: async (rows, tx) => {
+        const [row] = buybackStatusRow.array().parse(rows);
+        if (!row || row.status !== 'pending') return;
+        await tx`
+          UPDATE token.buyback_runs SET status = 'settled' WHERE id = ${claimed.id} AND status = 'pending'
+        `;
+      },
+    });
 
     return { runId: claimed.id, burned: toBurn, toRewards };
   }
@@ -2166,31 +2251,52 @@ export class TokenService {
   /**
    * Mark this pending row as a burn attempt before the ledger post.
    *
-   * One read-committed transaction, `FOR UPDATE` on the row: a concurrent
+   * One `claimRow` transaction, `FOR UPDATE` on the row: a concurrent
    * quiet-period release queues on the same lock and then reads this
    * `last_post_at`, so it cannot delete a claim whose burn is about to be
-   * sent. Returns false when the row is already gone or no longer pending —
-   * the caller must not post.
+   * sent. Returns the locked row's state and recorded split so callers never
+   * re-read unlocked after a race.
    */
-  private async stampBuybackPostAttempt(runId: string): Promise<boolean> {
-    return transaction(
-      this.sql,
-      async (tx) => {
-        const locked = await tx<Array<{ id: string }>>`
-          SELECT id FROM token.buyback_runs
-           WHERE id = ${runId} AND status = 'pending'
-           FOR UPDATE
-        `;
-        if (!locked[0]) return false;
-        await tx`
-          UPDATE token.buyback_runs
-             SET last_post_at = clock_timestamp()
-           WHERE id = ${runId} AND status = 'pending'
-        `;
-        return true;
+  private async stampBuybackPostAttempt(
+    runId: string,
+  ): Promise<
+    | { outcome: 'stamped'; burned: Amount; toRewards: Amount; stampedAt: string }
+    | { outcome: 'settled'; burned: Amount; toRewards: Amount }
+    | { outcome: 'gone' }
+  > {
+    const buybackAttemptRow = z.object({
+      id: z.string(),
+      status: z.enum(['pending', 'settled']),
+      tokens_burned: z.string(),
+      tokens_to_rewards: z.string(),
+    });
+    const stampedRow = z.object({ last_post_at: z.string() });
+    return claimRow(this.sql, {
+      lock: (tx) => tx`
+        SELECT id, status, tokens_burned, tokens_to_rewards
+          FROM token.buyback_runs
+         WHERE id = ${runId}
+         FOR UPDATE
+      `,
+      decide: async (rows, tx) => {
+        const [row] = buybackAttemptRow.array().parse(rows);
+        if (!row) return { outcome: 'gone' as const };
+        const burned = parseAmount(row.tokens_burned);
+        const toRewards = parseAmount(row.tokens_to_rewards);
+        if (row.status === 'settled') return { outcome: 'settled' as const, burned, toRewards };
+        if (row.status !== 'pending') return { outcome: 'gone' as const };
+        const [stamped] = stampedRow.array().parse(
+          await tx`
+            UPDATE token.buyback_runs
+               SET last_post_at = clock_timestamp()
+             WHERE id = ${runId} AND status = 'pending'
+            RETURNING last_post_at::text AS last_post_at
+          `,
+        );
+        if (!stamped) return { outcome: 'gone' as const };
+        return { outcome: 'stamped' as const, burned, toRewards, stampedAt: stamped.last_post_at };
       },
-      { isolation: 'read committed' },
-    );
+    });
   }
 
   /**
@@ -2612,38 +2718,26 @@ export class TokenService {
    * svc-token is the ONLY minter. svc-mining-pool (Phase 5) requests an epoch
    * allocation from here; it never mints. The epoch row is the dedupe: a closed
    * epoch cannot be minted twice, and the ledger's idempotency key on
-   * `token.emission:<assetId>:<epoch>` is the backstop if this check is ever bypassed.
+   * `token.emission:<assetId>:<epoch>` is the backstop if this check is ever bypassed. The supply lands in this asset's
+   * rewards engine, the only account the ledger's door mints into.
    */
-  async mintEpoch(epoch: number, destination = rewardsEngine(this.assetId)): Promise<{ epoch: number; minted: Amount }> {
-    return withMoneySpan('token.mintEpoch', { operation: 'emission', epoch }, async () => this.mintEpochInner(epoch, destination));
+  async mintEpoch(epoch: number): Promise<{ epoch: number; minted: Amount }> {
+    return withMoneySpan('token.mintEpoch', { operation: 'emission', epoch }, async () => this.mintEpochInner(epoch));
   }
 
   /** Mint the next sequential epoch. Used by the auto-tick and operator surface. */
-  async mintNextEpoch(destination = rewardsEngine(this.assetId)): Promise<{ epoch: number; minted: Amount }> {
+  async mintNextEpoch(): Promise<{ epoch: number; minted: Amount }> {
     const epoch = await this.nextEmissionEpoch();
-    return this.mintEpoch(epoch, destination);
+    return this.mintEpoch(epoch);
   }
 
-  private async mintEpochInner(
-    epoch: number,
-    destination: ReturnType<typeof rewardsEngine>,
-  ): Promise<{
+  private async mintEpochInner(epoch: number): Promise<{
     epoch: number;
     minted: Amount;
   }> {
-    // The mint recipe credits `this.assetId`, so a destination keyed to another
-    // asset would put this deployment's tokens into a foreign asset's account.
-    // The default used to be a hardcoded `rewardsEngine('IFC')` while
-    // TOKEN_ASSET_ID is configurable (env.ts) — a testnet running its own symbol
-    // minted that symbol into an IFC account. Fixing the default is not enough:
-    // an explicit caller can still pass a mismatch, and this is a mint.
-    if (destination.assetId !== this.assetId) {
-      throw new TokenError(
-        `Emission destination is an ${destination.assetId} account but this service mints ${this.assetId}`,
-        'token.params_invalid',
-      );
-    }
-
+    // New supply lands only in this asset's rewards engine: the door's `mintEmission` names no destination and mints
+    // into `rewardsEngine(assetId)` for the asset it is given, so a deployment running its own symbol (TOKEN_ASSET_ID,
+    // env.ts) can never mint into another asset's account.
     // Claim COMMITS before the ledger post — same shape as `stake` / buyback.
     // Wrapping claim+post in one Postgres transaction would roll back the row
     // on process death after the post, under-booking the ceiling again.
@@ -2654,7 +2748,8 @@ export class TokenService {
     // commit. Releasing it would remove reserved supply and permit a later
     // epoch to exceed maxSupply. A later retry uses this snapshotted reward
     // and the same idempotency key.
-    await this.ledger.post(recipes.mintEmission({ epoch, assetId: this.assetId, amount: claimed.reward, destination }));
+    // The door mints only into the rewards engine.
+    await this.ledger.postRecipe({ recipe: 'mintEmission', input: { epoch, assetId: this.assetId, amount: formatAmount(claimed.reward) } });
 
     await this.sql`
       UPDATE token.emission_epochs
@@ -2928,6 +3023,8 @@ export class TokenService {
   async editProposal(input: {
     proposalId: string;
     authorId: string;
+    /** An operator (admin:write or admin:treasury) may edit any member's draft. */
+    asAdmin?: boolean;
     title?: string;
     bodyMd?: string;
     discussionLink?: string;

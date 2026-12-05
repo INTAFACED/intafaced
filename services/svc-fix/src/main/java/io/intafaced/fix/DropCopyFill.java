@@ -6,10 +6,12 @@ import java.util.regex.Pattern;
  * House-book fill on the drop-copy ingest wire. Local JSON — not packages/events.
  * Money fields are decimal strings. Sequence is a book counter, not money.
  * ExecID is fillId or sequence already on the payload. Never a UUID minted here.
+ * cumQty, leavesQty and avgPx are the order's own totals after this fill, from the book (svc-trade);
+ * a FIX ExecutionReport requires them, and svc-fix never derives them from this print (#11610).
  */
 public final class DropCopyFill {
     private static final Pattern DECIMAL = Pattern.compile("^\\d+(\\.\\d{1,18})?$");
-    private static final String[] MONEY_KEYS = {"price", "qty", "quoteAmount", "feeAmount"};
+    private static final String[] MONEY_KEYS = {"price", "qty", "quoteAmount", "feeAmount", "cumQty", "leavesQty", "avgPx"};
 
     public final String fillId;
     public final String orderId;
@@ -21,6 +23,9 @@ public final class DropCopyFill {
     public final String quoteAmount;
     public final String feeAsset;
     public final String feeAmount;
+    public final String cumQty;
+    public final String leavesQty;
+    public final String avgPx;
     public final Long sequence;
     public final String ts;
     public final String source;
@@ -36,6 +41,9 @@ public final class DropCopyFill {
             String quoteAmount,
             String feeAsset,
             String feeAmount,
+            String cumQty,
+            String leavesQty,
+            String avgPx,
             Long sequence,
             String ts,
             String source) {
@@ -49,6 +57,9 @@ public final class DropCopyFill {
         this.quoteAmount = quoteAmount;
         this.feeAsset = feeAsset;
         this.feeAmount = feeAmount;
+        this.cumQty = cumQty;
+        this.leavesQty = leavesQty;
+        this.avgPx = avgPx;
         this.sequence = sequence;
         this.ts = ts;
         this.source = source;
@@ -104,6 +115,9 @@ public final class DropCopyFill {
         String quoteAmount = readString(json, "quoteAmount");
         String feeAsset = readString(json, "feeAsset");
         String feeAmount = readString(json, "feeAmount");
+        String cumQty = readString(json, "cumQty");
+        String leavesQty = readString(json, "leavesQty");
+        String avgPx = readString(json, "avgPx");
         String ts = readString(json, "ts");
         String source = readString(json, "source");
         Long sequence;
@@ -132,6 +146,9 @@ public final class DropCopyFill {
                 quoteAmount,
                 feeAsset,
                 feeAmount,
+                cumQty,
+                leavesQty,
+                avgPx,
                 sequence,
                 ts,
                 source);
@@ -147,6 +164,23 @@ public final class DropCopyFill {
         if (qty == null) {
             return ParseResult.refuse(
                     "dropcopy_qty_missing", "qty is missing; svc-fix does not invent a fill quantity");
+        }
+        String[][] reportKeys = {{"orderId", orderId}, {"marketId", marketId}, {"side", side}};
+        for (String[] key : reportKeys) {
+            if (key[1] == null || key[1].isBlank()) {
+                return ParseResult.refuse(
+                        "dropcopy_execution_missing",
+                        key[0] + " is missing; an ExecutionReport requires it and svc-fix does not invent it");
+            }
+        }
+        String[][] totals = {{"cumQty", cumQty}, {"leavesQty", leavesQty}, {"avgPx", avgPx}};
+        for (String[] total : totals) {
+            if (total[1] == null) {
+                return ParseResult.refuse(
+                        "dropcopy_order_totals_missing",
+                        total[0]
+                                + " is missing; the order's own total comes from the book and svc-fix does not derive it from this print");
+            }
         }
         return ParseResult.ok(fill);
     }

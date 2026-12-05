@@ -7,21 +7,21 @@
  * The gate reports and never blocks for two weeks from the day it lands (lane B0, 2026-10-26). From this date on, a
  * failing row blocks only a pull request that changes what that row draws (`owns` below).
  */
-export const BLOCKING_FROM = '2026-11-09';
+const BLOCKING_FROM = '2026-11-09';
 
 /** The kit itself: its components and tokens, and the gallery that draws them. A change here answers for every row. */
-export const KIT_PATHS = [/^packages\/ui\/src\/lit\//, /^packages\/ui\/gallery\//];
+const KIT_PATHS = [/^packages\/ui\/src\/lit\//, /^packages\/ui\/gallery\//];
 
 /** Paths whose change makes a failing look gate block, once BLOCKING_FROM has passed. */
-export const BLOCKING_PATHS = [...KIT_PATHS, /(?:^|\/)look-baselines\//];
+const BLOCKING_PATHS = [...KIT_PATHS];
 
 /** A migrated room is a folder under apps/customer/src/{screens,features}/ whose files import the lit kit. */
-export function migratedRoomOf(path, importsLit) {
+function migratedRoomOf(path, importsLit) {
   const m = /^(apps\/customer\/src\/(?:screens|features)\/[^/]+)\//.exec(path);
   return m && importsLit(m[1]) ? m[1] : null;
 }
 
-/** The baseline room name of a route: `/` is `root`, `/trade/spot/BTC-USDT` is `trade-spot-btc-usdt`. */
+/** The room name of a route (a shot's folder in the artifact): `/` is `root`, `/trade/spot/BTC-USDT` is `trade-spot-btc-usdt`. */
 export function roomName(route) {
   return route === '/'
     ? 'root'
@@ -34,34 +34,36 @@ export function roomName(route) {
 
 /**
  * Where a report row's page lives, from its target name: the kit gallery (`kit table`), the founder console
- * (`admin /x`) or a Customer room (`/status`); with its baseline folder and room, as the runner names them.
+ * (`admin /x`), a Customer room (`/status`) or a key room on the demo world with the venue on (`venue /trade`); with its
+ * room, as the runner names it.
  */
 export function placeOf(target) {
-  if (target.startsWith('kit ')) return { surface: 'kit', baselines: 'packages/ui/look-baselines', room: `kit-${target.slice(4)}` };
-  if (target.startsWith('admin /'))
-    return { surface: 'admin', baselines: 'apps/admin/look-baselines', room: `admin-${roomName(target.slice(6))}` };
-  if (target.startsWith('/')) return { surface: 'customer', baselines: 'apps/customer/look-baselines', room: roomName(target) };
-  return { surface: 'other', baselines: null, room: null };
+  if (target.startsWith('kit ')) return { surface: 'kit', room: `kit-${target.slice(4)}` };
+  if (target.startsWith('admin /')) return { surface: 'admin', room: `admin-${roomName(target.slice(6))}` };
+  if (target.startsWith('/')) return { surface: 'customer', room: roomName(target) };
+  // A key room on the demo world, venue on (`venue /trade`, `venue signed-out /`, `venue new-tester /trade/perps`): the
+  // beta's own code path.
+  const venue = /^venue (?:(signed-out|new-tester) )?(\/.*)$/.exec(target);
+  if (venue)
+    return {
+      surface: 'customer',
+      room: `venue-${venue[1] ? `${venue[1]}-` : ''}${roomName(venue[2])}`,
+    };
+  return { surface: 'other', room: null };
 }
 
 /**
  * Whether a changed path answers for a failing row:
  * - the kit (`KIT_PATHS`) answers for every row: it draws the gallery and every new-look page;
- * - a baseline file answers for its own room's rows, and a file loose in a baseline folder for every row there;
  * - a migrated room answers for every new-look Customer page: nothing records which room folder draws which route,
  *   and room folders import each other, so a room change is held to all of them, never to the kit gallery.
  */
-export function owns(path, target, importsLit) {
+function owns(path, target, importsLit) {
   if (KIT_PATHS.some((re) => re.test(path))) return true;
   const place = placeOf(target);
   // A row the gate can't place (not the kit, the console or a Customer route) is answered for by every blocking path,
   // as before this rule: an unknown row never stops blocking (CI review on 362d8a9c).
   if (place.surface === 'other') return true;
-  // Only the three baseline folders the runner reads own their own rooms' rows. Any other `look-baselines` path still
-  // blocks on every row, as BLOCKING_PATHS always made it (CI review on 362d8a9c).
-  const base = /^(packages\/ui\/look-baselines|apps\/customer\/look-baselines|apps\/admin\/look-baselines)\/(?:([^/]+)\/)?/.exec(path);
-  if (base) return base[1] === place.baselines && (base[2] === undefined || base[2] === place.room);
-  if (/(?:^|\/)look-baselines\//.test(path)) return true;
   return place.surface === 'customer' && migratedRoomOf(path, importsLit) !== null;
 }
 
@@ -91,8 +93,69 @@ export function verdict({ failing, changed, today, importsLit = () => false }) {
   return { mode: 'block', blocking, rows };
 }
 
+// A pull request's look gate (look-gate.mjs --pr, #9325) checks only the rooms whose pictures it changes, at the base and
+// at the head, and blocks on what the head adds there: a room already failing on main keeps failing in both and blocks
+// nobody (that debt is the daily run's report). The pixels moving is the change itself, which the CI review judges from
+// the before and after pictures.
+
+/**
+ * A finding's identity across the base and the head: its words with every number written `#`, so a box that moved, a
+ * ratio that shifted or a count that changed is the same finding, and a new element, text or rule is a new one.
+ */
+const findingKey = (item) => String(item).replace(/\d+(?:\.\d+)?/g, '#');
+
+/**
+ * What the head's rows (`after`) find that the base's rows (`before`) on the same page and viewport did not, kind by
+ * kind, as `{ target, viewport, kind, items }`. A row the base never drew (an error there, a page it lacks) counts all its
+ * findings as new. The "… n more" line of a capped list is not a finding.
+ */
+export function newFindings(before, after) {
+  const was = new Map(before.map((r) => [`${r.target}|${r.viewport}`, r.findings ?? {}]));
+  const out = [];
+  for (const r of after) {
+    const old = was.get(`${r.target}|${r.viewport}`) ?? {};
+    for (const [kind, items] of Object.entries(r.findings ?? {})) {
+      const seen = new Set((old[kind] ?? []).map(findingKey));
+      const fresh = items.filter((i) => !/^… # more$/.test(findingKey(i)) && !seen.has(findingKey(i)));
+      if (fresh.length) out.push({ target: r.target, viewport: r.viewport, kind, items: fresh });
+    }
+  }
+  return out;
+}
+
+/**
+ * main-bisect's proven revert of X (revert.mjs revertParent) is judged against X^ too, the state it restores: of the
+ * head's new findings (`fresh`, newFindings), those X^'s own rows (`parentRows`, the same page, viewport, kind and
+ * finding) already had are `restored` and block nobody; the rest are `kept` and are judged as on any pull request. A
+ * page X^ never drew keeps all its findings (project-state#3697: the reverts of #9717, #9828 and #9960 each blocked on
+ * findings their culprit had removed).
+ */
+export function restoredFindings(fresh, parentRows) {
+  const kept = newFindings(
+    parentRows,
+    fresh.map((f) => ({ target: f.target, viewport: f.viewport, findings: { [f.kind]: f.items } })),
+  );
+  const left = new Map(kept.map((f) => [`${f.target}|${f.viewport}|${f.kind}`, new Set(f.items)]));
+  const restored = fresh.flatMap((f) => {
+    const items = f.items.filter((i) => !left.get(`${f.target}|${f.viewport}|${f.kind}`)?.has(i));
+    return items.length ? [{ ...f, items }] : [];
+  });
+  return { kept, restored };
+}
+
+/**
+ * The pull request's verdict: it blocks when the head adds a finding on a page drawn in the new look (`litTargets`, as
+ * the daily gate's isBlockable), once BLOCKING_FROM has passed. An old-look page's new finding is reported only.
+ */
+export function prVerdict({ fresh, litTargets, today }) {
+  const blocking = fresh.filter((f) => litTargets.has(f.target));
+  if (blocking.length === 0) return { mode: 'pass', blocking };
+  if (today < BLOCKING_FROM) return { mode: 'report', why: `report-only until ${BLOCKING_FROM}`, blocking };
+  return { mode: 'block', blocking };
+}
+
 /** WCAG relative luminance of an sRGB colour given as 0-255 channels. */
-export function luminance([r, g, b]) {
+function luminance([r, g, b]) {
   const lin = (c) => {
     const s = c / 255;
     return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
@@ -107,7 +170,7 @@ export function contrast(a, b) {
 }
 
 /** The text colour over one background pixel, when the text colour has alpha below 1. */
-export function over([r, g, b, a], [br, bg, bb]) {
+function over([r, g, b, a], [br, bg, bb]) {
   return [r * a + br * (1 - a), g * a + bg * (1 - a), b * a + bb * (1 - a)];
 }
 

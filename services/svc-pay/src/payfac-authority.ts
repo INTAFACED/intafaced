@@ -1,5 +1,6 @@
 import type { Queryable } from '@intafaced/db';
-import { identityOperationIntentSchema, type IdentityOperationIntent, type IdentityOperationDecisionPort } from '@intafaced/contracts';
+import type { IdentityOperationIntent, IdentityOperationDecisionPort } from '@intafaced/contracts';
+import { identityOperationIntentSchema } from '@intafaced/contracts/operation-identity-decisions';
 import type { SubMerchantService, PermissionAuthorityEvidence, PermissionEventRecord } from './submerchants.js';
 import type { OwnerIdentityAuthorityPort } from './payment-authority.js';
 import { PayoutAdmissionError, stable, verifiedDecision } from './payout-admission.js';
@@ -35,7 +36,7 @@ export function createPayfacAuthorityGuard(trees: SubMerchantService): OwnerIden
         return authority;
       }
       if (authority.kind !== 'credential' || authority.subject.userId.toLowerCase() === operation.userId.toLowerCase()) return authority;
-      const area = operation.kind === 'payout' ? 'settlement.payout' : 'payment';
+      const area = operation.kind === 'payout' ? 'settlement.payout' : operation.kind === 'payment.refund' ? 'payment.refund' : 'payment';
       const current = await evidence(trees, tx, authority.subject.userId, operation.merchantId, area);
       return { kind: 'payfac_credential', subject: authority.subject, area, proof: proof(current) };
     },

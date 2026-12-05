@@ -19,13 +19,13 @@
  * wallet signs. Every other route takes a key under the same rules as the screen.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { EDGE_PRINCIPAL_HEADER, EDGE_SIGNATURE_HEADER } from '@intafaced/contracts';
+import { EDGE_PRINCIPAL_HEADER, EDGE_SIGNATURE_HEADER } from '@intafaced/contracts/edge';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
 import { VenueWireError, decodeVenueWire, encodeVenueWire, type VenueSignature } from '@intafaced/venue-contracts';
 import { privateRead, privateWrite } from '../../route-inventory.js';
 import { agentAccountReply } from '../../venue/agent-account-rest.js';
 import { UserVenueDoorError } from '../../venue/user-venue-door.js';
-import { refusedAgentKey, venueRefusalReply, type UserVenueRestDeps } from '../../venue/user-venue-rest.js';
+import { venueRefusalReply, type UserVenueRestDeps } from '../../venue/user-venue-rest.js';
 import { LiveRunError, type LiveRuns } from './live-runs.js';
 
 export const LIVE_RUNS_PATH = '/api/v1/quant/live-runs';
@@ -64,14 +64,13 @@ export function attachLiveRunRoutes(
   runs: LiveRuns | null,
   deps: UserVenueRestDeps & { readonly regionOf: (req: FastifyRequest) => string },
 ): void {
-  async function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope, keyAllowed = true): Promise<Principal | null> {
+  function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope, keyAllowed = true): Principal | null {
     const principal = deps.requirePrincipal(req, reply);
     if (!principal) return null;
     if (!keyAllowed && principal.kid) {
       void reply.code(404).send(KEY_NO_DEPLOY);
       return null;
     }
-    if (await refusedAgentKey(reply, principal, deps)) return null;
     try {
       requireScope(principal, scope);
     } catch (error) {

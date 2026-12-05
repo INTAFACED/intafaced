@@ -124,7 +124,8 @@ async function waitForBoot(url: string, log: () => string, child: ChildProcess |
       throw new Error(`svc-edge exited with ${child.exitCode} before listening:\n${log()}`);
     }
     try {
-      const res = await fetch(`${url}/health`);
+      // Bounded: another test holding the probed port may accept and never answer.
+      const res = await fetch(`${url}/health`, { signal: AbortSignal.timeout(2_000) });
       if (res.ok) return;
       last = `status ${res.status}`;
     } catch (err) {

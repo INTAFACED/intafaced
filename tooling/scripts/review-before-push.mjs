@@ -9,14 +9,14 @@
  *
  * The brief and the test part's brief come from the merge base with origin/main, never the branch's copies; the step
  * words from project-state's main (a token from `gh auth token`). It decides nothing: the CI review on the pull request
- * stays the one judge. Not included: look-baseline images. The prompt holds private step words: it stays on this machine.
+ * stays the one judge. Not included: the look gate's pictures. The prompt holds private step words: it stays on this machine.
  */
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { MAX_DIFF_BYTES, MAX_PARTS, readOwnerRecord, summarizeGenerated, writeReviewInputs } from '../ci/ci-review.mjs';
+import { gitBlobs, MAX_DIFF_BYTES, MAX_PARTS, readOwnerRecord, summarizeGenerated, writeReviewInputs } from '../ci/ci-review.mjs';
 import { gitSource, MAX_PROMPT_BYTES, parseStepWords, readWordsApi } from '../ci/test-judge.mjs';
 
 /** What the CI review's reviewer is told about its tools (ci-review.yml): it reads the default branch, here through git. */
@@ -30,8 +30,9 @@ export async function writeLocal(dir, { top, base, head, loadWords, graph = base
   const src = gitSource(top, graph);
   const { diff } = await src.diff(base, head);
   if (!diff.trim()) throw new Error(`no diff between ${base.slice(0, 9)} and ${head.slice(0, 9)}: nothing to review`);
+  const summary = summarizeGenerated(diff, { readBlob: gitBlobs(top) });
   const said = await writeReviewInputs(dir, {
-    diff: summarizeGenerated(diff),
+    diff: summary,
     base,
     head,
     pr,
@@ -42,7 +43,7 @@ export async function writeLocal(dir, { top, base, head, loadWords, graph = base
     loadOwner,
   });
   writeFileSync(join(dir, 'reads.txt'), localReads(graph));
-  return { said, bytes: Buffer.byteLength(summarizeGenerated(diff)) };
+  return { said, bytes: Buffer.byteLength(summary) };
 }
 
 /** Step words from a project-state clone's `ref` through git (no checkout, no network), as readWordsApi gives them. */
@@ -58,7 +59,7 @@ export function wordsAt(clone, ref) {
 }
 
 /** readOwnerRecord's `get`, served from a project-state clone's `ref` through git, so the owner's record needs no token. */
-export const ownerGetAt = (clone, ref) => {
+const ownerGetAt = (clone, ref) => {
   const git = (...a) =>
     execFileSync('git', ['-C', clone, ...a], { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] });
   const sha = git('rev-parse', `${ref}^{commit}`).trim();
@@ -177,7 +178,7 @@ async function sizeStep() {
 async function main() {
   if (process.argv[2] === '--size') return sizeStep();
   const dir = process.argv[2] ?? join(tmpdir(), 'review-before-push');
-  const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
+  const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).trim();
   const top = git('rev-parse', '--show-toplevel');
   const head = git('rev-parse', 'HEAD');
   const base = git('merge-base', 'origin/main', head);

@@ -232,6 +232,7 @@ const LOCAL_COPY: Readonly<Record<string, string>> = {
   'identity.key_not_found': 'No key with this id is on your account.',
   'identity.key_not_live': 'This key is revoked or has ended. Make a new key instead.',
   'identity.key_revoke_reason_invalid': 'Use a reason of at most 200 characters, with no control characters.',
+  'identity.use_developer_keys_create': 'Keys that can place orders must be created through developerKeys.create.',
 };
 
 export function userCopy(key: string, params: Readonly<Record<string, string | number | bigint>> = {}): string {

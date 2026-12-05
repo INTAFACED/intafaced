@@ -20,6 +20,10 @@ export const PROTOCOL_EMBEDDED_WALLET_REFUSALS = [
   'wallet.embedded_provider_down',
   /** The provider says the wallet belongs to someone else, or the passkey it was given is malformed. Nothing was recorded. */
   'wallet.embedded_wallet_mismatch',
+  /** This month's signatures at the owner's paid wallet provider are spent: nothing was prepared, nothing will be signed. */
+  'wallet.paid_signatures_spent',
+  /** The monthly ceiling on signatures at the owner's paid wallet provider is blank, so none is prepared. */
+  'wallet.paid_signature_ceiling_unset',
 ] as const;
 export type ProtocolEmbeddedWalletRefusal = (typeof PROTOCOL_EMBEDDED_WALLET_REFUSALS)[number];
 
@@ -39,6 +43,19 @@ export const embeddedWalletPasskeySchema = z.object({
   publicKey: base64url.max(400),
   /** COSE algorithm. ES256 (-7) only. */
   algorithm: z.literal(-7),
+  /**
+   * The passkey's WebAuthn registration, which a provider that binds a passkey only from its registration needs (the
+   * owner's provider does): the challenge the page made it with, its client data and its attestation object, and how
+   * the device reaches it. None of it can sign. Omitted, such a provider refuses the passkey and nothing is made.
+   */
+  registration: z
+    .object({
+      challenge: base64url.max(200),
+      clientDataJson: base64url.max(4000),
+      attestationObject: base64url.max(8000),
+      transports: z.array(z.enum(['ble', 'internal', 'nfc', 'usb', 'hybrid', 'smart-card'])).max(6),
+    })
+    .optional(),
 });
 export type EmbeddedWalletPasskey = z.infer<typeof embeddedWalletPasskeySchema>;
 
@@ -68,11 +85,19 @@ export const protocolEmbeddedWalletRecordSchema = z.object({
 });
 export type ProtocolEmbeddedWalletRecord = z.infer<typeof protocolEmbeddedWalletRecordSchema>;
 
+/**
+ * The owner's gas-sponsor setting is blank (J-wallet-24 #2): INTAFACED pays no one's network fee, so no sponsored deposit
+ * is offered, and a person whose wallet holds none of the chain's gas token adds it themselves.
+ */
+export const GAS_SPONSOR_UNSET = 'wallet.gas_sponsor_unset' as const;
+
 export const protocolEmbeddedWalletStatusOutputSchema = z.object({
   /** Null while the owner's provider setting is blank: creating refuses `wallet.embedded_provider_unset`. */
   provider: protocolEmbeddedWalletProviderSchema.nullable(),
   /** The person's one wallet, or null when they have none yet. */
   wallet: protocolEmbeddedWalletRecordSchema.nullable(),
+  /** Whether INTAFACED pays the network fee of a deposit: never while the owner's setting is blank. */
+  gasSponsor: z.object({ set: z.literal(false), code: z.literal(GAS_SPONSOR_UNSET) }),
 });
 export type ProtocolEmbeddedWalletStatus = z.infer<typeof protocolEmbeddedWalletStatusOutputSchema>;
 
@@ -85,3 +110,37 @@ export const protocolEmbeddedWalletCreateOutputSchema = z.object({
 
 /** The business key one person's embedded wallet is made under. One per person, ever. */
 export const embeddedWalletKey = (personId: string) => `wallet:embedded:${personId}`;
+
+/**
+ * How one signature request at the owner's wallet provider ended, as the person's own page saw it. The page
+ * signs at the provider directly, so this is the only way the stack learns that the provider has started refusing:
+ * `signed` it signed; `quota` it answered 429, over its signing limit, which the person cannot fix; `refused` any other
+ * refusal; `down` no answer or a server error. Nothing about the payload, the signature or the passkey travels.
+ */
+export const EMBEDDED_PROVIDER_OUTCOMES = ['signed', 'quota', 'refused', 'down'] as const;
+export type EmbeddedProviderOutcome = (typeof EMBEDDED_PROVIDER_OUTCOMES)[number];
+
+export const protocolEmbeddedWalletOutcomeInputSchema = z.object({
+  /** The person whose recorded embedded wallet the outcome belongs to (service-callable only). */
+  userId: z.string().uuid(),
+  outcome: z.enum(EMBEDDED_PROVIDER_OUTCOMES),
+  /** The provider's HTTP status, or null when it did not answer. */
+  status: z.number().int().min(100).max(599).nullable(),
+});
+/**
+ * One signature about to be prepared for a person's own wallet (service-callable only): the person, the wallet that
+ * signs it and the business key of what it signs, so the same action prepared again is counted once.
+ */
+export const protocolEmbeddedWalletSpendInputSchema = z.object({
+  userId: z.string().uuid(),
+  address: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
+  actionKey: z.string().min(1).max(300),
+});
+export const protocolEmbeddedWalletSpendOutputSchema = z.object({
+  /** False when the wallet is not the person's own at the owner's paid provider, so it costs nothing and is not counted. */
+  counted: z.boolean(),
+});
+export const protocolEmbeddedWalletOutcomeOutputSchema = z.object({
+  /** False when the person has no wallet at a provider outside the stack, so there was nothing to count. */
+  recorded: z.boolean(),
+});

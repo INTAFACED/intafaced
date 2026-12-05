@@ -2,7 +2,7 @@
  * Home work list (HM-dashboard-03): what needs the signed-in person now, built from each owner's own records.
  *
  * A work item is a derived read, never a stored row: it exists while its owner's record says so and is gone when the
- * owner resolves it. Each owning service answers `workItems.list` for the signed principal with only its own kinds.
+ * owner resolves it. Each owning service answers `workItems.list` (its record in `home-work-items-procedures.ts`) for the signed principal with only its own kinds.
  * The customer app merges the answers in the owner's order and shows at most the owner's cap.
  *
  * Owner values (decision for this contract, the spec left it to the builder): the margin warning level lives in
@@ -13,11 +13,6 @@
  * Browser safe: nothing here imports Node.
  */
 import { z } from 'zod';
-
-/** The procedure every owning service mounts for its own items (`/api/<module>/trpc/workItems.list`). */
-export const WORK_ITEMS_PROCEDURE = 'workItems.list' as const;
-/** svc-ops' public read of Home's owner values (`/api/ops/trpc/home.config`). */
-export const HOME_CONFIG_PROCEDURE = 'home.config' as const;
 
 /** Refusals of this list. Owner reads keep their own codes. */
 export const WORK_LIST_CAP_UNSET = 'home.work_list_cap_unset' as const;
@@ -40,6 +35,11 @@ export const WORK_ITEM_SOURCES = {
   loan_payment_due: 'bank',
   card_frozen: 'bank',
   payout_waiting: 'pay',
+  /**
+   * A linked venue account's margin use is at or past the owner's lowest margin-use level: svc-trade's
+   * margin-use watch, on for every linked account with nothing to turn on, cross and isolated alike.
+   */
+  margin_use: 'trade',
 } as const;
 export type WorkItemKind = keyof typeof WORK_ITEM_SOURCES;
 export type WorkItemSource = (typeof WORK_ITEM_SOURCES)[WorkItemKind];
@@ -52,6 +52,7 @@ export const WORK_ITEM_ROOMS: Record<WorkItemSource, readonly string[]> = {
   identity: ['/verification', '/uc/'],
   bank: ['/bank'],
   pay: ['/pay'],
+  trade: ['/trade'],
 };
 const inRoom = (source: WorkItemSource, link: string): boolean =>
   WORK_ITEM_ROOMS[source].some(
@@ -75,15 +76,15 @@ const code = z
  * A customer room path: one leading slash, no scheme, no `//`, no backslash, no space. The path (before any query) has
  * no `.` or `..` segment and no percent escape, so the owner-room prefix check below cannot be walked out of.
  */
-const roomLink = z
+const roomLinkShape = z
   .string()
   .min(1)
   .max(512)
-  .regex(/^\/(?!\/)[^\\\s]*$/, 'customer room path')
-  .refine((link) => {
-    const path = link.split(/[?#]/)[0] ?? '';
-    return !path.includes('%') && !path.split('/').some((segment) => segment === '.' || segment === '..');
-  }, 'customer room path without dot segments or escapes');
+  .regex(/^\/(?:[^\\\s/][^\\\s]*)?$/, 'customer room path');
+const roomLink = roomLinkShape.refine((link) => {
+  const path = link.split(/[?#]/)[0] ?? '';
+  return !path.includes('%') && !path.split('/').some((segment) => segment === '.' || segment === '..');
+}, 'customer room path without dot segments or escapes');
 
 /** The fields of one item, before the cross-field rules (extend this, then apply `workItemRules`). */
 export const workItemFieldsSchema = z
@@ -129,6 +130,12 @@ export const workItemsOutputSchema = z.object({
     .refine((items) => new Set(items.map((item) => item.id)).size === items.length, 'one row per item id'),
 });
 export type WorkItemsOutput = z.infer<typeof workItemsOutputSchema>;
+
+/**
+ * `workItems.list` as its records send it (`home-work-items-procedures.ts`): the same fields, with the room link's
+ * dot-segment check, the cross-field rules and "one row per item id" moved from the schema to each record's `accept`.
+ */
+export const workItemsReplySchema = z.object({ items: z.array(workItemFieldsSchema.extend({ link: roomLinkShape })).max(100) });
 
 /** Whether an owner's answer holds only that owner's kinds. A consumer drops the whole answer otherwise. */
 export function ownsAll(source: WorkItemSource, output: WorkItemsOutput): boolean {

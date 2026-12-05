@@ -1,6 +1,6 @@
 //! svc-tax's HTTP server is the kit's (`service_kit::server`), with its `Wire` as the door.
 
-pub use service_kit::server::{Answer, Door, WORKERS, serve};
+pub use service_kit::server::serve;
 
 use crate::wire::Wire;
 

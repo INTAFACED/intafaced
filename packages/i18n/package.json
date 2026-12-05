@@ -18,6 +18,10 @@
       "types": "./dist/fixtures.d.ts",
       "default": "./dist/fixtures.js"
     },
+    "./display": {
+      "types": "./dist/display.d.ts",
+      "default": "./dist/display.js"
+    },
     "./format": {
       "types": "./dist/format.d.ts",
       "default": "./dist/format.js"
@@ -32,7 +36,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json",
     "typecheck": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json --noEmit && node ../../tooling/ci/test-typecheck.mjs",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -10,6 +10,7 @@ import { CommerceService } from '../commerce/commerce-service.js';
 import { MARKET_OPS_SCOPE, VendorService } from '../vendor-service.js';
 import type { SlotEntitlementSource, VendorEntitlement } from '../stake-source.js';
 import { SignalPublisher, providerCriteriaFromEnv, type PublishInput, type TrackRecordSource } from './signal-publisher.js';
+import { marketLedgerOver } from '../ledger-client.js';
 
 /**
  * Signal publishing against a real Postgres (CB-bots-api-signal-05/06/07, J-copy-bots-otc-22): the one vetting, the
@@ -38,7 +39,7 @@ class FixedEntitlement implements SlotEntitlementSource {
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_h8a_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -106,7 +107,7 @@ describe('SignalPublisher', () => {
       RESTART IDENTITY CASCADE`;
     vendors = new VendorService(sql, new FixedEntitlement());
     ledger = new MemoryLedger();
-    commerce = new CommerceService(sql, vendors, ledger, { commissionBps: 100 });
+    commerce = new CommerceService(sql, vendors, marketLedgerOver(ledger), { commissionBps: 100 });
   });
 
   afterAll(async () => {

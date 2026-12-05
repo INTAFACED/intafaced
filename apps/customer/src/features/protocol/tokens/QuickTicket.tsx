@@ -1,8 +1,11 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { TokenBasics, TokenPageData } from '@intafaced/contracts/protocol-tokens';
-import { Button, Failure, Field, Panel } from '../../../shared/ui';
+import { Button, Field } from '@intafaced/ui/lit';
+import { Failure, Panel } from '../volt/parts';
 import { usePreferences } from '../../../shared/preferences';
-import { useResource } from '../../../shared/resource';
+import type { ApiResult } from '../../../shared/api';
+import { useInterval } from '../../../shared/outside';
+import { held, useResource } from '../../../shared/resource';
 import type { ProtocolApi, RepresentationStatus } from '../api';
 import { isRegionBlocked, useRegionBlocked } from '../region';
 import { swapCopy } from '../swap/copy';
@@ -37,9 +40,7 @@ export function QuickTicket({ data, api, t }: { data: TokenPageData; api: Protoc
   const [side, setSide] = useState<Side>('buy');
   const [poolAddress, setPool] = useState(() => deepestPair(data.pairs)?.pool ?? '');
   const [amount, setAmount] = useState('');
-  const [balance, setBalance] = useState<bigint | null | 'unread'>(null);
   const [reads, setReads] = useState(0);
-  const [quote, setQuote] = useState<Quote | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [follow, setFollow] = useState<Follow | null>(null);
@@ -56,67 +57,54 @@ export function QuickTicket({ data, api, t }: { data: TokenPageData; api: Protoc
   const pending = follow?.state === 'pending';
 
   // The balance of the token paid, read through the person's own wallet; read again on request and once a swap is mined.
-  useEffect(() => {
-    setBalance(null);
-    if (!owner || !paid) return;
-    let stopped = false;
-    void wallet.call(paid.address, balanceOfCall(owner)).then(
-      (answer) => {
-        if (!stopped) setBalance(readUnits(answer) ?? 'unread');
-      },
-      () => {
-        if (!stopped) setBalance('unread');
-      },
-    );
-    return () => {
-      stopped = true;
-    };
-    // The wallet object is rebuilt each render; the read is named by the owner, the token and the read count.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [owner, paid?.address, reads]);
+  const balanceRead = useResource(
+    (): Promise<ApiResult<bigint | 'unread' | null>> =>
+      owner && paid
+        ? wallet.call(paid.address, balanceOfCall(owner)).then(
+            (answer) => ({ ok: true, data: readUnits(answer) ?? 'unread' }),
+            () => ({ ok: true, data: 'unread' }),
+          )
+        : Promise.resolve({ ok: true, data: null }),
+    `quick-ticket:balance:${owner ?? ''}:${paid?.address ?? ''}:${reads}`,
+  );
+  const balance = balanceRead.resource.status === 'ready' ? balanceRead.resource.data : null;
 
   const amountIn = paid ? toBaseUnits(amount, paid.decimals) : null;
   const quoteKey = pair && paid && amountIn !== null ? `${pair.pool}:${paid.address}:${amountIn}` : null;
 
   // The quote shown before Review, read from the pool now; Review reads it again right before it builds the swap.
-  useEffect(() => {
-    if (!quoteKey || !pair || !paid || amountIn === null) return;
-    const controller = new AbortController();
-    void api.poolQuote({ pool: pair.pool, tokenIn: paid.address, amountIn: amountIn.toString() }, controller.signal).then((answer) => {
-      if (controller.signal.aborted) return;
-      setQuote(
-        answer.ok
-          ? { key: quoteKey, amountOut: BigInt(answer.data.amountOut), priceImpactBps: answer.data.priceImpactBps }
-          : { key: quoteKey, refused: true },
-      );
-    });
-    return () => controller.abort();
-    // The quote is named by its key: the pool, the token paid and the amount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, quoteKey]);
+  const quoteRead = useResource(
+    (signal): Promise<ApiResult<Quote>> =>
+      quoteKey && pair && paid && amountIn !== null
+        ? api.poolQuote({ pool: pair.pool, tokenIn: paid.address, amountIn: amountIn.toString() }, signal).then((answer) => ({
+            ok: true,
+            data: answer.ok
+              ? { key: quoteKey, amountOut: BigInt(answer.data.amountOut), priceImpactBps: answer.data.priceImpactBps }
+              : { key: quoteKey, refused: true },
+          }))
+        : held(),
+    `quick-ticket:quote:${quoteKey ?? ''}`,
+  );
 
   // Follows the last swap by its hash until it is mined, then reads the balance again.
-  useEffect(() => {
-    if (!follow || follow.state !== 'pending') return;
-    let stopped = false;
-    const timer = setInterval(() => {
-      void (wallet.read('eth_getTransactionReceipt', [follow.hash]) as Promise<{ status?: string; blockNumber?: string } | null>).then(
+  const following = useRef(follow);
+  following.current = follow;
+  useInterval(
+    () => {
+      if (!follow) return;
+      const { hash } = follow;
+      void (wallet.read('eth_getTransactionReceipt', [hash]) as Promise<{ status?: string; blockNumber?: string } | null>).then(
         (receipt) => {
-          if (stopped || !receipt?.blockNumber) return;
-          setFollow({ hash: follow.hash, state: receipt.status === '0x0' ? 'reverted' : 'mined' });
+          if (following.current?.hash !== hash || following.current.state !== 'pending' || !receipt?.blockNumber) return;
+          setFollow({ hash, state: receipt.status === '0x0' ? 'reverted' : 'mined' });
           setReads((n) => n + 1);
         },
       );
-    }, 1000);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-    // Follows one hash; the wallet object is rebuilt each render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [follow?.hash, follow?.state]);
+    },
+    follow?.state === 'pending' ? 1000 : null,
+  );
 
-  const shown = quote && quote.key === quoteKey ? quote : null;
+  const shown = quoteRead.resource.status === 'ready' ? quoteRead.resource.data : null;
   const minOut = shown && !('refused' in shown) && setting ? minimumOut(shown.amountOut, setting.slippageCeilingBps) : null;
   const reason = regionBlocked
     ? swap('regionBlocked')
@@ -240,15 +228,15 @@ export function QuickTicket({ data, api, t }: { data: TokenPageData; api: Protoc
           void review();
         }}
       >
-        <p className="muted" id={ids.note}>
+        <p className="lt-hint" id={ids.note}>
           {t('quickNote')}
         </p>
-        <div className="protocol-actions" role="group" aria-label={t('quickSide')}>
+        <div className="lt-actions" role="group" aria-label={t('quickSide')}>
           {(['buy', 'sell'] as const).map((id) => (
             <Button
               key={id}
               type="button"
-              variant={side === id ? 'primary' : 'secondary'}
+              tone={side === id ? 'primary' : 'secondary'}
               aria-pressed={side === id}
               disabled={locked}
               onClick={() => {
@@ -261,7 +249,7 @@ export function QuickTicket({ data, api, t }: { data: TokenPageData; api: Protoc
           ))}
         </div>
         {data.pairs.length > 1 && (
-          <label className="field" htmlFor={ids.pool}>
+          <label className="lt-field" htmlFor={ids.pool}>
             <span>{t('quickPool')}</span>
             <select
               id={ids.pool}
@@ -282,12 +270,13 @@ export function QuickTicket({ data, api, t }: { data: TokenPageData; api: Protoc
           </label>
         )}
         {!connected && !regionBlocked && pair && (
-          <div className="protocol-actions">
+          <div className="lt-actions">
             {wallet.wallets.length === 0 ? (
-              <p className="muted">{t('quickNoWallet')}</p>
+              <p className="lt-hint">{t('quickNoWallet')}</p>
             ) : (
               wallet.wallets.map((entry) => (
                 <Button
+                  tone="primary"
                   key={entry.info.uuid}
                   type="button"
                   disabled={wallet.status === 'connecting'}
@@ -300,7 +289,7 @@ export function QuickTicket({ data, api, t }: { data: TokenPageData; api: Protoc
           </div>
         )}
         {wrongNetwork && (
-          <Button type="button" onClick={() => void wallet.switchNetwork()}>
+          <Button type="button" tone="primary" onClick={() => void wallet.switchNetwork()}>
             {t('quickSwitch')}
           </Button>
         )}
@@ -315,7 +304,7 @@ export function QuickTicket({ data, api, t }: { data: TokenPageData; api: Protoc
           </p>
         )}
         {balance === 'unread' && (
-          <Button type="button" variant="secondary" onClick={() => setReads((n) => n + 1)}>
+          <Button type="button" tone="secondary" onClick={() => setReads((n) => n + 1)}>
             {t('quickReadAgain')}
           </Button>
         )}
@@ -327,12 +316,12 @@ export function QuickTicket({ data, api, t }: { data: TokenPageData; api: Protoc
           disabled={locked}
           onChange={(event) => setAmount(event.target.value.trim())}
         />
-        <div className="protocol-actions" role="group" aria-label={t('quickShares')}>
+        <div className="lt-actions" role="group" aria-label={t('quickShares')}>
           {[25n, 50n, 100n].map((percent) => (
             <Button
               key={String(percent)}
               type="button"
-              variant="secondary"
+              tone="secondary"
               disabled={locked || typeof balance !== 'bigint'}
               onClick={() => share(percent)}
             >
@@ -352,8 +341,8 @@ export function QuickTicket({ data, api, t }: { data: TokenPageData; api: Protoc
         {setting && shown && !('refused' in shown) && shown.priceImpactBps > setting.slippageCeilingBps && (
           <p role="note">{swap('priceImpact', { impact: bpsToPercent(shown.priceImpactBps) })}</p>
         )}
-        {reason !== null && <p className="muted">{reason}</p>}
-        <Button type="submit" disabled={reason !== null || locked}>
+        {reason !== null && <p className="lt-hint">{reason}</p>}
+        <Button type="submit" tone="primary" disabled={reason !== null || locked}>
           {t('quickReview')}
         </Button>
         {problem && <p role="alert">{problem}</p>}

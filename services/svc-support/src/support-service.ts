@@ -1,45 +1,44 @@
 import { randomUUID } from 'node:crypto';
 import { MemoryResponseTargetBook, ResponseTargetError, type ResponseTargetBook, type ResponseTargetPolicy } from './response-targets.js';
 import { AuthError, requireScope, type Principal } from '@intafaced/auth';
+import type {
+  SupportCustomerProperty,
+  SupportMyTicketProperties,
+  SupportCategories,
+  SupportAttachmentDownload,
+  SupportAttachmentKey,
+  SupportAttachmentLimits,
+  SupportBulkChange,
+  SupportBulkPolicy,
+  SupportBulkResult,
+  SupportMergePreview,
+  SupportMergeResult,
+  SupportAttachmentStatus,
+  SupportAwaitingMine,
+  SupportTicketLifecycle,
+  SupportTicketProperties,
+  SupportTicketPropertyChange,
+} from '@intafaced/contracts';
 import {
   SUPPORT_CATEGORY_ROUTES,
   SUPPORT_CUSTOMER_PROPERTIES_UNSET,
-  type SupportCustomerProperty,
-  type SupportMyTicketProperties,
   SUPPORT_FRAUD_REPORT_KEY_REQUIRED,
   SUPPORT_FRAUD_ROUTE_MISSING,
   SUPPORT_FRAUD_ROUTE_UNSET,
   supportTicketCategorySchema,
-  type SupportCategories,
-  supportKbBodyProblem,
-  supportKbTitleProblem,
-  SUPPORT_ATTACHMENT_DOWNLOAD_TYPE,
-  SUPPORT_ATTACHMENT_KEYS,
   SUPPORT_KB_AUDIENCES,
   SUPPORT_LABELS_MAX,
   kbAudienceVisibleTo,
-  SUPPORT_BULK_CAP_KEY,
   SUPPORT_VIEW_PERSONAL_CAP_KEY,
   SUPPORT_VIEW_SHARED_CAP_KEY,
-  supportBulkKey,
   supportLabelSchema,
   supportTicketPrioritySchema,
   supportTicketTypeSchema,
-  type SupportAttachmentDownload,
-  type SupportAttachmentKey,
-  type SupportAttachmentLimits,
-  type SupportBulkChange,
-  type SupportBulkPolicy,
-  type SupportBulkResult,
-  type SupportMergePreview,
-  type SupportMergeResult,
-  type SupportAttachmentStatus,
-  type SupportAwaitingMine,
-  type SupportTicketLifecycle,
-  type SupportTicketProperties,
-  type SupportTicketPropertyChange,
-  supportMacroUnfilled,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/support';
+import { SUPPORT_ATTACHMENT_DOWNLOAD_TYPE, SUPPORT_ATTACHMENT_KEYS } from '@intafaced/contracts/support-attachments';
+import { SUPPORT_BULK_CAP_KEY, supportBulkKey } from '@intafaced/contracts/support-bulk';
+import { supportKbBodyProblem, supportKbTitleProblem } from '@intafaced/contracts/support-kb-library';
+import { supportMacroUnfilled } from '@intafaced/contracts/support-macros';
 import type {
   CreateTicketInput,
   EscalateTicketInput,
@@ -149,7 +148,8 @@ import { MemoryPropertiesBook, normaliseLabels, type PropertiesBook } from './de
 import { MemoryGroupBook, deskCanSee, type DeskGroup, type DeskViewer, type GroupBook, type GroupLogEntry } from './desk-groups.js';
 import { withSupportSpan } from './tracing.js';
 import { UNWIRED_CHARTS_SOURCES, type ChartsAlertsSource, type DeskLayoutsSource } from './charts-lookup.js';
-import { chartsLookupNote, type SupportChartsLookup } from '@intafaced/contracts';
+import type { SupportChartsLookup } from '@intafaced/contracts';
+import { chartsLookupNote } from '@intafaced/contracts/support-charts-lookup';
 import { findCommentSecret, SUPPORT_COMMENT_SECRET_REFUSED } from './comment-secrets.js';
 
 const INVALID = Symbol('invalid');
@@ -168,11 +168,11 @@ const heldKey = (storeKey: string): string => `held/${storeKey}`;
 const scanRefused = (): SupportError => new SupportError('attachment did not pass the scanner', 'support.attachment_scan_refused');
 
 /** The owner setting a blank comment cap names (`SUPPORT_COMMENT_CAP`). */
-export const SUPPORT_COMMENT_CAP_KEY = 'support.comment_cap';
+const SUPPORT_COMMENT_CAP_KEY = 'support.comment_cap';
 
 /**
- * Text a person writes onto a request (its subject and body, a reply, a staff note, a status note, an escalation summary)
- * that holds a card number or a recovery phrase is refused before anything is stored.
+ * Text a person writes onto a request (its subject and body, a reply, a staff note, a status note, an escalation summary,
+ * an article feedback comment) that holds a card number or a recovery phrase is refused before anything is stored.
  */
 export function refuseCommentSecret(body: string): void {
   const found = findCommentSecret(body);
@@ -232,7 +232,7 @@ export function assertOperatorQueueLimit(limit: number | undefined): number {
 export const LIST_ALL_LIMIT_UNSET = 'support.list_all_limit_unset' as const;
 
 /** Existing support ops list door max (listQueue) — not a newly invented default. */
-export const LIST_ALL_LIMIT_MAX = 500;
+const LIST_ALL_LIMIT_MAX = 500;
 
 /** Owner-published listAll page size. Blank / non-finite / <1 refuses. Never invent 100. */
 export function assertListAllTicketsLimit(limit: number | undefined): number {
@@ -250,7 +250,7 @@ export function assertListAllTicketsLimit(limit: number | undefined): number {
 export const LIST_MINE_LIMIT_UNSET = 'support.list_mine_limit_unset' as const;
 
 /** Existing support list door max (listQueue / listAll) — not a newly invented default. */
-export const LIST_MINE_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
+const LIST_MINE_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
 
 /** Owner-published listMine page size. Blank / non-finite / <1 refuses. Never invent 100. */
 export function assertListMineTicketsLimit(limit: number | undefined): number {
@@ -268,7 +268,7 @@ export function assertListMineTicketsLimit(limit: number | undefined): number {
 export const LIST_COMMENTS_LIMIT_UNSET = 'support.list_comments_limit_unset' as const;
 
 /** Existing support list door max (listQueue / listAll / listMine) — not a newly invented default. */
-export const LIST_COMMENTS_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
+const LIST_COMMENTS_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
 
 /** Owner-published listComments page size. Blank / non-finite / <1 refuses. Never invent 100. */
 export function assertListCommentsLimit(limit: number | undefined): number {
@@ -297,7 +297,7 @@ export function assertListAttachmentsLimit(limit: number | undefined): number {
 export const LIST_EVENTS_LIMIT_UNSET = 'support.list_events_limit_unset' as const;
 
 /** Existing support list door max (listQueue / listAll / listMine / listComments) — not a newly invented default. */
-export const LIST_EVENTS_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
+const LIST_EVENTS_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
 
 /** Owner-published events page size. Blank / non-finite / <1 refuses. Never invent 100. */
 export function assertListEventsLimit(limit: number | undefined): number {
@@ -312,7 +312,7 @@ export function assertListEventsLimit(limit: number | undefined): number {
 }
 
 /** setKbAudience got something outside public, signed_in and staff. */
-export const KB_AUDIENCE_INVALID = 'support.kb_audience_invalid' as const;
+const KB_AUDIENCE_INVALID = 'support.kb_audience_invalid' as const;
 
 /**
  * The reader of a help door, from the signed principal and nothing else.
@@ -334,7 +334,7 @@ function audiencesFor(viewer: SupportKbViewer): SupportKbAudience[] {
 export const LIST_KB_LIMIT_UNSET = 'support.list_kb_limit_unset' as const;
 
 /** Existing support list door max (listQueue / listAll / listMine / listComments) — not a newly invented default. */
-export const LIST_KB_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
+const LIST_KB_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
 
 /** Owner-published listKb page size. Blank / non-finite / <1 refuses. Never invent 100. */
 export function assertListKbLimit(limit: number | undefined): number {
@@ -581,7 +581,15 @@ export class SupportService implements SupportContract {
       if (!prior) throw new SupportError('that command is still in progress', 'support.idempotency_conflict');
       return prior;
     }
-    const value = await run();
+    let value: T;
+    try {
+      value = await run();
+    } catch (err) {
+      // A typed refusal changed nothing, so the key is freed: a retry is judged afresh and answers its own refusal,
+      // never a key held with no answer. Any other failure keeps the key, as a crash would.
+      if (err instanceof SupportError) await this.staff.release(key, fingerprint);
+      throw err;
+    }
     await this.staff.save(key, value);
     return value;
   }
@@ -716,7 +724,10 @@ export class SupportService implements SupportContract {
     return withSupportSpan('support.listAllTickets', { op: 'listAllTickets' }, async () => {
       const limit = assertListAllTicketsLimit(options.limit);
       if (!this.deskQueryAsked(options)) return this.store.listAll({ limit });
-      const facts = orderFacts(await this.narrow(await this.deskFacts(undefined), options), this.deskSort(options.sort), this.now());
+      const facts = orderFacts(await this.narrow(await this.deskFacts(undefined), options), this.deskSort(options.sort), {
+        now: this.now(),
+        recovery: await this.recoveryLinks(),
+      });
       return facts.slice(0, limit).map((fact) => fact.ticket);
     });
   }
@@ -1260,6 +1271,8 @@ export class SupportService implements SupportContract {
       const article = await this.store.getPublishedKb(query.id);
       return article && kbAudienceVisibleTo(article.audience, viewer) ? toPublicKb(article) : null;
     }
+    // An unpublished article is hidden whichever version is named, so no version of it is served or refused by name.
+    if (!(await this.store.getPublishedKb(query.id))) return null;
     try {
       const history = await this.store.listKbVersions(query.id);
       // The head decides first, so an unknown version of a hidden article is not told apart from a missing one.
@@ -1419,6 +1432,7 @@ export class SupportService implements SupportContract {
     active?: boolean;
     expectedRevision: number;
     reason: string;
+    approval?: { readonly approvedBy: string; readonly approvalId: string };
   }): Promise<ResponseTargetPolicy> {
     const actor = await this.staff.get(input.actorId);
     if (actor?.role !== 'lead') throw new SupportError('only a lead can change response targets', 'support.not_lead');
@@ -1430,6 +1444,7 @@ export class SupportService implements SupportContract {
         by: input.actorId,
         reason: input.reason,
         at: this.now().toISOString(),
+        ...(input.approval ? { approval: input.approval } : {}),
       });
     } catch (err) {
       if (err instanceof ResponseTargetError) throw new SupportError(err.code, err.code);
@@ -1489,7 +1504,7 @@ export class SupportService implements SupportContract {
         const ordered = orderFacts(
           ranked.map((entry) => byId.get(entry.ticketId)).filter((fact): fact is DeskFact => fact !== undefined),
           sort,
-          this.now(),
+          { now: this.now(), recovery },
         );
         const page = ordered.slice(0, limit);
         if (page.length === 0) return { status: 'empty' };
@@ -1650,7 +1665,10 @@ export class SupportService implements SupportContract {
     return withSupportSpan('support.listAllTicketsInScope', { op: 'listAllTicketsInScope' }, async () => {
       const limit = assertListAllTicketsLimit(options.limit);
       if (!this.deskQueryAsked(options)) return (await this.visibleTickets(options.viewerId, await this.store.listAll())).slice(0, limit);
-      const facts = orderFacts(await this.narrow(await this.deskFacts(options.viewerId), options), this.deskSort(options.sort), this.now());
+      const facts = orderFacts(await this.narrow(await this.deskFacts(options.viewerId), options), this.deskSort(options.sort), {
+        now: this.now(),
+        recovery: await this.recoveryLinks(),
+      });
       return facts.slice(0, limit).map((fact) => fact.ticket);
     });
   }
@@ -2151,6 +2169,7 @@ export class SupportService implements SupportContract {
       const result = await this.store.mergeTickets(input);
       if (result.status === 'refuse') {
         if (result.reason === 'not_found') throw ticketNotFound();
+        if (result.reason === 'settle') throw new SupportError('support cannot settle', SUPPORT_SETTLE_REFUSE);
         throw new SupportError('these requests cannot be merged', 'support.merge_not_allowed');
       }
       const { merge } = result;
@@ -2309,8 +2328,9 @@ export class SupportService implements SupportContract {
         const meta = live.status === 'ok' ? live.attachment : first;
         if (meta.scanState === 'clean') return meta;
         if (meta.scanState === 'blocked') throw scanRefused();
-        // A held file is scanned from the bytes this retry carries, so they must be the bytes it was first sent with.
-        if (bytes.byteLength !== meta.byteLength) {
+        // A held file is scanned from the bytes this retry carries, so they must be the bytes it was first sent with: the kept copy's exact bytes, else (none was stored) their length.
+        const kept = (await desk.store?.get(heldKey(meta.storeKey))) ?? (await desk.store?.get(meta.storeKey));
+        if (bytes.byteLength !== meta.byteLength || (kept && !Buffer.from(kept.bytes).equals(Buffer.from(bytes)))) {
           throw new SupportError('attachment body is not the one first sent', 'support.attachment_body_invalid');
         }
         return this.settleScan(desk, meta, bytes);
@@ -2638,6 +2658,8 @@ export class SupportService implements SupportContract {
       if (comment.length > FEEDBACK_COMMENT_MAX) {
         throw new SupportError('feedback comment is too long', 'support.feedback_comment_too_long');
       }
+      // The comment is stored with the vote and copied into the request it opens.
+      if (comment) refuseCommentSecret(comment);
       // A vote on an article the reader may not see answers like a vote on a missing one.
       const article = await this.store.getPublishedKb(input.id);
       if (article && !kbAudienceVisibleTo(article.audience, input.viewer ?? ANONYMOUS_KB_VIEWER)) {
@@ -2679,10 +2701,6 @@ export class SupportService implements SupportContract {
       throw new SupportError('client request id is required', 'support.client_request_id_required');
     }
   }
-}
-
-export function requireSupportWrite(principal: Principal): void {
-  requireScope(principal, 'support:write');
 }
 
 export function requireSupportOps(principal: Principal): void {

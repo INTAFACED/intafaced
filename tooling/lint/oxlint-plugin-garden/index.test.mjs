@@ -8,6 +8,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tsImport } from 'tsx/esm/api';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
@@ -62,8 +63,14 @@ test('the six garden rules fire on their weeds and name the fix', { skip: !exist
   assert.ok(has(out, 'reasonless.ts', 'garden(require-suppression-reason)'), out.join('\n'));
   assert.ok(has(out, 'src/wait.test.ts', 'garden(no-real-clock-wait-in-tests)'), out.join('\n'));
   assert.ok(
-    out.some((l) => l.includes('no-real-clock-wait-in-tests') && l.includes('useFakeTimers') && l.includes('agePast')),
-    'the wait message names the fix: a fake clock in a unit test, the TEST age door in a journey',
+    out.some(
+      (l) =>
+        l.includes('no-real-clock-wait-in-tests') &&
+        l.includes('useFakeTimers') &&
+        l.includes('agePast') &&
+        l.includes('jobPass (apps/customer/tests/real-app/job-pass.mjs;'),
+    ),
+    'the wait message names the fix: a fake clock in a unit test, the TEST age door or a job pass in a journey',
   );
   assert.ok(has(out, 'page.pw.mjs', 'garden(no-wait-for-timeout)'), out.join('\n'));
   assert.ok(
@@ -71,12 +78,13 @@ test('the six garden rules fire on their weeds and name the fix', { skip: !exist
       (l) =>
         l.includes('no-wait-for-timeout') &&
         l.includes(
-          'agePast (the test-age helper in apps/customer/tests/real-app; svc-trade, svc-campaigns and svc-bank have the door today',
+          'agePast (the test-age helper in apps/customer/tests/real-app; a service with TEST_AGE_DOOR in tooling/scripts/local-stack-services has the door',
         ) &&
         l.includes('locator, response or event') &&
+        l.includes('jobPass (apps/customer/tests/real-app/job-pass.mjs;') &&
         l.includes('oxlint-disable-next-line garden/no-wait-for-timeout -- why'),
     ),
-    'the waitForTimeout message names the TEST age door, the event, and how to keep a wait that proves nothing happens',
+    'the waitForTimeout message names the TEST age door, the event, the job pass door for nothing happening, and how to keep a wait no pass replaces',
   );
   assert.ok(has(out, 'any.ts', 'no-explicit-any'), out.join('\n'));
 });
@@ -120,6 +128,7 @@ import {
   portalWords,
   promiseScope,
   screenLiterals,
+  tradePromise,
   unsealedClaims,
 } from './copy-rules.js';
 
@@ -136,6 +145,34 @@ test('no-promise-copy: the Trade lane bans its promise words on code lines, not 
   assert.ok(has(out, 'apps/admin/src/lib/trade-ops/y.ts', 'garden(no-promise-copy)'), out.join('\n'));
   assert.ok(!has(out, 'apps/customer/src/features/trade/z.tsx', 'garden(no-promise-copy)'), out.join('\n'));
   assert.ok(!has(out, 'apps/customer/src/screens/trade/x/copy.test.ts', 'garden(no-promise-copy)'), out.join('\n'));
+});
+
+test('no-promise-copy: the Trade lane lets the factual empty-directory line pass and nothing beside it', skip, () => {
+  const out = lint({
+    'apps/customer/src/screens/trade/copybots/copy.ts':
+      "export const m = {\n  'No leaders are listed yet': 'No leaders are listed yet',\n};\nexport const e = 'No leaders are listed yet';\n",
+    'apps/customer/src/screens/trade/copybots/soon.ts': "export const s = 'No leaders are listed yet — coming soon';\n",
+    'apps/customer/src/screens/trade/copybots/other.ts': "export const o = 'Not available yet';\n",
+  });
+  assert.ok(!has(out, 'apps/customer/src/screens/trade/copybots/copy.ts', 'garden(no-promise-copy)'), out.join('\n'));
+  assert.ok(has(out, 'apps/customer/src/screens/trade/copybots/soon.ts', 'garden(no-promise-copy)'), out.join('\n'));
+  assert.ok(has(out, 'apps/customer/src/screens/trade/copybots/other.ts', 'garden(no-promise-copy)'), out.join('\n'));
+});
+
+test('no-promise-copy: the Trade fact is cut out exactly, so every other promise word still fails at its own column', () => {
+  assert.equal(tradePromise("  'No leaders are listed yet': 'No leaders are listed yet',"), null);
+  const line = "  empty: 'No leaders are listed yet — coming soon',";
+  const m = tradePromise(line);
+  assert.equal(m?.[0], 'coming soon');
+  assert.equal(m.index, line.indexOf('coming soon'));
+  for (const bad of [
+    "  a: 'Not available yet',",
+    "  a: 'No leaders are listed yet. Check back later.',",
+    "  a: 'No leaders are listed yet', b: 'No bots yet',",
+    "  a: 'No leaders listed yet',",
+    "  a: 'No leaders are listed yet!' + ' soon',",
+  ])
+    assert.notEqual(tradePromise(bad), null, bad);
 });
 
 test('no-promise-copy: the copy catalogues outside the Trade and merchant lanes, with the stated facts cut out', skip, () => {
@@ -193,10 +230,39 @@ test('no-unsealed-claim: the words and cases the deleted marketing-language gate
   assert.equal(claimScope('/home/runner/work/intafaced/packages/i18n/src/locale-files.generated.ts'), true);
   assert.equal(claimScope('packages/i18n/src/i18n.test.ts'), false);
   assert.equal(claimScope('packages/i18n/scripts/build-locale-index.mjs'), false);
-  // The law module (packages/config/src/marketing-language.ts) names the same words and seal.
-  const law = readFileSync(join(ROOT, 'packages', 'config', 'src', 'marketing-language.ts'), 'utf8');
-  assert.match(law, new RegExp(`MARKETING_BAN_WORDS = \\[${CLAIM_WORDS.map((w) => `'${w}'`).join(', ')}\\]`));
-  assert.ok(law.includes("OWNER_SEAL_MARKER = 'OWNER-SEAL(§8.9)'"));
+});
+
+test('no-unsealed-claim: the words and the seal are the law module’s, and both judge every line alike', async () => {
+  // The law module, imported (tsx runs its source, so no build is needed).
+  const law = await tsImport('../../../packages/config/src/marketing-language.ts', import.meta.url);
+  assert.deepEqual(CLAIM_WORDS, [...law.MARKETING_BAN_WORDS]);
+  // The rule's message names this seal: it is the law's marker, and the marker silences both.
+  assert.equal(law.OWNER_SEAL_MARKER, 'OWNER-SEAL(§8.9)');
+  assert.deepEqual(unsealedClaims(`Guaranteed yield ${law.OWNER_SEAL_MARKER}`), []);
+  assert.deepEqual(unsealedClaims('Guaranteed yield', `// ${law.OWNER_SEAL_MARKER}`), []);
+  const lines = [
+    ['Fully audited and insured deposits'],
+    ['guaranteed yield', '// OWNER-SEAL(§8.9)'],
+    ['Guaranteed yield OWNER-SEAL( § 8.9 )'],
+    ['Guaranteed yield owner-seal(8.9)'],
+    ['guaranteed yield OWNER-SEAL(§8.8)'],
+    ['unaudited code'],
+    ['non-insured'],
+    ['never been externally audited'],
+    ['not a guaranteed yield'],
+    ['audited: false'],
+    ["  audited: 'Audit status',"],
+    ['audited: true'],
+    ['Insured, audited, guaranteed.'],
+    ['an auditor reviewed it'],
+    ['nothing to see'],
+  ];
+  for (const [line, previous = ''] of lines)
+    assert.deepEqual(
+      unsealedClaims(line, previous),
+      law.findUnsealedMarketingClaims(line, previous).map((hit) => hit.word),
+      line,
+    );
 });
 
 test('no-promise-copy: every promise the deleted copy-promises test planted is caught', () => {
@@ -224,6 +290,8 @@ test('no-promise-copy: every promise the deleted copy-promises test planted is c
   assert.equal(cataloguePromises("  a: 'Not chosen yet. Bill pay isn’t connected yet.',").length, 1);
   assert.deepEqual(cataloguePromises("  a: 'Not chosen yet',"), []);
   assert.deepEqual(cataloguePromises("  empty: 'No trades yet',"), []);
+  assert.deepEqual(cataloguePromises("  notYet: 'Not yet',"), [], 'the beta closing question’s answer');
+  assert.notEqual(cataloguePromises("  notYet: 'Not yet available',").length, 0, 'only that answer, not a promise after it');
 });
 
 test('pay-portal-copy: engineer words in a portal catalogue fire, placeholders do not', skip, () => {
@@ -596,7 +664,7 @@ test(
     const effect = "import { useEffect } from 'react';\nexport function R() {\n  useEffect(() => {}, []);\n  return null;\n}\n";
     const out = lint({
       'apps/customer/src/features/money/Room.tsx': effect,
-      'apps/customer/src/screens/home/index.tsx': effect.replace(/useEffect/g, 'useLayoutEffect'),
+      'apps/customer/src/features/home/screen/index.tsx': effect.replace(/useEffect/g, 'useLayoutEffect'),
       'apps/customer/src/app/Shell.tsx':
         "import React from 'react';\nexport function S() {\n  React.useEffect(() => {}, []);\n  return null;\n}\n",
       'apps/customer/src/shared/resource.ts': effect,
@@ -608,7 +676,7 @@ test(
     });
     for (const f of [
       'apps/customer/src/features/money/Room.tsx',
-      'apps/customer/src/screens/home/index.tsx',
+      'apps/customer/src/features/home/screen/index.tsx',
       'apps/customer/src/app/Shell.tsx',
       'apps/admin/src/components/desk.tsx',
     ])

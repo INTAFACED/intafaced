@@ -112,6 +112,7 @@ export interface RestRelease {
 export const ALWAYS_ALLOWED_REST: readonly RestRelease[] = [
   { method: 'DELETE', pattern: /^\/api\/v1\/orders\/[^/]+$/, what: 'cancel one order (CCXT REST)' },
   { method: 'DELETE', pattern: /^\/api\/v1\/orders$/, what: 'cancel all orders (CCXT REST)' },
+  { method: 'DELETE', pattern: /^\/api\/v1\/futures\/orders\/[^/]+$/, what: 'cancel one futures order' },
   // DELETE /positions/:id is cancel-shaped and does not release margin. The close
   // routes do. A kill that traps open positions is not a safety control.
   {
@@ -199,6 +200,15 @@ export function procedureLeaf(procedure: string): string {
   return parts[parts.length - 1] ?? procedure;
 }
 
+function rawDotSegment(rawUrl: string): boolean {
+  const raw = rawUrl.split(/[?#]/)[0] ?? '';
+  const path = raw.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/\\]*/i, '');
+  return path.split(/[/\\]/).some((segment) => {
+    const dots = segment.replace(/%2e/gi, '.');
+    return dots === '.' || dots === '..';
+  });
+}
+
 /**
  * The path this request will actually reach an upstream on — or null when there
  * is no single answer, which is itself a refusal.
@@ -223,8 +233,9 @@ export function procedureLeaf(procedure: string): string {
  *
  * `new URL` collapses `.` and `..` INCLUDING their percent-encoded forms —
  * `%2e%2e` and `%2E%2E` resolve exactly like `..` (checked against this Node,
- * not assumed). So for those the resolved path is already the one the proxy
- * will use, and there is nothing to refuse.
+ * not assumed). The resolved path would be the one the proxy uses, but any
+ * check that read the raw target first (the beta's public front) named
+ * another, so a raw dot segment (`/` or `\\` separated) is refused before resolving.
  *
  * What it does NOT collapse is a dot segment hidden behind an ENCODED SLASH.
  * `/api/trade/..%2fidentity/x` and `/api/trade/%2f../identity/x` survive
@@ -246,6 +257,8 @@ export function procedureLeaf(procedure: string): string {
  * closes. Only a decoded DOT SEGMENT is refused.
  */
 export function resolvedPathname(rawUrl: string): string | null {
+  if (rawDotSegment(rawUrl)) return null;
+
   let pathname: string;
   try {
     pathname = new URL(rawUrl, 'http://edge.invalid').pathname;

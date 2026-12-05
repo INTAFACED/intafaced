@@ -371,9 +371,10 @@ export function nextScheduleTransition(schedule: TradingSchedule, from: Date = n
 
   const start = isScheduleOpen(schedule, from);
   const limit = WEEK_MINUTES + 2 * 1440;
+  const startOfReadMinute = Math.floor(from.getTime() / 60_000) * 60_000;
 
   for (let step = 1; step <= limit; step++) {
-    const at = new Date(from.getTime() + step * 60_000);
+    const at = new Date(startOfReadMinute + step * 60_000);
     if (isScheduleOpen(schedule, at) !== start) return { open: !start, at };
   }
 

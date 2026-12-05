@@ -4,6 +4,7 @@ import { test, expect } from './journey.mjs';
 import { api, fromUnits, fund, journeyState, restartService, tool, toUnits } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
+import { agePast } from './test-age.mjs';
 import {
   METHOD,
   RETIRING_METHOD,
@@ -17,6 +18,7 @@ import {
   refusalCode,
   restorePasskey,
   registerRetiringMethod,
+  sweepP2p,
   registerSlowMethod,
   retireRetiringMethod,
   holderOf,
@@ -342,7 +344,8 @@ test('J-p2p-01 #4 a fiat amount becomes a quote held with a countdown, and a quo
   const session = await api(state.buyer);
   const key = await testPasskey(session);
   const b = p2p(session, key);
-  // A quote held through the service's own window (the stack's TEST escrow window, 120 s), placed after it ends.
+  // A quote held for the service's own window (the stack's TEST escrow window, 120 s), placed after it ends.
+  const asked = Date.now();
   const held = await b.mutate('trades.lockQuote', {
     quoteId: randomUUID(),
     offerId: state.offerId,
@@ -368,6 +371,9 @@ test('J-p2p-01 #4 a fiat amount becomes a quote held with a countdown, and a quo
   });
   const percent = String(schedule.feeBps / 100);
 
+  // The browser's clock only, so the dialog's own countdown can be moved past its quote's end below. Until then it runs
+  // at the real pace.
+  await page.clock.install();
   await signIn(page, state.buyer);
   await page.goto(`/p2p?offerId=${state.offerId}`);
   const take = page.getByTestId('take-offer');
@@ -377,7 +383,8 @@ test('J-p2p-01 #4 a fiat amount becomes a quote held with a countdown, and a quo
   const quote = take.getByTestId('take-quote');
   await expect(quote).toContainText('20 EUR');
   await expect(quote).toContainText('0.92 EUR / USDT');
-  const feeRow = (where) => where.locator('dl.pay-details > div').filter({ has: page.locator('dt', { hasText: /^Service fee$/ }) });
+  const feeRow = (where) =>
+    where.locator('dl[data-testid="pay-details"] > div').filter({ has: page.locator('dt', { hasText: /^Service fee$/ }) });
   await expect(feeRow(quote).locator('dd')).toHaveText(`${held.fee} USDT (${percent}%)`);
   await take.getByTestId('take-review').click();
   const dialog = page.getByTestId('take-review-dialog');
@@ -390,7 +397,11 @@ test('J-p2p-01 #4 a fiat amount becomes a quote held with a countdown, and a quo
 
   // Past the window: the service refuses the held quote by name and reserves nothing; the dialog turns placing off.
   const before = (await b.query('offers.get', { offerId: state.offerId })).remainingAmount;
-  await page.waitForTimeout(Math.max(0, Date.parse(held.expiresAt) - Date.now()) + 1_000);
+  // The held quote is aged past its end through svc-p2p's TEST age door, as waiting out its window would have: its made
+  // and end times move back together, and no other quote or clock moves.
+  const aged = await agePast('p2p', 'take_quote', held.quoteId, held.expiresAt);
+  expect(aged).toMatchObject({ subject: 'take_quote', id: held.quoteId });
+  expect(Date.parse(aged.expiresAt)).toBeLessThan(Date.now());
   const refused = await b.raw.mutate('trades.take', {
     offerId: state.offerId,
     tradeId: randomUUID(),
@@ -401,9 +412,14 @@ test('J-p2p-01 #4 a fiat amount becomes a quote held with a countdown, and a quo
   expect(refused.status).toBe(409);
   expect(refusalCode(refused)).toBe('p2p.quote_expired');
   expect((await b.query('offers.get', { offerId: state.offerId })).remainingAmount).toBe(before);
+  // The dialog's quote was locked after `held`, for the same window: the browser's clock goes past its end (no window is
+  // longer than `held`'s as measured from before it was asked), and the countdown turns placing off by itself.
+  await page.clock.fastForward(Date.parse(held.expiresAt) - asked + 1_000);
   await expect(countdown).toHaveAttribute('data-ended', 'true');
   await expect(countdown).toContainText('This quote ended at');
   await expect(passkey).toBeDisabled();
+  // Back to the real time, which the renewed quote's window is counted from.
+  await page.clock.setSystemTime(new Date());
   await dialog.getByTestId('take-quote-renew').click();
   await expect(countdown).toContainText(/held for 1:[45]\d/);
   await expect(passkey).toBeEnabled();
@@ -629,14 +645,44 @@ test('J-p2p-01 #5 the order is placed once, confirmed with a fresh passkey; a ta
   await browserHoldsPasskey(page, state.passkey);
   await signIn(page, state.buyer);
 
-  // A take with no confirmation is refused by name, and nothing is reserved or locked.
   const b = p2p(await api(state.buyer));
-  const s = p2p(await api(state.seller));
-  const before = (await b.query('offers.get', { offerId: state.offerId })).remainingAmount;
-  const refused = await b.bare.mutate('trades.take', { offerId: state.offerId, tradeId: randomUUID(), amount: '10', method: METHOD });
+  const sellerSession = await api(state.seller);
+  const s = p2p(sellerSession);
+  const maker = await sellerId(b, state.offerId);
+  const TEN = toUnits('10');
+  // What the ad has left to sell, and the buyer's orders on it, as svc-p2p has them.
+  const remaining = async () => toUnits((await b.query('offers.get', { offerId: state.offerId })).remainingAmount);
+  const ordersOnAd = async () =>
+    (await b.query('trades.page', { limit: 50 })).trades.filter((trade) => trade.offerId === state.offerId).map((trade) => trade.id);
+  // The seller's TEST USDT as the ledger has it: free to use, and held in their escrow pots (every order together).
+  const sellerUsdt = async () => {
+    const { free, used } = (await sellerSession.balances()).USDT;
+    return { free: toUnits(free), held: toUnits(used) };
+  };
+  // One lock for an order: svc-ledger's own escrow pot for it took the 10 USDT in with a single posting and has paid
+  // nothing out, and the order itself reports that amount held.
+  const lockedOnce = async (id) => {
+    const pot = await ledgerTradeEscrow(maker, 'USDT', id);
+    expect(pot, `svc-ledger books an escrow pot for order ${id}`).not.toBeNull();
+    expect(pot.postings).toBe('1');
+    expect(toUnits(pot.debits)).toBe(TEN);
+    expect(toUnits(pot.credits)).toBe(0n);
+    expect(toUnits(pot.balance)).toBe(TEN);
+    expect(await b.query('trades.get', { tradeId: id })).toMatchObject({ status: 'escrowed', amount: '10', escrowHeld: '10' });
+  };
+  const before = await remaining();
+  const funds = await sellerUsdt();
+  expect(await ordersOnAd()).toEqual([]);
+
+  // A take with no confirmation is refused by name: nothing is reserved, no order is made, and the ledger locks nothing.
+  const unconfirmed = randomUUID();
+  const refused = await b.bare.mutate('trades.take', { offerId: state.offerId, tradeId: unconfirmed, amount: '10', method: METHOD });
   expect(refused.status).toBe(403);
   expect(refusalCode(refused)).toBe('auth.step_up_required');
-  expect((await b.query('offers.get', { offerId: state.offerId })).remainingAmount).toBe(before);
+  expect(await remaining()).toBe(before);
+  expect(await ordersOnAd()).toEqual([]);
+  expect(await ledgerTradeEscrow(maker, 'USDT', unconfirmed)).toBeNull();
+  expect(await sellerUsdt()).toEqual(funds);
 
   // Review, then confirm with the passkey: the order is placed and opens.
   const review = async (open = () => page.goto(`/p2p?offerId=${state.offerId}`)) => {
@@ -653,10 +699,9 @@ test('J-p2p-01 #5 the order is placed once, confirmed with a fresh passkey; a ta
   await dialog.getByRole('button', { name: 'Use a passkey' }).click();
   await expect(page).toHaveURL(/\/uc\/order\?tradeId=/);
   const tradeId = new URL(page.url()).searchParams.get('tradeId');
-  const ordersOnAd = async () =>
-    (await b.query('trades.page', { limit: 50 })).trades.filter((trade) => trade.offerId === state.offerId).map((trade) => trade.id);
+  // Created once: one order on the ad, 10 USDT of the ad reserved, and one lock of 10 USDT out of the seller's free coins.
   expect(await ordersOnAd()).toEqual([tradeId]);
-  expect(Number(before) - Number((await b.query('offers.get', { offerId: state.offerId })).remainingAmount)).toBe(10);
+  expect(before - (await remaining())).toBe(TEN);
   expect(await b.query('trades.get', { tradeId })).toMatchObject({
     status: 'escrowed',
     amount: '10',
@@ -664,6 +709,8 @@ test('J-p2p-01 #5 the order is placed once, confirmed with a fresh passkey; a ta
     fiatAmount: '9.2',
     method: METHOD,
   });
+  await lockedOnce(tradeId);
+  expect(await sellerUsdt()).toEqual({ free: funds.free - TEN, held: funds.held + TEN });
 
   // Back to the ad in the app: the confirmation covers the next orders here for up to ten minutes, and says so; a
   // double press places one order.
@@ -675,8 +722,18 @@ test('J-p2p-01 #5 the order is placed once, confirmed with a fresh passkey; a ta
   await expect(page).toHaveURL(/\/uc\/order\?tradeId=/);
   const second = new URL(page.url()).searchParams.get('tradeId');
   expect(second).not.toBe(tradeId);
+  // One trade: the double press added exactly one order to the buyer's orders on the ad, and reserved 10 USDT more.
   expect((await ordersOnAd()).sort()).toEqual([tradeId, second].sort());
-  expect(Number(before) - Number((await b.query('offers.get', { offerId: state.offerId })).remainingAmount)).toBe(20);
+  expect(before - (await remaining())).toBe(2n * TEN);
+  // One lock: that order's pot holds 10 USDT from a single posting, the first order's pot is as it was, and the seller's
+  // escrow, every order together, rose by exactly that one 10 USDT, taken once from their free coins.
+  await lockedOnce(second);
+  await lockedOnce(tradeId);
+  expect(await sellerUsdt()).toEqual({ free: funds.free - 2n * TEN, held: funds.held + 2n * TEN });
+  // The order the double press opened shows the 10 USDT in escrow.
+  const placed = page.getByRole('main').getByTestId('p2p-order-quantities');
+  await expect(placed).toContainText('Asset in escrow');
+  await expect(placed.locator('[data-exact-amount]').first()).toHaveAttribute('data-exact-amount', '10');
   await page.goto(`/uc/order?tradeId=${tradeId}`);
 
   // The seller edits the ad: the order keeps the price, amount and method it was placed under.
@@ -693,6 +750,11 @@ test('J-p2p-01 #5 the order is placed once, confirmed with a fresh passkey; a ta
   await expect(order).toContainText('0.92');
   await expect(order).toContainText('9.2 EUR');
   await expect(order).not.toContainText('0.95');
+  // The amount, the payment and the method it was placed with.
+  const quantities = order.getByTestId('p2p-order-quantities');
+  await expect(quantities.locator('[data-exact-amount]').nth(0)).toHaveAttribute('data-exact-amount', '10');
+  await expect(quantities.locator('[data-exact-amount]').nth(1)).toHaveAttribute('data-exact-amount', '9.2');
+  await expect(quantities).toContainText(METHOD);
   // The ad's terms as they were when the order was placed, not the edit.
   await order.getByText('Order details').click();
   await expect(order.getByTestId('order-terms')).toHaveText('TEST terms: pay from an account in your own name; no third-party payments.');
@@ -792,8 +854,10 @@ test('J-p2p-01 #7 the buyer ticks the checklist and marks paid; the order moves 
     return res.body.result.data.items.filter((n) => n.kind === 'p2p.trade.fiat_sent' && n.params?.tradeId === state.tradeId);
   };
   await expect.poll(async () => (await notices()).length, { timeout: 30_000 }).toBe(1);
-  // Still one after the next svc-p2p sweep (every 30 s on the stack) has had its chance to hand it over again.
-  await page.waitForTimeout(35_000);
+  // Still one after svc-p2p's next sweep has had its chance to hand it over again: a whole pass, run now, hands nothing
+  // for this order.
+  const pass = await sweepP2p();
+  expect(pass.handed.fiatSentNotices).not.toContain(state.tradeId);
   expect(await notices()).toHaveLength(1);
 });
 

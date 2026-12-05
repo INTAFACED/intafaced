@@ -295,6 +295,18 @@ describe('event catalog', () => {
       }),
     ).not.toThrow();
 
+    // A treasury account may sit below zero, so its drift page carries negative balances.
+    expect(() =>
+      validatePayload('ledgerReconciliationFailed', {
+        accountId: uid(),
+        assetId: 'USDT',
+        snapshotBalance: '-9',
+        replayBalance: '-10',
+        drift: '1',
+        module: 'ledger',
+      }),
+    ).not.toThrow();
+
     const loss = validatePayload('positionUpdated', {
       ...position,
       unrealizedPnl: '-137.5',
@@ -938,6 +950,8 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
     deathNoticeCreated: { userId: uid(), noticeId: uid(), at: ts() },
     deathNoticeConfirmed: { userId: uid(), noticeId: uid(), at: ts() },
     selfFreezeApplied: { userId: uid(), freezeId: uid(), since: ts() },
+    supportAccountFrozen: { userId: uid(), freezeId: uid(), since: ts() },
+    staffAccountFrozen: { userId: uid(), freezeId: uid(), since: ts() },
     staffCreated: {
       staffId: 'staff-1',
       actorId: 'staff-0',
@@ -1242,6 +1256,19 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
       fundingPaid: '0',
       ts: ts(),
     },
+    venueBalanceChanged: {
+      changeId: 'deposit:test-venue-sim:0x1111111111111111111111111111111111111111:-:84532:0xabc:0:USDC',
+      userId: uid(),
+      venueId: 'test-venue-sim',
+      owner: '0x1111111111111111111111111111111111111111',
+      subAccount: null,
+      asset: 'USDC',
+      source: 'deposit',
+      sourceId: '84532:0xabc:0',
+      change: '25',
+      total: '1025',
+      ts: ts(),
+    },
     protocolAccountCreated: {
       chainId: 1,
       account: addr,
@@ -1497,12 +1524,50 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
     copySkipped: { followId: 'follow-1', followerId: uid(), leaderId: uid(), leaderFillId: uid(), reason: 'paused', skippedAt: ts() },
     copyFailed: { followId: 'follow-1', followerId: uid(), leaderId: uid(), leaderFillId: uid(), reason: 'order_rejected', failedAt: ts() },
     copyStopped: { followId: 'follow-1', followerId: uid(), leaderId: uid(), reason: 'follower', closeOnly: true, stoppedAt: ts() },
+    recurringBuySuspended: { ruleId: 'rule-1', userId: uid(), slot: 2, asset: 'USDC', amount: '20', free: '10', suspendedAt: ts() },
     venueDelistingScheduled: {
       venueId: 'test-venue-sim',
       symbol: 'BTC-USDC',
       delistsAt: ts(),
       scheduledAt: ts(),
       noticeKey: 'venue-delisting:test-venue-sim:BTC-USDC:2026-12-01T00:00:00.000Z',
+    },
+    venueRiskAlerted: {
+      alertKey: `risk:u:test-venue-sim:0x1111111111111111111111111111111111111111:BTC-PERP:1`,
+      userId: uid(),
+      symbol: 'BTC-PERP',
+      kind: 'margin_call',
+      asset: 'USDC',
+      level: '50',
+      marginWithResult: '10.5',
+      marginRatio: '57.2',
+      asked: '1.5',
+      raisedAt: ts(),
+    },
+    venueMarginUseWarned: {
+      alertKey: `margin-use:u:test-venue-sim:0x1111111111111111111111111111111111111111:-:80:0`,
+      userId: uid(),
+      owner: '0x1111111111111111111111111111111111111111',
+      subAccount: null,
+      level: '80',
+      marginUse: '83.96',
+      marginUsed: '250',
+      accountValue: '297.75',
+      asset: 'USDC',
+      test: true,
+      raisedAt: ts(),
+    },
+    venueProfitLockReady: {
+      offerKey: `profit-lock:u:test-venue-sim:0x1111111111111111111111111111111111111111:2026-11-23T00:00:00.000Z`,
+      userId: uid(),
+      asset: 'USDC',
+      profit: '250.5',
+      target: '200',
+      share: '50',
+      amount: '125.25',
+      coldWallet: '0x2222222222222222222222222222222222222222',
+      weekFrom: ts(),
+      raisedAt: ts(),
     },
     supportTicketResolved: {
       ticketId: uid(),

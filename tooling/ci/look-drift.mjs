@@ -19,7 +19,11 @@
  *      `apps/customer/src/{screens,features}/` whose files import the lit kit, as the look gate counts them), a top or
  *      bottom side instead of a block one: `margin-top`, `padding-bottom`, `border-top`, `top:`/`bottom:`, `marginTop`,
  *      and the Tailwind classes (`mt-2`, `pb-4`, `top-0`, `border-b`). Use `*-block-start`/`*-block-end`,
- *      `inset-block-*`, `mbs-2`, `pbe-4`, `inset-bs-0`, `border-be` (B4's rule: the look turns with the writing mode).
+ *      `inset-block-*`, `mbs-2`, `pbe-4`, `inset-bs-0`, `border-be` (B4's rule: the look turns with the writing mode);
+ *   5. in a room's CSS (`apps/customer/**`), a selector that names a kit class (`.lit-button`, `.lit-segmented`): a room
+ *      restyling the kit's own parts gives each part a second look. The room sets the kit's tokens on its own wrapper
+ *      (`--lit-radius`) or a kit density attribute (`data-lit-keys`, `data-lit-fields`, `data-lit-down`), or the
+ *      kit gains a variant of the part (issue 12064).
  * Colours and sizes come from `var(--lit-*)` (packages/ui/src/lit/contracts.ts) or today's `var(--if-*)`.
  *
  * It ratchets: lines already on main are not judged, so code other threads add comes in on the system while the
@@ -41,6 +45,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { autoRevertOf } from './exact-revert.mjs';
 
 // The rooms, and the new look's kit and templates. The kit's own components (packages/ui/src/lit/ outside templates/)
 // may hold structural pixel sizes (hairlines, icon boxes); colours and sides are judged there too.
@@ -60,6 +65,8 @@ const TW_COLOUR_PREFIX =
 /** Rule checks for one line of CSS. */
 const CSS_RULES = [
   ['raw colour', /(?<![\w&-])#[0-9a-fA-F]{3,8}\b/],
+  // A hex inside an image URL, its `#` escaped (`stroke='%23e6e7e8'`): mask the image and colour it with a token.
+  ['raw colour', /[=:]\s*['"]?%23[0-9a-fA-F]{3,8}\b/],
   ['raw colour', /\b(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch)\(\s*[\d.]/],
   ['raw colour', new RegExp(`(?:^|[:\\s,(])(?:${NAMED})\\s*(?:;|!|$|\\)|})`, 'i')],
   ['pixel size', /(?<![\w.])-?(?!0px\b|1px\b)\d*\.?\d+px\b/],
@@ -124,8 +131,24 @@ function cssDeclarations(code) {
   return selectorOnly ? '' : text;
 }
 
-/** Findings for one line. `kind` is 'css' or 'ts'; `state` carries whether we are inside an @media/@container block. */
-export function judgeLine(line, kind, state = { query: 0 }, { newLook = false } = {}) {
+/** A kit class (`.lit-button`) in a CSS selector; a custom property (`--lit-radius`) is a token, not a class. */
+const KIT_CLASS = /\.lit-[a-z]/;
+
+/**
+ * The selector part of a CSS line: the text before its first `{`, or a whole line that continues a selector list
+ * (`.a .lit-button,`). A declaration line has none.
+ */
+function cssSelector(code) {
+  if (/^\s*@/.test(code)) return '';
+  if (code.includes('{')) return code.slice(0, code.indexOf('{'));
+  return /,\s*$/.test(code) && !code.includes(';') && !/^\s*[\w-]+\s*:\s/.test(code) ? code : '';
+}
+
+/**
+ * Findings for one line. `kind` is 'css' or 'ts'; `state` carries whether we are inside an @media/@container block.
+ * `room`: the line is in a room (`apps/customer/**`), where rule 5 applies.
+ */
+export function judgeLine(line, kind, state = { query: 0 }, { newLook = false, room = false } = {}) {
   if (ALLOW.test(line)) return [];
   const code =
     kind === 'css'
@@ -152,6 +175,7 @@ export function judgeLine(line, kind, state = { query: 0 }, { newLook = false } 
       if (re.test(rule === 'pixel size' ? weights : decl)) found.add(rule);
     }
     if (newLook && CSS_BLOCK.test(decl)) found.add('top or bottom side');
+    if (room && KIT_CLASS.test(cssSelector(code))) found.add('kit part restyled');
     return [...found];
   }
   for (const [rule, re] of TS_RULES) if (re.test(code)) found.add(rule);
@@ -234,7 +258,7 @@ function litRooms() {
 export function judgeFile(path, text, only = null, rooms = new Set()) {
   if (!SCOPE.test(path) || NOT_JUDGED.test(path)) return { findings: [], allowed: [] };
   const kind = path.endsWith('.css') ? 'css' : 'ts';
-  const look = { newLook: blockSides(path, rooms) };
+  const look = { newLook: blockSides(path, rooms), room: path.startsWith('apps/customer/') };
   const findings = [];
   const allowed = [];
   const state = { query: 0 };
@@ -297,11 +321,29 @@ function git(args) {
  * moved file is judged only on the lines the move changed.
  */
 function changed(base) {
+  return addedLines(git(['diff', '-M', '-U0', '--diff-filter=AMR', `${base}...HEAD`, '--', 'apps/customer', 'packages/ui/src/lit']));
+}
+
+/**
+ * main-bisect's proven revert of X (exact-revert.mjs autoRevertOf): the files it touches, judged on the lines that differ
+ * from X^, the code it restores, so a culprit that deleted code today's rules count can still be reverted
+ * (project-state#3635). Any other pull request: null.
+ */
+function restoredChanges(base) {
+  const restored = autoRevertOf(process.env, base, git);
+  if (!restored) return null;
+  console.log(
+    `look-drift: main-bisect's automatic revert of ${restored.slice(0, 10)}, judged against ${restored.slice(0, 10)}^, the code it restores`,
+  );
+  const paths = changed(base).map((f) => f.path);
+  return paths.length ? addedLines(git(['diff', '-M', '-U0', '--diff-filter=AMR', `${restored}^`, 'HEAD', '--', ...paths])) : [];
+}
+
+/** A `git diff -U0`'s files in scope with their added line numbers (null = a new file). */
+function addedLines(diff) {
   const out = [];
   let file = null;
-  for (const l of git(['diff', '-M', '-U0', '--diff-filter=AMR', `${base}...HEAD`, '--', 'apps/customer', 'packages/ui/src/lit']).split(
-    '\n',
-  )) {
+  for (const l of diff.split('\n')) {
     if (l.startsWith('diff --git ')) {
       file = { path: null, only: new Set() };
       out.push(file);
@@ -340,7 +382,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const findings = [];
   const allowed = [];
   const rooms = litRooms();
-  for (const { path, only } of changed(base)) {
+  for (const { path, only } of restoredChanges(base) ?? changed(base)) {
     const r = judgeFile(path, readFileSync(path, 'utf8'), only, rooms);
     findings.push(...r.findings);
     allowed.push(...r.allowed);
@@ -362,5 +404,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       ' (margin-inline-start, ms-*, text-end; in the new look also margin-block-start, mbs-*, inset-bs-*). A raw value that' +
       ' must stay ends its line with "look-drift-allow: <reason>".',
   );
+  if (findings.some((x) => x.rule === 'kit part restyled'))
+    console.error(
+      "\n  kit part restyled: a room's CSS never names a kit class (.lit-*). Set the kit's tokens on the room's own wrapper" +
+        ' (--lit-radius) or a kit density attribute on it (data-lit-keys, data-lit-fields,' +
+        ' data-lit-segmented, data-lit-down), or add a variant to the kit part in packages/ui/src/lit/components/components.css.',
+    );
   process.exit(1);
 }

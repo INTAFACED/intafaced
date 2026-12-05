@@ -8,7 +8,7 @@
  */
 import { timingSafeEqual } from 'node:crypto';
 import type { ActionApprovalConsumeInput } from '@intafaced/contracts';
-import { customerStepUpPayloadHash } from '@intafaced/contracts';
+import { customerStepUpPayloadHash } from '@intafaced/contracts/customer-step-up';
 import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { ActionApprovalError } from '../auth/action-approval-service.js';
@@ -292,7 +292,7 @@ export async function killPasswordResetProofs(tx: Queryable, userId: string, now
   `;
   await tx`
     UPDATE auth_flows SET status = 'consumed', consumed_at = ${now}
-    WHERE user_id = ${userId} AND kind = 'password_reset' AND consumed_at IS NULL
+    WHERE user_id = ${userId} AND kind IN ('password_reset', 'login_code') AND consumed_at IS NULL
   `;
 }
 

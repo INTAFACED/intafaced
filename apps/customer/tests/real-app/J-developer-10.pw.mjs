@@ -4,8 +4,9 @@ import { createServer } from 'node:http';
 import { test, expect } from './journey.mjs';
 import { signUp, verify } from './desk.mjs';
 import { addAuthenticator, forgetSession } from './identity-factors.mjs';
-import { openBusiness, paidCardPayment, payApiOf, signInWithCode, verifiedBusiness } from './merchant.mjs';
+import { drainPayWebhooks, openBusiness, paidCardPayment, payApiOf, signInWithCode, verifiedBusiness } from './merchant.mjs';
 import { HOOK_PORTS, ORIGIN, restartWith, restartWithSetting, ROOT } from './stack.mjs';
+import { ageRecord } from './test-age.mjs';
 import path from 'node:path';
 
 // J-developer-10, in the running app (docs/roadmap/journeys.json): receive webhooks and verify them. One test per step,
@@ -17,7 +18,8 @@ import path from 'node:path';
 // hatch the URL guard keeps for loopback only (services/svc-pay/src/webhook-url-guard.ts); every other http address is
 // refused, which #1 shows. Each kind of receiver is one path: `/live/` and `/sub/` take everything, `/flaky/` refuses the
 // first copy of each event with 500, `/hang/` never answers, `/gone/` answers 410, `/down/` answers 503 until #10 lets it
-// up. svc-pay's drain runs every 15 s, holds a claimed row for 60 s and gives a receiver 10 s (merchant-webhooks.ts).
+// up. svc-pay's drain runs every 15 s, holds a claimed row for 60 s and gives a receiver 10 s (merchant-webhooks.ts); a step
+// that must see a pass had its chance runs one through svc-pay's signed job door (`drainPayWebhooks`, merchant.mjs).
 // The owner's blank values are seen by restarting svc-pay with one LOCAL TEST value off (tooling/scripts/
 // local-stack-services/pay.mjs), and each restart is undone in a finally.
 const J = 'J-developer-10';
@@ -207,7 +209,7 @@ test(`${J} #2 adds an endpoint when the cap is blank: cap-unset; with a cap the 
   await add.getByRole('button', { name: 'Add endpoint' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Add endpoint' }).click();
   expect((await created).status()).toBe(200);
-  const secret = page.locator('section.pp-secret');
+  const secret = page.getByTestId('secret-reveal');
   await expect(secret.getByRole('heading', { name: 'Signing secret for the new endpoint' })).toBeVisible();
   const row = (await hooksRead('list', { limit: 50 })).items.find((e) => e.url === url);
   expect(row, 'the endpoint is written').toMatchObject({ status: 'active' });
@@ -278,12 +280,12 @@ test(`${J} #5 rolls the signing secret with overlap: shown once, two signatures 
   const answer = await (await rolled).json();
   const fresh = (Array.isArray(answer) ? answer[0] : answer).result.data.secret;
   expect(fresh).toMatch(/^[0-9a-f]{64}$/);
-  const reveal = page.locator('section.pp-secret');
+  const reveal = page.getByTestId('secret-reveal');
   await expect(reveal.getByRole('heading', { name: 'New signing secret for this endpoint' })).toBeVisible();
   await expect(reveal.locator('code')).toHaveText(fresh);
   // Shown once: the page forgets it on reload, and no read of the endpoint carries it.
   await page.reload();
-  await expect(page.locator('section.pp-secret')).toHaveCount(0);
+  await expect(page.getByTestId('secret-reveal')).toHaveCount(0);
   await expect(page.getByText(fresh)).toHaveCount(0);
   const row = await endpointRow(endpoints.live.id);
   expect(JSON.stringify(row)).not.toContain(fresh);
@@ -406,12 +408,20 @@ test(`${J} #8 my endpoint times out: the row is unknown, and no second worker se
   expect(Date.parse(row.nextAttemptAt)).toBeGreaterThanOrEqual(claimedAt + LEASE_MS - 2_000);
   const [attempt] = await attemptsOf(row.id);
   expect(attempt).toMatchObject({ outcome: 'unknown', statusCode: null, error: 'webhook_timeout' });
-  const leaseEnds = Date.parse(row.nextAttemptAt);
-  while (Date.now() < leaseEnds - 1_000) {
+  // Two whole drain passes, each begun after the attempt was recorded and while the lease holds, as the timer's passes
+  // would be: neither claims the row again (svc-pay's job door, instead of waiting the lease out).
+  for (const n of [1, 2]) {
+    expect((await drainPayWebhooks()).ok, `drain pass ${n} ran`).toBe(true);
+    expect(Date.now(), `drain pass ${n} ended while the lease holds`).toBeLessThan(Date.parse(row.nextAttemptAt));
     expect(postsTo('hang', paymentId), 'sent once while the lease holds').toHaveLength(1);
-    await page.waitForTimeout(Math.min(5_000, Math.max(0, leaseEnds - 1_000 - Date.now())));
   }
-  expect(postsTo('hang', paymentId)).toHaveLength(1);
+  // Then the lease's last seconds: the TEST age door makes the row as old as it is 3 s before its lease ends, where the
+  // old wait ended, and one more whole pass there still does not send it.
+  const late = await ageRecord('pay', 'webhook_delivery', row.id, Date.parse(row.nextAttemptAt) - Date.now() - 3_000);
+  expect((await drainPayWebhooks()).ok, 'the late drain pass ran').toBe(true);
+  expect(Date.now(), 'the late drain pass ended while the lease holds').toBeLessThan(Date.parse(late.nextAttemptAt));
+  expect(postsTo('hang', paymentId), 'sent once while the lease holds').toHaveLength(1);
+  expect(await deliveriesOf(endpoints.hang.id)).toMatchObject([{ id: row.id, status: 'unknown', attempts: 1 }]);
   await hooks('disable', { endpointId: endpoints.hang.id });
 });
 
@@ -459,7 +469,8 @@ test(`${J} #10 resends one event and recovers missed ones from /pay/developer/de
   const again = await hooks('deliveries.retry', { deliveryId: flaky.deliveryId, requestId });
   expect(again.retried, 'the same request id queues nothing more').toBe(false);
   await expect.poll(async () => (await attemptsOf(flaky.deliveryId)).length, { timeout: 4 * DRAIN_MS, intervals: [2_000] }).toBe(3);
-  await page.waitForTimeout(2 * DRAIN_MS);
+  // Two whole drain passes after the resend's attempt, as the timer's next two would be: neither sends it again.
+  for (const n of [1, 2]) expect((await drainPayWebhooks()).ok, `drain pass ${n} ran`).toBe(true);
   const attempts = await attemptsOf(flaky.deliveryId);
   expect(attempts.map((a) => `${a.outcome}:${a.resend}`)).toEqual(['failed:false', 'delivered:false', 'delivered:true']);
   expect(postsTo('flaky', flaky.paymentId)).toHaveLength(3);
@@ -539,10 +550,22 @@ test(`${J} #10 resends one event and recovers missed ones from /pay/developer/de
       'INTAFACED has not set a retry policy, so nothing is sent. Events wait here as Waiting until it is set.',
     );
     waiting = await payment('#10-blank-policy');
-    await page.waitForTimeout(3 * DRAIN_MS);
+    // svc-pay writes the delivery row after the capture answers (afterPaymentEvent, fire-and-forget): wait for the row,
+    // so the passes below run on it rather than before it exists.
+    const heldRow = async () => (await deliveriesOf(endpoints.live.id)).find((d) => d.eventId === `payment.captured:${waiting}`);
+    await expect.poll(async () => (await heldRow())?.status, { timeout: 4 * DRAIN_MS, intervals: [1_000] }).toBe('pending');
+    // Two whole drain passes after the row is written: each runs and sends nothing, for the policy is blank.
+    for (const n of [1, 2])
+      expect(await drainPayWebhooks(), `drain pass ${n}`).toEqual({
+        ok: true,
+        delivered: 0,
+        failed: 0,
+        unknown: 0,
+        disabled: 0,
+        paused: 'pay.webhook_retry_policy_unset',
+      });
     expect(postsTo('live', waiting), 'nothing is sent while the policy is blank').toHaveLength(0);
-    const held = (await deliveriesOf(endpoints.live.id)).find((d) => d.eventId === `payment.captured:${waiting}`);
-    expect(held).toMatchObject({ status: 'pending', attempts: 0 });
+    expect(await heldRow()).toMatchObject({ status: 'pending', attempts: 0 });
   });
   // Set again, the waiting event goes out.
   await expect.poll(() => postsTo('live', waiting).length, { timeout: 4 * DRAIN_MS, intervals: [2_000] }).toBe(1);

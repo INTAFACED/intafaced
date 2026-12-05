@@ -2,7 +2,14 @@ import Fastify from 'fastify';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, router, signPrincipalHeader } from '@intafaced/contracts';
+import {
+  createEdgeContext,
+  encodePrincipal,
+  router,
+  serviceAuthHeadersForBody,
+  signPrincipalHeader,
+  TRPCError,
+} from '@intafaced/contracts';
 import type { ProcedureRecord, ProcedureSample } from '@intafaced/contracts/procedure';
 import { PROTOCOL_AMM_PROCEDURES } from '@intafaced/contracts/protocol-amm-procedures';
 import {
@@ -25,6 +32,7 @@ import {
   PROTOCOL_REPRESENTATION_STATUS,
   PROTOCOL_SESSIONS_LIST,
 } from '@intafaced/contracts/protocol-procedures';
+import { PROTOCOL_CHAIN_PROCEDURES } from '@intafaced/contracts/protocol-chain-procedures';
 import { PROTOCOL_WALLET_PROCEDURES } from '@intafaced/contracts/protocol-wallet-procedures';
 import { createAddressBookRouter, createWalletSessionRouter, unwiredAddressBookStore } from './address-book/router.js';
 import {
@@ -36,6 +44,14 @@ import {
 import { createEmbeddedWalletRouter, unwiredEmbeddedWalletStore } from './embedded-wallet/router.js';
 import { createVenueWalletRouter, unwiredVenueConnectionStore } from './venue-wallet/router.js';
 import { createProtocolRouter, type ProtocolRouterDeps } from './router.js';
+import { createBridgeRouter } from './bridge/router.js';
+import { createContractSourceRouter } from './contract-source/router.js';
+import { createEscrowRouter } from './escrow/router.js';
+import { createLendingRouter } from './lending/position.js';
+import { createPortfolioRouter } from './amm/portfolio-router.js';
+import { createTokensRouter } from './amm/tokens-router.js';
+import { createVenueFundsRouter } from './venue/router.js';
+import { createWalletTxRouters } from './wallet-tx/router.js';
 
 /**
  * The mounted side of each svc-protocol record's samples: sent through the production adapter by a caller the record
@@ -44,8 +60,9 @@ import { createProtocolRouter, type ProtocolRouterDeps } from './router.js';
  */
 
 const SECRET = 'a-protocol-samples-edge-secret-long-enough';
+const INTERNAL_SECRET = 'a-protocol-samples-internal-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
-const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-protocol' });
+const edgeContext = createEdgeContext({ secret: SECRET, internalSecret: INTERNAL_SECRET, serviceName: 'svc-protocol' });
 
 /** A signed-in person in a served region holding every scope the records ask for. */
 function signedIn(): Record<string, string> {
@@ -97,14 +114,19 @@ function serve(root: ReturnType<typeof router>, records: readonly ProcedureRecor
       if (record.transport !== 'trpc') throw new Error(`${record.name} is not a tRPC record`);
       const input = sample.input;
       const url = `/trpc/${record.path}${record.kind === 'query' && input !== undefined ? `?input=${encodeURIComponent(JSON.stringify(input))}` : ''}`;
+      const payload = input === undefined ? '' : JSON.stringify(input);
+      const auth =
+        record.access.caller === 'service'
+          ? serviceAuthHeadersForBody(record.access.callers[0]!, INTERNAL_SECRET, record.kind === 'query' ? '' : payload)
+          : signedIn();
       const res =
         record.kind === 'query'
-          ? await app.inject({ method: 'GET', url, headers: signedIn() })
+          ? await app.inject({ method: 'GET', url, headers: auth })
           : await app.inject({
               method: 'POST',
               url,
-              headers: { ...signedIn(), 'content-type': 'application/json' },
-              payload: input === undefined ? '' : JSON.stringify(input),
+              headers: { ...auth, 'content-type': 'application/json' },
+              payload,
             });
       if (sample.verdict === 'refuse') expect(res.statusCode, res.body).toBe(400);
       else expect(res.statusCode, res.body).not.toBe(400);
@@ -155,6 +177,33 @@ function serve(root: ReturnType<typeof router>, records: readonly ProcedureRecor
     swapSlippageBps: () => null,
   } as unknown as ProtocolRouterDeps;
   serve(createProtocolRouter(deps), PROTOCOL_AMM_PROCEDURES, "svc-protocol's amm routes reach each record sample's verdict");
+}
+
+// ── The chain reads (`protocol-chain-procedures.ts`): no chain and every owner setting blank, so an accepted input reaches
+// its handler and is refused by name, never as malformed ────────────────────────────────────────────────────────────
+{
+  const noChain = (): never => {
+    throw new Error('samples: no chain');
+  };
+  const toTrpcError = (err: unknown) =>
+    err instanceof TRPCError ? err : new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: String(err) });
+  const ZERO = '0x0000000000000000000000000000000000000000' as const;
+  const chainReads = router({
+    escrow: createEscrowRouter({ chain: noChain, setting: () => ({ chainId: 31337, escrow: null, mainnet: false }), toTrpcError }),
+    venue: createVenueFundsRouter({ chain: noChain, venue: () => null, toTrpcError }),
+    lending: createLendingRouter({ chain: noChain, market: () => null, toTrpcError }),
+    contract: createContractSourceRouter({ chain: noChain, sources: [], toTrpcError }),
+    bridge: createBridgeRouter({ loadRoutes: () => [] }),
+    tokens: createTokensRouter({ chain: {} as never, factory: () => ZERO, quoteToken: () => null, toTrpcError }),
+    portfolio: createPortfolioRouter({ chain: {} as never, factory: () => ZERO, priceSetting: () => null, toTrpcError }),
+    ...createWalletTxRouters({
+      chain: noChain,
+      claimEscrow: () => null,
+      replacement: () => ({ bumpBps: null, ceilingWei: null }),
+      toTrpcError,
+    }),
+  });
+  serve(chainReads, PROTOCOL_CHAIN_PROCEDURES, "svc-protocol's chain-read routes reach each record sample's verdict");
 }
 
 // ── The root calls (`protocol-procedures.ts`): a refused sample is refused for its input (400 with no named code) ─────

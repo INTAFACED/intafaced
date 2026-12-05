@@ -25,6 +25,7 @@ import { createStakeSource, type SlotEntitlementSource, type VendorEntitlement }
 import { createLedgerClient } from './ledger-client.js';
 import { MARKET_OPS_SCOPE, VendorService } from './vendor-service.js';
 import { MARKET_LISTING_PIN_ENV } from './live-markets.js';
+import { marketLedgerOver } from './ledger-client.js';
 
 /**
  * The wire replay for svc-market: every call's current answers, recorded before anyone moves them.
@@ -55,6 +56,11 @@ import { MARKET_LISTING_PIN_ENV } from './live-markets.js';
  */
 
 const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
+/**
+ * Error replies no longer carry tRPC's stack. Recordings made before that hold `"stack":"<stack>"` in their error bodies;
+ * it is dropped on reading, while the live side still turns any stack into `<stack>`, so a stack that comes back fails.
+ */
+const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
 /** One recorded JSON file in the recording folder. */
 const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
 const SECRET = 'a-market-wire-replay-edge-secret-long-enough';
@@ -147,7 +153,7 @@ async function set(sql: TestDatabase['sql']): Promise<Built> {
   vi.stubEnv(MARKET_LISTING_PIN_ENV, 'BTC-USD');
   const vendors = new VendorService(sql, new FixedEntitlement());
   const ledger = new MemoryLedger();
-  const commerce = new CommerceService(sql, vendors, ledger, {
+  const commerce = new CommerceService(sql, vendors, marketLedgerOver(ledger), {
     commissionBps: 500,
     hold: { on: true, refundWindowSeconds: 3_600, releaseSweepSeconds: 60, refundPolicy: 'seller_full' },
   });
@@ -482,9 +488,9 @@ function calls(seed: Seed): Call[] {
       path: 'myEarnings',
       kind: 'query',
       own: [
-        ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z' }],
+        ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2100-01-01T00:00:00.000Z' }],
         ['no-window', undefined],
-        ['bad-from', { from: 'yesterday', to: '2027-01-01T00:00:00.000Z' }],
+        ['bad-from', { from: 'yesterday', to: '2100-01-01T00:00:00.000Z' }],
       ],
     },
     {
@@ -499,7 +505,16 @@ function calls(seed: Seed): Call[] {
       path: 'ops.sales',
       kind: 'query',
       own: [
-        ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z', limit: 10 }],
+        // Half a year either side of the run's clock: the sales made now fall inside it on any date, and the span stays
+        // under the 366 days ops.sales allows.
+        [
+          'valid',
+          {
+            from: new Date(Date.now() - 180 * 86_400_000).toISOString(),
+            to: new Date(Date.now() + 180 * 86_400_000).toISOString(),
+            limit: 10,
+          },
+        ],
         ['no-limit', {}],
         ['bad-cursor', { limit: 10, cursor: 'nope' }],
       ],
@@ -608,7 +623,7 @@ function calls(seed: Seed): Call[] {
       path: 'signals.earnings',
       kind: 'query',
       own: [
-        ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z' }],
+        ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2100-01-01T00:00:00.000Z' }],
         ['bad-window', { from: '2027-01-01T00:00:00.000Z', to: '2026-01-01T00:00:00.000Z' }],
       ],
     },
@@ -794,7 +809,7 @@ describe('the wire replay: svc-market answers as main did on 2026-11-19', () => 
       for (const [setup] of SETUPS)
         parts(setup, now.answers).forEach((part, i) => writeFileSync(goldenJson(`${setup}-${i + 1}`), json(part)));
     }
-    const read = (name: string): unknown => JSON.parse(readFileSync(goldenJson(name), 'utf8'));
+    const read = (name: string): unknown => JSON.parse(readFileSync(goldenJson(name), 'utf8').replaceAll(RECORDED_STACK, ''));
     const answerFiles = readdirSync(GOLDEN).filter((f) => f !== 'callers.json');
     const golden: Golden = {
       callers: read('callers'),

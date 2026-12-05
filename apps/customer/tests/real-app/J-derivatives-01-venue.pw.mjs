@@ -1,7 +1,7 @@
 // World: book, gates, restart, stack
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
-import { api, journeyState, toUnits, fromUnits } from './stack.mjs';
+import { api, journeyState, restartService, toUnits, fromUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
@@ -16,11 +16,14 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
+import { setVenueRouting } from './venue-routing.mjs';
+import { moreOrderOptions } from './ticket-more.mjs';
+import { ledgerRead } from './ledger-door.mjs';
 
 // J-derivatives-01's steps on the user's own venue account (B1, project-state #1789), in the running app against the
 // stack's TEST venue simulator (BTC-PERP, isolated margin only). One test per step, titled "J-derivatives-01 #<n>" as
 // today's files title them; a step in two files must pass in both. #1 makes the verified account and its TEST 1000 USDC
-// (the journey's start). #2 reads the gated list as svc-trade answers it; #3 (deferred to launch prep) is not here; #4 reads the strip's
+// (the journey's start). #2 reads the gated list as svc-trade answers it; #3 (deferred to launch prep) proves nothing asks for a risk agreement, a knowledge check or a notice before an open; #4 reads the strip's
 // contract size, mark and funding from the venue's own market read. #10 closes the position and reads our builder fee on
 // svc-ledger's own operator door; #11 reads what #10 closed. Every figure is TEST. The door is on for this file only.
 const J = 'J-derivatives-01';
@@ -43,6 +46,8 @@ const desk = async (page) => {
   const wallet = await openVenueDesk(page, s.account, DESK, s.walletKey);
   return { ...s, wallet, owner: wallet.address };
 };
+/** The desk's contracts: each is a button named `<symbol> · <venue>`, beside whatever else the list holds (its sort). */
+const contracts = (page) => page.getByTestId('venue-contract-list').getByRole('button', { name: / · / });
 const line = (sheet, name) => sheet.locator(`[data-line="${name}"]`);
 const since = () => new Date(Date.now() - 3_600_000).toISOString();
 
@@ -50,9 +55,11 @@ const since = () => new Date(Date.now() - 3_600_000).toISOString();
 async function reviewLong(page, { size = OPEN.size, worst = OPEN.worst } = {}) {
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('button', { name: 'Market', exact: true }).click();
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill(size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(worst);
+  await moreOrderOptions(ticket);
   await ticket.getByRole('combobox', { name: 'Margin asset' }).selectOption('USDC');
   await ticket.getByRole('button', { name: 'Review long' }).click();
   const sheet = page.getByTestId('venue-review');
@@ -74,26 +81,14 @@ test(`${J} #1 opens /trade/futures: the full desk with the contracts the venue l
 
   const { displayName } = await venueInfo();
   const markets = (await testVenue('/markets', {})).body.value.filter((m) => m.kind === 'perpetual');
-  // The TEST venue lists BTC-PERP, the TEST perpetual ETH-PERP its trigger orders rest on (J-derivatives-03), the TEST
-  // gold perpetual XAU-PERP (J-derivatives-21), the TEST stock perpetuals XSTK-PERP and XSTD-PERP (J-derivatives-27) and
-  // the TEST perpetual XRSK-PERP its margin tiers are published on (J-derivatives-02), the TEST perpetual XLIQ-PERP it
-  // liquidates on (J-derivatives-07), the TEST perpetual XFND-PERP whose funding it settles (J-derivatives-08) and the TEST
-  // perpetual XBIL-PERP whose bills and fees J-derivatives-12 reads, and the TEST perpetual XCRS-PERP on cross margin
-  // (J-derivatives-26); the desk lists every one, each with its venue named.
-  expect(markets.map((m) => m.symbol)).toEqual([
-    SYMBOL,
-    'ETH-PERP',
-    'XAU-PERP',
-    'XSTK-PERP',
-    'XSTD-PERP',
-    'XRSK-PERP',
-    'XLIQ-PERP',
-    'XFND-PERP',
-    'XBIL-PERP',
-    'XCRS-PERP',
-  ]);
+  // The desk lists exactly the perpetuals the running TEST venue reports (one file each in
+  // packages/venue-sim/src/instruments/, each naming the journey that trades it): BTC-PERP among them, each contract once,
+  // nothing dropped, each with its venue named. Which contracts beyond BTC-PERP the venue serves is each owning journey's.
+  const symbols = markets.map((m) => m.symbol);
+  expect(symbols).toContain('BTC-PERP');
+  expect(new Set(symbols).size).toBe(symbols.length);
   const list = page.getByTestId('venue-contract-list');
-  await expect(list.getByRole('button')).toHaveCount(markets.length);
+  await expect(contracts(page)).toHaveCount(markets.length);
   for (const m of markets) await expect(list.getByRole('button', { name: `${m.symbol} · ${displayName}` })).toBeVisible();
   await expect(list.getByTestId('venue-test').first()).toHaveText('TEST');
   for (const part of ['venue-contract-strip', 'venue-wallet', 'venue-balances', 'venue-margin', 'venue-ticket', 'venue-blotter'])
@@ -116,6 +111,8 @@ test(`${J} #1 opens /trade/futures: the full desk with the contracts the venue l
     expect((await testVenue('/test/switches', { venueDown: true })).status).toBe(200);
     await expect(page.getByTestId('venue-read-problem').first()).toContainText(`${displayName} is down`, { timeout: 20_000 });
     const ticket = page.getByTestId('venue-ticket');
+    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+    await ticket.getByRole('option', { name: 'Market', exact: true }).click();
     await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill(OPEN.size);
     await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(OPEN.worst);
     // The control's refusal is typed: the door answers the venue's own code, and the desk shows its words.
@@ -136,33 +133,53 @@ test(`${J} #1 opens /trade/futures: the full desk with the contracts the venue l
 
 // The legal and suitability reasons the list used to carry. None of them is a reason (owner decision 2026-10-27).
 const LEGAL_CODES = ['trade.derivatives_eligibility_unset', 'trade.agreement_required', 'trade.adl_disclosure_required'];
+/** Each reason exactly as svc-trade words it (services/svc-trade/src/venue/venue-gated-list.ts, venue-eligibility.ts). */
+const FEE_UNPUBLISHED = {
+  code: 'trade.venue.builder_fee_not_published',
+  message: 'Our builder fee is not published, so no order is prepared',
+};
+/** The TEST region AA's block (packages/config jurisdiction.ts TEST_BUSINESS_BLOCK_REASON). */
+const REGION_BLOCKED = { code: 'denied.region_blocked', message: 'TEST region, not served at launch' };
+/** The TEST eligibility level for the venue's perpetuals is basic (tooling/profiles/test-owner-values/trade.json). */
+const LEVEL_BELOW = {
+  code: 'trade.venue_eligibility_level_insufficient',
+  message: 'Perpetuals here need the basic verification level; your account is below it',
+};
+const GOLD = 'XAU-PERP';
 
-test(`${J} #2 opens the gated list: each contract marked open or blocked for this account with the reason; a contract the venue halts is blocked naming it`, async ({
+test(`${J} #2 opens the gated list: each contract marked open or blocked for this account with each reason it has, as the venue (its halt), our listing and builder fee, and the account's region and trading level give it`, async ({
   page,
+  browser,
+  founders,
+  stepPicture,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(900_000);
   const { account } = state();
   await desk(page);
   const { displayName } = await venueInfo();
   const me = await api(account);
-  const gatedList = async () => {
-    const { status, body } = await me.get('/api/v1/venue/gated-list');
+  const gatedList = async (client = me) => {
+    const { status, body } = await client.get('/api/v1/venue/gated-list');
     expect(status, JSON.stringify(body)).toBe(200);
     return body;
   };
-  const panel = page.getByTestId('venue-gated-list');
+  const panelOf = (p) => p.getByTestId('venue-gated-list');
+  const panel = panelOf(page);
   await expect(panel).toBeVisible();
   await expect(panel.getByTestId('venue-test').first()).toHaveText('TEST');
-  const contractList = page.getByTestId('venue-contract-list');
 
   /** The screen matches the service, contract by contract: open or blocked, and each reason by its code, no other. */
-  async function shownAsService(body) {
-    const offered = (await contractList.getByRole('button').allInnerTexts()).map((b) => b.split(' · ')[0].trim());
+  async function shownAsService(body, { on = page, symbols } = {}) {
+    const p = panelOf(on);
+    const listed =
+      symbols ??
+      (await contracts(on).evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))).map((name) => name.split(' · ')[0]);
     expect(body.value.map((c) => c.symbol).sort(), 'the gated list names every contract the desk offers, and no other').toEqual(
-      [...offered].sort(),
+      [...listed].sort(),
     );
+    await expect(p.locator('[data-testid="venue-gate"]')).toHaveCount(body.value.length);
     for (const c of body.value) {
-      const row = panel.locator(`[data-testid="venue-gate"][data-symbol="${c.symbol}"]`);
+      const row = p.locator(`[data-testid="venue-gate"][data-symbol="${c.symbol}"]`);
       await expect(row, c.symbol).toHaveAttribute('data-open', c.open ? 'true' : 'false');
       await expect(row.getByTestId('venue-gate-state')).toHaveText(c.open ? 'Open for your account' : 'Blocked for your account');
       await expect(row.locator('[data-code]')).toHaveCount(c.blockers.length);
@@ -170,31 +187,116 @@ test(`${J} #2 opens the gated list: each contract marked open or blocked for thi
       for (const code of LEGAL_CODES) expect(c.blockers.map((x) => x.code)).not.toContain(code);
     }
   }
+  /** Every contract blocked with exactly `reasons`, the first one named as the list's code. */
+  const everyBlockedWith = (body, reasons) => {
+    for (const c of body.value)
+      expect(c, c.symbol).toMatchObject({ open: false, code: reasons[0].code, message: reasons[0].message, blockers: reasons });
+  };
 
   // This verified account, with our TEST builder fee published: every contract the venue lists is open, with no reason.
   const before = await gatedList();
-  expect(before.value.map((c) => c.symbol)).toEqual(expect.arrayContaining([SYMBOL, 'XAU-PERP']));
+  const symbols = before.value.map((c) => c.symbol);
+  expect(symbols).toEqual(expect.arrayContaining([SYMBOL, GOLD]));
   for (const c of before.value) expect(c, c.symbol).toMatchObject({ open: true, code: null, blockers: [] });
   await shownAsService(before);
   await expect(panel.getByTestId('venue-gated-as-of')).toContainText('As of');
 
-  // The venue halts one contract: that one reads blocked, naming the venue's halt; the others stay open; nothing is sent.
+  // The venue halts one contract, and our listing stops routing to it: that one reads blocked with both reasons, ours
+  // first and the venue's halt named; the others stay open.
+  const gold = panel.locator(`[data-testid="venue-gate"][data-symbol="${GOLD}"]`);
   try {
-    expect((await testVenue('/test/market-status', { symbol: 'XAU-PERP', status: 'halted' })).status).toBe(200);
-    const row = panel.locator('[data-testid="venue-gate"][data-symbol="XAU-PERP"]');
-    await expect(row).toHaveAttribute('data-open', 'false', { timeout: 20_000 });
-    const halted = await gatedList();
-    const gold = halted.value.find((c) => c.symbol === 'XAU-PERP');
-    expect(gold).toMatchObject({ open: false, code: 'trade.venue.market_halted' });
-    expect(gold.blockers).toEqual([{ code: 'trade.venue.market_halted', message: `${displayName} reports XAU-PERP halted` }]);
-    for (const c of halted.value.filter((x) => x.symbol !== 'XAU-PERP')) expect(c.open, c.symbol).toBe(true);
-    await shownAsService(halted);
+    expect((await testVenue('/test/market-status', { symbol: GOLD, status: 'halted' })).status).toBe(200);
+    await expect(gold).toHaveAttribute('data-open', 'false', { timeout: 20_000 });
+    const halted = (await gatedList()).value.find((c) => c.symbol === GOLD);
+    expect(halted).toMatchObject({ open: false, code: 'trade.venue.market_halted' });
+    expect(halted.blockers).toEqual([{ code: 'trade.venue.market_halted', message: `${displayName} reports ${GOLD} halted` }]);
+
+    await setVenueRouting(founders.ops(), GOLD, 'stop', `LOCAL TEST ${J} #2: stop routing ${GOLD}`);
+    const stopped = { code: 'trade.venue_routing_stopped', message: `INTAFACED stopped routing new orders to ${GOLD}` };
+    await expect(gold.locator(`[data-code="${stopped.code}"]`)).toHaveText(stopped.message, { timeout: 20_000 });
+    const both = await gatedList();
+    expect(both.value.find((c) => c.symbol === GOLD)).toEqual({
+      symbol: GOLD,
+      open: false,
+      code: stopped.code,
+      message: stopped.message,
+      blockers: [stopped, { code: 'trade.venue.market_halted', message: `${displayName} reports ${GOLD} halted` }],
+    });
+    for (const c of both.value.filter((x) => x.symbol !== GOLD)) expect(c, c.symbol).toMatchObject({ open: true, blockers: [] });
+    await shownAsService(both);
+    // The step's picture: one contract blocked with each of its reasons beside the open ones.
+    await stepPicture();
   } finally {
-    await testVenue('/test/market-status', { symbol: 'XAU-PERP', status: 'trading' });
+    await testVenue('/test/market-status', { symbol: GOLD, status: 'trading' });
+    await setVenueRouting(founders.ops(), GOLD, 'show', `LOCAL TEST ${J} #2: route ${GOLD} again`);
   }
-  await expect(panel.locator('[data-testid="venue-gate"][data-symbol="XAU-PERP"]')).toHaveAttribute('data-open', 'true', {
-    timeout: 20_000,
-  });
+  await expect(gold).toHaveAttribute('data-open', 'true', { timeout: 20_000 });
+
+  // Our builder fee not published: every contract reads blocked naming it. Then from the TEST region AA, which we do not
+  // serve: every contract carries the region's reason first, beside the fee's.
+  const venueOn = { LOCAL_STACK_USER_VENUE: 'on' };
+  try {
+    await restartService('trade', { ...venueOn, LOCAL_STACK_USER_VENUE_BUILDER_FEE: 'off' });
+    await expect(gold).toHaveAttribute('data-open', 'false', { timeout: 60_000 });
+    const unpublished = await gatedList();
+    everyBlockedWith(unpublished, [FEE_UNPUBLISHED]);
+    await shownAsService(unpublished);
+
+    await restartService('trade', { ...venueOn, LOCAL_STACK_USER_VENUE_BUILDER_FEE: 'off', LOCAL_STACK_TEST_REGION_SERVED: 'off' });
+    await restartService('edge', { LOCAL_STACK_TEST_REGION_SERVED: 'off' });
+    await page.reload();
+    await expect(gold.locator(`[data-code="${REGION_BLOCKED.code}"]`)).toHaveText(REGION_BLOCKED.message, { timeout: 60_000 });
+    const fromAA = await gatedList(await api(account));
+    everyBlockedWith(fromAA, [REGION_BLOCKED, FEE_UNPUBLISHED]);
+    // The region gate blocks the desk's own reads too, so its contract list is gone; the gated list still names each one.
+    await shownAsService(fromAA, { symbols });
+  } finally {
+    await restartService('edge', { LOCAL_STACK_TEST_REGION_SERVED: undefined });
+    await restartService('trade', { ...venueOn, LOCAL_STACK_USER_VENUE_BUILDER_FEE: undefined, LOCAL_STACK_TEST_REGION_SERVED: undefined });
+  }
+  await page.reload();
+  await expect(gold).toHaveAttribute('data-open', 'true', { timeout: 60_000 });
+  const restored = await gatedList(await api(account));
+  for (const c of restored.value) expect(c, c.symbol).toMatchObject({ open: true, blockers: [] });
+
+  // A person signed up but not past the trading checks: below the trading level the venue door asks, so every contract
+  // reads blocked naming the level, and below the eligibility level for perpetuals.
+  const context = await browser.newContext();
+  try {
+    const other = await context.newPage();
+    const newcomer = await signUp(other, 'jd01lvl');
+    await other.goto(DESK);
+    await expect(other.getByTestId('venue-header')).toBeVisible({ timeout: 30_000 });
+    const theirs = await gatedList(await api(newcomer));
+    const level = theirs.value[0].blockers[0];
+    expect(level.code).toBe('denied.kyc_required');
+    expect(level.message).toMatch(/^Verification tier "basic" required for trade in \S+$/);
+    everyBlockedWith(theirs, [level, LEVEL_BELOW]);
+    await shownAsService(theirs, { on: other, symbols });
+  } finally {
+    await context.close();
+  }
+  // The verified person's desk again, every contract open.
+  await shownAsService(restored);
+});
+
+// Step 3 was "reads and accepts the risk agreement and margin terms". Deferred until launch prep (owner decision
+// 2026-10-27): this step proves nothing asks for an agreement, a knowledge check or the auto-deleveraging notice before
+// an open on the person's own venue account, as J-derivatives-01-custodial.pw.mjs checks it on our own ledger.
+test(`${J} #3 nothing asks for a risk agreement, a knowledge check or a notice before an open`, async ({ page, stepPicture }) => {
+  const { account, owner } = await desk(page);
+  const me = await api(account);
+  const ticket = page.getByTestId('venue-ticket');
+  await expect(ticket.getByRole('button', { name: 'Review long', exact: true })).toBeVisible();
+  await expect(page.getByTestId('agreement-derivatives_risk')).toHaveCount(0);
+  await expect(page.getByTestId('agreement-margin_terms')).toHaveCount(0);
+  await expect(page.getByTestId('futures-quiz')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'I have read this', exact: true })).toHaveCount(0);
+  // The customer doors for them are gone.
+  expect((await me.get('/api/v1/account/agreements')).status).toBe(404);
+  expect((await me.get('/api/v1/account/derivatives-eligibility')).status).toBe(404);
+  await stepPicture();
+  expect((await venueRecord(owner, '/positions')).value).toEqual([]);
 });
 
 test(`${J} #4 picks the contract and reads its strip: family, settle asset, contract size, mark price and funding, each as the venue publishes it`, async ({
@@ -247,6 +349,8 @@ test(`${J} #4 picks the contract and reads its strip: family, settle asset, cont
     expect(await strip.getByTestId('venue-funding-next').getAttribute('dateTime')).toBe(nextFundingAt);
     expect(new Date(nextFundingAt).getTime()).toBeGreaterThan(Date.now() - 60_000);
   }).toPass({ timeout: 20_000 });
+  // The step's picture is of the strip, which the desk draws below the positions.
+  await strip.scrollIntoViewIfNeeded();
 });
 
 test(`${J} #5 chooses the margin mode: the modes the venue offers for the contract, the others listed as not offered by this venue; nothing changes`, async ({
@@ -283,8 +387,11 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   const { owner } = await desk(page);
   // A margin asset that is not the contract's settle asset is refused, both assets named, before anything is sent.
   const ticket = page.getByTestId('venue-ticket');
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill(OPEN.size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(OPEN.worst);
+  await moreOrderOptions(ticket);
   await ticket.getByRole('combobox', { name: 'Margin asset' }).selectOption('BTC');
   await ticket.getByRole('button', { name: 'Review long' }).click();
   await expect(ticket.getByRole('alert')).toHaveText(
@@ -314,7 +421,10 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   expect(await text('venue-fee')).toBe(`${p.venueFee.value.amount} ${p.venueFee.value.asset}`);
   expect(await text('builder-fee')).toBe(`${p.builderFee.value.amount} ${p.builderFee.value.asset}`);
   expect(await text('liquidation')).toBe(p.perpetual.liquidationPrice.known ? p.perpetual.liquidationPrice.value : 'not known');
-  const total = toUnits(p.perpetual.initialMargin.value) + toUnits(p.venueFee.value.amount) + toUnits(p.builderFee.value.amount);
+  expect(await text('lock')).toBe(`${p.lock.amount} ${p.lock.asset}`);
+  const marginAndFees = toUnits(p.perpetual.initialMargin.value) + toUnits(p.venueFee.value.amount) + toUnits(p.builderFee.value.amount);
+  const lock = toUnits(p.lock.amount);
+  const total = lock > marginAndFees ? lock : marginAndFees;
   const [shownTotal, settle] = (await text('total')).split(' ');
   expect(sameDecimal(shownTotal, fromUnits(total)) && settle === 'USDC').toBe(true);
   await expect(line(sheet, 'leverage')).toHaveText('10x, Isolated');
@@ -334,15 +444,19 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
   const market = (await testVenue('/markets', {})).body.value.find((m) => m.symbol === SYMBOL);
   expect(market.orderTypes).toEqual(['limit', 'market']);
   const types = page.getByTestId('venue-order-types');
-  await expect(types.getByRole('button', { name: 'Market', exact: true })).toBeEnabled();
-  await expect(types.getByRole('button', { name: 'Limit', exact: true })).toBeEnabled();
+  const list = types.getByRole('combobox', { name: 'Order type', exact: true });
+  await list.click();
+  await expect(types.getByRole('option', { name: 'Market', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(types.getByRole('option', { name: 'Limit', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
   const writes = [];
   page.on('request', (r) => r.method() !== 'GET' && new URL(r.url()).pathname.startsWith('/api/') && writes.push(r.url()));
   for (const name of ['Stop', 'Take profit', 'Trailing stop']) {
-    const button = types.getByRole('button', { name: `${name}: not offered by this venue`, exact: true });
-    await expect(button).toBeDisabled();
-    await button.click({ force: true });
+    const option = types.getByRole('option', { name: `${name}: not offered by this venue`, exact: true });
+    await expect(option).toHaveAttribute('aria-disabled', 'true');
+    await option.click({ force: true });
   }
+  // A refused type is never chosen: the ticket keeps the type it had.
+  await expect(types).toHaveAttribute('data-value', 'limit');
   await page.waitForTimeout(1_000);
   expect(writes).toEqual([]);
   expect((await venueRecord(owner, '/open-orders')).value).toEqual([]);
@@ -396,23 +510,9 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
     /^As of (\d{1,2} [A-Z][a-z]{2,3} \d{4}, \d{2}:\d{2}:\d{2}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z)$/,
   );
   await expect(room.getByTestId('venue-test').first()).toHaveText('TEST');
+  // The step's picture is of the positions panel, not the ticket the desk's right column opens on.
+  await row.scrollIntoViewIfNeeded();
 });
-
-/** One read of svc-ledger's own operator door, as the stack's TEST founder a with admin:treasury reads it (as J-derivatives-17). */
-let staffDoor;
-async function ledgerRead(path) {
-  staffDoor ??= (async () => {
-    const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-    const ctx = await gates.makeContext({ log: () => {} });
-    const sessions = await gates.approverSessions(ctx);
-    return { ctx, token: await sessions.a.treasuryToken() };
-  })();
-  const { ctx, token } = await staffDoor;
-  const res = await fetch(`${ctx.url('ledger')}${path}`, { headers: { authorization: `Bearer ${token}` } });
-  const text = await res.text();
-  expect(res.status, text.slice(0, 300)).toBe(200);
-  return JSON.parse(text);
-}
 
 /** The person's fills on SYMBOL, as the venue records them. */
 const symbolFills = async (owner) => (await venueRecord(owner, '/fills', { since: since() })).value.filter((f) => f.symbol === SYMBOL);
@@ -431,9 +531,32 @@ async function closeAll(page, { owner, wallet }, afterFirst = async () => {}) {
     if (req.method() === 'POST' && req.url().endsWith('/api/v1/venue/submit'))
       submits.push(res.json().then((answer) => ({ body: req.postDataJSON(), answer })));
   });
+  // Every write the desk makes to the venue door: none may leave before the close's review is confirmed.
+  const writes = [];
+  const onWrite = (req) => {
+    if (req.method() === 'POST' && /\/api\/v1\/venue\/(prepare|submit)$/.test(req.url())) writes.push(req.url());
+  };
+  page.on('request', onWrite);
   const signed = wallet.requests.length;
   await close.getByRole('textbox').fill('40');
-  await close.getByRole('button', { name: 'Close 40%' }).evaluate((b) => {
+  await close.getByRole('button', { name: 'Close 40%' }).click();
+  // The review names the size, the side, the worst price and the fees, and nothing is prepared, signed or sent.
+  const review = page.getByTestId('venue-close-review');
+  await expect(review).toBeVisible({ timeout: 15_000 });
+  await expect(line(review, 'close-size')).toHaveAttribute('data-value', '0.04');
+  await expect(line(review, 'close-size')).toContainText('0.04 BTC');
+  await expect(line(review, 'close-side')).toHaveAttribute('data-value', 'sell');
+  await expect(line(review, 'close-side')).toContainText('Sell, reduce-only, at the market');
+  const worst = await line(review, 'worst-price').getAttribute('data-value');
+  expect(worst).toMatch(/^\d+(\.\d+)?$/);
+  await expect(line(review, 'worst-price')).toContainText('USDC');
+  await expect(line(review, 'venue-fee')).toContainText(/^\d[\d,]*(\.\d+)? USDC$/);
+  await expect(line(review, 'builder-fee')).toContainText(/^\d[\d,]*(\.\d+)? USDC$/);
+  expect(writes).toEqual([]);
+  expect(wallet.requests.length - signed).toBe(0);
+  page.off('request', onWrite);
+  // Confirm pressed twice in the same moment: one close id, one signature, one order.
+  await review.getByRole('button', { name: 'Confirm close', exact: true }).evaluate((b) => {
     b.click();
     b.click();
   });
@@ -447,6 +570,7 @@ async function closeAll(page, { owner, wallet }, afterFirst = async () => {}) {
   await afterFirst(first);
   await close.getByRole('textbox').fill('100');
   await close.getByRole('button', { name: 'Close 100%' }).click();
+  await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
   await continueInWallet(page);
   await expect(close).toHaveCount(0, { timeout: 15_000 });
   expect((await venueRecord(owner, '/positions')).value).toEqual([]);
@@ -494,10 +618,10 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   for (const f of closing) {
     const shown = page.getByTestId('venue-fills').locator(`tr[data-fill="${f.fillId}"]`);
     await expect(shown).toBeVisible({ timeout: 15_000 });
-    expect(sameDecimal(await shown.locator('[data-cell="realised"]').innerText(), f.realisedPnl)).toBe(true);
+    await expect.poll(async () => sameDecimal(await shown.locator('[data-cell="realised"]').innerText(), f.realisedPnl)).toBe(true);
   }
   const closed = page.getByTestId('venue-history').locator(`tr[data-closed="${SYMBOL}"]`);
-  expect(sameDecimal(await closed.locator('[data-cell="realised"]').innerText(), fromUnits(realised))).toBe(true);
+  await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="realised"]').innerText(), fromUnits(realised))).toBe(true);
 
   // Our ledger posts only our builder fee: for every fill of this position that carries it (both closes do) one transaction
   // under the fill's own key, our fee exactly as the venue charged it, in two postings; a fill without it posts nothing;
@@ -536,9 +660,9 @@ test(`${J} #11 opens History: the closed position with its realised result, the 
   const builderFees = fromUnits(fills.reduce((t, f) => t + toUnits(f.builderFee), 0n));
   const closed = page.getByTestId('venue-history').locator(`tr[data-closed="${SYMBOL}"]`);
   await expect(closed).toBeVisible({ timeout: 15_000 });
-  expect(sameDecimal(await closed.locator('[data-cell="realised"]').innerText(), realised)).toBe(true);
-  expect(sameDecimal(await closed.locator('[data-cell="venue-fees"]').innerText(), venueFees)).toBe(true);
-  expect(sameDecimal(await closed.locator('[data-cell="builder-fees"]').innerText(), builderFees)).toBe(true);
+  await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="realised"]').innerText(), realised)).toBe(true);
+  await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="venue-fees"]').innerText(), venueFees)).toBe(true);
+  await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="builder-fees"]').innerText(), builderFees)).toBe(true);
   expect(toUnits(builderFees) > 0n).toBe(true);
   for (const f of fills) await expect(page.getByTestId('venue-fills').locator(`tr[data-fill="${f.fillId}"]`)).toBeVisible();
 });

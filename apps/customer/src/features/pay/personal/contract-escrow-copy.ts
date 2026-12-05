@@ -6,6 +6,7 @@ const en = {
   escrowChosenAtOrder: 'Chosen when you place the order, and fixed after.',
   escrowLedger: 'Ledger escrow',
   escrowLedgerHint: 'INTAFACED’s ledger holds the seller’s coins until release.',
+  escrowLedgerOff: 'Not offered: INTAFACED holds no one’s coins in this build, so a contract holds the seller’s.',
   escrowContract: 'Contract escrow (TEST)',
   escrowContractHint:
     'A contract on {network} holds the seller’s coins, and INTAFACED holds none of them. Release pays your own wallet. TEST network; the contract’s audit is external.',
@@ -69,6 +70,7 @@ const en = {
   callReverted: '{step}: reverted on the chain. Nothing changed.',
   callPending: '{step}: no receipt from the chain after a minute. Check it in your wallet, then read the deal again.',
   noDealId: 'The opened deal’s id could not be read from its transaction.',
+  wrongNetwork: 'Your wallet is on another network, so nothing was sent: this deal opens only on {network}.',
   wrongWallet: 'Connect the wallet {address}, which opened this deal.',
 } as const;
 

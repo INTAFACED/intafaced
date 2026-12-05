@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { verifyServiceHeaders } from '@intafaced/contracts';
 import { HOUSE_MM_API_KEY_ID } from './auth-attribution.js';
@@ -16,10 +13,9 @@ import {
   type DropCopyFillWire,
   type DropCopyIngestPort,
 } from './drop-copy-ingest.js';
-import { tradeServiceSource } from './trade-service/source.testkit.js';
+import { tradeEnvOf } from '../__tests__/entry.js';
 
 const SECRET = 'test-internal-service-secret-32ch!!';
-const here = dirname(fileURLToPath(import.meta.url));
 
 const restFill = (): DropCopyFillWire => ({
   fillId: 'fill-7',
@@ -32,6 +28,9 @@ const restFill = (): DropCopyFillWire => ({
   quoteAmount: '150.375',
   feeAsset: 'USDT',
   feeAmount: '0.15',
+  cumQty: '2.50',
+  leavesQty: '0.50',
+  avgPx: '100.15',
   sequence: 11,
   ts: '2026-09-18T00:00:00.000Z',
   source: DROP_COPY_SOURCE_REST,
@@ -160,9 +159,9 @@ describe('createDropCopyIngestClient', () => {
     await client.postFill(restFill());
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe('http://svc-fix.example:8080/internal/drop-copy/fills');
-    // The bytes main sent before the record: the same fields in the same order, sequence last.
+    // The bytes the record sends: the same fields in the same order, the order's totals after the fee, sequence last.
     expect(calls[0]!.body).toBe(
-      '{"fillId":"fill-7","orderId":"ord-1","userId":"user-1","marketId":"BTC/USDT","side":"buy","price":"100.25","qty":"1.50","quoteAmount":"150.375","feeAsset":"USDT","feeAmount":"0.15","ts":"2026-09-18T00:00:00.000Z","source":"rest","sequence":11}',
+      '{"fillId":"fill-7","orderId":"ord-1","userId":"user-1","marketId":"BTC/USDT","side":"buy","price":"100.25","qty":"1.50","quoteAmount":"150.375","feeAsset":"USDT","feeAmount":"0.15","cumQty":"2.50","leavesQty":"0.50","avgPx":"100.15","ts":"2026-09-18T00:00:00.000Z","source":"rest","sequence":11}',
     );
     expect(JSON.parse(calls[0]!.body).source).toBe('rest');
     expect(calls[0]!.body).not.toContain('"ui"');
@@ -187,28 +186,37 @@ describe('fireDropCopyFill', () => {
         throw new Error('fix down');
       },
     };
-    await expect(fireDropCopyFill(port, restFill())).resolves.toBeUndefined();
-    await expect(fireDropCopyFill(new NoopDropCopyIngest(), restFill())).resolves.toBeUndefined();
+    await expect(fireDropCopyFill(port, 'fill-7', restFill())).resolves.toBeUndefined();
+    await expect(fireDropCopyFill(new NoopDropCopyIngest(), 'fill-7', restFill())).resolves.toBeUndefined();
+  });
+
+  it("posts nothing and does not throw when the order's totals cannot be read from the book", async () => {
+    const posted: DropCopyFillWire[] = [];
+    const port: DropCopyIngestPort = {
+      postFill: async (fill) => {
+        posted.push(fill);
+      },
+    };
+    const unreadable = async (): Promise<DropCopyFillWire> => {
+      throw new Error('the book has no totals for order ord-1');
+    };
+    await expect(fireDropCopyFill(port, 'fill-7', unreadable)).resolves.toBeUndefined();
+    expect(posted).toHaveLength(0);
+    await fireDropCopyFill(port, 'fill-7', async () => restFill());
+    expect(posted).toEqual([restFill()]);
   });
 });
 
 describe('spot settle and convert hitch sources (call-site pin)', () => {
   it('fillSettled hitch uses book-order rest; convert hitch is rfq; ui/ws/fix/algo/broker never sent', () => {
-    const tradeSrc = tradeServiceSource();
-    const indexSrc = readFileSync(join(here, '..', 'index.ts'), 'utf8');
-    const envSrc = readFileSync(join(here, '..', 'env.ts'), 'utf8');
-    expect(tradeSrc).toMatch(/notifyDropCopyFill/);
-    expect(tradeSrc).toMatch(/dropCopySourceForBookOrder/);
-    expect(tradeSrc).toMatch(/DROP_COPY_SOURCE_RFQ/);
-    expect(tradeSrc).not.toMatch(/source:\s*'ui'/);
-    expect(tradeSrc).not.toMatch(/source:\s*'ws'/);
-    expect(tradeSrc).not.toMatch(/source:\s*'fix'/);
-    expect(tradeSrc).not.toMatch(/source:\s*'algo'/);
-    expect(tradeSrc).not.toMatch(/source:\s*'broker'/);
-    expect(tradeSrc).not.toMatch(/DROP_COPY_SOURCE_LIQUIDATION/);
-    expect(indexSrc).toMatch(/createDropCopyIngestClient/);
-    expect(indexSrc).toMatch(/TRADE_FIX_DROPCOPY_INGEST_URL/);
-    expect(envSrc).toMatch(/TRADE_FIX_DROPCOPY_INGEST_URL:[\s\S]*?\.default\(''\)/);
-    expect(envSrc).not.toMatch(/TRADE_FIX_DROPCOPY_INGEST_URL:[\s\S]{0,200}localhost/);
+    // What the settle paths send is proven where they run: a book fill hitches as rest and never ui
+    // (trade-service.test.ts 'API-key place fill hitches drop-copy as rest; never ui'), a convert as rfq
+    // (convert-settle.money.test.ts 'convertQuote then convertExecute binds exact in/out; one fill post; balances move'),
+    // and the entry builds the client from the URL (index.boot.test.ts 'builds the drop-copy ingest client ...').
+    // Here: the URL the entry reads has no default of its own, least of all a local one.
+    expect(tradeEnvOf({}).TRADE_FIX_DROPCOPY_INGEST_URL).toBe('');
+    expect(tradeEnvOf({ TRADE_FIX_DROPCOPY_INGEST_URL: 'http://drop-copy.test' }).TRADE_FIX_DROPCOPY_INGEST_URL).toBe(
+      'http://drop-copy.test',
+    );
   });
 });

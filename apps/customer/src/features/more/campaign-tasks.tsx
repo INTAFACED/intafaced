@@ -1,17 +1,14 @@
 import { useMemo, useState } from 'react';
-import {
-  taskClaimResultSchema,
-  taskProgressSchema,
-  type CampaignView,
-  type RewardRecord,
-  type TaskProgress,
-} from '@intafaced/contracts/campaigns-catalogue';
+import { type CampaignView, type RewardRecord, type TaskProgress } from '@intafaced/contracts/campaigns-catalogue';
+import { CAMPAIGNS_TASKS_CLAIM, CAMPAIGNS_TASKS_PROGRESS } from '@intafaced/contracts/campaigns-procedures';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
 import type { ApiResult } from '../../shared/api';
-import { Button, DataTable, Failure, Loading, Panel } from '../../shared/ui';
-import { StatRow } from './depth-kit';
+import { Button } from '@intafaced/ui/lit';
+import { KeyValue } from '@intafaced/ui/lit/templates';
+import { FailureNote, ScrollTable, Section, Waiting } from './volt-parts';
 import { campaignTasksCopy } from './campaign-tasks-copy';
+import { dateTimeFormatter, numberFormatter } from '@intafaced/i18n/display';
 
 /**
  * A task campaign's steps, the caller's own progress, the claim and the reward record with its redemption log
@@ -51,16 +48,19 @@ const UNITS = [
 function useFormat() {
   const { renderedLocale } = campaignTasksCopy.useCopy();
   return useMemo(() => {
-    const time = new Intl.DateTimeFormat(renderedLocale, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      timeZoneName: 'short',
-    });
-    const date = new Intl.DateTimeFormat(renderedLocale, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+    const time = dateTimeFormatter(
+      {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        timeZoneName: 'short',
+      },
+      renderedLocale,
+    );
+    const date = dateTimeFormatter({ year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }, renderedLocale);
     return {
       when: (isoTime: string) => time.format(new Date(isoTime)),
       /** A calendar day (`YYYY-MM-DD`) as the reader writes dates; the day is the platform zone's, so no zone shift. */
@@ -68,7 +68,7 @@ function useFormat() {
       /** Whole seconds in the largest unit that divides them. */
       duration: (seconds: number) => {
         const [unit, size] = UNITS.find(([, s]) => seconds % s === 0)!;
-        return new Intl.NumberFormat(renderedLocale, { style: 'unit', unit, unitDisplay: 'long' }).format(seconds / size);
+        return numberFormatter({ style: 'unit', unit, unitDisplay: 'long' }, renderedLocale).format(seconds / size);
       },
     };
   }, [renderedLocale]);
@@ -80,14 +80,14 @@ export function CampaignTasks({ campaign }: { campaign: CampaignView }) {
   const { when, duration } = useFormat();
   const tasks = campaign.tasks!;
   const progress = useResource(
-    (signal) => api.query('campaigns', 'tasks.progress', { campaignId: campaign.id }, taskProgressSchema, { signal }),
+    (signal) => api.call(CAMPAIGNS_TASKS_PROGRESS, { campaignId: campaign.id }, { signal }),
     `campaign-tasks-${campaign.id}`,
   );
   const [refusal, setRefusal] = useState<Failed | null>(null);
   const [busy, setBusy] = useState(false);
   const claim = async () => {
     setBusy(true);
-    const result = await api.mutate('campaigns', 'tasks.claim', { campaignId: campaign.id }, taskClaimResultSchema);
+    const result = await api.call(CAMPAIGNS_TASKS_CLAIM, { campaignId: campaign.id });
     setBusy(false);
     setRefusal(result.ok ? null : result);
     // Whatever came back, or nothing, the stored reward is read again: a lost answer never sends a second claim.
@@ -97,9 +97,9 @@ export function CampaignTasks({ campaign }: { campaign: CampaignView }) {
   const code = refusal ? claimCode(refusal.code) : null;
   return (
     <>
-      <Panel title={t('stepsTitle')}>
-        <StatRow
-          items={[
+      <Section title={t('stepsTitle')}>
+        <KeyValue
+          rows={[
             {
               label: t('claimWindow'),
               value: (
@@ -146,21 +146,21 @@ export function CampaignTasks({ campaign }: { campaign: CampaignView }) {
           ]}
         />
         {progress.resource.status === 'loading' ? (
-          <Loading label={t('progressLoading')} />
+          <Waiting label={t('progressLoading')} />
         ) : progress.resource.status === 'failed' ? (
-          <Failure result={progress.resource.failure} retry={progress.reload} />
+          <FailureNote result={progress.resource.failure} retry={progress.reload} />
         ) : (
           <Steps progress={progress.resource.data} />
         )}
-        <p className="muted">{t('stepsFromEvents')}</p>
-      </Panel>
-      <Panel title={t('rewardTitle')}>
+        <p className="lt-hint">{t('stepsFromEvents')}</p>
+      </Section>
+      <Section title={t('rewardTitle')}>
         {p?.reward ? (
           <>
             <Reward reward={p.reward} when={when} duration={duration} desk={deskOf(tasks)} />
             {/* A withheld reward is looked at again on a later claim, once the account is active. */}
             {p.reward.state === 'withheld' ? (
-              <Button onClick={() => void claim()} disabled={busy}>
+              <Button tone="primary" onClick={() => void claim()} disabled={busy}>
                 {busy ? t('claiming') : t('claimAgain')}
               </Button>
             ) : null}
@@ -170,27 +170,27 @@ export function CampaignTasks({ campaign }: { campaign: CampaignView }) {
             <p data-testid="task-reward-none">{t('rewardNone')}</p>
             {p.claimClosesAt ? <p data-testid="task-claim-by">{t('claimBy', { when: when(p.claimClosesAt) })}</p> : null}
             {p.joined ? (
-              <Button onClick={() => void claim()} disabled={busy}>
+              <Button tone="primary" onClick={() => void claim()} disabled={busy}>
                 {busy ? t('claiming') : t('claim')}
               </Button>
             ) : null}
-            <p className="muted">{t('claimNote')}</p>
+            <p className="lt-hint">{t('claimNote')}</p>
           </>
         ) : null}
         {refusal ? (
           code ? (
-            <p role="status" className="muted" data-testid="task-refusal" data-code={code}>
+            <p role="status" className="lt-hint" data-testid="task-refusal" data-code={code}>
               {code === 'campaigns.kyc_required' ? t(code, { gate: t(`gate_${tasks.kycGate}`) }) : t(code)}
             </p>
           ) : refusal.reason === 'unreachable' || refusal.reason === 'uncertain' || refusal.reason === 'aborted' ? (
-            <p role="status" className="muted" data-testid="task-checking">
+            <p role="status" className="lt-hint" data-testid="task-checking">
               {t('checking')}
             </p>
           ) : (
-            <Failure result={refusal} />
+            <FailureNote result={refusal} />
           )
         ) : null}
-      </Panel>
+      </Section>
     </>
   );
 }
@@ -202,7 +202,7 @@ function Steps({ progress: p }: { progress: TaskProgress }) {
       <p data-testid="task-progress" data-done={p.completed} data-total={p.total}>
         {p.joined ? t('progressValue', { done: String(p.completed), total: String(p.total) }) : t('progressNotJoined')}
       </p>
-      <ol className="depth-list" aria-label={t('stepsLabel')}>
+      <ol aria-label={t('stepsLabel')}>
         {p.steps.map((s) => (
           <li key={s.index} data-testid="task-step" data-complete={s.complete ? 'true' : 'false'}>
             <strong lang="und">{s.title}</strong>:{' '}
@@ -233,7 +233,7 @@ function DepositRead({ deposit }: { deposit: NonNullable<TaskProgress['deposit']
       {deposit.source === 'no_wallet' ? (
         <>
           {' '}
-          <a className="text-link" href="/wallet/venue">
+          <a className="lt-link" href="/wallet/venue">
             {t('connectWallet')}
           </a>
         </>
@@ -308,7 +308,7 @@ function Reward({
           {r.reason === 'campaigns.no_connected_wallet' ? (
             <>
               {' '}
-              <a className="text-link" href="/wallet/venue">
+              <a className="lt-link" href="/wallet/venue">
                 {t('connectWallet')}
               </a>
             </>
@@ -321,7 +321,7 @@ function Reward({
             {t('paidTo', { wallet: r.payout.toWallet, when: when(r.payout.at) })}{' '}
             {/* The chain's own record of the payment, in the app's explorer. */}
             <a
-              className="text-link"
+              className="lt-link"
               data-testid="task-reward-chain-tx"
               data-tx={r.payout.chainTx}
               href={`/chain/tx/${encodeURIComponent(r.payout.chainTx)}`}
@@ -346,13 +346,13 @@ function Reward({
           <span data-testid="task-reward-tx" data-tx={r.ledgerTxId}>
             {t('rewardTx', { tx: r.ledgerTxId })}
           </span>{' '}
-          <a className="text-link" href={desk}>
+          <a className="lt-link" href={desk}>
             {t('rewardLedger')}
           </a>
         </p>
       ) : null}
       <h3>{t('logTitle')}</h3>
-      <DataTable label={t('logLabel')} headers={[t('logWhen'), t('logOutcome'), t('logReason'), t('logChain')]}>
+      <ScrollTable label={t('logLabel')} headers={[t('logWhen'), t('logOutcome'), t('logReason'), t('logChain')]}>
         {r.attempts.map((a, i) => (
           <tr key={`${a.at}-${i}`} data-testid="redemption-attempt" data-outcome={a.outcome}>
             <td>{when(a.at)}</td>
@@ -366,7 +366,7 @@ function Reward({
             </td>
           </tr>
         ))}
-      </DataTable>
+      </ScrollTable>
       <p
         data-testid="task-rollback"
         data-code={r.rollback.blocker}

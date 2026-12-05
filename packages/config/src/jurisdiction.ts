@@ -715,6 +715,29 @@ export function ruleFor(module: ModuleId, region: RegionCode): JurisdictionRule 
   return DEFAULT_MODULE_RULES[module];
 }
 
+/** Where an effective rule came from: the region's business block, its own module override, the `*` default, or an unresolved region code (blank or `XX`), which `ruleFor` blocks. */
+export type EffectiveRuleSource = 'region-block' | 'override' | 'default' | 'unresolved';
+
+/**
+ * The rule a module actually has in a region, as an operator must read it: a business block on the region (or on
+ * its parent country, for a subdivision) refuses every module, whatever the module's own rule says; otherwise the
+ * region's override, else the default. `ruleFor` answers only the module half, so drawing it for a blocked region
+ * shows the region OPEN beside the block that refuses it. Screening is not consulted: this
+ * is the compiled matrix, and the sanctions list is a separate authority (`isRegionBlocked`, `checkAccess`).
+ */
+export function effectiveRuleFor(
+  module: ModuleId,
+  region: RegionCode,
+  business: readonly BusinessBlock[] = SHIPPED_BUSINESS_BLOCKS,
+): { readonly rule: JurisdictionRule; readonly source: EffectiveRuleSource } {
+  const block = businessBlockFor(region, business);
+  if (block) return { rule: { ...BLOCKED, notes: block.reason ?? `Not served in ${block.region}` }, source: 'region-block' };
+  const code = canonicalRegion(region);
+  if (isUnresolvedRegionCode(code)) return { rule: ruleFor(module, region), source: 'unresolved' };
+  const explicit = regionCodeChain(code).some((c) => BY_REGION.get(c)?.modules?.[module] !== undefined);
+  return { rule: ruleFor(module, region), source: explicit ? 'override' : 'default' };
+}
+
 /**
  * Is this region blocked outright, whatever the module?
  *

@@ -20,6 +20,7 @@ import {
   readCompIdAccountMap,
   resolveAccountId,
   fixOrderId,
+  matchingSubmitAckSchema,
   toMatchingSubmitBody,
   type MatchingPortOptions,
 } from './matching-port.js';
@@ -29,7 +30,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OWNER_MAP = '{"CLIENT":"acct-desk"}';
 const SECRET = 'a'.repeat(32);
 
-/** A TEST market lifecycle admission proof for BTC/USDT: svc-fix has no real source of one (see `lifecycleProof`). */
+/** A TEST market lifecycle admission proof for BTC/USDT, standing in for svc-trade's (see `lifecycleProof`). */
 const testProof = createMarketLifecycleAdmissionProof(
   {
     marketId: 'BTC/USDT',
@@ -154,7 +155,7 @@ describe('toMatchingSubmitBody — decimal strings, no last price', () => {
     expect(MATCHING_SUBMIT_ORDER.input.safeParse(body).success).toBe(true);
     expect(typeof body.qty).toBe('string');
     expect(typeof body.price).toBe('string');
-    expect(matchingSubmitPath(limitCmd)).toBe('/markets/BTC%2FUSDT/orders');
+    expect(matchingSubmitPath(testProof)).toBe('/markets/BTC%2FUSDT/orders');
   });
 
   it('keeps market price null rather than inventing last', () => {
@@ -408,6 +409,8 @@ describe('postAdaptedNewOrder — fake matching HTTP', () => {
     expect(JSON.stringify(result.ack)).not.toMatch(/100\.25/);
     expect(result.ack).not.toHaveProperty('fills');
     expect(result.ack).not.toHaveProperty('last');
+    // The whole ack the port can ever return: no last price, no fill, no figure of its own.
+    expect(Object.keys(matchingSubmitAckSchema.shape)).toEqual(['accepted', 'sequence']);
   });
 
   it('never posts ledger and does not depend on ledger-client', async () => {
@@ -420,9 +423,8 @@ describe('postAdaptedNewOrder — fake matching HTTP', () => {
     };
     const names = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
     expect(names).not.toContain('@intafaced/ledger-client');
-    const port = readFileSync(join(root, 'src/matching-port.ts'), 'utf8');
-    expect(port).not.toMatch(/ledger-client/);
-    expect(port).not.toMatch(/ledger\.post/);
-    expect(port).not.toMatch(/\blastPrice\b/);
+    // pnpm resolves only declared packages, so nothing in svc-fix can import the ledger client at all.
+    const ledgerClient = '@intafaced/ledger-client';
+    await expect(import(/* @vite-ignore */ ledgerClient)).rejects.toThrow();
   });
 });

@@ -1,4 +1,4 @@
-import { REASON_MAX, REASON_MIN } from '@/lib/desk/approval-packet';
+import { REASON_MAX, REASON_MIN } from '@/lib/approval-fields';
 import { isRecord } from '@intafaced/contracts/guards';
 
 /**
@@ -9,7 +9,7 @@ import { isRecord } from '@intafaced/contracts/guards';
  * Pure, so the browser builds the request with the same rules the server checks.
  */
 
-export const DIRECT_KINDS = ['p2p.dispute.escalate'] as const;
+const DIRECT_KINDS = ['p2p.dispute.escalate'] as const;
 export type DirectKind = (typeof DIRECT_KINDS)[number];
 
 export interface EscalateRequest {

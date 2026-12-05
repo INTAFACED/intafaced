@@ -96,7 +96,7 @@ function softAuthenticator() {
         },
       };
     },
-    assertionResponse(challenge: string): AuthenticationResponseJSON {
+    assertionResponse(challenge: string): Omit<AuthenticationResponseJSON, 'clientExtensionResults'> {
       counter += 1;
       const clientDataJSON = buildClientDataJSON({ type: 'webauthn.get', challenge, origin: webauthnConfig.origin });
       const authData = buildAuthenticatorData({ rpID: webauthnConfig.rpID, counter });

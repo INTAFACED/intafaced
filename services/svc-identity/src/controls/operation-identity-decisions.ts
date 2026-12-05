@@ -1,16 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
-import {
-  identityOperationDecisionInputSchema,
-  identityOperationDecisionSchema,
-  normalizeIdentityOperationInput,
-  canonicalIdentityOperationIntent,
-  type CurrentAuthorityInput,
-  type IdentityOperationDecision,
-  type IdentityOperationDecisionInput,
-  type IdentityOperationIntent,
+import type {
+  CurrentAuthorityInput,
+  IdentityOperationDecision,
+  IdentityOperationDecisionInput,
+  IdentityOperationIntent,
 } from '@intafaced/contracts';
+import { normalizeIdentityOperationInput, canonicalIdentityOperationIntent } from '@intafaced/contracts/operation-identity-client';
+import { identityOperationDecisionInputSchema, identityOperationDecisionSchema } from '@intafaced/contracts/operation-identity-decisions';
+import { z } from 'zod';
 import { lockFounderControls } from './founder-control-lock.js';
 
 type Refusal =
@@ -18,6 +17,7 @@ type Refusal =
   | 'auth.credential_denied'
   | 'auth.sub_account_denied'
   | 'trade.account_restricted'
+  | 'trade.capability_inactive'
   | 'identity.account_frozen_self';
 type CredentialCheck = { subject: CurrentAuthorityInput | null; expiresAt: Date | null; refusal: Refusal | null };
 
@@ -63,9 +63,7 @@ export class OperationIdentityDecisions {
     const ref = subject.credential;
     const [row] =
       ref.kind === 'session'
-        ? await tx<Array<{ user_id: string; revoked: boolean; expires_at: Date | null }>>`
-          SELECT user_id, revoked, expires_at FROM sessions WHERE id = ${ref.sessionId} FOR SHARE
-        `
+        ? await liveSignIn(tx, ref.sessionId)
         : await tx<Array<{ user_id: string; revoked: boolean; expires_at: Date | null; account_id: string | null }>>`
           SELECT user_id, revoked, expires_at, account_id FROM api_keys WHERE id = ${ref.apiKeyId} FOR SHARE
         `;
@@ -73,10 +71,10 @@ export class OperationIdentityDecisions {
     if ('account_id' in row && row.account_id !== null && row.account_id !== subject.subAccountId)
       return { subject, expiresAt: row.expires_at, refusal: 'auth.sub_account_denied' };
     if (subject.subAccountId) {
-      const [sub] = await tx<Array<{ parent_user_id: string; revoked: boolean }>>`
-        SELECT parent_user_id, revoked FROM sub_accounts WHERE id = ${subject.subAccountId} FOR SHARE
+      const [sub] = await tx<Array<{ parent_user_id: string; revoked: boolean; frozen: number | string }>>`
+        SELECT parent_user_id, revoked, frozen FROM sub_accounts WHERE id = ${subject.subAccountId} FOR SHARE
       `;
-      if (!sub || sub.parent_user_id !== subject.userId || sub.revoked)
+      if (!sub || sub.parent_user_id !== subject.userId || sub.revoked || Number(sub.frozen) !== 0)
         return { subject, expiresAt: row.expires_at, refusal: 'auth.sub_account_denied' };
     }
     return { subject, expiresAt: row.expires_at, refusal: null };
@@ -136,6 +134,15 @@ export class OperationIdentityDecisions {
           `;
             if (trading?.restricted || closing) refusal = 'trade.account_restricted';
           }
+          if (refusal === null && intent.operation.service === 'svc-trade' && !reduceOnly) {
+            const capOff = CapabilityRow.array().parse(
+              await tx`
+            SELECT capability FROM kyc_capabilities
+            WHERE user_id = ${intent.operation.userId} AND capability = 'trade_crypto' AND state = 'inactive'
+          `,
+            );
+            if (capOff[0]) refusal = 'trade.capability_inactive';
+          }
           // The owner's own freeze (J-wallet-13 #1 #2): INTAFACED takes no trading action for the person while it holds, a
           // reduce-only stop included (svc-trade refuses those by the same freeze). Read after the user row's share lock,
           // which the freeze takes FOR UPDATE, so a freeze and a fresh grant never both commit from stale reads.
@@ -163,4 +170,55 @@ export class OperationIdentityDecisions {
       return { status: 'unavailable', code: 'authority.unavailable' };
     }
   }
+}
+
+const CapabilityRow = z.object({ capability: z.string() });
+
+const SignInRow = z.object({
+  id: z.string(),
+  user_id: z.string(),
+  revoked: z.boolean(),
+  expires_at: z.date().nullable(),
+  rotated_at: z.date().nullable(),
+  successor_id: z.string().nullable(),
+});
+const ChainTip = z.object({ id: z.string() });
+
+/**
+ * The sign-in a stored session id belongs to, as it is now. A refresh rotates a sign-in: the old row is revoked with a
+ * rotation stamp and names its successor. A grant kept on the old id (a copy follow's, a grid's start) follows that
+ * chain to the live tip, locked, so the tip's own revoke and expiry decide. A revoke with no rotation stamp (sign-out,
+ * a reuse burn, an operator ending it) ends the chain there. A sign-in still rotating after three reads is denied.
+ */
+async function liveSignIn(
+  tx: Queryable,
+  sessionId: string,
+): Promise<Array<{ user_id: string; revoked: boolean; expires_at: Date | null }>> {
+  let from = sessionId;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const [tip] = ChainTip.array().parse(
+      await tx`
+      WITH RECURSIVE chain AS (
+        SELECT id, revoked, rotated_at, successor_id, 0 AS depth FROM sessions WHERE id = ${from}
+        UNION ALL
+        SELECT s.id, s.revoked, s.rotated_at, s.successor_id, chain.depth + 1
+          FROM chain JOIN sessions s ON s.id = chain.successor_id
+         WHERE chain.revoked AND chain.rotated_at IS NOT NULL AND chain.depth < 10000
+      )
+      SELECT id FROM chain ORDER BY depth DESC LIMIT 1
+    `,
+    );
+    if (!tip) return [];
+    const [row] = SignInRow.array().parse(
+      await tx`
+      SELECT id, user_id, revoked, expires_at, rotated_at, successor_id FROM sessions WHERE id = ${tip.id} FOR SHARE
+    `,
+    );
+    if (!row) return [];
+    if (!(row.revoked && row.rotated_at !== null && row.successor_id !== null)) {
+      return [{ user_id: row.user_id, revoked: row.revoked, expires_at: row.expires_at }];
+    }
+    from = row.id;
+  }
+  return [];
 }

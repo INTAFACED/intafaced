@@ -8,6 +8,7 @@ import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db'
 import { MemoryEventBus } from '@intafaced/events';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService } from './auth-service.js';
+import { EmailChange } from '../account/email-change.js';
 import { checkLoginCode, consumeLoginCode } from './login-code.js';
 import { unlinkSigninMethod } from './signin-methods.js';
 import { stubActionApprovals } from './privileged-dual-control.js';
@@ -23,7 +24,14 @@ import { RankService } from '../rank/rank-service.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@127.0.0.1:15491/intafaced_test';
 const PASSWORD = 'a long enough sign-in passphrase';
-const POLICY = { codeTtlSeconds: 600, maxAttempts: 3, resendSeconds: 60, requestMax: 4, requestWindowSeconds: 3600 } as const;
+const POLICY = {
+  codeTtlSeconds: 600,
+  maxAttempts: 3,
+  resendSeconds: 60,
+  requestMax: 4,
+  requestWindowSeconds: 3600,
+  sourceRequestMax: 100,
+} as const;
 const T0 = Date.parse('2026-10-24T09:00:00.000Z');
 const PASSWORD_SESSION = { mfa: false, privileged: false } as const;
 
@@ -284,6 +292,35 @@ if (!available) {
       // The request read the setting before the owner's change committed, so its flow was not among those ended.
       await db.sql`UPDATE users SET email_code_signin = false WHERE id = ${who.userId}`;
       expect(await refusal(anon().auth.loginWithCode({ flowId, code: code! }))).toMatchObject({ trpc: 'UNAUTHORIZED' });
+    });
+
+    it('an email change ends the sign-in codes already mailed to the old address', async () => {
+      const who = await account();
+      const { flowId } = await anon().auth.loginCodeRequest({ identifier: who.email });
+      const [code] = codesTo(who.email);
+      const before = await sessionsOf(who.userId);
+      const [session] = await db.sql<Array<{ id: string }>>`SELECT id FROM sessions WHERE user_id = ${who.userId}`;
+      const ids = { userId: who.userId, sessionId: session!.id };
+      const mailed: string[] = [];
+      const change = new EmailChange({
+        sql: db.sql,
+        approvals: { consume: async () => ({}) } as never,
+        mail: { send: async (m: { code: string }) => void mailed.push(m.code) } as never,
+        phone: undefined,
+        ttlSeconds: 600,
+        maxAttempts: 5,
+        now: () => new Date(nowMs),
+        log: { warn: () => undefined },
+      });
+      await change.begin({ ...ids, newEmail: `new.${who.email}`, stepUpApprovalId: 'approval' });
+      await change.confirm({ ...ids, code: mailed[0]! });
+      expect(await refusal(anon().auth.loginWithCode({ flowId, code: code! }))).toMatchObject({
+        trpc: 'UNAUTHORIZED',
+        code: 'auth.code_invalid',
+      });
+      expect(await sessionsOf(who.userId)).toBe(before);
+      nowMs += 61_000;
+      expect(await refusal(anon().auth.loginCodeResend({ flowId }))).toMatchObject({ code: 'auth.code_expired' });
     });
 
     it('refuses every name the same way while a setting is blank, and a phone number names the switched-off provider', async () => {

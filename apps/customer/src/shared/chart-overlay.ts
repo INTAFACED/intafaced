@@ -3,21 +3,43 @@
  * chart). The chart is the library's own object, typed here by the few calls these hooks make, so they know no screen.
  *
  * - `useChartOverlay`: the pointer over the chart and its context menu reach the screen's handlers, and the screen draws
- *   again on a pan, a zoom, a resize and once a second (the price scale moves with new bars). Everything is unsubscribed
- *   when the chart goes.
+ *   again on a pan, a zoom, a resize and when the price scale or the price pane has moved (new bars rescale it; a study
+ *   pane moved above or below it shifts it), read once a second: a chart that doesn't move draws nothing again. Everything is unsubscribed when the chart goes.
  * - `useChartPriceLines`: price lines on the chart's own canvas, drawn again only when their key changes, with the price
- *   scale taking every line in, so a line far from the bars stays on the chart to read and to drag.
+ *   scale taking every line in (`useChartPricesInView`), so a line far from the bars stays on the chart to read and to drag.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { ChartValue } from './chart-value';
+import { boxColours } from './box-colours';
 
 export interface CrosshairPoint {
   point?: { x: number; y: number };
   paneIndex?: number;
 }
 
+export interface PricePaneHost {
+  chart: { panes(): ReadonlyArray<{ paneIndex(): number; getHeight(): number }> };
+  main: { getPane(): { paneIndex(): number } };
+}
+
+/**
+ * Where the price pane sits in the chart, from the host's top: the panes above it (a study moved up) and their separators.
+ * The library measures a pane's coordinates from that pane's own top, and the overlay is laid over the whole host.
+ */
+export function pricePane(host: PricePaneHost): { index: number; top: number; height: number } {
+  const index = host.main.getPane().paneIndex();
+  const panes = host.chart.panes();
+  let top = 0;
+  for (const pane of panes) if (pane.paneIndex() < index) top += pane.getHeight() + PANE_SEPARATOR_PX;
+  const height = panes.find((pane) => pane.paneIndex() === index)?.getHeight() ?? 0;
+  return { index, top, height };
+}
+
+/** The library draws one pixel between panes. */
+const PANE_SEPARATOR_PX = 1;
+
 export interface OverlayHost {
-  chart: {
+  chart: PricePaneHost['chart'] & {
     subscribeCrosshairMove(handler: (param: CrosshairPoint) => void): void;
     unsubscribeCrosshairMove(handler: (param: CrosshairPoint) => void): void;
     timeScale(): {
@@ -25,24 +47,40 @@ export interface OverlayHost {
       unsubscribeVisibleLogicalRangeChange(handler: (range: { from: number; to: number } | null) => void): void;
     };
   };
-  main: {
+  main: PricePaneHost['main'] & {
     createPriceLine(options: Record<string, unknown>): unknown;
     removePriceLine(line: unknown): void;
     applyOptions(options: Record<string, unknown>): void;
+    /** The price at a height in the price pane, null while the series has no bars. */
+    coordinateToPrice(y: number): number | null;
   };
   element: HTMLElement;
 }
 
-/** How often the overlay is drawn again with no event: the price scale moves as new bars arrive. */
-const REDRAW_MS = 1000;
+/** How often the price scale is read for a move with no event of its own: it moves as new bars arrive. */
+const SCALE_READ_MS = 1000;
+
+/** Two heights in the price pane: the prices at both stay the same exactly while the price scale hasn't moved. */
+const SCALE_PROBE_PX = [0, 100] as const;
+
+/**
+ * Where the price scale and the price pane sit now, as one value to compare with the last read. The pane's top and height
+ * count too: a study pane moved above or below the price pane shifts it with the scale and the host's size unchanged,
+ * and every overlay places itself at the pane's top.
+ */
+function scaleAt(host: PricePaneHost & { main: Pick<OverlayHost['main'], 'coordinateToPrice'> }): string {
+  const pane = pricePane(host);
+  return [...SCALE_PROBE_PX.map((y) => String(host.main.coordinateToPrice(y))), pane.top, pane.height].join(',');
+}
 
 /**
  * Subscribes the screen's handlers to the chart's pointer and context menu while `host` is there, and returns a number
- * that changes whenever the overlay should be drawn again.
+ * that changes whenever the overlay should be drawn again. A handler not given when the chart arrives is not subscribed:
+ * without `onContextMenu` the chart's own menu stays, and without `onCrosshair` a pointer move draws nothing again.
  */
 export function useChartOverlay(
   host: OverlayHost | null,
-  handlers: { onCrosshair: (param: CrosshairPoint) => void; onContextMenu: (event: MouseEvent) => void },
+  handlers: { onCrosshair?: (param: CrosshairPoint) => void; onContextMenu?: (event: MouseEvent) => void },
 ): number {
   const [frame, setFrame] = useState(0);
   const latest = useRef(handlers);
@@ -60,24 +98,32 @@ export function useChartOverlay(
     };
     const onMove = (param: CrosshairPoint) => {
       redraw();
-      latest.current.onCrosshair(param);
+      latest.current.onCrosshair?.(param);
     };
     const onContext = (event: MouseEvent) => {
       event.preventDefault();
-      latest.current.onContextMenu(event);
+      latest.current.onContextMenu?.(event);
     };
-    host.chart.subscribeCrosshairMove(onMove);
+    const crosshair = latest.current.onCrosshair !== undefined;
+    const contextMenu = latest.current.onContextMenu !== undefined;
+    if (crosshair) host.chart.subscribeCrosshairMove(onMove);
     host.chart.timeScale().subscribeVisibleLogicalRangeChange(redraw);
     const resize = new ResizeObserver(redraw);
     resize.observe(host.element);
-    const timer = window.setInterval(redraw, REDRAW_MS);
-    host.element.addEventListener('contextmenu', onContext);
+    let scale = scaleAt(host);
+    const timer = window.setInterval(() => {
+      const now = scaleAt(host);
+      if (now === scale) return;
+      scale = now;
+      redraw();
+    }, SCALE_READ_MS);
+    if (contextMenu) host.element.addEventListener('contextmenu', onContext);
     return () => {
-      host.chart.unsubscribeCrosshairMove(onMove);
+      if (crosshair) host.chart.unsubscribeCrosshairMove(onMove);
       host.chart.timeScale().unsubscribeVisibleLogicalRangeChange(redraw);
       resize.disconnect();
       window.clearInterval(timer);
-      host.element.removeEventListener('contextmenu', onContext);
+      if (contextMenu) host.element.removeEventListener('contextmenu', onContext);
     };
   }, [host]);
   return frame;
@@ -100,30 +146,57 @@ export function useChartPriceLines(host: OverlayHost | null, lines: readonly Pri
   useEffect(() => {
     if (!host) return;
     const specs = latest.current;
-    const css = getComputedStyle(document.documentElement);
+    const colour = boxColours(host.element);
     const drawn = specs.map((line) =>
       host.main.createPriceLine({
         price: line.price,
-        color: css.getPropertyValue(line.token).trim(),
+        color: colour(line.token),
         lineWidth: line.lineWidth,
         lineStyle: line.lineStyle,
         axisLabelVisible: true,
         title: line.title,
       }),
     );
-    const prices = specs.map((line) => line.price);
-    if (prices.length > 0)
-      host.main.applyOptions({
-        autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
-          const base = original();
-          const low = Math.min(...prices, base?.priceRange.minValue ?? Infinity);
-          const high = Math.max(...prices, base?.priceRange.maxValue ?? -Infinity);
-          return { ...base, priceRange: { minValue: low, maxValue: high } };
-        },
-      });
     return () => {
       for (const line of drawn) host.main.removePriceLine(line);
-      if (prices.length > 0) host.main.applyOptions({ autoscaleInfoProvider: undefined });
     };
   }, [host, key]);
+  useChartPricesInView(
+    host,
+    lines.map((line) => line.price),
+    key,
+  );
+}
+
+/**
+ * The price scale takes in every one of `prices` as well as the bars, so a line far from them (a stop, a target, an
+ * order) stays on the chart to read and to drag; set again only when `key` changes (it must carry every price).
+ */
+export function useChartPricesInView(host: OverlayHost | null, prices: readonly ChartValue[], key: string): void {
+  const latest = useRef(prices);
+  latest.current = prices;
+  useEffect(() => {
+    if (!host) return;
+    const held = [...latest.current];
+    if (held.length === 0) return;
+    host.main.applyOptions({ autoscaleInfoProvider: takingIn(held) });
+    return () => host.main.applyOptions({ autoscaleInfoProvider: undefined });
+  }, [host, key]);
+}
+
+interface Autoscale {
+  priceRange: { minValue: number; maxValue: number } | null;
+}
+
+/**
+ * The price scale's range with every one of `prices` in it as well as the bars'. The library answers a null range (not
+ * only a null answer) while the series has no bars yet; reading through it would throw inside the chart's paint.
+ */
+export function takingIn(prices: readonly number[]): (original: () => Autoscale | null) => Autoscale {
+  return (original) => {
+    const base = original();
+    const low = Math.min(...prices, base?.priceRange?.minValue ?? Infinity);
+    const high = Math.max(...prices, base?.priceRange?.maxValue ?? -Infinity);
+    return { ...base, priceRange: { minValue: low, maxValue: high } };
+  };
 }

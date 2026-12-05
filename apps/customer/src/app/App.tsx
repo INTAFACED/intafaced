@@ -1,5 +1,7 @@
-import { Component, Suspense, lazy, useEffect, type MouseEvent, type ReactNode } from 'react';
-import { Page, EmptyState, Button, Loading } from '../shared/ui';
+import { Component, Suspense, type MouseEvent, type ReactNode } from 'react';
+import { lazyRoom, retryFailedRooms } from '../shared/lazy-room';
+import { Page, EmptyState, Button } from '../shared/ui';
+import { RoomLoading } from './RoomLoading';
 import { deskPairLabel, findRoom, resolveAlias, roomTitle, type Room } from './navigation';
 import { useLocation, navigate } from './location';
 import { Shell } from './Shell';
@@ -9,8 +11,13 @@ import { ApplyView } from '../features/account/View';
 import { AccountViewSync } from '../features/account/ViewSync';
 import { appCopy } from './app-copy';
 import { useKeepKeyboardFocusVisible } from '../shared/keyboard-focus';
-import { useCustomerRoomArrival } from './room-arrival';
+import { useCustomerRoomArrival } from '../shared/room-arrival';
+import { useWhenSet } from '../shared/outside';
+import { useDocumentTitle } from '../shared/document-title';
 import { hiddenFeatureFor, isDevBuild, type Feature } from './feature-registry';
+import { betaHides } from './beta-volt';
+import { BetaNotInVolt } from './BetaNotInVolt';
+import { useBetaAccess } from './BetaAccess';
 import { LegacyRoom, preloadAccountRoutes, type LegacyArea } from './LegacyRoom';
 import { matchPath } from './path-match';
 import { preloadScreen, screens } from './screens';
@@ -26,33 +33,37 @@ import { matchMoreRoute } from '../features/more/more-room-routes';
 const loadPublic = () => import('../features/public/PublicRoutes').then((m) => ({ default: m.PublicRoutes }));
 const loadProtocol = () => import('../features/protocol/ProtocolRoutes').then((m) => ({ default: m.ProtocolRoutes }));
 const loadWeb3Shell = () => import('./Web3Shell').then((m) => ({ default: m.Web3Shell }));
-const PublicRoutes = lazy(loadPublic);
+const PublicRoutes = lazyRoom(loadPublic);
 // A backtest result shared by link (AL-report-03) loads only when one is opened.
-const SharedResultRoute = lazy(() => import('../features/quant/SharedResultRoute'));
-const ProtocolRoutes = lazy(loadProtocol);
-const Web3Shell = lazy(loadWeb3Shell);
-const DevFeatures = lazy(() => import('./DevFeatures').then((m) => ({ default: m.DevFeatures })));
+const SharedResultRoute = lazyRoom(() => import('../features/quant/SharedResultRoute'));
+const ProtocolRoutes = lazyRoom(loadProtocol);
+const Web3Shell = lazyRoom(loadWeb3Shell);
+const DevFeatures = lazyRoom(() => import('./DevFeatures').then((m) => ({ default: m.DevFeatures })));
+// The Volt kit (intafaced issue 9302): every building block in the chosen look, for the owner's one approval. It opens only
+// at `/kit`, which no room or menu links to.
+const VoltKit = lazyRoom(() => import('./kit/VoltKit'));
 
 class RoomBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
   }
+  readonly retry = () => {
+    retryFailedRooms();
+    this.setState({ failed: false });
+  };
   override render() {
-    return this.state.failed ? <RoomFailure /> : this.props.children;
+    return this.state.failed ? <RoomFailure retry={this.retry} /> : this.props.children;
   }
 }
-function RoomFailure() {
+function RoomFailure({ retry }: { retry: () => void }) {
   const { t } = appCopy.useCopy();
   return (
     <div className="legacy-room">
       <Page title={t('This room could not open')}>
-        <EmptyState
-          title={t('The interface encountered an error')}
-          action={<Button onClick={() => location.reload()}>{t('Reload the app')}</Button>}
-        >
+        <EmptyState title={t('The interface encountered an error')} action={<Button onClick={retry}>{t('Try again')}</Button>}>
           {t(
-            'Reload to try again. You will need to sign in again. An unconfirmed financial request must still be checked before retrying.',
+            'Try again to open this room. Trying again does not sign you out. An unconfirmed financial request must still be checked before retrying.',
           )}
         </EmptyState>
       </Page>
@@ -95,28 +106,28 @@ export function App() {
   const search = current.slice(path.length);
   const room = findRoom(path);
   const { session, restoring, restoreFailed, retryRestore } = useSession();
+  // The beta's build reads what the account can use and draws the menus again when it changes (beta-volt.ts).
+  useBetaAccess();
   const dev = isDevBuild();
   const devFeatures = dev && path === '/dev/features';
+  const voltKit = !room && path === '/kit';
   const hidden = hiddenFeatureFor(path, search);
   // One redirect rule per render, in this order: an alias row, signed-in `/`. No path is redirected for being hidden, in any
   // build, so the Docker image opens exactly what `vite dev` opens.
   const redirectTo = room?.alias ? resolveAlias(room, path, search) : path === '/' && session ? '/home' : undefined;
   useCustomerRoomArrival(path, devFeatures || !room || !['public', 'team', 'web3'].includes(room.area), Boolean(redirectTo));
   const teamHref = room?.area === 'team' ? teamConsoleHref(current, import.meta.env.VITE_TEAM_URL, import.meta.env.DEV) : undefined;
-  useEffect(() => {
-    if (redirectTo) navigate(redirectTo + location.hash, true);
-  }, [redirectTo]);
+  useWhenSet(redirectTo ?? null, (to) => navigate(to + location.hash, true));
   // The Exchange | Web3 switch returns to the last route of each shell. Public pages and the team desk belong to neither.
-  useEffect(() => {
-    if (room && !redirectTo && !['public', 'team'].includes(room.area)) rememberShellRoute(path);
-  }, [path, room, redirectTo]);
-  useEffect(() => {
-    const pair = deskPairLabel(path);
-    // Each desk market gets its own tab title ("ETH/USDT · Spot"), so several desk tabs can be told apart.
-    // A coin page is named after its coin ("BTC price"), so several coin tabs can be told apart.
-    const coin = /^\/coin\/([A-Za-z0-9]+)\/?$/.exec(path)?.[1];
-    const page = devFeatures
-      ? 'Hidden features'
+  useWhenSet(room && !redirectTo && !['public', 'team'].includes(room.area) ? path : null, rememberShellRoute);
+  const pair = deskPairLabel(path);
+  // Each desk market gets its own tab title ("ETH/USDT · Spot"), so several desk tabs can be told apart.
+  // A coin page is named after its coin ("BTC price"), so several coin tabs can be told apart.
+  const coin = /^\/coin\/([A-Za-z0-9]+)\/?$/.exec(path)?.[1];
+  const page = devFeatures
+    ? 'Hidden features'
+    : voltKit
+      ? 'Volt kit'
       : pair
         ? `${pair} · Spot`
         : coin
@@ -124,8 +135,7 @@ export function App() {
           : room
             ? roomTitle(room, requestedLocale)
             : t('Page not found');
-    document.title = `${page} · INTAFACED`;
-  }, [path, room, requestedLocale, devFeatures]);
+  useDocumentTitle(`${page} · INTAFACED`);
   function followLink(event: MouseEvent<HTMLDivElement>) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const anchor = event.target instanceof Element ? event.target.closest('a') : null;
@@ -153,29 +163,39 @@ export function App() {
   // Web3 frame and its rooms are two chunks that would otherwise load one after the other. A signed-out visitor to
   // a private room only sees "Sign in", so nothing is fetched for it.
   const willRender = !needsSession || Boolean(session) || restoring;
-  useEffect(() => {
-    if (!room || !willRender) return;
+  useWhenSet(room && willRender ? path : null, () => {
+    if (!room) return;
     const quiet = (load: () => Promise<unknown>) => void load().catch(() => undefined);
     if (room.screen) preloadScreen(room.screen);
     else if (room.area === 'public') quiet(loadPublic);
     else if (room.area === 'web3') [loadWeb3Shell, loadProtocol].forEach(quiet);
     else if (room.area === 'person') quiet(preloadAccountRoutes);
     if (isMerchantArea(path)) quiet(preloadMerchantChrome);
-  }, [room, path, willRender]);
+  });
   const ribbon = dev && hidden && !devFeatures && !isMerchantArea(path) ? <DevRibbon feature={hidden} /> : null;
-  const fallback = (
-    <div className="legacy-room">
-      <div data-testid="page" className="page">
-        <Loading room label={t('Opening room')} />
-      </div>
-    </div>
-  );
+  const fallback = <RoomLoading label={t('Opening room')} />;
+  // While a room's code loads, the bar is drawn already: no page opens on bare black. A Web3 room keeps the bare
+  // fallback: the Exchange bar would put a second Exchange | Web3 switch on the page, whose Exchange link is this path.
+  const framedFallback =
+    room?.area === 'web3' ? (
+      fallback
+    ) : (
+      <Shell door={room?.door} path={path}>
+        {fallback}
+      </Shell>
+    );
   const area = room ? legacyArea(room) : undefined;
   let body: ReactNode;
   if (devFeatures)
     body = (
       <Suspense fallback={fallback}>
         <DevFeatures />
+      </Suspense>
+    );
+  else if (voltKit)
+    body = (
+      <Suspense fallback={fallback}>
+        <VoltKit />
       </Suspense>
     );
   // The service did not answer: the cookie is untouched, so offer Retry instead of pretending the person is signed out.
@@ -195,6 +215,7 @@ export function App() {
         </Page>
       </div>
     );
+  else if (betaHides(path)) body = <BetaNotInVolt />;
   else if (room?.screen) {
     const Screen = screens[room.screen];
     body = (
@@ -214,12 +235,24 @@ export function App() {
   // No room renders until the boot refresh has answered (issue 8658): a room that opens signed in and signed out would
   // otherwise draw its signed-out view and run its reads as signed out, then swap. The rooms never read `restoring`.
   const content = redirectTo ? null : restoring ? (
-    fallback
+    framedFallback
+  ) : room?.area === 'public' && session && !room.publicFrame ? (
+    // A signed-in person reading help, status, notices, fees or the developer pages keeps the app header.
+    <Shell door={undefined} path={path}>
+      {ribbon}
+      <RoomBoundary key={path}>
+        <div className="legacy-room">
+          <Suspense fallback={fallback}>
+            <PublicRoutes path={path} SharedResult={SharedResultRoute} framed />
+          </Suspense>
+        </div>
+      </RoomBoundary>
+    </Shell>
   ) : room?.area === 'public' || guestRequest ? (
     <div className="legacy-room">
       {ribbon}
       <SessionNotice />
-      <Suspense fallback={fallback}>
+      <Suspense fallback={framedFallback}>
         <PublicRoutes path={path} SharedResult={SharedResultRoute} />
       </Suspense>
     </div>
@@ -232,18 +265,18 @@ export function App() {
   ) : room?.area === 'web3' ? (
     // Web3 rooms have their own frame and stay out of customerRoomHref, so they are never a sign-in return target. The
     // frame, and the wallet connection in it, outlast a move between Web3 rooms; only the room inside remounts.
-    <Suspense fallback={fallback}>
+    <Suspense fallback={framedFallback}>
       <Web3Shell path={path}>
         <RoomBoundary key={path}>
           {ribbon}
-          <ProtocolRoutes path={path} />
+          {betaHides(path) ? <BetaNotInVolt /> : <ProtocolRoutes path={path} />}
         </RoomBoundary>
       </Web3Shell>
     </Suspense>
   ) : (
     <Shell door={room?.door} path={path}>
       {ribbon}
-      {body}
+      <RoomBoundary key={path}>{body}</RoomBoundary>
     </Shell>
   );
   return (

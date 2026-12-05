@@ -31,21 +31,6 @@ pub struct Enrollment {
     pub left_at: Option<i64>,
 }
 
-impl Enrollment {
-    /// `{ userId, pathSlug, enrolledAt, leftAt }`.
-    pub fn json(&self) -> Json {
-        Json::obj([
-            ("userId", Json::str(self.user_id.clone())),
-            ("pathSlug", Json::str(self.path_slug.clone())),
-            ("enrolledAt", Json::str(iso(self.enrolled_at))),
-            (
-                "leftAt",
-                self.left_at.map_or(Json::Null, |l| Json::str(iso(l))),
-            ),
-        ])
-    }
-}
-
 fn enrollment_columns() -> String {
     format!(
         "user_id::text, path_slug, {}, {}",

@@ -40,6 +40,7 @@ import {
 } from './liquidation-tick.js';
 import { planLiquidation } from './liquidation-planner.js';
 import { deepFullCloseLadder } from './ladder-policy.test-harness.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const FEE_PAYER = '22222222-2222-4222-8222-222222222222';
@@ -163,7 +164,7 @@ describe('D26-P1-T1d — insurance fund balance moves exactly by shortfall', () 
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       liquidationIdFor: () => 'liq-shortfall-balance',
       ladder: deepFullCloseLadder(),
     });
@@ -223,7 +224,7 @@ describe('D26-P1-T1d — insurance fund balance moves exactly by shortfall', () 
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       liquidationIdFor: () => 'liq-margin-only',
       ladder: deepFullCloseLadder({
         policy: {
@@ -270,7 +271,7 @@ describe('D26-P1-T1d — insurance fund balance moves exactly by shortfall', () 
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       liquidationIdFor: () => 'liq-underfunded-balance',
       ladder: deepFullCloseLadder(),
     });
@@ -314,7 +315,7 @@ describe('D26-P1-T1d — insurance fund balance moves exactly by shortfall', () 
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       liquidationIdFor: () => 'liq-exact-cover',
       ladder: deepFullCloseLadder(),
     });

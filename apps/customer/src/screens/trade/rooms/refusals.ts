@@ -5,11 +5,14 @@
  */
 import { classifyRefusal } from '../../../data';
 import { refusalCopy, refusalSupportCode } from './ui';
+import { needsVerification } from '../../../shared/api';
 
 export interface Words {
   title: string;
   body: string;
   code?: string;
+  /** A refusal for want of identity verification: drawn as the app's one ask to verify (`VerifyFirstNote`), with no code. */
+  verify?: true;
 }
 
 const KNOWN: Readonly<Record<string, { title: string; body: string }>> = {
@@ -19,19 +22,22 @@ const KNOWN: Readonly<Record<string, { title: string; body: string }>> = {
   },
   'trade.otc_stake_gate': {
     title: 'A stake is needed for the quote desk',
-    body: 'This desk is open to accounts that hold the required stake.',
+    body: 'The quote desk prices only for accounts that hold its required stake, and this account holds less. To convert without a stake, use the Convert form at the top of Trade > Convert. Nothing was priced or held.',
   },
   'trade.otc_stake_unavailable': {
     title: 'Stake could not be checked',
-    body: 'The desk could not read your stake, so it did not quote. Nothing was held.',
+    body: 'The desk could not read your stake, so it did not quote. Try again in a moment, or use the Convert form at the top of Trade > Convert. Nothing was held.',
   },
   'trade.convert_bounds_not_set': {
     title: 'Desk size range not set',
     body: 'The desk has no size range for conversions at its price, so none can be priced. Nothing was priced or held.',
   },
   'trade.otc_quote_expired': { title: 'That quote has expired', body: 'Ask for a new price. An expired quote holds nothing.' },
-  'trade.otc_quote_missing': { title: "We couldn't find that quote", body: 'Check the quote id. You can only open your own quotes.' },
-  'trade.otc_not_owner': { title: "We couldn't find that quote", body: 'Check the quote id. You can only open your own quotes.' },
+  'trade.otc_quote_missing': {
+    title: "We couldn't find that quote",
+    body: 'Check the quote reference. You can only open your own quotes.',
+  },
+  'trade.otc_not_owner': { title: "We couldn't find that quote", body: 'Check the quote reference. You can only open your own quotes.' },
   'trade.otc_last_look_forbidden': {
     title: 'The price must match the quote',
     body: 'The desk fills at the quoted price only. Nothing was accepted.',
@@ -224,6 +230,9 @@ export function roomWords(input: RefusalInput): Words {
       body: 'The connection dropped before an answer arrived. Check status before trying again.',
       ...(code ? { code: refusalSupportCode(code) } : {}),
     };
+  // Never the gate's tier, module, region or code: the app's one sentence and the way to Verification.
+  if (needsVerification(code, input.message))
+    return { title: 'Verify your identity first', body: 'Verify your identity to use this.', verify: true };
   if (code) {
     const known = KNOWN[code];
     if (known) return { ...known, code: refusalSupportCode(code) };
@@ -253,9 +262,4 @@ export function roomWords(input: RefusalInput): Words {
     title: "This can't be done right now",
     body: input.message?.trim() || 'Try again later. If it keeps happening, contact support.',
   };
-}
-
-/** True when the service said it does not offer this (so a retry cannot help). */
-export function isRefusedClosed(code: string | undefined): boolean {
-  return code !== undefined && code in KNOWN;
 }

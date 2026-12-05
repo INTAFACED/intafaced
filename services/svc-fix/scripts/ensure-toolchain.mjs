@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,6 +33,8 @@ const JDK = {
   },
 };
 
+const DOWNLOAD_MAX_SECONDS = 240;
+
 function key() {
   const plat = process.platform === 'darwin' ? 'darwin' : process.platform;
   const arch = process.arch === 'arm64' ? 'arm64' : process.arch === 'x64' ? 'x64' : process.arch;
@@ -48,11 +50,32 @@ function hashFile(path, alg) {
 function download(url, dest, alg, expected) {
   mkdirSync(dirname(dest), { recursive: true });
   if (existsSync(dest) && hashFile(dest, alg) === expected) return;
-  execFileSync('curl', ['-L', '--fail', '--retry', '3', '-o', dest, url], { stdio: 'inherit' });
-  const got = hashFile(dest, alg);
-  if (got !== expected) {
-    rmSync(dest, { force: true });
-    throw new Error(`checksum mismatch for ${url}: ${got}`);
+  const part = `${dest}.${process.pid}.part`;
+  try {
+    execFileSync(
+      'curl',
+      [
+        '-L',
+        '--fail',
+        '--connect-timeout',
+        '20',
+        '--max-time',
+        String(DOWNLOAD_MAX_SECONDS),
+        '--retry',
+        '3',
+        '--retry-max-time',
+        '120',
+        '-o',
+        part,
+        url,
+      ],
+      { stdio: 'inherit' },
+    );
+    const got = hashFile(part, alg);
+    if (got !== expected) throw new Error(`checksum mismatch for ${url}: ${got}`);
+    renameSync(part, dest);
+  } finally {
+    rmSync(part, { force: true });
   }
 }
 

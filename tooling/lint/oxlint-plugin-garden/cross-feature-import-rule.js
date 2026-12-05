@@ -9,10 +9,9 @@
 // or the admin app's `@/` alias, is followed to the folder or file it names. `import`, `export … from`, `import('…')` and
 // `typeof import('…')` count, type-only ones too; test files count like any other file. The entry is the feature's folder itself or its `index`
 // file; `<feature>/index` deeper down is inside.
-// The pattern is common (about 1,100 imports on main), so the rule fails only when a change adds one: judged by the lint
-// ratchet, the imports on main are each file's ceiling and a file a change adds starts at zero (tooling/ci/lint-ratchet.mjs,
-// tooling/lint/ratchet.json failInAddedFiles). `node tooling/lint/count-rule.mjs garden/no-cross-feature-import` prints how
-// many are left and where.
+// Main holds none (tooling/shape/feature-entry.mjs rewrote the last to their entries): judged by the lint ratchet, each
+// file's ceiling is main's zero and a file a change adds starts at zero (tooling/ci/lint-ratchet.mjs, tooling/lint/ratchet.json
+// failInAddedFiles). `node tooling/lint/count-rule.mjs garden/no-cross-feature-import` prints any there are and where.
 import { dirname, posix } from 'node:path';
 
 // The app's src folder, and inside it the roots whose child folders are features.
@@ -71,4 +70,60 @@ const noCrossFeatureImport = {
   },
 };
 
-export const crossFeatureImportRules = { 'no-cross-feature-import': noCrossFeatureImport };
+// garden/entry-only-reexports: a customer feature's entry (apps/customer/src/features/<feature>/index.ts) holds only
+// `export { … } from './…'` (types too), a type, or a lazy loader `export const loadX = () => import('./…')…`. The build
+// treats the entry as free of side effects (apps/customer/vite.config.ts, FEATURE_ENTRY), so a page importing one name
+// through it loads only the file that name comes from; code of the entry's own would be dropped from pages that read none
+// of it. An entry under another name (`index.tsx`) is not treated so, and is named here too.
+const CUSTOMER_ENTRY = /\/apps\/customer\/src\/features\/[^/]+\/index\.([cm]?[jt]sx?)$/u;
+const ENTRY_FIX =
+  "a feature's entry only re-exports (`export { … } from './…'`), or exports a type or a lazy loader (`export const loadX = () => import('./…')`): move this into a file of the feature and re-export it from there";
+
+/** Whether an expression is `import('…')`, or a call chained on one (`import('…').then(…)`). */
+function isLazyImport(node) {
+  if (node?.type === 'ImportExpression') return true;
+  if (node?.type === 'CallExpression' && node.callee?.type === 'MemberExpression') return isLazyImport(node.callee.object);
+  return false;
+}
+
+/** Whether a top-level statement of an entry is one it may hold. */
+function entryMayHold(node) {
+  if (node.type === 'ImportDeclaration') return node.importKind === 'type';
+  if (node.type !== 'ExportNamedDeclaration') return false;
+  if (node.source) return true;
+  const declaration = node.declaration;
+  if (!declaration) return node.exportKind === 'type';
+  if (declaration.type === 'TSTypeAliasDeclaration' || declaration.type === 'TSInterfaceDeclaration') return true;
+  if (declaration.type !== 'VariableDeclaration' || declaration.kind !== 'const') return false;
+  return declaration.declarations.every(
+    (d) => d.init?.type === 'ArrowFunctionExpression' && d.init.params.length === 0 && isLazyImport(d.init.body),
+  );
+}
+
+const entryOnlyReexports = {
+  meta: { type: 'problem', docs: { description: "A customer feature's entry holds only re-exports, types and lazy loaders." } },
+  create(context) {
+    const file = String(context.filename ?? context.getFilename())
+      .split('\\')
+      .join('/');
+    const entry = CUSTOMER_ENTRY.exec(file);
+    if (!entry) return {};
+    return {
+      Program(program) {
+        if (entry[1] !== 'ts') {
+          context.report({
+            node: program,
+            message: `name the entry index.ts: the build treats only index.ts as an entry (apps/customer/vite.config.ts, FEATURE_ENTRY)`,
+          });
+          return;
+        }
+        for (const node of program.body) if (!entryMayHold(node)) context.report({ node, message: ENTRY_FIX });
+      },
+    };
+  },
+};
+
+export const crossFeatureImportRules = {
+  'no-cross-feature-import': noCrossFeatureImport,
+  'entry-only-reexports': entryOnlyReexports,
+};

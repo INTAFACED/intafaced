@@ -72,11 +72,30 @@ export function addSymbol(lists: WatchlistsValue, listId: string, sectionId: str
   });
 }
 
+/** Names a list anew; its id, and so every link to it, stays. */
+export function renameList(lists: WatchlistsValue, listId: string, name: string): WatchlistsValue {
+  return mapList(lists, listId, (list) => ({ ...list, name: name.trim() }));
+}
+
 export function removeSymbol(lists: WatchlistsValue, listId: string, symbol: string): WatchlistsValue {
   return mapList(lists, listId, (list) => ({
     ...list,
     sections: list.sections.map((section) => ({ ...section, symbols: section.symbols.filter((item) => item !== symbol) })),
   }));
+}
+
+/**
+ * Moves a symbol one place up or down the list as `symbolsOf` shows it: it trades places with its neighbour, across a
+ * section's edge too, so every section keeps its size. At the list's end nothing moves.
+ */
+export function moveSymbol(lists: WatchlistsValue, listId: string, symbol: string, by: 1 | -1): WatchlistsValue {
+  return mapList(lists, listId, (list) => {
+    const all = symbolsOf(list);
+    const other = all.includes(symbol) ? all[all.indexOf(symbol) + by] : undefined;
+    if (other === undefined) return list;
+    const swapped = (item: string) => (item === symbol ? other : item === other ? symbol : item);
+    return { ...list, sections: list.sections.map((section) => ({ ...section, symbols: section.symbols.map(swapped) })) };
+  });
 }
 
 export function addSection(lists: WatchlistsValue, listId: string, title: string): WatchlistsValue {
@@ -172,8 +191,18 @@ export function searchMarkets(markets: readonly MarketRow[], query: string, limi
   return [...starts, ...contains].slice(0, limit);
 }
 
-/** The market a typed symbol names, if the listing has it (`btc-usdt`, `BTC/USDT` and `BTC-USDT` all name BTC/USDT). */
+/**
+ * The market a typed symbol names, if the listing has it: a listed symbol exactly as listed (`BTC-PERP`, `xyz:TSLA-PERP`),
+ * then in any case (`btc-perp`, `XYZ:tsla-perp`), else our own market however it is typed (`btc-usdt`, `BTC/USDT` and
+ * `BTC-USDT` all name BTC/USDT).
+ */
 export function listedSymbol(markets: readonly MarketRow[], typed: string): MarketRow | undefined {
-  const wanted = typed.trim().toUpperCase().replace('-', '/');
-  return markets.find((market) => market.symbol.toUpperCase() === wanted);
+  const exact = typed.trim();
+  const upper = exact.toUpperCase();
+  const swapped = upper.replace('-', '/');
+  return (
+    markets.find((market) => market.symbol === exact) ??
+    markets.find((market) => market.symbol.toUpperCase() === upper) ??
+    markets.find((market) => market.symbol.toUpperCase() === swapped)
+  );
 }

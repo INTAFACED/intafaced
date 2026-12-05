@@ -9,7 +9,11 @@ vi.mock('../../shared/preferences', async (original) => {
 const reads = vi.hoisted(() => ({ alerts: { status: 'loading' } as unknown, triggers: { status: 'loading' } as unknown }));
 vi.mock('./use-alerts', () => ({
   useAlerts: () => ({ state: reads.alerts, reload: () => undefined }),
-  useAlertMarkets: () => ({ status: 'ready', markets: [{ id: 'm1', label: 'BTC/USDT', quote: 'USDT' }] }),
+  useAlertMarkets: () => ({
+    status: 'ready',
+    markets: [{ id: 'm1', symbol: 'BTC/USDT', label: 'BTC/USDT', quote: 'USDT', tickSize: '0.01' }],
+    tradable: [{ id: 'm1', symbol: 'BTC/USDT', label: 'BTC/USDT', quote: 'USDT', tickSize: '0.01' }],
+  }),
 }));
 vi.mock('./use-triggers', () => ({ useTriggers: () => ({ state: reads.triggers, reload: () => undefined }) }));
 vi.mock('../../features/session/session', async (original) => {

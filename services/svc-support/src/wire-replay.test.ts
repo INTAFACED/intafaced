@@ -76,6 +76,11 @@ import { WithdrawalFreezes, createIdentityWithdrawalFreezeClient } from './withd
  */
 
 const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
+/**
+ * Error replies no longer carry tRPC's stack. Recordings made before that hold `"stack":"<stack>"` in their error bodies;
+ * it is dropped on reading, while the live side still turns any stack into `<stack>`, so a stack that comes back fails.
+ */
+const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
 /** One recorded JSON file in the recording folder. */
 const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
 /** One golden file stays under the CI review's 400 KB diff part, so a change to it can be read. */
@@ -191,7 +196,7 @@ function build(sql: TestDatabase['sql']) {
     contactBook,
     attachmentSettings,
     new SqlSurveyBook(sql, undefined, null),
-    createIdentityApprovalClient(NOWHERE, INTERNAL),
+    createIdentityApprovalClient(NOWHERE, INTERNAL, undefined),
     new SqlHelpCentreBook(sql),
     new SqlKbLibraryBook(sql),
     new RequestForms(new SqlFormsStore(sql), { forms: null, fields: null }),
@@ -250,6 +255,7 @@ type Schema = Record<string, unknown>;
 
 /** The smallest input a JSON Schema accepts by its shape: required fields only, the first member of each choice. */
 function sample(schema: Schema | undefined, defs: Record<string, Schema>, depth = 0): Json {
+  if (acceptsAnyJson(schema)) return null;
   if (!schema || depth > 12) return null;
   if (typeof schema.$ref === 'string') return sample(defs[schema.$ref.split('/').pop() ?? ''], defs, depth + 1);
   if ('const' in schema) return schema.const as Json;
@@ -431,7 +437,7 @@ function readGolden(): Golden {
   const parts = readdirSync(GOLDEN)
     .filter((name) => name.endsWith('.json'))
     .sort()
-    .map((name) => JSON.parse(readFileSync(goldenJson(name.slice(0, -'.json'.length)), 'utf8')) as Golden);
+    .map((name) => JSON.parse(readFileSync(goldenJson(name.slice(0, -'.json'.length)), 'utf8').replaceAll(RECORDED_STACK, '')) as Golden);
   return {
     callers: parts.flatMap((p) => p.callers).sort((a, b) => a.path.localeCompare(b.path)),
     inputs: Object.assign({}, ...parts.map((p) => p.inputs)),
@@ -461,3 +467,15 @@ describe('the wire replay: svc-support answers as main did before its calls are 
     expect(diffs).toEqual([]);
   }, 300_000);
 });
+
+/**
+ * `jsonValueSchema` (z.json()) as JSON Schema: a choice of every JSON kind. Main had `z.unknown()` there (`{}`), which
+ * the sampler read as null; this reads the same, so the replay sends main's request (tooling/codemod/call-records/portable.mjs).
+ */
+function acceptsAnyJson(schema: unknown): boolean {
+  if (typeof schema !== 'object' || schema === null) return false;
+  const options = (schema as { anyOf?: unknown }).anyOf;
+  if (!Array.isArray(options)) return false;
+  const kinds = new Set(options.map((o: unknown) => (typeof o === 'object' && o !== null ? (o as { type?: unknown }).type : undefined)));
+  return ['string', 'number', 'boolean', 'null', 'array', 'object'].every((k) => kinds.has(k));
+}

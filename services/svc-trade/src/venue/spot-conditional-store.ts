@@ -1,4 +1,5 @@
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 
 /**
@@ -8,11 +9,13 @@ import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client
  * States: a bracket or a linked close waits on its `entry`; once the entry is final with something received, its exits
  * are `placing` and then `open`. An OCO is `open` (its take profit rests on the venue, its stop loss on our engine); a
  * lone stop is `armed`. A crossed stop is claimed `firing` by one worker; a cancel is claimed `cancelling` until the
- * venue has cancelled what rests there. It ends `fired`, `filled`, `failed` or `cancelled`, once.
+ * venue has cancelled what rests there. It ends `fired`, `filled`, `failed` or `cancelled`, once. A good-till-date order
+ * (J-cex-spot-03 #7; drizzle/20261120120000_spot_conditional_gtd.sql) waits on its `entry` too, the person's own limit on
+ * the venue, and ends `expired` once our engine has cancelled it there at its `expireAt`.
  */
-export type SpotConditionalKind = 'stop_limit' | 'stop_market' | 'oco' | 'bracket' | 'oto';
+export type SpotConditionalKind = 'stop_limit' | 'stop_market' | 'oco' | 'bracket' | 'oto' | 'gtd';
 export type SpotConditionalStatus =
-  'entry' | 'placing' | 'open' | 'armed' | 'firing' | 'cancelling' | 'fired' | 'filled' | 'failed' | 'cancelled';
+  'entry' | 'placing' | 'open' | 'armed' | 'firing' | 'cancelling' | 'fired' | 'filled' | 'failed' | 'cancelled' | 'expired';
 
 export const LIVE_SPOT_STATUSES: readonly SpotConditionalStatus[] = ['entry', 'placing', 'open', 'armed', 'firing', 'cancelling'];
 
@@ -33,6 +36,8 @@ export interface SpotConditional {
   readonly entryTif: 'GTC' | 'IOC' | null;
   readonly closePrice: Amount | null;
   readonly exitQuantity: Amount | null;
+  /** A good-till-date order's expiry: our engine cancels it on the venue then. Null for every other kind. */
+  readonly expireAt: Date | null;
   readonly agentAddress: string;
   readonly region: string;
   readonly status: SpotConditionalStatus;
@@ -55,6 +60,7 @@ export interface SpotConditionalStore {
   createOnce(row: SpotConditional): Promise<SpotConditional>;
   get(userId: string, id: string): Promise<SpotConditional | null>;
   listForOwner(userId: string, owner: string): Promise<readonly SpotConditional[]>;
+  listForUser(userId: string): Promise<readonly SpotConditional[]>;
   /** Every order still live, oldest first (the engine's work). */
   live(): Promise<readonly SpotConditional[]>;
   /**
@@ -80,6 +86,9 @@ export class InMemorySpotConditionalStore implements SpotConditionalStore {
   async listForOwner(userId: string, owner: string) {
     return [...this.rows.values()].filter((r) => r.userId === userId && r.owner === owner);
   }
+  async listForUser(userId: string) {
+    return [...this.rows.values()].filter((r) => r.userId === userId);
+  }
   async live() {
     return [...this.rows.values()].filter((r) => LIVE_SPOT_STATUSES.includes(r.status));
   }
@@ -104,31 +113,34 @@ export class InMemorySpotConditionalStore implements SpotConditionalStore {
   }
 }
 
-type Row = {
-  id: string;
-  user_id: string;
-  venue_id: string;
-  owner: string;
-  client_key: string;
-  kind: SpotConditionalKind;
-  symbol: string;
-  side: 'buy' | 'sell';
-  quantity: string;
-  trigger_price: string | null;
-  limit_price: string | null;
-  take_profit_price: string | null;
-  entry_price: string | null;
-  entry_tif: 'GTC' | 'IOC' | null;
-  close_price: string | null;
-  exit_quantity: string | null;
-  agent_address: string;
-  region: string;
-  status: SpotConditionalStatus;
-  failure: string | null;
-  cancel_reason: string | null;
-  fired_at: Date | null;
-  created_at: Date;
-};
+const when = z.union([z.date(), z.string()]).transform((v) => (v instanceof Date ? v : new Date(v)));
+const SpotRow = z.object({
+  id: z.string(),
+  user_id: z.string(),
+  venue_id: z.string(),
+  owner: z.string(),
+  client_key: z.string(),
+  kind: z.enum(['stop_limit', 'stop_market', 'oco', 'bracket', 'oto', 'gtd']),
+  symbol: z.string(),
+  side: z.enum(['buy', 'sell']),
+  quantity: z.string(),
+  trigger_price: z.string().nullable(),
+  limit_price: z.string().nullable(),
+  take_profit_price: z.string().nullable(),
+  entry_price: z.string().nullable(),
+  entry_tif: z.enum(['GTC', 'IOC']).nullable(),
+  close_price: z.string().nullable(),
+  exit_quantity: z.string().nullable(),
+  expire_at: when.nullable(),
+  agent_address: z.string(),
+  region: z.string(),
+  status: z.enum(['entry', 'placing', 'open', 'armed', 'firing', 'cancelling', 'fired', 'filled', 'failed', 'cancelled', 'expired']),
+  failure: z.string().nullable(),
+  cancel_reason: z.string().nullable(),
+  fired_at: when.nullable(),
+  created_at: when,
+});
+type Row = z.infer<typeof SpotRow>;
 
 const amountOrNull = (v: string | null) => (v === null ? null : parseAmount(v));
 const fmt = (v: Amount | null) => (v === null ? null : formatAmount(v));
@@ -151,6 +163,7 @@ function fromRow(r: Row): SpotConditional {
     entryTif: r.entry_tif,
     closePrice: amountOrNull(r.close_price),
     exitQuantity: amountOrNull(r.exit_quantity),
+    expireAt: r.expire_at,
     agentAddress: r.agent_address,
     region: r.region,
     status: r.status,
@@ -168,10 +181,10 @@ export class SqlSpotConditionalStore implements SpotConditionalStore {
     await this.sql`
       INSERT INTO trade.user_venue_spot_conditionals
         (id, user_id, venue_id, owner, client_key, kind, symbol, side, quantity, trigger_price, limit_price, take_profit_price,
-         entry_price, entry_tif, close_price, exit_quantity, agent_address, region, status, created_at, updated_at)
+         entry_price, entry_tif, close_price, exit_quantity, expire_at, agent_address, region, status, created_at, updated_at)
       VALUES (${p.id}, ${p.userId}, ${p.venueId}, ${p.owner}, ${p.clientKey}, ${p.kind}, ${p.symbol}, ${p.side},
         ${formatAmount(p.quantity)}, ${fmt(p.triggerPrice)}, ${fmt(p.limitPrice)}, ${fmt(p.takeProfitPrice)}, ${fmt(p.entryPrice)},
-        ${p.entryTif}, ${fmt(p.closePrice)}, ${fmt(p.exitQuantity)}, ${p.agentAddress}, ${p.region}, ${p.status},
+        ${p.entryTif}, ${fmt(p.closePrice)}, ${fmt(p.exitQuantity)}, ${p.expireAt}, ${p.agentAddress}, ${p.region}, ${p.status},
         ${p.createdAt}, ${p.createdAt})
       ON CONFLICT (user_id, owner, client_key) DO NOTHING`;
     const rows = await this.sql<Row[]>`
@@ -188,6 +201,13 @@ export class SqlSpotConditionalStore implements SpotConditionalStore {
   async listForOwner(userId: string, owner: string) {
     const rows = await this.sql<Row[]>`
       SELECT * FROM trade.user_venue_spot_conditionals WHERE user_id = ${userId} AND owner = ${owner} ORDER BY created_at, id`;
+    return rows.map(fromRow);
+  }
+
+  async listForUser(userId: string) {
+    const rows = SpotRow.array().parse(
+      await this.sql`SELECT * FROM trade.user_venue_spot_conditionals WHERE user_id = ${userId} ORDER BY created_at, id`,
+    );
     return rows.map(fromRow);
   }
 

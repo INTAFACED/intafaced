@@ -10,11 +10,8 @@
  *      `assert*(` calls removed outnumber those added);
  *   4. a matcher swapped for a weaker one on a changed line (toBe/toEqual/toBeVisible →
  *      toBeDefined/toBeTruthy/toBeFalsy/toBeAttached, `toThrow(<msg>)` → `toThrow()`);
- *   5. a screenshot tolerance raised (`maxDiffPixels`, `maxDiffPixelRatio` or `threshold` set higher than before);
- *   6. a look baseline image (`<package>/look-baselines/<room>/…png`) added, changed or deleted without a line
- *        Baseline-change: <room> — <why>
- *      naming its room. A named baseline change still needs the independent review (tooling/ci/review-marker.mjs
- *      asks for it), so the builder cannot approve its own picture.
+ *   5. a screenshot tolerance raised (`maxDiffPixels`, `maxDiffPixelRatio` or `threshold` set higher than before).
+ *   (6, stored look pictures, is gone with the pictures, #12937: a pull request's look is judged before and after.)
  *
  * Tests are `.test.`/`.spec.` files, `__tests__/` folders, and the browser journeys and harnesses (`*.pw.mjs`).
  *
@@ -25,12 +22,12 @@
  * any pull request the judge doesn't run for stay here: a PR that does one of 1-5 there on purpose says so in its
  * description with a line
  *   Test-change: <the reason a reviewer can check>
- * which turns the failure into a printed notice. The reviewer sees both. A Test-change line never covers 6.
+ * which turns the failure into a printed notice. The reviewer sees both.
  *
  * The owner's decision of 12 Nov 2026 (REVIEW.md, project-state row d76), that a test may be deleted or rewritten when
  * what it guarded is still guarded and the pull request names which, is carried by that line: for 2 and 3 its reason
  * names what still guards the test (a type, a lint rule id, a test path or a journey step id), and the CI review judges
- * it. Every test keeps 1-6. (A list of which tests could go without a line was tried on #8252 and dropped: three CI
+ * it. Every test keeps 1-5. (A list of which tests could go without a line was tried on #8252 and dropped: three CI
  * reviews in a row found a money, sign-in or permission test it freed.)
  *
  *   7. a test file deleted or loosened (deleted, or any of 1-5 found in it) that failed in a `Tests (…)` job on an
@@ -40,9 +37,9 @@
  * Every run prints each changed test file's assertion count change, so a locator-only rewrite can show it kept them.
  *
  * main-bisect's automatic revert (a `revert/auto-<sha10>` branch the factory App opened, one commit that says it reverts
- * that commit, which main holds, and a diff that undoes exactly what that commit did: exact-revert.mjs) is not judged by
- * 1-5: it returns the tests to main's from before that commit, which main's runs proved (autoRevert below; intafaced
- * #8138 and #8149 were refused here for deleting the tests their culprits had added). 6 still applies to it.
+ * that commit, which main holds, and a diff that undoes exactly what that commit did: exact-revert.mjs autoRevert) is not
+ * judged by 1-5: it returns the tests to main's from before that commit, which main's runs proved (intafaced
+ * #8138 and #8149 were refused here for deleting the tests their culprits had added).
  *
  * Rules come from MAIN: CI runs the copy of this file on origin/main, never the
  * PR's copy, so a PR cannot loosen the guard it is judged by. (CI falls back to
@@ -50,12 +47,14 @@
  *
  *   node tooling/ci/test-diff-guard.mjs                 uses origin/main, PR_BODY env
  */
-import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH, REVERTS_COMMIT, exactReverse, revertTreeMatches } from './exact-revert.mjs';
+import { runJobs } from './run-jobs.mjs';
+import { autoRevertOf } from './exact-revert.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { judgeRunsFor, leftToJudge } from './judged-paths.mjs';
-import { BASELINE, roomOf } from './look-baselines.mjs';
+import { githubFetch } from './github-fetch.mjs';
+import { budgetLine, isBudgetResponse, titleFor } from './api-budget.mjs';
 
 const TEST_FILE = /(?:\.(?:test|spec)\.(?:[cm]?[jt]sx?)$|\.pw\.mjs$|\/__tests__\/)/;
 const BROWSER_TEST = /\.pw\.mjs$/;
@@ -97,8 +96,10 @@ const STRONG_MATCHER =
 // `threshold` is a common business word, so it counts only in browser tests and their configs.
 const TOLERANCE = /\b(maxDiffPixels|maxDiffPixelRatio)\s*:\s*([\d.]+)/g;
 const BROWSER_TOLERANCE = /\b(maxDiffPixels|maxDiffPixelRatio|threshold)\s*:\s*([\d.]+)/g;
+/** What an undeclared finding tells the builder: the CI step reads the live description, but only on a run. */
+export const UNDECLARED_HINT =
+  'If a change is intended, say why in the PR description on a line starting "Test-change:", then re-run the Doctrine gates job: an edit to the description starts no CI run.';
 export const DECLARED = /^\s*Test-change:\s*\S.{7,}$/m;
-const BASELINE_DECLARED = /^\s*Baseline-change:\s*(\S+)\s+[—–:-]+\s*(\S.{7,})$/gm;
 
 const count = (lines) => lines.reduce((n, l) => n + (l.match(ASSERT)?.length ?? 0), 0);
 
@@ -230,7 +231,7 @@ export async function earlierFailures({ repo, headRepo = repo, branch, headSha }
   const out = [];
   for (const run of runs) {
     if (run.head_sha === headSha || run.head_repository?.full_name !== headRepo) continue;
-    const jobs = (await api(`/repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`)).jobs ?? [];
+    const jobs = (await runJobs(`/repos/${repo}/actions/runs/${run.id}/jobs`, api)) ?? [];
     for (const job of jobs) {
       if (!/^Tests \(/.test(job.name) || job.conclusion !== 'failure') continue;
       const { packages, files } = failedInLog(await text(`/repos/${repo}/actions/jobs/${job.id}/logs`));
@@ -240,39 +241,22 @@ export async function earlierFailures({ repo, headRepo = repo, branch, headSha }
   return out;
 }
 
-/** A REST reader on GITHUB_TOKEN; a refusal or a limit throws with the exact status, never retried. */
-function restReader(token) {
+/**
+ * A REST reader on GITHUB_TOKEN. Any answer that is not ok throws with its exact status. githubFetch has already asked a
+ * server error (5xx) again (github-fetch.mjs SERVER_ERROR_WAITS_MS), so one passing outage on one of dozens of reads
+ * does not fail the guard, and has waited for a spent hourly budget's reset where the step allows it
+ * (API_BUDGET_WAIT_MIN); one still spent says "judge down" (api-budget.mjs). Any other refusal is never asked again.
+ */
+export function restReader(token, { fetchImpl = githubFetch } = {}) {
   const get = async (path) => {
-    const res = await fetch(`https://api.github.com${path}`, {
+    const res = await fetchImpl(`https://api.github.com${path}`, {
       headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
     });
-    if (!res.ok) throw new Error(`GitHub ${res.status} ${res.statusText} on ${path}`);
-    return res;
+    if (res.ok) return res;
+    const spent = isBudgetResponse(res) ? `; ${budgetLine(res.headers.get('x-ratelimit-reset'))}` : '';
+    throw new Error(`GitHub ${res.status} ${res.statusText} on ${path}${spent}`);
   };
   return { api: async (p) => (await get(p)).json(), text: async (p) => (await get(p)).text() };
-}
-
-/** The rooms a PR body names on `Baseline-change: <room> — <why>` lines. */
-export function declaredRooms(body) {
-  return new Set([...String(body ?? '').matchAll(BASELINE_DECLARED)].map((m) => m[1]));
-}
-
-/**
- * Baseline images changed in rooms the PR body does not name. A Test-change line does not cover these.
- * @param {{path:string, status:string}[]} changes
- */
-export function judgeBaselines(changes, body) {
-  const named = declaredRooms(body);
-  const problems = [];
-  const notices = [];
-  for (const c of changes) {
-    const room = roomOf(c.path);
-    if (!room) continue;
-    const verb = c.status === 'A' ? 'added' : c.status === 'D' ? 'deleted' : 'changed';
-    if (named.has(room)) notices.push({ path: c.path, why: `baseline ${verb} for room "${room}" (named; needs the independent review)` });
-    else problems.push({ path: c.path, why: `baseline ${verb} without a "Baseline-change: ${room} — <why>" line in the PR description` });
-  }
-  return { problems, notices };
 }
 
 /** Each changed test file's assertion count change, for the log. */
@@ -281,27 +265,6 @@ export function assertionDeltas(changes) {
     .filter((c) => TEST_FILE.test(c.path) && c.status === 'M')
     .map((c) => ({ path: c.path, removed: count(c.removed), added: count(c.added) }))
     .filter((d) => d.removed || d.added);
-}
-
-/**
- * The commit this pull request reverts, when it is main-bisect's automatic revert by every proof above; else null.
- * `pr`: { ref, author, authorType, commits, headRepo, repo, headSha }; `read(args)`: git's output, throwing on a failure.
- */
-export function autoRevert(pr, base, read) {
-  const branch = AUTO_REVERT_BRANCH.exec(String(pr?.ref ?? ''));
-  if (!branch || pr.author !== AUTO_REVERT_AUTHOR || pr.authorType !== 'Bot' || String(pr.commits) !== '1') return null;
-  if (!pr.repo || pr.headRepo !== pr.repo || !/^[0-9a-f]{40}$/.test(String(pr.headSha ?? ''))) return null;
-  try {
-    const culprit = REVERTS_COMMIT.exec(read(['log', '-1', '--format=%B', pr.headSha]))?.[1];
-    if (!culprit || !culprit.startsWith(branch[1])) return null;
-    if (read(['rev-list', '--parents', '-n', '1', culprit]).trim().split(' ').length !== 2) return null;
-    read(['merge-base', '--is-ancestor', culprit, base]);
-    const diff = read(['diff', '--no-renames', `${base}...${pr.headSha}`]);
-    const was = read(['diff', '--no-renames', `${culprit}^`, culprit]);
-    return exactReverse(diff, was) || revertTreeMatches(read, { culprit, head: pr.headSha }) ? culprit : null;
-  } catch {
-    return null;
-  }
 }
 
 function git(args) {
@@ -328,11 +291,11 @@ function collect(base) {
     .split('\n')
     .filter(Boolean)
     .map((l) => l.split('\t'))
-    .filter(([, p]) => TEST_FILE.test(p) || PW_CONFIG.test(p) || BASELINE.test(p));
+    .filter(([, p]) => TEST_FILE.test(p) || PW_CONFIG.test(p));
   return names.map(([status, path]) => {
     let removed = [];
     let added = [];
-    if (status !== 'D' && !BASELINE.test(path)) {
+    if (status !== 'D') {
       for (const l of git(['diff', '-U0', '--no-renames', `${base}...HEAD`, '--', path]).split('\n')) {
         if (l.startsWith('+++') || l.startsWith('---')) continue;
         if (l.startsWith('+')) added.push(l.slice(1));
@@ -340,7 +303,7 @@ function collect(base) {
       }
     }
     // The file at HEAD, so a Postgres skip can be read against the probe it is gated by (withoutProbedSkip).
-    const text = status === 'D' || BASELINE.test(path) ? '' : git(['show', `HEAD:${path}`]);
+    const text = status === 'D' ? '' : git(['show', `HEAD:${path}`]);
     return { path, status: status[0], removed, added, text, sourceExists: status === 'D' ? sourceFor(path) : true };
   });
 }
@@ -360,19 +323,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     repo: process.env.GITHUB_REPOSITORY,
   });
   if (judgeRuns) console.log("journey step files (J-*.pw.mjs) changed here are the test judge's (its verdict is required by the seal)");
-  const reverted = autoRevert(
-    {
-      ref: process.env.PR_HEAD_REF,
-      author: process.env.PR_AUTHOR,
-      authorType: process.env.PR_AUTHOR_TYPE,
-      commits: process.env.PR_COMMITS,
-      headRepo: process.env.PR_HEAD_REPO,
-      repo: process.env.GITHUB_REPOSITORY,
-      headSha: process.env.PR_HEAD_SHA,
-    },
-    base,
-    git,
-  );
+  const reverted = autoRevertOf(process.env, base, git);
   if (reverted)
     console.log(
       `main-bisect's automatic revert of ${reverted.slice(0, 10)}: its diff undoes exactly that commit, which main holds, so checks 1-5 don't judge it (its tests return to main's from before it)`,
@@ -408,30 +359,22 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
       ];
     }
   }
-  const baselines = judgeBaselines(changes, body);
-  for (const n of baselines.notices) console.log(`⚠ ${n.path}\n    → ${n.why}`);
   const esc = (t) => String(t).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
   // One annotation per finding (GitHub keeps 10 per step), so `tooling/ci/why-red.mjs` names them without the job log.
   const annotate = (list) => {
     if (!process.env.GITHUB_ACTIONS) return;
     for (const p of list.slice(0, 10))
-      console.log(`::error file=${esc(p.path).replace(/:/g, '%3A').replace(/,/g, '%2C')},title=Test-diff guard::${esc(p.why)}`);
+      console.log(
+        `::error file=${esc(p.path).replace(/:/g, '%3A').replace(/,/g, '%2C')},title=${titleFor(p.why, 'Test-diff guard')}::${esc(p.why)}`,
+      );
   };
   const declared = DECLARED.test(body);
   // GitHub keeps 10 annotations per step: the test findings the Test-change line does not cover come first.
-  annotate([...green, ...(declared ? [] : problems), ...baselines.problems]);
+  annotate([...green, ...(declared ? [] : problems)]);
   let failed = false;
   if (green.length > 0) {
     console.error(`\n✖ test-diff-guard FAILED — ${green.length} test(s) removed or loosened after failing (no line clears this)\n`);
     for (const p of green) console.error(`  ${p.path}\n    → ${p.why}\n`);
-    failed = true;
-  }
-  if (baselines.problems.length > 0) {
-    console.error(`\n✖ test-diff-guard FAILED — ${baselines.problems.length} unnamed baseline change(s)\n`);
-    for (const p of baselines.problems) console.error(`  ${p.path}\n    → ${p.why}\n`);
-    console.error(
-      '  Change a baseline only in its own reviewed commit, and name each room on a line "Baseline-change: <room> — <why>" (a reason of 8 or more characters).',
-    );
     failed = true;
   }
   if (problems.length === 0) {
@@ -444,7 +387,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   console.error(`\n${head} — ${problems.length} finding(s)\n`);
   for (const p of problems) console.error(`  ${p.path}\n    → ${p.why}\n`);
   if (!declared) {
-    console.error('  If a change is intended, say why in the PR description on a line starting "Test-change:".');
+    console.error(`  ${UNDECLARED_HINT}`);
     failed = true;
   }
   process.exit(failed ? 1 : 0);

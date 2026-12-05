@@ -1,22 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import {
-  Badge,
-  Button,
-  EmptyState,
-  Field,
-  Input,
-  KeyValue,
-  Page,
-  PageHeader,
-  PageSection,
-  Table,
-  Tabs,
-  TabsList,
-  TabsPanel,
-  TabsTab,
-  type BadgeTone,
-  type TableColumn,
-} from '@intafaced/ui';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { Button } from '@intafaced/ui/lit';
+import { DecimalInput, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { useTicker } from '../../../data';
 import { useApi, useSession } from '../../../features/session/session';
@@ -27,8 +11,9 @@ import type { ApiResult } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
 import { createRoomApi, type GridBot, type GridRequest } from './api';
 import { roomCopy } from './copy';
+import { Badge, EmptyState, KeyValue, Page, PageSection, Table, type BadgeTone, type TableColumn } from './kit';
 import { useWriteGuard } from './guard';
-import { GridSettings, GridTopUp } from './GridManage';
+import { GridExits, GridIdleYield, GridSettings, GridTopUp } from './GridManage';
 import { GridWithdraw } from './GridWithdraw';
 import { GridWallet, VenueGridFacts, VenueGridWithdraw, WALLET_CODES, useVenueGrid, venueFeeItems } from './GridVenue';
 import { parseGridCount, previewGridPrices } from './grid-plan';
@@ -52,6 +37,9 @@ export const GRID_TONE: Record<GridBot['status'], BadgeTone> = {
   initialization_failed: 'warn',
   stopped: 'neutral',
 };
+
+/** Why a grid stopped, in words: its own exit, or the person. */
+const STOP_WORD: Readonly<Record<string, string>> = { price_exit: 'Price exit', owner_stop: 'You stopped it' };
 
 // One key per intent: kept while a reply is lost (so a resend is the same request), renewed after any definite answer.
 const newRequestKey = () => `grid-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -160,21 +148,20 @@ export function GridRoom({ path }: { path: string }) {
   ) : null;
 
   return (
-    <Page width="full" className="cb-page" landmark={false}>
-      <ModeNav active="bots" />
-      <PageHeader
-        title={t('Spot grid')}
-        description={t('Buys at each level below the price and sells one level up, inside a range you set.')}
-        meta={
-          <span className="cb-meta">
-            <AccountBadge paper={false} />
-            <Freshness live={setup} staleAfterMs={180_000} />
-          </span>
-        }
-      />
+    <Page
+      section={<ModeNav />}
+      title={t('Spot grid')}
+      description={t('Buys at each level below the price and sells one level up, inside a range you set.')}
+      meta={
+        <span className="cb-meta">
+          <AccountBadge paper={false} />
+          <Freshness live={setup} staleAfterMs={180_000} />
+        </span>
+      }
+    >
       <PendingBanner guard={guard} check={() => void check()} checking={checking} verdict={verdict} onDismiss={() => setVerdict(null)} />
-      <div className="cb-action-row">
-        <Button variant="ghost" size={28} onClick={() => navigate('/trade/bots')}>
+      <div className="lt-actions">
+        <Button tone="quiet" size="sm" onClick={() => navigate('/trade/bots')}>
           {t('Back to Bots')}
         </Button>
       </div>
@@ -218,6 +205,7 @@ function GridWizard({
 }) {
   const { t } = roomCopy.useCopy();
   const [tab, setTab] = useState('setup');
+  const tabsId = useId();
   const [ownSymbol, setOwnSymbol] = useState('BTC/USDT');
   const symbol = venue?.symbol ?? ownSymbol;
   const setSymbol = venue?.onSymbol ?? setOwnSymbol;
@@ -249,97 +237,96 @@ function GridWizard({
   // so does a signature the wallet did not give: the bot waits in signing, and the same key finds it again.
   const failure = guard.failure;
   useEffect(() => {
-    if (failure && failure.reason !== 'uncertain' && !WALLET_CODES.has(failure.code ?? '')) setRequestKey(newRequestKey());
+    if (failure && failure.reason !== 'uncertain' && failure.reason !== 'aborted' && !WALLET_CODES.has(failure.code ?? ''))
+      setRequestKey(newRequestKey());
   }, [failure]);
 
   return (
     <form
       aria-label={t('Spot grid')}
-      className="cb-form"
+      className="lt-stack"
       onSubmit={(event) => {
         event.preventDefault();
         create();
       }}
     >
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList divider aria-label={t('Grid sections')}>
-          <TabsTab value="setup">{t('Set up')}</TabsTab>
-          <TabsTab value="presets">{t('Presets')}</TabsTab>
-        </TabsList>
-        <TabsPanel value="setup">
-          <PageSection title={t('Set up')} headingLevel={2}>
-            <SelectField
-              label={t('Market')}
-              value={symbol}
-              onChange={setSymbol}
-              options={markets.map((m) => ({ value: m.symbol, label: m.symbol }))}
-            />
-            <p className="cb-note-body">
-              {t('Last price')}{' '}
-              <span data-testid="grid-last-price">{last ? `${displayAmount(last)} ${market?.quote ?? ''}` : t('Not available')}</span>
-            </p>
-            <KeyValue
-              items={[
-                {
-                  label: t('Grids allowed'),
-                  value: range ? t('{min} to {max}', { min: String(range.min), max: String(range.max) }) : t('Not set'),
-                },
-                {
-                  label: t('Bounds allowed'),
-                  value:
-                    band === null
-                      ? t('Not set')
-                      : t('Within {percent}% of the market price', { percent: displayAmount(String(band / 100)) }),
-                },
-              ]}
-            />
-            <Field label={t('Investment')}>
-              <Input kind="decimal" value={investment} onValueChange={setInvestment} precision={8} trailing={market?.quote ?? ''} />
-            </Field>
-            <Field label={t('Grids')}>
-              <Input kind="decimal" value={grids} onValueChange={setGrids} precision={0} />
-            </Field>
-            <Field label={t('Lower price')}>
-              <Input kind="decimal" value={lower} onValueChange={setLower} precision={8} trailing={market?.quote ?? ''} />
-            </Field>
-            <Field label={t('Upper price')}>
-              <Input kind="decimal" value={upper} onValueChange={setUpper} precision={8} trailing={market?.quote ?? ''} />
-            </Field>
-            {preview.kind === 'levels' ? (
-              <section aria-label={t('Planned levels')}>
-                <p className="cb-note-body">
-                  {t('{count} levels. The service plans the real ones when the bot starts.', { count: String(preview.prices.length) })}
-                </p>
-                <ol className="cb-levels" data-testid="grid-plan">
-                  {preview.prices.map((price, i) => (
-                    <li key={`${i}-${price}`}>{displayAmount(price)}</li>
-                  ))}
-                </ol>
-              </section>
-            ) : (
-              <InfoNote>{t('Enter both prices and a grid count in the allowed range to see the levels.')}</InfoNote>
-            )}
-            {guard.failure ? <RefusalNote failure={guard.failure} /> : null}
-            <div className="cb-action-row">
-              <Button type="submit" disabled={guard.busy || guard.locked}>
-                {guard.busy ? t('Starting') : t('Create bot')}
-              </Button>
-            </div>
-          </PageSection>
-        </TabsPanel>
-        <TabsPanel value="presets">
-          <PageSection title={t('Presets')} headingLevel={2}>
-            {presets.status === 'ready' && presets.data ? (
-              <KeyValue items={[{ label: t('Backtested presets'), value: t('Not set') }]} />
-            ) : presets.failure ? (
-              <RefusalNote failure={presets.failure} retry={presets.reload} />
-            ) : (
-              <InfoNote>{t('Checking')}</InfoNote>
-            )}
-            <InfoNote>{t('No backtest source is connected, so no preset and no APR is shown.')}</InfoNote>
-          </PageSection>
-        </TabsPanel>
-      </Tabs>
+      <Tabs
+        id={tabsId}
+        label={t('Grid sections')}
+        value={tab}
+        onChange={setTab}
+        items={[
+          { value: 'setup', label: t('Set up') },
+          { value: 'presets', label: t('Presets') },
+        ]}
+      />
+      <TabPanel id={tabsId} value="setup" current={tab}>
+        <div className="lt-stack">
+          <SelectField
+            label={t('Market')}
+            value={symbol}
+            onChange={setSymbol}
+            options={markets.map((m) => ({ value: m.symbol, label: m.symbol }))}
+          />
+          <p className="cb-note-body">
+            {t('Last price')}{' '}
+            <span data-testid="grid-last-price">{last ? `${displayAmount(last)} ${market?.quote ?? ''}` : t('Not available')}</span>
+          </p>
+          <KeyValue
+            items={[
+              {
+                label: t('Grids allowed'),
+                value: range ? t('{min} to {max}', { min: String(range.min), max: String(range.max) }) : t('Not set'),
+              },
+              {
+                label: t('Bounds allowed'),
+                value:
+                  band === null ? t('Not set') : t('Within {percent}% of the market price', { percent: displayAmount(String(band / 100)) }),
+              },
+            ]}
+          />
+          <DecimalInput
+            label={t('Investment')}
+            value={investment}
+            onValueChange={setInvestment}
+            precision={8}
+            unit={market?.quote || undefined}
+          />
+          <DecimalInput label={t('Grids')} value={grids} onValueChange={setGrids} precision={0} />
+          <DecimalInput label={t('Lower price')} value={lower} onValueChange={setLower} precision={8} unit={market?.quote || undefined} />
+          <DecimalInput label={t('Upper price')} value={upper} onValueChange={setUpper} precision={8} unit={market?.quote || undefined} />
+          {preview.kind === 'levels' ? (
+            <section aria-label={t('Planned levels')}>
+              <p className="cb-note-body">{t('Grid levels note', { count: String(preview.prices.length) })}</p>
+              <ol className="cb-levels" data-testid="grid-plan">
+                {preview.prices.map((price, i) => (
+                  <li key={`${i}-${price}`}>{displayAmount(price)}</li>
+                ))}
+              </ol>
+            </section>
+          ) : (
+            <InfoNote>{t('Enter both prices and a grid count in the allowed range to see the levels.')}</InfoNote>
+          )}
+          {guard.failure ? <RefusalNote failure={guard.failure} /> : null}
+          <div className="lt-actions">
+            <Button type="submit" tone="primary" disabled={guard.busy || guard.locked}>
+              {guard.busy ? t('Starting') : t('Create bot')}
+            </Button>
+          </div>
+        </div>
+      </TabPanel>
+      <TabPanel id={tabsId} value="presets" current={tab}>
+        <div className="lt-stack">
+          {presets.status === 'ready' && presets.data ? (
+            <KeyValue items={[{ label: t('Backtested presets'), value: t('Not set') }]} />
+          ) : presets.failure ? (
+            <RefusalNote failure={presets.failure} retry={presets.reload} />
+          ) : (
+            <InfoNote>{t('Checking')}</InfoNote>
+          )}
+          <InfoNote>{t('No backtest source is connected, so no preset and no APR is shown.')}</InfoNote>
+        </div>
+      </TabPanel>
     </form>
   );
 }
@@ -358,6 +345,7 @@ function GridDetail({
 }) {
   const { t } = roomCopy.useCopy();
   const [tab, setTab] = useState('levels');
+  const tabsId = useId();
   const bot = useLive((signal) => api.gridGet(botId, signal), `grid-bot:${botId}`, 10_000);
   const data = bot.data;
   if (!data) return bot.failure ? <RefusalNote failure={bot.failure} retry={bot.reload} /> : <InfoNote>{t('Checking')}</InfoNote>;
@@ -414,53 +402,76 @@ function GridDetail({
                 : `${displayAmount(data.reserve.amount)} ${data.reserve.asset}`
               : t('None'),
           },
-          { label: t('Bot ID'), value: data.botId },
+          // A grid on our own book shows its exits: each price, or Not set; the RSI exit is always Not set (no RSI source).
+          ...(data.exits
+            ? [
+                {
+                  label: t('Stop when the price falls to'),
+                  value: data.exits.stopBelow ? `${displayAmount(data.exits.stopBelow)} ${data.quoteAsset}` : t('Not set'),
+                },
+                {
+                  label: t('Stop when the price rises to'),
+                  value: data.exits.stopAbove ? `${displayAmount(data.exits.stopAbove)} ${data.quoteAsset}` : t('Not set'),
+                },
+                { label: t('RSI exit'), value: t('Not set') },
+              ]
+            : []),
+          ...(data.status === 'stopped' && data.statusReason && STOP_WORD[data.statusReason]
+            ? [{ label: t('Stopped by'), value: t(STOP_WORD[data.statusReason] as 'Price exit') }]
+            : []),
+          { label: t('Bot reference'), value: data.botId },
         ]}
       />
       {data.venue && venue ? <VenueGridFacts bot={data} api={api} onDone={bot.reload} /> : null}
       {guard.failure ? <RefusalNote failure={guard.failure} /> : null}
       {data.status === 'signing' || data.status === 'initializing' || data.status === 'running' || data.status === 'paused_range' ? (
-        <div className="cb-action-row">
-          <Button variant="secondary" onClick={stop} disabled={guard.busy || guard.locked}>
+        <div className="lt-actions">
+          <Button onClick={stop} disabled={guard.busy || guard.locked}>
             {t('Stop bot')}
           </Button>
           {!data.venue && (data.status === 'running' || data.status === 'paused_range') ? (
             <>
               <GridTopUp bot={data} api={api} onDone={bot.reload} />
               <GridSettings bot={data} api={api} />
+              <GridExits bot={data} api={api} onDone={bot.reload} />
+              <GridIdleYield bot={data} api={api} />
             </>
           ) : null}
         </div>
       ) : null}
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList divider aria-label={t('Bot sections')}>
-          <TabsTab value="levels">{t('Levels')}</TabsTab>
-          <TabsTab value="orders">{t('Orders')}</TabsTab>
-          <TabsTab value="metrics">{t('Metrics')}</TabsTab>
-        </TabsList>
-        <TabsPanel value="levels">
-          <Table label={t('Levels')} columns={levelColumns} rows={[...data.levels]} getRowId={(l) => String(l.index)} minWidth={600} />
-        </TabsPanel>
-        <TabsPanel value="orders">
-          <Table label={t('Orders')} columns={orderColumns} rows={[...data.orders]} getRowId={(o) => o.clientOrderId} minWidth={700} />
-        </TabsPanel>
-        <TabsPanel value="metrics">
-          <KeyValue
-            items={[
-              { label: t('Grid profit'), value: `${displayAmount(data.gridProfit)} ${data.quoteAsset}` },
-              { label: t('Closed pairs'), value: String(data.closedPairs) },
-              { label: t('Withdrawable profit'), value: `${displayAmount(data.withdrawableProfit)} ${data.quoteAsset}` },
-              {
-                label: t('Yearly return (APR)'),
-                value:
-                  data.gridApr.state === 'set' ? `${displayAmount(data.gridApr.percent)}%` : t('Not set: the bot has run less than a day'),
-              },
-              ...(data.venue ? venueFeeItems(data, t) : []),
-            ]}
-          />
-          {data.venue ? <VenueGridWithdraw bot={data} api={api} /> : <GridWithdraw bot={data} api={api} onDone={bot.reload} />}
-        </TabsPanel>
-      </Tabs>
+      <Tabs
+        id={tabsId}
+        label={t('Bot sections')}
+        value={tab}
+        onChange={setTab}
+        items={[
+          { value: 'levels', label: t('Levels') },
+          { value: 'orders', label: t('Orders') },
+          { value: 'metrics', label: t('Metrics') },
+        ]}
+      />
+      <TabPanel id={tabsId} value="levels" current={tab}>
+        <Table label={t('Levels')} columns={levelColumns} rows={[...data.levels]} getRowId={(l) => String(l.index)} scroll />
+      </TabPanel>
+      <TabPanel id={tabsId} value="orders" current={tab}>
+        <Table label={t('Orders')} columns={orderColumns} rows={[...data.orders]} getRowId={(o) => o.clientOrderId} scroll />
+      </TabPanel>
+      <TabPanel id={tabsId} value="metrics" current={tab}>
+        <KeyValue
+          items={[
+            { label: t('Grid profit'), value: `${displayAmount(data.gridProfit)} ${data.quoteAsset}` },
+            { label: t('Closed pairs'), value: String(data.closedPairs) },
+            { label: t('Withdrawable profit'), value: `${displayAmount(data.withdrawableProfit)} ${data.quoteAsset}` },
+            {
+              label: t('Yearly return (APR)'),
+              value:
+                data.gridApr.state === 'set' ? `${displayAmount(data.gridApr.percent)}%` : t('Not set: the bot has run less than a day'),
+            },
+            ...(data.venue ? venueFeeItems(data, t) : []),
+          ]}
+        />
+        {data.venue ? <VenueGridWithdraw bot={data} api={api} /> : <GridWithdraw bot={data} api={api} onDone={bot.reload} />}
+      </TabPanel>
     </PageSection>
   );
 }

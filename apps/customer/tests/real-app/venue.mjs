@@ -1,11 +1,13 @@
+import { createHash } from 'node:crypto';
 import { createPublicClient, erc20Abi, http, keccak256, toHex } from 'viem';
 import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { expect } from './journey.mjs';
-import { restartWithSetting, stackUrl, toUnits } from './stack.mjs';
+import { api, ORIGIN, restartWithSetting, stackUrl, toUnits } from './stack.mjs';
 import { signIn } from './desk.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { connectWhenAsked } from './dex.mjs';
+import { HL_TRADER_KEY_ENV, HyperliquidFileError, hlLiveKey, hyperliquidFileRun } from './hl-file-run.mjs';
 
 // What the venue journeys (J-derivatives-01-venue; J-cex-spot-01 had one until its own file covered its venue steps) share: svc-trade's user-venue door switched on
 // for one file and off after it, the stack's LOCAL TEST venue simulator (tooling/scripts/local-test-venue.mjs) reached
@@ -24,8 +26,9 @@ const SWITCH = 'LOCAL_STACK_USER_VENUE';
  * switches the door off on its way out, so the next file in the shard does not start with it on. A worker killed outright
  * (SIGKILL, out of memory) runs no handler, so that case is not covered.
  */
-export function venueForThisFile(test, value = 'on') {
+export function venueForThisFile(test, value = 'on', { recording = null, trader = null } = {}) {
   let on = false;
+  const hl = hyperliquidFileSettings(value, recording, trader);
   const offOnExit = () => {
     if (!on) return;
     on = false;
@@ -40,14 +43,76 @@ export function venueForThisFile(test, value = 'on') {
     on = true;
     process.once('exit', offOnExit);
     // `on` is the one TEST venue; `two` adds the second (J-derivatives-28), started and stopped the same way.
-    restartWithSetting('trade', SWITCH, value);
+    // `hl-recorded` and `hl-testnet` are Hyperliquid's test network, replayed from this file's recording or live and
+    // recorded into it, for the address the file's wallet signs as.
+    withSettings(hl, () => restartWithSetting('trade', SWITCH, value));
   });
-  test.afterAll(() => {
+  test.afterAll(async () => {
     test.setTimeout(240_000);
+    // A replayed file fails on every request its recording had no answer for, by its key, even one no step checked,
+    // except a read about an account the stack held before this file did anything (`otherAccount`, recorded.ts
+    // ReplayMiss): the service still reconciles it, and the replay refuses it too. Read before the switch-off and
+    // checked after it, so a miss never leaves the door on for the next file.
+    const all = value === 'hl-recorded' ? (await venueOk(TEST_VENUE, '/replay/misses')).misses : [];
+    const misses = all.filter((miss) => miss.otherAccount !== true);
     restartWithSetting('trade', SWITCH, 'off');
     on = false;
     process.off('exit', offOnExit);
+    expect(misses, 'requests the Hyperliquid recording has no answer for').toEqual([]);
   });
+}
+
+/** The funded test-network wallet an `hl-testnet` file signs with (hl-file-run.mjs `hlLiveKey`). Never printed. */
+const hlLiveTrader = (env = process.env) => privateKeyToAccount(hlLiveKey(env));
+
+/**
+ * A venue file that opts in to Hyperliquid's test network under its recording's name (hl-file-run.mjs
+ * `hyperliquidFileRun`): live on main's daily run (.github/workflows/hl-venue-daily.yml finds the files that call this),
+ * replayed strictly from its recording everywhere else, and on the TEST venue simulator until its first recording lands.
+ * Returns `{ kind, key, trader }`: the wallet key the file signs with, null on the simulator (the file keeps its own).
+ */
+export function hyperliquidForThisFile(test, recording) {
+  const run = hyperliquidFileRun(recording);
+  if (run.kind === 'on') {
+    venueForThisFile(test, 'on');
+    test.beforeAll(() => {
+      console.warn(
+        `hl_recording_pending: no Hyperliquid recording "${recording}" yet, so this file runs on the TEST venue simulator until the daily run adds it`,
+      );
+    });
+  } else venueForThisFile(test, run.kind, { recording, trader: run.trader });
+  return run;
+}
+
+/**
+ * The settings a Hyperliquid file restarts trade with (local-test-venue.mjs `hlSource`): its recording's name and the
+ * address its wallet signs as. Null on the simulator. A Hyperliquid file must name both.
+ */
+function hyperliquidFileSettings(value, recording, trader) {
+  if (value !== 'hl-recorded' && value !== 'hl-testnet') return null;
+  if (!recording || !trader)
+    throw new HyperliquidFileError(
+      'hl_file_unnamed',
+      `venueForThisFile(${value}) needs { recording, trader }: the recording's name and the wallet address`,
+    );
+  // Live, the file signs with the funded test-network wallet: no key refuses by name, and the trader must be its address.
+  if (value === 'hl-testnet' && hlLiveTrader().address.toLowerCase() !== trader.toLowerCase())
+    throw new HyperliquidFileError('hl_live_trader_mismatch', `hl-testnet records for ${HL_TRADER_KEY_ENV}'s address, not ${trader}`);
+  return { LOCAL_STACK_HL_RECORDING: recording, LOCAL_STACK_HL_TRADER: trader.toLowerCase() };
+}
+
+/** `fn` with each setting in the environment, each put back after. */
+function withSettings(settings, fn) {
+  const saved = Object.fromEntries(Object.keys(settings ?? {}).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, settings ?? {});
+  try {
+    return fn();
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
 }
 
 /** One call to the TEST venue: its JSON answer and status. Amounts travel as decimal strings. */
@@ -72,14 +137,39 @@ async function venueFetch(url, init) {
 /** The stack's second TEST venue (local-test-stack.mjs PORTS['test-venue-b']), on with LOCAL_STACK_USER_VENUE=two. */
 export const TEST_VENUE_B = stackUrl('test-venue-b');
 
+/** A TEST venue's id and name, by its base URL, with the base it was read at. */
+export async function testVenueInfoAt(base) {
+  const { status, body } = await testVenueAt(base, '/venue');
+  expect(status, JSON.stringify(body).slice(0, 300)).toBe(200);
+  expect(body.label).toBe('TEST');
+  return { id: body.venue.id, displayName: body.venue.displayName, base };
+}
+
+/**
+ * A journey prices its orders from its own `/best-prices` read, so on Hyperliquid that read is marked as the journey's
+ * (packages/venue-hyperliquid/src/journey-read.ts, `JOURNEY_READ_HEADER`): recorded live as the answer it got, and
+ * answered so again in a replay, not with the last book its epoch recorded. The simulator ignores the mark.
+ */
+const JOURNEY_READS = new Set(['/best-prices']);
+
 /** One call to either TEST venue by its base URL. */
 export async function testVenueAt(base, path, body) {
   const res = await venueFetch(`${base}${path}`, {
     method: body === undefined ? 'GET' : 'POST',
-    headers: body === undefined ? {} : { 'content-type': 'application/json' },
+    headers: {
+      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      ...(JOURNEY_READS.has(path) ? { 'x-hl-journey-read': '1' } : {}),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return { status: res.status, body: await res.json() };
+}
+
+/** One call to either TEST venue that must answer 200: its JSON answer (a refusal fails the step with its words). */
+export async function venueOk(base, path, body) {
+  const { status, body: out } = await testVenueAt(base, path, body);
+  expect(status, JSON.stringify(out).slice(0, 300)).toBe(200);
+  return out;
 }
 
 /** The venue's id and the chain its signatures name. */
@@ -152,6 +242,23 @@ export async function continueInWallet(page) {
 }
 
 /**
+ * Opens (or refreshes) svc-protocol's signed venue-wallet connection for `who` and `privateKey`, as `/wallet/venue`
+ * does, without visiting that room (whose balance and deposit reads are outside a desk file's Hyperliquid recording).
+ * Required before signed venue actions whenever svc-trade enforces its venue-wallet connection gate (`hl-testnet`).
+ */
+export async function connectVenueWallet(who, privateKey) {
+  const signer = privateKeyToAccount(privateKey);
+  const session = await api(who);
+  const challenged = await session.post('/api/protocol/trpc/venueWallet.challenge', { address: signer.address, origin: ORIGIN });
+  expect(challenged.status, JSON.stringify(challenged.body).slice(0, 400)).toBe(200);
+  const { challenge, message } = challenged.body.result.data;
+  const signature = await signer.signMessage({ message });
+  const opened = await session.post('/api/protocol/trpc/venueWallet.open', { challenge, signature });
+  expect(opened.status, JSON.stringify(opened.body).slice(0, 400)).toBe(200);
+  return opened.body.result.data;
+}
+
+/**
  * Signs in, installs the browser TEST wallet with this run's key on the venue's chain, opens `path` in venue mode and
  * connects the wallet. Returns the wallet (its signature requests are counted).
  */
@@ -164,6 +271,58 @@ export async function openVenueDesk(page, who, path, privateKey) {
   await page.getByRole('button', { name: 'Connect TEST Wallet' }).click();
   await expect(page.getByTestId('venue-wallet-address')).toHaveText(wallet.address);
   return wallet;
+}
+
+/**
+ * Live only, once per worker before any write: the new perp desk opened with the wallet, every watchlist cell brought on
+ * screen, and left until it has asked the venue nothing new for 12 seconds, so the recording holds what every replay of
+ * that desk asks. The account's value and order history are asked for outright: a closed panel reads neither.
+ */
+export function recordPerpDesk(test, venue, run, path) {
+  if (venue.kind !== 'hl-testnet') return;
+  test.beforeAll(async ({ browser }) => {
+    test.setTimeout(240_000);
+    const { account } = run.read();
+    const me = await api(account);
+    doorOk(await me.get(`/api/v1/venue/account-history?owner=${venue.trader}&range=day`));
+    doorOk(await me.get(`/api/v1/venue/orders/history?owner=${venue.trader}`));
+    const page = await browser.newPage();
+    try {
+      const asked = new Set();
+      let newest = Date.now();
+      page.on('request', (r) => {
+        const { pathname, search } = new URL(r.url());
+        const read = `${pathname}${search.replace(/\d{10,}/g, '')}`;
+        if (!pathname.startsWith('/api/v1/venue/') || asked.has(read)) return;
+        asked.add(read);
+        newest = Date.now();
+      });
+      await openVenueDesk(page, account, path, venue.key);
+      const cells = page.getByTestId('venue-contract-list').locator('tbody tr[data-symbol] td');
+      await expect(cells.first()).toBeVisible({ timeout: 30_000 });
+      for (const cell of await cells.all()) await cell.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => Date.now() - newest, { timeout: 90_000, message: 'the desk has asked the venue everything it asks' })
+        .toBeGreaterThan(12_000);
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+/**
+ * The trading session a session-key venue needs before any order, from the desk's own panel, signed once by the wallet;
+ * nothing when this tab's session is already live. The line is waited for first, so a session not yet read is never
+ * taken for one that needs a start.
+ */
+export async function startVenueSession(page) {
+  const session = page.getByTestId('venue-session');
+  const line = session.getByTestId('venue-session-line');
+  await expect(line, "the desk's session line, read from the venue").toBeVisible({ timeout: 30_000 });
+  if ((await line.getAttribute('data-session')) === 'live') return;
+  await session.getByTestId('venue-session-start').click();
+  await continueInWallet(page);
+  await session.locator('[data-testid="venue-session-line"][data-session="live"]').waitFor({ timeout: 60_000 });
 }
 
 /**
@@ -237,4 +396,50 @@ export function venueWrites(page) {
     if (r.method() === 'POST' && (p === '/api/v1/venue/prepare' || p === '/api/v1/venue/submit')) sent.push(p);
   });
   return sent;
+}
+
+/** A reply our door accepted: its body, or the step fails with what it said. */
+export function doorOk(res) {
+  expect(res.status, JSON.stringify(res.body).slice(0, 600)).toBe(200);
+  return res.body;
+}
+
+/** A prepared venue action signed by a wallet key, in the shape our door's submit takes. */
+export async function signPrepared(key, prepared) {
+  const t = prepared.typedData;
+  const signature = await key.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+  return { digest: prepared.digest, signature, signedBy: key.address.toLowerCase() };
+}
+
+/** One action the person's own wallet signs, through our door: prepared, signed, sent, and accepted by the venue. */
+export async function walletDoorAct(session, key, { subAccount = null, intent, actionKey = null }) {
+  const owner = key.address.toLowerCase();
+  const prepared = doorOk(
+    await session.post('/api/v1/venue/prepare', { owner, subAccount, signer: { role: 'owner', address: owner }, intent, actionKey }),
+  );
+  const sent = doorOk(
+    await session.post('/api/v1/venue/submit', { actionKey: prepared.actionKey, signature: await signPrepared(key, prepared.prepared) }),
+  );
+  expect(sent.outcome, JSON.stringify(sent.outcome).slice(0, 300)).toMatchObject({ definite: true, accepted: true });
+  return sent;
+}
+
+/** Keys sorted, no spaces: the canonical form svc-trade hashes (services/svc-trade/src/admin/common.ts payloadHash). */
+function canonical(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  const keys = Object.keys(value)
+    .filter((k) => value[k] !== undefined)
+    .sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`).join(',')}}`;
+}
+/** The payload hash svc-trade binds an operator's two-person change to (`sha256:` over the canonical body). */
+export const tradePayloadHash = (body) => `sha256:${createHash('sha256').update(canonical(body)).digest('hex')}`;
+
+/**
+ * An action signed by what signs it: on the simulator (`sessionVenue` false) the wallet's "Check before you sign" sheet
+ * is passed; on Hyperliquid (live or replayed) the trading session key signed it already, so no sheet opens.
+ */
+export async function signedByWhatSigns(page, sessionVenue) {
+  if (!sessionVenue) await continueInWallet(page);
 }

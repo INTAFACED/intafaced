@@ -1,74 +1,66 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+// volt-room: /trade/screener
+import { TradeSubNav } from '../../../screens/trade/TradeSubNav';
+import { useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
 import { ohlcvSchema } from '@intafaced/exchange-contract/schemas';
-import type { SavedScreen } from '@intafaced/contracts/watchlists-preferences';
-import { RecordListTemplate, type RoomState } from '@intafaced/ui/lit/templates';
-import { Button, Checkbox, Input, Sparkline } from '@intafaced/ui';
-import { fmtAmount, fmtPct, fmtPrice, useMarkets, useSparklines, useTickers, type TickerRow } from '../../../data';
+import { RecordListTemplate, Sparkline, type RoomState } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox, Select } from '@intafaced/ui/lit';
+import {
+  fmtAmount,
+  fmtPct,
+  fmtPrice,
+  openSpot,
+  pickSource,
+  useMarkets,
+  useSparklines,
+  useTickers,
+  useVenueDays,
+  useVenueMarketStates,
+  useVenueTickers,
+  type TickerRow,
+} from '../../../data';
 import { useSession } from '../../session';
-import { chartHrefFor, useSavedScreens, useWatchlists } from '../../watchlists';
+import { chartHrefFor, useWatchlists } from '../../watchlists';
 import {
   BLANK_FILTERS,
+  BOUNDS,
   DEFAULT_COLUMNS,
-  SCREEN_COLUMNS,
+  SCREEN_STARTS,
   SCREEN_TIMEFRAMES,
-  boundOf,
-  findByName,
-  isBadBound,
+  columnsFor,
+  draftOf,
   isCandleTimeframe,
+  kindOf,
   listSymbols,
+  orderRows,
   orderedColumns,
   resultsCsv,
   resultsFileName,
   screen,
-  screenId,
+  startOf,
   timeframeChange,
-  withScreen,
+  volumeOf,
   type CandleRow,
   type FilterStep,
   type Row,
   type ScreenColumn,
   type ScreenFilters,
+  type ScreenKind,
+  type ScreenSort,
+  type ScreenStart,
   type ScreenTimeframe,
 } from './model';
+import { BoundFields, useFilterDraft } from './BoundFields';
+import { SavedScreens, useScreenSaves } from './SavedScreens';
 import { screenerCopy } from './screener-copy';
 
 /**
  * The screener, /trade/screener (C-alerts-scan-07; J-charts-desk-12), on the record-list template. It screens the listed spot
- * markets and their tickers in the client: quote, 24 h change, 24 h volume and a last price range, over every market or one
+ * markets, or the venue's perpetuals, and their tickers in the client: quote, 24 h change, 24 h volume and a last price range, over every market or one
  * of the person's watchlists. Columns and the change column's timeframe are the person's pick; a 1 h, 4 h or 1 d change is
  * read from the candle route. A screen is kept on the account (`trade.screens`) under the owner's cap; a blank cap refuses
  * the save. A view only: nothing here places an order or changes a market.
  */
-
-type BoundKey = 'changeMin' | 'changeMax' | 'volumeMin' | 'lastMin' | 'lastMax';
-const BOUNDS: readonly BoundKey[] = ['changeMin', 'changeMax', 'volumeMin', 'lastMin', 'lastMax'];
-type Draft = Record<BoundKey, string> & { quote: string; over: string };
-const BLANK_DRAFT: Draft = { quote: '', changeMin: '', changeMax: '', volumeMin: '', lastMin: '', lastMax: '', over: 'all' };
-
-const draftOf = (filters: ScreenFilters): Draft => ({
-  quote: filters.quote ?? '',
-  changeMin: filters.changeMin ?? '',
-  changeMax: filters.changeMax ?? '',
-  volumeMin: filters.volumeMin ?? '',
-  lastMin: filters.lastMin ?? '',
-  lastMax: filters.lastMax ?? '',
-  over: filters.universe === 'list' && filters.listId ? `list:${filters.listId}` : 'all',
-});
-
-const filtersOf = (draft: Draft): ScreenFilters => {
-  const listId = draft.over.startsWith('list:') ? draft.over.slice(5) : null;
-  return {
-    quote: draft.quote === '' ? null : draft.quote,
-    changeMin: boundOf(draft.changeMin),
-    changeMax: boundOf(draft.changeMax),
-    volumeMin: boundOf(draft.volumeMin),
-    lastMin: boundOf(draft.lastMin),
-    lastMax: boundOf(draft.lastMax),
-    universe: listId ? 'list' : 'all',
-    listId,
-  };
-};
 
 type Cell = { state: 'value'; ratio: string } | { state: 'no-history' } | { state: 'not-served' } | { state: 'loading' };
 const candlesSchema = z.array(ohlcvSchema);
@@ -114,32 +106,49 @@ function useTimeframeChanges(symbols: readonly string[], tf: ScreenTimeframe, ti
   };
 }
 
-type RefusalWords = 'capUnset' | 'capExceeded' | 'versionConflict' | 'notSaved';
-function refusalWords(code: string): RefusalWords {
-  if (code === 'identity.saved_screen_cap_unset') return 'capUnset';
-  if (code === 'identity.saved_screen_cap_exceeded') return 'capExceeded';
-  if (code === 'preferences.version_conflict') return 'versionConflict';
-  return 'notSaved';
+/**
+ * The markets of one kind, their prices and, for perpetuals, their funding, from the one market catalogue: the spot markets
+ * that take an order (the venue's while its door is on here, our own book's where it is off; intafaced issue 13383), or the
+ * venue's own contracts.
+ */
+function useScreenMarkets(kind: ScreenKind) {
+  const own = useMarkets();
+  const ownTickers = useTickers({ intervalMs: 5000 });
+  const states = useVenueMarketStates();
+  const prices = useVenueTickers();
+  return useMemo(() => {
+    const catalogue = pickSource(states, own, ownTickers, prices);
+    if (kind === 'spot') return { ...openSpot(catalogue), funding: undefined };
+    const listed = states.status === 'ready' ? states.data.value.markets : [];
+    return {
+      markets: catalogue.perpetuals,
+      tickers: catalogue.tickers,
+      funding: Object.fromEntries(listed.map((m) => [m.symbol, m.funding1h ?? null])),
+    };
+  }, [kind, states, own, ownTickers, prices]);
 }
 
 export function ScreenerRoom() {
   const { t } = screenerCopy.useCopy();
   const { userId } = useSession();
-  const markets = useMarkets();
-  const tickers = useTickers({ intervalMs: 5000 });
   const lists = useWatchlists();
-  const screens = useSavedScreens();
 
-  const [draft, setDraft] = useState<Draft>(BLANK_DRAFT);
   const [applied, setApplied] = useState<ScreenFilters>(BLANK_FILTERS);
-  const [bad, setBad] = useState<string | null>(null);
+  const { draft, setDraft, bad, submit } = useFilterDraft(BLANK_FILTERS, setApplied);
   const [columns, setColumns] = useState<ScreenColumn[]>([...DEFAULT_COLUMNS]);
-  const [tf, setTf] = useState<ScreenTimeframe>('24h');
+  const [pickedTf, setTf] = useState<ScreenTimeframe>('24h');
+  const [sort, setSort] = useState<ScreenSort | undefined>();
   const [view, setView] = useState<'table' | 'chart'>('table');
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [replacing, setReplacing] = useState<SavedScreen | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const kind = kindOf(applied);
+  const tf = kind === 'spot' ? pickedTf : '24h';
+  const { markets, tickers, funding } = useScreenMarkets(kind);
+  const saves = useScreenSaves(() => ({
+    filters: applied,
+    columns: orderedColumns(columns),
+    changeTimeframe: tf,
+    ...(sort ? { sort } : {}),
+  }));
+  const { screens, openScreen } = saves;
 
   const marketRows = useMemo(() => (markets.status === 'ready' ? markets.data : []), [markets]);
   const tickerMap = tickers.status === 'ready' ? tickers.data : undefined;
@@ -149,15 +158,16 @@ export function ScreenerRoom() {
     [applied.universe, applied.listId, lists.value],
   );
   const listGone = applied.universe === 'list' && universe === null;
-  const screened = useMemo(
-    () => screen(marketRows, tickerMap, applied, listGone ? [] : universe),
-    [marketRows, tickerMap, applied, universe, listGone],
-  );
+  const screened = useMemo(() => {
+    const { rows, removedBy } = screen(marketRows, tickerMap, applied, listGone ? [] : universe, funding);
+    return { rows: orderRows(rows, sort, kindOf(applied)), removedBy };
+  }, [marketRows, tickerMap, applied, universe, listGone, funding, sort]);
   const symbols = screened.rows.map((row) => row.market.symbol);
   const changeOf = useTimeframeChanges(symbols, tf, tickerMap);
-  const sparks = useSparklines(view === 'chart' ? symbols : []);
-  const shown = orderedColumns(columns);
-  const openScreen = screens.value.find((item) => item.id === openId) ?? null;
+  const sparks = useSparklines(view === 'chart' && kind === 'spot' ? symbols : []);
+  const days = useVenueDays(view === 'chart' && kind === 'perpetual' ? symbols : []);
+  const offered = columnsFor(kind);
+  const shown = offered.filter((column) => columns.includes(column));
   const signedIn = userId != null;
 
   const listsRead = !signedIn || lists.status === 'ready' || lists.status === 'error';
@@ -169,76 +179,27 @@ export function ScreenerRoom() {
         ? 'loading'
         : 'ready';
 
-  const onApply = (event: FormEvent) => {
-    event.preventDefault();
-    const label: Record<BoundKey, string> = {
-      changeMin: t('changeMin'),
-      changeMax: t('changeMax'),
-      volumeMin: t('volumeMin'),
-      lastMin: t('lastMin'),
-      lastMax: t('lastMax'),
-    };
-    const wrong = BOUNDS.find((key) => isBadBound(draft[key]));
-    if (wrong) {
-      setBad(t('badBound', { label: label[wrong], value: draft[wrong] }));
-      return;
-    }
-    setBad(null);
-    setApplied(filtersOf(draft));
-  };
-
   const open = (id: string) => {
-    const saved = screens.value.find((item) => item.id === id);
-    setNotice(null);
-    setReplacing(null);
-    if (!saved) {
-      setOpenId(null);
-      return;
-    }
-    setOpenId(saved.id);
-    setName(saved.name);
+    const saved = saves.open(id);
+    if (!saved) return;
     setDraft(draftOf(saved.filters));
     setApplied(saved.filters);
     setColumns(orderedColumns(saved.columns));
     setTf(saved.changeTimeframe);
-  };
-
-  const store = async (record: SavedScreen, done: 'savedDone' | 'updatedDone') => {
-    const outcome = await screens.commit((current) => withScreen(current ?? [], record));
-    if (outcome.ok) {
-      setOpenId(record.id);
-      setNotice(t(done, { name: record.name }));
-    } else setNotice(t(refusalWords(outcome.code)));
-  };
-
-  const current = (id: string, screenName: string): SavedScreen => ({
-    id,
-    name: screenName.trim(),
-    filters: applied,
-    columns: orderedColumns(columns),
-    changeTimeframe: tf,
-  });
-
-  const onSave = () => {
-    setNotice(null);
-    const trimmed = name.trim();
-    if (!trimmed) {
-      setNotice(t('nameNeeded'));
-      return;
-    }
-    const existing = findByName(screens.value, trimmed);
-    if (existing) {
-      setReplacing(existing);
-      return;
-    }
-    void store(current(screenId(trimmed), trimmed), 'savedDone');
+    setSort(saved.sort);
   };
 
   const onExport = () => {
-    const csv = resultsCsv(screened.rows, columns, tf, (row) => {
-      const cell = changeOf(row.market.symbol);
-      return cell.state === 'value' ? cell.ratio : null;
-    });
+    const csv = resultsCsv(
+      screened.rows,
+      shown,
+      tf,
+      (row) => {
+        const cell = changeOf(row.market.symbol);
+        return cell.state === 'value' ? cell.ratio : null;
+      },
+      kind,
+    );
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     const anchor = document.createElement('a');
     anchor.href = url;
@@ -279,146 +240,98 @@ export function ScreenerRoom() {
   const listName = (id: string | null) => lists.value.find((item) => item.id === id)?.name ?? id ?? '';
   const appliedLine = [
     openScreen ? t('appliedScreen', { name: openScreen.name }) : null,
+    kind === 'perpetual' ? t('appliedPerpetuals') : null,
     applied.universe === 'list' ? t('appliedOverList', { name: listName(applied.listId) }) : t('appliedOverAll'),
     ...(['quote', ...BOUNDS] as const).map(named),
   ]
     .filter(Boolean)
     .join(' · ');
 
-  const field = (key: BoundKey) => (
-    <label key={key}>
-      <span>{t(key)}</span>
-      <Input aria-label={t(key)} value={draft[key]} onValueChange={(value) => setDraft({ ...draft, [key]: value })} />
-    </label>
-  );
-
   const filtersSlot = (
-    <form aria-label={t('filters')} onSubmit={onApply}>
-      <label>
-        <span>{t('over')}</span>
-        <select value={draft.over} onChange={(event) => setDraft({ ...draft, over: event.target.value })}>
-          <option value="all">{t('overAll')}</option>
-          {lists.value.map((list) => (
-            <option key={list.id} value={`list:${list.id}`}>
-              {t('overList', { name: list.name })}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        <span>{t('quote')}</span>
-        <select value={draft.quote} onChange={(event) => setDraft({ ...draft, quote: event.target.value })}>
-          <option value="">{t('anyQuote')}</option>
-          {quotes.map((quote) => (
-            <option key={quote} value={quote}>
-              {quote}
-            </option>
-          ))}
-        </select>
-      </label>
-      {BOUNDS.map(field)}
-      <Button type="submit">{t('apply')}</Button>
+    <form aria-label={t('filters')} onSubmit={submit}>
+      <Select
+        label={t('kind')}
+        value={draft.kind}
+        onChange={(value) => setDraft({ ...draft, kind: value as ScreenKind, quote: '' })}
+        options={[
+          { value: 'spot', label: t('kind_spot') },
+          { value: 'perpetual', label: t('kind_perpetual') },
+        ]}
+      />
+      <Select
+        label={t('over')}
+        value={draft.over}
+        onChange={(value) => setDraft({ ...draft, over: value })}
+        options={[
+          { value: 'all', label: t('overAll') },
+          ...lists.value.map((list) => ({ value: `list:${list.id}`, label: t('overList', { name: list.name }) })),
+        ]}
+      />
+      <Select
+        label={t('quote')}
+        value={draft.quote}
+        onChange={(value) => setDraft({ ...draft, quote: value })}
+        options={[{ value: '', label: t('anyQuote') }, ...(draft.kind === kind ? quotes : [])]}
+      />
+      <BoundFields draft={draft} setDraft={setDraft} />
+      <Button type="submit" tone="primary">
+        {t('apply')}
+      </Button>
       {bad ? <p role="alert">{bad}</p> : null}
       <p data-testid="screener-applied">{appliedLine}</p>
       {!signedIn ? <p>{t('signInToSave')}</p> : null}
     </form>
   );
 
+  const columnLabel = (column: ScreenColumn) =>
+    column === 'change'
+      ? t('col_change', { tf: t(`tfShort_${tf}`) })
+      : t(column === 'volume' && kind === 'perpetual' ? 'col_volume_perpetual' : `col_${column}`);
+
   const toolsSlot = (
-    <div>
-      <fieldset role="group" aria-label={t('columns')}>
-        <legend>{t('columns')}</legend>
-        {SCREEN_COLUMNS.map((column) => (
-          <label key={column}>
-            <Checkbox
-              checked={columns.includes(column)}
-              onCheckedChange={(on) => setColumns(on ? orderedColumns([...columns, column]) : columns.filter((item) => item !== column))}
-            />
-            {column === 'change' ? t('col_change', { tf: t(`tfShort_${tf}`) }) : t(`col_${column}`)}
-          </label>
+    <div className="lt-stack">
+      <div className="lt-stack" role="group" aria-labelledby="screener-columns">
+        <span id="screener-columns" className="lt-hint">
+          {t('columns')}
+        </span>
+        {offered.map((column) => (
+          <Checkbox
+            key={column}
+            checked={columns.includes(column)}
+            onCheckedChange={(on) => setColumns(on ? orderedColumns([...columns, column]) : columns.filter((item) => item !== column))}
+          >
+            {columnLabel(column)}
+          </Checkbox>
         ))}
-      </fieldset>
-      <label>
-        <span>{t('timeframe')}</span>
-        <select value={tf} onChange={(event) => setTf(event.target.value as ScreenTimeframe)}>
-          {SCREEN_TIMEFRAMES.map((item) => (
-            <option key={item} value={item}>
-              {t(`tf_${item}`)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p>{t('timeframeNote')}</p>
+      </div>
+      <Select
+        label={t('timeframe')}
+        value={tf}
+        onChange={(value) => setTf(value as ScreenTimeframe)}
+        options={(kind === 'spot' ? SCREEN_TIMEFRAMES : (['24h'] as const)).map((item) => ({ value: item, label: t(`tf_${item}`) }))}
+      />
+      {kind === 'spot' ? <p>{t('timeframeNote')}</p> : null}
+      <Select
+        label={t('sort')}
+        value={startOf(sort) ?? ''}
+        onChange={(value) => setSort(value === '' ? undefined : SCREEN_STARTS[value as ScreenStart])}
+        options={[
+          { value: '', label: t('sort_listing') },
+          ...(['gainers', 'losers', 'volume', ...(kind === 'perpetual' ? (['funding'] as const) : [])] as const).map((start) => ({
+            value: start,
+            label: t(`sort_${start}`),
+          })),
+        ]}
+      />
       <div role="group" aria-label={t('view')}>
-        <Button type="button" variant="secondary" size={32} aria-pressed={view === 'table'} onClick={() => setView('table')}>
+        <Button type="button" tone="secondary" aria-pressed={view === 'table'} onClick={() => setView('table')}>
           {t('viewTable')}
         </Button>
-        <Button type="button" variant="secondary" size={32} aria-pressed={view === 'chart'} onClick={() => setView('chart')}>
+        <Button type="button" tone="secondary" aria-pressed={view === 'chart'} onClick={() => setView('chart')}>
           {t('viewChart')}
         </Button>
       </div>
-      {signedIn ? (
-        <div>
-          <label>
-            <span>{t('saved')}</span>
-            <select value={openId ?? ''} onChange={(event) => open(event.target.value)} disabled={screens.status !== 'ready'}>
-              <option value="">{screens.value.length === 0 ? t('savedNone') : t('savedPick')}</option>
-              {screens.value.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {screens.status === 'error' ? (
-            <p role="alert">
-              {t('savedLoadFailed')}{' '}
-              <Button type="button" variant="secondary" size={32} onClick={screens.reload}>
-                {t('retry')}
-              </Button>
-            </p>
-          ) : null}
-          <label>
-            <span>{t('screenName')}</span>
-            <Input aria-label={t('screenName')} value={name} maxLength={60} onValueChange={setName} />
-          </label>
-          <Button type="button" variant="secondary" size={32} onClick={onSave} disabled={screens.status !== 'ready' || screens.busy}>
-            {t('save')}
-          </Button>
-          {openScreen ? (
-            <Button
-              variant="secondary"
-              size={32}
-              type="button"
-              onClick={() => void store(current(openScreen.id, openScreen.name), 'updatedDone')}
-              disabled={screens.status !== 'ready' || screens.busy}
-            >
-              {t('update', { name: openScreen.name })}
-            </Button>
-          ) : null}
-          {replacing ? (
-            <div role="alertdialog" aria-label={t('replaceAsk', { name: replacing.name })}>
-              <p>{t('replaceAsk', { name: replacing.name })}</p>
-              <Button
-                variant="secondary"
-                size={32}
-                type="button"
-                onClick={() => {
-                  const target = replacing;
-                  setReplacing(null);
-                  void store(current(target.id, target.name), 'savedDone');
-                }}
-              >
-                {t('replace')}
-              </Button>
-              <Button type="button" variant="secondary" size={32} onClick={() => setReplacing(null)}>
-                {t('keep')}
-              </Button>
-            </div>
-          ) : null}
-          {notice ? <p role="status">{notice}</p> : null}
-        </div>
-      ) : null}
+      {signedIn ? <SavedScreens saves={saves} open={open} /> : null}
     </div>
   );
 
@@ -431,9 +344,9 @@ export function ScreenerRoom() {
           ? t('loadingCell')
           : cell.state === 'not-served'
             ? t('notServed')
-            : t('noHistory');
+            : t(kind === 'spot' ? 'noHistory' : 'notPublished');
     return (
-      <td key="change" data-column="change" data-state={cell.state}>
+      <td key="change" data-column="change" data-align="end" data-state={cell.state} data-label={columnLabel('change')}>
         {text}
       </td>
     );
@@ -441,23 +354,30 @@ export function ScreenerRoom() {
 
   const valueCell = (row: Row, column: Exclude<ScreenColumn, 'change'>) => {
     const ticker = row.ticker;
-    const value = { last: ticker?.last, volume: ticker?.baseVolume24h, high: ticker?.high24h, low: ticker?.low24h }[column] ?? null;
-    const text = value === null ? t('noHistory') : column === 'volume' ? fmtAmount(value) : fmtPrice(value, row.market.tickSize);
+    const value =
+      { last: ticker?.last, volume: volumeOf(row, kind), high: ticker?.high24h, low: ticker?.low24h, funding: row.funding }[column] ?? null;
+    const known = (figure: string) =>
+      column === 'funding'
+        ? fmtPct(figure, { places: 4 })
+        : column === 'volume'
+          ? fmtAmount(figure, { compact: kind === 'perpetual' })
+          : fmtPrice(figure, row.market.tickSize);
+    const text = value === null ? t(kind === 'spot' ? 'noHistory' : 'notPublished') : known(value);
     return (
-      <td key={column} data-column={column}>
+      <td key={column} data-column={column} data-align="end" data-label={columnLabel(column)}>
         {text}
       </td>
     );
   };
 
   const table = (
-    <table aria-label={t('results')}>
+    <table className="lt-table" aria-label={t('results')}>
       <thead>
         <tr>
           <th scope="col">{t('col_symbol')}</th>
           {shown.map((column) => (
-            <th key={column} scope="col">
-              {column === 'change' ? t('col_change', { tf: t(`tfShort_${tf}`) }) : t(`col_${column}`)}
+            <th key={column} scope="col" data-align="end">
+              {columnLabel(column)}
             </th>
           ))}
         </tr>
@@ -476,10 +396,11 @@ export function ScreenerRoom() {
   );
 
   const sparkData = sparks.status === 'ready' ? sparks.data : {};
+  const dayData = days.status === 'ready' ? days.data : {};
   const grid = (
     <ul aria-label={t('charts')}>
       {screened.rows.map((row) => {
-        const points = sparkData[row.market.symbol] ?? [];
+        const points = sparkData[row.market.symbol] ?? dayData[row.market.symbol]?.closes ?? [];
         const cell = changeOf(row.market.symbol);
         return (
           <li key={row.market.symbol} data-symbol={row.market.symbol}>
@@ -491,7 +412,7 @@ export function ScreenerRoom() {
                 <Sparkline values={points} label={t('chartLabel', { symbol: row.market.symbol })} />
               </div>
             ) : (
-              <p data-chart={sparks.status === 'loading' ? 'loading' : 'no-history'}>{t('chartNone')}</p>
+              <p data-chart={sparks.status === 'loading' || days.status === 'loading' ? 'loading' : 'no-history'}>{t('chartNone')}</p>
             )}
             <p>
               {fmtPrice(row.ticker?.last ?? null, row.market.tickSize)} · {cell.state === 'value' ? fmtPct(cell.ratio) : t('noHistory')}
@@ -506,6 +427,7 @@ export function ScreenerRoom() {
   return (
     <div data-testid="screener-room" data-status={status}>
       <RecordListTemplate
+        section={<TradeSubNav />}
         title={t('title')}
         description={t('description')}
         mode="pro"
@@ -513,13 +435,13 @@ export function ScreenerRoom() {
         filters={filtersSlot}
         tools={toolsSlot}
         export={
-          <Button type="button" variant="secondary" size={32} onClick={onExport}>
+          <Button type="button" tone="secondary" onClick={onExport}>
             {t('exportCsv')}
           </Button>
         }
         summary={
           <div>
-            <p data-testid="screener-count">{t(total === 1 ? 'count_one' : 'count_other', { count: String(total) })}</p>
+            <p data-testid="screener-count">{t('count', { count: String(total) })}</p>
             {tickers.status === 'error' || tickers.status === 'refused' ? <p role="alert">{t('pricesFailed')}</p> : null}
           </div>
         }

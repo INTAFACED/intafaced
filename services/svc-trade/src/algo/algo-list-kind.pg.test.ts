@@ -15,6 +15,7 @@ import type { Market } from '../spot/types.js';
 import { listAlgoParents, TRADE_ALGO_LIST_KIND_INVALID } from './algo-list.js';
 import { SqlTwapParentStore } from './parent-store.js';
 import type { AlgoKind, TwapParent } from './types.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -79,12 +80,19 @@ describe('algo list kind filter (shared test postgres)', () => {
 
   beforeEach(async () => {
     await sql`TRUNCATE trade.fills, trade.orders, trade.algo_parents, trade.markets RESTART IDENTITY CASCADE`;
-    const trade = new TradeService(sql, new MemoryLedger(), new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
-      feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-      marketLifecycle: READY_MARKET_LIFECYCLE,
-      spotEnabled: true,
-      marketSlippageCapBps: 200,
-    });
+    const trade = new TradeService(
+      sql,
+      tradeLedgerOver(new MemoryLedger()),
+      new StubMatching(),
+      new StubPerks(),
+      new MemoryEventBus('svc-trade'),
+      {
+        feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
+        marketLifecycle: READY_MARKET_LIFECYCLE,
+        spotEnabled: true,
+        marketSlippageCapBps: 200,
+      },
+    );
     btc = await trade.listMarket({
       symbol: 'BTC/USDT',
       baseAsset: 'BTC',

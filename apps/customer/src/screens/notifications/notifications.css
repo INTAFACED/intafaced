@@ -633,3 +633,9 @@
     }
   }
 }
+
+/* Unlayered: the kit's popover caps its measure outside any layer, so the bell's own width (UI-SPEC 5.12, its
+   `w-[400px] max-w-[…]` classes) comes back from the layers. */
+.lt-pop.nf-pop {
+  max-inline-size: revert-layer;
+}

@@ -21,7 +21,7 @@ import {
   supportTicketCategorySchema,
   supportTicketEventKindSchema,
   supportTicketStatusSchema,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/support';
 import { READER_ACTOR_PREFIX, feedbackRateCutoff, feedbackRequestCopy } from './kb-feedback.js';
 import { assertKbArticle, KbCatalogError, PLATFORM_KB_SPINE, kbVersionOf, toPublicKb } from './kb-catalog.js';
 import { checkTransition, isTerminal } from './lifecycle.js';
@@ -198,10 +198,7 @@ export type TicketMergeRecord = {
 };
 
 /** Both requests below resolved and held by the same requester account. Nothing else allows a merge. */
-export function mergeAllowed(
-  source: Pick<SupportTicket, 'status' | 'userId'>,
-  survivor: Pick<SupportTicket, 'status' | 'userId'>,
-): boolean {
+function mergeAllowed(source: Pick<SupportTicket, 'status' | 'userId'>, survivor: Pick<SupportTicket, 'status' | 'userId'>): boolean {
   const live = (status: SupportTicketStatus) => status === 'open' || status === 'pending' || status === 'on_hold';
   return live(source.status) && live(survivor.status) && source.userId === survivor.userId;
 }
@@ -209,7 +206,7 @@ export function mergeAllowed(
 /** `not_allowed` covers a resolved or closed request, two accounts, and a source already merged elsewhere. */
 export type MergeTicketsResult =
   | { readonly status: 'ok'; readonly merge: TicketMergeRecord; readonly replay: boolean }
-  | { readonly status: 'refuse'; readonly reason: 'not_found' | 'not_allowed' };
+  | { readonly status: 'refuse'; readonly reason: 'not_found' | 'not_allowed' | 'settle' };
 
 export type MergePreviewResult =
   | {
@@ -447,10 +444,10 @@ export type PutKbRevisionInput =
     };
 
 /** Event-trail note bound (`supportTicketEventSchema.note`). A rating note uses the same bound. */
-export const RATING_NOTE_MAX = 500;
+const RATING_NOTE_MAX = 500;
 /** No customer rating range exists on this service. Integers 1 through 5. */
-export const RATING_SCORE_MIN = 1;
-export const RATING_SCORE_MAX = 5;
+const RATING_SCORE_MIN = 1;
+const RATING_SCORE_MAX = 5;
 
 export type TicketRating = {
   ticketId: string;
@@ -1237,6 +1234,10 @@ export class MemorySupportStore implements SupportStore {
         : { status: 'refuse', reason: 'not_allowed' };
     }
     if (!mergeAllowed(source, survivor)) return { status: 'refuse', reason: 'not_allowed' };
+    // A merge closes the source: the same settlement check as any other close.
+    const reasons = (this.cases.get(input.sourceId) ?? []).map((file) => file.reason);
+    const settle = settlementRefusal({ toStatus: 'closed', category: source.category, reasons });
+    if (settle) return settle;
 
     const now = new Date().toISOString();
     const moved = this.comments.get(input.sourceId) ?? [];
@@ -1391,6 +1392,17 @@ export class MemorySupportStore implements SupportStore {
       note: `assign:${input.assigneeId}`,
       at: updated.updatedAt,
     });
+    if (ticket.status !== updated.status) {
+      this.record({
+        ticketId: ticket.id,
+        kind: 'status_changed',
+        actorId: input.operatorId,
+        actorRole: 'operator',
+        fromStatus: ticket.status,
+        toStatus: updated.status,
+        at: updated.updatedAt,
+      });
+    }
     return { status: 'ok', ticket: updated };
   }
 
@@ -1912,6 +1924,7 @@ const RateReceiptRow = z.object({ result: storedObject<RateByOwnerResult>() });
 const FeedbackReceiptRow = z.object({ result: storedObject<RecordFeedbackResult>() });
 const AttachReceiptRow = z.object({ result: z.object({ attachment: storedObject<AttachmentMeta>() }) });
 const TicketOwnerStatusRow = z.object({ id: z.string(), user_id: z.string(), status: supportTicketStatusSchema });
+const TicketOwnerStatusCategoryRow = TicketOwnerStatusRow.extend({ category: supportTicketCategorySchema });
 const TicketStatusRow = z.object({ status: supportTicketStatusSchema });
 const TicketStatusCategoryRow = z.object({ status: supportTicketStatusSchema, category: supportTicketCategorySchema });
 const TicketOwnerRow = z.object({ user_id: z.string() });
@@ -2266,9 +2279,9 @@ export class PostgresSupportStore implements SupportStore {
     return this.sql.begin(async (tx): Promise<MergeTicketsResult> => {
       // Lower id first, so two merges over the same pair in opposite directions cannot wait on each other.
       const ids = [input.sourceId, input.survivorId].sort();
-      const locked = TicketOwnerStatusRow.array().parse(
+      const locked = TicketOwnerStatusCategoryRow.array().parse(
         await tx`
-        SELECT id, user_id, status FROM support.tickets WHERE id IN (${ids[0]!}, ${ids[1]!}) ORDER BY id FOR UPDATE
+        SELECT id, user_id, status, category FROM support.tickets WHERE id IN (${ids[0]!}, ${ids[1]!}) ORDER BY id FOR UPDATE
       `,
       );
       const source = locked.find((r) => r.id === input.sourceId);
@@ -2289,6 +2302,14 @@ export class PostgresSupportStore implements SupportStore {
       if (!mergeAllowed({ status: source.status, userId: source.user_id }, { status: survivor.status, userId: survivor.user_id })) {
         return { status: 'refuse', reason: 'not_allowed' };
       }
+      // A merge closes the source: the same settlement check as any other close. Read under the ticket lock.
+      const reasonRows = CaseReasonRow.array().parse(
+        await tx`
+        SELECT reason FROM support.case_files WHERE ticket_id = ${input.sourceId}
+      `,
+      );
+      const settle = settlementRefusal({ toStatus: 'closed', category: source.category, reasons: reasonRows.map((row) => row.reason) });
+      if (settle) return settle;
 
       const comments = await tx`UPDATE support.comments SET ticket_id = ${input.survivorId} WHERE ticket_id = ${input.sourceId}`;
       const files = await tx`UPDATE support.ticket_attachments SET ticket_id = ${input.survivorId} WHERE ticket_id = ${input.sourceId}`;
@@ -2516,6 +2537,17 @@ export class PostgresSupportStore implements SupportStore {
         actorRole: 'operator',
         note: `assign:${assigneeId}`,
       });
+      // fromStatus comes from the locked row, as in claimTicket.
+      if (existing.status !== assigned[0].status) {
+        await insertEvent(tx, {
+          ticketId: input.ticketId,
+          kind: 'status_changed',
+          actorId: operatorId,
+          actorRole: 'operator',
+          fromStatus: existing.status,
+          toStatus: assigned[0].status,
+        });
+      }
       return { status: 'ok', ticket: ticketFromPg(assigned[0]) };
     });
   }

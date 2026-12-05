@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
@@ -13,6 +13,7 @@ import { STAKE_TIERS, stakeWeight, unlockDate } from './economics/staking.js';
 import { createTokenRouter } from './router.js';
 import { publishedStakeTiers, stakingAssetPublication } from './terms.js';
 import { TokenService, previewStakeTerms, type TokenError } from './token-service.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 /**
  * Owner reads: published terms, stake/unstake preview, yield and revenue-share
@@ -96,7 +97,7 @@ describe('published terms', () => {
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_h8a_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -143,7 +144,7 @@ describe('token owner reads', () => {
     `;
     ledger = new MemoryLedger();
     const bus = new MemoryEventBus('svc-token');
-    token = new TokenService(sql, ledger, bus, {
+    token = new TokenService(sql, tokenLedgerOver(ledger), bus, {
       assetId: 'IFC',
       loadParamsFromDb: false,
       emission: { initialEpochReward: amt('1'), halvingIntervalEpochs: 2, maxSupply: amt('10') },
@@ -151,7 +152,12 @@ describe('token owner reads', () => {
       feeScheduleTtlMs: 0,
       emissionEpochMs: 0,
     });
-    scheduled = new TokenService(sql, ledger, bus, { assetId: 'IFC', loadParamsFromDb: true, feeScheduleTtlMs: 0, emissionEpochMs: 0 });
+    scheduled = new TokenService(sql, tokenLedgerOver(ledger), bus, {
+      assetId: 'IFC',
+      loadParamsFromDb: true,
+      feeScheduleTtlMs: 0,
+      emissionEpochMs: 0,
+    });
   });
 
   async function fund(userId: string, amount: string) {

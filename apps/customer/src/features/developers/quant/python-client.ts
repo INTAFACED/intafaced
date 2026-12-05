@@ -1,7 +1,7 @@
 // The strategy API Python client, as served on /developers/quant for download (J-algo-dev-16 #1). It is the text of
 // sdks/python/intafaced_quant/client.py, line for line; python-client.test.ts fails when the two differ. Regenerate it with
 // node -e from that file rather than editing it here.
-export const QUANT_PYTHON_CLIENT_LINES: readonly string[] = [
+const QUANT_PYTHON_CLIENT_LINES: readonly string[] = [
   '"""Strategy API client (J-algo-dev-14, J-algo-dev-16).',
   '',
   "An API key reaches svc-quant's strategy procedures over tRPC (a query as `?input=<JSON>`, a mutation as a JSON body)",
@@ -26,6 +26,9 @@ export const QUANT_PYTHON_CLIENT_LINES: readonly string[] = [
   '',
   '_QUANT = "api/quant/trpc/"',
   '_LIVE = "api/v1/quant/live-runs"',
+  '# The dated API version this release was written against, sent on every call (`intafaced-version`). A pin, not the',
+  '# newest: a later API version does not change what this release sends.',
+  'API_VERSION = "2026-11-20"',
   '',
   '',
   'class QuantApiError(Exception):',
@@ -107,7 +110,11 @@ export const QUANT_PYTHON_CLIENT_LINES: readonly string[] = [
   '        if body is not None:',
   '            _reject_float(body)',
   '        url = urllib.parse.urljoin(self._base_url, path) + (f"?{query}" if query else "")',
-  '        headers = {"accept": "application/json", "authorization": f"Bearer {self._api_key}"}',
+  '        headers = {',
+  '            "accept": "application/json",',
+  '            "authorization": f"Bearer {self._api_key}",',
+  '            "intafaced-version": API_VERSION,',
+  '        }',
   '        raw = None',
   '        if body is not None:',
   '            raw = json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode("utf-8")',

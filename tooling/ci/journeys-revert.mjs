@@ -14,7 +14,7 @@
  *            its job ends and, on a step that passed in the run before and failed outright in that shard, starts the same
  *            revert jobs at once, before the other shards and the whole run end (plant 1, project-state #2065: its failing
  *            shard ended 7 minutes before its run). `trigger` at the run's end starts nothing a run already started.
- *   confirm  After a revert this opened merges (journeys-back.yml, on the push): starts main-bisect.yml's `confirm` job,
+ *   confirm  After a revert this opened merges (main-trust.yml `back`, after PR checks on the push): starts main-bisect.yml's `confirm` job,
  *            which runs the failing journeys alone on main's head in their own group, so the break shows as back in one
  *            journey's time instead of behind main's queue and a full run. Main's full run still runs to its end. A
  *            main journeys run still going on a commit that holds the culprit and not the revert is cancelled, so the
@@ -44,12 +44,13 @@
  *   DRY_RUN=1: reads for real, prints each write instead of sending it
  *   (trigger) GH_TOKEN GITHUB_REPOSITORY WORKFLOW_ID RUN_ID HEAD_SHA
  *   (find)    GH_TOKEN GITHUB_REPOSITORY GOOD BAD STEPS RED_RUN BASE   (writes GITHUB_OUTPUT)
- *   (open)    FACTORY_APP_KEY GITHUB_REPOSITORY CULPRIT BASE RED_RUN STEPS
+ *   (open)    FACTORY_APP_KEY GITHUB_REPOSITORY CULPRIT BASE RED_RUN STEPS [GH_TOKEN: reads main's newest journeys run]
  *   (early)   GH_TOKEN GITHUB_REPOSITORY WORKFLOW_ID RUN_ID HEAD_SHA
  *   (confirm) GH_TOKEN GITHUB_REPOSITORY HEAD_SHA SUBJECT
  *   (back)    GH_TOKEN GITHUB_REPOSITORY STEPS BAD BACK RUN_URL;  (confirm-files) STEPS BAD   (writes GITHUB_OUTPUT)
  *   (spent)   GH_TOKEN GITHUB_REPOSITORY RUN_ID
  */
+import { runJobs } from './run-jobs.mjs';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -62,6 +63,8 @@ import { gateFilesTouched } from '../scripts/gate-files.mjs';
 import { parseJobs, parseTests } from './bisect-main.mjs';
 import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './exact-revert.mjs';
 import { moneyGuardAt } from './journey-verdict.mjs';
+import { countCall } from './api-count.mjs';
+import { afterReset, budgetLine, isBudgetResponse } from './api-budget.mjs';
 
 const SHA = /^[0-9a-f]{40}$/;
 const STEP = /^J-[a-z0-9-]+-\d+#\d+$/;
@@ -225,35 +228,65 @@ export function revertBody({ repo, sha, subject, prNumber, redRun, steps, base, 
       ? [`- Control: \`${control.slice(0, 10)}\`, the last commit where these steps passed, passes again on the same kind of runner`]
       : []),
     '',
-    `The commit was found between the last run where these steps passed and the run where they failed. This pull request is \`git revert ${sha.slice(0, 10)}\` and nothing else; it goes through the CI merge seal like any other. To keep the change instead, fix it forward and close this.`,
+    `The commit was found between the last run where these steps passed and the run where they failed. This pull request is \`git revert ${sha.slice(0, 10)}\` and nothing else; it goes through the CI merge seal like any other and merges by itself. Don't close it to keep the change: main is green again only once it merges, and the change comes back in a new pull request with its fix.`,
     '',
-    `Revert: close this pull request; the culprit stays on \`${base}\`.`,
+    `Revert: once merged, the change returns in a new pull request with its fix (or \`git revert\` of this one).`,
   ].join('\n');
 }
 
 // ── GitHub ─────────────────────────────────────────────────────────────────
 
 const API = 'https://api.github.com';
-function client(token) {
+
+/** The stop for a 403 or 429 from GitHub: a refusal (a secondary limit, a missing permission) stops at once, no retry
+ *  (AGENTS.md); the hourly budget spent says so (api-budget.mjs budgetLine). */
+const refusal = (res, what) =>
+  `GitHub ${res.status} on ${what}: stopping, not retrying${isBudgetResponse(res) ? `; ${budgetLine(res.headers.get('x-ratelimit-reset'))}` : ''}`;
+
+/**
+ * One GitHub call, asked once more after the reset when GitHub answers that the hourly budget is spent and the step allows
+ * a wait (api-budget.mjs afterReset: API_BUDGET_WAIT_MIN, set on main-bisect.yml's steps). A spent budget is a limit to
+ * wait out, not a refusal: run 47435779073's find (J-cex-spot-04#3, 4 Dec 2026 22:11 UTC) stopped on its first read
+ * with the budget at 0, so no revert opened and the money step stayed red on main for hours, holding every pull request
+ * (project-state#2548). Any other 403 or 429 is answered as before. Exported for its tests.
+ */
+export async function askGitHub(ask, { sleep, now } = {}) {
+  const first = await ask();
+  countCall(first);
+  return afterReset(
+    first,
+    async () => {
+      const again = await ask();
+      countCall(again);
+      return again;
+    },
+    { ...(sleep ? { sleep } : {}), ...(now ? { now } : {}) },
+  );
+}
+
+export function client(token, deps = {}) {
   return async (method, path, body) => {
     if (process.env.DRY_RUN === '1' && method !== 'GET' && !path.endsWith('/access_tokens')) {
       console.log(`DRY_RUN ${method} ${path}${body ? `\n${JSON.stringify(body, null, 2)}` : ''}`);
       return { status: 0, json: null };
     }
-    const res = await fetch(path.startsWith('https://') ? path : `${API}${path}`, {
-      method,
-      headers: {
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-        accept: 'application/vnd.github+json',
-        'x-github-api-version': '2022-11-28',
-        'content-type': 'application/json',
-      },
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    const res = await askGitHub(
+      () =>
+        fetch(path.startsWith('https://') ? path : `${API}${path}`, {
+          method,
+          headers: {
+            ...(token ? { authorization: `Bearer ${token}` } : {}),
+            accept: 'application/vnd.github+json',
+            'x-github-api-version': '2022-11-28',
+            'content-type': 'application/json',
+          },
+          body: body ? JSON.stringify(body) : undefined,
+        }),
+      deps,
+    );
     const text = await res.text();
-    // AGENTS.md: a 403 or 429 from GitHub is a stop. No retry, no loop.
-    if (res.status === 403 || res.status === 429)
-      throw new Error(`GitHub ${res.status} on ${method} ${path.split('?')[0]}: stopping, not retrying`);
+    // AGENTS.md: a 403 or 429 from GitHub is a stop. No retry, no loop (a spent budget waited once above, when allowed).
+    if (res.status === 403 || res.status === 429) throw new Error(refusal(res, `${method} ${path.split('?')[0]}`));
     let json = null;
     try {
       json = text ? JSON.parse(text) : null;
@@ -296,8 +329,8 @@ async function runLeftOut(gh, repo, runId, token) {
   const { json } = await gh('GET', `/repos/${repo}/actions/runs/${runId}/artifacts?per_page=100`);
   const artifact = (json?.artifacts ?? []).find((a) => !a.expired && a.name === LEAVE_OUT_ARTIFACT);
   if (!artifact) return new Set();
-  const res = await fetch(artifact.archive_download_url, { headers: token ? { authorization: `Bearer ${token}` } : {} });
-  if (res.status === 403 || res.status === 429) throw new Error(`GitHub ${res.status} on the leave-out list of run ${runId}: stopping`);
+  const res = await askGitHub(() => fetch(artifact.archive_download_url, { headers: token ? { authorization: `Bearer ${token}` } : {} }));
+  if (res.status === 403 || res.status === 429) throw new Error(refusal(res, `the leave-out list of run ${runId}`));
   if (!res.ok) return new Set();
   const dir = mkdtempSync(join(tmpdir(), 'revert-'));
   try {
@@ -313,8 +346,8 @@ async function runLeftOut(gh, repo, runId, token) {
 }
 
 async function artifactReport(artifact, runId, token) {
-  const res = await fetch(artifact.archive_download_url, { headers: token ? { authorization: `Bearer ${token}` } : {} });
-  if (res.status === 403 || res.status === 429) throw new Error(`GitHub ${res.status} on the artifact of run ${runId}: stopping`);
+  const res = await askGitHub(() => fetch(artifact.archive_download_url, { headers: token ? { authorization: `Bearer ${token}` } : {} }));
+  if (res.status === 403 || res.status === 429) throw new Error(refusal(res, `the artifact of run ${runId}`));
   if (!res.ok) return null;
   const dir = mkdtempSync(join(tmpdir(), 'revert-'));
   try {
@@ -362,32 +395,76 @@ export function coveredSteps(titles, bad) {
   return out;
 }
 
-/** Start the journeys revert for the steps no earlier run started for `bad`. Returns the steps it started, [] when none
- *  were left, or null on a failed start. */
+/** Start the journeys revert for the steps no earlier run started for `bad`, one run a batch that fits GitHub's group
+ *  limit (bisectDispatches). Returns `started`, the steps whose run started, and `missed`, those whose run failed to
+ *  start; both empty when every step was already started. */
 async function startRevert(gh, repo, { good, bad, steps, redRun, confirm = false, revertPr = null, settle = false }) {
   const { json } = await gh('GET', `/repos/${repo}/actions/workflows/main-bisect.yml/runs?per_page=50`);
   const titles = (json?.workflow_runs ?? []).map((r) => r.display_title ?? r.name);
   const covered = confirm || settle ? new Set() : coveredSteps(titles, bad);
   const left = steps.filter((x) => !covered.has(x));
-  if (!left.length) return [];
-  const inputs = {
+  if (!left.length) return { started: [], missed: [] };
+  const started = [];
+  const missed = [];
+  for (const inputs of bisectDispatches({ good, bad, steps: left, redRun, confirm, revertPr, settle })) {
+    const r = await gh('POST', `/repos/${repo}/actions/workflows/main-bisect.yml/dispatches`, { ref: 'main', inputs });
+    (r.status === 204 || r.status === 0 ? started : missed).push(...inputs.journeys.split(','));
+  }
+  return { started, missed };
+}
+
+/** GitHub starts no run whose concurrency group passes this many characters: the run ends `failure` with no jobs
+ *  (#9261, runs 44768303533 and 44768324557). */
+export const BISECT_GROUP_MAX = 400;
+
+/** main-bisect.yml's concurrency group for a journeys run's inputs (workflow-concurrency.test.mjs holds it to the
+ *  workflow's own expression). Pure. */
+export const bisectGroup = ({ confirm = '', base, bad, journeys }) =>
+  `main-bisect-journeys${confirm === 'true' ? '-confirm' : confirm === 'settle' ? '-settle' : ''}-${base}-${bad}-${journeys}`;
+
+/** The main-bisect.yml dispatches (their inputs) that start the journeys revert for `steps`: as few as fit, each
+ *  within BISECT_GROUP_MAX, since the group holds its steps and an expression can neither measure nor hash them (#9283).
+ *  A journey's steps stay in one run, so a settle opens one issue per journey; two runs that name the same culprit
+ *  open one revert (its revert/auto- branch exists for the second). Pure. */
+export function bisectDispatches({ good, bad, steps, redRun, confirm = false, revertPr = null, settle = false }) {
+  const inputs = (list) => ({
     good,
     bad,
-    journeys: left.join(','),
+    journeys: list.join(','),
     red_run: String(redRun),
     base: 'main',
     ...(confirm ? { confirm: 'true', revert_pr: String(revertPr) } : {}),
     ...(settle ? { confirm: 'settle' } : {}),
-  };
-  const r = await gh('POST', `/repos/${repo}/actions/workflows/main-bisect.yml/dispatches`, { ref: 'main', inputs });
-  return r.status === 204 || r.status === 0 ? left : null;
+  });
+  const fits = (list) => bisectGroup(inputs(list)).length <= BISECT_GROUP_MAX;
+  // Whole journeys, in order of first mention; one too long for a run alone is split by step.
+  const journeyOf = (step) => String(step).split('#')[0];
+  const order = [...new Set(steps.map(journeyOf))];
+  const parts = order.flatMap((j) => {
+    const own = steps.filter((x) => journeyOf(x) === j);
+    if (fits(own)) return [own];
+    const split = [];
+    for (const x of own) {
+      const last = split.at(-1);
+      if (last && fits([...last, x])) last.push(x);
+      else split.push([x]);
+    }
+    return split;
+  });
+  const batches = [];
+  for (const part of parts) {
+    const last = batches.at(-1);
+    if (last && fits([...last, ...part])) last.push(...part);
+    else batches.push([...part]);
+  }
+  return batches.map(inputs);
 }
 
 /** A red no single merge explains is settled by running its steps alone on main's head (main-bisect.yml, confirm:
- *  settle). Returns the steps started, or null when main's head can't be read or the start failed. */
+ *  settle). Returns startRevert's `started` and `missed`; every step is missed when main's head can't be read. */
 async function startSettle(gh, repo, { steps, redRun }) {
   const { json } = await gh('GET', `/repos/${repo}/commits/main`);
-  if (!SHA.test(json?.sha ?? '')) return null;
+  if (!SHA.test(json?.sha ?? '')) return { started: [], missed: steps };
   return startRevert(gh, repo, { good: json.sha, bad: json.sha, steps, redRun, settle: true });
 }
 
@@ -419,6 +496,31 @@ async function earlierRuns(gh, repo, workflowId, run) {
     .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
 }
 
+/**
+ * Whether main's newest finished journeys run has the failing steps back with the culprit in (stepsBack), read before a
+ * revert opens. `{ close, why }`; anything unread leaves the revert needed, as `spent` leaves one open.
+ */
+async function backOnMain(gh, repo, { steps, culprit, redRun, token }) {
+  const { json } = await gh('GET', `/repos/${repo}/actions/workflows/real-app-journeys.yml/runs?branch=main&status=completed&per_page=20`);
+  const run = (json?.workflow_runs ?? [])
+    .filter(
+      (r) => ['push', 'workflow_dispatch', 'schedule'].includes(r.event) && ['success', 'failure', 'timed_out'].includes(r.conclusion),
+    )
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0];
+  if (!run || !SHA.test(String(run.head_sha ?? ''))) return { close: false, why: 'none could be read' };
+  const report = await runReport(gh, repo, run.id, token);
+  if (!report) return { close: false, why: `run ${run.id} kept no journey report` };
+  const holds = async (base) =>
+    ['ahead', 'identical'].includes((await gh('GET', `/repos/${repo}/compare/${base}...${run.head_sha}`)).json?.status);
+  const redHead = (await gh('GET', `/repos/${repo}/actions/runs/${redRun}`)).json?.head_sha;
+  const d = stepsBack(steps, {
+    states: outrightStates(report),
+    holdsCulprit: await holds(culprit),
+    pastRed: SHA.test(String(redHead ?? '')) ? await holds(redHead) : false,
+  });
+  return { close: d.close, why: `${run.run_number ?? run.id} on \`${run.head_sha.slice(0, 10)}\`: ${d.why}` };
+}
+
 // ── trigger ────────────────────────────────────────────────────────────────
 
 async function trigger(env) {
@@ -445,25 +547,28 @@ async function trigger(env) {
       `Journeys revert: no step passed on \`${prevRun.head_sha.slice(0, 10)}\` (or came new in a journey file changed since) and then failed outright; nothing to revert.`,
     ]);
   if (prevRun.head_sha === run.head_sha) {
-    const settled = await startSettle(gh, repo, { steps, redRun: run.id });
+    const { started, missed } = await startSettle(gh, repo, { steps, redRun: run.id });
     summary([
-      `Journeys revert: ${steps.join(', ')} broke with no commit between the runs, so there is nothing to revert. ${settled?.length ? "Started the settle run: the steps run alone on main's head." : 'The settle run did not start.'}`,
+      `Journeys revert: ${steps.join(', ')} broke with no commit between the runs, so there is nothing to revert. ${started.length ? `Started the settle run: ${started.join(', ')} run alone on main's head.` : ''}${missed.length ? ` The settle run did not start for ${missed.join(', ')}.` : ''}`,
     ]);
-    if (!settled?.length) return 1;
+    if (missed.length) return 1;
     return;
   }
-  const started = await startRevert(gh, repo, { good: prevRun.head_sha, bad: run.head_sha, steps, redRun: run.id });
+  const { started, missed } = await startRevert(gh, repo, { good: prevRun.head_sha, bad: run.head_sha, steps, redRun: run.id });
   summary([
     `### Journeys revert`,
     '',
     `${steps.join(', ')} passed (or came new) on \`${prevRun.head_sha.slice(0, 10)}\` (run ${prevRun.id}) and failed outright on \`${run.head_sha.slice(0, 10)}\` (run ${run.id}).`,
-    started === null
-      ? 'Dispatch failed.'
-      : started.length
-        ? `Dispatched main-bisect.yml for ${started.join(', ')} to find the culprit and open its revert.`
-        : 'The early start (as the shards ended) already dispatched main-bisect.yml for these steps; nothing new.',
+    started.length || missed.length
+      ? [
+          started.length ? `Dispatched main-bisect.yml for ${started.join(', ')} to find the culprit and open its revert.` : '',
+          missed.length ? `Dispatch failed for ${missed.join(', ')}.` : '',
+        ]
+          .filter(Boolean)
+          .join(' ')
+      : 'The early start (as the shards ended) already dispatched main-bisect.yml for these steps; nothing new.',
   ]);
-  if (started === null) return 1;
+  if (missed.length) return 1;
 }
 
 // ── find ───────────────────────────────────────────────────────────────────
@@ -635,21 +740,23 @@ async function settle(env) {
   const repo = env.GITHUB_REPOSITORY;
   const reason = String(env.REASON);
   const steps = parseSteps(env.STEPS);
-  const started = await startSettle(client(env.GH_TOKEN), repo, { steps, redRun: env.RED_RUN });
-  if (started?.length)
-    return summary([
-      '### Journeys revert: the steps run alone on main',
-      '',
-      reason,
-      '',
-      `Started the settle run: ${steps.join(', ')} run alone on main's head. Passing, each gets a \`flaky\` issue unless the probe names a merge; failing again, its journey gets a \`regression\` issue.`,
-    ]);
+  const { started, missed: unstarted } = await startSettle(client(env.GH_TOKEN), repo, { steps, redRun: env.RED_RUN });
+  const ran = `Started the settle run: ${started.join(', ')} run alone on main's head. Passing, each gets a \`flaky\` issue unless the probe names a merge; failing again, its journey gets a \`regression\` issue.`;
+  // The steps whose run did not start (all of them, or a batch: bisectDispatches) get their break issues now.
+  if (!unstarted.length) return summary(['### Journeys revert: the steps run alone on main', '', reason, '', ran]);
   const notes = breakIssueNotes({
-    steps,
+    steps: unstarted,
     reason: `${reason.slice(0, 300)}; and the run of the steps alone on main's head did not start`,
     redRunUrl: `https://github.com/${repo}/actions/runs/${env.RED_RUN}`,
   }).map((n) => ({ ...n, opens: true }));
-  summary(['### Journeys revert: the steps run alone on main', '', reason, '', ...(await noteBreakIssues(env.GH_TOKEN, repo, notes))]);
+  summary([
+    '### Journeys revert: the steps run alone on main',
+    '',
+    reason,
+    '',
+    ...(started.length ? [ran, ''] : []),
+    ...(await noteBreakIssues(env.GH_TOKEN, repo, notes)),
+  ]);
   return 1;
 }
 
@@ -771,6 +878,18 @@ async function openRevert(env, revoke) {
     const exists = await gh('GET', `/repos/${repo}/branches/${encodeURIComponent(branch)}`);
     if (exists.status === 200)
       return summary([`Journeys revert: \`${branch}\` already exists, so its revert was opened before; nothing new.`]);
+    // The probe and the control take a while: a fix forward may have landed and passed the steps on main since the red
+    // run (intafaced #9482, armed after #9483 fixed J-identity-10 #1). Then nothing opens (project-state#3637).
+    if (kind === 'journeys' && env.GH_TOKEN) {
+      const back = await backOnMain(client(env.GH_TOKEN), repo, { steps, culprit: sha, redRun: env.RED_RUN, token: env.GH_TOKEN });
+      if (back.close) {
+        await comment(
+          `The ${what} [run ${env.RED_RUN}](${runUrl}) on \`${env.BASE}\` failed ${stepText}, and the revert on main found this pull request's commit \`${sha.slice(0, 10)}\` as the cause, but main's newest journeys run ${back.why}. No revert was opened.\n\n_Posted by tooling/ci/journeys-revert.mjs._`,
+        );
+        return summary([`Journeys revert: no revert of \`${sha.slice(0, 10)}\`: main's newest journeys run ${back.why}.`]);
+      }
+      summary([`Journeys revert: main's newest finished journeys run leaves the revert needed (${back.why}).`]);
+    }
 
     git('checkout', '--quiet', '-B', branch, `origin/${env.BASE}`);
     try {
@@ -841,7 +960,7 @@ async function openRevert(env, revoke) {
       armed = q.json?.errors?.length ? `not armed: ${String(q.json.errors[0].message).slice(0, 200)}` : 'armed (squash)';
     }
     await comment(
-      `The ${what} [run ${env.RED_RUN}](${runUrl}) on \`${env.BASE}\` failed ${stepText}, and the revert on main found this pull request's commit \`${sha.slice(0, 10)}\` as the cause. Its revert is #${number ?? '(dry run)'}, with auto-merge ${armed.startsWith('armed') ? 'on' : 'off'}. To keep this change, fix it forward and close the revert.\n\n_Posted by tooling/ci/journeys-revert.mjs._`,
+      `The ${what} [run ${env.RED_RUN}](${runUrl}) on \`${env.BASE}\` failed ${stepText}, and the revert on main found this pull request's commit \`${sha.slice(0, 10)}\` as the cause. Its revert is #${number ?? '(dry run)'}, with auto-merge ${armed.startsWith('armed') ? 'on' : 'off'}. Let it merge; to keep this change, open it again in a new pull request with its fix.\n\n_Posted by tooling/ci/journeys-revert.mjs._`,
     );
     summary([
       `### Journeys revert`,
@@ -891,6 +1010,11 @@ export const isAutoRevert = (pr, repo) =>
 
 // ── refresh: an open revert's red checks run again on main's newer rules ──────
 
+/** The GraphQL mutation that rebases a pull request's branch onto its base, checked against the head it was read at:
+ *  `refresh` here and the held pass (journeys-revive.mjs heldTick) rebase main-bisect's revert with it. */
+export const REBASE_QUERY =
+  'mutation($id: ID!, $oid: GitObjectID!) { updatePullRequestBranch(input: { pullRequestId: $id, expectedHeadOid: $oid, updateMethod: REBASE }) { pullRequest { headRefOid } } }';
+
 /** At most this many rebases of one revert by `refresh`: one per merge into main while its checks stay red. */
 export const REFRESH_MAX = 4;
 /** The workflows whose newest run on a revert's head decides a refresh, with the event each runs on. */
@@ -903,12 +1027,19 @@ export const REFRESH_WORKFLOWS = [
  * Whether `refresh` rebases this open pull request onto main, or why not. Pure. Only main-bisect's own revert (its
  * revert/auto- branch in this repository, opened by the App as a Bot, not a draft); only when the newest run of a
  * REFRESH_WORKFLOWS workflow on its head failed and started before main's head commit (`mainAt`, ms), with none of them
- * still going; at most REFRESH_MAX times (`rebased`: its earlier rebases, the timeline's head_ref_force_pushed events).
+ * still going, or whenever it holds more than its one commit (`commits`); at most REFRESH_MAX times (`rebased`: its
+ * earlier rebases, the timeline's head_ref_force_pushed events).
  * A re-run can't do it: a pull_request run's re-run keeps its merge commit and that commit's workflow file, so it
  * never reads main's newer check (intafaced #8138 after #8166: its re-run guard couldn't import exact-revert.mjs).
  */
-export function refreshWhy(pr, { repo, runs, mainAt, rebased }) {
+export function refreshWhy(pr, { repo, runs, mainAt, rebased, commits = 1 }) {
   if (!isAutoRevert(pr, repo)) return { refresh: false, why: "not main-bisect's revert" };
+  // A merge of main on its branch ("Update branch") leaves it more than its one revert commit, which every revert proof
+  // needs (exact-revert.mjs autoRevert): a rebase drops the merge (intafaced #11548, issue #11559).
+  if (commits > 1)
+    return rebased >= REFRESH_MAX
+      ? { refresh: false, why: `rebased ${rebased} times already, the most` }
+      : { refresh: true, why: `it holds ${commits} commits, not its one revert` };
   const newest = REFRESH_WORKFLOWS.map(
     ({ file, event }) =>
       (runs[file] ?? []).filter((r) => r.event === event && r.conclusion !== 'skipped').sort((a, b) => b.run_number - a.run_number)[0],
@@ -945,7 +1076,8 @@ async function refresh(env) {
         [];
     const events = (await read('GET', `/repos/${repo}/issues/${pr.number}/timeline?per_page=100`)).json ?? [];
     const rebased = events.filter((e) => e.event === 'head_ref_force_pushed').length;
-    const d = refreshWhy(pr, { repo, runs, mainAt, rebased });
+    const commits = ((await read('GET', `/repos/${repo}/pulls/${pr.number}/commits?per_page=2`)).json ?? []).length || 1;
+    const d = refreshWhy(pr, { repo, runs, mainAt, rebased, commits });
     lines.push(`- #${pr.number}: ${d.refresh ? 'rebase' : 'left'} (${d.why})`);
     if (d.refresh) picked.push(pr);
   }
@@ -959,8 +1091,7 @@ async function refresh(env) {
     try {
       for (const pr of picked) {
         const r = await gh('POST', `${API}/graphql`, {
-          query:
-            'mutation($id: ID!, $oid: GitObjectID!) { updatePullRequestBranch(input: { pullRequestId: $id, expectedHeadOid: $oid, updateMethod: REBASE }) { pullRequest { headRefOid } } }',
+          query: REBASE_QUERY,
           variables: { id: pr.node_id, oid: pr.head.sha },
         });
         const head = r.json?.data?.updatePullRequestBranch?.pullRequest?.headRefOid;
@@ -994,9 +1125,36 @@ export const redRunOf = (body) =>
  * 01:15 UTC on 18 Nov after main went green at 02:42, until a person closed it). A step the run lacks, failed or passed
  * only on its retry, or a head the compare couldn't place, leaves it.
  */
-export function spentWhy(pr, { repo, states, holdsCulprit, pastRed }) {
+export function spentWhy(pr, { repo, states, holdsCulprit, pastRed, ci }) {
   if (!isAutoRevert(pr, repo)) return { close: false, why: "not main-bisect's revert" };
-  const steps = failingSteps(pr.body);
+  if (isCiRevert(pr)) return ciBack(ci, { holdsCulprit, pastRed });
+  return stepsBack(failingSteps(pr.body), { states, holdsCulprit, pastRed });
+}
+
+/** A revert of a merge that turned main's CI red (revertTitle kind 'ci'): its `- Failing:` line names tests and jobs,
+ *  never journey steps, so stepsBack never closed one (project-state #2065, 2 Dec: #12096 and #12157 stayed armed 9 to 12
+ *  hours after main's CI went green with their culprits in). Pure. */
+export const isCiRevert = (pr) =>
+  /^(?:ci: r|R)evert (?:#\d+|`[0-9a-f]+`), which turned main's CI red \(run \d+\)$/.test(String(pr?.title ?? ''));
+
+/** Whether main's CI is back with the culprit still in: `ci` is main's newest finished CI run read on its first attempt
+ *  ({ conclusion, attempt }) on the head the compares placed. Green outright on a head that holds the culprit and is at or
+ *  after the red run's: the revert would undo a change that is not the cause. Pure. */
+export function ciBack(ci, { holdsCulprit, pastRed }) {
+  if (!ci) return { close: false, why: "main's CI run couldn't be read" };
+  if (ci.conclusion !== 'success' || ci.attempt !== 1)
+    return {
+      close: false,
+      why: `main's newest CI run ${ci.id} is not green on its first attempt (${ci.conclusion}, attempt ${ci.attempt})`,
+    };
+  if (holdsCulprit !== true) return { close: false, why: "this run's head does not hold the culprit, or the compare couldn't say" };
+  if (pastRed !== true) return { close: false, why: "this run's head is not at or after the red run's, or the compare couldn't say" };
+  return { close: true, why: `main's CI run ${ci.id} passed on its first attempt with the culprit still in` };
+}
+
+/** Whether these failing steps are back on main with the culprit still in (spentWhy's rule, also read before a revert
+ *  opens): `{ close, why }`. Pure. */
+export function stepsBack(steps, { states, holdsCulprit, pastRed }) {
   if (!steps.length) return { close: false, why: 'its body names no failing step' };
   const open = steps.filter((s) => states.get(s) !== 'passed');
   if (open.length) return { close: false, why: `${open.join(', ')} did not pass outright in this run` };
@@ -1020,33 +1178,52 @@ async function spent(env) {
     return summary([...lines, `- run ${env.RUN_ID} is not on main: nothing to do`]);
   const pulls = ((await gh('GET', `/repos/${repo}/pulls?state=open&per_page=100`)).json ?? []).filter((pr) => isAutoRevert(pr, repo));
   if (!pulls.length) return summary([...lines, '- none open']);
-  const report = await runReport(gh, repo, run.id, env.GH_TOKEN);
-  if (!report) return summary([...lines, `- run ${run.id} kept no journey report: every revert is left`]);
-  const states = outrightStates(report);
+  const report = pulls.some((pr) => !isCiRevert(pr)) ? await runReport(gh, repo, run.id, env.GH_TOKEN) : null;
+  const states = report ? outrightStates(report) : new Map();
+  // A CI revert is judged on main's newest finished CI run, not this journeys run (isCiRevert).
+  // A cancelled run has no verdict; the newest with one counts.
+  const ciRun = pulls.some(isCiRevert)
+    ? (
+        (await gh('GET', `/repos/${repo}/actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=20`)).json?.workflow_runs ?? []
+      ).find((r) => !['cancelled', 'skipped'].includes(r.conclusion))
+    : null;
+  const ci =
+    ciRun && SHA.test(String(ciRun.head_sha ?? ''))
+      ? { id: ciRun.id, conclusion: ciRun.conclusion, attempt: ciRun.run_attempt, head: ciRun.head_sha }
+      : null;
   const holds = async (base, head) =>
     ['ahead', 'identical'].includes((await gh('GET', `/repos/${repo}/compare/${base}...${head}`)).json?.status);
   let failed = false;
   for (const pr of pulls) {
+    const ciKind = isCiRevert(pr);
+    if (!ciKind && !report) {
+      lines.push(`- #${pr.number}: left (run ${run.id} kept no journey report)`);
+      continue;
+    }
+    const head = ciKind ? ci?.head : run.head_sha;
     const culprit = culpritOf(pr.body) ?? AUTO_REVERT_BRANCH.exec(pr.head.ref)?.[1];
     const red = redRunOf(pr.body);
-    const redHead = red ? (await gh('GET', `/repos/${repo}/actions/runs/${red}`)).json?.head_sha : null;
+    const redHead = red && head ? (await gh('GET', `/repos/${repo}/actions/runs/${red}`)).json?.head_sha : null;
     const d = spentWhy(pr, {
       repo,
       states,
-      holdsCulprit: culprit ? await holds(culprit, run.head_sha) : false,
-      pastRed: SHA.test(String(redHead ?? '')) ? await holds(redHead, run.head_sha) : false,
+      ci,
+      holdsCulprit: culprit && head ? await holds(culprit, head) : false,
+      pastRed: head && SHA.test(String(redHead ?? '')) ? await holds(redHead, head) : false,
     });
     if (!d.close) {
       lines.push(`- #${pr.number}: left (${d.why})`);
       continue;
     }
-    const runUrl = `https://github.com/${repo}/actions/runs/${run.id}`;
+    const runUrl = `https://github.com/${repo}/actions/runs/${ciKind ? ci.id : run.id}`;
     const said = await gh('POST', `/repos/${repo}/issues/${pr.number}/comments`, {
-      body: `Main's [journeys run ${run.run_number ?? run.id}](${runUrl}) on \`${run.head_sha.slice(0, 10)}\` passed ${failingSteps(pr.body)
-        .map((k) => `\`${k.replace('#', ' #')}\``)
-        .join(
-          ', ',
-        )} outright with commit \`${String(culprit).slice(0, 10)}\` still in, so this revert would undo a change that is not the cause. It closes; the change stays on main, and a later break opens its own revert.\n\n_Posted by tooling/ci/journeys-revert.mjs spent._`,
+      body: ciKind
+        ? `Main's [CI run](${runUrl}) on \`${ci.head.slice(0, 10)}\` passed on its first attempt with commit \`${String(culprit).slice(0, 10)}\` still in, so this revert would undo a change that is not the cause. It closes; the change stays on main, and a later break opens its own revert.\n\n_Posted by tooling/ci/journeys-revert.mjs spent._`
+        : `Main's [journeys run ${run.run_number ?? run.id}](${runUrl}) on \`${run.head_sha.slice(0, 10)}\` passed ${failingSteps(pr.body)
+            .map((k) => `\`${k.replace('#', ' #')}\``)
+            .join(
+              ', ',
+            )} outright with commit \`${String(culprit).slice(0, 10)}\` still in, so this revert would undo a change that is not the cause. It closes; the change stays on main, and a later break opens its own revert.\n\n_Posted by tooling/ci/journeys-revert.mjs spent._`,
     });
     const closed = await gh('PATCH', `/repos/${repo}/pulls/${pr.number}`, { state: 'closed' });
     const ok = [0, 200].includes(closed.status);
@@ -1104,8 +1281,8 @@ async function early(env, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)
   const lines = ['### Journeys revert, as each shard ends', ''];
   const start = now();
   for (;;) {
-    const { json } = await gh('GET', `/repos/${repo}/actions/runs/${env.RUN_ID}/jobs?filter=latest&per_page=100`);
-    const jobs = json?.jobs ?? [];
+    const jobs =
+      (await runJobs(`/repos/${repo}/actions/runs/${env.RUN_ID}/jobs?filter=latest`, async (p) => (await gh('GET', p)).json)) ?? [];
     for (const { shard } of endedShards(jobs, seen)) {
       seen.add(shard);
       const report = await runReport(gh, repo, env.RUN_ID, env.GH_TOKEN, { shards: [shard] });
@@ -1115,9 +1292,14 @@ async function early(env, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)
       }
       const steps = revertSteps(prev, report, changed, leftOut);
       if (!steps.length) continue;
-      const started = await startRevert(gh, repo, { good: prevRun.head_sha, bad: env.HEAD_SHA, steps, redRun: env.RUN_ID });
+      const { started, missed } = await startRevert(gh, repo, { good: prevRun.head_sha, bad: env.HEAD_SHA, steps, redRun: env.RUN_ID });
+      // A step whose run did not start is left to the run-end start (`trigger`), which starts every step no run started.
+      const said = [
+        started.length ? `main-bisect.yml started for ${started.join(', ')}` : '',
+        missed.length ? `dispatch failed for ${missed.join(', ')}, left to the run-end start` : '',
+      ].filter(Boolean);
       lines.push(
-        `- shard ${shard}: ${steps.join(', ')} passed (or came new) on \`${prevRun.head_sha.slice(0, 10)}\` and failed outright here: ${started === null ? 'dispatch failed' : started.length ? `main-bisect.yml started for ${started.join(', ')}` : 'already started'}`,
+        `- shard ${shard}: ${steps.join(', ')} passed (or came new) on \`${prevRun.head_sha.slice(0, 10)}\` and failed outright here: ${said.length ? said.join('; ') : 'already started'}`,
       );
     }
     const shards = jobs.filter((j) => shardOf(j.name));
@@ -1221,7 +1403,14 @@ async function confirm(env) {
   const steps = parseSteps(failingSteps(pr.body).join(','));
   const redRun = /actions\/runs\/(\d+)/.exec(String(pr.body ?? ''))?.[1];
   if (!steps.length || !redRun) return summary([`Journeys revert, confirm: #${n} names no failing step or red run; nothing to do.`]);
-  const started = await startRevert(gh, repo, { good: env.HEAD_SHA, bad: env.HEAD_SHA, steps, redRun, confirm: true, revertPr: n });
+  const { started, missed } = await startRevert(gh, repo, {
+    good: env.HEAD_SHA,
+    bad: env.HEAD_SHA,
+    steps,
+    redRun,
+    confirm: true,
+    revertPr: n,
+  });
   const culprit = culpritOf(pr.body);
   const cancelled = culprit
     ? await cancelDoomed(gh, repo, { headSha: env.HEAD_SHA, culprit })
@@ -1229,13 +1418,16 @@ async function confirm(env) {
   summary([
     `### Journeys revert, confirm`,
     '',
-    started?.length
-      ? `#${n} merged as \`${env.HEAD_SHA.slice(0, 10)}\`: main-bisect.yml runs ${steps.join(', ')} alone on it.`
-      : 'Dispatch failed.',
+    [
+      started.length ? `#${n} merged as \`${env.HEAD_SHA.slice(0, 10)}\`: main-bisect.yml runs ${started.join(', ')} alone on it.` : '',
+      missed.length ? `Dispatch failed for ${missed.join(', ')}.` : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
     '',
     `Main's journeys runs still going: ${cancelled.length ? cancelled.join('; ') : 'none on another commit'}.`,
   ]);
-  if (!started?.length) return 1;
+  if (missed.length || !started.length) return 1;
 }
 
 /** The confirm run's result on each failing journey's break issue: a comment, never a close. `back` is true (the steps

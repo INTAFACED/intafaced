@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Sql } from 'postgres';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import {
   MemoryLedger,
@@ -17,10 +17,12 @@ import {
 } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLedgerClient } from '../ledger-client.js';
+import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 import { MARKET_OPS_SCOPE, VendorService } from '../vendor-service.js';
 import type { SlotEntitlementSource, VendorEntitlement } from '../stake-source.js';
 import { CommerceService } from './commerce-service.js';
 import { sleep as delay } from '@intafaced/contracts/sleep';
+import { marketLedgerOver } from '../ledger-client.js';
 
 /**
  * market.commerce Stage C3 — listing subscriptions.
@@ -127,7 +129,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_h8a_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -228,7 +230,7 @@ describe('Stage C3 listing subscriptions', () => {
     vendors = new VendorService(sql, stakes);
     ledger = new MemoryLedger();
     clock = new Date('2026-08-16T00:00:00.000Z');
-    commerce = new CommerceService(sql, vendors, ledger, {
+    commerce = new CommerceService(sql, vendors, marketLedgerOver(ledger), {
       commissionBps: 500,
       now: () => new Date(clock.getTime()),
     });
@@ -256,22 +258,26 @@ describe('Stage C3 listing subscriptions', () => {
     let committed: LedgerTx | undefined;
     let mode: 'lost' | 'funds' | 'ok' = 'lost';
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
-      const wire = JSON.parse(String(init?.body)) as {
-        idempotencyKey: string;
-        module: string;
-        reason: string;
-        meta: Record<string, unknown>;
-        entries: Array<{ account: PostRequest['entries'][number]['account']; direction: 'credit' | 'debit'; amount: string }>;
-      };
-      const request: PostRequest = { ...wire, entries: wire.entries.map((entry) => ({ ...entry, amount: amt(entry.amount) })) };
+      // The door builds the post from the named recipe, as svc-ledger does.
+      const request: PostRequest = postRecipeRequest(JSON.parse(String(init?.body))).request;
       requests.push(request);
       if (mode === 'funds')
         return new Response(JSON.stringify({ code: 'ledger.insufficient_funds', message: 'later attempt refused' }), { status: 400 });
       committed = await ledger.post(request);
       if (mode === 'lost') throw new Error('ACK lost after actual ledger commit');
-      return new Response(JSON.stringify({ txId: committed.id, hash: committed.hash, postedAt: committed.postedAt.toISOString() }), {
-        status: 200,
-      });
+      const { idempotencyKey, module, reason } = request;
+      return new Response(
+        JSON.stringify({
+          txId: committed.id,
+          hash: committed.hash,
+          postedAt: committed.postedAt.toISOString(),
+          idempotencyKey,
+          module,
+          reason,
+          entries: [],
+        }),
+        { status: 200 },
+      );
     });
     try {
       const http = createLedgerClient('http://ledger.test', 'internal-secret-internal-secret-32');
@@ -380,7 +386,7 @@ describe('Stage C3 listing subscriptions', () => {
       await commerce.archiveListing({ userId: VENDOR_USER, listingId: listing.id });
       await sql`UPDATE market.listings SET period_seconds = ${PERIOD * 2}, price = 999 WHERE id = ${listing.id}`;
       await sql`UPDATE market.vendors SET status = 'suspended' WHERE user_id = ${VENDOR_USER}`;
-      const closed = new CommerceService(sql, vendors, ledger, { commissionBps: null, now: () => clock });
+      const closed = new CommerceService(sql, vendors, marketLedgerOver(ledger), { commissionBps: null, now: () => clock });
       const resumed = await closed.purchase({ buyerId: BUYER, listingId: listing.id, purchaseId });
       expect(resumed).toMatchObject({
         status: 'settled',
@@ -435,7 +441,7 @@ describe('Stage C3 listing subscriptions', () => {
       price: '10',
       periodSeconds: PERIOD,
     });
-    const blank = new CommerceService(sql, vendors, ledger, { commissionBps: null, now: () => clock });
+    const blank = new CommerceService(sql, vendors, marketLedgerOver(ledger), { commissionBps: null, now: () => clock });
     await expect(blank.purchase({ buyerId: BUYER, listingId: listing.id, purchaseId: randomUUID() })).rejects.toMatchObject({
       code: 'market.commission_not_configured',
     });
@@ -508,50 +514,31 @@ describe('Stage C3 listing subscriptions', () => {
       }),
     );
 
-    // Same factory index.ts passes into CommerceService. Its getTxByKey throws.
+    // Same factory index.ts passes into CommerceService. With /trpc/txByKey returning 404 below, getTxByKey throws.
     const http = createLedgerClient('http://ledger.test', 'internal-secret-internal-secret-32');
-    await expect(http.getTxByKey(`market.purchase:${randomUUID()}`)).rejects.toThrow(
-      'getTxByKey is not exposed over the internal ledger API',
-    );
 
     const posts: string[] = [];
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      if (!url.endsWith('/trpc/post')) {
+      if (!url.endsWith('/trpc/postRecipe')) {
         return new Response('no door', { status: 404 });
       }
-      const wire = JSON.parse(String(init?.body ?? '{}')) as {
-        idempotencyKey: string;
-        module: string;
-        reason: string;
-        meta?: Record<string, unknown>;
-        correlationId?: string;
-        entries: Array<{
-          account: PostRequest['entries'][number]['account'];
-          direction: 'debit' | 'credit';
-          amount: string;
-        }>;
-      };
-      posts.push(wire.idempotencyKey);
-      const tx = await book.post({
-        idempotencyKey: wire.idempotencyKey,
-        module: wire.module,
-        reason: wire.reason,
-        meta: wire.meta ?? {},
-        correlationId: wire.correlationId,
-        entries: wire.entries.map((entry) => ({
-          account: entry.account,
-          direction: entry.direction,
-          amount: amt(entry.amount),
-        })),
-      });
-      return new Response(JSON.stringify({ txId: tx.id, hash: tx.hash, postedAt: tx.postedAt.toISOString() }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
+      // The door builds the post from the named recipe, as svc-ledger does.
+      const request = postRecipeRequest(JSON.parse(String(init?.body ?? '{}'))).request;
+      posts.push(request.idempotencyKey);
+      const tx = await book.post(request);
+      const { idempotencyKey, module, reason } = request;
+      return new Response(
+        JSON.stringify({ txId: tx.id, hash: tx.hash, postedAt: tx.postedAt.toISOString(), idempotencyKey, module, reason, entries: [] }),
+        {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        },
+      );
     });
 
     try {
+      await expect(http.getTxByKey(`market.purchase:${randomUUID()}`)).rejects.toThrow(/\/trpc\/txByKey failed \(404\)/);
       const open = new CommerceService(sql, vendors, http, {
         commissionBps: 500,
         now: () => new Date(clock.getTime()),
@@ -732,7 +719,7 @@ describe('Stage C3 listing subscriptions', () => {
       throw new Error('overlapping renewals neither shared the max(access_until) read nor waited on the (listing, buyer) lock');
     };
 
-    const racing = new CommerceService(pauseAfterExcludedAccessMax(sql, afterRead), vendors, ledger, {
+    const racing = new CommerceService(pauseAfterExcludedAccessMax(sql, afterRead), vendors, marketLedgerOver(ledger), {
       commissionBps: 500,
       now: () => new Date(clock.getTime()),
     });

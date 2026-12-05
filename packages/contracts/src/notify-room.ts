@@ -22,33 +22,8 @@ export const notificationSchema = z.object({
   createdAt: date,
 });
 
-export const notifyListSchema = z.object({ items: z.array(notificationSchema).max(100), nextCursor: z.string().guid().nullable() });
-
-export const notifyCountSchema = z.object({ count: z.number().int().nonnegative() });
-export const notifyMarkedSchema = z.object({ marked: z.number().int().nonnegative() });
-
 export const notifyOutOfAppSchema = z.enum(['email', 'push', 'sms']);
-export const notifyChannelsSchema = z.array(
-  z.object({ channel: z.enum(['inapp', 'email', 'push', 'sms']), configured: z.boolean(), available: z.boolean() }).passthrough(),
-);
 export const notifyPrefsSchema = z.array(z.object({ channel: notifyOutOfAppSchema, muted: z.boolean() })).max(3);
-export const notifyTargetsSchema = z
-  .array(z.object({ channel: notifyOutOfAppSchema, address: z.string(), verifiedAt: z.string().nullable() }).passthrough())
-  .max(3);
-
-export const registerResultSchema = z
-  .object({
-    status: z.enum(['sent', 'refused', 'failed']),
-    channel: notifyOutOfAppSchema,
-    code: z.string().min(1).nullable(),
-    expiresAt: z.string(),
-  })
-  .refine((row) => (row.status === 'refused' ? row.code !== null : row.code === null), 'Invalid registration outcome');
-export const verifyResultSchema = z
-  .object({ verified: z.boolean(), code: z.string().min(1).nullable() })
-  .refine((row) => !row.verified || row.code === null, 'Invalid verification outcome');
-export const notifyRemovedSchema = z.object({ removed: z.boolean() });
-
 export const notifyDeliverySchema = z.object({
   channel: z.enum(['inapp', 'email', 'push', 'sms']),
   status: z.enum(['pending', 'accepted', 'refused', 'failed', 'abandoned']),
@@ -57,11 +32,6 @@ export const notifyDeliverySchema = z.object({
   acceptedAt: z.string().nullable(),
   refusalCode: z.string().nullable(),
 });
-
-export const notifyPushKeySchema = z.union([
-  z.object({ publicKey: z.string().regex(/^[A-Za-z0-9_-]{16,256}$/), unsetCode: z.null() }),
-  z.object({ publicKey: z.null(), unsetCode: z.literal('notify.push_key_unset') }),
-]);
 
 export const CATEGORY_IDS = ['security', 'orders', 'price_alerts', 'promotions', 'news', 'status'] as const;
 export const CATEGORY_CHANNELS = ['in_app', 'email', 'push', 'sms'] as const;
@@ -80,6 +50,24 @@ export const categoryRowsSchema = z.array(categoryRowSchema).max(64);
 /** `notify.setCategoryPref`: the service answers with every row, and `locked: true` when the cell cannot be changed. */
 export const setCategoryPrefReplySchema = z.object({ rows: categoryRowsSchema, locked: z.boolean() });
 
+/**
+ * Which market a price alert watches: one of our own markets by its id, or a market the venue door lists by the venue's own
+ * symbol (`BTC-PERP`). An alert stored before the venue could be named is one of ours. A venue market is checked against
+ * svc-trade's public venue list when the alert is made, and marked from the venue's public prices.
+ */
+export const alertMarketSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('ours'), marketId: z.string().min(1).max(64) }),
+  z.object({
+    kind: z.literal('venue'),
+    symbol: z
+      .string()
+      .min(1)
+      .max(64)
+      .regex(/^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$/),
+  }),
+]);
+export type AlertMarket = z.infer<typeof alertMarketSchema>;
+
 export const ALERT_KINDS = ['price', 'funding', 'liquidation_proximity', 'whale'] as const;
 export const ALERT_CONDITIONS = ['crossing', 'crossing_up', 'crossing_down', 'greater_than', 'less_than'] as const;
 /** The price an alert watches: the mark (mid of the book, the last trade when one side is empty), the bid, the ask or the last trade. */
@@ -89,6 +77,7 @@ export const priceAlertSchema = z.object({
   id: z.string().guid(),
   userId: z.string(),
   marketId: z.string().min(1).max(64),
+  market: alertMarketSchema.optional(),
   kind: z.enum(ALERT_KINDS),
   direction: z.enum(['above', 'below']),
   targetPrice: z.string().min(1).max(64),

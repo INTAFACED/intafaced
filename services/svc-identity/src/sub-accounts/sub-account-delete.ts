@@ -3,7 +3,7 @@
  * so an unreadable money service refuses and never reads as "nothing open".
  */
 import type { ActionApprovalConsumeInput } from '@intafaced/contracts';
-import { customerStepUpPayloadHash } from '@intafaced/contracts';
+import { customerStepUpPayloadHash } from '@intafaced/contracts/customer-step-up';
 import type { Sql } from 'postgres';
 import { ActionApprovalError } from '../auth/action-approval-service.js';
 import { userCopy } from '../user-copy.js';
@@ -69,16 +69,6 @@ export class SubAccountDeleteService {
     const bank = await this.deps.bank.check({ userId: input.userId, subAccountIds: [input.subAccountId], scope: 'sub_accounts' });
     if (!bank.ok) throw new SubAccountDeleteError('identity.sub_account_check_unavailable');
     return { balances: [...bank.balances] };
-  }
-
-  /** For the plain revoke door: refuse unless the money services show this sub-account empty. Not the caller's, or already revoked: nothing to read, the revoke answers false. */
-  async assertEmpty(userId: string, subAccountId: string): Promise<void> {
-    const rows = await this.deps.sql<Array<{ revoked: boolean }>>`
-      SELECT revoked FROM sub_accounts WHERE id = ${subAccountId} AND parent_user_id = ${userId} LIMIT 1
-    `;
-    if (!rows[0] || rows[0].revoked) return;
-    const found = await this.read(userId, subAccountId);
-    if (found.blockers.length > 0) throw new SubAccountDeleteError('identity.sub_account_delete_blocked', found.blockers, found.balances);
   }
 
   async delete(

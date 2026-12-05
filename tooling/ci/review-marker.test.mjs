@@ -6,6 +6,7 @@ import {
   REVIEW_WORKFLOW,
   STATUS_CONTEXT,
   groupPulls,
+  missingWhy,
   queueRefPr,
   reviewJob,
   reviewReason,
@@ -13,7 +14,7 @@ import {
   squashPrNumber,
 } from './review-marker.mjs';
 
-// Gate files and look baselines need the review; money and security code alone no longer does
+// Gate files and Customer rooms need the review; money and security code alone no longer does
 // (2026-11-06). Every case the old rule had is kept, with its expected result under the new one.
 const reasonCases = [
   [['docs/x.md'], false],
@@ -29,8 +30,12 @@ const reasonCases = [
   [['tooling/scripts/local-test-gates.mjs'], false], // tooling without a package.json: likewise
   [['tooling/pay-sim/src/cli.ts'], false],
   [['tooling/coverage.yaml'], false],
-  [['apps/customer/src/assets/logo.png'], false],
-  [['apps/customer/src/screens/home/index.tsx'], false],
+  [['apps/customer/src/assets/logo.png'], true], // draws a Customer room: its pictures' review (#9910)
+  [['apps/customer/src/features/home/screen/index.tsx'], true],
+  [['packages/ui/src/button.tsx'], true], // a kit part
+  [['apps/customer/README.md'], false], // a doc draws nothing
+  [['apps/customer/tests/real-app/J-bank-02.pw.mjs'], false], // a test draws nothing: its own judge reads it
+  [['apps/customer/src/app/beta-volt.test.ts'], false],
   [['.github/CODEOWNERS'], true], // gate files
   [['.github/workflows/ci.yml'], true],
   [['tooling/ci/dependency-audit.mjs'], true],
@@ -39,19 +44,19 @@ const reasonCases = [
   [['services/svc-pay/src/a.ts', 'services/svc-pay/CLAUDE.md'], true], // money plus a gate file
   [['pnpm-lock.yaml'], false], // security code in AGENTS.md (owner decision 2026-11-06)
   [['.npmrc'], false], // the seal's old security list
-  [['apps/customer/Dockerfile'], false],
+  [['apps/customer/Dockerfile'], true], // not as supply chain: the look gate draws the rooms it builds
   [['docker-compose.apps.yml'], false],
   [['tsconfig.base.json'], false],
   [['.github/actions/test-infra/action.yml'], false], // .github/ outside GATE_PATHS
   [['pnpm-workspace.yaml'], false],
   [['tooling/infra/migrate-all.mjs'], false],
   [['services/svc-edge/src/a.ts', 'pnpm-lock.yaml'], false], // security plus the lockfile
-  [['apps/customer/look-baselines/home/390x844.png'], true], // look baselines
-  [['packages/ui/look-baselines/kit-buttons/phone/a.png'], true],
+  [['apps/customer/src/features/home/screen/index.tsx'], true], // a Customer room
+  [['packages/ui/src/lit/tokens.ts'], true], // a kit part
   [[], true],
 ];
 
-test('reviewReason: gate files and look baselines need the review, nothing else does', () => {
+test('reviewReason: gate files and Customer rooms need the review, nothing else does', () => {
   for (const [files, want] of reasonCases)
     assert.equal(reviewReason(files) !== null, want, `review-reason case failed for ${JSON.stringify(files)}`);
 });
@@ -91,7 +96,7 @@ test('sealMergeGroup: each queued pull request is held to its own seal, offline'
   // 1: docs only. 2: a gate file (tooling/ci), CI review passed. 3: a workflow (.github), CI review passed.
   // 4: a gate file with no review. 5: a gate file with only a PASS comment and an `Independent review` status from the
   // shared login. 6: closed. 7: a gate file whose CI review said FAIL. 8: a gate file reviewed against a side branch.
-  // 9: money (svc-pay) and 10: security (svc-edge), no review: sealed on their checks alone. 11: a look baseline and
+  // 9: money (svc-pay) and 10: security (svc-edge), no review: sealed on their checks alone. 11: a Customer room and
   // 12: the lockfile, no review (security code).
   const world = {
     1: { files: ['docs/x.md'] },
@@ -108,7 +113,7 @@ test('sealMergeGroup: each queued pull request is held to its own seal, offline'
     8: { files: ['tooling/ci/x.mjs'], runs: reviewed(8, 'success', 'side/b') },
     9: { files: ['services/svc-pay/src/a.ts'] },
     10: { files: ['services/svc-edge/src/a.ts', 'packages/auth/src/a.ts'] },
-    11: { files: ['apps/customer/look-baselines/home/390x844.png'] },
+    11: { files: ['apps/customer/src/features/home/screen/index.tsx'] },
     12: { files: ['pnpm-lock.yaml'] },
   };
   const io = {
@@ -128,7 +133,7 @@ test('sealMergeGroup: each queued pull request is held to its own seal, offline'
     [[1, 2, 3], true, 'docs, a reviewed gate-file PR and a reviewed workflow PR'],
     [[1, 9, 10], true, 'a money PR and a security PR with no review merge through the queue'],
     [[1, 4], false, 'a gate-file PR with no review never merges through the queue'],
-    [[9, 11], false, 'nor does a look-baseline PR with no review'],
+    [[9, 11], false, 'nor does a Customer-room PR with no review'],
     [[9, 12], true, 'a lockfile PR with no review merges through the queue too'],
     [[4, 1], false, 'nor when it is not the last in the group'],
     [[2, 5], false, 'a PASS comment and status from the shared login count for nothing in the queue either'],
@@ -144,4 +149,14 @@ test('sealMergeGroup: each queued pull request is held to its own seal, offline'
   const bad = await sealMergeGroup({ commits: [{ commit: { message: 'Merge pull request #4' } }], headRef: ref(4), io });
   assert.equal(bad.ok, false, 'an unreadable group fails closed');
   assert.ok(bad.lines[0].includes('could not be read whole'), 'an unreadable group fails closed');
+});
+
+test('a draft missing its review is told to go ready, never to re-run a review that skips drafts (missingWhy)', () => {
+  const why = 'no CI review on abc passed its Verdict step (it did not finish, or failed before a verdict; re-run it)';
+  assert.equal(missingWhy(why, { number: 12, draft: false }), why);
+  assert.equal(missingWhy(why, null), why, 'not a pull request: as before');
+  const draft = missingWhy(why, { number: 12, draft: true });
+  assert.match(draft, /is a draft and the CI review skips drafts/);
+  assert.match(draft, /run `gh pr ready 12`/);
+  assert.doesNotMatch(draft, /re-run/);
 });

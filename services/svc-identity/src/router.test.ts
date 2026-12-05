@@ -1,7 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { affiliatePayoutLedgerOver } from './ledger-client.js';
 import { describe, expect, it, beforeEach } from 'vitest';
 import { fakeSql, partial } from '@intafaced/service-kit/testing';
 import { SESSION_SCOPES, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
@@ -25,7 +23,10 @@ import { ReferralError } from './affiliates/referral-tree.js';
 import { KycCaseError, parseKycRejectReasons } from './kyc/cases.js';
 import { KycCapabilityError } from './kyc/capabilities.js';
 import { KycAttemptsError } from './kyc/attempts.js';
-import { KycProfileError, type KycProfileDesk } from './kyc/profile.js';
+import { KycProfileDesk, KycProfileError, type KycProfileErrorCode } from './kyc/profile.js';
+import { IDENTITY_KYC_PROFILE_GET, IDENTITY_KYC_PROFILE_PROCEDURES } from '@intafaced/contracts/identity-kyc-profile-procedures';
+import { IDENTITY_KYC_GET_DOCUMENT } from '@intafaced/contracts/identity-kyc-procedures';
+import type { ProcedureSample } from '@intafaced/contracts/procedure';
 import { KycPoaError, type KycPoaDesk } from './kyc/proof-of-address.js';
 import { KycSelfieError, type KycSelfieDesk } from './kyc/selfie.js';
 
@@ -142,8 +143,10 @@ function stubServices(): Stub {
     submitKyc: record('submitKyc', () => kycRecord()),
     listKycRecords: record('listKycRecords', () => [kycRecord()]),
     kycTradingOnly: record('kycTradingOnly', () => false),
-    listPendingKyc: record('listPendingKyc', () => [kycRecord()]),
+    listPendingKyc: record('listPendingKyc', () => [{ ...kycRecord(), screeningHeld: false }]),
     listKycCases: record('listKycCases', () => []),
+    listKycCasesForStaff: record('listKycCasesForStaff', () => []),
+    assertKycApprovable: record('assertKycApprovable', () => undefined),
     assertKycRejectable: record('assertKycRejectable', () => undefined),
     listKycCapabilities: record('listKycCapabilities', () => capabilitiesRead),
     kycAttempts: record('kycAttempts', () => ({ limit: null, denialsInWindow: null, lockedUntil: null })),
@@ -513,6 +516,28 @@ describe('kyc.approve is the operator action that grants custodial access', () =
     expect(codeOf(await api.kyc.approve({ recordId: RECORD, ...kycDual }).catch((e: unknown) => e))).toBe('CONFLICT');
   });
 
+  it('refuses kyc.approve with CONFLICT (kyc.screening_held) before spending a four-eyes approval', async () => {
+    const consumed: unknown[] = [];
+    const heldAuth: AuthService = Object.assign(Object.create(stub.auth) as AuthService, {
+      async assertKycApprovable() {
+        throw new AuthError('Held on a sanctions match', 'kyc.screening_held');
+      },
+    });
+    const approvals = {
+      async consume(input: unknown) {
+        consumed.push(input);
+        return { requesterId: OPERATOR, approverId: '44444444-4444-4444-8444-444444444444' };
+      },
+    };
+    const router = createIdentityRouter(heldAuth, stub.rank, { actionApprovals: approvals as never });
+    const api = router.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR }));
+    const err = await api.kyc.approve({ recordId: RECORD, ...kycDual }).catch((e: unknown) => e);
+    expect(codeOf(err)).toBe('CONFLICT');
+    expect((err as { cause?: { code?: string } }).cause?.code).toBe('kyc.screening_held');
+    expect(consumed).toEqual([]);
+    expect(stub.calls.filter((c) => c.method === 'approveKycRecord')).toHaveLength(0);
+  });
+
   it('maps an unknown record to NOT_FOUND', async () => {
     stub.fail(new AuthError('KYC record not found', 'auth.not_found'));
     const api = await caller(['admin:compliance'], { userId: OPERATOR });
@@ -542,6 +567,22 @@ describe('kyc.approve is the operator action that grants custodial access', () =
     expect((err as Error).message).toMatch(/cannot be used from an API key/);
     expect((err as { cause?: { code?: string } }).cause?.code).toBe('scope.interactive_only');
     expect(stub.calls.filter((c) => c.method === 'approveKycRecord')).toHaveLength(0);
+  });
+
+  it('refuses a blank reviewer principal userId before consuming four-eyes approval', async () => {
+    const base = await ctx(['admin:compliance'], { userId: OPERATOR });
+    const api = router.createCaller({
+      ...base,
+      principal: { ...base.principal!, userId: '   ' },
+    });
+    const approveErr = await api.kyc.approve({ recordId: RECORD, ...kycDual }).catch((e: unknown) => e);
+    expect(codeOf(approveErr)).toBe('BAD_REQUEST');
+    expect((approveErr as { cause?: { code?: string } }).cause?.code).toBe('auth.kyc_reviewer_required');
+
+    const rejectErr = await api.kyc.reject({ recordId: RECORD, reasonCode: 'document_unreadable', ...kycDual }).catch((e: unknown) => e);
+    expect(codeOf(rejectErr)).toBe('BAD_REQUEST');
+    expect((rejectErr as { cause?: { code?: string } }).cause?.code).toBe('auth.kyc_reviewer_required');
+    expect(stub.calls.filter((c) => c.method === 'approveKycRecord' || c.method === 'rejectKycRecord')).toHaveLength(0);
   });
 });
 
@@ -923,6 +964,238 @@ describe('kyc.profile and kyc.documentTypes (I-kyc-compliance-08)', () => {
       [USER, 3],
     ]);
   });
+
+  it('each record sends every refusal it lists with the status it lists', async () => {
+    for (const record of IDENTITY_KYC_PROFILE_PROCEDURES) {
+      for (const [code, status] of Object.entries(record.refusals)) {
+        const refuse = () => {
+          throw new KycProfileError(code, code as KycProfileErrorCode);
+        };
+        const desk = partial<KycProfileDesk>({
+          assertConfigured: () => undefined,
+          read: refuse,
+          start: refuse,
+          upload: refuse,
+          submit: refuse,
+          getSubmissionFor: refuse,
+          documentTypes: refuse,
+        });
+        const api = createIdentityRouter(stub.auth, stub.rank, {
+          kycProfile: desk,
+          actionApprovals: stubActionApprovals(CONFIRM_KYC, OPERATOR),
+        }).createCaller(await ctx(['identity:read', 'identity:write', 'admin:compliance'], { userId: OPERATOR, mfa: true }));
+        const samples: readonly ProcedureSample[] = record.samples;
+        const accepted = samples.find((sample) => sample.verdict === 'accept')?.input;
+        const calls: Record<string, () => Promise<unknown>> = {
+          'kyc.documentTypes.read': () => api.kyc.documentTypes.read(accepted as never),
+          'kyc.profile.read': () => api.kyc.profile.read(),
+          'kyc.profile.start': () => api.kyc.profile.start(accepted as never),
+          'kyc.profile.upload': () => api.kyc.profile.upload(accepted as never),
+          'kyc.profile.submit': () => api.kyc.profile.submit(accepted as never),
+          'kyc.profile.get': () => api.kyc.profile.get({ ...(accepted as { recordId: string }), ...kycDual }),
+        };
+        const err = await calls[record.path]!().catch((e: unknown) => e);
+        expect(codeOf(err), `${record.name} ${code}`).toBe(status);
+        expect((err as { cause?: { code?: string } }).cause?.code).toBe(code);
+      }
+    }
+  });
+});
+
+describe('kyc.profile.get is compliance-only with MFA and four-eyes (#6596)', () => {
+  const RECORD_ID = '55555555-5555-4555-8555-555555555555';
+  const SAMPLE_SUBMISSION = {
+    recordId: RECORD_ID,
+    userId: USER,
+    tier: 'basic' as const,
+    fields: {
+      residence: 'DE',
+      nationality: 'DE',
+      legalName: 'TEST Anna Muster',
+      localName: null,
+      dateOfBirth: '1990-01-31',
+      documentType: 'passport',
+      documentNumber: 'TEST123',
+      addressLine: 'TEST Str. 1',
+      city: 'Berlin',
+      postalCode: '10115',
+      documentId: '66666666-6666-4666-8666-666666666666',
+    },
+    submittedAt: '2026-12-03T02:00:00.000Z',
+  };
+
+  it('is mounted behind admin:compliance and refuses non-compliance scopes before touching the desk', async () => {
+    expect(IDENTITY_KYC_PROFILE_GET.access).toEqual({ caller: 'scope', scope: 'admin:compliance' });
+    let opened = 0;
+    const desk = partial<KycProfileDesk>({
+      assertConfigured: () => undefined,
+      getSubmissionFor: async (recordId, reader) => {
+        opened += 1;
+        expect(recordId).toBe(RECORD_ID);
+        expect(reader).toEqual({ kind: 'compliance', operatorId: OPERATOR });
+        return SAMPLE_SUBMISSION;
+      },
+    });
+    const r = createIdentityRouter(stub.auth, stub.rank, {
+      registrationOpen: true,
+      kycProfile: desk,
+      actionApprovals: stubActionApprovals(CONFIRM_KYC, OPERATOR),
+    });
+    for (const scopes of [['identity:read', 'identity:write'], ['admin:read'], ['admin:write'], ['support:ops']]) {
+      const caller = r.createCaller(await ctx(scopes, { userId: OPERATOR, mfa: true }));
+      const err = await caller.kyc.profile.get({ recordId: RECORD_ID, ...kycDual }).catch((e: unknown) => e);
+      expect(codeOf(err), scopes.join()).toBe('FORBIDDEN');
+    }
+    expect(opened).toBe(0);
+
+    const compliance = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
+    const res = await compliance.kyc.profile.get({ recordId: RECORD_ID, ...kycDual });
+    expect(res).toEqual(SAMPLE_SUBMISSION);
+    expect(res).not.toHaveProperty('ciphertext');
+    expect(res).not.toHaveProperty('nonce');
+    expect(opened).toBe(1);
+  });
+
+  it('requires MFA and refuses before spending the approval', async () => {
+    const spent: string[] = [];
+    const desk = partial<KycProfileDesk>({
+      assertConfigured: () => undefined,
+      getSubmissionFor: async () => SAMPLE_SUBMISSION,
+    });
+    const r = createIdentityRouter(stub.auth, stub.rank, {
+      registrationOpen: true,
+      kycProfile: desk,
+      actionApprovals: {
+        consume: async (service, input) => {
+          spent.push(input.approvalId);
+          return stubActionApprovals(CONFIRM_KYC, OPERATOR).consume(service, input);
+        },
+      },
+    });
+    const noMfa = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: false }));
+    const err = await noMfa.kyc.profile.get({ recordId: RECORD_ID, ...kycDual }).catch((e: unknown) => e);
+    expect(codeOf(err)).toBe('UNAUTHORIZED');
+    expect(spent).toEqual([]);
+  });
+
+  it('requires a four-eyes approval bound to kyc.profile.get and recordId, never a typed-in confirmOperatorId', async () => {
+    const seenHashes: string[] = [];
+    const desk = partial<KycProfileDesk>({
+      assertConfigured: () => undefined,
+      getSubmissionFor: async () => SAMPLE_SUBMISSION,
+    });
+    const r = createIdentityRouter(stub.auth, stub.rank, {
+      registrationOpen: true,
+      kycProfile: desk,
+      actionApprovals: {
+        consume: async (service, input) => {
+          seenHashes.push(input.payloadHash);
+          return stubActionApprovals(CONFIRM_KYC, OPERATOR).consume(service, input);
+        },
+      },
+    });
+    const op = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
+
+    const missing = await op.kyc.profile.get({ recordId: RECORD_ID }).catch((e: unknown) => e);
+    expect(codeOf(missing)).toBe('PRECONDITION_FAILED');
+    expect((missing as { cause?: { code?: string } }).cause?.code).toBe('action_approval.missing');
+
+    const typed = await op.kyc.profile.get({ recordId: RECORD_ID, confirmOperatorId: CONFIRM_KYC }).catch((e: unknown) => e);
+    expect(codeOf(typed)).toBe('PRECONDITION_FAILED');
+    expect((typed as { cause?: { code?: string } }).cause?.code).toBe('action_approval.missing');
+    expect(seenHashes).toEqual([]);
+
+    await op.kyc.profile.get({ recordId: RECORD_ID, ...kycDual });
+    expect(seenHashes).toEqual([identityActionPayloadHash('kyc.profile.get', { recordId: RECORD_ID })]);
+  });
+
+  it('opens only for the operator who asked: anyone else is refused before the approval is spent, and after', async () => {
+    const spent: string[] = [];
+    const desk = partial<KycProfileDesk>({
+      assertConfigured: () => undefined,
+      getSubmissionFor: async () => SAMPLE_SUBMISSION,
+    });
+    const consumeAsOther = stubActionApprovals(CONFIRM_KYC, CONFIRM_KYC);
+    const withParties = createIdentityRouter(stub.auth, stub.rank, {
+      registrationOpen: true,
+      kycProfile: desk,
+      actionApprovals: {
+        consume: async (service, input) => {
+          spent.push(input.approvalId);
+          return consumeAsOther.consume(service, input);
+        },
+        partiesOf: async () => ({ requesterId: CONFIRM_KYC, approverId: OPERATOR }),
+      },
+    });
+    const approver = withParties.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
+    const before = await approver.kyc.profile.get({ recordId: RECORD_ID, ...kycDual }).catch((e: unknown) => e);
+    expect(codeOf(before)).toBe('FORBIDDEN');
+    expect(String((before as Error).message)).toMatch(/kyc_profile\.reader_not_requester/);
+    expect(spent).toEqual([]);
+
+    const noParties = createIdentityRouter(stub.auth, stub.rank, {
+      registrationOpen: true,
+      kycProfile: desk,
+      actionApprovals: stubActionApprovals(CONFIRM_KYC, CONFIRM_KYC),
+    });
+    const other = noParties.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
+    const after = await other.kyc.profile.get({ recordId: RECORD_ID, ...kycDual }).catch((e: unknown) => e);
+    expect(codeOf(after)).toBe('FORBIDDEN');
+    expect(after).not.toHaveProperty('fields');
+  });
+
+  it('refuses an unwired desk or blank IDENTITY_KYC_DOC_KEY before the approval is spent', async () => {
+    const spent: string[] = [];
+    const approvals = {
+      consume: async (service: string, input: Parameters<ReturnType<typeof stubActionApprovals>['consume']>[1]) => {
+        spent.push(input.approvalId);
+        return stubActionApprovals(CONFIRM_KYC, OPERATOR).consume(service, input);
+      },
+    };
+    const unwired = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, actionApprovals: approvals });
+    const opUnwired = unwired.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
+    const r1 = await opUnwired.kyc.profile.get({ recordId: RECORD_ID, ...kycDual }).catch((e: unknown) => e);
+    expect(codeOf(r1)).toBe('PRECONDITION_FAILED');
+    expect((r1 as { cause?: { code?: string } }).cause?.code).toBe('kyc.profile_unconfigured');
+
+    const keyless = new KycProfileDesk(fakeSql(), null, {
+      documentTypes: null,
+      uploadCaps: null,
+      vault: undefined,
+      submit: () => Promise.reject(new Error('no')),
+    });
+    const blankKey = createIdentityRouter(stub.auth, stub.rank, {
+      registrationOpen: true,
+      kycProfile: keyless,
+      actionApprovals: approvals,
+    });
+    const opKeyless = blankKey.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
+    const r2 = await opKeyless.kyc.profile.get({ recordId: RECORD_ID, ...kycDual }).catch((e: unknown) => e);
+    expect(codeOf(r2)).toBe('PRECONDITION_FAILED');
+    expect((r2 as { cause?: { code?: string } }).cause?.code).toBe('kyc.profile_unconfigured');
+    expect(spent).toEqual([]);
+  });
+
+  it('maps missing profile to NOT_FOUND and unreadable ciphertext to INTERNAL_SERVER_ERROR', async () => {
+    const answers = [new KycProfileError('missing', 'kyc.profile_not_found'), new KycProfileError('unreadable', 'kyc.profile_unreadable')];
+    const desk = partial<KycProfileDesk>({
+      assertConfigured: () => undefined,
+      getSubmissionFor: async () => {
+        throw answers.shift();
+      },
+    });
+    const r = createIdentityRouter(stub.auth, stub.rank, {
+      registrationOpen: true,
+      kycProfile: desk,
+      actionApprovals: stubActionApprovals(CONFIRM_KYC, OPERATOR),
+    });
+    const op = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
+    const missing = await op.kyc.profile.get({ recordId: RECORD_ID, ...kycDual }).catch((e: unknown) => e);
+    expect(codeOf(missing)).toBe('NOT_FOUND');
+    expect((missing as { cause?: { code?: string } }).cause?.code).toBe('kyc.profile_not_found');
+    const unreadable = await op.kyc.profile.get({ recordId: RECORD_ID, ...kycDual }).catch((e: unknown) => e);
+    expect(codeOf(unreadable)).toBe('INTERNAL_SERVER_ERROR');
+  });
 });
 
 describe('kyc.attempts (I-kyc-compliance-10)', () => {
@@ -1042,6 +1315,30 @@ describe('kyc.capabilities (I-kyc-compliance-07)', () => {
     expect(consumed).toEqual([]);
     expect(stub.calls.filter((c) => c.method === 'deactivateKycCapability')).toHaveLength(0);
   });
+
+  it('kyc.gates.read answers only svc-pay, svc-trade and svc-bank, bound to the requested userId, and refuses unknown users', async () => {
+    for (const service of ['svc-pay', 'svc-trade', 'svc-bank'] as const) {
+      const api = await caller([], { service });
+      expect(await api.kyc.gates.read({ userId: USER })).toEqual({ userId: USER, ...capabilitiesRead });
+    }
+    expect(codeOf(await (await caller([], { service: 'svc-support' })).kyc.gates.read({ userId: USER }).catch((e: unknown) => e))).toBe(
+      'FORBIDDEN',
+    );
+    expect(codeOf(await (await caller(['admin:compliance'])).kyc.gates.read({ userId: USER }).catch((e: unknown) => e))).toBe(
+      'UNAUTHORIZED',
+    );
+    const missing: AuthService = Object.assign(Object.create(stub.auth) as AuthService, {
+      async listKycCapabilities() {
+        throw new AuthError('User not found', 'auth.not_found');
+      },
+    });
+    const api = createIdentityRouter(missing, stub.rank, { kycCapabilityReasons: KYC_REASONS }).createCaller(
+      await ctx([], { service: 'svc-trade' }),
+    );
+    const notFound = await api.kyc.gates.read({ userId: USER }).catch((e: unknown) => e);
+    expect(codeOf(notFound)).toBe('NOT_FOUND');
+    expect((notFound as { cause?: { code?: string } }).cause?.code).toBe('auth.not_found');
+  });
 });
 
 describe('kyc.history and kyc.historyFor', () => {
@@ -1057,12 +1354,13 @@ describe('kyc.history and kyc.historyFor', () => {
     expect(stub.calls.filter((c) => c.method === 'listKycCases').every((c) => c.args[0] === USER)).toBe(true);
   });
 
-  it("keeps any person's cases behind admin:compliance", async () => {
+  it("keeps any person's cases behind admin:compliance and reads the staff view", async () => {
     const user = await caller(['identity:read']);
     expect(codeOf(await user.kyc.historyFor({ userId: OPERATOR, limit: 5 }).catch((e: unknown) => e))).toBe('FORBIDDEN');
     const operator = await caller(['admin:compliance'], { userId: OPERATOR });
     await operator.kyc.historyFor({ userId: USER, limit: 5 });
-    expect(stub.calls.filter((c) => c.method === 'listKycCases').map((c) => c.args[0])).toEqual([USER]);
+    expect(stub.calls.filter((c) => c.method === 'listKycCasesForStaff').map((c) => c.args[0])).toEqual([USER]);
+    expect(stub.calls.filter((c) => c.method === 'listKycCases')).toHaveLength(0);
   });
 
   it('an unknown person is NOT_FOUND', async () => {
@@ -1390,6 +1688,27 @@ describe('apiKeys.create passes the GRANTING session as the ceiling', () => {
     await api.apiKeys.create({ name: 'bot', scopes: ['trade:read'], factorProof });
     const [args] = argsOf('createApiKey');
     expect(args!.grantorKid).toBeUndefined();
+  });
+
+  it.each([[['trade:write']], [['copy:lead']], [['trade:write', 'copy:lead']], [['copy:follow']]])(
+    'refuses order and copy-trading scopes %j and points callers to developerKeys.create',
+    async (scopes) => {
+      const api = await caller(['identity:write', 'trade:read', 'trade:write', 'copy:lead', 'copy:follow']);
+      const err = await api.apiKeys.create({ name: 'bot', scopes, factorProof }).catch((e: unknown) => e);
+      expect(codeOf(err)).toBe('BAD_REQUEST');
+      expect((err as Error).message).toMatch(/developerKeys\.create.*\[identity\.use_developer_keys_create\]/);
+      expect(argsOf('createApiKey')).toHaveLength(0);
+    },
+  );
+
+  it('refuses a delegate key calling apiKeys.create with copy:lead as FORBIDDEN before the legacy-door check', async () => {
+    const api = await caller(['identity:write', 'copy:lead'], {
+      apiKeyId: '55555555-5555-4555-8555-555555555555',
+    });
+    const err = await api.apiKeys.create({ name: 'nested-lead', scopes: ['copy:lead'] }).catch((e: unknown) => e);
+    expect(codeOf(err)).toBe('FORBIDDEN');
+    expect((err as Error).message).toBe('A delegate cannot grant further');
+    expect(argsOf('createApiKey')).toHaveLength(0);
   });
 });
 
@@ -1968,7 +2287,7 @@ describe('affiliates.payout on the mount', () => {
       accruals: store,
       accrualTierLaw: opts.law,
       programmeDepth: 'depth' in opts ? opts.depth : 5,
-      ledger: opts.ledger,
+      ledger: opts.ledger && affiliatePayoutLedgerOver(opts.ledger),
       freeze: partial<FreezeService>({ frozenIds: async () => new Set<string>() }),
       actionApprovals: stubActionApprovals(CONFIRM),
     });
@@ -2539,14 +2858,32 @@ describe('kyc document procedures — meta only, no free cross-user bytes', () =
 });
 
 describe('kyc.getDocument is compliance-only bytes, never a public/user read', () => {
-  it('getDocument is mounted behind admin:compliance', () => {
-    const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'router.ts'), 'utf8');
-    expect(src).toMatch(/getDocument:\s*scopedProcedure\('admin:compliance'\)/);
-    expect(src).toContain('vault.getFor');
-    expect(src).not.toMatch(/readDocument|downloadDocument/);
-    expect(src).toContain('storeDocument');
-    expect(src).toContain('listDocuments');
-    expect(src).toContain('bindDocument');
+  it('getDocument is mounted behind admin:compliance', async () => {
+    // Mounted from its record, whose access is the compliance scope alone (mountRecord enforces the record's access).
+    expect(IDENTITY_KYC_GET_DOCUMENT.access).toEqual({ caller: 'scope', scope: 'admin:compliance' });
+    // The vault doors are store, list, bind and get; no read or download door beside them.
+    const documentDoors = Object.keys(router._def.procedures).filter(
+      (p) => p.startsWith('kyc.') && /Documents?$/.test(p.split('.').pop() ?? ''),
+    );
+    expect(documentDoors.sort()).toEqual(['kyc.bindDocument', 'kyc.getDocument', 'kyc.listDocuments', 'kyc.storeDocument']);
+    // An operator without the compliance scope is refused before any store is asked.
+    const store = new MemoryKycDocumentStore(randomBytes(32).toString('base64'));
+    const meta = await store.put({ userId: USER, contentType: 'image/png', bytes: Buffer.from('secret-scan') });
+    const r = createIdentityRouter(stub.auth, stub.rank, {
+      registrationOpen: true,
+      kycDocs: store,
+      actionApprovals: stubActionApprovals(CONFIRM_KYC, OPERATOR),
+    });
+    for (const scopes of [['admin:read'], ['admin:write'], ['support:ops']]) {
+      const op = r.createCaller(await ctx(scopes, { userId: OPERATOR, mfa: true }));
+      const err = await op.kyc.getDocument({ documentId: meta.id, ...kycDual }).catch((e: unknown) => e);
+      expect(codeOf(err), scopes.join()).toBe('FORBIDDEN');
+    }
+    // The compliance operator opens it through the owner-bound read (getFor): the bytes of that user's document.
+    const compliance = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
+    expect((await compliance.kyc.getDocument({ documentId: meta.id, ...kycDual })).bytesBase64).toBe(
+      Buffer.from('secret-scan').toString('base64'),
+    );
   });
 
   it('a user session cannot open document bytes', async () => {
@@ -3008,11 +3345,10 @@ describe('affiliates createShare / revokeShare / shareHits', () => {
     const ended = { userId: USER, referrerId: VISITOR, attributedAt: at, lastActivityAt: at, periodSeconds: 600, lapsedAt: at };
     const asked: string[] = [];
     const referralLapse = partial<import('./affiliates/referral-lapse.js').ReferralLapseService>({
-      standingOf: async (userId: string) => {
+      viewOf: async (userId: string) => {
         asked.push(userId);
-        return { state: 'unset' as const };
+        return { standing: { state: 'unset' as const }, ended };
       },
-      latestOf: async () => ended,
       log: async () => [ended],
     });
     const api = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, referralLapse });

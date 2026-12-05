@@ -10,15 +10,21 @@ import {
   academySetItemCaptionsResultSchema,
 } from '@intafaced/contracts/academy-courses';
 import {
-  founderCall,
   parseWith,
   type FounderCallContext,
   type FounderCallResult,
   partFrom,
   type PartLabels,
   explainRefusal,
+  founderRecordRead,
 } from '@/lib/desk';
 import type { MediaDeskReply, MediaView } from './media-model';
+import {
+  ACADEMY_ADMIN_ITEM_MEDIA,
+  ACADEMY_ADMIN_CONFIRM_MEDIA,
+  ACADEMY_ADMIN_SET_ITEM_CAPTIONS,
+  ACADEMY_ADMIN_MEDIA_UPLOAD_INTENT,
+} from '@intafaced/contracts/academy-admin-records';
 
 /**
  * Course files as the signed-in founder. The browser sends a file's bytes straight to our own object store through the
@@ -39,7 +45,7 @@ const readMedia = parseWith(academyMediaSchema);
 const readCaptions = parseWith(academySetItemCaptionsResultSchema);
 
 export async function loadItemMedia(ctx: FounderCallContext, itemId: string): Promise<MediaView> {
-  const media = await founderCall(ctx, 'academy', 'admin.itemMedia', 'GET', { itemId }, readItemMedia);
+  const media = await founderRecordRead(ctx, ACADEMY_ADMIN_ITEM_MEDIA, { itemId }, readItemMedia);
   return { media: partFrom(media, (d) => d, ACADEMY), asOf: new Date().toISOString() };
 }
 
@@ -80,13 +86,13 @@ export async function changeMedia(
     case 'confirm': {
       const parsed = academyConfirmMediaInputSchema.safeParse(input);
       if (!parsed.success) return { why: 'Which upload?' };
-      const result = await founderCall(ctx, 'academy', 'admin.confirmMedia', 'POST', parsed.data, readMedia);
+      const result = await founderRecordRead(ctx, ACADEMY_ADMIN_CONFIRM_MEDIA, parsed.data, readMedia);
       return reply(result, (media) => ({ status: 200, reply: { ok: true, what: 'checked and stored', media } }));
     }
     case 'captions': {
       const parsed = academySetItemCaptionsInputSchema.safeParse(input);
       if (!parsed.success) return { why: 'Which item, which language and label, SRT or WebVTT, and the file text?' };
-      const result = await founderCall(ctx, 'academy', 'admin.setItemCaptions', 'POST', parsed.data, readCaptions);
+      const result = await founderRecordRead(ctx, ACADEMY_ADMIN_SET_ITEM_CAPTIONS, parsed.data, readCaptions);
       return reply(result, (answer) =>
         answer.outcome === 'saved'
           ? { status: 200, reply: { ok: true, what: 'captions saved', itemMedia: answer.media } }
@@ -121,7 +127,7 @@ export async function uploadMedia(
 ): Promise<{ status: number; reply: MediaDeskReply } | { why: string }> {
   const parsed = academyMediaIntentInputSchema.safeParse(declared);
   if (!parsed.success) return { why: 'Which item, which kind of file, and its name, type, size and fingerprint?' };
-  const intent = await founderCall(ctx, 'academy', 'admin.mediaUploadIntent', 'POST', parsed.data, readIntent);
+  const intent = await founderRecordRead(ctx, ACADEMY_ADMIN_MEDIA_UPLOAD_INTENT, parsed.data, readIntent);
   // A refused declaration comes back here, before a byte of the file is read.
   if (intent.kind !== 'ok' || !intent.data)
     return reply(intent, () => ({ status: 502, reply: { ok: false, ...explainRefusal(null, 502, true) } }));
@@ -167,6 +173,6 @@ export async function uploadMedia(
     if (seen !== parsed.data.bytes || hash.digest('hex') !== parsed.data.sha256)
       return stopped('The bytes sent are not the size or fingerprint the browser declared, so the file was not checked.');
   }
-  const confirmed = await founderCall(ctx, 'academy', 'admin.confirmMedia', 'POST', { mediaId: media.id }, readMedia);
+  const confirmed = await founderRecordRead(ctx, ACADEMY_ADMIN_CONFIRM_MEDIA, { mediaId: media.id }, readMedia);
   return reply(confirmed, (m) => ({ status: 200, reply: { ok: true, what: 'checked and stored', media: m } }));
 }

@@ -2,7 +2,7 @@ import { createPublicClient, defineChain, http } from 'viem';
 import type { Address, Hex, PublicClient } from 'viem';
 import { assertValidBlock, type ChainBlock, type ChainHead, type ChainSource, type ChainToken } from '../source.js';
 import { decodeVenueLogs, type RawLog } from './decode.js';
-import { ChainUnavailableError, classifyChainError, isBlockNotFound, isZeroAddress } from './availability.js';
+import { ChainUnavailableError, classifyChainError, isBlockNotFound, isZeroAddress, rpcUrlForShow } from './availability.js';
 import { lookupExplorerTx, readBlockTransactions, transactionHashes } from './explorer-txs.js';
 import { readBlockInternal, TraceAttempts } from './internal-txs.js';
 import { readAccount, readBalance, readTokenBalances } from './address-state.js';
@@ -217,7 +217,8 @@ export class EvmChainSource implements ChainSource {
     }
 
     this.chainId = config.chainId;
-    this.rpcUrl = config.rpcUrl;
+    // Only the transport sees the raw URL; every message and the probe answer name the credential-free form.
+    this.rpcUrl = rpcUrlForShow(config.rpcUrl);
     this.venue = config.venue;
 
     const chain = defineChain({
@@ -233,7 +234,7 @@ export class EvmChainSource implements ChainSource {
       // holds the poll interval open while it does.
       transport: http(config.rpcUrl, { timeout: config.requestTimeoutMs ?? 10_000, retryCount: 0 }),
     }) as PublicClient;
-    this.#tokens = new TokenMetaReader(this.client, config.rpcUrl);
+    this.#tokens = new TokenMetaReader(this.client, this.rpcUrl);
     this.#traceClient = createPublicClient({
       chain,
       transport: http(config.rpcUrl, { timeout: TRACE_TIMEOUT_MS, retryCount: 0, maxResponseBodySize: TRACE_MAX_BYTES }),

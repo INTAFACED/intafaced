@@ -1,12 +1,12 @@
-// hand-declared-ok: the accountClosure answers are declared in svc-identity, not in packages/contracts yet
 import { z } from 'zod';
+import type { StepUpBegin } from './security-step-up';
 
-export const closureBlocker = z.object({ code: z.string(), count: z.number().int() });
-export const closureBalance = z.object({ assetId: z.string(), amount: z.string() });
+const closureBlocker = z.object({ code: z.string(), count: z.number().int() });
+const closureBalance = z.object({ assetId: z.string(), amount: z.string() });
 export const closureCheck = z.object({ blockers: z.array(closureBlocker), balances: z.array(closureBalance) });
 export type ClosureCheck = z.infer<typeof closureCheck>;
 
-export const closureView = z.object({
+const closureView = z.object({
   id: z.string().guid(),
   status: z.enum(['requested', 'cancelled', 'blocked', 'closed']),
   requestedAt: z.string(),
@@ -18,10 +18,10 @@ export const closureView = z.object({
 export type ClosureView = z.infer<typeof closureView>;
 export const closureStatus = z.object({ closure: closureView.nullable() });
 
-export const CLOSE_SCOPE = 'identity.step_up.close_account';
+const CLOSE_SCOPE = 'identity.step_up.close_account';
 
 /** The body of `stepUp.begin` for closing or cancelling: the three fields the service re-hashes, the request id as target. */
-export function closeStepUp(intent: 'request' | 'cancel', clientRequestId: string) {
+export function closeStepUp(intent: 'request' | 'cancel', clientRequestId: string): StepUpBegin {
   return { scope: CLOSE_SCOPE, purpose: 'account.close', target: clientRequestId, fields: { intent, clientRequestId } };
 }
 

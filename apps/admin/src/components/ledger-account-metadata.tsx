@@ -1,12 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
+import { useCallback, useId, useState, type FormEvent } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { formatWhen } from '@/lib/as-of';
 import { ControlDesk, type ControlAction } from '@/components/control-desk';
 import { explainRefusal } from '@/lib/refusal-copy';
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import { shortId } from '@/lib/desk/desk-model';
-import { METADATA_KEY, METADATA_VALUE_MAX, revisionOf, type AccountMetadata, type MetadataChange } from '@/lib/ledger/account-metadata';
+import { METADATA_VALUE_MAX, revisionOf, type AccountMetadata, type MetadataChange } from '@/lib/ledger/account-metadata';
+import { METADATA_KEY } from '@/lib/approval-fields';
 
 type View =
   | { readonly kind: 'reading' }
@@ -61,9 +63,7 @@ export function AccountMetadataPanel({ accountId, userId, onClose }: { accountId
     }
   }, [accountId]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useResource(() => load(), `ledger-metadata:${accountId}`);
 
   return (
     <section className="adm-stack" data-testid="ledger-metadata" data-account={accountId} aria-label="Account metadata">

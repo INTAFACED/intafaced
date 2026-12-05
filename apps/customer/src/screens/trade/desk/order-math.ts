@@ -31,8 +31,7 @@ export const hasExits = (type: OrderType): boolean => type === 'oco' || type ===
 export const isPriced = (type: OrderType): boolean => type !== 'market' && type !== 'bracket' && type !== 'stop_market';
 
 /** True when the typed price is what the order is judged and held at (a bracket entry with no price is a market entry). */
-export const usesTypedPrice = (type: OrderType, price: string): boolean =>
-  isPriced(type) || (type === 'bracket' && positive(price) !== null);
+const usesTypedPrice = (type: OrderType, price: string): boolean => isPriced(type) || (type === 'bracket' && positive(price) !== null);
 
 /** The order type the service is asked for: a bracket with an entry price is a limit entry, without one a market entry. */
 export const serviceType = (type: OrderType, price: string): 'market' | 'limit' | 'stop_limit' | 'stop' =>
@@ -83,7 +82,11 @@ export type Problem =
   | { kind: 'valueMin'; min: string }
   | { kind: 'noPrice' }
   /** A new listing in its opening window takes limit orders only (J-cex-spot-14 #7). */
-  | { kind: 'openingWindow' };
+  | { kind: 'openingWindow' }
+  /** A higher-risk zone market (J-cex-spot-14 #7): limit orders only; none at all while its cap is unset; none over it. */
+  | { kind: 'zone' }
+  | { kind: 'zoneUnset' }
+  | { kind: 'zoneCap'; cap: string };
 
 /** `stopLossLimit` is the buy OCO's stop-loss limit price (the stop-loss is the trigger); a sell OCO and a bracket have none. */
 export type Exit = { takeProfit: string; stopLoss: string; stopLossLimit?: string };
@@ -156,7 +159,7 @@ export function orderValue(input: FormInput, ref: Reference | null): { value: st
  */
 export function checkOrder(
   input: FormInput,
-  market: Pick<DeskMarket, 'tickSize' | 'lotSize' | 'minAmount' | 'minCost' | 'openingWindowEndsAt'>,
+  market: Pick<DeskMarket, 'tickSize' | 'lotSize' | 'minAmount' | 'minCost' | 'openingWindowEndsAt' | 'zone' | 'zoneOrderCap'>,
   ref: Reference | null,
   now: number = Date.now(),
 ): Checked {
@@ -166,6 +169,11 @@ export function checkOrder(
   // anything is sent, as the door refuses it (`trade.opening_window`).
   if (market.openingWindowEndsAt != null && now < market.openingWindowEndsAt && input.type !== 'limit')
     return { ok: false, problem: { kind: 'openingWindow' } };
+  // A higher-risk zone market takes limit orders only, and none while its owner cap is unset, as the door refuses them
+  // (`trade.zone_setting_unset`, `trade.higher_risk_zone`).
+  const zoneCap = market.zone === 'higher_risk' ? positive(market.zoneOrderCap ?? null) : null;
+  if (market.zone === 'higher_risk' && zoneCap === null) return { ok: false, problem: { kind: 'zoneUnset' } };
+  if (market.zone === 'higher_risk' && input.type !== 'limit') return { ok: false, problem: { kind: 'zone' } };
   const lot = positive(market.lotSize);
   if (lot !== null && amount % lot !== 0n) return { ok: false, problem: { kind: 'amountLot', lot: market.lotSize } };
   const minAmount = positive(market.minAmount);
@@ -243,6 +251,9 @@ export function checkOrder(
   if (judged === null) return { ok: false, problem: { kind: 'noPrice' } };
   const minCost = positive(market.minCost);
   if (minCost !== null && mul(judged, amount, 'floor') < minCost) return { ok: false, problem: { kind: 'valueMin', min: market.minCost! } };
+  // Over the zone's cap on one order's value (`trade.zone_cap_exceeded`).
+  if (zoneCap !== null && mul(judged, amount, 'ceil') > zoneCap)
+    return { ok: false, problem: { kind: 'zoneCap', cap: market.zoneOrderCap! } };
 
   return {
     ok: true,
@@ -337,13 +348,6 @@ export function scaleStep(step: string, places: number): string {
   const parsed = scaled(step);
   if (parsed === null) return step;
   return formatAmount(parsed * 10n ** BigInt(places));
-}
-
-/** Does `value` sit on a whole step? Used by the steppers' consumers and tests. */
-export function onStep(value: string, step: string): boolean {
-  const v = scaled(value);
-  const s = positive(step);
-  return v !== null && s !== null && v % s === 0n;
 }
 
 /** Cut an amount down to a whole number of lots (a book click must never fill an off-step amount). */

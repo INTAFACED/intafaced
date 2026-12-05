@@ -7,12 +7,24 @@ import { areaCopy, areaRooms } from './room';
 export const tradeCopy = areaCopy({
   en: {
     'Trading account': 'Trading account',
+    Journal: 'Journal',
+    'Your closed futures trades from the venue, and what you made beside keeping your own rules':
+      'Your closed futures trades from the venue, and what you made beside keeping your own rules',
+    Vaults: 'Vaults',
+    Staking: 'Staking',
+    'Stake the venue’s coin with a validator, see your fee discount, and unstake through the venue’s queue':
+      'Stake the venue’s coin with a validator, see your fee discount, and unstake through the venue’s queue',
+    'Vaults on your venue, each with its lock-up and leader’s share, and your money in them':
+      'Vaults on your venue, each with its lock-up and leader’s share, and your money in them',
     'Your trading money on your venue accounts beside your spending money at your partner bank, and moves between them':
       'Your trading money on your venue accounts beside your spending money at your partner bank, and moves between them',
     Positions: 'Positions',
     'Futures positions on every connected venue, with totals, leverage, close all and sub-accounts':
       'Futures positions on every connected venue, with totals, leverage, close all and sub-accounts',
     'Risk control': 'Risk control',
+    'Risk rules': 'Risk rules',
+    'A daily loss limit on your venue account that warns you or stops new trades, and never stops an exit':
+      'A daily loss limit on your venue account that warns you or stops new trades, and never stops an exit',
     'Cancel every open order, close positions and see platform incidents':
       'Cancel every open order, close positions and see platform incidents',
     News: 'News',
@@ -35,6 +47,8 @@ export const tradeCopy = areaCopy({
     Margin: 'Margin',
     'Isolated margin, health and collateral': 'Isolated margin, health and collateral',
     Futures: 'Futures',
+    Perpetuals: 'Perpetuals',
+    'Perpetual futures on your own venue account': 'Perpetual futures on your own venue account',
     'Perpetual and dated contracts': 'Perpetual and dated contracts',
     Options: 'Options',
     'Calls, strikes and puts': 'Calls, strikes and puts',
@@ -43,6 +57,8 @@ export const tradeCopy = areaCopy({
     'Apply to lead': 'Apply to lead',
     'Become a leader others can copy': 'Become a leader others can copy',
     'Market analytics': 'Market analytics',
+    'Data downloads': 'Data downloads',
+    'Historical tick, book and trade files with checksums': 'Historical tick, book and trade files with checksums',
     Screener: 'Screener',
     'Screen the markets by your own rules, and save the screen': 'Screen the markets by your own rules, and save the screen',
     'Who took liquidity in a named window, from the public trades': 'Who took liquidity in a named window, from the public trades',
@@ -212,6 +228,25 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     screen: 'trade/futures',
   },
   {
+    // A contract's own address (/trade/futures/BTC-PERP) opens the desk on that contract, as /trade/spot/:pair does for spot.
+    path: '/trade/futures/:pair',
+    title: 'Futures',
+    description: 'Perpetual and dated contracts',
+    door: 'Trade',
+    area: 'trade',
+    alias: '/trade/futures?symbol=:pair',
+    hidden: true,
+  },
+  {
+    path: '/trade/perps',
+    title: 'Perpetuals',
+    description: 'Perpetual futures on your own venue account',
+    door: 'Trade',
+    area: 'trade',
+    screen: 'trade/perps',
+    hidden: true,
+  },
+  {
     path: '/trade/options',
     title: 'Options',
     description: 'Calls, strikes and puts',
@@ -236,6 +271,13 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     door: 'Trade',
     area: 'trade',
   },
+  {
+    path: '/trade/markets/downloads',
+    title: 'Data downloads',
+    description: 'Historical tick, book and trade files with checksums',
+    door: 'Trade',
+    area: 'trade',
+  },
   { path: '/copy/lead/apply', title: 'Apply to lead', description: 'Become a leader others can copy', door: 'Trade', area: 'trade' },
   { path: '/trade/bots', title: 'Trading bots', description: 'Automated strategies', door: 'Trade', area: 'trade' },
   { path: '/trade/bots/:kind', title: 'Trading bots', description: 'Automated strategies', door: 'Trade', area: 'trade', hidden: true },
@@ -256,9 +298,41 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     area: 'trade',
   },
   {
+    path: '/trade/journal',
+    title: 'Journal',
+    description: 'Your closed futures trades from the venue, and what you made beside keeping your own rules',
+    door: 'Trade',
+    area: 'trade',
+    screen: 'trade/futures',
+  },
+  {
+    path: '/trade/risk/rules',
+    title: 'Risk rules',
+    description: 'A daily loss limit on your venue account that warns you or stops new trades, and never stops an exit',
+    door: 'Trade',
+    area: 'trade',
+    screen: 'trade/futures',
+  },
+  {
+    // The trading account is the desk's Account panel and its move-money sheet now: the old address opens the desk with both open.
     path: '/trade/account',
     title: 'Trading account',
     description: 'Your trading money on your venue accounts beside your spending money at your partner bank, and moves between them',
+    door: 'Trade',
+    area: 'trade',
+    alias: '/trade/futures?open=account',
+  },
+  {
+    path: '/trade/staking',
+    title: 'Staking',
+    description: 'Stake the venue’s coin with a validator, see your fee discount, and unstake through the venue’s queue',
+    door: 'Trade',
+    area: 'trade',
+  },
+  {
+    path: '/trade/vaults',
+    title: 'Vaults',
+    description: 'Vaults on your venue, each with its lock-up and leader’s share, and your money in them',
     door: 'Trade',
     area: 'trade',
   },
@@ -268,6 +342,7 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     description: 'Futures positions on every connected venue, with totals, leverage, close all and sub-accounts',
     door: 'Trade',
     area: 'trade',
+    screen: 'trade/futures',
   },
   {
     path: '/trade/orders',

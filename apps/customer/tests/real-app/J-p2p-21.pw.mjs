@@ -2,12 +2,13 @@
 import { createPublicClient, erc20Abi, http } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { api, fund, ORIGIN, tool } from './stack.mjs';
+import { randomUUID } from 'node:crypto';
+import { api, ORIGIN, tool } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
 import { acceptRepresentation, dexRun, testChain, TOKEN_USD } from './dex.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
-import { METHOD, browserHoldsPasskey, confirmEmail, p2p, testInstrument, testPasskey } from './p2p.mjs';
+import { METHOD, browserHoldsPasskey, confirmEmail, p2p, refusalCode, testInstrument, testPasskey } from './p2p.mjs';
 
 // J-p2p-21, in the running app (docs/roadmap/journeys.json): a P2P order whose escrow is a contract on the TEST chain
 // instead of the ledger. One test per step, titled "J-p2p-21 #<n>", run in order. A verified TEST seller posts a TEST
@@ -15,6 +16,9 @@ import { METHOD, browserHoldsPasskey, confirmEmail, p2p, testInstrument, testPas
 // chain id 84532) the seller's TEST wallet opens and funds a SovereignEscrow deal in TEST USD, which carries the ad's
 // USDT there (tooling/scripts/local-stack-services/p2p.mjs). The coins sit in the contract; svc-p2p posts nothing to
 // the ledger for this order and reads the deal from the chain. Fiat never moves.
+// It runs custody off, as launch does (tooling/scripts/launch-custody.mjs): INTAFACED holds none of the seller's coins, so
+// the seller holds nothing in our ledger, and the ledger escrow is offered nowhere and refused by name
+// (`p2p.ledger_escrow_off`): the contract is the escrow.
 const J = 'J-p2p-21';
 const buyerRun = dexRun(J);
 const sellerRun = dexRun(`${J}-seller`);
@@ -72,9 +76,9 @@ async function personPage(browser, who, walletKey, { passkey = null } = {}) {
   const context = await browser.newContext({ baseURL: passkey ? PASSKEY_ORIGIN : ORIGIN });
   const page = await context.newPage();
   if (passkey) await browserHoldsPasskey(page, passkey);
-  await installTestWallet(page, { chainId: 84532, privateKey: walletKey, rpcUrl: testChain().gateUrl });
+  const wallet = await installTestWallet(page, { chainId: 84532, privateKey: walletKey, rpcUrl: testChain().gateUrl });
   await signIn(page, who);
-  return { context, page };
+  return { context, page, wallet };
 }
 
 /** Continues one wallet sequence as the person does: the representation once for a fresh wallet, then the sheet. */
@@ -150,11 +154,10 @@ async function markPaid(page, tradeId) {
 
 test('J-p2p-21 #1 an ad that offers a contract escrow: the escrow type is chosen at order time and labelled', async ({ page, browser }) => {
   test.setTimeout(300_000);
-  // The seller: verified, TEST USDT in the ledger (it stays there: the contract holds the order's coins), a TEST bank
-  // account, a sell ad, and a TEST wallet with TEST ETH and TEST USD on the TEST chain.
+  // The seller: verified, a TEST bank account, a sell ad, and a TEST wallet with TEST ETH and TEST USD on the TEST chain.
+  // Nothing in our ledger: custody off, INTAFACED holds none of their coins, and the ad is posted all the same.
   const seller = await signUp(page, 'p2p21s');
   await verify(page, seller);
-  expect(fund(seller.email, 'USDT', '100').tx).toBeTruthy();
   const s = p2p(await api(seller));
   await testInstrument(s, seller);
   const offer = await s.mutate('offers.create', {
@@ -189,16 +192,29 @@ test('J-p2p-21 #1 an ad that offers a contract escrow: the escrow type is chosen
     timeout: 'refund_seller',
     mainnet: { available: false, blocker: 'audit.external' },
     audited: false,
+    ledgerEscrow: { available: false, blocker: 'p2p.ledger_escrow_off' },
   });
+  // The ledger escrow, asked for directly, is refused by name before anything is confirmed or locked: no order is made.
+  const ledgerTake = await b.bare.mutate('trades.take', { offerId: offer.id, tradeId: randomUUID(), amount: AD.min, method: METHOD });
+  expect(ledgerTake.status, JSON.stringify(ledgerTake.body).slice(0, 300)).toBe(412);
+  expect(refusalCode(ledgerTake)).toBe('p2p.ledger_escrow_off');
+  expect(await b.query('trades.list', { limit: 50 })).toEqual([]);
 
   const { context, page: buyerPage } = await personPage(browser, buyer, buyerRun.key());
   await buyerPage.goto(`/p2p?offerId=${offer.id}`);
   const escrow = buyerPage.getByTestId('take-offer').getByTestId('take-escrow-type');
   await expect(escrow).toContainText('Escrow type');
   await expect(escrow).toContainText('Chosen when you place the order, and fixed after.');
-  await expect(escrow.getByRole('radio', { name: /Ledger escrow/ })).toBeChecked();
+  // The ledger escrow is shown, switched off with its reason; the contract is the escrow chosen.
+  const ledger = escrow.getByRole('radio', { name: /Ledger escrow/ });
+  await expect(ledger).toBeDisabled({ timeout: 30_000 });
+  await expect(ledger).not.toBeChecked();
+  await expect(escrow.getByTestId('take-escrow-ledger-blocker')).toHaveText(
+    'Not offered: INTAFACED holds no one’s coins in this build, so a contract holds the seller’s.',
+  );
   const contract = escrow.getByRole('radio', { name: /Contract escrow \(TEST\)/ });
   await expect(contract).toBeEnabled({ timeout: 30_000 });
+  await expect(contract).toBeChecked();
   await expect(escrow).toContainText('A contract on Base Sepolia testnet, not INTACHAIN holds the seller’s coins');
   await expect(escrow.getByTestId('take-escrow-networks')).toContainText('Base Sepolia testnet, not INTACHAIN');
   await expect(escrow.getByTestId('take-escrow-mainnet')).toContainText('audit.external');
@@ -285,17 +301,63 @@ test('J-p2p-21 #3 the buyer marks paid and the seller releases: the contract rel
   await sellerSide.context.close();
 });
 
-test('J-p2p-21 #4 the deal on mainnet shows the audit.external notice, switched off in this build', async ({ browser }) => {
+const MAINNET_OFF = 'audit.external: the escrow contract has no external audit, so a mainnet deal is switched off in this build.';
+/** Base mainnet, the network a person's wallet is on when they open the deal on mainnet. */
+const BASE_MAINNET = 8453;
+
+test('J-p2p-21 #4 the seller opens the deal on mainnet: the audit.external notice, switched off in this build', async ({ browser }) => {
+  test.setTimeout(300_000);
   const state = journey();
-  const buyerSide = await personPage(browser, state.buyer, buyerRun.key());
-  await buyerSide.page.goto(`/uc/order?tradeId=${state.tradeId}`);
-  const mainnet = buyerSide.page.getByTestId('order-contract-escrow').getByTestId('order-escrow-mainnet');
-  await expect(mainnet).toHaveText(
-    'audit.external: the escrow contract has no external audit, so a mainnet deal is switched off in this build.',
+  // A fresh contract order still waiting for its deal: the same TEST passkey as #2, its counter moved past #2's answer.
+  const passkey = { ...state.passkey, signCount: state.passkey.signCount + 10 };
+  const sellerSide = await personPage(browser, state.seller, state.sellerWallet);
+  const buyerSide = await personPage(browser, state.buyer, buyerRun.key(), { passkey });
+  const tradeId = await takeWithContract(buyerSide.page);
+  const s = p2p(await api(state.seller));
+
+  // What svc-p2p offers: mainnet is off, blocked by audit.external, and nothing claims an audit.
+  expect(await s.query('trades.contractEscrow', { asset: 'USDT' })).toMatchObject({
+    mainnet: { available: false, blocker: 'audit.external' },
+    audited: false,
+  });
+
+  // The seller opens the order with their wallet connected, then moves the wallet to Base mainnet to open the deal there.
+  await sellerSide.page.goto(`/uc/order?tradeId=${tradeId}`);
+  const panel = sellerSide.page.getByTestId('order-contract-escrow');
+  const fundButton = panel.getByRole('button', { name: 'Open and fund the deal in your wallet', exact: true });
+  await connectIn(panel, fundButton);
+  await expect(panel.getByTestId('order-escrow-mainnet')).toHaveText(MAINNET_OFF);
+  const sellerAddress = privateKeyToAccount(state.sellerWallet).address;
+  const sellerBefore = await usdOf(sellerAddress);
+  await sellerSide.wallet.setChain(BASE_MAINNET);
+
+  // The deal on mainnet is switched off: the notice names audit.external, and no deal can be opened or funded.
+  const notice = panel.getByTestId('order-contract-network');
+  await expect(notice.getByRole('alert')).toHaveText(
+    `Your wallet is on another network, so nothing was sent: this deal opens only on Base Sepolia testnet, not INTACHAIN. ${MAINNET_OFF}`,
   );
-  const offered = await p2p(await api(state.buyer)).query('trades.contractEscrow', { asset: 'USDT' });
-  expect(offered).toMatchObject({ mainnet: { available: false, blocker: 'audit.external' }, audited: false });
+  await expect(fundButton).toHaveCount(0);
+  await expect(panel.getByTestId('order-contract-actions')).toHaveCount(0);
+  await expect(panel.getByTestId('order-deal-id')).toHaveText('Waiting for the seller to open and fund the deal');
+
+  // Nothing moved: the seller's TEST coins are where they were, the order has no deal, and the ledger holds nothing.
+  expect(await usdOf(sellerAddress)).toBe(sellerBefore);
+  expect(await s.query('trades.get', { tradeId })).toMatchObject({
+    status: 'created',
+    escrowKind: 'contract',
+    escrowHeld: '0',
+    contract: { dealId: null },
+  });
+  expect(await ledgerTradeEscrow(state.sellerId, tradeId)).toBeNull();
+
+  // Back on the TEST network the deal can be opened again: it is the mainnet that is off, not the order.
+  await notice.getByRole('button', { name: 'Switch network', exact: true }).click();
+  await expect(fundButton).toBeVisible({ timeout: 30_000 });
+  await expect(notice).toHaveCount(0);
+
+  // This unfunded order is left to its escrow window: a contract order is not cancelled in svc-p2p, and #5 takes its own.
   await buyerSide.context.close();
+  await sellerSide.context.close();
 });
 
 test('J-p2p-21 #5 after the buyer marked paid, the seller finds no Cancel: release or a dispute only, and the coins stay in the contract', async ({
@@ -303,9 +365,9 @@ test('J-p2p-21 #5 after the buyer marked paid, the seller finds no Cancel: relea
 }) => {
   test.setTimeout(300_000);
   const state = journey();
-  // The same TEST passkey as #2, its counter moved past the answer #2's browser gave (identity needs it to rise; a
-  // second passkey would need the account's second factor).
-  const passkey = { ...state.passkey, signCount: state.passkey.signCount + 10 };
+  // The same TEST passkey as #2 and #4, its counter moved past the answer #4's browser gave (identity needs it to rise;
+  // a second passkey would need the account's second factor).
+  const passkey = { ...state.passkey, signCount: state.passkey.signCount + 20 };
   const sellerSide = await personPage(browser, state.seller, state.sellerWallet);
   const buyerSide = await personPage(browser, state.buyer, buyerRun.key(), { passkey });
   const tradeId = await takeWithContract(buyerSide.page);

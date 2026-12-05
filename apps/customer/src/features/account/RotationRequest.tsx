@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { ApiKeyRotateOutput } from '@intafaced/contracts/api-keys';
 import type { ApiResult } from '../../shared/api';
 import { defineCopy } from '../../shared/i18n';
-import { Button, Failure } from '../../shared/ui';
+import { Button } from '@intafaced/ui/lit';
 import { useSession } from '../session';
+import { Failure } from './kit-parts';
 import { ShownOnce } from './ApiKeyCreate';
 import { approveRotationRequest, readRotationRequest, type RotationRequestRead } from './developer-keys-api';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { useResource } from '../../shared/resource';
 
 const copy = defineCopy('api-key-rotation-request', {
   title: 'Rotation request',
@@ -25,25 +28,18 @@ const copy = defineCopy('api-key-rotation-request', {
 export function RotationRequest({ keyId }: { keyId: string }) {
   const { t, requestedLocale } = copy.useCopy();
   const { api } = useSession();
-  const [read, setRead] = useState<RotationRequestRead | null>(null);
+  const { resource } = useResource((signal) => readRotationRequest(api, keyId, signal), `rotation-request:${keyId}`);
+  const [spent, setSpent] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
+  const [approveFailure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
+  const read: RotationRequestRead | null = spent ? { request: null } : resource.status === 'ready' ? resource.data : null;
+  const failure = approveFailure ?? (resource.status === 'failed' ? resource.failure : null);
   const [made, setMade] = useState<ApiKeyRotateOutput | null>(null);
   const sending = useRef(false);
   const when = useMemo(
-    () => new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }),
+    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }, requestedLocale),
     [requestedLocale],
   );
-
-  useEffect(() => {
-    const abort = new AbortController();
-    void readRotationRequest(api, keyId, abort.signal).then((answer) => {
-      if (abort.signal.aborted) return;
-      if (answer.ok) setRead(answer.data);
-      else setFailure(answer);
-    });
-    return () => abort.abort();
-  }, [api, keyId]);
 
   async function approve(requestId: string) {
     if (sending.current) return;
@@ -54,7 +50,7 @@ export function RotationRequest({ keyId }: { keyId: string }) {
       const answer = await approveRotationRequest(api, requestId);
       if (answer.ok) {
         setMade(answer.data);
-        setRead({ request: null });
+        setSpent(true);
       } else setFailure(answer);
     } finally {
       sending.current = false;
@@ -84,12 +80,12 @@ export function RotationRequest({ keyId }: { keyId: string }) {
   const request = read?.request;
   if (!request) return failure ? <Failure result={failure} /> : null;
   return (
-    <section aria-labelledby="api-keys__rotation-request" className="security__card">
+    <section aria-labelledby="api-keys__rotation-request">
       <h2 id="api-keys__rotation-request">{t('title')}</h2>
       <p>{t('body', { at: `${when.format(new Date(request.createdAt))} UTC` })}</p>
       <p>{request.overlapSeconds > 0 ? t('overlap', { seconds: request.overlapSeconds }) : t('noOverlap')}</p>
       {failure && <Failure result={failure} />}
-      <Button onClick={() => void approve(request.requestId)} disabled={busy}>
+      <Button tone="primary" onClick={() => void approve(request.requestId)} disabled={busy}>
         {busy ? t('sending') : t('approve')}
       </Button>
     </section>

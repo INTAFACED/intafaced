@@ -51,16 +51,16 @@ test(`${J}, part of #2 and #3: with an authenticator on, adding a passkey asks t
   await expect(refusal).not.toContainText('Outcome not confirmed');
   await expect(page.getByTestId('security__passkeys')).toContainText('No passkeys yet');
 
-  // Its link signs in again with the code and comes back to Security, where the passkey now adds.
+  // Its link signs in again with the code and comes back to Security, where adding the passkey still requires a fresh step-up.
   await refusal.getByRole('link', { name: 'Sign in again', exact: true }).click();
   await expect(page).toHaveURL(/\/login\?redirect=%2Fuc%2Fsafe/);
-  const { code } = await nextCode(totp, secret, step);
-  await page.fill('input[name=totp]', code);
+  const signedIn = await nextCode(totp, secret, step);
+  await page.fill('input[name=totp]', signedIn.code);
   await page.fill('input[name=identifier]', who.email);
   await page.fill('input[name=password]', who.password);
   await page.getByRole('button', { name: /^sign in$/i }).click();
   await expect(page).toHaveURL(/\/uc\/safe$/);
-  await addPasskey(page);
+  await addPasskey(page, { totp, secret, step: signedIn.step });
 });
 
 test(`${J}, part of #2: the refused passkey add goes ahead after the authenticator code in "Confirm it's you", without signing in again`, async ({
@@ -266,7 +266,7 @@ test(`${J} #3 adds a passkey, names it, adds a second; each shows its type and l
   await names.getByRole('button', { name: /^Rename passkey/ }).click();
   const name = names.getByLabel(/Name \(1 to 64 characters\)/i);
   await name.fill('x'.repeat(70));
-  expect((await name.inputValue()).length).toBeLessThanOrEqual(64);
+  await expect.poll(async () => (await name.inputValue()).length).toBeLessThanOrEqual(64);
   await name.fill('   ');
   await names.getByRole('button', { name: 'Save with a passkey', exact: true }).click();
   await expect(names.getByRole('alert')).toContainText('Use 1 to 64 characters');
@@ -882,6 +882,10 @@ test(`${J} #7 links a phone with its texted code and a wallet with its own signa
   await page.goto('/uc/safe');
   await page.getByRole('button', { name: /^Remove passkey / }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Remove passkey', exact: true }).click();
+  await page.getByTestId('failure').getByRole('button', { name: 'Confirm it is you', exact: true }).click();
+  const removeSheet = page.getByRole('dialog', { name: /confirm it’s you/i });
+  await removeSheet.getByRole('button', { name: 'Use a passkey', exact: true }).click();
+  await expect(removeSheet).toBeHidden();
   await expect(row('Passkeys')).toContainText('None on this account.');
   await expect(card).toContainText('This is your only way to sign in, so it cannot be removed. Add another first.');
 

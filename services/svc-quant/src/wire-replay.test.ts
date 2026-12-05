@@ -15,7 +15,16 @@ import {
 import { createEdgeContext, encodePrincipal, procedureCallers, signPrincipalHeader, type Context } from '@intafaced/contracts';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { missingLake } from './backtest/lake.js';
-import { missingFees, missingHistory, tradeFeePort, tradeHistoryPort } from './engine/ports.js';
+import {
+  missingFees,
+  missingHistory,
+  missingMarginRules,
+  missingVenuePrices,
+  tradeFeePort,
+  tradeHistoryPort,
+  tradeMarginRulesPort,
+  tradeVenuePricePort,
+} from './engine/ports.js';
 import { openDisclosureRepository } from './disclosure/open.js';
 import { openShareRepository } from './share/open.js';
 import { openTemplateRepository } from './templates/open.js';
@@ -67,6 +76,11 @@ import { parseQuotaSeed } from './quota/quota.js';
  */
 
 const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
+/**
+ * Error replies no longer carry tRPC's stack. Recordings made before that hold `"stack":"<stack>"` in their error bodies;
+ * it is dropped on reading, while the live side still turns any stack into `<stack>`, so a stack that comes back fails.
+ */
+const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
 /** One recorded JSON file in the recording folder. */
 const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
 const SECRET = 'a-quant-wire-replay-edge-secret-long-enough';
@@ -127,12 +141,35 @@ function candleRows(): [number, string, string, string, string, string][] {
   });
 }
 
-/** svc-trade's two public reads the history and fee ports make, answered the same on every run. */
+/** svc-trade's public reads the history, fee, venue price and venue margin-rules ports make, answered the same on every run. */
 async function tradeStub(url: string) {
   const path = url.replace('http://trade.test', '').split('?')[0]!;
   if (path.startsWith('/api/v1/ohlcv/')) return { ok: true, status: 200, json: async () => candleRows() };
   if (path === '/api/v1/fees/published')
     return { ok: true, status: 200, json: async () => ({ version: 'replay:v1', fees: { 'BTC/USDT': { makerBps: 8, takerBps: 10 } } }) };
+  if (path === '/api/v1/venue/spot-candles')
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        symbol: 'BTC-USDC',
+        test: true,
+        value: candleRows().map(([at, open, high, low, close, volume]) => ({
+          openAt: new Date(at).toISOString(),
+          openPrice: open,
+          highPrice: high,
+          lowPrice: low,
+          closePrice: close,
+          baseVolume: volume,
+        })),
+      }),
+    };
+  if (path === '/api/v1/venue/margin-rules')
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ symbol: 'BTC-PERP', maxLeverageBps: 50_000, maintenanceRate: '0.05', test: true }),
+    };
   return { ok: false, status: 404, json: async () => ({ error: 'not found' }) };
 }
 
@@ -148,6 +185,10 @@ function build(env: QuantEnv, clock: (() => number) | undefined): { router: Retu
   const lake = missingLake();
   const history = env.TRADE_URL ? tradeHistoryPort({ tradeUrl: env.TRADE_URL, now, fetch: tradeStub as never }) : missingHistory();
   const fees = env.TRADE_URL ? tradeFeePort({ tradeUrl: env.TRADE_URL, fetch: tradeStub as never }) : missingFees();
+  const marginRules = env.TRADE_URL ? tradeMarginRulesPort({ tradeUrl: env.TRADE_URL, fetch: tradeStub as never }) : missingMarginRules();
+  const venuePrices = env.TRADE_URL
+    ? tradeVenuePricePort({ tradeUrl: env.TRADE_URL, now, fetch: tradeStub as never })
+    : missingVenuePrices();
   const quota = openQuota(dbEnv, {
     defaultProfile: env.QUANT_DEFAULT_QUOTA_PROFILE ?? null,
     seed: parseQuotaSeed(env.QUANT_TEST_QUOTA_SEED),
@@ -190,6 +231,7 @@ function build(env: QuantEnv, clock: (() => number) | undefined): { router: Retu
     lake,
     history,
     fees,
+    venuePrices,
     ...(clock ? { now: clock } : {}),
     judgement: {
       criteria: {
@@ -204,12 +246,7 @@ function build(env: QuantEnv, clock: (() => number) | undefined): { router: Retu
         maxVariants: env.QUANT_CHECK_MAX_VARIANTS ?? null,
         maxOffsetShiftPercent: env.QUANT_CHECK_MAX_OFFSET_SHIFT_PERCENT ?? null,
       },
-      account: {
-        mode: 'netting',
-        maxLeverage: env.QUANT_ACCOUNT_MAX_LEVERAGE ?? null,
-        marginCallPercent: env.QUANT_ACCOUNT_MARGIN_CALL_PERCENT ?? null,
-        stopOutPercent: env.QUANT_ACCOUNT_STOP_OUT_PERCENT ?? null,
-      },
+      account: { marginCallPercent: env.QUANT_ACCOUNT_MARGIN_CALL_PERCENT ?? null, venue: marginRules },
     },
     strategies: strategies.repository,
     runs: runs.repository,
@@ -291,9 +328,7 @@ function setEnv(url: string): QuantEnv {
     QUANT_CHECK_MAX_SAMPLE_GAP_PERCENT: '10',
     QUANT_CHECK_MAX_VARIANTS: '10',
     QUANT_CHECK_MAX_OFFSET_SHIFT_PERCENT: '10',
-    QUANT_ACCOUNT_MAX_LEVERAGE: '5',
     QUANT_ACCOUNT_MARGIN_CALL_PERCENT: '100',
-    QUANT_ACCOUNT_STOP_OUT_PERCENT: '50',
     QUANT_LIBRARY_LICENCES: 'MIT|All rights reserved',
     QUANT_REALISM_CHECKLIST: JSON.stringify({ version: 'TEST v1', items: ['costs included', 'no look-ahead'] }),
     QUANT_EDIT_LOCK_SECONDS: '300',
@@ -423,7 +458,7 @@ function calls(seed: Seed): Call[] {
     q('quota.get', ['valid', {}]),
     q('limits.get', ['valid', {}]),
     q('tier.list', ['valid', {}]),
-    q('backtest.accountRules', ['valid', undefined]),
+    q('backtest.accountRules', ['valid', { symbol: 'BTC/USDT' }]),
     q('backtest.fee', ['valid', { symbol: 'BTC/USDT' }], ['unknown-symbol', { symbol: 'NOPE/USDT' }]),
     q('ops.criteria.get', ['valid', undefined]),
     m(
@@ -833,11 +868,11 @@ function calls(seed: Seed): Call[] {
       ['unknown', { accountId: MEMBER, profile: 'No plan', reason: 'replay', idempotencyKey: 'q-assign-2' }],
     ),
     m('ops.sandbox.corpus', ['valid', { profile: 'TEST plan' }]),
-    q('ops.runCounts', ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z' }], ['unset', {}]),
+    q('ops.runCounts', ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2100-01-01T00:00:00.000Z' }], ['unset', {}]),
     q(
       'ops.runs',
-      ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z', limit: 10 }],
-      ['no-limit', { from: '2026-01-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z' }],
+      ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2100-01-01T00:00:00.000Z', limit: 10 }],
+      ['no-limit', { from: '2026-01-01T00:00:00.000Z', to: '2100-01-01T00:00:00.000Z' }],
       ['big-limit', { from: null, to: null, limit: 100_000 }],
     ),
     q('ops.strategy.source', ['valid', { strategyId: s, ownerId: USER }], ['unknown', { strategyId: MISSING, ownerId: USER }]),
@@ -1053,7 +1088,7 @@ describe('the wire replay: svc-quant answers as main did on 2026-11-19', () => {
       for (const [setup] of SETUPS)
         parts(setup, now.answers).forEach((part, i) => writeFileSync(goldenJson(`${setup}-${i + 1}`), json(part)));
     }
-    const read = (name: string): unknown => JSON.parse(readFileSync(goldenJson(name), 'utf8'));
+    const read = (name: string): unknown => JSON.parse(readFileSync(goldenJson(name), 'utf8').replaceAll(RECORDED_STACK, ''));
     const answerFiles = readdirSync(GOLDEN).filter((f) => f !== 'callers.json');
     const golden: Golden = {
       callers: read('callers'),

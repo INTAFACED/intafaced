@@ -255,23 +255,7 @@
   margin-top: 0;
 }
 
-/* Phone drawer */
-.pfo-drawer[data-slot='dialog-content'] {
-  top: 0;
-  left: 0;
-  translate: none;
-  transform: none;
-  width: min(320px, calc(100vw - 48px));
-  max-width: none;
-  height: 100dvh;
-  padding: var(--if-space-5) var(--if-space-3) var(--if-space-6);
-  overflow-y: auto;
-  border-radius: 0 var(--if-r-lg) var(--if-r-lg) 0;
-}
-.pfo-drawer-title {
-  margin: var(--if-space-1) var(--if-space-3) var(--if-space-5);
-  font-size: var(--if-text-md);
-}
+/* Phone menu: the kit's popover under the menu key */
 .pfo-menu a {
   min-height: 34px;
 }
@@ -334,13 +318,6 @@
   .pfo-top {
     gap: var(--if-space-4);
   }
-  /* the business switcher and search need the room: the mark alone stands for the brand */
-  .pfo-brand .brand-bar__wide {
-    display: none;
-  }
-  .pfo-brand .brand-bar__compact {
-    display: block;
-  }
   .pfo-search-button {
     width: 180px;
   }
@@ -388,28 +365,7 @@
 }
 
 /* A person with no business account yet: one calm state, and header actions switched off with their reason. */
-.pfo-nobiz {
-  display: grid;
-  justify-items: start;
-  gap: var(--if-space-3);
-  padding: var(--if-space-10) var(--if-space-6);
-  border: 1px solid var(--if-line);
-  border-radius: var(--if-r-lg);
-  background: var(--if-panel);
-  color: var(--if-fg);
-}
-.pfo-nobiz h2 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 500;
-}
-.pfo-nobiz p {
-  margin: 0;
-  max-width: 56ch;
-  font-size: var(--if-text-base);
-  line-height: 1.55;
-  color: var(--if-fg-2);
-}
+/* .pfo-nobiz holds the kit's first state (FirstState), which draws it; the class stays as the crawl's marker. */
 .pfo-action-off {
   display: grid;
   justify-items: end;

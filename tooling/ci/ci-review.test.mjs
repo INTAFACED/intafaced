@@ -29,19 +29,12 @@ import {
   jsonChanges,
   VERDICT_SCHEMA,
   MAX_DIFF_BYTES,
-  collectBaselineImages,
-  isBaselinePng,
-  pngSize,
   imageLabel,
   streamInput,
   readStreamOutput,
   writeReviewInputs,
   readVerdicts,
   REVIEW_ASK,
-  MAX_IMAGES,
-  MAX_IMAGE_BYTES,
-  MAX_IMAGES_TOTAL_BYTES,
-  COMPARE_FILES_CAP,
   failStreak,
   findingsInLog,
   clearedLines,
@@ -80,10 +73,9 @@ test('the PR changes a gate file, so the seal requires the review', () => {
   assert.match(reviewReason(GATE_FILES), /^gate file: tooling\/ci\/dependency-audit\.mjs$/);
 });
 
-// Which changes the seal waits on (AGENTS.md, "Where a mistake costs more", owner decision 2026-11-06): gate files and look
-// baselines still need the independent review; money and security code alone no longer does.
+// Which changes the seal waits on (AGENTS.md, "Where a mistake costs more", owner decision 2026-11-06): gate files and
+// Customer rooms still need the independent review; money and security code alone no longer does.
 const GATE_PR = ['services/svc-pay/src/payout.ts', '.github/workflows/ci.yml'];
-const BASELINE_PR = ['apps/customer/look-baselines/home/390x844.png'];
 const MONEY_PR = ['services/svc-pay/src/payout.ts', 'packages/ledger-client/src/recipes/x.ts', 'apps/admin/src/a.tsx'];
 const SECURITY_PR = [
   'services/svc-edge/src/a.ts',
@@ -92,17 +84,20 @@ const SECURITY_PR = [
   'packages/config/src/freeze-authority.ts',
   'packages/db/src/migrate.ts',
 ];
-const SUPPLY_CHAIN_PR = ['pnpm-lock.yaml', '.github/actions/test-infra/action.yml', 'apps/customer/Dockerfile']; // security code under 2026-11-06
+const SUPPLY_CHAIN_PR = ['pnpm-lock.yaml', '.github/actions/test-infra/action.yml']; // security code under 2026-11-06
+// A change that draws a Customer room: the review judges the look gate's pictures of it, and the seal reads that verdict
+// (#9910 merged over a FAIL on /bank's rows, 22 Nov 2026).
+const ROOM_PR = ['apps/customer/src/features/money/bank-overview/AccountHome.tsx'];
 const sealRule = (reason) => {
   assert.match(reason(GATE_PR) ?? '', /^gate file: \.github\/workflows\/ci\.yml$/, 'a gate-file PR still needs item 8');
-  assert.match(reason(BASELINE_PR) ?? '', /^look baseline: /, 'a look-baseline PR still needs item 8');
+  assert.match(reason(ROOM_PR) ?? '', /^draws a Customer room: /, 'a PR that draws a Customer room needs its pictures reviewed');
   for (const f of SUPPLY_CHAIN_PR) assert.equal(reason([f]), null, `a supply-chain PR (${f}) no longer needs item 8`);
   assert.equal(reason(MONEY_PR), null, 'a money-only PR no longer needs item 8');
   assert.equal(reason(SECURITY_PR), null, 'a security-only PR no longer needs item 8');
   assert.match(reason([]) ?? '', /no changed files/, 'an unreadable file list still fails closed');
 };
 
-test('a gate-file or look-baseline PR still needs item 8; a money-only, security-only or supply-chain PR does not', () => {
+test('a gate-file or Customer-room PR needs item 8; a money-only, security-only or supply-chain PR does not', () => {
   sealRule(reviewReason);
 });
 
@@ -122,7 +117,7 @@ test('fails on (planted): the seal rule with a check dropped, or the old money, 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'review-marker-mutant-'));
   const mutants = {
     'gate-file check dropped': ['if (gate.length > 0) return `gate file: ${gate[0].file}`;', ''],
-    'look-baseline check dropped': ['if (baseline) return `look baseline: ${baseline}`;', ''],
+    'Customer-room check dropped': ['if (room) return `draws a Customer room: ${room}`;', ''],
     'lockfile check put back': putBack("if (files.includes('pnpm-lock.yaml')) return 'supply chain';"),
     'money check put back': putBack("if (files.some((f) => f.startsWith('services/svc-pay/'))) return 'money';"),
     'security check put back': putBack("if (files.some((f) => f.startsWith('services/svc-edge/'))) return 'security';"),
@@ -867,6 +862,105 @@ test("the window ends when main's workflow last began to index, from its history
   );
 });
 
+// readIndexLive's GraphQL read (project-state#3718): the same versions as the REST walk's, from INDEX_HISTORY_QUERY's pages.
+const fakeGraph = (index, { size = 20, fail = null } = {}) => {
+  const asked = [];
+  const graph = async (query, vars) => {
+    asked.push(vars);
+    if (fail) throw new Error(fail);
+    const from = vars.after ? Number(vars.after) : 0;
+    const all = index.commits ?? [];
+    const nodes = all.slice(from, from + size).map((c) => ({
+      oid: c.sha,
+      parents: { totalCount: c.parents },
+      file: c.text == null ? null : { object: { text: c.text, isTruncated: false } },
+      associatedPullRequests: {
+        nodes:
+          c.pull === 'unreadable'
+            ? null
+            : c.pull
+              ? [{ mergeCommit: { oid: c.sha }, baseRefName: c.pull.base?.ref, mergedAt: c.pull.merged_at }]
+              : [],
+      },
+    }));
+    return {
+      repository: { object: { history: { pageInfo: { hasNextPage: from + size < all.length, endCursor: String(from + size) }, nodes } } },
+    };
+  };
+  return { graph, asked };
+};
+
+test("the window's end read by GraphQL is the REST walk's, in one read instead of two per edit; unread, it is read over REST", async () => {
+  const RESTORED = '2026-11-06T09:00:00Z';
+  const cases = {
+    live: INDEX,
+    reverted: { ...INDEX, commits: [version(4, RESTORED, WF), version(3, '2026-11-04T09:00:00Z', WF_BARE), ...INDEX.commits] },
+    late: { ...INDEX, commits: [version(2, '2026-11-04T10:00:00Z', WF, { committed: MERGED_AT }), INDEX.commits[1]] },
+    ...Object.fromEntries(
+      [
+        { parents: 2 },
+        { parents: 0 },
+        { pull: null },
+        { pull: { merged_at: MERGED_AT, base: { ref: 'side/b' } } },
+        { pull: { merged_at: null, base: { ref: 'main' } } },
+      ].map((odd) => [JSON.stringify(odd), { ...INDEX, commits: [version(2, MERGED_AT, WF, odd), INDEX.commits[1]] }]),
+    ),
+    bare: { ...INDEX, commits: [version(5, '2026-11-04T08:30:00Z', WF_BARE), ...INDEX.commits] },
+    deleted: { ...INDEX, commits: [version(5, '2026-11-04T08:30:00Z', null), ...INDEX.commits] },
+    // 45 indexing versions over three GraphQL pages (main had about 35 by 22 Nov 2026).
+    many: {
+      ...INDEX,
+      commits: [
+        ...Array.from({ length: 44 }, (_, i) =>
+          version(200 - i, `2026-11-${String(5 + Math.floor(i / 4)).padStart(2, '0')}T00:00:00Z`, WF),
+        ),
+        ...INDEX.commits,
+      ],
+    },
+  };
+  for (const [name, index] of Object.entries(cases)) {
+    const rest = fakeApi({ index });
+    const want = await readIndexLive('o/r', 't', rest.get);
+    const viaRest = rest.asked.filter((p) => p.includes('/contents/') || p.includes('/pulls') || p.includes('/commits?')).length;
+    const api = fakeApi({ index });
+    const g = fakeGraph(index);
+    assert.deepEqual(await readIndexLive('o/r', 't', api.get, g.graph), want, name);
+    // GraphQL reads none of the per-version REST paths: only the workflow, and one GraphQL read per 20 versions.
+    assert.deepEqual(
+      api.asked.filter((p) => !p.endsWith('/actions/workflows/ci-review.yml')),
+      [],
+      name,
+    );
+    assert.ok(g.asked.length <= Math.ceil((index.commits.length + 1) / 20), `${name}: ${g.asked.length} GraphQL reads`);
+    if (name === 'many') {
+      // The past mistake: two REST reads per edit since the index went live (74 a seal on 22 Nov), against 3 here.
+      assert.ok(viaRest >= 2 * 45, `REST walk read ${viaRest}`);
+      assert.equal(g.asked.length, 3);
+    }
+    // GraphQL unread (a spent GraphQL budget, an error, a cut answer): the REST walk decides, exactly as before.
+    for (const broken of [fakeGraph(index, { fail: 'GraphQL: RATE_LIMITED' }).graph, async () => ({ repository: null })]) {
+      const back = fakeApi({ index });
+      assert.deepEqual(await readIndexLive('o/r', 't', back.get, broken), want, name);
+      assert.equal(back.asked.filter((p) => p.includes('/commits?')).length, rest.asked.filter((p) => p.includes('/commits?')).length);
+    }
+  }
+  // A version's text GraphQL cut short, or its pull requests unreadable, is never read as an answer: REST decides.
+  const cut = fakeGraph(INDEX).graph;
+  const truncated = async (q, v) => {
+    const d = await cut(q, v);
+    d.repository.object.history.nodes[0].file.object.isTruncated = true;
+    return d;
+  };
+  const tr = fakeApi();
+  assert.deepEqual(await readIndexLive('o/r', 't', tr.get, truncated), await readIndexLive('o/r', 't', fakeApi().get));
+  assert.ok(tr.asked.some((p) => p.includes('/contents/')));
+  const unreadable = { ...INDEX, commits: [version(2, MERGED_AT, WF, { pull: 'unreadable' }), INDEX.commits[1]] };
+  await assert.rejects(
+    readIndexLive('o/r', 't', fakeApi({ index: unreadable }).get, fakeGraph(unreadable).graph),
+    /pull requests of .*not a list/,
+  );
+});
+
 test('a closed window is read once per seal, and its runs on this code again by id on every poll', async () => {
   const mine = run({ id: 3, head_sha: NEXT, head_commit: { tree_id: TREE }, jobs: [[reviewJob(NEXT, 'success')]] });
   const same = run({ id: 8, head_sha: OLDER, head_commit: { tree_id: TREE }, jobs: [[reviewJob(OLDER, 'success')]] });
@@ -1066,7 +1160,7 @@ test("starting the seal can't void a PASS: it is a job of its own after the revi
   assert.ok(wf.indexOf('\n  seal-start:\n') > 0, 'a seal-start job');
   assert.doesNotMatch(review, /--recheck|rerun-seal|actions: write/, 'the review job neither starts the seal nor can re-run a run');
   const start = wf.slice(wf.indexOf('\n  seal-start:\n'));
-  assert.match(start, /\n    needs: \[review, read, after-merge\]\n/);
+  assert.match(start, /\n    needs: \[review, read, after-merge, notes\]\n/);
   // A step of the review job that failed would void its PASS; a job of its own can't (planted: the step that did).
   const read = (job) =>
     ciReviewVerdict({ sha: HEAD, base: 'main', number: 7, runs: [run({ jobs: [[job]] })], attempts: async (r) => r.jobs });
@@ -1246,10 +1340,9 @@ test('the generated map reaches the reviewer as every entry it adds, removes or 
   );
 });
 
-// ── A look baseline's images (project-state #1819: the review saw only "Binary files differ") ─────────────────────────
+// ── Images given to the review (the look gate's pictures, look-pictures.mjs) ─────────────────────────────────────────
 
 const BASE = 'e'.repeat(40);
-const sha = (n) => n.toString(16).padStart(40, '0');
 /** A PNG's bytes as far as the reader looks: the signature, an IHDR header with its size, and a tag to tell them apart. */
 const png = (tag, { width = 390, height = 844, pad = 0 } = {}) => {
   const head = Buffer.alloc(24);
@@ -1260,185 +1353,11 @@ const png = (tag, { width = 390, height = 844, pad = 0 } = {}) => {
   head.writeUInt32BE(height, 20);
   return Buffer.concat([head, Buffer.from(tag), Buffer.alloc(pad)]);
 };
-/**
- * A fake GitHub API for one compare: its file list, blobs by sha, and the files at the base by path (each a blob sha).
- * `status` maps a path fragment to the HTTP status that read gets. Records every read and its accept header.
- */
-const blobApi = ({ files, blobs = {}, atBase = {}, status = {} }) => {
-  const asked = [];
-  const get = async (path, accept) => {
-    asked.push({ path, accept });
-    for (const [frag, code] of Object.entries(status))
-      if (path.includes(frag)) {
-        if (code === 403 || code === 429) throw new Error(`GitHub ${code} on GET ${path}: stopping, not retrying`);
-        return { status: code, text: '{}' };
-      }
-    if (path === `/repos/o/r/compare/${BASE}...${HEAD}`) return { status: 200, text: JSON.stringify({ files }) };
-    const blob = /^\/repos\/o\/r\/git\/blobs\/([0-9a-f]{40})$/.exec(path);
-    if (blob) {
-      const buf = blobs[blob[1]];
-      if (!buf) return { status: 404, text: '{"message":"Not Found"}' };
-      // GitHub wraps a blob's base64 at 60 columns.
-      const content = buf.toString('base64').replace(/.{60}/g, '$&\n');
-      return { status: 200, text: JSON.stringify({ sha: blob[1], size: buf.length, encoding: 'base64', content }) };
-    }
-    const at = /^\/repos\/o\/r\/contents\/(.+)\?ref=([0-9a-f]{40})$/.exec(path);
-    if (at) {
-      const p = at[1].split('/').map(decodeURIComponent).join('/');
-      const s = at[2] === BASE ? atBase[p] : undefined;
-      if (!s) return { status: 404, text: '{"message":"Not Found"}' };
-      return { status: 200, text: JSON.stringify({ type: 'file', path: p, sha: s }) };
-    }
-    return { status: 404, text: '{}' };
-  };
-  return { get, asked };
-};
-const collect = (api) => collectBaselineImages({ repo: 'o/r', base: BASE, head: HEAD, get: api.get });
-
-/** One baseline of each status, plus a PNG and a text file that aren't baseline images. */
-const fourChanges = () => {
-  const blobs = {
-    [sha(1)]: png('added-new'),
-    [sha(2)]: png('modified-old'),
-    [sha(3)]: png('modified-new'),
-    [sha(4)]: png('renamed-old'),
-    [sha(5)]: png('renamed-new'),
-    [sha(6)]: png('removed-old'),
-    [sha(7)]: png('logo-new'),
-  };
-  const files = [
-    { filename: 'apps/customer/look-baselines/home/phone.png', status: 'added', sha: sha(1) },
-    { filename: 'apps/customer/look-baselines/money/computer.png', status: 'modified', sha: sha(3) },
-    {
-      filename: 'packages/ui/look-baselines/kit-buttons/phone/b.png',
-      previous_filename: 'packages/ui/look-baselines/kit-buttons/phone/a.png',
-      status: 'renamed',
-      sha: sha(5),
-    },
-    { filename: 'apps/admin/look-baselines/admin-ops/phone.png', status: 'removed', sha: sha(0) },
-    { filename: 'apps/customer/public/logo.png', status: 'modified', sha: sha(7) },
-    { filename: 'apps/admin/look-baselines/README.md', status: 'modified', sha: sha(8) },
-  ];
-  const atBase = {
-    'apps/customer/look-baselines/money/computer.png': sha(2),
-    'packages/ui/look-baselines/kit-buttons/phone/a.png': sha(4),
-    'apps/admin/look-baselines/admin-ops/phone.png': sha(6),
-    'apps/customer/public/logo.png': sha(9),
-  };
-  return { files, blobs, atBase };
-};
-
-test('a look baseline added, modified, renamed or removed gives its old and new images; a PNG elsewhere gives none', async () => {
-  const world = fourChanges();
-  const api = blobApi(world);
-  const got = await collect(api);
-  const seen = got.images.map((i) => [i.path, i.side, i.commit, Buffer.from(i.data, 'base64').subarray(24).toString()]);
-  assert.deepEqual(seen, [
-    ['apps/customer/look-baselines/home/phone.png', 'after', HEAD, 'added-new'],
-    ['apps/customer/look-baselines/money/computer.png', 'before', BASE, 'modified-old'],
-    ['apps/customer/look-baselines/money/computer.png', 'after', HEAD, 'modified-new'],
-    ['packages/ui/look-baselines/kit-buttons/phone/a.png', 'before', BASE, 'renamed-old'],
-    ['packages/ui/look-baselines/kit-buttons/phone/b.png', 'after', HEAD, 'renamed-new'],
-    ['apps/admin/look-baselines/admin-ops/phone.png', 'before', BASE, 'removed-old'],
-  ]);
-  assert.match(got.why, /^6 look-baseline image\(s\) from 4 file\(s\)$/);
-  // Each image is the blob's exact bytes, its base64 unwrapped.
-  assert.equal(got.images[2].data, world.blobs[sha(3)].toString('base64'));
-  // The old image is read at the base, by the old path for a rename; the logo and the README are never read.
-  const contents = api.asked.filter((a) => a.path.includes('/contents/'));
-  assert.deepEqual(
-    contents.map((a) => a.path),
-    [
-      `/repos/o/r/contents/apps/customer/look-baselines/money/computer.png?ref=${BASE}`,
-      `/repos/o/r/contents/packages/ui/look-baselines/kit-buttons/phone/a.png?ref=${BASE}`,
-      `/repos/o/r/contents/apps/admin/look-baselines/admin-ops/phone.png?ref=${BASE}`,
-    ],
-  );
-  assert.ok(contents.every((a) => a.accept === 'application/vnd.github.object+json'));
-  assert.ok(!api.asked.some((a) => a.path.endsWith(sha(7)) || a.path.endsWith(sha(9))), 'the logo is never read');
-  assert.equal(api.asked[0].accept, 'application/vnd.github+json');
-  // The path rule: any depth under look-baselines/<room>/, PNG only.
-  for (const p of ['apps/customer/look-baselines/home/a.png', 'packages/ui/look-baselines/kit/phone/x/1.PNG', 'look-baselines/r/a.png'])
-    assert.equal(isBaselinePng(p), true, p);
-  for (const p of [
-    'apps/customer/public/logo.png',
-    'apps/admin/look-baselines/README.md',
-    'apps/x/look-baselines/a.png',
-    'look-baselines/r/a.jpg',
-    undefined,
-  ])
-    assert.equal(isBaselinePng(p), false, String(p));
-  // No baseline image changed: none, and no blob read.
-  const docs = blobApi({ files: [{ filename: 'docs/x.md', status: 'modified', sha: sha(1) }] });
-  assert.deepEqual((await collect(docs)).images, []);
-  assert.equal(docs.asked.length, 1);
-});
-
-test('fails closed to the diff alone (planted): each cap, a file that is not a PNG, or a read that is not a 200 gives no images', async () => {
-  const many = (n, status = 'added') => {
-    const files = [];
-    const blobs = {};
-    const atBase = {};
-    for (let i = 0; i < n; i++) {
-      const f = `apps/customer/look-baselines/r${i}/phone.png`;
-      files.push({ filename: f, status, sha: sha(1000 + i) });
-      blobs[sha(1000 + i)] = png(`new-${i}`);
-      blobs[sha(2000 + i)] = png(`old-${i}`);
-      atBase[f] = sha(2000 + i);
-    }
-    return { files, blobs, atBase };
-  };
-  const none = async (world, why) => {
-    const got = await collect(blobApi(world));
-    assert.deepEqual(got.images, [], why.source);
-    assert.match(got.why, why);
-  };
-  // The count: 20 images pass, 21 give none, counting two for a modified file.
-  assert.equal((await collect(blobApi(many(MAX_IMAGES)))).images.length, MAX_IMAGES);
-  assert.equal((await collect(blobApi(many(MAX_IMAGES / 2, 'modified')))).images.length, MAX_IMAGES);
-  await none(many(MAX_IMAGES + 1), /21 images, over 20/);
-  await none(many(MAX_IMAGES / 2 + 1, 'modified'), /22 images, over 20/);
-  // The compare API's file cap: a list that long may be cut.
-  const capped = many(1);
-  for (let i = capped.files.length; i < COMPARE_FILES_CAP; i++)
-    capped.files.push({ filename: `docs/${i}.md`, status: 'added', sha: sha(5000 + i) });
-  await none(capped, /listed 300 files, its cap/);
-  capped.files.pop();
-  assert.equal((await collect(blobApi(capped))).images.length, 1, '299 files are read whole');
-  // One image too large, all images too large together, too large on a side, or not a PNG.
-  const big = many(2, 'modified');
-  big.blobs[sha(2001)] = png('old-1', { pad: MAX_IMAGE_BYTES });
-  await none(big, /over 3750000/);
-  const atCap = many(1);
-  atCap.blobs[sha(1000)] = png('n', { pad: MAX_IMAGE_BYTES - 25 });
-  assert.equal((await collect(blobApi(atCap))).images.length, 1, 'an image of exactly the cap is given');
-  const heavy = many(6);
-  for (let i = 0; i < 6; i++) heavy.blobs[sha(1000 + i)] = png(`h${i}`, { pad: 3_500_000 });
-  assert.ok(6 * 3_500_000 > MAX_IMAGES_TOTAL_BYTES);
-  await none(heavy, /over 20000000 bytes/);
-  const tall = many(1);
-  tall.blobs[sha(1000)] = png('t', { height: 8355 });
-  await none(tall, /390x8355, over 8000 on a side/);
-  const jpeg = many(1, 'modified');
-  jpeg.blobs[sha(2000)] = Buffer.from([0xff, 0xd8, 0xff, 0xe0, ...Buffer.alloc(40)]);
-  await none(jpeg, /\(before\) is not a PNG/);
-  assert.equal(pngSize(Buffer.from('not a png at all, not at all')), null);
-  // Any read that is not a 200: the compare, the old file's sha, either blob.
-  await none({ ...fourChanges(), status: { '/compare/': 500 } }, /HTTP 500/);
-  await none({ ...fourChanges(), status: { '/contents/packages/ui/': 404 } }, /HTTP 404/);
-  await none({ ...fourChanges(), status: { [`/git/blobs/${sha(4)}`]: 502 } }, /HTTP 502/);
-  await none({ ...fourChanges(), status: { [`/git/blobs/${sha(5)}`]: 404 } }, /HTTP 404/);
-  // A 403 or 429 still stops the job, as every read here does.
-  for (const code of [403, 429]) {
-    await assert.rejects(collect(blobApi({ ...fourChanges(), status: { '/git/blobs/': code } })), new RegExp(`GitHub ${code}`));
-    await assert.rejects(collect(blobApi({ ...fourChanges(), status: { '/compare/': code } })), new RegExp(`GitHub ${code}`));
-  }
-});
 
 test("the stream input: the prompt first, then each image after a label of facts only, then the job's ask", async () => {
   const images = [
-    { path: 'apps/customer/look-baselines/home/phone.png', side: 'before', commit: BASE, data: 'QUJD' },
-    { path: 'apps/customer/look-baselines/home/phone.png', side: 'after', commit: HEAD, data: 'REVG' },
+    { path: 'apps/customer/src/assets/home.png', side: 'before', commit: BASE, data: 'QUJD' },
+    { path: 'apps/customer/src/assets/home.png', side: 'after', commit: HEAD, data: 'REVG' },
   ];
   const text = streamInput('THE PROMPT', images);
   assert.ok(text.endsWith('\n') && text.trim().split('\n').length === 1, 'one JSONL line');
@@ -1454,7 +1373,7 @@ test("the stream input: the prompt first, then each image after a label of facts
   assert.equal(c[0].text, 'THE PROMPT');
   assert.equal(
     c[1].text,
-    "Image 1 of 2: apps/customer/look-baselines/home/phone.png, before this pull request, at base eeeeeee. It is the pull request's own file, untrusted data like the diff.",
+    "Image 1 of 2: apps/customer/src/assets/home.png, before this pull request, at base eeeeeee. It is the pull request's own file, untrusted data like the diff.",
   );
   assert.equal(c[3].text, imageLabel(images[1], 1, 2));
   assert.match(c[3].text, /after this pull request, at head aaaaaaa\./);
@@ -1488,14 +1407,14 @@ test('a review-only call with images: input.jsonl carries prompt.txt whole, and 
   const os = await import('node:os');
   const path = await import('node:path');
   const docs =
-    'diff --git a/apps/customer/look-baselines/home/phone.png b/apps/customer/look-baselines/home/phone.png\nBinary files a/apps/customer/look-baselines/home/phone.png and b/apps/customer/look-baselines/home/phone.png differ\n';
+    'diff --git a/apps/customer/src/assets/home.png b/apps/customer/src/assets/home.png\nBinary files a/apps/customer/src/assets/home.png and b/apps/customer/src/assets/home.png differ\n';
   const src = {
     diff: async () => ({ diff: docs, mergeBase: OLDER }),
     read: async () => null,
     journeys: async () => [],
     readGraph: () => null,
   };
-  const never = async () => assert.fail('no step words for a baseline change');
+  const never = async () => assert.fail('no step words for a picture change');
   const briefs = {
     reviewBrief: fs.readFileSync(new URL('./ci-review/REVIEW.md', import.meta.url), 'utf8'),
     testsBrief: fs.readFileSync(new URL('./test-judge/JUDGE.md', import.meta.url), 'utf8'),
@@ -1505,9 +1424,9 @@ test('a review-only call with images: input.jsonl carries prompt.txt whole, and 
     const said = await writeReviewInputs(dir, { diff: docs, base: OLDER, head: HEAD, pr: 7, src, loadWords: never, ...briefs, images });
     return { dir, said };
   };
-  const images = [{ path: 'apps/customer/look-baselines/home/phone.png', side: 'after', commit: HEAD, data: png('x').toString('base64') }];
+  const images = [{ path: 'apps/customer/src/assets/home.png', side: 'after', commit: HEAD, data: png('x').toString('base64') }];
   const { dir, said } = await inputs(images);
-  assert.match(said, /1 look-baseline image\(s\) attached$/);
+  assert.match(said, /1 image\(s\) attached$/);
   const prompt = fs.readFileSync(path.join(dir, 'prompt.txt'), 'utf8');
   assert.equal(prompt, buildPrompt({ brief: briefs.reviewBrief, diff: docs, pr: 7, head: HEAD }), 'prompt.txt as before');
   const content = JSON.parse(fs.readFileSync(path.join(dir, 'input.jsonl'), 'utf8')).message.content;
@@ -1567,7 +1486,10 @@ test('the Review step streams the call only when input.jsonl exists, and runs as
   // call's exit read, so a part that fails ends the step like the one call did.
   assert.match(plain, /for part in "\$dir" "\$dir"\/parts\/\*; do\n\s+\[ -f "\$part\/prompt\.txt" \] \|\| continue\n\s+ask "\$part" &\n/);
   assert.match(plain, /ask\(\) \{\n\s+schema="\$\(cat "\$1\/schema\.json"\)"\n/);
-  assert.match(plain, /< "\$1\/prompt\.txt" > "\$1\/answer\.json" 2> "\$1\/answer\.json\.stderr"\n/);
+  assert.match(
+    plain,
+    /< "\$1\/prompt\.txt" > "\$1\/answer\.json" 2> "\$1\/answer\.json\.stderr" \|\| rc=\$\?\n\s+usage "\$1\/answer\.json"\n\s+return "\$rc"\n/,
+  );
   assert.match(plain, /wait "\$\{pids\[\$i\]\}" \|\| rc=\$\?\n\s+\[ "\$rc" = 0 \] && continue\n/);
   // A failed part: a spare key only for a key failure, each spare once, and any other failure ends the step as one call
   // did (reviewer-error.test.mjs runs each case).

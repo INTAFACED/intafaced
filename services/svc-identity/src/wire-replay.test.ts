@@ -29,7 +29,8 @@ import { parseDmaHierarchyLawJson } from './orgs/dma-hierarchy.js';
 import { createIdentityRouter } from './router.js';
 import { PgHandleLookupLimiter } from './handle-lookup.js';
 import { createTradeIdentityAuthRouter } from './auth/trade-identity-auth-router.js';
-import { assertStaffSessionLive, createSqlTradeIdentityStore } from './auth/trade-identity-auth.js';
+import { assertStaffSessionLive, type TradeIdentityStore } from './auth/trade-identity-auth.js';
+import { partial } from '@intafaced/service-kit/testing';
 import { createApiKeyIpRouter } from './api-key-ip-router.js';
 import { createApiKeyOriginRouter } from './api-key-origin-router.js';
 import { createApiKeyAccountRouter } from './api-key-account-router.js';
@@ -148,6 +149,11 @@ import { registerNavigatorSessionRoutes } from './agents/navigator-session-route
 
 /** The recording's index: who may call each procedure, and the shard files below it. */
 const INDEX = new URL('./wire-replay.golden.json', import.meta.url);
+/**
+ * Error replies no longer carry tRPC's stack. Recordings made before that hold `"stack":"<stack>"` in their error bodies;
+ * it is dropped on reading, while the live side still turns any stack into `<stack>`, so a stack that comes back fails.
+ */
+const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
 const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
 /** One recorded shard in the recording folder. */
 const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
@@ -245,8 +251,17 @@ export function createReplayIdentityRouter() {
   const securityStepUp = stub('securityStepUp');
   const mail = stub('mail');
   const closureSecret = env.INTERNAL_SERVICE_SECRET;
+  const replayStaffSessionLive = (sessionId: string, userId: string) =>
+    assertStaffSessionLive(
+      partial<TradeIdentityStore>({
+        getSession: async (id) => (id === '33333333-3333-4333-8333-333333333333' ? { id, userId: USER, revoked: false } : null),
+      }),
+      sessionId,
+      userId,
+    );
   return mergeRouters(
     createIdentityRouter(auth, rank, {
+      securityStepUp,
       registrationOpen: env.REGISTRATION_OPEN,
       extraControlsMin: env.IDENTITY_EXTRA_CONTROLS_MIN,
       handleLookupLimiter: new PgHandleLookupLimiter(sql),
@@ -282,7 +297,7 @@ export function createReplayIdentityRouter() {
       actionApprovals,
       founderControls,
       privilegedUserIds: founderPair ?? [],
-      assertStaffSessionLive: (sessionId, userId) => assertStaffSessionLive(createSqlTradeIdentityStore(sql), sessionId, userId),
+      assertStaffSessionLive: replayStaffSessionLive,
       profile: stub('profile'),
       account: stub('account'),
       closure: stub('closure'),
@@ -305,6 +320,7 @@ export function createReplayIdentityRouter() {
       gate: auth,
       kycTier: (userId, executor) => (auth as { kycTier: (u: unknown, e: unknown) => never }).kycTier(userId, executor),
       capByTier: parseApiKeyCapByTier(env.IDENTITY_API_KEYS_MAX_BY_TIER),
+      ratePolicy,
       portfolioKeyCap: parsePortfolioKeyCap(env.IDENTITY_PORTFOLIO_KEYS_MAX),
       developerRoles: parseDeveloperRoles(env.IDENTITY_DEVELOPER_ROLES),
       idleExpirySeconds: parseApiKeyIdleExpirySeconds(env.IDENTITY_API_KEY_IDLE_EXPIRY_SECONDS),
@@ -320,6 +336,7 @@ export function createReplayIdentityRouter() {
       gate: auth,
       kycTier: (userId, executor) => (auth as { kycTier: (u: unknown, e: unknown) => never }).kycTier(userId, executor),
       capByTier: parseApiKeyCapByTier(env.IDENTITY_API_KEYS_MAX_BY_TIER),
+      ratePolicy,
       mayMint: passkeyMintRule(sql),
       sandboxCapByTier: parseSandboxCapByTier(env.IDENTITY_SANDBOXES_MAX_BY_TIER),
       baseUrl: parseSandboxBaseUrl(env.IDENTITY_SANDBOX_BASE_URL),
@@ -397,9 +414,10 @@ export function createReplayIdentityRouter() {
       { rpId: env.WEBAUTHN_RP_ID, rpName: env.WEBAUTHN_RP_NAME, origin: env.WEBAUTHN_ORIGIN },
       founderPair ?? [],
       { maxPerAccount: env.PASSKEY_MAX_PER_ACCOUNT },
+      securityStepUp,
     ),
     createVerifyPasskeyRouter(sql, { rpId: env.WEBAUTHN_RP_ID, rpName: env.WEBAUTHN_RP_NAME, origin: env.WEBAUTHN_ORIGIN }),
-    createUnenrollPasskeyRouter(sql),
+    createUnenrollPasskeyRouter(sql, securityStepUp),
     createTotpLifecycleRouter(
       new TotpLifecycle({ sql, key: parseTotpSecretKey(env.IDENTITY_TOTP_SECRET_KEY), pending: new SqlPendingTotpEnrolmentStore(sql) }),
       securityStepUp,
@@ -436,6 +454,7 @@ export function createReplayIdentityRouter() {
       verifyFactor: async (input) => {
         await (auth as { stepUp: (i: unknown) => Promise<never> }).stepUp(input);
       },
+      assertStaffSessionLive: replayStaffSessionLive,
     }),
     createStepUpRouter(stub('customerStepUp')),
     createTradeIdentityAuthRouter(sql, {
@@ -562,7 +581,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   const refreshCookieOf = installRefreshCookieHooks(app);
   // `index.ts`'s request-meta hook, as it is there.
   app.addHook('onRequest', (req, _reply, done) => {
-    const rawIp = req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'];
+    const rawIp = req.headers['x-intafaced-client-ip'] ?? req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'];
     const forwarded = Array.isArray(rawIp) ? rawIp[0] : rawIp;
     const clientIp = typeof forwarded === 'string' ? forwarded.split(',')[0]?.trim() : undefined;
     const rawProduct = req.headers['x-product'];
@@ -665,6 +684,7 @@ const PATTERN_TRIES = [
 
 /** A plain sample of what an input's own JSON schema asks for. Not always accepted (custom checks are not in the schema): that answer is recorded too. */
 function sample(schema: unknown, depth = 0): unknown {
+  if (acceptsAnyJson(schema)) return null;
   if (typeof schema !== 'object' || schema === null || depth > 8) return null;
   const s = schema as Json;
   if ('const' in s) return s.const;
@@ -827,12 +847,12 @@ async function writeGolden(g: Golden) {
 }
 
 function readGolden(): Golden {
-  const index = JSON.parse(readFileSync(INDEX, 'utf8')) as { callers: unknown; shards: string[] };
+  const index = JSON.parse(readFileSync(INDEX, 'utf8').replaceAll(RECORDED_STACK, '')) as { callers: unknown; shards: string[] };
   const g: Golden = { callers: index.callers, inputs: {}, answers: {} };
   // A shard the index does not name is a leftover, and fails like a missing one.
   expect(readdirSync(GOLDEN).sort()).toEqual(index.shards.map((s) => `${s}.json`).sort());
   for (const shardName of index.shards) {
-    const shard = JSON.parse(readFileSync(goldenJson(shardName), 'utf8')) as {
+    const shard = JSON.parse(readFileSync(goldenJson(shardName), 'utf8').replaceAll(RECORDED_STACK, '')) as {
       inputs: Record<string, Samples>;
       bodies: string[];
       answers: Record<string, Record<string, [number, number]>>;
@@ -963,3 +983,15 @@ describe('the wire replay: svc-identity answers every identity call as recorded'
     expect(diffs).toEqual([]);
   }, 300_000);
 });
+
+/**
+ * `jsonValueSchema` (z.json()) as JSON Schema: a choice of every JSON kind. Main had `z.unknown()` there (`{}`), which
+ * the sampler read as null; this reads the same, so the replay sends main's request (tooling/codemod/call-records/portable.mjs).
+ */
+function acceptsAnyJson(schema: unknown): boolean {
+  if (typeof schema !== 'object' || schema === null) return false;
+  const options = (schema as { anyOf?: unknown }).anyOf;
+  if (!Array.isArray(options)) return false;
+  const kinds = new Set(options.map((o: unknown) => (typeof o === 'object' && o !== null ? (o as { type?: unknown }).type : undefined)));
+  return ['string', 'number', 'boolean', 'null', 'array', 'object'].every((k) => kinds.has(k));
+}

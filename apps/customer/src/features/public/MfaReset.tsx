@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { mfaResetViewSchema, type MfaResetView } from '@intafaced/contracts/identity';
-import { Button, Failure, Field } from '../../shared/ui';
+import { useRef, useState, type FormEvent } from 'react';
+import { useMounted } from '../../shared/outside';
+import { type MfaResetView } from '@intafaced/contracts/identity';
+import { Button, Field } from '@intafaced/ui/lit';
 import type { ApiResult } from '../../shared/api';
-import { useSession } from '../session';
-import { stamp } from '../../screens/money/time';
+import { FailureNote } from '../../shared/failure-note';
+import { OwnerPasskey, useSession } from '../session';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { mfaResetCopy } from './mfa-reset-copy';
+import { IDENTITY_MFA_RESET_CONFIRM, IDENTITY_MFA_RESET_START } from '@intafaced/contracts/identity-mfa-reset-procedures';
 
 type View = MfaResetView;
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -34,8 +37,8 @@ const TO_SUPPORT = new Set<string>([
 ]);
 
 /**
- * "I lost my authenticator" on /login (I-signin-sessions-12, J-identity-05 #2): the locked-out reset. The password again,
- * then the mailed code, then the waiting time with who was told. A blank waiting setting refuses and points to Support.
+ * "I lost my authenticator" on /login (I-signin-sessions-12, J-identity-05 #2): the locked-out reset. The password or a passkey
+ * again, then the mailed code, then the waiting time with who was told. A blank waiting setting refuses and points to Support.
  * Nothing typed here is kept in state after it is sent, in storage or in logs.
  */
 export function MfaReset({ identifier, onBack }: { identifier: string; onBack: () => void }) {
@@ -46,27 +49,22 @@ export function MfaReset({ identifier, onBack }: { identifier: string; onBack: (
   const [view, setView] = useState<View | null>(null);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
+  const start = useRef<HTMLFormElement | null>(null);
 
-  async function send(
-    event: FormEvent<HTMLFormElement>,
-    procedure: 'mfaReset.start' | 'mfaReset.confirm',
-    read: (form: HTMLFormElement) => object,
-  ) {
+  async function send(event: FormEvent<HTMLFormElement>, read: (form: HTMLFormElement) => () => Promise<ApiResult<View>>) {
     event.preventDefault();
     if (busy) return;
     const form = event.currentTarget;
-    const input = read(form);
+    const ask = read(form);
     form.querySelectorAll<HTMLInputElement>('input[type=password], input[name=mfaResetCode]').forEach((field) => (field.value = ''));
+    await run(ask);
+  }
+  async function run(ask: () => Promise<ApiResult<View>>) {
+    if (busy) return;
     setBusy(true);
     setRefusal(null);
-    const answer = await api.mutate('identity', procedure, input, mfaResetViewSchema);
+    const answer = await ask();
     if (!mounted.current) return;
     setBusy(false);
     if (answer.ok) setView(answer.data);
@@ -79,13 +77,13 @@ export function MfaReset({ identifier, onBack }: { identifier: string; onBack: (
 
   const code = refusal?.code;
   return (
-    <section className="public-auth-mfa-reset stack" aria-labelledby="mfa-reset-title">
+    <section className="lt-stack" data-testid="public-auth-mfa-reset" aria-labelledby="mfa-reset-title">
       <h2 id="mfa-reset-title" lang={languageFor('title')}>
         {t('title')}
       </h2>
       {view?.state === 'waiting' ? (
-        <div className="stack">
-          <p className="notice" role="status" lang={languageFor('waiting')}>
+        <div className="lt-stack">
+          <p className="lt-note" role="status" lang={languageFor('waiting')}>
             <strong>{t('waiting', { time: when(view.completesAt) })}</strong>
           </p>
           <p lang={languageFor('told')}>{t('told', { email: view.told.email })}</p>
@@ -96,21 +94,24 @@ export function MfaReset({ identifier, onBack }: { identifier: string; onBack: (
         </div>
       ) : view?.state === 'code_sent' ? (
         <form
-          className="form-stack"
+          className="lt-stack"
           onSubmit={(event) =>
-            void send(event, 'mfaReset.confirm', (form) => ({ resetId: view.resetId, code: value(form, 'mfaResetCode') }))
+            void send(event, (form) => {
+              const input = { resetId: view.resetId, code: value(form, 'mfaResetCode') };
+              return () => api.call(IDENTITY_MFA_RESET_CONFIRM, input);
+            })
           }
         >
           <p role="status" lang={languageFor('mailed')}>
             {t('mailed', { email: view.email, time: when(view.codeExpiresAt) })}
           </p>
           <Field label={t('code')} name="mfaResetCode" inputMode="numeric" autoComplete="one-time-code" required disabled={busy} />
-          <div className="row">
-            <Button type="submit" disabled={busy}>
+          <div className="lt-actions">
+            <Button tone="primary" type="submit" disabled={busy}>
               {busy ? t('confirming') : t('confirm')}
             </Button>
             <Button
-              variant="ghost"
+              tone="quiet"
               disabled={busy}
               onClick={() => {
                 setRefusal(null);
@@ -123,12 +124,13 @@ export function MfaReset({ identifier, onBack }: { identifier: string; onBack: (
         </form>
       ) : (
         <form
-          className="form-stack"
+          ref={start}
+          className="lt-stack"
           onSubmit={(event) =>
-            void send(event, 'mfaReset.start', (form) => ({
-              identifier: value(form, 'mfaResetIdentifier'),
-              password: value(form, 'mfaResetPassword'),
-            }))
+            void send(event, (form) => {
+              const input = { identifier: value(form, 'mfaResetIdentifier'), password: value(form, 'mfaResetPassword') };
+              return () => api.call(IDENTITY_MFA_RESET_START, input);
+            })
           }
         >
           <p lang={languageFor('intro')}>{t('intro')}</p>
@@ -141,27 +143,44 @@ export function MfaReset({ identifier, onBack }: { identifier: string; onBack: (
             disabled={busy}
           />
           <Field label={t('password')} name="mfaResetPassword" type="password" autoComplete="current-password" required disabled={busy} />
-          <Button type="submit" disabled={busy}>
-            {busy ? t('sending') : t('send')}
-          </Button>
+          <div className="lt-actions">
+            <Button tone="primary" type="submit" disabled={busy}>
+              {busy ? t('sending') : t('send')}
+            </Button>
+            <OwnerPasskey
+              disabled={busy}
+              identifier={() => {
+                const field = start.current?.elements.namedItem('mfaResetIdentifier');
+                return field instanceof HTMLInputElement && field.reportValidity() ? field.value.trim() : null;
+              }}
+              onAnswer={(passkey) => {
+                const name = start.current ? value(start.current, 'mfaResetIdentifier') : '';
+                void run(() => api.call(IDENTITY_MFA_RESET_START, { identifier: name, passkey }));
+              }}
+            />
+          </div>
         </form>
       )}
       {refusal &&
         (worded(code) && refusal.reason !== 'uncertain' ? (
-          <div data-testid="failure" className="failure" role="alert">
-            <p lang={languageFor(code)}>{t(code)}</p>
+          <div data-testid="failure" className="lt-refusal" role="alert">
+            <p className="lt-refusal-body" lang={languageFor(code)}>
+              {t(code)}
+            </p>
             {TO_SUPPORT.has(code) && (
-              <a className="text-link" href="/help" lang={languageFor('support')}>
+              <a className="lt-link" href="/help" lang={languageFor('support')}>
                 {t('support')}
               </a>
             )}
           </div>
         ) : (
-          <Failure result={refusal} />
+          <FailureNote result={refusal} />
         ))}
-      <Button variant="secondary" onClick={onBack}>
-        {t('back')}
-      </Button>
+      <div className="lt-actions">
+        <Button tone="secondary" onClick={onBack}>
+          {t('back')}
+        </Button>
+      </div>
     </section>
   );
 }

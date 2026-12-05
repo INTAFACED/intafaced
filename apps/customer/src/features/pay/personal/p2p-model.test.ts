@@ -52,9 +52,15 @@ const trade = (over: Partial<Trade> = {}): Trade => ({
   escrowedAt: '2026-10-17T00:01:00Z',
   resolvedAt: null,
   settledAt: null,
+  sharedFrom: false,
+  releaseWindowSeconds: null,
+  escrowKind: 'ledger',
+  contract: null,
   ...over,
 });
 const offer = (over: Partial<Offer> = {}): Offer => ({
+  takerRequirements: null,
+  autoReply: '',
   id: 'o1',
   makerId: SELLER,
   side: 'sell',
@@ -69,6 +75,17 @@ const offer = (over: Partial<Offer> = {}): Offer => ({
   terms: 'Pay within 15 minutes',
   status: 'active',
   createdAt: '2026-10-17T00:00:00Z',
+  totalAmount: '500',
+  filledAmount: '0',
+  tradesCompleted: 0,
+  nonInstantMethods: [],
+  acceptsNonInstant: false,
+  releaseWindowSeconds: null,
+  pauseReason: null,
+  closeReason: null,
+  visibility: 'public',
+  statusSince: '2026-10-17T00:00:00Z',
+  relistedFrom: null,
   ...over,
 });
 
@@ -224,6 +241,10 @@ describe('offer form', () => {
     methods: ['sepa'],
     terms: '',
     acceptsNonInstant: false,
+    reqLevel: '',
+    reqOrders: '',
+    reqRate: '',
+    autoReply: '',
   };
   it('accepts a complete form', () => expect(checkOfferForm(good)).toEqual({}));
   it('needs the seller to accept a method that is not instant, and only on a sell ad (P-disputes-security-09)', () => {
