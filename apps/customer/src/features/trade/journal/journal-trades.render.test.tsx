@@ -3,9 +3,13 @@
 // venue did report, and its funding and net result say they are not known, never 0.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeJournalSchema, type JournalTrade, type TradeJournal } from '@intafaced/contracts/trade-journal-procedures';
+import { JournalView } from './Journal';
 import { JournalTrades } from './JournalTrades';
+
+const call = vi.hoisted(() => vi.fn());
+vi.mock('../../session', async (original) => ({ ...(await original<object>()), useApi: () => ({ call }) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -110,5 +114,27 @@ describe('closed trades whose funding the venue does not report (#12905)', () =>
 
     await act(async () => root.render(<JournalTrades journal={journal} picked="known" />));
     expect(part('funding')).toBe('Funding (2 payments)-0.5 USDC');
+  });
+});
+
+describe('the Equity chart names its two lines (#13557)', () => {
+  it('each name sits beside a piece of its own line, and the lines differ by more than colour', async () => {
+    call.mockResolvedValue({ ok: true, data: journalOf([trade('a', { funding: '0', fundingPayments: 0 })]) });
+    await act(async () =>
+      root.render(<JournalView owner="0x1111111111111111111111111111111111111111" path="/trade/journal?view=equity" />),
+    );
+    const drawn = (inside: string) => {
+      const stroke = host.querySelector(`${inside} .lt-chart-line`);
+      return { tone: stroke?.closest('[data-tone]')?.getAttribute('data-tone'), dash: stroke?.getAttribute('stroke-dasharray') };
+    };
+    for (const [line, name] of [
+      ['made', 'What I made'],
+      ['rules', 'Keeping my rules'],
+    ]) {
+      expect(host.querySelector(`[data-line="${line}"] polyline`), `the ${line} line is drawn`).not.toBeNull();
+      expect(host.querySelector(`[data-key="${line}"]`)?.textContent, `the ${line} line's key`).toBe(name);
+      expect(drawn(`[data-key="${line}"]`)).toEqual(drawn(`[data-line="${line}"]`));
+    }
+    expect(drawn('[data-line="made"]').dash).not.toBe(drawn('[data-line="rules"]').dash);
   });
 });
