@@ -9,7 +9,9 @@ describe("/trade/perps's scanner and options chain keep their choices in their o
   const scan = () => host.querySelector<HTMLElement>('[data-testid="perps-scan"]')!;
   const scanKey = (name: string) => [...scan().querySelectorAll('button')].find((b) => b.textContent === name);
   const started = () =>
-    ['Top gainers', 'Top losers', 'Top volume', 'Top funding'].filter((name) => scanKey(name)?.getAttribute('aria-pressed') === 'true');
+    ['Biggest gainers', 'Biggest losers', 'Top volume', 'Top funding'].filter(
+      (name) => scanKey(name)?.getAttribute('aria-pressed') === 'true',
+    );
   const tab = (id: string) => press(host.querySelector(`[data-testid="perps-layout-${id}"] .tab-main`));
   const pair = (label: string) =>
     [...host.querySelectorAll(`[role="group"][aria-label="${label}"] button`)].find((b) => b.getAttribute('aria-pressed') === 'true')
@@ -23,8 +25,8 @@ describe("/trade/perps's scanner and options chain keep their choices in their o
     render(atAddress());
     // The Scanner layout's scanner on the biggest gain.
     tab('scanner');
-    press(scanKey('Top gainers'));
-    expect(started()).toEqual(['Top gainers']);
+    press(scanKey('Biggest gainers'));
+    expect(started()).toEqual(['Biggest gainers']);
     // A second scanner, added to the Trade layout, on the highest volume.
     tab('trade');
     press(host.querySelector('[data-testid="perps-panel-add"]'));
@@ -45,7 +47,7 @@ describe("/trade/perps's scanner and options chain keep their choices in their o
 
     const each = () => {
       tab('scanner');
-      expect(started()).toEqual(['Top gainers']);
+      expect(started()).toEqual(['Biggest gainers']);
       tab('trade');
       expect(started()).toEqual(['Top volume']);
       tab('options');

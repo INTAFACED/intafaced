@@ -33,7 +33,7 @@ import { useDeskView } from '../../../screens/trade/futures/desk-view';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
 export { VENUE_POLL_MS, readAllVenueOrders };
-export { knownText, outcomeText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
+export { knownText, outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 export { OutcomeLine, ReadBack } from './volt/VoltVenue';
 
 /** The TEST label every venue figure carries while the venue is a TEST one. */
@@ -327,9 +327,14 @@ export const DeskSigningContext = createContext<SessionSigning | null>(null);
 export const useDeskSigning = () => useContext(DeskSigningContext);
 
 export type ExitSigner = { signer: DeskSigner };
-/** Who signs an exit order (an order, so `place_order`'s signer): the desk's live session key where trades need one. */
-export function useExitSignerChoice(owner: string): () => ExitSigner | { needs: 'session' } {
-  const signing = useDeskSigning();
+/**
+ * Who signs an exit order (an order, so `place_order`'s signer): the desk's live session key where trades need one.
+ * Not given: the session of the desk this room sits in (DeskSigningContext); a hook in the component that provides that
+ * context sits above it, so it passes the desk's session itself.
+ */
+export function useExitSignerChoice(owner: string, given?: SessionSigning | null): () => ExitSigner | { needs: 'session' } {
+  const fromDesk = useDeskSigning();
+  const signing = given === undefined ? fromDesk : given;
   return useCallback(() => chooseSigner('place_order', owner, signing), [owner, signing]);
 }
 
