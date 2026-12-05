@@ -173,7 +173,6 @@ const en = {
   permitRefused_nonce_invalid: 'This token did not report your permit nonce, so a permit cannot be built for it. Nothing was signed.',
   permitRefused_read_failed:
     'Your wallet could not read this token on this network. Check the address and your wallet’s connection. Nothing was signed.',
-  // Send
   sendTitle: 'Send',
   sendNote:
     'Your wallet sends this itself, on {network}. It does not pass through your exchange account and nothing here can reverse it after it reaches the network.',
@@ -214,7 +213,6 @@ const en = {
   sendFeeWaiting: 'Network fee: waiting for the network to include it.',
   sendFeeKnown: 'Network fee: {fee} {symbol}, read from the network once it was included.',
   sendFeeUnknown: 'Network fee: not known. The network did not report it to your wallet.',
-  // Receive
   receiveTitle: 'Receive',
   receiveNote: 'Share this address or let the other person scan the code.',
   receiveAddress: 'Your address',
@@ -224,7 +222,6 @@ const en = {
   receiveCopied: 'Copied.',
   receiveCopyFailed: 'This browser did not allow copying. Select the address and copy it.',
   qrFailed: 'The code could not be drawn. Share the address as text.',
-  // Scan
   scanTitle: 'Scan a code',
   scanNote: 'A wallet address opens Send with it filled in, a token opens its page and a connection code asks before it connects.',
   scanCamera: 'Use the camera',

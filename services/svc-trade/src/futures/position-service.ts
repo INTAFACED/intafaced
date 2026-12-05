@@ -5,9 +5,7 @@
  * Publishes `positionUpdated` so svc-ws private positions channel is not silent
  * after real opens.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * NO PRICE IN THIS FILE COMES FROM THE CALLER
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * `docs/adr/2026-08-05-futures-risk-and-mark-law.md`: **a price that moves money
  * is never supplied by the party it pays.**
@@ -1569,7 +1567,7 @@ export class PositionService {
    * `docs/adr/2026-08-07-futures-exit-when-the-feed-is-dark.md`. A quote good
    * enough to value but not to PAY on is a later gate (`requirePayoutGrade`).
    *
-   * ── `authorisesSize` IS NOT A HINT, IT IS THE STAKE ─────────────────────────
+   * ── `authorisesSize` IS NOT A HINT, IT IS THE STAKE
    *
    * The size, in base units, of the position this mark is about to price. A
    * depth-backed source uses it to require that the book standing behind the
@@ -1663,7 +1661,7 @@ export class PositionService {
    * that was false while `markFor` threw before this gate — do not restore
    * that lie.
    *
-   * ── `previous` is the half of this that used to be missing ──────────────────
+   * ── `previous` is the half of this that used to be missing
    *
    * This method passed a literal `null` here, and `null` is the branch
    * `acceptableForLiquidation` uses to SKIP the deviation breaker. Every other
@@ -3111,9 +3109,7 @@ export class PositionService {
    * Close an open position at the CURRENT MARK — read from the mark port, never
    * supplied by the trader being paid.
    *
-   * ───────────────────────────────────────────────────────────────────────────
    * WHY THIS IS A TRANSACTION AND NOT A SEQUENCE OF STATEMENTS
-   * ───────────────────────────────────────────────────────────────────────────
    *
    * It used to be: `SELECT … status='open'` → read the mark → check the bound →
    * `ledger.post` × N → `UPDATE … status='closed'`. Every one of those steps was
@@ -3140,9 +3136,7 @@ export class PositionService {
    * The window needs a yield between reading the row and writing it, and
    * production always has one: `markFor()` is an HTTP round trip.
    *
-   * ───────────────────────────────────────────────────────────────────────────
    * TWO MECHANISMS, AND BOTH ARE LOAD-BEARING
-   * ───────────────────────────────────────────────────────────────────────────
    *
    * **`SELECT … FOR UPDATE` inside a transaction that spans the posts and the
    * status write.** Concurrent closes of one position serialise on the row: the

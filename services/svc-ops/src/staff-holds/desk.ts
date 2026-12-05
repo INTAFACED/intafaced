@@ -442,8 +442,6 @@ export class StaffHoldDesk {
     return found;
   }
 
-  /* ---------------------------------------------------------------- internals */
-
   private async act(
     holdNo: string,
     requestKey: string,
