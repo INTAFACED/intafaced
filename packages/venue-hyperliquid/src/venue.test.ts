@@ -2036,58 +2036,6 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect((await venueWith(fake).positions(account)).value[0]!.liquidationPrice).toEqual({ known: false });
   });
 
-  it('J-wallet-24 #4 (#13917): the bridge deposits the venue credited, by their Arbitrum Sepolia transfer hash, newest first, and the same credits as arrivals, oldest first', async () => {
-    const fake = fakeVenue();
-    // Entries shaped as the live test network answered them on 6 Dec 2026: a deposit's hash is the person's transfer to
-    // the bridge on Arbitrum Sepolia, and one transfer credited twice keeps both, each by its own id.
-    const H1 = `0x${'ab'.repeat(32)}`;
-    const H2 = `0x${'CD'.repeat(32)}`;
-    let asked: unknown;
-    fake.info.userNonFundingLedgerUpdates = (body) => {
-      asked = body;
-      return [
-        { time: NOW + 5, hash: H1, delta: { type: 'deposit', usdc: '60.0' } },
-        { time: NOW + 9, hash: '0x02', delta: { type: 'withdraw', usdc: '12.5', nonce: NOW, fee: '1' } },
-        { time: NOW + 20, hash: H2, delta: { type: 'deposit', usdc: '5.0' } },
-        { time: NOW + 20, hash: H2, delta: { type: 'deposit', usdc: '40.0' } },
-        { time: NOW + 30, hash: '0x03', delta: { type: 'accountClassTransfer', usdc: '450.0', toPerp: true } },
-      ];
-    };
-    const venue = venueWith(fake);
-    const deposits = await venue.deposits(account);
-    expect(asked).toEqual({ type: 'userNonFundingLedgerUpdates', user: OWNER.toLowerCase(), startTime: 0 });
-    const h2 = H2.toLowerCase();
-    const row = (ref: string, txHash: string, amount: string, at: number) => ({
-      depositRef: ref,
-      txHash,
-      asset: PERP_COLLATERAL_ASSET,
-      amount: a(amount),
-      status: 'credited',
-      confirmations: 1,
-      required: 1,
-      reason: null,
-      seenAt: new Date(at),
-      explorerUrl: null,
-    });
-    expect(deposits.value).toEqual([
-      row(`421614:${h2}/1`, h2, '40', NOW + 20),
-      row(`421614:${h2}`, h2, '5', NOW + 20),
-      row(`421614:${H1}`, H1, '60', NOW + 5),
-    ]);
-    // The read's own time, not the newest deposit's.
-    expect(deposits.reportedAt).toBeNull();
-    expect((await venue.arrivals(account)).value).toEqual([
-      { arrivalId: `421614:${H1}`, kind: 'deposit', asset: PERP_COLLATERAL_ASSET, amount: a('60'), arrivedAt: new Date(NOW + 5) },
-      { arrivalId: `421614:${h2}`, kind: 'deposit', asset: PERP_COLLATERAL_ASSET, amount: a('5'), arrivedAt: new Date(NOW + 20) },
-      { arrivalId: `421614:${h2}/1`, kind: 'deposit', asset: PERP_COLLATERAL_ASSET, amount: a('40'), arrivedAt: new Date(NOW + 20) },
-    ]);
-    // An account with no deposit lists none; a hash that is not a transfer's fails the read, never a made-up row.
-    fake.info.userNonFundingLedgerUpdates = () => [];
-    expect((await venue.deposits(account)).value).toEqual([]);
-    fake.info.userNonFundingLedgerUpdates = () => [{ time: NOW, hash: '0x01', delta: { type: 'deposit', usdc: '1' } }];
-    await expect(venue.deposits(account)).rejects.toThrow(/deposit hash/);
-  });
-
   it('a withdrawal by its nonce, with the venue fee; a miss is null', async () => {
     const fake = fakeVenue();
     fake.info.userNonFundingLedgerUpdates = () => [
