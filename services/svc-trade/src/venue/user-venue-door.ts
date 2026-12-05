@@ -535,6 +535,8 @@ export function orderKeyOfIdempotencyKey(header: string | null | undefined): str
 export interface VenueOrderByKey {
   readonly actionKey: string;
   readonly venueClientOrderId: string | null;
+  /** When our record of the order was stored, before it was signed; absent where it was not read from that record. */
+  readonly placedAt?: Date;
   /** `agent:<keyId>` when the person's assistant placed it through its agent key (shown "by your assistant"), else `null`. */
   readonly origin: string | null;
   readonly state: 'accepted' | 'unknown' | 'refused' | 'not_sent';
@@ -3336,7 +3338,12 @@ export class UserVenueDoor {
 
   private async orderState(userId: string, row: StoredVenueAction): Promise<VenueOrderByKey> {
     const p = row.prepared;
-    const base = { actionKey: row.businessKey, venueClientOrderId: p.venueClientOrderId, origin: orderOriginOf(row.businessKey) };
+    const base = {
+      actionKey: row.businessKey,
+      venueClientOrderId: p.venueClientOrderId,
+      placedAt: row.createdAt,
+      origin: orderOriginOf(row.businessKey),
+    };
     const recorded = row.lastOutcome;
     if (!row.signature) return { ...base, state: 'not_sent', order: null, asOf: null };
     if (recorded?.definite && !recorded.accepted)
