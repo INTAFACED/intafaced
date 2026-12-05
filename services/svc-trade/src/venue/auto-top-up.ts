@@ -22,6 +22,7 @@ import {
   InMemoryServerAgentKeyStore,
   ServerAgentKeys,
   serverAgentApprovalKey,
+  type NextMode,
   type ServerAgentKeyStore,
   type ServerAgentVenueStatus,
 } from './server-agent-keys.js';
@@ -163,7 +164,7 @@ export class VenueAutoTopUp {
 
   async get(principal: Principal, owner: string, symbol: string): Promise<AutoTopUpView> {
     const { account, venue, asset } = await this.read(owner, symbol);
-    return this.view(principal, { venue, account, asset }, symbol);
+    return this.view(principal, { venue, account, asset, mode: 'ifConnected' }, symbol);
   }
 
   /**
@@ -526,10 +527,10 @@ export class VenueAutoTopUp {
 
   private async view(
     principal: Principal,
-    at: { venue: UserVenue; account: UserVenueAccount; asset: string },
+    at: { venue: UserVenue; account: UserVenueAccount; asset: string; mode?: NextMode },
     symbol: string,
   ): Promise<AutoTopUpView> {
-    const { venue, account, asset } = at;
+    const { venue, account, asset, mode = 'strict' } = at;
     const [positions, storedPermission, setting, allSettings] = await Promise.all([
       venue.positions(account),
       this.deps.store.permission(principal.userId, account.venueId, account.owner),
@@ -579,7 +580,7 @@ export class VenueAutoTopUp {
         refusal: a.refusal,
         at: a.createdAt.toISOString(),
       })),
-      next: permission && keyStatus ? await this.next(principal, { venue, account, hasEnabled }, keyStatus) : null,
+      next: permission && keyStatus ? await this.next(principal, { venue, account, hasEnabled, mode }, keyStatus) : null,
     };
   }
 
@@ -618,18 +619,17 @@ export class VenueAutoTopUp {
   /** Approval (initial or renewal) when auto top-up is enabled, or revoke once all uses stopped while still listed on venue. */
   private async next(
     principal: Principal,
-    at: { venue: UserVenue; account: UserVenueAccount; hasEnabled: boolean },
+    at: { venue: UserVenue; account: UserVenueAccount; hasEnabled: boolean; mode: NextMode },
     keyStatus: ServerAgentVenueStatus,
   ): Promise<AutoTopUpNext | null> {
-    if (!isInteractive(principal)) return null;
-    const { venue, account, hasEnabled } = at;
+    const { venue, account, hasEnabled, mode } = at;
+    if (mode === 'none' || !isInteractive(principal)) return null;
     if (hasEnabled && (!keyStatus.approved || keyStatus.needsRenewal)) {
-      const { answer } = await this.keys.prepareApproval({
-        door: this.deps.door,
-        principal,
-        kind: 'auto-top-up',
-        owner: account.owner,
-      });
+      const approval = { door: this.deps.door, principal, kind: 'auto-top-up' as const, owner: account.owner };
+      const prepared =
+        mode === 'ifConnected' ? await this.keys.prepareApprovalIfConnected(approval) : await this.keys.prepareApproval(approval);
+      if (!prepared) return null;
+      const { answer } = prepared;
       return {
         step: 'approve_agent',
         actionKey: answer.actionKey,

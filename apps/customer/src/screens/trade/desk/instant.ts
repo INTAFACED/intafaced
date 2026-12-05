@@ -29,7 +29,7 @@ export type InstantWrite = 'saved' | 'not-saved' | 'unknown';
 const storedSchema = tradeInstantPreferenceSchema.extend({ outcome: z.literal('stored') });
 
 /** Instant placement is on only when the account's record says so, with the current agreement. */
-export const instantOn = (state: InstantState): boolean =>
+const instantOn = (state: InstantState): boolean =>
   state.status === 'ready' && state.value.on && state.value.agreement === TRADE_INSTANT_AGREEMENT;
 
 export function useInstantPlacement() {

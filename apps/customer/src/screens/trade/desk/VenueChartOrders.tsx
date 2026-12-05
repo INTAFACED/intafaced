@@ -54,7 +54,7 @@ type Move =
   | { stage: 'review'; order: VenueOrder; price: string; intent: OrderIntent; actionKey: string; preview: VenuePreview };
 
 /** The code the chart's refusal carries, the same as the workbench chart's (C-ops-02). */
-export const ORDER_ENTRY_REFUSED = 'trade.chart.order_entry_refused' as const;
+const ORDER_ENTRY_REFUSED = 'trade.chart.order_entry_refused' as const;
 
 /** A pointer that moves less than this many pixels between down and up is a click on the line, not a drag. */
 const DRAG_MIN_PX = 4;

@@ -14,8 +14,6 @@ import { P2PMine } from './p2p-board/Mine';
 import { AccessRoom } from './p2p-access/AccessRoom';
 import { OfferRoom } from './p2p-offer/OfferRoom';
 import { OrderDetail, OrderRoom } from './p2p-order/OrderRoom';
-// The other P2P rooms still draw the offer list's old look until they move to Volt.
-import './p2p-offer.css';
 import './pay-rooms.css';
 
 export { destinationRows, OrderActions, OrderPaymentDetails } from './p2p-order/OrderRoom';

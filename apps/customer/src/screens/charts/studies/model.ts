@@ -61,7 +61,7 @@ export function panesOf(store: StudyStore): PaneLayout {
   return { ...layout, sizes: Object.fromEntries(Object.entries(layout.sizes).map(([id, size]) => [id, clampSize(size)])) };
 }
 
-export function setPanes(store: StudyStore, patch: Partial<PaneLayout>): StudyStore {
+function setPanes(store: StudyStore, patch: Partial<PaneLayout>): StudyStore {
   return { ...store, panes: { ...panesOf(store), ...patch } };
 }
 
