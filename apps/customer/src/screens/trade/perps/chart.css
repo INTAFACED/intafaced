@@ -54,6 +54,10 @@
 .chart-header > .pd-head-search {
   margin-inline-start: -0.714285714rem;
 }
+/* The name key carries the redesign's 12px end itself, so the cell adds none: the name keeps the room it had. */
+.pd-panel-head.chart-header > .pd-head-search {
+  padding-inline-end: 0;
+}
 /* A part of the row with no room for all of it goes on to a second line, which is not shown: the figures give way first
    (the change, then the price), then the keys come closer together, and the market's name last, to its magnifier alone.
    Each shrinks by so much more than the next that the next keeps its whole width until the one before has none to give. */
@@ -61,8 +65,11 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  block-size: 1.75rem;
+  /* The name key's own 8px start is the gap after the magnifier. */
+  column-gap: 0;
+  row-gap: 0.5rem;
+  /* As tall as the market's name key (43), so a second line starts below it and is never shown. */
+  block-size: 3.071428571rem;
   min-inline-size: 1rem;
   overflow: hidden;
 }
@@ -108,13 +115,20 @@
   flex: 0 1 2.071428571rem;
   min-inline-size: 1.714285714rem;
 }
+/* The magnifier as tall as the row too, so the name, wrapped away, starts below it. */
+.chart-header .chart-search {
+  block-size: 3.071428571rem;
+}
 .chart-header .chart-symbol {
   field-sizing: content;
-  min-inline-size: 3rem;
-  max-inline-size: 9rem;
-  block-size: 1.75rem;
-  padding: 0;
+  /* The redesign's symbol key (issue 13769): 43 tall, 8px and 12px ends, 4px corners; its words keep the room they had. */
+  min-inline-size: 4.428571429rem;
+  max-inline-size: 10.428571429rem;
+  block-size: 3.071428571rem;
+  padding-block: 0;
+  padding-inline: 0.571428571rem 0.857142857rem;
   border: 0;
+  border-radius: var(--if-r-xs);
   background: none;
   font-family: inherit;
 }
@@ -187,6 +201,37 @@
 }
 .chart-footer > .position-pill + .interval {
   margin-inline-start: 0;
+}
+
+/* The redesign's own keys on the chart, as its code draws them (issue 13769), in our colours: Long and Short 24 tall in 13px
+   bold with 8px ends; the footer's ranges and interval key 32 tall with 4px ends, the interval key square beside the
+   chosen interval; Auto-scale a 36-wide lock key; every key's corners 4px. */
+.order-bar > :is(.buy-btn, .short-btn) {
+  block-size: 1.714285714rem;
+  padding-inline: 0.571428571rem;
+  border-radius: var(--if-r-xs);
+  font-size: 0.928571429rem;
+  font-weight: 700;
+}
+.pdc :is(.order-bar, .chart-footer) > .position-pill {
+  border-radius: var(--if-r-xs);
+}
+.chart-footer :is(.tf, .interval-btn) {
+  block-size: 2.285714286rem;
+  padding-inline: 0.285714286rem;
+  border-radius: var(--if-r-xs);
+}
+.chart-footer .interval .interval-btn {
+  justify-content: center;
+  inline-size: 2.285714286rem;
+}
+.chart-footer .interval-now {
+  color: var(--text);
+}
+.chart-footer > .autoscale {
+  justify-content: center;
+  inline-size: 2.571428571rem;
+  border-radius: var(--if-r-xs);
 }
 
 /* The range buttons, or on a chart too narrow for their row (a phone) one Range menu in their place (S13): exactly one
@@ -273,7 +318,7 @@
   place-items: center;
   inline-size: 1.571428571rem;
   block-size: 1.571428571rem;
-  border-radius: var(--lit-radius-key);
+  border-radius: var(--if-r-xs);
   background: var(--lit-solid-bg-raised);
   color: var(--muted);
   pointer-events: auto;
@@ -426,21 +471,35 @@
   margin: 0;
   color: var(--lit-text-3);
 }
+/* Long, the size and Short with no gap between them: the − and + are 24px boxes round a smaller icon, so they keep the
+   keys apart, and the side keys' words keep their 12 of room each side in the narrow book (issue 13770). */
 .pdc-sides {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  gap: 0.25rem;
+  column-gap: 0;
+  row-gap: 0.25rem;
   align-items: center;
 }
-/* The ladder's order size between Long and Short, on their row: minus, the size, plus. */
+/* The book's limit key (the redesign strip's Buy limit and its price), after Short on a row of its own across the column,
+   so Long, the size and Short keep their row at any width. */
+.pdc-sides .pdc-limit {
+  grid-column: 1 / -1;
+}
+.pdc-limit-price {
+  margin-inline-start: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+/* The ladder's order size between Long and Short, on their row: minus, the size, plus; the size 68 wide and 32 tall, as
+   the redesign's code draws it (issue 13770; 4.8571rem and 2.2857rem at the desk's 14px root). */
 .pdc-size {
   display: grid;
-  grid-template-columns: auto 4rem auto;
+  grid-template-columns: auto 4.8571rem auto;
   align-items: center;
 }
 .pdc-size input {
   inline-size: 100%;
   min-inline-size: 0;
+  block-size: 2.2857rem;
   padding-inline: 0.125rem;
   text-align: center;
 }
@@ -460,6 +519,14 @@
   border-block-start: 1px solid var(--lit-grid-line);
   background: var(--bg);
 }
+/* The ladder's Flatten sits with the zoom keys at the foot's end. */
+.pdc-flatten {
+  margin-inline-start: auto;
+}
+/* The ladder's Hide P&L key, after the position and order lines, as the redesign's ladder picture (S18) draws it. */
+.pdc-pnl-hide {
+  align-self: end;
+}
 .pdc-zoom svg {
   inline-size: 1rem;
   block-size: 1rem;
@@ -477,9 +544,14 @@
 .pdc-book[data-only='book'] {
   padding-block-start: 0.5714rem;
 }
+/* The ladder panel's body has no block padding for the foot to sit in, so it holds at the body's own edge: its zoom keys and
+   Flatten stay whole when the book overflows. */
+.pdc-book[data-only='book'] .pdc-book-foot {
+  inset-block-end: 0;
+}
 .pdc-book[data-only='book'] .pdc-pnl {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: start;
   gap: 0 0.5714rem;
   font-size: 0.9286rem;
@@ -498,6 +570,9 @@
 }
 .pdc-book[data-only='book'] .pdc-orders > span {
   display: block;
+}
+.pdc-book[data-only='book'] .pdc-pnl-hide {
+  align-self: start;
 }
 .pdc-book[data-only='book'] .pdc-sides {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -578,7 +653,7 @@
   }
   /* The plot's height and the readout's two lines are held while the candles are read, so nothing below them jumps. */
   .pdc-main > .chart-body {
-    min-block-size: 20.5rem;
+    min-block-size: 18rem;
   }
   .order-bar > .ohlc:empty {
     min-block-size: 3rem;

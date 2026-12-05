@@ -65,9 +65,11 @@ const ownerGetAt = (clone, ref) => {
   const sha = git('rev-parse', `${ref}^{commit}`).trim();
   return async (path) => {
     if (path.endsWith('/commits/main')) return { status: 200, text: sha };
-    const m = /\/contents\/([^?]+)\?ref=/.exec(path);
+    const m = /\/contents\/([^?]+)\?ref=([^&]+)/.exec(path);
+    // A pinned ref (OWNER.md's attic commit) is served at that ref; any other read at the clone's commit.
+    const at = /^[0-9a-f]{40}$/.test(m[2]) ? m[2] : sha;
     try {
-      return { status: 200, text: git('show', `${sha}:${m[1]}`) };
+      return { status: 200, text: git('show', `${at}:${m[1]}`) };
     } catch {
       return { status: 404, text: '' };
     }

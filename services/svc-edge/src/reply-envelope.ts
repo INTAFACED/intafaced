@@ -7,7 +7,6 @@ import { API_VERSION_REPLY_HEADERS } from './api-version.js';
 /**
  * What every reply from the front door carries (DV-errors-01, RC-developer-03).
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE HEADERS — on every reply, every path, every status
  *
  *   · `x-request-id`: the edge's own id for this request, a random UUID. It is a
@@ -23,7 +22,6 @@ import { API_VERSION_REPLY_HEADERS } from './api-version.js';
  *     is ours, which they could already estimate from the round trip; it is not
  *     precise enough to time a comparison.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE ERROR BODY — every JSON object error under `/api/*`
  *
  *   · An edge refusal (anything this process answered itself) gets `requestId`

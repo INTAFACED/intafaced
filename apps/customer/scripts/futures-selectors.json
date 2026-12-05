@@ -1254,7 +1254,12 @@
     { "kind": "role", "role": "heading", "name": "Can’t read the venue", "from": ["apps/customer/tests/real-app/J-wallet-26.pw.mjs"] },
     { "kind": "role", "role": "heading", "name": "Collateral", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "role", "role": "heading", "name": "Connected", "from": ["apps/customer/tests/real-app/venue-wallet-room.mjs"] },
-    { "kind": "role", "role": "heading", "name": "Connection expired", "from": ["apps/customer/tests/real-app/venue-wallet-room.mjs"] },
+    {
+      "kind": "role",
+      "role": "heading",
+      "name": "Connection expired",
+      "from": ["apps/customer/tests/real-app/J-wallet-26.pw.mjs", "apps/customer/tests/real-app/venue-wallet-room.mjs"]
+    },
     {
       "kind": "role",
       "role": "heading",
@@ -2497,6 +2502,7 @@
       ]
     },
     { "kind": "testid", "name": "venue-home-market", "from": ["apps/customer/tests/real-app/J-derivatives-27.pw.mjs"] },
+    { "kind": "testid", "name": "venue-leverage-cap", "from": ["apps/customer/tests/real-app/J-derivatives-27.pw.mjs"] },
     {
       "kind": "testid",
       "name": "venue-leverage-current",

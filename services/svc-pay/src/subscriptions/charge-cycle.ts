@@ -5,7 +5,7 @@
  * here is a decision this repository has already been bitten by once, written
  * down so the next reviewer can check the decision instead of re-deriving it.
  *
- * ── WHAT THE ENGINE MAY AND MAY NOT DO (established before writing) ─────────
+ * ── WHAT THE ENGINE MAY AND MAY NOT DO (established before writing)
  *
  * **Crypto does not pull, and that is an owner posture, not an unfinished half.**
  * `services/svc-protocol/src/session/spec.ts` refuses to build any session that
@@ -28,7 +28,7 @@
  * allowed to be. It does not own the pull, because there is no legitimate pull
  * to own.
  *
- * ── THE FOUR RULINGS THIS ENCODES ───────────────────────────────────────────
+ * ── THE FOUR RULINGS THIS ENCODES
  *
  * **1. Idempotency per business event, never per attempt.** The business event
  * is the PERIOD. `pay.subscription:<subscriptionId>:<occurrence>` — and
@@ -60,7 +60,7 @@
  * cancelled or replaced between a period being claimed and that period being
  * retried.
  *
- * ── WHERE THIS DELIBERATELY DIFFERS FROM THE TWAP RULING ────────────────────
+ * ── WHERE THIS DELIBERATELY DIFFERS FROM THE TWAP RULING
  *
  * The TWAP ADR says overdue units extend the schedule, full stop. A subscription
  * cannot extend past its mandate's `endsAt`, because the window is part of what
@@ -242,8 +242,6 @@ export function assertKeyedByPeriod(key: string, subscriptionId: string): void {
   }
 }
 
-// ── THE MANDATE IS THE CEILING ───────────────────────────────────────────────
-
 /**
  * The most a single charge on this mandate may be.
  *
@@ -308,8 +306,6 @@ export function assertWithinMandateWindow(mandate: { startsAt: Date; endsAt: Dat
   }
 }
 
-// ── EVERY RATE IS OWNER-ONLY ─────────────────────────────────────────────────
-
 /**
  * The fee rate that will apply to this subscription's charges, or a refusal.
  *
@@ -343,8 +339,6 @@ export function resolveSubscriptionFeeBps(input: { merchantFeeBps?: number | nul
   }
   return bps;
 }
-
-// ── THE CYCLE PLANNER ────────────────────────────────────────────────────────
 
 /** What the last recorded period of a subscription looks like to the planner. */
 export interface LastCycle {
@@ -492,7 +486,6 @@ export function planChargeCycle(input: { frame: CycleFrame; last: LastCycle | nu
   const { frame, last, now } = input;
   const authorised = lastAuthorisedOccurrence(frame);
 
-  // ── An unsettled period blocks the next one (futures ADR §Funding) ────────
   if (last !== null && last.status !== 'settled' && last.status !== 'skipped') {
     if (
       last.exhausted ||

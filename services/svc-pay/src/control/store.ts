@@ -222,8 +222,6 @@ export async function loadApplicableRules(
   return rows.map(toRule);
 }
 
-// ── periods ─────────────────────────────────────────────────────────────────
-
 export const dayKey = (at: Date): string => at.toISOString().slice(0, 10);
 export const monthKey = (at: Date): string => at.toISOString().slice(0, 7);
 export const nextDayStart = (at: Date): Date => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate() + 1));

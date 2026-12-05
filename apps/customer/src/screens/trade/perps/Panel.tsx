@@ -1,11 +1,12 @@
 import { useId, useState } from 'react';
 import { Search } from 'lucide-react';
-import { Menu, PortalContainer, SearchField, type MenuItemSpec } from '@intafaced/ui/lit';
+import { Button, Menu, PortalContainer, SearchField, type MenuItemSpec } from '@intafaced/ui/lit';
 import { TableViewsProvider, type TableViews } from '../../../features/trade/venue/table-view';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
 import type { ResetState } from './layouts';
+import { PanelMarketProvider } from './panel-market';
 
 /** What a panel's header acts on: the market it shows and how a market chosen in it travels, and the frame for its menu. */
 export type PanelHead = {
@@ -76,6 +77,9 @@ export function Panel({
   const items = usePanelItems(head);
   const symbol = head.market.symbol;
   const grip = head.grip;
+  const [narrowed, setNarrowed] = useState<VenueMarket | null>(null);
+  const narrows = type === 'positions' || type === 'orders';
+  const lists = narrowed ? { symbol: narrowed.symbol, asset: narrowed.baseAsset } : null;
   return (
     <section
       className="pd-panel"
@@ -92,7 +96,7 @@ export function Panel({
         onPointerDown={(e) => {
           if (!(e.target instanceof Element)) return;
           const inOpenMenu = !e.currentTarget.contains(e.target);
-          if (!inOpenMenu && !e.target.closest('button, input, a')) grip?.onPointerDown?.(e);
+          if (!inOpenMenu && !e.target.closest('button, input, a, label')) grip?.onPointerDown?.(e);
         }}
       >
         {account ? null : (
@@ -107,7 +111,18 @@ export function Panel({
         )}
         {account || type === 'watchlist' || type === 'scanner' ? null : (
           <span className="pd-head-cell pd-head-search">
-            <MarketSearch head={head} />
+            <MarketSearch head={head} narrow={narrows ? setNarrowed : undefined} />
+            {narrowed ? (
+              <Button
+                tone="bare"
+                size="sm"
+                className="pd-narrowed"
+                aria-label={t('Narrowed to market', { asset: narrowed.baseAsset })}
+                onClick={() => setNarrowed(null)}
+              >
+                {narrowed.baseAsset} ×
+              </Button>
+            ) : null}
           </span>
         )}
         {figures}
@@ -130,25 +145,29 @@ export function Panel({
         </h2>
       ) : null}
       <div className="pd-panel-body">
-        {views ? (
-          <TableViewsProvider value={views}>
-            <PortalContainer container={head.layer}>{children}</PortalContainer>
-          </TableViewsProvider>
-        ) : (
-          children
-        )}
+        <PanelMarketProvider value={lists}>
+          {views ? (
+            <TableViewsProvider value={views}>
+              <PortalContainer container={head.layer}>{children}</PortalContainer>
+            </TableViewsProvider>
+          ) : (
+            children
+          )}
+        </PanelMarketProvider>
       </div>
     </section>
   );
 }
 
 /**
- * The header's search field: it shows the market; a symbol or coin typed into it (any case) and Enter moves the desk to
- * that market, a name no market has is marked and changes nothing, and Escape or leaving the field puts the market back.
+ * The header's search key: pressing the magnifier opens its field. It shows the market; a symbol or coin typed into it
+ * (any case) and Enter moves the desk to that market, or, in a list panel (`narrow`), narrows that panel alone to it. A
+ * name no market has is marked and changes nothing, and Escape or leaving the field puts the market back.
  */
-function MarketSearch({ head }: { head: PanelHead }) {
+function MarketSearch({ head, narrow }: { head: PanelHead; narrow?: (market: VenueMarket) => void }) {
   const { t } = perpsCopy.useCopy();
   const list = useId();
+  const field = useId();
   const [draft, setDraft] = useState<string | null>(null);
   const missing = draft !== null && draft.trim() !== '' && chooseTyped(head.perps, draft) === null;
   return (
@@ -156,7 +175,12 @@ function MarketSearch({ head }: { head: PanelHead }) {
       <SearchField
         className="pd-panel-search"
         label={t('Search markets')}
-        icon={<Search aria-hidden="true" />}
+        id={field}
+        icon={
+          <label htmlFor={field}>
+            <Search aria-hidden="true" />
+          </label>
+        }
         list={list}
         autoComplete="off"
         spellCheck={false}
@@ -170,8 +194,10 @@ function MarketSearch({ head }: { head: PanelHead }) {
           if (e.key !== 'Enter' || draft === null) return;
           const found = chooseTyped(head.perps, draft);
           if (!found) return;
-          head.choose(found.symbol);
           setDraft(null);
+          if (!narrow) return head.choose(found.symbol);
+          narrow(found);
+          e.currentTarget.blur();
         }}
       />
       <datalist id={list}>
@@ -184,7 +210,7 @@ function MarketSearch({ head }: { head: PanelHead }) {
 }
 
 /** The market a typed name means: its symbol, else its coin, else the first symbol it starts; any case. */
-export function chooseTyped(perps: readonly VenueMarket[], typed: string): VenueMarket | null {
+function chooseTyped(perps: readonly VenueMarket[], typed: string): VenueMarket | null {
   const q = typed.trim().toUpperCase();
   if (!q) return null;
   return (

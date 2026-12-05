@@ -202,8 +202,6 @@ function RuleCell({ rule, source }: { rule: JurisdictionRule; source: EffectiveR
   );
 }
 
-// ── Live decision ───────────────────────────────────────────────────────────
-
 const DECISION_TONE: Readonly<Record<string, ChipTone>> = {
   allowed: 'live',
   'allowed.permissionless': 'live',

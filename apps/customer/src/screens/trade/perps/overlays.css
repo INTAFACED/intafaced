@@ -817,6 +817,7 @@
 .pd input.lo-check {
   inline-size: 1.2857rem;
   block-size: 1.2857rem;
+  transition: none;
 }
 .pd :is(.lo-check, .lo-radio)::before {
   content: none;
@@ -931,6 +932,8 @@
 /* The close key: the kit's "×" word kept for the reader, a 16px cross drawn in its place. */
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > button {
   display: inline-flex;
+  border-radius: 0.4286rem;
+  transition: none;
   align-items: center;
   justify-content: center;
   min-block-size: 0;
@@ -993,8 +996,8 @@
   justify-content: flex-start;
   cursor: pointer;
 }
-.pd .lo-shortcuts-body .lo-tab:hover {
-  color: var(--lo-soft);
+.pd .lo-shortcuts-body .lo-tab {
+  border-radius: 0.2857rem;
 }
 .pd .lo-shortcuts-body .lo-tab[aria-selected='true'] {
   color: var(--lo-text);
@@ -1024,6 +1027,10 @@
   margin: 0;
 }
 .pd fieldset:is(.lo-field) {
+  /* The box its screen-reader-only legend (`lit-sr`, absolute) is placed in: inside the page's own scroll area. Without
+     it the legend under the chart type's colour choice was placed past the dialog's foot, so scrolling a control into
+     view on a phone scrolled the dialog itself and cut its head (intafaced issue 13831). */
+  position: relative;
   min-inline-size: 0;
   padding: 0;
   border: 0;
@@ -1095,7 +1102,9 @@
 }
 .pd .lo-select-wrap .lt-select-button {
   min-block-size: 2.2857rem;
+  padding-inline: 0.7143rem 2rem;
   font-size: 0.9286rem;
+  transition: none;
 }
 .pd .lo-select-wrap > span {
   position: absolute;

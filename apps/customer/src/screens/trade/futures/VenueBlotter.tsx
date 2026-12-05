@@ -4,7 +4,6 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { Sheet, Table, TextField, type Column, type SortState } from '@intafaced/ui/lit/templates';
-import { uiCopy } from '../../../shared/ui-copy';
 import { fmtPct, fmtPrice, useVenueTickers } from '../../../data';
 import { openResultRatio, orderTotal, positionValue } from './position-figures';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
@@ -42,11 +41,12 @@ import {
   keepsDraft,
   ReadBack,
   useVenueApi,
+  partialEnd,
   word,
   type ActionResult,
   type RunAction,
   type VenueAccount,
-  useAsOfText,
+  useEventTime,
   ReadProblem,
   orderTypeWords,
 } from '../../../features/trade/venue/VenueKit';
@@ -59,7 +59,8 @@ import { slippageLimit } from '../desk/venue-desk';
 import { VenueCancelMany, VenueEditOrder } from '../desk/VenueOrderChanges';
 import { VenueDeadMan } from '../desk/VenueDeadMan';
 import { spotVenueCopy } from '../desk/venue-copy';
-import { ProtectDialog, ReverseDialog } from './VenueProtect';
+import { LostStopWarning, ProtectDialog, ReverseDialog } from './VenueProtect';
+import { lostStop } from './lost-stop';
 import { venueProtectCopy } from './venue-protect-copy';
 import { VenueCalculator } from './VenueCalculator';
 import { BreakevenAnswer } from './BreakevenAnswer';
@@ -69,6 +70,7 @@ import { VenueFunding } from './VenueFunding';
 import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
 import { useDeskPlace } from '../perps/places';
 import { usePanelKeys } from '../perps/panel-keys';
+import { usePanelMarket } from '../perps/panel-market';
 import type { TicketFill } from './VenueTicket';
 import { isVenueOrderStatus, VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
 
@@ -203,7 +205,9 @@ export function Blotter({
   // cancelled by id, by contract and by label, singly and in one signed batch.
   const [editing, setEditing] = useState<VenueOrder | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const positions = account.positions.data;
+  const narrowed = usePanelMarket();
+  const positions = onMarket(account.positions.data, narrowed?.symbol);
+  const shownOrders = onMarket(account.openOrders.data, narrowed?.symbol);
   const v = venueCopy.useCopy().t;
   const headKeys = usePanelKeys();
   const venuesKey = desk.allVenues ? (
@@ -218,7 +222,7 @@ export function Blotter({
     </Button>
   ) : null;
   const empty = (kind: DeskEmptyKind, text: string) => ({
-    empty: <DeskEmpty kind={kind} text={text} asset={market.baseAsset} onTrade={desk.onTrade} />,
+    empty: <DeskEmpty kind={kind} text={text} asset={narrowed?.asset ?? market.baseAsset} onTrade={desk.onTrade} />,
   });
   return (
     <section className="lt-panel pd-blotter" data-testid={only ? `venue-blotter-${only}` : 'venue-blotter'} data-lit-segmented="title">
@@ -255,7 +259,6 @@ export function Blotter({
         <PositionsTable
           positions={positions}
           failure={account.positions.failure}
-          market={market}
           perps={perps}
           owner={owner}
           run={run}
@@ -264,21 +267,21 @@ export function Blotter({
           ordersPerAction={status.ordersPerAction ?? 1}
           closeSlippageBps={status.closeSlippageBps ?? null}
           onDone={account.reload}
+          fills={account.fills.data?.value ?? null}
           onBreakeven={onBreakeven}
           breakevenBusy={breakevenBusy}
           breakevenNote={breakevenNote}
-          desk={empty('positions', t('No positions'))}
+          desk={empty('positions', narrowed ? t('No positions on market', { asset: narrowed.asset }) : t('No positions'))}
         />
       ) : tab === 'orders' ? (
         <>
           <OrdersTable
-            orders={account.openOrders.data}
+            orders={shownOrders}
             test={status.test}
             hidden={hideBalances}
-            cancelled={[]}
             tagOf={tagOf}
             onEdit={setEditing}
-            desk={empty('orders', v('No open orders'))}
+            desk={empty('orders', narrowed ? t('No orders on market', { asset: narrowed.asset }) : v('No open orders'))}
             select={{
               selected,
               header: s('Select'),
@@ -317,7 +320,7 @@ export function Blotter({
             run={run}
             spotOnly={false}
             labelOf={tagOf}
-            selected={open.filter((o) => o.venueClientOrderId && selected.has(o.venueClientOrderId))}
+            selected={(shownOrders?.value ?? []).filter((o) => o.venueClientOrderId && selected.has(o.venueClientOrderId))}
             onDone={() => {
               setSelected(new Set());
               account.reload();
@@ -350,7 +353,6 @@ export function Blotter({
 function PositionsTable({
   positions,
   failure,
-  market,
   perps,
   owner,
   run,
@@ -359,6 +361,7 @@ function PositionsTable({
   ordersPerAction,
   closeSlippageBps,
   onDone,
+  fills,
   onBreakeven,
   breakevenBusy,
   breakevenNote,
@@ -367,7 +370,6 @@ function PositionsTable({
   positions: AsOf<VenuePosition[]> | null;
   /** The positions read's last failure: with no rows it is said in place of "no positions"; with rows, beside them. */
   failure: { message: string; code?: string } | null;
-  market: VenueMarket;
   perps: readonly VenueMarket[];
   owner: string;
   run: RunAction;
@@ -378,6 +380,8 @@ function PositionsTable({
   /** The owner's close tolerance (status `closeSlippageBps`): null is blank, and svc-trade refuses every close. */
   closeSlippageBps: number | null;
   onDone: () => void;
+  /** The account's fills: when each open position began, so a stop it lost is told from an earlier one's. */
+  fills: readonly VenueFill[] | null;
   onBreakeven: (symbol: string) => void;
   breakevenBusy: boolean;
   breakevenNote: (symbol: string) => BreakevenNote | null;
@@ -390,15 +394,19 @@ function PositionsTable({
   const p = venueProtectCopy.useCopy().t;
   const x = exitLinesCopy.useCopy().t;
   const rows = positions?.value ?? [];
+  const venue = useVenueApi();
+  const exits = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
+  const lostOf = (row: VenuePosition) => lostStop(row, exits.data?.protections ?? [], fills);
   // The open dialog, with the position as it was when it was opened: it stays open when the position closes.
   const [open, setOpen] = useState<{ kind: 'protect' | 'reverse'; position: VenuePosition } | null>(null);
   const liveOf = (symbol: string) => rows.find((r) => r.symbol === symbol && parseAmount(r.size) > 0n) ?? null;
-  const dialogMarket = open && open.position.symbol === market.symbol ? market : null;
+  const marketOf = (symbol: string) => perps.find((m) => m.symbol === symbol) ?? null;
+  const dialogMarket = open ? marketOf(open.position.symbol) : null;
   const sorting = useDeskTable('positions', rows, POSITION_SORT, true, OPENING_SORT);
   const closeOf = (row: VenuePosition) => (
     <CloseControl
       position={row}
-      market={perps.find((m) => m.symbol === row.symbol) ?? null}
+      market={marketOf(row.symbol)}
       owner={owner}
       run={run}
       closeSlippageBps={closeSlippageBps}
@@ -415,32 +423,44 @@ function PositionsTable({
       >
         {x('Breakeven')}
       </Button>{' '}
-      {row.symbol === market.symbol ? (
-        <>
-          <Button
-            tone="secondary"
-            aria-label={p('Protect button', { symbol: row.symbol })}
-            onClick={() => setOpen({ kind: 'protect', position: row })}
-          >
-            {p('Protect key')}
-          </Button>{' '}
-          <Button
-            tone="secondary"
-            aria-label={p('Reverse button', { symbol: row.symbol })}
-            onClick={() => setOpen({ kind: 'reverse', position: row })}
-          >
-            {p('Reverse key')}
-          </Button>
-        </>
-      ) : null}
+      <Button
+        tone="secondary"
+        disabled={marketOf(row.symbol) === null}
+        aria-label={p('Protect button', { symbol: row.symbol })}
+        onClick={() => setOpen({ kind: 'protect', position: row })}
+      >
+        {p('Protect key')}
+      </Button>{' '}
+      <Button
+        tone="secondary"
+        disabled={marketOf(row.symbol) === null}
+        aria-label={p('Reverse button', { symbol: row.symbol })}
+        onClick={() => setOpen({ kind: 'reverse', position: row })}
+      >
+        {p('Reverse key')}
+      </Button>
       <BreakevenAnswer note={breakevenNote(row.symbol)} />
     </>
   );
-  const tickOf = (symbol: string) => perps.find((m) => m.symbol === symbol)?.tickSize ?? null;
+  const tickOf = (symbol: string) => marketOf(symbol)?.tickSize ?? null;
   const money = (value: string | null) => shown(fmtPrice(value, '0.01'));
   const pct = (ratio: string | null) => shown(fmtPct(ratio));
   const deskColumns: Column<VenuePosition>[] = [
-    { key: 'market', label: v('Market'), cell: (row) => row.symbol },
+    {
+      key: 'market',
+      label: v('Market'),
+      cell: (row) => {
+        const lost = lostOf(row);
+        return lost ? (
+          <span className="lt-stack-tight">
+            {row.symbol}
+            <LostStopWarning stop={lost} testId="position-lost-stop" />
+          </span>
+        ) : (
+          row.symbol
+        );
+      },
+    },
     { key: 'side', label: v('Side'), cell: (row) => word(v, 'side', row.side), cellMarks: (row) => ({ 'data-side': row.side }) },
     {
       key: 'size',
@@ -460,14 +480,14 @@ function PositionsTable({
       key: 'mark',
       label: t('Mark'),
       align: 'end',
-      cell: (row) => row.markPrice,
+      cell: (row) => <MarketPrice value={row.markPrice} tick={tickOf(row.symbol)} />,
       cellMarks: () => ({ 'data-cell': 'mark' }),
     },
     {
       key: 'entry',
       label: t('Average price'),
       align: 'end',
-      cell: (row) => shown(row.entryPrice),
+      cell: (row) => <MarketPrice value={row.entryPrice} tick={tickOf(row.symbol)} hide={shown} />,
       cellMarks: () => ({ 'data-cell': 'entry' }),
     },
     {
@@ -503,7 +523,9 @@ function PositionsTable({
       key: 'liquidation',
       label: t('Liquidation price'),
       align: 'end',
-      cell: (row) => <Known value={row.liquidationPrice} render={shown} />,
+      cell: (row) => (
+        <Known value={row.liquidationPrice} render={(value) => <MarketPrice value={value} tick={tickOf(row.symbol)} hide={shown} />} />
+      ),
       cellMarks: () => ({ 'data-cell': 'liquidation' }),
     },
     { key: 'keys', label: '', cell: keysOf, cellMarks: () => ({ 'data-cell': 'keys' }) },
@@ -542,6 +564,7 @@ function PositionsTable({
           venueName={venueName}
           run={run}
           onClose={() => setOpen(null)}
+          fills={fills}
         />
       ) : null}
       {open && dialogMarket && open.kind === 'reverse' ? (
@@ -559,6 +582,16 @@ function PositionsTable({
       ) : null}
     </div>
   );
+}
+
+/**
+ * A price on a position's row at its market's own digits, the venue's exact figure on hover (J-derivatives-01 #9). `hide`
+ * is privacy mode's mask: while it masks, the exact figure is not on hover either.
+ */
+function MarketPrice({ value, tick, hide }: { value: string; tick: string | null; hide?: (text: string) => string }) {
+  const text = fmtPrice(value, tick);
+  const seen = hide ? hide(text) : text;
+  return <span title={seen === text ? value : undefined}>{seen}</span>;
 }
 
 /** The last trade the venue publishes for a contract; a dash where it publishes none (a perpetual's ticker has no last print). */
@@ -617,7 +650,6 @@ function CloseControl({
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
   const v = venueCopy.useCopy().t;
-  const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   const venue = useVenueApi();
   const [percent, setPercent] = useState('40');
   const part = closePart(percent);
@@ -723,13 +755,7 @@ function CloseControl({
         </p>
       ) : null}
       {review ? (
-        <Sheet
-          open
-          title={t('Close review title', { symbol: review.intent.symbol })}
-          onClose={() => setReview(null)}
-          closeLabel={ui('closeDialog')}
-          closeLang={uiLanguage('closeDialog')}
-        >
+        <Sheet open title={t('Close review title', { symbol: review.intent.symbol })} onClose={() => setReview(null)} closeButton={false}>
           <div className="lt-stack" data-testid="venue-close-review">
             <dl className="lt-kv">
               <div>
@@ -931,7 +957,7 @@ export function RecentOrders({
   const shown = useBalance();
   const { hideBalances } = useDeskView();
   const v = venueCopy.useCopy().t;
-  const asOfText = useAsOfText();
+  const time = useEventTime();
   const venue = useVenueApi();
   const read = useVenueRead(
     async (signal) => {
@@ -949,7 +975,8 @@ export function RecentOrders({
     }
     return map;
   }, [fills]);
-  const rows: VenueOrderHistoryEntry[] = read.data?.value ?? [];
+  const narrowed = usePanelMarket();
+  const rows: VenueOrderHistoryEntry[] = (read.data?.value ?? []).filter((r) => !narrowed || r.order.symbol === narrowed.symbol);
   const sortKeys = useMemo(() => recentOrderSortKeys(fillsByOrder), [fillsByOrder]);
   const sorting = useDeskTable('recent-orders', rows, sortKeys, true, OPENING_SORT);
   if (rows.length === 0 && panel && !read.data) return <ReadProblem failure={read.failure} venueName={panel.venueName} />;
@@ -967,7 +994,10 @@ export function RecentOrders({
           {
             key: 'status',
             label: v('Status'),
-            cell: (r) => word(v, 'status', r.order.status),
+            cell: (r) => {
+              const part = partialEnd(r.order);
+              return part ? v('Status part filled', { unfilled: shown(displayAmount(part.unfilled)) }) : word(v, 'status', r.order.status);
+            },
             cellMarks: (r) => ({ 'data-cell': 'status', 'data-status': r.order.status }),
           },
           {
@@ -1024,7 +1054,7 @@ export function RecentOrders({
             cell: (r) => shown(fmtPrice(recentOrderRealised(r.order, fillsByOrder), '0.01')),
             cellMarks: (r) => ({ 'data-cell': 'realised', ...signOf(recentOrderRealised(r.order, fillsByOrder)) }),
           },
-          { key: 'time', label: v('Time'), cell: (r: VenueOrderHistoryEntry) => asOfText(r.placedAt) },
+          { key: 'time', label: v('Time'), cell: (r: VenueOrderHistoryEntry) => time(r.placedAt) },
           ...(panel?.placeAgain
             ? [
                 {
@@ -1054,10 +1084,24 @@ export function RecentOrders({
         rows={sorting.rows}
         rowKey={(r) => r.order.venueClientOrderId ?? r.order.venueOrderId ?? `${r.order.symbol}:${r.placedAt}`}
         rowMarks={(r) => (r.order.venueClientOrderId ? { 'data-client-order-id': r.order.venueClientOrderId } : {})}
-        empty={panel ? <DeskEmpty kind="recent" text={t('No recent orders')} asset={panel.asset} onTrade={panel.onTrade} /> : undefined}
+        empty={
+          panel ? (
+            <DeskEmpty
+              kind="recent"
+              text={narrowed ? t('No orders on market', { asset: narrowed.asset }) : t('No recent orders')}
+              asset={narrowed?.asset ?? panel.asset}
+              onTrade={panel.onTrade}
+            />
+          ) : undefined
+        }
       />
     </div>
   );
+}
+
+/** A list read narrowed to one market's rows; the read itself when its panel shows every market. */
+function onMarket<T extends { symbol: string }>(read: AsOf<T[]> | null, symbol: string | undefined): AsOf<T[]> | null {
+  return read && symbol ? { ...read, value: read.value.filter((row) => row.symbol === symbol) } : read;
 }
 
 /** The recent orders' sortable columns on the new perp desk. */

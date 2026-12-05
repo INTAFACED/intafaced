@@ -77,7 +77,7 @@ test('desk at 390x844: every dock key and the foot’s Long and Short are pressa
       const box = await key.boundingBox();
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
       await expect(page, `${part}: a tap on ${name}`).toHaveURL((url) => url.pathname === new URL(href, url).pathname);
-      if (new URL(page.url()).pathname !== '/trade/perps') {
+      if (new URL(page.url()).pathname !== '/trade/futures') {
         await page.goBack();
         await expect(tabs).toBeVisible();
       }
