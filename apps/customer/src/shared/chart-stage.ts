@@ -46,6 +46,12 @@ export interface StageChart<S> {
   remove(): void;
 }
 
+/**
+ * Removes a chart after every part drawn on it has let go: a parent's cleanup runs before its children's, and the library
+ * throws "Object is disposed" from its next frame when a line, an option or a primitive reaches a chart already removed.
+ */
+export const removeAfterItsPartsLetGo = (chart: { remove(): void }) => queueMicrotask(() => chart.remove());
+
 export interface ChartStageSpec<L, C, S, H> {
   /** Loads the library and returns its engine, if it published one. */
   load: () => Promise<L | undefined>;
@@ -105,7 +111,7 @@ export function useChartStage<L, C extends StageChart<S>, S, H>(
       if (api) {
         api.unsubscribeCrosshairMove(onMove);
         api.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
-        api.remove();
+        removeAfterItsPartsLetGo(api);
       }
       chart.current = null;
       lib.current = null;

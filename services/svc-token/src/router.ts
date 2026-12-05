@@ -556,7 +556,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
         }),
       ),
 
-    // ── Staking (live path) ────────────────────────────────────────────────
     // Jurisdiction matrix on every custodial mutation (L2-TOKEN-JURIS).
 
     stake: scopedProcedure('token:stake', { module: 'token' })
@@ -613,8 +612,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
         return stakes.map(stakeToWire);
       }),
     ),
-
-    // ── Emissions ──────────────────────────────────────────────────────────
 
     mintEpoch: mountRecord(
       TOKEN_MINT_EPOCH,
@@ -687,7 +684,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
         }),
       ),
 
-    // ── Yield aggregation job + operator settlement + burn ────────────────
     // `yield.runWindow` is the §4.3 weekly job: `{ windowId }` only, amounts
     // from ledger.balance(houseFees). Unset/off → token.yield_job_unset.
     // `distributeRevenue` stays a treasury mutation that still binds first-
@@ -988,8 +984,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
       })),
     ),
 
-    // ── Governance — ballots + close tally (§4.3) ──────────────────────────
-    //
     // `closeProposal` writes passed|rejected from the tally vs owner env bps.
     // Blank env → token.governance_quorum_unset. Grant/listing do not execute
     // (token.governance_execute_unwired). No executeProposal.

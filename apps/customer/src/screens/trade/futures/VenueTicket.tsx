@@ -7,6 +7,7 @@ import { useLocation } from '../../../app/location';
 import { accountSheetHref } from '../perps/account-sheet-address';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { useVenueBest } from '../../../features/trade/venue/live-reads';
 import {
   canonicalDecimal,
   draftId,
@@ -38,6 +39,7 @@ import { ReviewDialog } from '../../../features/trade/venue/VenueReview';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { slippageLimit, valueOf, valuedAt } from '../desk/venue-desk';
+import { priceStepOf } from '../perps/price-step';
 import { useReveal } from '../../../shared/reveal';
 import { RoutedReview } from './VenueRoutes';
 import { refusalOf, useApproveProtectionAgent, useExitSigner, useSignPrepared } from './VenueProtect';
@@ -54,7 +56,15 @@ import { VenueTierConfirm } from './VenueTierConfirm';
 import { DailyLossConfirm, DeskDailyLoss, DailyLossRefused, dailyLossRefusal } from '../../../features/trade/risk/DailyLossParts';
 import { advisoryReached, counted, useDailyLoss } from '../../../features/trade/risk/daily-loss-source';
 import { venueRiskCopy } from './venue-risk-copy';
-import { bpsToPercent, clampToBand, planSplitOrders, projectedVenueTier, roomLeft, takenAssets } from './venue-risk-logic';
+import {
+  bpsToPercent,
+  clampToBand,
+  marginAssetChoices,
+  planSplitOrders,
+  projectedVenueTier,
+  roomLeft,
+  takenAssets,
+} from './venue-risk-logic';
 import { canonical, exitSource, exitWrongSide, limitRests, protectionClientId } from './venue-protect-logic';
 import type { RoutePreview } from '../../../features/trade/venue-api';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
@@ -150,7 +160,7 @@ export function Ticket({
   const exitSigner = useExitSigner(owner);
   const approveAgent = useApproveProtectionAgent(owner);
   const entryExits = useEntryExits(owner);
-  const best = useVenueRead((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
+  const best = useVenueBest(market.symbol);
   const leverageSet = useVenueRead(
     (signal) => venue.leverage(owner, market.symbol, signal),
     `lev:${owner}:${market.symbol}`,
@@ -216,7 +226,7 @@ export function Ticket({
       if (label.trim() !== '') tags.set(answer.clientOrderId, label.trim());
     }
   };
-  const assets = [...new Set([market.quoteAsset, ...(account.balances.data?.value.map((b) => b.asset) ?? [])])];
+  const assets = marginAssetChoices(market, account.balances.data?.value.map((b) => b.asset) ?? []);
   const offered = market.orderTypes.filter((x): x is 'limit' | 'market' => x === 'limit' || x === 'market');
   const band = market.priceBand?.known ? market.priceBand.value : null;
   const slippageCap = best.data?.slippageCapBps ?? null;
@@ -309,10 +319,10 @@ export function Ticket({
     position: heldPosition,
   });
 
-  /** A price typed for one order type is never carried into the other: a market order's worst price starts at the bound
-   * svc-trade puts on it (best price plus the slippage cap), a limit's at the best price it meets on the desk, else blank. */
+  /** A price typed for one order type is never carried into the other: a market order's worst price follows the bound
+   * svc-trade puts on it (best price plus the slippage cap), a limit's the best price it meets on the desk, else blank. */
   function chooseType(x: 'limit' | 'market') {
-    if (x !== type) resetPrice(x === 'market' ? (marketBound(side) ?? '') : '');
+    if (x !== type) resetPrice('');
     setType(x);
     clearChecks();
   }
@@ -321,7 +331,7 @@ export function Ticket({
     setSize('');
     setTypedValue('');
     setRisk('');
-    resetPrice(type === 'market' ? (marketBound(side) ?? '') : '');
+    resetPrice('');
     setTakeProfit('');
     setStopLoss('');
     setLabel('');
@@ -330,7 +340,7 @@ export function Ticket({
     clearChecks();
   }
 
-  const onTicket = { side, type, price, size, sized, value };
+  const onTicket = { side, type, price, size, sized, value, follows: type === 'market' && untouched };
 
   const ticketNow = JSON.stringify([
     side,
@@ -394,7 +404,7 @@ export function Ticket({
       if (at === undefined) {
         if (offered.includes('market')) {
           setType('market');
-          resetPrice(marketBound(on) ?? '');
+          resetPrice('');
         } else if (type === 'limit') resetPrice('');
         return;
       }
@@ -417,9 +427,9 @@ export function Ticket({
       setType(kind);
       if (kind === 'market') {
         const bound = marketBound(on) ?? '';
-        resetPrice(bound);
+        resetPrice('');
         const from = fromRisk ? riskSized(on, bound || null) : null;
-        if (!disabled) void openReview({ side: on, type: 'market', price: bound, size: sizeOf(from), sized: from, value });
+        if (!disabled) void openReview({ side: on, type: 'market', price: bound, size: sizeOf(from), sized: from, value, follows: true });
         return;
       }
       const at = bookPrice(on);
@@ -446,9 +456,11 @@ export function Ticket({
       size: string;
       sized: typeof sized;
       value: string | null;
+      follows?: boolean;
     } = onTicket,
   ) {
-    const { side, type, price, size, sized, value } = asked;
+    const { side, type, price, value, follows = false } = asked;
+    let { size, sized } = asked;
     const id = ++request.current;
     writesOfThePress.current = true;
     const ticketChangedSincePress = () => id !== request.current;
@@ -490,14 +502,23 @@ export function Ticket({
     if (ticketChangedSincePress()) return;
     const freshBound =
       now?.ok && now.data.slippageCapBps.known ? slippageLimit(side, now.data.value, now.data.slippageCapBps.value, market.tickSize) : null;
-    const typed = type === 'market' && !price.trim() ? (marketBound(side) ?? freshBound ?? '') : price;
-    if (type === 'market' && typed !== typedPrice) {
+    const typed = type === 'market' && (follows || !price.trim()) ? (freshBound ?? marketBound(side) ?? '') : price;
+    if (type === 'market' && !follows && typed !== typedPrice) {
       writesOfThePress.current = true;
       setPrice(typed);
     }
     if (!typed.trim()) return setProblem(v('Enter price'));
+    if (sized && type === 'market' && follows) {
+      sized = riskSized(side, typed);
+      size = sizeOf(sized);
+      if (!sized.ok) {
+        setProblemCode(`trade.risk_size.${sized.reason}`);
+        return setProblem(riskSizeText(t, sized, market, side));
+      }
+    }
     if (value === null && !onStep(size, market.lotSize)) return setProblem(v('Not a step', { field: v('Amount'), step: market.lotSize }));
-    if (!onStep(typed, market.tickSize)) return setProblem(v('Not a step', { field: v('Price'), step: market.tickSize }));
+    if (!onStep(typed, priceStepOf(market, typed)))
+      return setProblem(v('Not a step', { field: v('Price'), step: priceStepOf(market, typed) }));
 
     const askedPrice = canonicalDecimal(typed);
     const meets = now?.ok ? (side === 'buy' ? now.data.value.ask : now.data.value.bid) : null;
@@ -907,7 +928,7 @@ export function Ticket({
           value={side}
           onChange={(s) => {
             setSide(s as 'buy' | 'sell');
-            if (type === 'market') resetPrice(marketBound(s as 'buy' | 'sell') ?? '');
+            if (type === 'market') resetPrice('');
             clearChecks();
           }}
           label={t('Ticket')}
@@ -1031,7 +1052,7 @@ export function Ticket({
           label={type === 'market' ? t('Worst price') : t('Price')}
           value={price}
           precision={OFF_STEP_STILL_REFUSED_PRECISION}
-          tick={market.tickSize}
+          tick={priceStepOf(market, price)}
           min={market.tickSize}
           stepLabels={{ up: t('Price up'), down: t('Price down') }}
           data-testid="perps-ticket-price"

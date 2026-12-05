@@ -400,8 +400,6 @@ export class LiveRuns {
     return { ...view, halt: halt ? { reason: halt.reason, scope: halt.scope, haltedAt: halt.haltedAt } : null };
   }
 
-  // ── the start (the run the journey starts from; the deploy wizard of J-algo-dev-06 asks this) ───────────────────
-
   /**
    * Starts a live run of the person's own strategy version on their own venue sub-account. Refused, before anything is
    * stored or asked of the wallet: live off, the owner's heartbeat interval blank, the restart attempts or the state
@@ -672,8 +670,6 @@ export class LiveRuns {
       log: await this.deps.store.events(r.userId, r.runId),
     };
   }
-
-  // ── orders ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
   private signerFor(r: LiveRunRecord, venue: UserVenue) {
     let s = this.signers.get(r.agentAddress);
@@ -1127,8 +1123,6 @@ export class LiveRuns {
     }
     return moved.run;
   }
-
-  // ── the supervisor and the process (#4, #5, #6) ───────────────────────────────────────────────────────────────
 
   /** TEST stacks only: the process running the run dies (it stops at once and writes no more heartbeat). */
   async killProcess(principal: Principal, runIdRaw: unknown): Promise<LiveRunView> {

@@ -1590,8 +1590,6 @@ export class SubscriptionService {
     );
   }
 
-  // ── internals ─────────────────────────────────────────────────────────────
-
   private frameOf(sub: SubscriptionRecord, mandate: MandateRecord): CycleFrame {
     return {
       cadence: mandate.cadence,
@@ -1640,7 +1638,7 @@ export class SubscriptionService {
    * the funding ADR's distinction applied to an invoice: unsettled is a fact
    * worth saying, not a state worth hiding in.
    *
-   * ── AND IT IS TERMINAL. A RETRY HERE WOULD BE THE DOUBLE CHARGE. ──────────
+   * ── AND IT IS TERMINAL. A RETRY HERE WOULD BE THE DOUBLE CHARGE.
    *
    * `exhausted_at` is set immediately, so this period gets no further attempts
    * even though the attempt bound is nowhere near spent. The reason is specific

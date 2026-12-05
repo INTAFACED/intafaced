@@ -774,8 +774,6 @@ export class TokenService {
     }
   }
 
-  // ── Staking (§4.3) ─────────────────────────────────────────────────────────
-
   /**
    * Open a stake.
    *
@@ -1625,8 +1623,6 @@ export class TokenService {
     };
   }
 
-  // ── Real yield (§4.3) ──────────────────────────────────────────────────────
-
   /**
    * Distribute a window's platform revenue to stakers, pro-rata by stake ×
    * multiplier.
@@ -1634,7 +1630,7 @@ export class TokenService {
    * "Real revenue, not emissions" — the value comes from `houseFees`, swept
    * into the rewards engine and paid out. Nothing is minted here.
    *
-   * ── WEEKLY JOB IS `runYieldWindow` IN `yield-job.ts` ──────────────────────
+   * ── WEEKLY JOB IS `runYieldWindow` IN `yield-job.ts`
    *
    * §4.3's aggregation job reads houseFees via ledger-client and calls this
    * method. Keep `sources` here as the recipe input; the job is the only
@@ -1992,8 +1988,6 @@ export class TokenService {
     }
   }
 
-  // ── Operator burn record (§4.3 calls this buyback & burn) ──────────────────
-
   /**
    * Record an operator-asserted buyback — or refuse when the book cannot.
    *
@@ -2085,7 +2079,6 @@ export class TokenService {
     // placeholder that has to be corrected later.
     const { toBurn, toRewards } = splitBuyback(input.tokensBought, buyback);
 
-    // ── CLAIM ────────────────────────────────────────────────────────────────
     const claimed = await this.claimBuybackWindow({
       runId: input.runId,
       window: input.revenueWindow,
@@ -2102,7 +2095,6 @@ export class TokenService {
       return { runId: claimed.id, burned: claimed.burned, toRewards: claimed.toRewards };
     }
 
-    // ── REFUSE ───────────────────────────────────────────────────────────────
     // No existing recipe books tokensBought onto the ledger. Do not post
     // `burn(toBurn)` from the fee-funded engine (that is not a buy). Do not
     // settle because two consecutive `balance` reads happened to sum to the
@@ -2653,8 +2645,6 @@ export class TokenService {
     };
   }
 
-  // ── Emissions (§4.3) ───────────────────────────────────────────────────────
-
   /**
    * Next sequential epoch that has not been closed yet — what the auto-tick
    * and an operator "mint due" both want. Gaps are not filled: if someone
@@ -2888,8 +2878,6 @@ export class TokenService {
     );
   }
 
-  // ── Governance — ballots + close tally (§4.3) ──────────────────────────────
-  //
   // `closeProposal` writes `passed` | `rejected` from the snapshotted tally
   // against owner env bps. It does not execute: grant/listing return
   // `token.governance_execute_unwired` and never post. `executed` / `cancelled`

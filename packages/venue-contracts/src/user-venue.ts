@@ -7,9 +7,7 @@ import type { VenueOrderStatus, VenueOrderType } from './account.js';
 /**
  * THE USER-SIGNED VENUE — orders the customer signs, on an account the customer owns.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHY THIS IS NOT `TradeAdapter`
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `TradeAdapter` (adapter.ts) is us acting as a broker: we hold a trade-only API
  * key and route OUR flow. At launch INTAFACED holds no customer money (OWNER
@@ -39,9 +37,7 @@ import type { VenueOrderStatus, VenueOrderType } from './account.js';
  * Types and pure functions only. No transport, no venue names, no keys.
  */
 
-// ════════════════════════════════════════════════════════════════════════════
 // WHO THE ACCOUNT IS, AND WHO SIGNS
-// ════════════════════════════════════════════════════════════════════════════
 
 /** The customer's own account on a venue. Identified by the wallet that owns it. */
 export interface UserVenueAccount {
@@ -71,9 +67,7 @@ export interface VenueSigner {
   readonly address: string;
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // INTENTS — what the customer asked for, before anything is signed
-// ════════════════════════════════════════════════════════════════════════════
 
 export type VenueTimeInForce = 'GTC' | 'IOC' | 'ALO';
 
@@ -618,9 +612,7 @@ export type VenueMarginMode = 'cross' | 'isolated';
 export type VenueAccountMode = 'standard' | 'unified' | 'portfolio_margin';
 export const VENUE_ACCOUNT_MODES: readonly VenueAccountMode[] = ['standard', 'unified', 'portfolio_margin'];
 
-// ════════════════════════════════════════════════════════════════════════════
 // PREPARED → SIGNED → SUBMITTED
-// ════════════════════════════════════════════════════════════════════════════
 
 /**
  * What the wallet is asked to sign. Produced by `prepare()`; nothing is sent.
@@ -710,9 +702,7 @@ export function needsReadBack(outcome: VenueSubmitOutcome): outcome is Extract<V
   return !outcome.definite;
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // REFUSALS — typed, named, never a plausible-looking rejected order
-// ════════════════════════════════════════════════════════════════════════════
 
 export type VenueRefusalCode =
   /** The venue is down or unreachable. Its controls refuse with this; nothing is sent. */
@@ -834,9 +824,7 @@ export class VenueRefusalError extends Error {
   }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // READS — the venue's record, each with its as-of time
-// ════════════════════════════════════════════════════════════════════════════
 
 /** A figure the venue may not publish. `known: false` is shown as "not known", never as 0. */
 export type MaybeKnown<T> = { readonly known: true; readonly value: T } | { readonly known: false };
@@ -1184,7 +1172,6 @@ export interface UserVenuePortfolioMarginRule {
   readonly eligible: boolean;
 }
 
-// ── Liquidation and its aftermath, as the venue reports them (J-derivatives-07) ─────────────────────────────────────
 // The venue liquidates, charges its fee and runs its insurance fund and auto-deleveraging: every figure below is the
 // venue's own, with the venue's ids, and the app computes none of them. INTAFACED runs no fund, and our ledger posts
 // nothing for a liquidation (the launch money model).
@@ -1229,7 +1216,6 @@ export interface UserVenueLiquidationStatus {
   readonly feeRule: string | null;
 }
 
-// ── Venue vaults, as the venue publishes them (J-derivatives-31) ──────────────────────────────────────────────────
 // A vault is the venue's: the venue runs it, holds its money, sets its lock-up and the leader's profit share, and counts a
 // depositor's position in their account value. Every figure below is the venue's own; `null` is a figure the venue does
 // not publish, never a zero or a guess of ours.
@@ -1291,7 +1277,6 @@ export interface UserVenueVaultHoldings {
   readonly transfers: readonly UserVenueVaultTransfer[];
 }
 
-// ── Staking, as the venue publishes it (J-cex-spot-21) ─────────────────────────────────────────────────────────────
 // Staking is the venue's: it lists the validators, sets the reward rate, the delegation lock-up, the unstaking queue and
 // its limit, and the fee discount a stake earns on its own fee. Every figure is the venue's; `null` is one it does not
 // publish, never a zero or a guess of ours.
@@ -2053,6 +2038,13 @@ export interface VenueBookListener {
   readonly onRefusal: (refusal: VenueRefusal) => void;
 }
 
+/** What a `watchTrades` caller hears: the market's newest prints now (none is an empty list), then each new one. */
+export interface VenueTradesListener {
+  /** New prints, oldest first, each told once per watch. */
+  readonly onTrades: (prints: readonly VenuePrint[]) => void;
+  readonly onRefusal: (refusal: VenueRefusal) => void;
+}
+
 export interface VenueBook {
   readonly symbol: string;
   readonly bids: readonly VenueBookLevel[];
@@ -2250,9 +2242,7 @@ export interface VenueOrderPreview {
   } | null;
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // THE INTERFACE
-// ════════════════════════════════════════════════════════════════════════════
 
 export interface UserVenueDescriptor extends VenueDescriptor {
   /**
@@ -2435,7 +2425,6 @@ export function isTestVenue(venue: UserVenueDescriptor): boolean {
 export interface UserVenue {
   readonly venue: UserVenueDescriptor;
 
-  // ── market reads, no account ───────────────────────────────────────────
   /** Markets this venue lists for this account and region. Throws `VenueRefusalError('venue_down')` when down. */
   markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>>;
 
@@ -2508,6 +2497,13 @@ export interface UserVenue {
   trades?(symbol: string, limit: number): Promise<AsOf<readonly VenuePrint[]>>;
 
   /**
+   * The same prints pushed as they happen: `listener` hears the newest now (oldest first, an empty list when none is
+   * held), then each new print once, until the returned stop is called. A refusal while watching is told to `onRefusal`
+   * and the watch keeps going; the next prints heard mean it is back. A venue with no push leaves this out.
+   */
+  watchTrades?(symbol: string, listener: VenueTradesListener): () => void;
+
+  /**
    * The newest `limit` candles of `symbol`'s own prints on `interval`, oldest first, no account (J-cex-spot-01 #5: the
    * desk's chart; J-charts-desk-01: the chart workbench). When `since` is given, only candles whose bucket starts at or
    * after `since` are returned (at most the newest `limit` of those). When `openBefore` is given, only candles that open before
@@ -2520,7 +2516,6 @@ export interface UserVenue {
     query: number | { readonly limit: number; readonly since?: Date; readonly openBefore?: Date },
   ): Promise<AsOf<readonly VenueCandle[]>>;
 
-  // ── signed actions ─────────────────────────────────────────────────────
   /**
    * Build the payload `signer` will sign for `intent`. Sends nothing.
    *
@@ -2560,7 +2555,6 @@ export interface UserVenue {
    */
   submit(prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome>;
 
-  // ── account reads, the venue's record ──────────────────────────────────
   balances(account: UserVenueAccount): Promise<AsOf<readonly UserVenueBalance[]>>;
   openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>>;
   /** `null` is a confirmed miss: the venue has no order with this client id. */
@@ -2732,9 +2726,7 @@ export function hasSubAccountReads(venue: UserVenue): venue is UserVenue & UserV
   return typeof v.subAccounts === 'function' && typeof v.transfer === 'function';
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // PURE GUARDS every implementation and every caller share
-// ════════════════════════════════════════════════════════════════════════════
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BUSINESS_KEY_RE = /^[a-z][a-z0-9.-]*:.+$/;

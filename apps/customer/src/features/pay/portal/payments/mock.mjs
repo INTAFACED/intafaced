@@ -39,12 +39,10 @@ export function createPaymentsMock(ctx) {
     customers: world.customers,
   });
 
-  // ---- links, subscriptions, mandates (TEST data; real-shaped ids; lists come back as pages, as on main) ----
   state.links = world.links;
   state.mandates = world.mandates;
   state.subscriptions = world.subscriptions;
 
-  // ---- invoices (TEST data): every status, so the list, the filters and each action can be shown ----
   const invoiceRow = (n, status, extra = {}) => ({
     id: hex('1a', n),
     status,

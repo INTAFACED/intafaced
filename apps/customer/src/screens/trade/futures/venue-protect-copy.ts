@@ -5,6 +5,8 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Protect button': 'Exit orders {symbol}',
   'Reverse button': 'Reverse {symbol}',
   'Protect key': 'Exit orders',
+  'Lost stop': 'No stop: your stop loss at {price} was cancelled while this position stayed open.',
+  'Lost stop no price': 'No stop: your stop loss was cancelled while this position stayed open.',
   'Reverse key': 'Reverse',
   'Protect title': 'Exit orders for {symbol}',
   'Reverse title': 'Reverse {symbol}',
