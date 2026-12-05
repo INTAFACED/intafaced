@@ -1,7 +1,3 @@
-// Which files the futures desk's selector contract (futures-selectors.mjs) is built from: its one home, read by that
-// script and by the pre-push check that re-runs its "is current" test when a push changes one (tooling/scripts/
-// pre-push-changed.mjs). No imports: the hook reads it without the script's parser.
-
 export const REAL_APP = 'apps/customer/tests/real-app';
 /** The futures journeys the contract covers: J-derivatives-01…08 and 25…35 (every part file), and the desk's neighbours. */
 export const JOURNEY = /^J-(derivatives-(0[1-8]|2[5-9]|3[0-5])|portfolio-1[89]|charts-desk-(14|15|20)|wallet-26)(-[a-z-]+)?\.pw\.mjs$/;
