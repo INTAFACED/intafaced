@@ -111,11 +111,12 @@
 <div class="lt-grid lt-grid-flow">
 <div class="lt-col-main">
 <section class="lt-region" data-region="step" aria-label="This step">
+<div data-testid="buy-desk" class="lt-stack">
 <div class="lt-stack">
-<section data-testid="buy-card" class="lt-region lt-stack" aria-label="Buy or sell">
+<section data-testid="buy-card" class="lt-region lt-stack" data-lit-ticket="dense" aria-label="Buy or sell">
 <div class="lt-stack">
 <div data-testid="buy-form__top">
-<div class="lit-segmented" role="group" aria-label="Buy or sell">
+<div data-lit-part="sides" class="lit-segmented" role="group" aria-label="Buy or sell">
 <button type="button" aria-pressed="true">Buy</button>
 <button type="button" aria-pressed="false">Sell</button>
 </div>
@@ -181,13 +182,6 @@
 <button disabled="" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="lg" data-block="true">Enter an amount</button>
 </div>
 </section>
-</div>
-</section>
-</div>
-<div class="lt-col-side">
-</div>
-</div>
-</div>
 </div>
 <div class="lt-room">
 <section class="lt-panel lt-stack" aria-label="Your orders" data-testid="your-orders">
@@ -315,6 +309,14 @@
 </table>
 </div>
 </section>
+</div>
+</div>
+</section>
+</div>
+<div class="lt-col-side">
+</div>
+</div>
+</div>
 </div>
 </div>
 </main>

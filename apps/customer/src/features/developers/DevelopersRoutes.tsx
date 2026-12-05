@@ -1,4 +1,3 @@
-import '../../shared/public-pages.css';
 import { developersRoute } from './developers-model';
 import { ChangelogPage, UpcomingPage } from './ChangelogPages';
 import { StatusPage } from './StatusPage';

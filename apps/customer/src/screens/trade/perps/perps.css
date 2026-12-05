@@ -101,6 +101,15 @@
 .pd-column-window + .pd-column-window {
   margin-block-start: 0.285714286rem;
 }
+/* A panel the widget keys (Shift with an arrow) moved to holds the focus itself: its ring is drawn inside its edge, which
+   the cell would clip. */
+.pd-slot .pd-panel:focus-visible {
+  outline: 0.1429rem solid var(--lit-focus);
+  outline-offset: -0.1429rem;
+}
+.pd-slot .pd-panel:focus:not(:focus-visible) {
+  outline: none;
+}
 .pd-room[data-settling] .lt-split-cell {
   overflow: visible;
 }
@@ -398,6 +407,12 @@
   }
   .pd-phone-part[hidden] {
     display: none !important;
+  }
+  /* The spot desk's market strip (its pair, mode and session lines) above every part, so the part shown names it. */
+  .pd-room > .pd-phone-ticker {
+    flex: none;
+    padding-block: 0.5rem;
+    padding-inline: 1rem;
   }
   .pd-room:has(> .pd-foot-pair) {
     padding-block-end: 5rem;
