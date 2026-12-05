@@ -34,7 +34,7 @@ export function totalsOf(rows: readonly VenuePosition[]): PositionTotals {
 /**
  * The fees the position paid opening, from the venue's own fills on its market (venue fee and our builder fee): walked
  * oldest first since the position was last flat. A part close keeps the remaining size's share of them; a full close
- * starts again from nothing.
+ * starts again from nothing; a fill that turns the position over keeps only the share of its fees that opened the new side.
  */
 export function openingFees(p: VenuePosition, fills: readonly VenueFill[]): string {
   const mine = fills
@@ -52,9 +52,14 @@ export function openingFees(p: VenuePosition, fills: readonly VenueFill[]): stri
       continue;
     }
     const left = sub(size, amount);
-    if (left <= ZERO) {
+    if (left === ZERO) {
       size = ZERO;
       fees = ZERO;
+      continue;
+    }
+    if (left < ZERO) {
+      size = sub(ZERO, left);
+      fees = ratio(times(paid, size), amount) ?? ZERO;
       continue;
     }
     fees = ratio(times(fees, left), size) ?? ZERO;
