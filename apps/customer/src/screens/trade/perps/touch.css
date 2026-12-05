@@ -67,6 +67,12 @@
   .pd .chart-header .chart-symbol {
     block-size: var(--pd-touch);
   }
+  .pd .chart-header .pd-panel-search {
+    block-size: var(--pd-touch);
+  }
+  .pd .chart-header .chart-tool {
+    flex: none;
+  }
 
   .pd .chart-footer .tf {
     min-inline-size: var(--pd-touch);
