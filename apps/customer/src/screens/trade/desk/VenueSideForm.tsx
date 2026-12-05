@@ -185,7 +185,12 @@ export function VenueSideForm({
   const [ownId, setOwnId] = useState('');
   const [sent, setSent] = useState<OrderIntent | null>(null);
   const [live, setLive] = useState<Live | null>(null);
-  const [review, setReview] = useState<{ intent: OrderIntent; preview: AsOf<VenuePreview> } | null>(null);
+  const [review, setShownReview] = useState<{ intent: OrderIntent; preview: AsOf<VenuePreview> } | null>(null);
+  const reviewTurn = useRef(0);
+  function setReview(next: { intent: OrderIntent; preview: AsOf<VenuePreview> } | null) {
+    reviewTurn.current += 1;
+    setShownReview(next);
+  }
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -439,9 +444,14 @@ export function VenueSideForm({
     if (!review || sending.current || !owner) return;
     sending.current = true;
     const sent = review.intent;
+    const turn = reviewTurn.current;
     // The venue is asked again at Confirm: numbers that moved since the review are shown and asked again, never sent
     // (J-cex-spot-02 #7). A refusal now is said in the review; nothing is signed.
     const now = await venue.preview(owner, sent);
+    if (reviewTurn.current !== turn) {
+      sending.current = false;
+      return;
+    }
     if (!now.ok) {
       sending.current = false;
       setReviewProblem(t('Not placeable', { detail: now.message }));
@@ -454,7 +464,7 @@ export function VenueSideForm({
       return;
     }
     // The review closes on Confirm: what follows is the wallet's, then the venue's answer under the ticket.
-    if (gtd) return placeGoodTillDate(sent);
+    if (gtd) return placeGoodTillDate(sent, turn);
     await send(sent);
   }
 
@@ -463,7 +473,7 @@ export function VenueSideForm({
    * itself (or the desk's trading session key, where the venue needs one), a good-till-cancelled limit on the venue. A refusal (an expiry now past, no agent permission yet) is said in
    * the review, and nothing is signed. `sending` is already held.
    */
-  async function placeGoodTillDate(order: OrderIntent) {
+  async function placeGoodTillDate(order: OrderIntent, turn: number) {
     if (!owner || !expireAt) {
       sending.current = false;
       return setReviewProblem(t('Expiry past'));
@@ -488,6 +498,11 @@ export function VenueSideForm({
         clientOrderId: gtdClientId(order.clientOrderKey),
       }),
     );
+    if (reviewTurn.current !== turn) {
+      sending.current = false;
+      if (created.ok && created.data.restsOn === 'engine') await venue.cancelSpotOrder(created.data.conditional.id);
+      return;
+    }
     if (!created.ok || created.data.restsOn !== 'engine' || !created.data.entry) {
       sending.current = false;
       return setReviewProblem(t('Not placeable', { detail: created.ok ? t('Expiry past') : created.message }));
