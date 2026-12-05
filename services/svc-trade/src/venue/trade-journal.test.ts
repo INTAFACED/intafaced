@@ -736,7 +736,7 @@ describe('trade journal: the "keeping my rules" line (J-portfolio-19)', () => {
       });
       await store.insertOnce('user-1', key, prepared, when);
       await store.signOnce('user-1', key, { digest: '0x', signature: '0x', signedBy: owner } as never, when);
-      await store.recordOutcome('user-1', key, outcome, when);
+      await store.recordOutcome('user-1', key, outcome);
     };
     // Placed at 95 with the entry, then moved in place to 90 (a widened stop); a later move the venue refused counts nothing.
     const stopTrigger = { price: a('95'), source: 'mark' as const, role: 'stop_loss' as const };

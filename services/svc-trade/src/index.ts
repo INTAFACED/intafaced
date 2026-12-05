@@ -1233,7 +1233,6 @@ export const appRouter = createTradeRouter(
         now: () => new Date(),
         // The warnings the daily loss limit gave, for the "keeping my rules" line (J-portfolio-19 #4).
         warned: (key) => dailyLossStore.warned(key),
-        // The stops moved in place through the door, for where each stop stood (J-portfolio-19: a widened stop).
         triggerMoves: ({ userId, owner }) => triggerMovesOf(userVenueStore, userId, owner),
       }
     : null,

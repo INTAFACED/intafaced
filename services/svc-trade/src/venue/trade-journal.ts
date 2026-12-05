@@ -231,8 +231,9 @@ function stopsOf(r: UserVenueOrderRecord, moves: readonly TriggerMove[], closedA
   const moved = id
     ? moves.filter((m) => m.venueClientOrderId === id && m.at.getTime() >= r.placedAt.getTime() && m.at.getTime() < closedAt)
     : [];
-  if (moved.length === 0) return [{ price: r.order.trigger.price, placedAt: r.placedAt }];
-  const from = moved[0]!.from;
+  const [firstMove] = moved;
+  if (!firstMove) return [{ price: r.order.trigger.price, placedAt: r.placedAt }];
+  const from = firstMove.from;
   return [...(from === null ? [] : [{ price: from, placedAt: r.placedAt }]), ...moved.map((m) => ({ price: m.to, placedAt: m.at }))];
 }
 
@@ -259,13 +260,14 @@ export async function triggerMovesOf(
   const rows = (await store.listByPrefix(userId, `trigger-move:${owner}:`))
     .filter((r) => r.prepared.intent.kind === 'move_trigger' && r.lastOutcome?.definite === true && r.lastOutcome.accepted)
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.businessKey.localeCompare(b.businessKey));
-  const last = new Map<string, Amount | null>();
+  const last = new Map<string, Amount>();
   const out: TriggerMove[] = [];
   for (const r of rows) {
     const intent = r.prepared.intent;
     if (intent.kind !== 'move_trigger') continue;
     const id = intent.venueClientOrderId.toLowerCase();
-    const from = last.has(id) ? last.get(id)! : placedTrigger(await store.placedOrder(userId, id), id);
+    const before = last.get(id);
+    const from = before ?? placedTrigger(await store.placedOrder(userId, id), id);
     out.push({ venueClientOrderId: id, from, to: intent.triggerPrice, at: r.createdAt });
     last.set(id, intent.triggerPrice);
   }
