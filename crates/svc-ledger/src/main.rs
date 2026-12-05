@@ -105,7 +105,8 @@ fn door(
         },
         keys.is_some(),
         Some(log.clone()),
-    );
+    )
+    .binding_claimed_names(env.production_posture);
     LedgerDoor::new(DoorConfig {
         internal_secret: str_of("INTERNAL_SERVICE_SECRET"),
         // `registerS2sHttp(..., { bodyBind: 'require' })`: the live money plane always binds the body.
@@ -493,6 +494,7 @@ mod approval_keys {
             json: Json::Object(pairs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()),
             clock_skew_bound_ms: None,
             idempotency_conflict_mode: "detect",
+            production_posture: false,
             rail_statement_urls: BTreeMap::new(),
             open_items_urls: BTreeMap::new(),
             report_urls: BTreeMap::new(),
