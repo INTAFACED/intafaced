@@ -1208,6 +1208,13 @@ async function route(
       sim.setMark(str(body, 'symbol'), price as Amount);
       return { ok: true, label: 'TEST' };
     }
+    case '/test/day-open': {
+      const price = body.price;
+      if (price !== undefined && typeof price !== 'bigint')
+        throw new VenueWireError('price is a decimal string, or absent to publish none');
+      sim.setDayOpen(str(body, 'symbol'), price ?? null);
+      return { ok: true, label: 'TEST' };
+    }
     case '/test/set-index': {
       const price = body.price;
       if (typeof price !== 'bigint') throw new VenueWireError('price is required (a decimal string)');
