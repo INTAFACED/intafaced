@@ -182,7 +182,7 @@
 .auth-story-mark {
   display: block;
   margin-block-end: var(--if-space-8);
-  color: var(--if-text);
+  color: var(--lit-text-1);
 }
 .auth-story .eyebrow {
   font-size: var(--if-text-xs);
@@ -331,4 +331,9 @@
   .help-search {
     gap: var(--if-space-3);
   }
+}
+
+/* The everyday reading rooms (issue 13331): the last panel stands off the footer by the kit's section gap. */
+:root .public-shell > main:has([data-room='fees'], [data-room='my-tier'], [data-room='status'], [data-room='notice']) {
+  padding-block-end: var(--lit-gap-section);
 }

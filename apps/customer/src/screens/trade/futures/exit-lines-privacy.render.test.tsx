@@ -107,6 +107,7 @@ function draw(hideBalances: boolean, [stop, target] = ['2850', '3200'], paneHeig
           movesInPlace
           breakeven={vi.fn()}
           breakevenBusy={false}
+          breakevenNote={null}
           onChanged={vi.fn()}
         />
       </DeskViewProvider>,
