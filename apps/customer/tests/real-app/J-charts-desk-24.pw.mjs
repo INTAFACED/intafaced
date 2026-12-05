@@ -121,7 +121,9 @@ async function startsLine(browser) {
   const walletKey = testWalletKey();
   const key = privateKeyToAccount(walletKey);
   const owner = key.address.toLowerCase();
-  const mark = (await testVenue('/markets', {})).body.value.find((m) => m.symbol === PERP).markPrice;
+  const perp = (await testVenue('/markets', {})).body.value.find((m) => m.symbol === PERP);
+  expect(perp?.mark, 'the TEST venue publishes a mark for BTC-PERP').toMatchObject({ known: true });
+  const mark = perp.mark.value;
   expect(await testDeposit(owner, 'USDC', '5000', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
   const session = await api(account);
   const status = doorOk(await session.get('/api/v1/venue/status'));
@@ -342,7 +344,11 @@ test(`${J} #5 picks the Scanner layout, presses Biggest gainers and chooses a ro
   // perpetual publishes none, so it has no 24 h figure.
   const listed = (await testVenue('/markets', {})).body.value;
   const perps = listed.filter((m) => m.kind === 'perpetual');
-  const markOf = (symbol) => Number(perps.find((m) => m.symbol === symbol).markPrice);
+  const markOf = (symbol) => {
+    const { mark } = perps.find((m) => m.symbol === symbol);
+    expect(mark, `the TEST venue publishes a mark for ${symbol}`).toMatchObject({ known: true });
+    return Number(mark.value);
+  };
   for (const [symbol, ratio] of [
     ['BTC-PERP', 0.95],
     ['ETH-PERP', 1.04],
