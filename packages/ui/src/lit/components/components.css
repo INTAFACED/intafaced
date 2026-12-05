@@ -3594,6 +3594,9 @@ a.lit-button {
   border-radius: 0.2143rem;
   background: none;
   color: var(--lit-text-2);
+  /* Its words in rem (12px on 16px lines at the desk's 14px root), so they grow with the page's text (issue 13502). */
+  font-size: 0.8571rem;
+  line-height: 1.1429rem;
   font-weight: 400;
   box-shadow: none;
 }
