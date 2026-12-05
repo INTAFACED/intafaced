@@ -336,9 +336,11 @@ test(`${J} #4 picks the P&L layout and the month range: the account's value over
   const now = await readAt();
   expect(now, 'the value now comes after the last fill').toBeGreaterThan(Date.parse(atFills.at(-1).at));
   expect(now).toBeLessThanOrEqual(Date.now());
-  await expect(readout).toHaveText(/^\d{1,3}(,\d{3})*\.\d{2} USDC at /);
+  // A figure as the desk writes it: two places, more where the venue's value has them (twoPlaces).
+  await expect(readout).toHaveText(/^\d{1,3}(,\d{3})*\.\d{2,} USDC at /);
+  // The desk reads the series again every few seconds, so the value now moves on: End lands on it, never back on a fill.
   await plot.press('End');
-  await expect.poll(readAt, { message: "the value now is the line's last point" }).toBe(now);
+  await expect.poll(readAt, { message: "the value now is the line's last point" }).toBeGreaterThanOrEqual(now);
   // Leaving the chart clears its readout, so the step's picture shows the line itself.
   await plot.blur();
   await expect(readout).toHaveText('');
