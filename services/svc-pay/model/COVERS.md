@@ -32,32 +32,32 @@ The `open-*` runs keep the finding: the code before the fix breaks the promise o
 
 ## The finding (fixed, #8604)
 
-Before the fix, `lookupSend` (`rails/evm-chain.ts`) answered `not_sent` whenever the key has no journalled hash and no journalled signed bytes. That was true before the send claims the key and while it is signing, and in both a send can still leave. With the payout's lock lost, the shortest order of events (`SHOW_TRACE=1`): the payer commits `dispatched` and enters the rail call; its lock's connection drops; the reconciler takes the free lock, hears `not_sent`, posts the reverse and marks the settlement failed; the payer then claims the key, signs and broadcasts. The money leaves on the chain and is also back in the merchant's proceeds.
+Before the fix, `lookupSend` (`services/svc-pay/src/rails/evm-chain.ts`) answered `not_sent` whenever the key has no journalled hash and no journalled signed bytes. That was true before the send claims the key and while it is signing, and in both a send can still leave. With the payout's lock lost, the shortest order of events (`SHOW_TRACE=1`): the payer commits `dispatched` and enters the rail call; its lock's connection drops; the reconciler takes the free lock, hears `not_sent`, posts the reverse and marks the settlement failed; the payer then claims the key, signs and broadcasts. The money leaves on the chain and is also back in the merchant's proceeds.
 
-The fix (`Fixed = TRUE`, now the code): `not_sent` closes the key (`BroadcastStore.close`, `rails/broadcast-store.ts`). The status query takes the key's claim itself, with the same `INSERT ... ON CONFLICT DO NOTHING` the send uses. If it wins, nothing was or ever will be sent under that key, and the answer is `not_sent`. If it loses, a send holds the key, and the answer is `unknown` until it has a hash. A send that finds the key closed sends nothing (`claim` answers `closed`, `runDurableBroadcast` throws `BroadcastClosedError`). Answering `unknown` for a pending claim alone was tried first and does not hold: the query can come before the send claims the key.
+The fix (`Fixed = TRUE`, now the code): `not_sent` closes the key (`BroadcastStore.close`, `services/svc-pay/src/rails/broadcast-store.ts`). The status query takes the key's claim itself, with the same `INSERT ... ON CONFLICT DO NOTHING` the send uses. If it wins, nothing was or ever will be sent under that key, and the answer is `not_sent`. If it loses, a send holds the key, and the answer is `unknown` until it has a hash. A send that finds the key closed sends nothing (`claim` answers `closed`, `runDurableBroadcast` throws `BroadcastClosedError`). Answering `unknown` for a pending claim alone was tried first and does not hold: the query can come before the send claims the key.
 
-The same on the real chain port: `src/rails/evm-chain.send.test.ts`, the two tests under the `PayoutQuery.tla` comment.
+The same on the real chain port: `services/svc-pay/src/rails/evm-chain.send.test.ts`, the two tests under the `PayoutQuery.tla` comment.
 
 ## The dead end (fixed, #8828)
 
 Before the fix (`TakesPending = FALSE`, run `before-8828-ends`, `SHOW_TRACE=1`): the payer posts the hold, commits `dispatched` and claims the key; it dies (or its signer throws) before journalling signed bytes; its retry's claim finds the key pending with nothing journalled and stalls; the reconciler hears `unknown`, because a send holds the key, and the hold stays. No step leads out.
 
-The fix (`TakesPending = TRUE`, now the code): `close` also takes a claim that has no signed bytes yet (`UPDATE … SET tx_hash = '__closed__' WHERE tx_hash = '__pending__' AND signed_raw IS NULL`, `rails/broadcast-store.ts`), and the answer is `not_sent`. That is safe whether the sender is gone or only slow, because `putSigned` needs the pending claim: a send still signing fails there and broadcasts nothing (`broken-putsigned-ignores-close` shows the promise breaks without that). Signed bytes journalled: `held`, `unknown`, as before. The same on the real chain port: `src/rails/evm-chain.send.test.ts`, the test of a signer that failed before anything was journalled.
+The fix (`TakesPending = TRUE`, now the code): `close` also takes a claim that has no signed bytes yet (`UPDATE … SET tx_hash = '__closed__' WHERE tx_hash = '__pending__' AND signed_raw IS NULL`, `services/svc-pay/src/rails/broadcast-store.ts`), and the answer is `not_sent`. That is safe whether the sender is gone or only slow, because `putSigned` needs the pending claim: a send still signing fails there and broadcasts nothing (`broken-putsigned-ignores-close` shows the promise breaks without that). Signed bytes journalled: `held`, `unknown`, as before. The same on the real chain port: `services/svc-pay/src/rails/evm-chain.send.test.ts`, the test of a signer that failed before anything was journalled.
 
-A `not_sent` answer carries `KeyClosed`, a value only `BroadcastStore.close` makes (`ChainSendLookup` in `rails/chain-port.ts`), so a chain port cannot answer `not_sent` without closing the key: #8604's mistake no longer compiles.
+A `not_sent` answer carries `KeyClosed`, a value only `BroadcastStore.close` makes (`ChainSendLookup` in `services/svc-pay/src/rails/chain-port.ts`), so a chain port cannot answer `not_sent` without closing the key: #8604's mistake no longer compiles.
 
 ## What it covers
 
-| Model step                      | Code                                                                                                           |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `PLock`, `PMark`                | `payoutSettlement`: `withPayoutLock`, the hold, the `dispatched` marker                                        |
-| `PClaim`, `PSign`, `PPutSigned` | `runDurableBroadcast`: `store.claim`, `sign`, `putSigned` (`durable-broadcast.ts`)                             |
-| `PBroadcast`, `PPut`            | `sendRawTransaction`, `store.put`                                                                              |
-| `PCrash`, `PEnd`, `PRetry`      | the payer dying (its lock goes with its connection) and a retry; the call returning; a later retry resuming    |
-| `RLock`, `RQuery`               | `reconcileDispatchedPayout`: `queryPayout` → `lookupSend` (`store.close`); on `not_sent` the reverse, `failed` |
-| `LoseLock`                      | the lock's connection dropping while the payer is inside the rail call                                         |
+| Model step                      | Code                                                                                                                                                                                                                                                               |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PLock`, `PMark`                | `payoutSettlement`: `withPayoutLock`, the hold, the `dispatched` marker (`services/svc-pay/src/payment-service/payouts.ts`)                                                                                                                                        |
+| `PClaim`, `PSign`, `PPutSigned` | `runDurableBroadcast`: `store.claim`, `sign`, `putSigned` (`services/svc-pay/src/rails/durable-broadcast.ts`)                                                                                                                                                      |
+| `PBroadcast`, `PPut`            | `sendRawTransaction` (`services/svc-pay/src/rails/evm-chain.ts`), `store.put` (`services/svc-pay/src/rails/durable-broadcast.ts`)                                                                                                                                  |
+| `PCrash`, `PEnd`, `PRetry`      | the payer dying (its lock goes with its connection) and a retry; the call returning; a later retry resuming                                                                                                                                                        |
+| `RLock`, `RQuery`               | `reconcileDispatchedPayout` (`services/svc-pay/src/payment-service/payouts.ts`): `queryPayout` (`services/svc-pay/src/rails/crypto-native.ts`) → `lookupSend` (`broadcasts.close`, `services/svc-pay/src/rails/evm-chain.ts`); on `not_sent` the reverse, `failed` |
+| `LoseLock`                      | the lock's connection dropping while the payer is inside the rail call                                                                                                                                                                                             |
 
-Not covered: the rail accepting or refusing (`rail_accepted`, `rail_refused`), depth and settlement, other rails, and the user withdrawal path in `user-money-service.ts`, which takes the same lock and asks the same port.
+Not covered: the rail accepting or refusing (`rail_accepted`, `rail_refused`), depth and settlement, other rails, and the user withdrawal path in `services/svc-pay/src/user-money-service.ts`, which takes the same lock and asks the same port.
 
 ## At launch
 
@@ -65,7 +65,12 @@ The merchant payout's hold is on a customer account, so `LEDGER_CUSTODY_LAYER` (
 
 ## Last confirmed
 
-Against the #8828 fix on `fix/ps-3050`, 18 Nov 2026 (`check.sh`, TLC 1.7.4, Java 21: every run as expected). Whoever changes a covered function reruns `check.sh` and updates this line.
+Against the #8828 fix on `fix/ps-3050`, 18 Nov 2026 (`check.sh`, TLC 1.7.4, Java 21: every run as expected).
+
+**Out of date since** (read against `a5d7dad289`, 5 Dec 2026; the model is not yet changed for either):
+
+- #10183: `queryPayout` reads the receipt of a journalled hash and answers `reverted` (`final` at the rail's depth), and `reconcileDispatchedPayout` then gives the held money back. The model's `Answer` reads any journalled hash as `sent` and has no `reverted` branch, and its NeverPaidTwice counts a broadcast as sent: modelled as coded, that rule would fail, so the rule has to say "value moved" before this path is covered.
+- #12895: with no signer (custody off) the send closes the key first, and signed bytes from before the switch throw instead of being resent, so `PRetry`'s resend no longer holds there: the hold waits until a signer is back. CI's Model check reruns `check.sh` on every change to svc-pay or a file the table names, and its plan fails when a file or name in the table above is gone (`tooling/ci/model-check.mjs`); whoever changes what a covered step does updates the model and this line.
 
 ## Changing it
 

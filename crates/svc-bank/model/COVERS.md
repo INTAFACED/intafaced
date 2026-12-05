@@ -36,28 +36,28 @@ Before the fix, two orders of events stranded the money (`before-fix`, `SHOW_TRA
 1. A request still on its way: a placer tries again after an earlier refusal, and its request is slow. The other placer is refused for funds, reads a `refused_at` older than the bound and marks the row `lapsed`. The recipient is paid by someone else, then the slow request lands. The money sat in `pay:recv:<transferId>`, and nothing picked up a `lapsed` row again.
 2. A stale read: the timer's pass reads the row as `placing`, and the other placer lapses it. The timer then wrote `attempted_at ... WHERE state = 'placing'`, which matched nothing, and posted the hold anyway.
 
-The fix in `received-holds.ts` (#8586), each line tagged `fix:` in the model, carried by its Rust port (`crates/svc-bank/src/transfers/holds.rs`) under the same function names in snake case:
+The fix (#8586, made first in the TypeScript service that #10459 deleted), each line tagged `fix:` in the model, is in `crates/svc-bank/src/transfers/holds.rs`:
 
 - **claim**: `place` posts only when its `attempted_at` update returns the row, still `placing`. This closes order 2.
-- **un-lapse**: `markHeld` moves a row from `placing` or `lapsed` to `held` when its hold is booked. The placer whose request landed does it.
+- **un-lapse**: `mark_held` moves a row from `placing` or `lapsed` to `held` when its hold is booked. The placer whose request landed does it.
 - **heal**: `sweep` looks again at every row lapsed within twice the in-flight bound; a hold the ledger booked puts it back to `held`. This closes order 1 when the placer that sent the request has timed out.
 
 Lapsing only after the last attempt has aged past the bound, as first proposed, was not taken: the timer tries every minute, so a short row would never lapse.
 
-The same on the real service with a real Postgres: `crates/svc-bank/tests/transfers_guards_db.rs`, the two tests after `strand_setup` (its `ReceivedHold.tla` comment), ported from the TypeScript's `received-holds.db.test.ts`.
+The same on the real service with a real Postgres: `crates/svc-bank/tests/transfers_guards_db.rs`, the two tests after `strand_setup` (its `ReceivedHold.tla` comment), ported from the TypeScript service's tests in #10459.
 
 ## What it covers
 
-| Model step                           | Code (`crates/svc-bank/src/transfers/holds.rs`)                                                        |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| `Start`                              | `place_for` (`find`) and `sweep` (the pass's `SELECT`): the row as the placer read it                  |
-| `Attempt`, `Timeout`, `Land`, `Lose` | `place`: the `attempted_at` update, `post_recipe("payReceivedHold")`, its answer or none               |
-| `Attempt` (`fix: claim`)             | `place`: `UPDATE ... attempted_at ... RETURNING`, nothing posted with no row back                      |
-| `Decide`                             | `place`: `tx_by_key`, the short-refusal lapse (`mark_lapsed`), `refused_at`, `mark_held`               |
-| `Heal`                               | `sweep`'s second step: lapsed rows within `2 * POST_IN_FLIGHT_BOUND_SECONDS`, `mark_held`              |
-| `Claim`, `Finish`                    | `decide_hold` and the release date in `advance`; `finish`                                              |
-| `Decide`'s key                       | `pay.recv.hold:<holdId>` (`packages/ledger-client/src/recipes/pay-received-hold.ts` `payReceivedHold`) |
-| `Spend`, `Receive`, `Tick`           | the recipient's other payments, and time against `POST_IN_FLIGHT_BOUND_SECONDS`                        |
+| Model step                           | Code (`crates/svc-bank/src/transfers/holds.rs`)                                                                                                                                                                                                           |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Start`                              | `place_for` (`find`) and `sweep` (the pass's `SELECT`): the row as the placer read it                                                                                                                                                                     |
+| `Attempt`, `Timeout`, `Land`, `Lose` | `place`: the `attempted_at` update, `post_customer` with the `payReceivedHold` recipe, its answer or none                                                                                                                                                 |
+| `Attempt` (`fix: claim`)             | `place`: `UPDATE ... attempted_at ... RETURNING`, nothing posted with no row back                                                                                                                                                                         |
+| `Decide`                             | `place`: `tx_by_key`, the short-refusal lapse (`mark_lapsed`), `refused_at`, `mark_held`                                                                                                                                                                  |
+| `Heal`                               | `sweep`'s second step: lapsed rows within `2 * POST_IN_FLIGHT_BOUND_SECONDS`, `mark_held`                                                                                                                                                                 |
+| `Claim`, `Finish`                    | `decide_hold` and the release date in `advance`; `finish`                                                                                                                                                                                                 |
+| `Decide`'s key                       | `pay.recv.hold:<holdId>`, built by svc-ledger's recipe door (`crates/svc-ledger/src/posting/recipe_door.rs` `received_hold`; its TypeScript copy `packages/ledger-client/src/recipes/pay-received-hold.ts` `payReceivedHold`) and read back by `hold_key` |
+| `Spend`, `Receive`, `Tick`           | the recipient's other payments, and time against `POST_IN_FLIGHT_BOUND_SECONDS`                                                                                                                                                                           |
 
 Not covered: the send itself and the "never arrived" lapse (the model starts with the send posted), the release date's own timing, the timer's singleton lock (one timer pass at a time is assumed), and a placer paused between its claim and its post for longer than the in-flight bound (the model sends the request at the claim, as the code's bound assumes).
 
@@ -65,7 +65,7 @@ TLC's deadlock check is on: every state of this model has a step out (the clock 
 
 ## Last confirmed
 
-Against `received-holds.ts` with #8586's fix, branch `model/received-hold-strand` off `origin/main` at `76621e07ff`, 16 Nov 2026; the TypeScript service was then deleted and its Rust port, which serves the same calls held by the wire replay, keeps each covered step under the same name (`place_for`, `sweep` and its lapsed-row look-back, `place` and its claim, `mark_held`, `mark_lapsed`, `decide_hold`, `advance`, `finish`). Whoever changes a covered function reruns `check.sh` and updates this line.
+The model was written against the TypeScript service with #8586's fix (`76621e07ff`, 16 Nov 2026). Read again against the Rust, `crates/svc-bank/src/transfers/holds.rs` at `a5d7dad289` (`origin/main`, 5 Dec 2026): the claim (`place`'s `attempted_at` update `RETURNING`, nothing posted with no row back), the un-lapse (`mark_held` from `placing` or `lapsed`), the heal (`sweep`'s look-back over `2 * POST_IN_FLIGHT_BOUND_SECONDS`) and the short-refusal lapse each do what the model says. CI's Model check reruns `check.sh` on every change to svc-bank, and its plan fails when a file or name in the table above is gone (`tooling/ci/model-check.mjs`); whoever changes what a covered step does updates the model and this line.
 
 ## Changing it
 

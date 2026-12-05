@@ -31,9 +31,9 @@ It needs Java 11 or later (`java` on the PATH, or `JAVA=/path/to/java`). It down
 
 Before the fix, the shortest order of events (one payer): the payment row is written; the node takes the send and the answer is lost; the transfer is not mined yet; 60 seconds pass; `settle` finds no transfer on the chain and marks the payment `failed`. The transfer is then mined: the money has left our wallet, the payment is never looked at again (`settleOpen` reads only `sending` and `sent`), the reward stays owed with reason `campaigns.reward_payment_not_taken`, and the ledger never books it. With two payers, the same happens while the first payer's send has not yet reached the node.
 
-The fix in `reward-payer.ts` (#8581), the line tagged `fix:` in the model: a send not found on the chain after `LOST_PAYMENT_AFTER_MS` is never given up. It stays `sending` and is looked for on every pass, never sent again; the reward stays owed with reason `campaigns.reward_payment_unconfirmed` (one `unknown` line), and the payment moves to the back of the open list (`settleOpen` orders by `updated_at`) so it never crowds out payments that can settle. A send the node really never took stays that way until a person looks; before the fix it was `failed` and waited for a person too. A reverted receipt is still `failed`.
+The fix in `services/svc-campaigns/src/reward-payer.ts` (#8581), the line tagged `fix:` in the model: a send not found on the chain after `LOST_PAYMENT_AFTER_MS` is never given up. It stays `sending` and is looked for on every pass, never sent again; the reward stays owed with reason `campaigns.reward_payment_unconfirmed` (one `unknown` line), and the payment moves to the back of the open list (`settleOpen` orders by `updated_at`) so it never crowds out payments that can settle. A send the node really never took stays that way until a person looks; before the fix it was `failed` and waited for a person too. A reverted receipt is still `failed`.
 
-The same on the real payer with a real Postgres: `src/reward-payer.pg.test.ts`, the two tests under the `RewardPay.tla` comment, and the rewritten "a send not found on the chain after the wait" test.
+The same on the real payer with a real Postgres: `services/svc-campaigns/src/reward-payer.pg.test.ts`, the two tests under the `RewardPay.tla` comment, and the rewritten "a send not found on the chain after the wait" test.
 
 ## Each transfer is booked on its own reward
 
@@ -41,21 +41,21 @@ The same on the real payer with a real Postgres: `src/reward-payer.pg.test.ts`, 
 
 ## What it covers
 
-| Model step                              | Code (`services/svc-campaigns/src/reward-payer.ts`)                                                                                            |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `StartDue`                              | `payDue`: `due()`, `head()`, the wait on an unknown same-amount payment, the `reward_payments` insert `ON CONFLICT (reward_key) DO NOTHING`    |
-| `SendRefused`, `SendTaken`, `WriteHash` | `payDue`: `chain.send`, its `catch { continue; }`, the `chain_tx ... WHERE chain_tx IS NULL` update                                            |
-| `StartSettle`                           | `settleOpen`: the snapshot of `sending` and `sent` rows                                                                                        |
-| `Find`                                  | `settle`: the claimed hashes, `chain.find`, `LOST_PAYMENT_AFTER_MS`, `unconfirmed`, the `chain_tx` update `WHERE chain_tx IS NULL` (UNIQUE)    |
-| `Receipt`                               | `settle`: `chain.receipt`, `fail` on a revert, the `state = 'sent'` update                                                                     |
-| `Book`, `Mark`                          | `book`: `rewardPayOut` under `campaigns:reward-paid:<chainTx>` (`packages/ledger-client/src/recipes/reward-owed.ts`), then `booked` and `paid` |
-| `Crash`, `Tick`, `Land`                 | a process dying, time passing since `sent_at`, the chain mining, reverting or dropping                                                         |
+| Model step                              | Code (`services/svc-campaigns/src/reward-payer.ts`)                                                                                                                                                                                                                            |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `StartDue`                              | `payDue`: `due()`, `head()`, the wait on an unknown same-amount payment, the `reward_payments` insert `ON CONFLICT (reward_key) DO NOTHING`                                                                                                                                    |
+| `SendRefused`, `SendTaken`, `WriteHash` | `payDue`: `chain.send`, its `catch { continue; }`, the `chain_tx ... WHERE chain_tx IS NULL` update                                                                                                                                                                            |
+| `StartSettle`                           | `settleOpen`: the snapshot of `sending` and `sent` rows                                                                                                                                                                                                                        |
+| `Find`                                  | `settle`: the claimed hashes, `chain.find`, `LOST_PAYMENT_AFTER_MS`, `unconfirmed`, the `chain_tx` update `WHERE chain_tx IS NULL` (UNIQUE)                                                                                                                                    |
+| `Receipt`                               | `settle`: `chain.receipt`, `fail` on a revert, the `state = 'sent'` update                                                                                                                                                                                                     |
+| `Book`, `Mark`                          | `book`: `rewardPayOut` under `campaigns:reward-paid:<chainTx>`, the key built by svc-ledger's recipe door (`crates/svc-ledger/src/posting/recipe_door.rs` `reward_pay_out`; its TypeScript copy `packages/ledger-client/src/recipes/reward-owed.ts`), then `booked` and `paid` |
+| `Crash`, `Tick`, `Land`                 | a process dying, time passing since `sent_at`, the chain mining, reverting or dropping                                                                                                                                                                                         |
 
 Not covered: the posting freeze and wallet-balance waits before a send (they send nothing), the ledger refusing a booking (it leaves the payment `sent` and is retried under the same key), a wallet changed after the claim, the network fee, and transfers of different amounts.
 
 ## Last confirmed
 
-Against `reward-payer.ts` with the wait on an unknown same-amount payment, branch `fix/9994` off `origin/main` at `bc93533d56`, 30 Nov 2026. Whoever changes a covered function reruns `check.sh` and updates this line.
+Against `services/svc-campaigns/src/reward-payer.ts` with the wait on an unknown same-amount payment, branch `fix/9994` off `origin/main` at `bc93533d56`, 30 Nov 2026. CI's Model check reruns `check.sh` on every change to svc-campaigns or a file the table names, and its plan fails when a file or name in the table above is gone (`tooling/ci/model-check.mjs`); whoever changes what a covered step does updates the model and this line.
 
 ## Changing it
 
