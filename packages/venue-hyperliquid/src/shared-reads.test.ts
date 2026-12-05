@@ -249,12 +249,18 @@ describe('shared venue reads', () => {
       const limited = s.venue.read({ type: 'historicalOrders', user: '0xa' });
       await vi.advanceTimersByTimeAsync(0);
       // Inside the hold: another account's read, and the market-wide one every desk asks for, are refused without a send.
-      await expect(s.venue.read({ type: 'historicalOrders', user: '0xb' })).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
-      await expect(s.venue.read({ type: 'metaAndAssetCtxs' })).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+      // Each says when the hold ends (`retryAfterMs`), so a caller can wait for it and ask again by itself.
+      await expect(s.venue.read({ type: 'historicalOrders', user: '0xb' })).rejects.toMatchObject({
+        refusal: { code: 'venue_down', retryAfterMs: READ_HOLD_MS },
+      });
+      s.tick(1_500);
+      await expect(s.venue.read({ type: 'metaAndAssetCtxs' })).rejects.toMatchObject({
+        refusal: { code: 'venue_down', retryAfterMs: READ_HOLD_MS - 1_500 },
+      });
       expect(await s.venue.read({ type: 'clearinghouseState', user: '0xk' })).toEqual(kept);
       expect(s.calls).toEqual(['clearinghouseState', 'historicalOrders']);
       // The limited read is tried once more when the hold ends (the venue lets one request through every 10 s), then reads go.
-      s.tick(READ_HOLD_MS);
+      s.tick(READ_HOLD_MS - 1_500);
       await vi.advanceTimersByTimeAsync(READ_HOLD_MS);
       expect(await limited).toEqual({ n: 3 });
       await s.venue.read({ type: 'metaAndAssetCtxs' });

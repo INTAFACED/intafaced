@@ -102,6 +102,8 @@ export const errorEnvelopeSchema = z
     // specific reason, such as `trade.no_book`, sits beside it.
     intafacedCode: z.string().optional(),
     name: z.string().optional(),
+    /** A REST route's wait with a known end (svc-trade's venue read held for the venue's request limit): whole seconds. */
+    retryAfterSeconds: z.number().int().positive().optional().catch(undefined),
     /** A write refused before anything was sent (svc-trade's venue submit): even a 5xx is then no "may have been sent". */
     sent: z.literal(false).optional().catch(undefined),
   })

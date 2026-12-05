@@ -122,7 +122,8 @@ export const FILLS_GRID_MS = 3_600_000;
  * How long every read is held back once the venue answers one 429, unless it says longer (Retry-After, capped at a
  * minute). The venue limits the box's one address by weight a minute and, past the limit, lets one request through every
  * 10 s (its rate-limit docs); a read sent inside the hold would only be refused and counted. The read it refused is tried
- * once more when the hold ends; any other read not kept is refused `venue_down` without a send, so open desks polling
+ * once more when the hold ends; any other read not kept is refused `venue_down` without a send, naming the hold's end
+ * (`retryAfterMs`) so a caller can wait for it and ask again by itself, so open desks polling
  * every few seconds cannot keep the box over the limit.
  */
 export const READ_HOLD_MS = 10_000;
@@ -642,11 +643,12 @@ export abstract class HyperliquidCore {
       // The read a 429 refused is the one sent when its hold ends (`held`), whatever the clock says by then.
       const heldMs = held ? 0 : this.readsHeldUntilMs - this.clock().getTime();
       if (heldMs > 0) {
-        throw refusal(
-          this.venue.id,
-          'venue_down',
-          `info ${String(body.type)} not sent: the venue's rate limit holds reads for ${Math.ceil(heldMs / 1000)} s more`,
-        );
+        throw new VenueRefusalError({
+          venueId: this.venue.id,
+          code: 'venue_down',
+          detail: `info ${String(body.type)} not sent: the venue's rate limit holds reads for ${Math.ceil(heldMs / 1000)} s more`,
+          retryAfterMs: heldMs,
+        });
       }
       const res = await this.fetchImpl(`${this.baseUrl}/info`, {
         method: 'POST',

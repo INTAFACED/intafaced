@@ -409,6 +409,60 @@ function historyArgs(query: Record<string, string | undefined>): Record<string, 
   return filters;
 }
 
+/**
+ * The whole seconds a refused call waits for, when the door refused it only because the venue's request limit holds its
+ * reads (`trade.venue.venue_down` with `retryAfterSeconds`): a wait with a known end, nothing sent. Null for anything else.
+ */
+export function heldReadSeconds(answer: ApiResult<unknown>): number | null {
+  if (answer.ok || answer.code !== 'trade.venue.venue_down') return null;
+  const s = answer.retryAfterSeconds;
+  return typeof s === 'number' && Number.isInteger(s) && s > 0 ? s : null;
+}
+
+/** How long, in all, one preview waits through held reads before it answers with the hold: five minutes. */
+export const PREVIEW_HOLD_WAIT_MAX_MS = 300_000;
+
+/** What a preview does while the venue's request limit holds its reads: told each wait, and stopped by `signal`. */
+export type HoldWait = {
+  /** Told the whole seconds of each wait as it starts, and null once an answer that is not a hold has come. */
+  readonly onWait?: (seconds: number | null) => void;
+  readonly signal?: AbortSignal;
+};
+
+/** Resolves after `ms`, or at once when `signal` is aborted (the shared `sleep` cannot be stopped). */
+function pauseUnlessStopped(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) return resolve();
+    const timer = setTimeout(done, ms);
+    function done() {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', done);
+      resolve();
+    }
+    signal?.addEventListener('abort', done, { once: true });
+  });
+}
+
+/**
+ * One call asked again by itself each time the venue's request limit holds its reads, after the hold the door names,
+ * until it answers otherwise, `signal` stops it, or `PREVIEW_HOLD_WAIT_MAX_MS` has passed. Only for a preview, which
+ * changes nothing: a prepare (which may spend a step-up approval) and a submit are never asked again by themselves.
+ */
+export async function throughHeldReads<T>(call: () => Promise<ApiResult<T>>, wait: HoldWait = {}): Promise<ApiResult<T>> {
+  let answer = await call();
+  let waitedMs = 0;
+  for (let seconds = heldReadSeconds(answer); seconds !== null; seconds = heldReadSeconds(answer)) {
+    if (wait.signal?.aborted || waitedMs + seconds * 1000 > PREVIEW_HOLD_WAIT_MAX_MS) return answer;
+    wait.onWait?.(seconds);
+    await pauseUnlessStopped(seconds * 1000, wait.signal);
+    if (wait.signal?.aborted) return answer;
+    waitedMs += seconds * 1000;
+    answer = await call();
+  }
+  wait.onWait?.(null);
+  return answer;
+}
+
 // ── The door ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export function venueApi(api: ApiClient) {
@@ -582,7 +636,8 @@ export function venueApi(api: ApiClient) {
       ownRead('orderByClientId', '/orders/by-client-id', asOf(venueOrderSchema.nullable()), { owner, clientOrderId, venueId }, signal),
     withdrawal: (owner: string, nonce: string, signal?: AbortSignal) =>
       api.rest(`/venue/withdrawals/${encodeURIComponent(nonce)}`, asOf(venueWithdrawalSchema.nullable()), { query: { owner }, signal }),
-    preview: (owner: string, intent: OrderIntent) => write('/preview', asOf(venuePreviewSchema), { owner, intent }),
+    preview: (owner: string, intent: OrderIntent, wait?: HoldWait) =>
+      throughHeldReads(() => write('/preview', asOf(venuePreviewSchema), { owner, intent }), wait),
     prepare: (input: {
       owner: string;
       /** One of the person's own sub-accounts under `owner`, which the wallet signs for as its owner; omitted is the main account. */
