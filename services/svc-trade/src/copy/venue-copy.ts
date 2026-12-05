@@ -34,7 +34,7 @@ import {
   type UserVenueAccount,
   type UserVenueFill,
   type UserVenueOrder,
-  type VenueOrderStatus,
+  VENUE_ORDER_FINAL,
 } from '@intafaced/venue-contracts';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
@@ -182,9 +182,6 @@ export const venueFlattenKey = (followId: string, leaderFillId: string) => `copy
 function closesOf(rows: readonly StoredVenueAction[], prefix: string): StoredVenueAction[] {
   return rows.filter((r) => r.businessKey === prefix || r.businessKey.startsWith(`${prefix}:`) || r.businessKey.startsWith(`${prefix}#`));
 }
-
-/** Venue statuses after which an order fills no more; typed by the venue's own spelling (`canceled`), so a misspelt one does not compile. */
-const FINAL: ReadonlySet<VenueOrderStatus> = new Set<VenueOrderStatus>(['filled', 'canceled', 'expired', 'rejected']);
 
 export interface VenueCopyDeps {
   readonly venue: () => Promise<UserVenue>;
@@ -391,7 +388,7 @@ export class VenueCopy {
       // Signed and not on the venue's record yet: its outcome is not known, so all of it may still sell.
       return { filled, feeInBase, pending: intent.amount - filled > 0n ? intent.amount - filled : 0n, final: false, order: null };
     }
-    const final = FINAL.has(order.status);
+    const final = VENUE_ORDER_FINAL[order.status];
     return { filled, feeInBase, pending: final ? 0n : order.remaining, final, order };
   }
 

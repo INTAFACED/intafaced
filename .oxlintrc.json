@@ -59,6 +59,7 @@
     "garden/no-hand-venue-answer": "error",
     "garden/no-switch-router": "error",
     "garden/no-bank-list": "error",
+    "garden/no-box-own-read": "error",
     "garden/no-cross-feature-import": "error",
     "garden/entry-only-reexports": "error",
     "garden/no-source-text-test": "error",

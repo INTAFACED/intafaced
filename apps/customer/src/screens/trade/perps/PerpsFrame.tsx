@@ -232,7 +232,23 @@ export function PerpsFrame(parts: DeskParts) {
     }),
   );
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => panelKey(e, layer.current));
-  useTradingKeys(parts.keys);
+  const [inUse, setInUse] = useState<string | null>(null);
+  const markInUse = (e: Event) => {
+    const box = e.target instanceof Element ? e.target.closest<HTMLElement>('.pd-box[data-box]') : null;
+    const panel = box ? desk.panels.find((one) => boxKey(one) === box.dataset.box) : undefined;
+    if (panel && KEY_PANELS.includes(panel.type)) setInUse(boxKey(panel));
+  };
+  useEventListener(typeof window === 'undefined' ? null : window, 'pointerover', markInUse);
+  useEventListener(typeof window === 'undefined' ? null : window, 'focusin', markInUse);
+  const inUsePanel = desk.panels.find((one) => boxKey(one) === inUse && KEY_PANELS.includes(one.type));
+  const keyMarket = inUsePanel
+    ? (parts.perps.find((m) => m.symbol === marketOf(desk, inUsePanel, deskMarket).symbol) ?? parts.market)
+    : parts.market;
+  useTradingKeys({
+    ...parts.keys,
+    trade: (side, type) => parts.keys.trade(side, type, keyMarket),
+    holdFlatten: () => parts.keys.holdFlatten(keyMarket.symbol),
+  });
   useSearchKey(layer);
   const placeOf = (panel: DeskPanel) => boxOf(ticket.open && panel === order ? 'ticket-away' : boxKey(panel));
   const settle = (next: DeskWorkspaceV2) => {
@@ -300,6 +316,7 @@ export function PerpsFrame(parts: DeskParts) {
                 />
               }
               layer={layer}
+              keyMarket={keyMarket.symbol}
             />
             {!wide && tree ? (
               <div className="pd-phone-tabs" data-lit-segmented="tabs">
@@ -460,6 +477,7 @@ function usePanelBoxes() {
   return (key: string) => {
     const box = boxes.get(key) ?? document.createElement('div');
     box.className = 'pd-box';
+    box.dataset.box = key;
     boxes.set(key, box);
     return box;
   };
@@ -1264,6 +1282,9 @@ function LayoutPanel({
   );
 }
 
+/** The panels whose market the trading keys act on while one is in use: the chart, the ladder and the asset panel. */
+const KEY_PANELS: readonly string[] = ['chart', 'depth', 'asset'];
+
 /**
  * The desk with an Account panel, for an address that asks for the trading account (`?open=account`, where `/trade/account`
  * forwards): as it is when it has one, else with one added where Add panel puts it, kept once the person changes the layout.
@@ -1451,7 +1472,10 @@ function TopBar({
   tabs,
   gallery,
   layer,
+  keyMarket,
 }: {
+  /** The market the trading keys act on now, which the shortcuts sheet names. */
+  keyMarket: string;
   parts: DeskParts;
   alertsOpen: boolean;
   galleryOpen: boolean;
@@ -1517,7 +1541,7 @@ function TopBar({
           </Button>
           <DeskNews open={newsOpen} setOpen={setNewsOpen} />
           <span className="topbar-place" ref={barSlot.notices} />
-          <DeskSettingsKey container={layer} owner={parts.owner} />
+          <DeskSettingsKey container={layer} owner={parts.owner} keyMarket={keyMarket} />
           <Button
             tone="bare"
             className="topbar-icon"

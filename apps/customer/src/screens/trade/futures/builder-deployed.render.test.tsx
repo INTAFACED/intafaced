@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../../features/session', () => ({ useApi: () => ({}) }));
 vi.mock('../../../features/developers', () => ({ readRateCosts: () => new Promise(() => undefined) }));
 
+import { stamp } from '../../../shared/time';
 import { venueMarketSchema, type VenueMarket } from '../../../features/trade/venue-api';
 import { ContractStrip, MarketRules } from './VenueContractRules';
 
@@ -112,6 +113,8 @@ describe('a builder-deployed market', () => {
       'TEST Venue reports TEST home exchange closed: xyz:XSTK is in the venue’s off-hours mode. The venue’s own rule: TEST rule',
     );
     expect(host.querySelector('[data-testid="venue-reopens"] time')?.getAttribute('datetime')).toBe('2026-12-03T14:30:00.000Z');
+    // In the trader's own clock, never the raw code.
+    expect(text('venue-reopens')).toBe(stamp('2026-12-03T14:30:00.000Z', 'device'));
     expect(host.querySelector('[data-testid="venue-session-unknown"]')).toBeNull();
   });
 

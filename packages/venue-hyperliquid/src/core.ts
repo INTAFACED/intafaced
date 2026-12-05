@@ -7,6 +7,7 @@ import {
   type UserVenueDescriptor,
   type VenueRefusalCode,
 } from '@intafaced/venue-contracts';
+import { WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
 import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
 import { HyperliquidMarketStream, type MarketStreamSocket } from './market-stream.js';
 import { HL_TESTNET_API_URL, assertTestnetUrl } from './signing.js';
@@ -98,7 +99,13 @@ const RARE_CHANGED_BY: Readonly<Record<string, readonly string[]>> = {
   spotSend: [],
   withdraw3: [],
 };
-export const READ_FRESH_MS = { light: 2_000, heavy: 15_000, slow: 30_000, history: 45_000, rare: 300_000 } as const;
+export const READ_FRESH_MS = { light: 2_000, heavy: 15_000, slow: 30_000, history: 45_000, rare: 300_000, mode: 1_800_000 } as const;
+/**
+ * An account's mode (`userAbstraction`) changes only by its own signed switch, which drops it (`forgetReads`): kept 30
+ * minutes, not 5. The margin-use watch reads 24 accounts a minute; with more than 120 accounts a 5-minute keep never held
+ * one, and the mode alone weighed 480 of the box's idle minute.
+ */
+const MODE_READS = new Set(['userAbstraction']);
 /**
  * The exchange actions that change only an account's orders, positions, balances and fills, never its fee rates,
  * approvals, session keys or leverage: after one, only those reads of the account are read again.
@@ -135,8 +142,11 @@ const parseJson = (text: string): Json => JSON.parse(text);
  * orders or cancels it carries.
  */
 const PER_ITEM_READS = new Set(['recentTrades', 'historicalOrders', 'userFills', 'userFillsByTime', 'fundingHistory', 'userFunding']);
+/** The words a background read refused for its share carries. */
+const BACKGROUND_SPENT = "the box's background share of the venue's weight is spent";
+const baseWeight = (type: string): number => (LIGHT_READS.has(type) ? 2 : 20);
 function readWeight(type: string, answer: Json | undefined): number {
-  const base = LIGHT_READS.has(type) ? 2 : 20;
+  const base = baseWeight(type);
   const items = Array.isArray(answer) ? answer.length : 0;
   if (type === 'candleSnapshot') return base + Math.floor(items / 60);
   return PER_ITEM_READS.has(type) ? base + Math.floor(items / 20) : base;
@@ -158,13 +168,15 @@ export interface VenueWeightMinute {
 const freshFor = (type: string) =>
   LIGHT_READS.has(type)
     ? READ_FRESH_MS.light
-    : RARE_READS.has(type)
-      ? READ_FRESH_MS.rare
-      : SLOW_READS.has(type)
-        ? READ_FRESH_MS.slow
-        : HISTORY_READS.has(type)
-          ? READ_FRESH_MS.history
-          : READ_FRESH_MS.heavy;
+    : MODE_READS.has(type)
+      ? READ_FRESH_MS.mode
+      : RARE_READS.has(type)
+        ? READ_FRESH_MS.rare
+        : SLOW_READS.has(type)
+          ? READ_FRESH_MS.slow
+          : HISTORY_READS.has(type)
+            ? READ_FRESH_MS.history
+            : READ_FRESH_MS.heavy;
 /** The venue's documented cap on one `userFillsByTime` answer ("at most 2000 fills per response"). */
 export const FILLS_PAGE_CAP = 2000;
 /** The venue's documented cap on one `userFunding` answer (its ranged reads answer at most 500 elements). */
@@ -261,6 +273,20 @@ export interface HyperliquidTestnetOptions {
    * request in the next minute: every request that left for the venue, by type, weighed as the venue weighs it.
    */
   readonly onWeightMinute?: (spent: VenueWeightMinute) => void;
+  /**
+   * The box's one weight budget for every read that leaves for the venue (`WeightBudget`, budget.ts): a person's read
+   * first, a background job's only inside its share, and no one account past its own share. Absent (a browser's own
+   * reads, a recording, a test): every read goes, as the venue's own limit allows.
+   */
+  readonly budget?: VenueWeightBudget;
+  /**
+   * How long a shared read of these types is kept, past `READ_FRESH_MS` (`shareReads` only). The box keeps an account's
+   * fills and funding history as it keeps its order history (`BOX_HISTORY_KEEP_MS`): its readers are jobs and the trade
+   * journal, none of which shows a fill within seconds; a person's own desk reads them from their browser.
+   */
+  readonly keepMs?: Readonly<Record<string, number>>;
+  /** Which lane the read being made is in (`VenueLane`), asked at each read. Absent: background, so nothing unmarked takes a person's room. */
+  readonly lane?: () => VenueLane;
   /**
    * The HIP-3 perp DEXs whose markets are listed beside the main one: Hyperliquid lists its stock, index and
    * gold perpetuals on DEXs a deployer runs (`xyz`), each read apart (`metaAndAssetCtxs` with `dex`). Named, not every
@@ -364,6 +390,9 @@ export abstract class HyperliquidCore {
   private marketsInFlight: Promise<MarketIndex> | null = null;
   private lastMissRefreshMs = Number.NEGATIVE_INFINITY;
   private readonly shareReads: boolean;
+  private readonly weightBudget: WeightBudget | null;
+  private readonly laneOf: () => VenueLane;
+  private readonly keepMs: Readonly<Record<string, number>>;
   private readonly ownRead: () => boolean;
   /** Viewed markets' public reads from one WebSocket (`marketStream`), or null. */
   protected readonly marketStream: HyperliquidMarketStream | null;
@@ -435,6 +464,9 @@ export abstract class HyperliquidCore {
     if (!Number.isSafeInteger(chainId) || chainId <= 0) throw new Error(`wallet chain ${String(chainId)} is not a chain id`);
     this.chainId = chainId;
     this.shareReads = options.shareReads === true;
+    this.weightBudget = options.budget ? new WeightBudget(options.budget, this.clock) : null;
+    this.laneOf = options.lane ?? (() => 'background');
+    this.keepMs = options.keepMs ?? {};
     this.ownRead = options.ownRead ?? (() => false);
     const stream = options.marketStream;
     this.marketStream =
@@ -479,7 +511,7 @@ export abstract class HyperliquidCore {
     const now = this.clock().getTime();
     const kept = this.kept.get(key);
     const paidSince = type === 'predictedFundings' && kept && Math.floor(now / HOUR_MS) !== Math.floor(kept.atMs / HOUR_MS);
-    if (!fresh && kept && !paidSince && now - kept.atMs < freshFor(type)) return parseJson(kept.text);
+    if (!fresh && kept && !paidSince && now - kept.atMs < (this.keepMs[type] ?? freshFor(type))) return parseJson(kept.text);
     let inFlight = fresh ? undefined : this.reading.get(key);
     if (!inFlight) {
       const epoch = this.epochOf(user, type);
@@ -507,7 +539,14 @@ export abstract class HyperliquidCore {
       inFlight = { read, user, type };
       this.reading.set(key, inFlight);
     }
-    return parseJson(await inFlight.read);
+    try {
+      return parseJson(await inFlight.read);
+    } catch (error) {
+      if (this.laneOf() === 'person' && error instanceof VenueRefusalError && error.refusal.detail.includes(BACKGROUND_SPENT)) {
+        return parseJson(await this.readOnce(body, true));
+      }
+      throw error;
+    }
   }
 
   /**
@@ -540,7 +579,8 @@ export abstract class HyperliquidCore {
 
   private keep(key: string, read: { text: string; user: string | null; type: string }): void {
     const now = this.clock().getTime();
-    if (this.kept.size >= 2_000) for (const [k, v] of this.kept) if (now - v.atMs >= freshFor(v.type)) this.kept.delete(k);
+    if (this.kept.size >= 2_000)
+      for (const [k, v] of this.kept) if (now - v.atMs >= (this.keepMs[v.type] ?? freshFor(v.type))) this.kept.delete(k);
     this.kept.set(key, { ...read, atMs: now });
   }
 
@@ -634,6 +674,23 @@ export abstract class HyperliquidCore {
   }
 
   private async readOnce(body: Record<string, Json>, retry429 = false, held = false): Promise<string> {
+    const type = String(body.type);
+    const user = typeof body.user === 'string' ? body.user : null;
+    let counted: Awaited<ReturnType<WeightBudget['admit']>> | null = null;
+    if (this.weightBudget !== null) {
+      const lane = this.laneOf();
+      counted = await this.weightBudget.admit(lane, user, baseWeight(type));
+      if (!counted.ok) {
+        const { reason, retryInMs } = counted.refusal;
+        const words =
+          reason === 'background_share_spent'
+            ? BACKGROUND_SPENT
+            : reason === 'account_share_spent'
+              ? "this account's share of the box's venue weight is spent"
+              : "the box's venue weight is spent";
+        throw refusal(this.venue.id, 'venue_down', `info ${type} not sent: ${words} for ${Math.ceil(retryInMs / 1000)} s more`);
+      }
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
@@ -659,7 +716,9 @@ export abstract class HyperliquidCore {
       } catch {
         answer = undefined;
       }
-      this.spend(String(body.type), readWeight(String(body.type), answer), typeof body.user === 'string' ? body.user : null);
+      const weight = readWeight(type, answer);
+      this.spend(type, weight, user);
+      if (counted?.ok) this.weightBudget?.settle(counted.entry, weight);
       if (res.status === 429) {
         const said = Number(res.headers?.get('retry-after') ?? NaN);
         const holdMs = Number.isFinite(said) && said > 0 ? Math.min(Math.max(said * 1000, READ_HOLD_MS), READ_HOLD_MAX_MS) : READ_HOLD_MS;
