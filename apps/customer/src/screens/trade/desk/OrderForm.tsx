@@ -27,6 +27,7 @@ import {
   amountForValue,
   bboPrice,
   checkOrder,
+  flattenSplit,
   floorToLot,
   maxAmount,
   orderValue,
@@ -283,9 +284,11 @@ function SideForm({
   // click picked; the review waits while the ticket shows another. `instant` (J-charts-desk-14 #6 and #7): instant
   // placement is on, so it sends once the check allows it, without the review sheet; a refusal still stops it.
   const [clickReview, setClickReview] = useState<{ kind: 'flatten' | 'review'; type: OrderType; instant: boolean } | null>(null);
+  const [flattenUnsold, setUnsold] = useState<string | null>(null);
   const edit = (apply: () => void) => {
     if (busyRef.current) return;
     setClickReview(null);
+    setUnsold(null);
     apply();
     setReview(null);
     setFailure(null);
@@ -315,10 +318,11 @@ function SideForm({
       if (side === 'sell')
         edit(() => {
           setTotalEdit(null);
-          const lots = floorToLot(suggestion.amount, market.lotSize);
-          setAmount(lots ?? '');
+          const split = flattenSplit(suggestion.amount, market.lotSize);
+          setAmount(split?.sell ?? '');
           // Less than one lot is nothing to sell: no review is opened for it.
-          if (lots !== null) {
+          if (split !== null) {
+            setUnsold(split.left);
             setClickReview({ kind: 'flatten', type: 'market', instant: suggestion.instant === true });
             recheck = true;
           }
@@ -1028,6 +1032,15 @@ function SideForm({
             </>
           }
         >
+          {flattenUnsold !== null ? (
+            <p className="lt-note" data-testid="dk-review-unsold">
+              {t('Flatten unsold', {
+                left: fmtAmount(flattenUnsold, { places: 8 }),
+                asset: market.base,
+                lot: fmtAmount(market.lotSize, { places: 8 }),
+              })}
+            </p>
+          ) : null}
           <ReviewRows market={market} review={review} side={side} tokenChoice={tokenChoice} />
         </Sheet>
       ) : null}
