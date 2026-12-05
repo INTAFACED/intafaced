@@ -87,7 +87,10 @@ const script = resolve(here, 'local-test-stack.mjs');
   // svc-ws and the edge share its status read key, different from the fleet secret.
   const edgeEnv = defs.find((d) => d.name === 'edge').env;
   assert.equal(defs.find((d) => d.name === 'ws').env.WS_STATUS_READ_SECRET, edgeEnv.WS_STATUS_READ_SECRET);
-  assert.ok(!defs.some((d) => d.name === 'fix'), 'svc-fix left the plan: the owner swapped it out (project-state decision PR #4409; its step words in #4387)');
+  assert.ok(
+    !defs.some((d) => d.name === 'fix'),
+    'svc-fix left the plan: the owner swapped it out (project-state decision PR #4409; its step words in #4387)',
+  );
   // Only services listed earlier are waited for, so the order can never deadlock.
   for (const def of defs) {
     for (const dep of startDependencies(defs, def, envOf)) assert.ok(defs.indexOf(dep) < defs.indexOf(def));
