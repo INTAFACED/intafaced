@@ -15,7 +15,7 @@ import { NOTIFY_PRICE_SOURCE_UNAVAILABLE, type AlertPriceSide, type MarkQuote, t
 
 export const NOTIFY_MARKETS_LIST_LIMIT_UNSET = 'notify.markets_list_limit_unset' as const;
 /** Trade `GET /api/v1/markets` cap. Owner may pass 500; blank is not 50. */
-export const NOTIFY_MARKETS_LIST_LIMIT_MAX = 500;
+const NOTIFY_MARKETS_LIST_LIMIT_MAX = 500;
 
 /** Markets listing page size unpublished. Blank is not 50. */
 export class NotifyMarketsListLimitUnsetError extends Error {

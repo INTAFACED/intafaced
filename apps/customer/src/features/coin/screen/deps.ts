@@ -6,13 +6,10 @@ export { KitState, LinkButton } from '../../../screens/trade/kit-parts';
 
 export {
   classifyRefusal,
-  direction,
   fmtAmount,
   fmtChangeLine,
-  fmtPct,
   fmtPrice,
   fmtUsd,
-  primarySymbolFor,
   refusalCopy,
   useDataEnv,
   useFavorites,
