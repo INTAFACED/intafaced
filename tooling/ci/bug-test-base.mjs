@@ -74,6 +74,12 @@ export const TEST_NAME = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const JOURNEY = /\.pw\.[cm]?[jt]s$/;
 /** A Java test in a Maven layout (`services/svc-fix/src/test/java/...Test.java`, #7232). */
 const JAVA_TEST = /(?:^|\/)src\/test\/java\/.+\.java$/;
+/**
+ * A shared helper only tests import, by its name (`desk-render.test-util.tsx`, `recorded-venue.testkit.ts`): kept at the
+ * head with the tests, never run as one (#13448's test-only fix renamed an export in one and failed here). No product
+ * file imports either kind; a `testing/` folder is not one, as product fakes and published subpaths import from it.
+ */
+const TEST_HELPER = /\.(?:test-util|testkit)\.[cm]?[jt]sx?$/;
 const TEST_DIRS = new Set(['__tests__', '__fixtures__', '__snapshots__', 'fixtures', 'tests', 'test']);
 /** The errors that are a test's own check failing. */
 export const OWN_CHECK = /^(?:AssertionError|TestingLibraryElementError)\b/;
@@ -87,7 +93,7 @@ export const IMPORT_CODES = new Set([2305, 2307, 2459, 2460, 2614, 2724, 2792]);
 
 /** A path that is part of the tests: kept at the head while every other changed file goes back to the base. */
 export function isTestPath(path) {
-  if (TEST_NAME.test(path) || JOURNEY.test(path) || path.endsWith('.snap')) return true;
+  if (TEST_NAME.test(path) || TEST_HELPER.test(path) || JOURNEY.test(path) || path.endsWith('.snap')) return true;
   if (/^crates\/[^/]+\/tests\//.test(path)) return true;
   return path
     .split('/')
