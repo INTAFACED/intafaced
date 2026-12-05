@@ -16,6 +16,10 @@
  *            unfinished and blocks, as a missing Actions seal does.
  *   --close  the `publish` job, once the seal job has finished: its result (JOB_STATUS: success, failure or cancelled;
  *            anything else fails).
+ *   --prior  the `now` job, before it decides: whether the App has ever posted a seal check on the head, written to
+ *            GITHUB_OUTPUT as `prior=true|false`. Only a head with none may wait for a spent budget's reset before
+ *            deciding: on one sealed before (the same commit pushed again), that verdict would stand while it waited
+ *            (project-state#4332). Any error writes nothing, so the step's caller reads it as not known: no wait.
  * Each writes the App's newest check on the head (write): this run's unfinished check when that is the newest, else a
  * new one. A run that appears while one writes makes the written check `cancelled` (write).
  *
@@ -29,6 +33,7 @@
  *   APP_TOKEN=<installation token> REPO=owner/name HEAD_SHA=<sha> RUN_ID=<id>
  *   RUN_URL=<url> [JOB_STATUS] node tooling/ci/seal-app-check.mjs --open | --close
  */
+import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const SEAL = 'CI merge seal';
@@ -174,8 +179,21 @@ export async function close({ jobStatus, ...ctx }) {
   return late ? { skipped: `run ${late.id} started while this one wrote; check ${id} set to cancelled` } : { conclusion };
 }
 
+/** --prior: whether the App has posted any seal check on the head (its own budget, never the workflow token's). */
+export async function prior({ call, repo, sha }) {
+  return (await listed({ call, repo, sha })).length > 0;
+}
+
 async function main() {
   const mode = process.argv[2];
+  if (mode === '--prior') {
+    const { APP_TOKEN, REPO, HEAD_SHA, GITHUB_OUTPUT } = process.env;
+    if (!APP_TOKEN || !REPO || !/^[0-9a-f]{40}$/.test(HEAD_SHA ?? '') || !GITHUB_OUTPUT)
+      throw new Error('seal-app-check --prior needs APP_TOKEN, REPO, HEAD_SHA and GITHUB_OUTPUT');
+    const was = await prior({ call: caller(APP_TOKEN), repo: REPO, sha: HEAD_SHA });
+    console.log(`${SEAL} from the App: ${was ? 'a check already stands on' : 'none yet on'} ${HEAD_SHA}`);
+    return appendFileSync(GITHUB_OUTPUT, `prior=${was}\n`);
+  }
   const { APP_TOKEN, REPO, HEAD_SHA, RUN_ID, RUN_URL, JOB_STATUS } = process.env;
   if (!['--open', '--close'].includes(mode) || !APP_TOKEN || !REPO || !/^[0-9a-f]{40}$/.test(HEAD_SHA ?? '') || !RUN_ID || !RUN_URL)
     throw new Error('seal-app-check needs --open or --close, and APP_TOKEN, REPO, HEAD_SHA, RUN_ID and RUN_URL');
