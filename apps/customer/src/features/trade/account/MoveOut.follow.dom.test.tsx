@@ -16,7 +16,7 @@ import type { ActionResult } from '../venue/VenueKit';
 // recorded ones read by the real adapter: the account summary from J-derivatives-03's run, and a withdrawal's ledger
 // entry (the debit only: pending, no network fee, no paying transaction) from J-derivatives-25-hl-withdraw. The wallet,
 // its chain and the partner are this test's stand-ins. The venue is named as paying on the pay-in's chain: Hyperliquid's
-// testnet bridge pays on another chain, which the room refuses at review (#13178, MoveOut.dom.test.tsx).
+// testnet bridge pays on another chain, which the room refuses at review (MoveOut.dom.test.tsx).
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const ACCOUNT: UserVenueAccount = { venueId: 'hyperliquid-testnet', owner: OWNER, subAccount: null };
