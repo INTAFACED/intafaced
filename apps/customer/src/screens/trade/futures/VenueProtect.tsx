@@ -256,12 +256,13 @@ export function ProtectDialog({
    * Both are reduce-only, so a daily loss limit never holds them.
    */
   async function refusalOnMarkNow(p: ProtectionView, trigger: string): Promise<Refusal | null> {
-    if (p.triggerSource !== 'mark') return null;
     const held = { kind: kindWords(t, p.kind).toLowerCase(), from: canonical(p.triggerPrice ?? '') };
+    if (p.triggerSource !== 'mark')
+      return { message: t('Move unjudged', { source: sourceWords(t, p.triggerSource), ...held }), code: null };
     const read = await venue.markets();
     if (!read.ok) return { message: t('Move mark unread', { detail: read.message, ...held }), code: read.code ?? null };
     const mark = read.data.value.find((m) => m.symbol === p.symbol)?.mark;
-    if (!mark?.known) return null;
+    if (!mark?.known) return { message: t('Move unjudged', { source: sourceWords(t, 'mark'), ...held }), code: null };
     const leg = p.kind === 'take_profit' ? 'take_profit' : 'stop_loss';
     const entry = p.side === 'sell' ? 'buy' : 'sell';
     if (!exitWrongSide(entry, leg, trigger, mark.value)) return null;
