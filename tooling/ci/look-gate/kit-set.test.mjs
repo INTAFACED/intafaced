@@ -27,7 +27,7 @@ test('the look gate measures every Customer page against the desk kit', () => {
 // A page with the desk's tokens, as lit.css sets them, and a room drawn from them.
 const DESK = `:root {
   --lit-font-ui: 'Kitface', sans-serif; --lit-font-mono: 'Kitmono', monospace;
-  --lit-type-body-size: 14px; --lit-type-label-size: 12px;
+  --lit-type-title-size: 22px; --lit-type-body-size: 14px; --lit-type-label-size: 12px;
   --lit-row-h: 41px; --lit-table-head-h: 30px;
   --lit-radius-panel: 12px; --lit-radius-control: 6px;
   --lit-t-quick: 120ms; --lit-ease: ease-out;
@@ -35,7 +35,8 @@ const DESK = `:root {
 }
 body { margin: 0; }
 main { font-family: var(--lit-font-ui); font-size: var(--lit-type-body-size); }
-td { padding: 0; }`;
+td { padding: 0; }
+h1 { margin: 0; font-size: var(--lit-type-title-size); }`;
 
 async function kitOn(room, css = '') {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
