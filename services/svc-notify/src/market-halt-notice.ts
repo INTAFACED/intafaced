@@ -9,7 +9,7 @@ import type { NotifyService } from './notify-service.js';
  */
 
 export const MARKET_HALT_KIND = 'trade.market_halted';
-export const MARKET_HALT_SUBJECT = 'intafaced.notify.trade.market.halted';
+const MARKET_HALT_SUBJECT = 'intafaced.notify.trade.market.halted';
 export const MARKET_HALT_TITLE_KEY = 'notify.trade.market_halted.title';
 export const MARKET_HALT_BODY_KEY = 'notify.trade.market_halted.body';
 

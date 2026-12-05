@@ -31,8 +31,8 @@ import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGr
 import { useDeskView } from '../../../screens/trade/futures/desk-view';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
-export { VENUE_POLL_MS, fillTotal, readAllVenueOrders };
-export { SETTLED_STATUSES, outcomeText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
+export { VENUE_POLL_MS, readAllVenueOrders };
+export { outcomeText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 export { OutcomeLine, ReadBack } from './volt/VoltVenue';
 
 /** The TEST label every venue figure carries while the venue is a TEST one. */

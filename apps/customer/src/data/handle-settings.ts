@@ -18,7 +18,7 @@ import { handleSettingsSchema } from '@intafaced/contracts/customer-data-handle-
 export type HandleSettings = z.infer<typeof handleSettingsSchema>;
 
 /** The refusal codes the service sends for a change or a switch, each naming the rule or state that refused it. */
-export const HANDLE_CHANGE_CODES = [
+const HANDLE_CHANGE_CODES = [
   'identity.handle_characters',
   'identity.handle_length',
   'identity.handle_taken',

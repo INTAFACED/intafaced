@@ -18,7 +18,7 @@ import { marketAnalyticsCopy } from './market-analytics-copy';
 const utc = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 
 /** "BTC-USDT" from the address, as "BTC/USDT". */
-export function symbolOf(pair: string): string {
+function symbolOf(pair: string): string {
   return pair.toUpperCase().replace(/[-_]/, '/');
 }
 

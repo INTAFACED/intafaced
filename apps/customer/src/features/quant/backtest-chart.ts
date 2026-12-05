@@ -46,7 +46,7 @@ export function equityGeometry(
   return { line, markers, unmatched };
 }
 
-export const TRADES_CSV_HEADER = ['time_utc', 'side', 'reason', 'quantity', 'bar_price', 'fill_price', 'fee', 'slippage'] as const;
+const TRADES_CSV_HEADER = ['time_utc', 'side', 'reason', 'quantity', 'bar_price', 'fill_price', 'fee', 'slippage'] as const;
 
 /**
  * One row per fill of the run, as stored. A cell a spreadsheet would run as a formula (starting with =, +, -, @) is

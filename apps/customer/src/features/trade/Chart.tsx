@@ -1359,7 +1359,7 @@ export function MarketChart({
     </section>
   );
 }
-export function SecondaryChart({
+function SecondaryChart({
   api,
   symbol,
   interval,

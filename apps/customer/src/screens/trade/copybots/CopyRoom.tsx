@@ -34,7 +34,7 @@ const TAB_MODE: Partial<Record<TabId, LeaderMode | null>> = {
 };
 
 /** `/trade/copy/<leaderRef>` is a leader's own page. */
-export function leaderRefOf(pathname: string): string | null {
+function leaderRefOf(pathname: string): string | null {
   const match = /^\/trade\/copy\/([^/]+)\/?$/.exec(pathname);
   if (!match || match[1] === 'following') return null;
   try {

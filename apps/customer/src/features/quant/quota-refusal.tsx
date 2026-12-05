@@ -7,7 +7,7 @@ import { usageCopy } from './usage-copy';
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
 /** The resource a plan refusal names, and its counts, read from the service's own refusal ("<resource>: <n> used of <m> allowed"). */
-export function quotaRefusalOf(
+function quotaRefusalOf(
   result: Failed,
 ):
   | { kind: 'exceeded'; resource: QuantQuotaResource; used: string; limit: string }
