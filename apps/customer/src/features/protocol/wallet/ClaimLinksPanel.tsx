@@ -27,7 +27,7 @@ export const CLAIM_ESCROW_CALLS = parseAbi([
 ]);
 
 /** The claim link: the link key's address in the path, the key itself in the fragment, which browsers never send. */
-export const claimLinkUrl = (origin: string, id: string, key: string) => `${origin}/wallet/claim/${id}#${key}`;
+const claimLinkUrl = (origin: string, id: string, key: string) => `${origin}/wallet/claim/${id}#${key}`;
 
 /** An amount in a token's own decimals, or base units when the token did not say. No float. */
 export function linkAmount(link: Pick<ProtocolClaimLink, 'amount' | 'token'>): string {

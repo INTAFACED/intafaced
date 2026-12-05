@@ -14,7 +14,7 @@ import type { NotifyService } from './notify-service.js';
 
 export const DEPOSIT_CREDITED_KIND = 'bank.deposit.credited';
 export const TRADE_FILL_KIND = 'trade.fill';
-export const DEPOSIT_CREDITED_SUBJECT = 'intafaced.notify.bank.deposit.credited';
+const DEPOSIT_CREDITED_SUBJECT = 'intafaced.notify.bank.deposit.credited';
 export const DEPOSIT_CREDITED_TITLE_KEY = 'notify.bank.deposit.credited.title';
 export const DEPOSIT_CREDITED_BODY_KEY = 'notify.bank.deposit.credited.body';
 

@@ -43,7 +43,7 @@ import { localeTime } from '@intafaced/i18n/display';
 type CopyT = ReturnType<typeof p2pDepth.useCopy>['t'];
 
 /** The plain sentence for a kind of failure. No service text and no code ever reaches the customer. */
-export function takeFailureText(t: CopyT, kind: TakeFailure, context: 'quote' | 'take'): string {
+function takeFailureText(t: CopyT, kind: TakeFailure, context: 'quote' | 'take'): string {
   switch (kind) {
     case 'unconfirmed':
       return t('failUnconfirmed');

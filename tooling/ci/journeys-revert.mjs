@@ -64,6 +64,7 @@ import { parseJobs, parseTests } from './bisect-main.mjs';
 import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './exact-revert.mjs';
 import { moneyGuardAt } from './journey-verdict.mjs';
 import { countCall } from './api-count.mjs';
+import { afterReset, budgetLine, isBudgetResponse } from './api-budget.mjs';
 
 const SHA = /^[0-9a-f]{40}$/;
 const STEP = /^J-[a-z0-9-]+-\d+#\d+$/;
@@ -236,27 +237,56 @@ export function revertBody({ repo, sha, subject, prNumber, redRun, steps, base, 
 // ── GitHub ─────────────────────────────────────────────────────────────────
 
 const API = 'https://api.github.com';
-function client(token) {
+
+/** The stop for a 403 or 429 from GitHub: a refusal (a secondary limit, a missing permission) stops at once, no retry
+ *  (AGENTS.md); the hourly budget spent says so (api-budget.mjs budgetLine). */
+const refusal = (res, what) =>
+  `GitHub ${res.status} on ${what}: stopping, not retrying${isBudgetResponse(res) ? `; ${budgetLine(res.headers.get('x-ratelimit-reset'))}` : ''}`;
+
+/**
+ * One GitHub call, asked once more after the reset when GitHub answers that the hourly budget is spent and the step allows
+ * a wait (api-budget.mjs afterReset: API_BUDGET_WAIT_MIN, set on main-bisect.yml's steps). A spent budget is a limit to
+ * wait out, not a refusal: run 47435779073's find (J-cex-spot-04#3, 4 Dec 2026 22:11 UTC) stopped on its first read
+ * with the budget at 0, so no revert opened and the money step stayed red on main for hours, holding every pull request
+ * (project-state#2548). Any other 403 or 429 is answered as before. Exported for its tests.
+ */
+export async function askGitHub(ask, { sleep, now } = {}) {
+  const first = await ask();
+  countCall(first);
+  return afterReset(
+    first,
+    async () => {
+      const again = await ask();
+      countCall(again);
+      return again;
+    },
+    { ...(sleep ? { sleep } : {}), ...(now ? { now } : {}) },
+  );
+}
+
+export function client(token, deps = {}) {
   return async (method, path, body) => {
     if (process.env.DRY_RUN === '1' && method !== 'GET' && !path.endsWith('/access_tokens')) {
       console.log(`DRY_RUN ${method} ${path}${body ? `\n${JSON.stringify(body, null, 2)}` : ''}`);
       return { status: 0, json: null };
     }
-    const res = await fetch(path.startsWith('https://') ? path : `${API}${path}`, {
-      method,
-      headers: {
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-        accept: 'application/vnd.github+json',
-        'x-github-api-version': '2022-11-28',
-        'content-type': 'application/json',
-      },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    countCall(res);
+    const res = await askGitHub(
+      () =>
+        fetch(path.startsWith('https://') ? path : `${API}${path}`, {
+          method,
+          headers: {
+            ...(token ? { authorization: `Bearer ${token}` } : {}),
+            accept: 'application/vnd.github+json',
+            'x-github-api-version': '2022-11-28',
+            'content-type': 'application/json',
+          },
+          body: body ? JSON.stringify(body) : undefined,
+        }),
+      deps,
+    );
     const text = await res.text();
-    // AGENTS.md: a 403 or 429 from GitHub is a stop. No retry, no loop.
-    if (res.status === 403 || res.status === 429)
-      throw new Error(`GitHub ${res.status} on ${method} ${path.split('?')[0]}: stopping, not retrying`);
+    // AGENTS.md: a 403 or 429 from GitHub is a stop. No retry, no loop (a spent budget waited once above, when allowed).
+    if (res.status === 403 || res.status === 429) throw new Error(refusal(res, `${method} ${path.split('?')[0]}`));
     let json = null;
     try {
       json = text ? JSON.parse(text) : null;
@@ -299,8 +329,8 @@ async function runLeftOut(gh, repo, runId, token) {
   const { json } = await gh('GET', `/repos/${repo}/actions/runs/${runId}/artifacts?per_page=100`);
   const artifact = (json?.artifacts ?? []).find((a) => !a.expired && a.name === LEAVE_OUT_ARTIFACT);
   if (!artifact) return new Set();
-  const res = await fetch(artifact.archive_download_url, { headers: token ? { authorization: `Bearer ${token}` } : {} });
-  if (res.status === 403 || res.status === 429) throw new Error(`GitHub ${res.status} on the leave-out list of run ${runId}: stopping`);
+  const res = await askGitHub(() => fetch(artifact.archive_download_url, { headers: token ? { authorization: `Bearer ${token}` } : {} }));
+  if (res.status === 403 || res.status === 429) throw new Error(refusal(res, `the leave-out list of run ${runId}`));
   if (!res.ok) return new Set();
   const dir = mkdtempSync(join(tmpdir(), 'revert-'));
   try {
@@ -316,8 +346,8 @@ async function runLeftOut(gh, repo, runId, token) {
 }
 
 async function artifactReport(artifact, runId, token) {
-  const res = await fetch(artifact.archive_download_url, { headers: token ? { authorization: `Bearer ${token}` } : {} });
-  if (res.status === 403 || res.status === 429) throw new Error(`GitHub ${res.status} on the artifact of run ${runId}: stopping`);
+  const res = await askGitHub(() => fetch(artifact.archive_download_url, { headers: token ? { authorization: `Bearer ${token}` } : {} }));
+  if (res.status === 403 || res.status === 429) throw new Error(refusal(res, `the artifact of run ${runId}`));
   if (!res.ok) return null;
   const dir = mkdtempSync(join(tmpdir(), 'revert-'));
   try {

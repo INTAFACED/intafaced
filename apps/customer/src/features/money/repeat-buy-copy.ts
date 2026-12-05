@@ -211,5 +211,5 @@ const fr = {
   startExpired:
     'La première exécution doit encore être dans le futur. Aucune demande n’a été envoyée. Modifie la première exécution et vérifie à nouveau.',
 } as const;
-export const copy = defineCopy('customer.money.repeat-buy', messages, { es, fr });
+const copy = defineCopy('customer.money.repeat-buy', messages, { es, fr });
 export const t: CopyCatalog<typeof messages>['t'] = copy.t;

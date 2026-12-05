@@ -154,7 +154,7 @@ export type TextToken = keyof typeof textStyles;
  * Letter-spacing -0.02em on the 48 px hero only. Inter at 24 and 28 px with -0.02em looks pinched
  * next to body text, and OKX measures `normal` everywhere (critic round 1, tokens table).
  */
-export const trackingTight = '-0.02em';
+const trackingTight = '-0.02em';
 export const tightTextTokens: readonly TextToken[] = ['hero'];
 
 /** Radius (UI-SPEC §2.4). */
@@ -173,7 +173,7 @@ export const radii = {
  * Tailwind (`space-3` = 3 units = 12 px today; `-0-5`, `-1-5`, `-2-5`, `-3-5` are the half steps). The names are
  * stable; a look may retune the values. tooling/scripts/look-codemod.mjs moves hand-typed px onto this scale.
  */
-export const space = {
+const space = {
   '0-5': '2px',
   '1': '4px',
   '1-5': '6px',
@@ -193,7 +193,7 @@ export const space = {
   '24': '96px',
 } as const;
 
-export const shadows = {
+const shadows = {
   /** Menus, popovers and dialogs. No other shadow exists. */
   menu: '0 8px 24px rgba(0, 0, 0, 0.5)',
 } as const;
