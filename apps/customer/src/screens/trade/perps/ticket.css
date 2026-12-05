@@ -392,3 +392,19 @@
     grid-row: 3;
   }
 }
+
+/* Large text (issue 13502): the kit draws the Long/Short switch's words, the More order options key and the notes' line
+   height in pixels, so with the root text grown they kept their size while the words around them grew, and the margin
+   available, its words grown, printed over its own second line. Here each is drawn in rem at the size it was at the
+   desk's 14px root: 12px words on 16px lines for the note, 13px words on 22px lines in a key 44px tall. The switch's
+   words are the dense ticket's own, in the kit (components.css). */
+.pd [data-testid='perps-ticket'] .pdt-estimate > .lt-note {
+  line-height: 1.1429rem;
+}
+.pd [data-testid='perps-ticket'] .lt-disclosure-head {
+  font-size: 0.9286rem;
+  line-height: 1.5714rem;
+}
+.pd [data-testid='perps-ticket'] .lt-disclosure-head > button {
+  min-block-size: var(--pd-touch);
+}
