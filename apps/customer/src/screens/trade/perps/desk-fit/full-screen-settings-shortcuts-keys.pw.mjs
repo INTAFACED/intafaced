@@ -27,9 +27,20 @@ test('desk at 1440x900: Full screen fills the screen with the desk, reads Leave 
   const leave = page.getByRole('button', { name: 'Leave full screen', exact: true });
   await expect(leave).toBeVisible();
   await expect(page.getByRole('button', { name: 'Full screen', exact: true })).toHaveCount(0);
-  // The desk fills the screen it is shown on: the whole window, edge to edge.
-  const [desk, screen] = [await boxOf(page.locator('.pd')), await page.evaluate(() => [innerWidth, innerHeight])];
-  expect([Math.round(desk.x), Math.round(desk.y), Math.round(desk.width), Math.round(desk.height)]).toEqual([0, 0, ...screen]);
+  // The desk fills the screen it is shown on, edge to edge, under the TEST banner a test stack keeps on top (28 px,
+  // deployment/test-banner.mjs; none on a real stack, so 0 there).
+  const desk = await boxOf(page.locator('.pd'));
+  const [width, height, banner] = await page.evaluate(() => [
+    innerWidth,
+    innerHeight,
+    Math.round(document.getElementById('local-test-stack-banner')?.getBoundingClientRect().height ?? 0),
+  ]);
+  expect([Math.round(desk.x), Math.round(desk.y), Math.round(desk.width), Math.round(desk.height)]).toEqual([
+    0,
+    banner,
+    width,
+    height - banner,
+  ]);
 
   await leave.click();
   await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
