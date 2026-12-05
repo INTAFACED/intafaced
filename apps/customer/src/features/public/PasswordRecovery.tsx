@@ -33,6 +33,7 @@ import {
   IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
   IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
 } from '@intafaced/contracts/identity-auth-procedures';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 const TITLE = { request: 'step1', reset: 'step2', done: 'step3' } as const;
 const BODY = { request: 'step1Body', reset: 'step2Body', done: 'step3Body' } as const;
@@ -177,7 +178,7 @@ export function PasswordRecovery({ linkCode }: { linkCode?: string } = {}) {
               {problem === 'mailOff' ? (
                 <>
                   {' '}
-                  <small lang="zxx">vendor.email</small>
+                  <RefusalReference code="vendor.email" />
                 </>
               ) : null}
             </p>
