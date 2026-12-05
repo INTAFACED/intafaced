@@ -193,7 +193,7 @@ describe('restingLines', () => {
   });
 });
 
-// #13654: the ticket's sizing line printed "249.997320192 USDC"; the loss shows in cents, never understated.
+// The ticket's sizing line shows the loss at the stop in cents, never understated, never "249.997320192 USDC".
 describe('lossInCents', () => {
   it('rounds the loss at the stop up to the cent and writes both places', () => {
     expect(lossInCents('249.997320192', '250')).toBe('250.00');

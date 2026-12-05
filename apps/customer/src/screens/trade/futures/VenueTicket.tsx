@@ -254,7 +254,6 @@ export function Ticket({
       minNotional: market.minOrderNotional ?? null,
     });
   const sized = fromRisk ? riskSized(side, entry) : null;
-  // The loss at the stop in cents, never understated (#13654); the exact figure stays in the sizing.
   const lossShown = sized?.ok ? lossInCents(sized.lossAtStop, risk) : undefined;
   const sizeOf = (from: typeof sized) => (from ? (from.ok ? from.size : '') : typedSize);
   const deskTicket = view.perpDeskTicketBeforeCutover === true;

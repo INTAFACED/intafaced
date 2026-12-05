@@ -257,7 +257,7 @@ export function restingLines(symbol: string, orders: readonly VenueOrder[]): Res
 }
 
 /**
- * The loss at the stop as the ticket shows it (#13654): in cents, the quote asset's display precision, rounded up so it
+ * The loss at the stop as the ticket shows it: in cents, the quote asset's display precision, rounded up so it
  * is never understated, with both places written ("250.00"). Where a risk typed past the cent would make the rounded
  * figure read more than that risk, the exact loss is shown instead, so "no more than your risk" stays true.
  */
