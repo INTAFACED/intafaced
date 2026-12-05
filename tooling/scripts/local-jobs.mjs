@@ -26,7 +26,7 @@ export function localJobs(env = process.env) {
  * sooner: the two heaviest Customer files (the perps desk's frame and layouts render tests) peak at 1.07 GB unbounded
  * and 0.81 GB at 768 MB, with the same tests passing. Every Customer file's heap stays under 760 MB.
  */
-export const LOCAL_WORKER_HEAP_MB = 1024;
+const LOCAL_WORKER_HEAP_MB = 1024;
 
 /** The worker heap bound as node flags: `--max-old-space-size` when set, else none. */
 export function localWorkerHeap(env = process.env) {
