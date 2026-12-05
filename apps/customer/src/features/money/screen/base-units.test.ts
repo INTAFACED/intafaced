@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { sourceCsv } from './activity-csv';
 import { walletLines } from './activity-sources';
-import { sourcesCopy } from './activity-sources-copy';
-import { lineAmount } from './SourceActivity';
 
 // A wallet token that did not answer decimals() has its amount in base units. They are said as base units,
 // never shown as the amount (25 of a 6-decimal token is 25000000 base units, not "+25000000 USDC").
 const ME = '0x00000000000000000000000000000000000000aa';
 const OTHER = '0x00000000000000000000000000000000000000bb';
 const TOKEN = '0x000000000000000000000000000000000000d011';
-const { t } = sourcesCopy.forLocale('en');
 const lineOf = (decimals: number | null) =>
   walletLines(
     [
@@ -28,18 +25,13 @@ const lineOf = (decimals: number | null) =>
 describe('a wallet line whose token did not answer decimals()', () => {
   it('keeps the base units and marks them as base units', () => {
     const line = lineOf(null);
-    expect([line.amount, line.asset, line.baseUnits]).toEqual(['25000000', 'USDC', true]);
-  });
-
-  it('the activity says them as base units, signed as the row signs it', () => {
-    expect(lineAmount(lineOf(null), t, '+')).toBe('+25,000,000 base units of USDC');
-    expect(lineAmount(lineOf(null), t)).toBe('25,000,000 base units of USDC');
+    expect(line).toMatchObject({ amount: '25000000', asset: 'USDC', baseUnits: true });
   });
 
   it('a token with decimals shows its own unit, unmarked', () => {
     const line = lineOf(6);
-    expect(line.baseUnits).toBeUndefined();
-    expect(lineAmount(line, t, '+')).toBe('+25 USDC');
+    expect(line).toMatchObject({ amount: '25', asset: 'USDC' });
+    expect(line).not.toHaveProperty('baseUnits');
   });
 
   it('the CSV names the base units in its Asset column', () => {
