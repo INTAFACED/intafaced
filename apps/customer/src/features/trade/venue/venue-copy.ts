@@ -6,6 +6,7 @@ export const venueCopy = defineCopy('trade.venue', {
   TEST: 'TEST',
   'Venue TEST note': 'Every figure here is a TEST figure from a TEST venue.',
   'Not known': 'not known',
+  'Liquidation none': 'none at this size: your account’s money covers it',
   'As of': 'As of {time}',
   Venue: 'Venue',
   'Trading mode': 'Trading mode',
