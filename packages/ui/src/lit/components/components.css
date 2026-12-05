@@ -1857,14 +1857,19 @@ button.lt-menu-item:focus-visible {
 
 /* Page layout (page-grid.tsx): one width, gutter and rhythm for every beta screen, from the owner's landing A and
    home A. One column under 64rem of the page's own width; the layout's columns from there; a step larger on an
-   ultra-wide screen so 2560 reads like 1440. */
+   ultra-wide screen so 2560 reads like 1440. The width and gutter are named once here, so a template room that is the
+   page's own (a reading or form page, apps/customer volt.css) takes the same ones. */
+:root {
+  --lt-page-max: 150rem;
+  --lt-page-gutter: clamp(1rem, 2vw, 2.5rem);
+}
 .lt-page {
   /* Also the kit's `room` container, so tables and templates inside take their phone form by the page's width. */
   container: lt-page room / inline-size;
   inline-size: 100%;
-  max-inline-size: 150rem;
+  max-inline-size: var(--lt-page-max);
   margin-inline: auto;
-  padding-inline: clamp(1rem, 2vw, 2.5rem);
+  padding-inline: var(--lt-page-gutter);
   padding-block: 1.25rem 3.75rem;
   box-sizing: border-box;
 }
@@ -3589,6 +3594,9 @@ a.lit-button {
   border-radius: 0.2143rem;
   background: none;
   color: var(--lit-text-2);
+  /* Its words in rem (12px on 16px lines at the desk's 14px root), so they grow with the page's text (issue 13502). */
+  font-size: 0.8571rem;
+  line-height: 1.1429rem;
   font-weight: 400;
   box-shadow: none;
 }
