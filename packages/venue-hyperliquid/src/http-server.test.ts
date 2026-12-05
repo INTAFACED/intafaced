@@ -8,6 +8,7 @@ import { typedDataDigest, type UserSignedTypedData } from './signing.js';
 import { NotRecordedError, parseRecording, replayRecording } from './recorded.js';
 import { loadOrderRecording, RECORDED_ORDER_ACCOUNT, RECORDED_ORDER_NOW_MS, runRecordedOrder } from './recorded-order.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
+import { JOURNEY_READ_HEADER } from './journey-read.js';
 
 const recorded = () =>
   new HyperliquidTestnetUserVenue({
@@ -201,5 +202,45 @@ describe('a user-signed action over HTTP', () => {
     expect(submitted).toBe(200);
     expect(outcome).toMatchObject({ definite: true, accepted: true });
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe("a journey's own read over HTTP", () => {
+  it("a request marked as the journey's is answered with the read the journey got live; an unmarked one as before", async () => {
+    const book = (ask: string) => ({ coin: 'ETH', time: 1, levels: [[{ px: '1553.8', sz: '1', n: 1 }], [{ px: ask, sz: '1', n: 1 }]] });
+    const BOOK = { type: 'l2Book', coin: 'ETH' };
+    const fetch = replayRecording({
+      label: 'TEST',
+      note: 'TEST',
+      calls: [
+        {
+          path: '/info',
+          request: { type: 'meta' },
+          status: 200,
+          answer: { universe: [{ name: 'ETH', szDecimals: 4, maxLeverage: 25 }] },
+          source: 'testnet',
+        },
+        { path: '/info', request: { type: 'spotMeta' }, status: 200, answer: { tokens: [], universe: [] }, source: 'testnet' },
+        { path: '/info', request: BOOK, status: 200, answer: book('1554.6'), source: 'testnet', journey: true },
+        { path: '/info', request: BOOK, status: 200, answer: book('1554.5'), source: 'testnet' },
+      ],
+    });
+    const { server, url } = await startHyperliquidVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', fetch });
+    try {
+      const ask = async (headers: Record<string, string>) => {
+        const res = await globalThis.fetch(`${url}/best-prices`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...headers },
+          body: JSON.stringify({ symbol: 'ETH-PERP' }),
+        });
+        expect(res.status).toBe(200);
+        return (decodeVenueWire(await res.json()) as { value: { ask: bigint } }).value.ask;
+      };
+      expect(await ask({})).toBe(parseAmount('1554.5'));
+      expect(await ask({ [JOURNEY_READ_HEADER]: '1' })).toBe(parseAmount('1554.6'));
+      expect(fetch.misses).toEqual([]);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });
