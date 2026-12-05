@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { SELF, findModels, gonePaths, plan } from './model-check.mjs';
+import { SELF, findModels, goneNames, gonePaths, plan, trackedFiles } from './model-check.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling', 'ci', 'model-check.mjs');
@@ -81,7 +81,7 @@ test('project-state#3019: a shared package file a COVERS file names runs the mod
   const dir = scratch({
     'services/svc-a/model/A.tla': '',
     'services/svc-a/model/check.sh': '',
-    'services/svc-a/model/A-COVERS.md': 'Covers `packages/p/src/k.ts`.',
+    'services/svc-a/model/A-COVERS.md': '## What it covers\n\n| Step | Code |\n| --- | --- |\n| `S` | `packages/p/src/k.ts` |\n',
     'packages/p/src/k.ts': '',
   });
   try {
@@ -231,12 +231,125 @@ test('project-state#2962: a path a COVERS.md names that is gone fails the plan b
     'services/svc-campaigns/model/COVERS.md names services/svc-campaigns/src/reward-payer.ts, which is gone: the model no longer covers it; fix COVERS.md or the model',
   ]);
   // A folder a COVERS.md names counts as there while it holds a tracked file.
-  assert.equal(
-    gonePaths(
-      ROOT,
-      findModels(ROOT, files).models,
-      files.filter((f) => !f.startsWith('services/svc-trade/src/spot/')),
-    ).length,
-    1,
-  );
+  const dir = scratch({
+    'services/svc-a/model/A.tla': '',
+    'services/svc-a/model/check.sh': '',
+    'services/svc-a/model/COVERS.md': '## What it covers\n\n| Step | Code |\n| --- | --- |\n| `S` | `packages/p/src/` |\n',
+    'packages/p/src/k.ts': '',
+  });
+  try {
+    const all = trackedFiles(dir);
+    const { models } = findModels(dir, all);
+    assert.deepEqual(gonePaths(dir, models, all), []);
+    assert.deepEqual(
+      gonePaths(
+        dir,
+        models,
+        all.filter((f) => !f.startsWith('packages/p/src/')),
+      ),
+      ['services/svc-a/model/COVERS.md names packages/p/src, which is gone: the model no longer covers it; fix COVERS.md or the model'],
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("project-state#4355 A3: every code path and name the models' COVERS files name is in the tree", () => {
+  const files = trackedRepo();
+  const { models } = findModels(ROOT, files);
+  assert.deepEqual(gonePaths(ROOT, models, files), [], 'every path a COVERS file names is there');
+  assert.deepEqual(goneNames(ROOT, models, files), [], 'every name a "What it covers" row gives is in its files');
+});
+
+test('project-state#4355 A3 planted: a stale path, a short name and a renamed function each fail the plan by name', () => {
+  const tla = '---- MODULE M ----\n====\n';
+  const cover = (row) =>
+    [
+      '# M',
+      '',
+      '```',
+      'services/svc-x/model/check.sh',
+      '```',
+      '',
+      '## What it covers',
+      '',
+      '| Model step | Code (`services/svc-x/src/pay.ts`) |',
+      '| ---------- | ---------------------------------- |',
+      row,
+      '',
+      '## Last confirmed',
+    ].join('\n');
+  const tree = (row, code = 'export function settle() {}\nexport const take = 1;\n') => ({
+    'services/svc-x/model/M.tla': tla,
+    'services/svc-x/model/check.sh': '#!/bin/sh\n',
+    'services/svc-x/model/COVERS.md': cover(row),
+    'services/svc-x/src/pay.ts': code,
+  });
+  const errorsOf = (files) => {
+    const dir = scratch(files);
+    try {
+      return plan(dir, ['docs/x.md']).errors;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  // Known good: every path and name is there, `check.sh` and `M.tla` beside COVERS.md included.
+  assert.deepEqual(errorsOf(tree('| `Settle` | `settle`, `take` |')), []);
+  // A path from the root that is gone.
+  assert.deepEqual(errorsOf(tree('| `Settle` | `settle` (`services/svc-x/src/gone.ts`) |')), [
+    'services/svc-x/model/COVERS.md names services/svc-x/src/gone.ts, which is gone: the model no longer covers it; fix COVERS.md or the model',
+  ]);
+  // A short name the check could not follow, though a file of that name exists elsewhere: svc-bank's `received-holds.ts`.
+  assert.deepEqual(errorsOf(tree('| `Settle` | `settle` (`pay.ts`) |')), [
+    'services/svc-x/model/COVERS.md names `pay.ts`, which is not a file beside it: write a code path from the repo root so the check can follow it',
+  ]);
+  // Every path still there, but the function the row names was renamed.
+  assert.deepEqual(errorsOf(tree('| `Settle` | `settle`, `take` |', 'export function settleAll() {}\nexport const take = 1;\n')), [
+    'services/svc-x/model/COVERS.md: the row "`Settle`" names `settle`, which services/svc-x/src/pay.ts no longer has: fix COVERS.md from the code, or the model',
+  ]);
+  // A dotted name is read part by part; a name in a header-less table with no file to find it in fails.
+  assert.deepEqual(errorsOf(tree('| `Settle` | `store.settle` |', 'const store = {};\nexport function settle() {}\n')), []);
+  assert.deepEqual(errorsOf(tree('| `Settle` | `store.settle` |')), [
+    'services/svc-x/model/COVERS.md: the row "`Settle`" names `store`, which services/svc-x/src/pay.ts no longer has: fix COVERS.md from the code, or the model',
+  ]);
+  const noFile = tree('| `Settle` | `settle` |');
+  noFile['services/svc-x/model/COVERS.md'] = noFile['services/svc-x/model/COVERS.md'].replace(' (`services/svc-x/src/pay.ts`)', '');
+  assert.deepEqual(errorsOf(noFile), ['services/svc-x/model/COVERS.md: the row "`Settle`" names `settle` and no file to find them in']);
+});
+
+test('project-state#4355 A3 planted: a call with arguments, a header name, prose paths and fences are read, other files are not names', () => {
+  const tla = '---- MODULE M ----\n====\n';
+  const tree = (cover, code = 'fn drive() {}\nfn with_lock() {}\nfn held_bank() {}\nfn move_() {}\n') => ({
+    'services/svc-x/model/M.tla': tla,
+    'services/svc-x/model/check.sh': '#!/bin/sh\n',
+    'services/svc-x/model/COVERS.md': cover,
+    'services/svc-x/src/pay.rs': code,
+  });
+  const table = (head, row, after = '') =>
+    ['## What it covers', '', `| Step | ${head} |`, '| --- | --- |', `| \`S\` | ${row} |`, '', after].join('\n');
+  const errorsOf = (files) => {
+    const dir = scratch(files);
+    try {
+      return plan(dir, ['docs/x.md']).errors;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const head = 'Code (`services/svc-x/src/pay.rs`, `drive`)';
+  const row = '`with_lock(d.store, &w.gate, ...)`, `held_bank(...).move_`';
+  // Known good: callee names, a header name, another kind of file, a cited line, a fenced block with backticks inside.
+  const good = table(head, `${row}, \`M.cfg\`, \`services/svc-x/src/pay.rs:2\``, '```\nlet x = `not_a_name`;\n```\n');
+  assert.deepEqual(errorsOf(tree(good)), []);
+  // A callee renamed, though its arguments are in the span.
+  assert.deepEqual(errorsOf(tree(table(head, row), 'fn drive() {}\nfn lock_with() {}\nfn held_bank() {}\nfn move_() {}\n')), [
+    'services/svc-x/model/COVERS.md: the row "`S`" names `with_lock`, which services/svc-x/src/pay.rs no longer has: fix COVERS.md from the code, or the model',
+  ]);
+  // A name in the column's header renamed.
+  assert.deepEqual(errorsOf(tree(table(head, row), 'fn steer() {}\nfn with_lock() {}\nfn held_bank() {}\nfn move_() {}\n')), [
+    'services/svc-x/model/COVERS.md: the row "Step (the header)" names `drive`, which services/svc-x/src/pay.rs no longer has: fix COVERS.md from the code, or the model',
+  ]);
+  // A path from the root written outside backticks still fails when gone (project-state#2962).
+  assert.deepEqual(errorsOf(tree(table(head, row, 'Proven by services/svc-x/src/gone.test.ts.'))), [
+    'services/svc-x/model/COVERS.md names services/svc-x/src/gone.test.ts, which is gone: the model no longer covers it; fix COVERS.md or the model',
+  ]);
 });
