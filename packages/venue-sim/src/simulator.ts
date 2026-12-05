@@ -23,6 +23,7 @@ import {
   positionModesOf,
   ordersTakenTogether,
   type AsOf,
+  type LiquidationPrice,
   type MaybeKnown,
   type VenueBuilderAccountMode,
   type VenueBuilderTotals,
@@ -5782,7 +5783,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
    * isolated-margin formula, not any real venue's; a real venue's adapter
    * reports the venue's figure.
    */
-  private liquidationPrice(market: SimMarketConfig, p: PositionState): MaybeKnown<Amount> {
+  private liquidationPrice(market: SimMarketConfig, p: PositionState): LiquidationPrice {
     // A cross position has no liquidation price of its own: the account's cross equity is judged (`crossMarginOf`).
     if (p.marginMode === 'cross') return { known: false };
     const notional = mul(p.entryPrice, p.size);
@@ -5791,7 +5792,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     const maintenance = mul(notional, rate);
     const cushion = div(sub(p.margin, maintenance), p.size, 'floor');
     const price = p.side === 'long' ? sub(p.entryPrice, cushion) : add(p.entryPrice, cushion);
-    return { known: true, value: max(ZERO, price) };
+    return price > ZERO ? { known: true, value: price } : { known: false, none: true };
   }
 
   /** The venue's liquidation rules on `symbol`; a market it liquidates nothing on refuses `not_offered`. */
