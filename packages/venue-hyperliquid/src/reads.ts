@@ -736,6 +736,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     raw: { [key: string]: Json },
     status: VenueOrderStatus | null,
     leverageOf: (coin: string) => Promise<number | null>,
+    venueStatus: string | null = null,
   ): Promise<UserVenueOrder> {
     const coin = str(raw.coin, 'order coin');
     const m = await this.marketOfCoin(coin);
@@ -774,7 +775,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
             : ('stop' as const)
           : ('user' as const);
     return {
-      ...triggerOf(raw, resolved),
+      ...triggerOf(raw, resolved, venueStatus),
       venueOrderId: raw.oid !== undefined ? String(int(raw.oid, 'oid')) : null,
       venueClientOrderId: typeof raw.cloid === 'string' ? raw.cloid.toLowerCase() : null,
       symbol: m?.symbol ?? coin,
@@ -845,7 +846,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const venueStatus = str(wrapped.status, 'historical order status');
       const status = mapOrderStatus(venueStatus);
       list.push({
-        order: withCancelReason(await this.toOrder(account, order, status === 'open' ? null : status, lev), venueStatus),
+        order: withCancelReason(await this.toOrder(account, order, status === 'open' ? null : status, lev, venueStatus), venueStatus),
         placedAt: new Date(int(order.timestamp, 'order timestamp')),
       });
     }
@@ -929,7 +930,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const status = mapOrderStatus(venueStatus);
     // An open order's part-filled state comes from its sizes.
     const order = withCancelReason(
-      await this.toOrder(account, raw, status === 'open' ? null : status, this.leverageLookup(account)),
+      await this.toOrder(account, raw, status === 'open' ? null : status, this.leverageLookup(account), venueStatus),
       venueStatus,
     );
     return this.asOf(order, typeof wrapped.statusTimestamp === 'number' ? wrapped.statusTimestamp : undefined);
@@ -1300,16 +1301,19 @@ export function withCancelReason<T extends Pick<UserVenueOrder, 'cancelReason'>>
 /**
  * A trigger order's trigger as the venue reports it: `isTrigger` with its `triggerPx`, judged on the mark price;
  * a take profit by its `orderType` ("Take Profit Market", "Take Profit Limit"), else a stop loss. It is `waiting` while the
- * order is open and was not triggered (`triggered`, or a status past open), `failed` when the venue rejected it. An
- * ordinary order, or a trigger the venue reports without its price, carries none.
+ * order is open and was not triggered, `triggered` once the venue's own status word says so (an order whose trigger fired
+ * rests as a limit order, which our status reads as open), its record says `triggered`, or its status is past open;
+ * `failed` when the venue rejected it. An ordinary order, or a trigger the venue reports without its price, carries none.
  */
 function triggerOf(
   raw: { readonly [key: string]: Json },
   status: VenueOrderStatus,
+  venueStatus: string | null,
 ): Pick<UserVenueOrder, 'trigger'> | Record<string, never> {
   if (raw.isTrigger !== true || typeof raw.triggerPx !== 'string') return {};
   const orderType = typeof raw.orderType === 'string' ? raw.orderType : '';
-  const fired = raw.triggered === true || (status !== 'open' && status !== 'canceled' && status !== 'rejected');
+  const fired =
+    venueStatus === 'triggered' || raw.triggered === true || (status !== 'open' && status !== 'canceled' && status !== 'rejected');
   return {
     trigger: {
       price: amt(raw.triggerPx, 'triggerPx'),
