@@ -32,6 +32,8 @@ const SYMBOL = 'BTC-PERP';
 const run = journeyState(`${J}-venue-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 /** The TEST open of #6 and #8: a market long of TEST 0.1 BTC, at most TEST 60100 (the TEST ladder's asks start at 60010). */
 const OPEN = { size: '0.1', worst: '60100' };
+/** The TEST leverage #6 types and signs: 10x isolated, which #8 opens at and #9 reads back. */
+const LEVERAGE = '10';
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
@@ -368,25 +370,37 @@ test(`${J} #5 chooses the margin mode: the modes the venue offers for the contra
   // Choosing changes nothing on the venue: no signature, and the balances are the same.
   expect(wallet.requests).toHaveLength(0);
   expect((await venueRecord(owner, '/balances')).value).toEqual(before.value);
-
-  // The leverage for the contract is a signed setting on the venue (an order uses it): 10x isolated, signed here.
+  // No leverage is set by choosing a mode: #6 types its own.
   await expect(margin.getByTestId('venue-leverage-current')).toHaveText('None set on the venue: sign a setting before your first order.');
-  await margin.getByRole('textbox', { name: 'Leverage (times)' }).fill('10');
-  await margin.getByRole('button', { name: 'Sign this leverage setting' }).click();
-  await continueInWallet(page);
-  await expect(margin.getByTestId('venue-outcome')).toContainText('The venue accepted it.');
-  await expect(margin.getByTestId('venue-leverage-current')).toHaveText('Set on the venue: 10x, Isolated', { timeout: 15_000 });
-  const lev = await venueRecord(owner, '/leverage', { symbol: SYMBOL });
-  expect(lev.value).toEqual({ symbol: SYMBOL, leverageBps: 100000, marginMode: 'isolated' });
-  expect((await venueRecord(owner, '/balances')).value).toEqual(before.value);
 });
 
 test(`${J} #6 types a TEST size and leverage and presses Review: initial margin, the venue's fee, our builder fee, liquidation price and the total to commit, from the venue's figures; a margin-currency mismatch is refused with both assets named`, async ({
   page,
+  stepPicture,
 }) => {
-  const { owner } = await desk(page);
-  // A margin asset that is not the contract's settle asset is refused, both assets named, before anything is sent.
+  const { owner, wallet } = await desk(page);
+  const before = await venueRecord(owner, '/balances');
+  // The person types the TEST leverage here: the contract's leverage is a signed setting on the venue (an order uses it),
+  // 10x isolated, and the review below is the venue's preview at that leverage.
+  const margin = page.getByTestId('venue-margin');
+  await margin.locator('[data-mode="isolated"] input').check();
+  await expect(margin.getByTestId('venue-leverage-current')).toHaveText('None set on the venue: sign a setting before your first order.');
+  await margin.getByRole('textbox', { name: 'Leverage (times)' }).fill(LEVERAGE);
+  await margin.getByRole('button', { name: 'Sign this leverage setting' }).click();
+  await continueInWallet(page);
+  await expect(margin.getByTestId('venue-outcome')).toContainText('The venue accepted it.');
+  await expect(margin.getByTestId('venue-leverage-current')).toHaveText(`Set on the venue: ${LEVERAGE}x, Isolated`, { timeout: 15_000 });
+  const lev = await venueRecord(owner, '/leverage', { symbol: SYMBOL });
+  expect(lev.value).toEqual({ symbol: SYMBOL, leverageBps: Number(LEVERAGE) * 10_000, marginMode: 'isolated' });
+  expect((await venueRecord(owner, '/balances')).value).toEqual(before.value);
+  const signedBefore = wallet.requests.length;
+
+  // A margin asset that is not the contract's settle asset is refused, both assets named, before anything is sent: no
+  // review opens, and nothing is prepared for or submitted to the venue.
   const ticket = page.getByTestId('venue-ticket');
+  const writes = [];
+  const onWrite = (r) => r.method() === 'POST' && /\/api\/v1\/venue\/(prepare|submit)$/.test(r.url()) && writes.push(r.url());
+  page.on('request', onWrite);
   await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
   await ticket.getByRole('option', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill(OPEN.size);
@@ -397,6 +411,12 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   await expect(ticket.getByRole('alert')).toHaveText(
     'Margin on BTC-PERP is posted in USDC; BTC cannot be used as its margin. Nothing was sent.',
   );
+  await expect(page.getByTestId('venue-review')).toHaveCount(0);
+  expect(writes).toEqual([]);
+  expect(wallet.requests.length - signedBefore).toBe(0);
+  expect((await venueRecord(owner, '/open-orders')).value).toEqual([]);
+  expect((await venueRecord(owner, '/positions')).value).toEqual([]);
+  page.off('request', onWrite);
 
   const sheet = await reviewLong(page);
   const clientId = (await line(sheet, 'client-id').innerText()).trim();
@@ -427,8 +447,9 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   const total = lock > marginAndFees ? lock : marginAndFees;
   const [shownTotal, settle] = (await text('total')).split(' ');
   expect(sameDecimal(shownTotal, fromUnits(total)) && settle === 'USDC').toBe(true);
-  await expect(line(sheet, 'leverage')).toHaveText('10x, Isolated');
+  await expect(line(sheet, 'leverage')).toHaveText(`${LEVERAGE}x, Isolated`);
   await expect(sheet.getByTestId('venue-test').first()).toHaveText('TEST');
+  await stepPicture();
 
   // Our builder fee is approved here, once, so the open in #8 asks for one signature.
   await sheet.getByRole('button', { name: 'Approve our builder fee in your wallet' }).click();
@@ -499,7 +520,7 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
   await expect(row.locator('[data-cell="mark"]')).toHaveText(p.markPrice);
   await expect(row.locator('[data-cell="unrealised"]')).toHaveText(p.unrealisedPnl);
   await expect(row.locator('[data-cell="margin"]')).toHaveText(p.margin);
-  // The leverage and margin mode as the venue reports them: 10x isolated, set in #5 and #6.
+  // The leverage and margin mode as the venue reports them: 10x isolated, typed and signed in #6.
   expect(p.leverageBps).toBe(100_000);
   expect(p.marginMode).toBe('isolated');
   await expect(row.locator('[data-cell="leverage"]')).toHaveText(`${p.leverageBps / 10_000}x Isolated`);
