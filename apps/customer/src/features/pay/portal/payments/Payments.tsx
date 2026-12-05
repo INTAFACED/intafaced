@@ -43,7 +43,7 @@ import type { ActivityItem, PaymentRefundRow } from './schemas';
  * payment that is captured but not settled says only when it is taken, and never points at a settlement that does not
  * exist. A payment that never completed has no fee at all.
  */
-export function feeNoneText(
+function feeNoneText(
   t: (key: 'pay_feeAtSettlement' | 'pay_feeFailed' | 'pay_feeOnSettlement' | 'pay_feeWhenSettles') => string,
   status: string,
 ): string {
@@ -52,7 +52,7 @@ export function feeNoneText(
   return status === 'created' || status === 'authorized' ? t('pay_feeAtSettlement') : t('pay_feeOnSettlement');
 }
 
-export const paymentHref = (id: string) => `/pay/payments/${encodeURIComponent(id)}`;
+const paymentHref = (id: string) => `/pay/payments/${encodeURIComponent(id)}`;
 
 /** `/pay/payments`: the server filters and pages the list; the totals above it say which period they cover. */
 export function Payments({ portal, merchantId }: { portal: PortalApi; merchantId: string }) {

@@ -45,7 +45,7 @@ export interface IntervalOption {
   intervalMs?: number;
 }
 
-export const INTERVALS = {
+const INTERVALS = {
   markets: 300_000,
   tickers: 10_000,
   ticker: 5_000,

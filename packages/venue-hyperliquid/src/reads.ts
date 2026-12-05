@@ -996,6 +996,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         feeAsset: str(f.feeToken, 'feeToken'),
         realisedPnl: perp && !dir.startsWith('Open') ? amt(f.closedPnl, 'closedPnl') : null,
         filledAt: new Date(int(f.time, 'fill time')),
+        ...(perp && typeof f.startPosition === 'string' ? { positionBefore: amt(f.startPosition, 'fill startPosition') } : {}),
       });
     }
     list.sort(

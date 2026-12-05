@@ -99,16 +99,3 @@ export async function withBlueprintSpan<T>(name: string, attributes: BlueprintSp
     }
   });
 }
-
-export async function withSpan<T>(name: string, fn: () => Promise<T>): Promise<T> {
-  return tracer.startActiveSpan(name, async (span) => {
-    try {
-      return await fn();
-    } catch (err) {
-      span.setStatus({ code: SpanStatusCode.ERROR });
-      throw err;
-    } finally {
-      span.end();
-    }
-  });
-}

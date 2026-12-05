@@ -20,7 +20,7 @@ const KINDS: Readonly<Record<Exclude<LedgerTab, 'all' | 'ledger'>, ReadonlySet<A
 };
 
 /** The tab Activity opens on when the address names none, or names one that does not exist. */
-export const DEFAULT_TAB: Tab = 'all';
+const DEFAULT_TAB: Tab = 'all';
 
 /** `?tab=orders`. Nothing, or anything unknown, reads as All (the first tab). */
 export function tabFromSearch(search: string): Tab {

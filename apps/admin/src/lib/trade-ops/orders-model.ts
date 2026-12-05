@@ -9,7 +9,7 @@ import type { AdminOrderRow } from './reads';
 
 export const PAGE_SIZES = [50, 100, 200, 500] as const;
 export type PageSize = (typeof PAGE_SIZES)[number];
-export const DEFAULT_PAGE_SIZE: PageSize = 200;
+const DEFAULT_PAGE_SIZE: PageSize = 200;
 
 /** The page size from a URL value. Anything not in the list falls back to the default, and the result is always sent explicitly. */
 export function parsePageSize(raw: string | string[] | undefined): PageSize {
@@ -154,7 +154,7 @@ export function explainHold(reason: string | null): HoldExplanation {
   }
 }
 
-export const CSV_COLUMNS = [
+const CSV_COLUMNS = [
   'id',
   'account',
   'market',

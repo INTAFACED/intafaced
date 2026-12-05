@@ -18,7 +18,7 @@ import {
 } from '../../execution/fixtures.ts';
 import { TEST_NOW as OTC_NOW, TEST_QUOTES, TEST_FILL } from '../../otc/fixtures.ts';
 
-export { EXEC_NOW, OTC_NOW, TEST_MARKET, TEST_QUOTES, TEST_BATCH, testChain };
+export { EXEC_NOW, OTC_NOW, TEST_QUOTES };
 /** The fake signed-in user the harness page commits (main.tsx). */
 export const USER_ID = '00000000-0000-4000-8000-000000000001';
 
@@ -88,7 +88,7 @@ function wireSpot(m) {
 
 const trpcOk = (data) => ({ status: 200, json: { result: { data } } });
 /** A typed refusal exactly as the trade service sends it. */
-export const trpcRefusal = (code, message = 'Refused') => ({
+const trpcRefusal = (code, message = 'Refused') => ({
   status: 412,
   json: { error: { message, code: -32012, data: { code: 'PRECONDITION_FAILED', httpStatus: 412, cause: { code } } } },
 });

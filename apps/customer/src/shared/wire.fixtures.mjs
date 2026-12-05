@@ -1,7 +1,7 @@
 // Illustrative data for the screen tests (Home, Money, the boot frame, the look pictures) only. Not real balances or prices: the numbers are invented but
 // consistent, so the test can check the hero against the sum of its parts. These are WIRE shapes: the
 // exact JSON the exchange REST API sends, so the real data layer (apps/customer/src/data) parses them.
-export const HOUR = 3_600_000;
+const HOUR = 3_600_000;
 
 const wireMarket = (base, quote, tickSize, lotSize = '0.0001') => ({
   id: `${base}-${quote}`,

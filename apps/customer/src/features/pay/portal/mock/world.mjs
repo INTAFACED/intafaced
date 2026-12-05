@@ -12,10 +12,10 @@
 //     than the same customer's last-30-days figure.
 //   - A payout line appears in the statement only when its settlement was actually paid out.
 //   - There is one list of payout destinations, and every page that names a destination names one of them.
-import { DAY, MERCHANT_ID, USER_ID, hex, iso } from './ids.mjs';
+import { DAY, MERCHANT_ID, hex, iso } from './ids.mjs';
 
 const U = 1_000_000n;
-export const SCALE = { USDT: 6, USD: 2 };
+const SCALE = { USDT: 6, USD: 2 };
 export const RULE = { feeBps: 150, flatFee: '0.30' };
 
 export const toU = (value) => {
@@ -33,12 +33,11 @@ export const fromU = (units, min = 2) => {
 const unitOf = (asset) => 10n ** BigInt(6 - (SCALE[asset] ?? 6));
 const ceilTo = (value, unit) => ((value + unit - 1n) / unit) * unit;
 /** The fee rule, in micro-units: 1.5% rounded up to the asset's smallest unit, plus 0.30. */
-export const feeUnits = (amount, asset) =>
-  ceilTo((toU(amount) * BigInt(RULE.feeBps) + 9_999n) / 10_000n, unitOf(asset)) + toU(RULE.flatFee);
-export const feeFor = (amount, asset) => fromU(feeUnits(amount, asset));
-export const sum = (values) => values.reduce((total, value) => total + value, 0n);
+const feeUnits = (amount, asset) => ceilTo((toU(amount) * BigInt(RULE.feeBps) + 9_999n) / 10_000n, unitOf(asset)) + toU(RULE.flatFee);
+const feeFor = (amount, asset) => fromU(feeUnits(amount, asset));
+const sum = (values) => values.reduce((total, value) => total + value, 0n);
 
-export const PAYMENT_COUNT = 135;
+const PAYMENT_COUNT = 135;
 const SPACING = 8 * 3600_000;
 const TAKEN = ['captured', 'settled', 'refunded', 'disputed'];
 export const isTaken = (status) => TAKEN.includes(status);
@@ -73,10 +72,10 @@ const SETTLEMENTS = [
   ['bb000001', 'TEST-2026-W39', 'USDT', 'paid_out'],
 ];
 /** Hours after a statement is finalised that a paid-out settlement was sent (the approval rounds happen in between). */
-export const PAYOUT_SENT_AFTER = 21 * 3600_000;
+const PAYOUT_SENT_AFTER = 21 * 3600_000;
 const USDT_GROUP_SIZES = { bb000001: 5, bb000002: 5, bb000003: 5, bb000004: 5, bb000006: 3 };
 
-export const DESTINATIONS = [
+const DESTINATIONS = [
   {
     id: 'dd100001-0000-4000-8000-000000000001',
     railId: 'crypto-native',
@@ -588,5 +587,3 @@ function attachAggregates(world, now) {
     return { clearing: last?.runningClearing ?? 0n, proceeds: last?.runningProceeds ?? 0n };
   };
 }
-
-export { USER_ID };

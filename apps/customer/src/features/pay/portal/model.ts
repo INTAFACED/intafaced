@@ -1,5 +1,5 @@
 import { parseAmount } from '../../../shared/money';
-import type { Freshness, HaltScope, HaltStatus, Invitation, PaymentEvent, Series, Snapshot } from './schemas';
+import type { Freshness, HaltScope, HaltStatus, PaymentEvent, Series, Snapshot } from './schemas';
 import { capKinds } from './schemas';
 
 /**
@@ -87,7 +87,6 @@ const BAD_NAME = /[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028\u202
 
 export const nameProblem = (value: string) => [...value.trim()].length > 120 || BAD_NAME.test(value.trim());
 
-export const pendingFor = (invitations: readonly Invitation[]) => invitations.length;
 
 /** A fresh request id. It is the key that makes a retry safe, so it is never made without randomness: no crypto, no id. */
 export function newRequestId(): string {
@@ -106,16 +105,16 @@ export function shortId(id: string): string {
   return id.length > 13 ? `${id.slice(0, 8)}…` : id;
 }
 
-export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const isUuid = (value: string) => UUID.test(value);
 
 /** Page sizes the list reads accept: the service takes a limit up to 200 and no cursor. */
-export const LIST_LIMITS = [25, 50, 100, 200] as const;
+const LIST_LIMITS = [25, 50, 100, 200] as const;
 
-export const DEFAULT_LIMIT = 25;
+const DEFAULT_LIMIT = 25;
 
-export const MAX_LIMIT = 200;
+const MAX_LIMIT = 200;
 
 export const nextLimit = (current: number): number => LIST_LIMITS.find((n) => n > current) ?? MAX_LIMIT;
 
@@ -144,7 +143,6 @@ export const compareAmounts = (a: string, b: string) => {
   return x === y ? 0 : x < y ? -1 : 1;
 };
 
-export const assetsIn = (rows: ReadonlyArray<{ assetId: string }>): string[] => [...new Set(rows.map((r) => r.assetId))].sort();
 
 export const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
 

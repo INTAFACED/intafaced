@@ -82,7 +82,7 @@ const orNull = (v: string) => (clean(v) === '' ? null : clean(v));
 const ADDRESS_FIELDS = ['line1', 'line2', 'city', 'region', 'postalCode', 'country'] as const;
 
 /** The address typed in the form, or null when every address box is empty. */
-export function formAddress(form: ProfileForm): Address | null {
+function formAddress(form: ProfileForm): Address | null {
   if (ADDRESS_FIELDS.every((k) => clean(form[k]) === '')) return null;
   return {
     line1: clean(form.line1),

@@ -21,11 +21,11 @@ import { attemptSchema, isoDate, enrolmentRow } from '@intafaced/contracts/custo
 type Failure = Extract<ApiResult<never>, { ok: false }>;
 
 /** One attempt, as the attempts list returns it: scored, or with its result hidden until a date (AC-progress-02). */
-export function attemptFor(slug: string) {
+function attemptFor(slug: string) {
   return attemptSchema.refine((attempt) => attempt.slug === slug && (attempt.score === null || attempt.score <= attempt.maxScore!));
 }
 export type Attempt = z.infer<ReturnType<typeof attemptFor>>;
-export const attemptsFor = (slug: string) => z.array(attemptFor(slug));
+const attemptsFor = (slug: string) => z.array(attemptFor(slug));
 
 /** The published quiz for one lesson (AC-quizzes-03). The service never sends the answer key. */
 export const readQuiz = (api: ApiClient, slug: string, signal?: AbortSignal) =>

@@ -86,7 +86,7 @@ export function readEffectiveFees(ctx: TradeCtx): Promise<Outcome<EffectiveFees>
   return edgeCall(ctx, { method: 'GET', path: '/api/v1/admin/fees', parse: parseEffectiveFees });
 }
 
-export const LIFECYCLE_STATES = [
+const LIFECYCLE_STATES = [
   'DRAFT',
   'REVIEW',
   'APPROVED',

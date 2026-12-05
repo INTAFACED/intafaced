@@ -397,7 +397,7 @@ export function TopBar({
         </div>
         {children}
       </header>
-      {session ? null : (
+      {session || restoring ? null : (
         <div className="tb-switch-row min-[1280px]:hidden">
           <ShellSwitch current="exchange" here={here} />
         </div>

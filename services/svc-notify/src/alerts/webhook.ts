@@ -31,7 +31,7 @@ import https from 'node:https';
 import { BlockList, isIP } from 'node:net';
 import type { Sql } from 'postgres';
 
-export const NOTIFY_ALERT_WEBHOOK_PORTS_UNSET = 'notify.alert_webhook_ports_unset' as const;
+const NOTIFY_ALERT_WEBHOOK_PORTS_UNSET = 'notify.alert_webhook_ports_unset' as const;
 
 export type AlertWebhookRefusal =
   | typeof NOTIFY_ALERT_WEBHOOK_PORTS_UNSET
@@ -173,7 +173,7 @@ function hostOf(url: URL): string {
  * The address this endpoint is posted to: every address its name resolves to must be allowed, so a name that answers with one
  * public and one private address is refused rather than raced. Throws `alert.webhook_private_address` or `.._unresolvable`.
  */
-export async function resolveAllowed(url: URL, policy: AlertWebhookPolicy, resolve: Resolve): Promise<{ address: string; family: 4 | 6 }> {
+async function resolveAllowed(url: URL, policy: AlertWebhookPolicy, resolve: Resolve): Promise<{ address: string; family: 4 | 6 }> {
   const host = hostOf(url);
   const literal = isIP(host);
   let addresses: readonly { address: string; family: number }[];
@@ -266,7 +266,7 @@ export function causeOfStatus(status: number): WebhookCause {
   return 'refused';
 }
 
-export const isResendable = (cause: WebhookCause): boolean => cause === 'unavailable' || cause === 'unreachable';
+const isResendable = (cause: WebhookCause): boolean => cause === 'unavailable' || cause === 'unreachable';
 
 export type PostWebhook = (url: string, body: string, idempotencyKey: string) => Promise<{ status: number | null; cause: WebhookCause }>;
 

@@ -25,7 +25,6 @@ export type ProfileFields = Omit<BusinessProfile, 'merchantId' | 'version' | 'se
 export const SENSITIVE_KEYS = ['legalName', 'address', 'statementDescriptor', 'industry'] as const;
 export type SensitiveKey = (typeof SENSITIVE_KEYS)[number];
 
-export const profileChangeStatuses = ['applied', 'applied_pre_kyb', 'pending', 'pending_review', 'rejected', 'conflict'] as const;
 export type ProfileChange = z.infer<typeof profileChangeSchema>;
 
 export type Progress = z.infer<typeof progressSchema>;

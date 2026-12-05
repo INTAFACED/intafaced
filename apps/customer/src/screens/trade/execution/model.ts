@@ -41,12 +41,12 @@ export function newNonce(): string {
   return crypto.randomUUID().replace(/-/g, '').slice(0, 12);
 }
 export const algoClientId = (nonce: string): string => `algo-${nonce}`;
-export const SCALED_TAG = 'scl-';
+const SCALED_TAG = 'scl-';
 export const scaledPrefix = (nonce: string): string => `${SCALED_TAG}${nonce}-`;
 export const scaledId = (nonce: string, index: number): string => `${scaledPrefix(nonce)}${index}`;
 export const matchesPrefix = (clientOrderId: string | null | undefined, prefix: string): boolean =>
   Boolean(clientOrderId) && clientOrderId!.startsWith(prefix);
-export const ICEBERG_TAG = 'ice-';
+const ICEBERG_TAG = 'ice-';
 export const icebergClientId = (nonce: string): string => `${ICEBERG_TAG}${nonce}`;
 export const isScaledId = (clientOrderId: string | null | undefined): boolean => matchesPrefix(clientOrderId, SCALED_TAG);
 /** `scl-<nonce>-` of an id placed by this room, or null for any other id. */
@@ -69,8 +69,8 @@ export function ownsNote(room: 'scaled' | 'iceberg' | 'algo' | 'execCancel', pen
 
 /** The room refuses a plan with more slices than this, so one typo cannot ask for thousands of child orders. */
 export const MAX_SLICES = 500;
-export const MIN_DURATION_MS = 1_000;
-export const MAX_DURATION_MS = 86_400_000;
+const MIN_DURATION_MS = 1_000;
+const MAX_DURATION_MS = 86_400_000;
 export const DURATION_PRESETS: ReadonlyArray<{ id: '5m' | '15m' | '1h' | '4h'; ms: number }> = [
   { id: '5m', ms: 300_000 },
   { id: '15m', ms: 900_000 },

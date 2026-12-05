@@ -241,31 +241,4 @@ export function HaltBanner({
   );
 }
 
-/** Ordered steps with no clock where the service keeps none: it says so once instead of inventing times. */
-export function Steps({
-  items,
-  label,
-}: {
-  items: ReadonlyArray<{ title: string; detail?: string; state: 'done' | 'current' | 'todo' | 'bad' }>;
-  label: string;
-}) {
-  const { t } = portalCopy.useCopy();
-  return (
-    <ol className="pp-timeline pp-steps-list" aria-label={label}>
-      {items.map((item, i) => (
-        <li key={i} className={`pp-stepitem pp-stepitem--${item.state}`}>
-          <span className="pp-timeline-dot" aria-hidden="true" />
-          <div>
-            <strong>
-              {item.title}
-              <span className="lt-sr"> ({t(`stepItem_${item.state}` as 'stepItem_done')})</span>
-            </strong>
-            {item.detail && <p className="lt-muted">{item.detail}</p>}
-          </div>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 export type { PayoutState };

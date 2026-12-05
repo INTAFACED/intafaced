@@ -68,7 +68,7 @@ import type { IdentityState } from './identity-state';
 import type { z } from 'zod';
 import { dateTimeFormatter, localeDateTime } from '@intafaced/i18n/display';
 
-export const ACTIVITY_HREF = '/money/activity?tab=transfers';
+const ACTIVITY_HREF = '/money/activity?tab=transfers';
 const SUPPORT_HREF = '/support';
 /** "Available" shows what the customer holds, never more (rounded down), like Money does. */
 const BALANCE_PLACES = 8;

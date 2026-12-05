@@ -44,7 +44,7 @@ import { type PayRefundItem as RefundItem, payRefundStatusSchema } from '@intafa
 
 type Words = ReturnType<typeof mc.useCopy>['t'];
 
-export const refundHref = (id: string) => `/pay/refunds/${encodeURIComponent(id)}`;
+const refundHref = (id: string) => `/pay/refunds/${encodeURIComponent(id)}`;
 const TONE: Record<RefundItem['status'], StatusTone> = { posted: 'action', settled: 'done', reversed: 'failed' };
 export function RefundChip({ status }: { status: RefundItem['status'] }) {
   const { t } = mc.useCopy();

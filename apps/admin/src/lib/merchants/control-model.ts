@@ -89,7 +89,7 @@ const isBps = (v: unknown): v is number => isInt(v) && v >= 0 && v <= 10_000;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 const isIso = (v: unknown): v is string => isStr(v) && ISO.test(v) && Number.isFinite(Date.parse(v));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const SLUG = /^[a-z][a-z0-9_-]{1,31}$/;
+const SLUG = /^[a-z][a-z0-9_-]{1,31}$/;
 const isDec = (v: unknown): v is string => isDecimalString(v);
 
 function listOf<T>(raw: unknown, each: (x: unknown) => T | null): T[] | null {
@@ -239,7 +239,7 @@ export function capLimitText(cap: PayCap): string {
 }
 
 export const LAYER_LABEL: Record<PricingRuleView['layer'], string> = { global: 'Global', tier: 'Tier', merchant: 'This merchant' };
-export const LAYER_RANK: Record<PricingRuleView['layer'], number> = { merchant: 3, tier: 2, global: 1 };
+const LAYER_RANK: Record<PricingRuleView['layer'], number> = { merchant: 3, tier: 2, global: 1 };
 
 export interface UsageMeter {
   /** 0 to 1000, for the bar width only. Null when usage is not measured (a per-payment cap has no counter). */

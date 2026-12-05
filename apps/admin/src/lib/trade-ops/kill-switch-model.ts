@@ -10,9 +10,9 @@ import { blocked, ok, refused, unknown, type Outcome } from './outcome';
  */
 
 /** The only module this room switches. Fixed: the desk never offers another module. */
-export const TRADE_MODULE = 'trade' as const;
-export const REASON_MIN = 12;
-export const REASON_MAX = 500;
+const TRADE_MODULE = 'trade' as const;
+const REASON_MIN = 12;
+const REASON_MAX = 500;
 
 export type TradeSwitchState =
   | {
@@ -50,7 +50,7 @@ export function killStateOutcome(state: ControlPlaneState, asOf: string = new Da
 }
 
 /** Audit entries newest first (the edge already sends them that way; sorted here so the page never depends on it). */
-export function auditNewestFirst(audit: readonly AuditEntry[]): AuditEntry[] {
+function auditNewestFirst(audit: readonly AuditEntry[]): AuditEntry[] {
   return [...audit].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
 

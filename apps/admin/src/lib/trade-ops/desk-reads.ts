@@ -40,8 +40,8 @@ import {
  * service. A page size is always sent: the service refuses a blank one rather than inventing it.
  */
 
-export const POSITIONS_PAGE_SIZE = 100;
-export const DESK_PAGE_SIZE = 100;
+const POSITIONS_PAGE_SIZE = 100;
+const DESK_PAGE_SIZE = 100;
 
 /** admin.positions.list. `accountId` is the user id; `market` is a market uuid. */
 export function readPositions(
@@ -200,7 +200,7 @@ export function carryOutBust(
   );
 }
 
-export const TRADE_AUDIT_PAGE_SIZE = 200;
+const TRADE_AUDIT_PAGE_SIZE = 200;
 
 /** admin.audit.feed: svc-trade's operator audit, oldest first, filtered by kind and account. */
 export function readTradeAudit(

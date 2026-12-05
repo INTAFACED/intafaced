@@ -95,7 +95,7 @@ export interface ChatProfileSource {
 }
 
 /** Identity not wired: every account reads unread, never an invented type. */
-export const UNREAD_PROFILES: ChatProfileSource = { profileOf: async () => null };
+const UNREAD_PROFILES: ChatProfileSource = { profileOf: async () => null };
 
 /**
  * svc-identity's `GET /internal/campaign-participant/:userId` (`campaignParticipantSchema`), which answers the account
@@ -160,7 +160,7 @@ export function agentsNow(staff: readonly Pick<StaffMember, 'availability'>[]): 
 
 const b64 = (value: string | Buffer) => Buffer.from(value).toString('base64url');
 const mac = (secret: string, payload: string) => createHmac('sha256', secret).update(`support.chat.identity.v1:${payload}`).digest();
-export const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 
 /** A claim naming one account, signed by svc-support, working until `expiresAt`. */
 export function signIdentityClaim(secret: string, userId: string, expiresAt: Date): string {

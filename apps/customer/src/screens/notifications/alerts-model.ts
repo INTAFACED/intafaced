@@ -14,7 +14,7 @@ import {
   type PriceAlert,
 } from './notify-api';
 
-export const PRICE_MAX = 64;
+const PRICE_MAX = 64;
 
 /** A positive decimal as the service accepts it: digits, one optional fraction, at least one non-zero digit. No signs, exponents or separators. */
 export function validPrice(raw: string): boolean {

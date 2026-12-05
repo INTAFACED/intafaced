@@ -112,7 +112,7 @@ export type StateAuthority =
  * key this console cannot resolve is drawn as a plan entry — never as a live
  * gate. The console must never claim more control than the platform has.
  */
-export function controlEffect(enforcement: FlagEnforcement): ControlEffect {
+function controlEffect(enforcement: FlagEnforcement): ControlEffect {
   switch (enforcement.kind) {
     case 'operator-api':
       return 'live';
@@ -221,19 +221,6 @@ export function darkButServing(states: readonly FlagState[]): FlagState[] {
  */
 export function runtimeUnknown(states: readonly FlagState[]): FlagState[] {
   return states.filter((s) => s.runtimeUnknown);
-}
-
-/**
- * Every row whose `enabled` is a registry fact rather than a platform fact.
- *
- * FAILS CLOSED IN THE HONESTY DIRECTION. Membership is the default: a row earns
- * its way OUT of this set only by being killed at a perimeter this console read
- * back. A flag whose state cannot be determined is therefore never presented as
- * a determined state — in either direction, so a capability is never drawn as
- * off any more than it is drawn as on.
- */
-export function stateNotReadFromPlatform(states: readonly FlagState[]): FlagState[] {
-  return states.filter((s) => s.stateAuthority === 'registry');
 }
 
 export interface ModuleGroup {
