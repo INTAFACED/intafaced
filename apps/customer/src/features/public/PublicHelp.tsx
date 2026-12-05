@@ -363,7 +363,7 @@ export function PublicHelp() {
           <>
             <span lang="zxx">{loaded.articles.length}</span> {t('loaded')} · {t('window')} <span lang="zxx">{loaded.limit}</span>
           </>
-        ) : (
+        ) : visible?.status === 'failed' ? null : (
           t('loadingCatalogue')
         )}
       </p>

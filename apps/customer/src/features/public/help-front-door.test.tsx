@@ -42,6 +42,7 @@ vi.mock('../more/support-contact', () => ({
   useSupportContact: () => ({ status: 'ready', email: null, phone: null, chatHours: null }),
 }));
 
+import { authoredRefusal } from '../../shared/api';
 import { PublicHelp } from './PublicHelp';
 
 let host: HTMLDivElement, root: Root;
@@ -184,6 +185,17 @@ describe('the help centre front door', () => {
     await mount();
     expect(host.querySelector('[data-testid="action-required"]')).toBeNull();
     expect(host.querySelector('[data-testid="action-required-unread"]')!.textContent).toContain('could not check');
+  });
+
+  it('when the answers fail to load, the status line stops saying they are loading (#13183)', async () => {
+    world.query = async (_m, procedure) =>
+      procedure === 'kbLibrary'
+        ? { ok: true, data: { categories: [] } }
+        : authoredRefusal('unreachable', { key: 'gatewayUnreachable' }, 502);
+    await mount();
+    expect(host.querySelector('[data-testid="failure"]')).not.toBeNull();
+    expect(host.textContent).toContain('Trying again reloads the same list of answers.');
+    expect(host.textContent).not.toContain('Loading published answers');
   });
 
   it('a signed-out visitor never asks for the waiting count', async () => {
