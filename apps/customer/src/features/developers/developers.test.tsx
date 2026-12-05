@@ -235,14 +235,14 @@ describe("the portal on the desk's kit (#13328)", () => {
       .split('<li')
       .filter((item) => /data-section-state="/.test(item));
 
-  it('draws every section as a row with its state at the end: a tag when its page is elsewhere or waits, an arrow when it is here', () => {
+  it('draws every section as a row with its state at the end: its state in words when its page is elsewhere or waits, an arrow when it is here', () => {
     const rows = items();
     expect(rows).toHaveLength(SECTIONS.length);
     for (const row of rows) {
       expect(row).toMatch(/^ class="lt-row lt-row-between"/);
       const end = row.slice(row.indexOf('</a>'));
       if (row.includes('data-section-state="page"')) expect(end).toContain('lt-arrow-go');
-      else expect(end).toMatch(/class="lit-tag"[^>]*>(Published|Not in this beta|Not published)/);
+      else expect(end).toMatch(/<small class="lt-hint">(Published|Not in this beta|Not published)/);
     }
   });
 

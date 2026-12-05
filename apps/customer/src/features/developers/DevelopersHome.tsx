@@ -1,6 +1,6 @@
 // volt-room: /developers
 import { useMemo, useState, type FormEvent } from 'react';
-import { Button, Field, Tag } from '@intafaced/ui/lit';
+import { Button, Field } from '@intafaced/ui/lit';
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { betaDropsLink } from '../../app/beta-links';
 import { developersCopy } from './developers-copy';
@@ -69,7 +69,7 @@ export function DevelopersHome() {
                         {state ? (
                           <>
                             {' '}
-                            <Tag tone={section.published ? 'accent' : 'neutral'}>{state}</Tag>
+                            <small className="lt-hint">{state}</small>
                           </>
                         ) : (
                           <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
