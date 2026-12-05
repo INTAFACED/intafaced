@@ -826,7 +826,7 @@ test('planted: a screen no journey opened takes none from the registry that load
   const desk = `${SRC}/screens/trade/perps`;
   const real = customerImporters();
   const own = (f) => f.startsWith(`${desk}/`);
-  // /trade/futures opens the desk since #11379; planted here is the desk before it, loaded by the registry alone.
+  // /trade/futures alone opens the desk now (#13518); planted here is the desk as it was, loaded by the registry alone.
   const opener = `${SRC}/screens/trade/futures/index.tsx`;
   const every = LOADERS.journeys.map((_, i) => i);
   const [bank] = LOADERS.customer[`${SRC}/features/bank/Cards.tsx`];
@@ -846,7 +846,7 @@ test('planted: a screen no journey opened takes none from the registry that load
     importers: Object.fromEntries(
       Object.entries(real.importers)
         .filter(([f]) => own(f))
-        .map(([f, by]) => [f, by.filter((one) => one !== opener)]),
+        .map(([f, by]) => [f, by.map((one) => (one === opener ? `${SRC}/app/screens.ts` : one))]),
     ),
     screens: [`${desk}/index.tsx`],
   };
@@ -873,7 +873,10 @@ test('planted: a screen no journey opened takes none from the registry that load
 });
 
 test('customerImporters: a screen loaded the ordinary way too, or one that only passes a component on, is not told apart', () => {
-  assert.ok(customerImporters().screens?.includes(`${SRC}/screens/trade/perps/index.tsx`), 'screens.ts loads the desk only when it opens');
+  assert.ok(
+    customerImporters().screens?.includes(`${SRC}/screens/trade/futures/index.tsx`),
+    'screens.ts loads the desk only when it opens',
+  );
   const dir = mkdtempSync(join(tmpdir(), 'reach-screens-'));
   const put = (f, text) => {
     mkdirSync(join(dir, SRC, posix.dirname(f)), { recursive: true });
