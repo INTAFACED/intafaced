@@ -1,12 +1,10 @@
 {
-  "inputs": {
-    "POST /api/v1/promotions": { "sample": "{}", "sample-nulls": "{}" }
-  },
+  "inputs": { "POST /api/v1/promotions": { "sample": "{}", "sample-nulls": "{}" } },
   "bodies": [
     "{\"statusCode\":400,\"code\":\"FST_ERR_CTP_EMPTY_JSON_BODY\",\"error\":\"Bad Request\",\"message\":\"Body cannot be empty when content-type is set to 'application/json'\"}",
     "{\"ok\":false,\"error\":\"trade.unauthenticated\",\"message\":\"signed principal required\",\"created\":false,\"posted\":false,\"rebateBps\":null}",
     "{\"ok\":false,\"error\":\"trade.permission_denied\",\"message\":\"Scope \\\"trade:write\\\" is required\",\"created\":false,\"posted\":false,\"rebateBps\":null}",
-    "{\"ok\":false,\"error\":\"trade.promo_budget_unset\",\"message\":\"TRADE_PROMO_BUDGET is unset — refuse create-promo rather than invent a budget\",\"created\":false,\"posted\":false,\"rebateBps\":null}"
+    "{\"ok\":false,\"error\":\"trade.promo_budget_unset\",\"message\":\"TRADE_PROMO_BUDGET is unset \u2014 refuse create-promo rather than invent a budget\",\"created\":false,\"posted\":false,\"rebateBps\":null}"
   ],
   "answers": {
     "POST /api/v1/promotions": {
@@ -23,7 +21,6 @@
       "absent svc-token": [400, 0],
       "absent svc-support": [400, 0],
       "absent svc-market": [400, 0],
-      "absent svc-fix": [400, 0],
       "absent svc-agents": [400, 0],
       "absent svc-tax": [400, 0],
       "null anon": [401, 1],
@@ -39,7 +36,6 @@
       "null svc-token": [401, 1],
       "null svc-support": [401, 1],
       "null svc-market": [401, 1],
-      "null svc-fix": [401, 1],
       "null svc-agents": [401, 1],
       "null svc-tax": [401, 1],
       "wrong-type anon": [401, 1],
@@ -55,7 +51,6 @@
       "wrong-type svc-token": [401, 1],
       "wrong-type svc-support": [401, 1],
       "wrong-type svc-market": [401, 1],
-      "wrong-type svc-fix": [401, 1],
       "wrong-type svc-agents": [401, 1],
       "wrong-type svc-tax": [401, 1],
       "empty anon": [401, 1],
@@ -71,7 +66,6 @@
       "empty svc-token": [401, 1],
       "empty svc-support": [401, 1],
       "empty svc-market": [401, 1],
-      "empty svc-fix": [401, 1],
       "empty svc-agents": [401, 1],
       "empty svc-tax": [401, 1],
       "sample anon": [401, 1],
@@ -87,7 +81,6 @@
       "sample svc-token": [401, 1],
       "sample svc-support": [401, 1],
       "sample svc-market": [401, 1],
-      "sample svc-fix": [401, 1],
       "sample svc-agents": [401, 1],
       "sample svc-tax": [401, 1],
       "sample-nulls anon": [401, 1],
@@ -103,7 +96,6 @@
       "sample-nulls svc-token": [401, 1],
       "sample-nulls svc-support": [401, 1],
       "sample-nulls svc-market": [401, 1],
-      "sample-nulls svc-fix": [401, 1],
       "sample-nulls svc-agents": [401, 1],
       "sample-nulls svc-tax": [401, 1]
     }

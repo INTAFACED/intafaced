@@ -1,7 +1,5 @@
 {
-  "inputs": {
-    "POST /api/v1/signals/webhook/:webhookId": { "sample": "{}", "sample-nulls": "{}" }
-  },
+  "inputs": { "POST /api/v1/signals/webhook/:webhookId": { "sample": "{}", "sample-nulls": "{}" } },
   "bodies": [
     "{\"statusCode\":400,\"code\":\"FST_ERR_CTP_EMPTY_JSON_BODY\",\"error\":\"Bad Request\",\"message\":\"Body cannot be empty when content-type is set to 'application/json'\"}",
     "{\"statusCode\":500,\"error\":\"Internal Server Error\",\"message\":\"replay stub: sql\"}"
@@ -21,7 +19,6 @@
       "absent svc-token": [400, 0],
       "absent svc-support": [400, 0],
       "absent svc-market": [400, 0],
-      "absent svc-fix": [400, 0],
       "absent svc-agents": [400, 0],
       "absent svc-tax": [400, 0],
       "null anon": [500, 1],
@@ -37,7 +34,6 @@
       "null svc-token": [500, 1],
       "null svc-support": [500, 1],
       "null svc-market": [500, 1],
-      "null svc-fix": [500, 1],
       "null svc-agents": [500, 1],
       "null svc-tax": [500, 1],
       "wrong-type anon": [500, 1],
@@ -53,7 +49,6 @@
       "wrong-type svc-token": [500, 1],
       "wrong-type svc-support": [500, 1],
       "wrong-type svc-market": [500, 1],
-      "wrong-type svc-fix": [500, 1],
       "wrong-type svc-agents": [500, 1],
       "wrong-type svc-tax": [500, 1],
       "empty anon": [500, 1],
@@ -69,7 +64,6 @@
       "empty svc-token": [500, 1],
       "empty svc-support": [500, 1],
       "empty svc-market": [500, 1],
-      "empty svc-fix": [500, 1],
       "empty svc-agents": [500, 1],
       "empty svc-tax": [500, 1],
       "sample anon": [500, 1],
@@ -85,7 +79,6 @@
       "sample svc-token": [500, 1],
       "sample svc-support": [500, 1],
       "sample svc-market": [500, 1],
-      "sample svc-fix": [500, 1],
       "sample svc-agents": [500, 1],
       "sample svc-tax": [500, 1],
       "sample-nulls anon": [500, 1],
@@ -101,7 +94,6 @@
       "sample-nulls svc-token": [500, 1],
       "sample-nulls svc-support": [500, 1],
       "sample-nulls svc-market": [500, 1],
-      "sample-nulls svc-fix": [500, 1],
       "sample-nulls svc-agents": [500, 1],
       "sample-nulls svc-tax": [500, 1]
     }

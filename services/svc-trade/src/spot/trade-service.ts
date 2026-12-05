@@ -62,7 +62,6 @@ import type { RankPerksSource } from './rank-perks.js';
 import { UNWIRED_IFC_DISCOUNT, type IfcDiscountSource } from './fee-ifc.js';
 import { NoopAffiliateAccrue, type AffiliateAccruePort } from './affiliate-accrue.js';
 import { NoopAffiliatePayout, type AffiliatePayoutPort } from './affiliate-payout.js';
-import { NoopDropCopyIngest, type DropCopyIngestPort } from './drop-copy-ingest.js';
 import { NoSubAccounts, type SubAccountOwnershipSource } from './sub-account-ownership.js';
 import { type EmailProofSource } from './email-proof.js';
 import {
@@ -332,11 +331,6 @@ export interface TradeServiceOptions {
   affiliatePayout?: AffiliatePayoutPort;
 
   /**
-   * FIX drop-copy ingest after a real house fill. Default noop (ingest dark).
-   * Failures must not unwind the ledger settle.
-   */
-  dropCopyIngest?: DropCopyIngestPort;
-  /**
    * After a spot fill is stored. Copy records a partial or filled trail row
    * when the order is a placed mirror. A throwing sink is logged and does
    * not unwind the fill.
@@ -595,7 +589,6 @@ export type TradeServiceInternal = { [K in keyof TradeService]: TradeService[K] 
   algoStore: TradeService['algoStore'];
   affiliateAccrue: TradeService['affiliateAccrue'];
   affiliatePayout: TradeService['affiliatePayout'];
-  dropCopyIngest: TradeService['dropCopyIngest'];
   onCopyMirrorFill: TradeService['onCopyMirrorFill'];
   onHoldUnknownAlert: TradeService['onHoldUnknownAlert'];
   holdUnknownTakerMaxAgeMs: TradeService['holdUnknownTakerMaxAgeMs'];
@@ -625,7 +618,6 @@ export type TradeServiceInternal = { [K in keyof TradeService]: TradeService[K] 
   settleFill: TradeService['settleFill'];
   notifyAffiliateAccrue: TradeService['notifyAffiliateAccrue'];
   notifyCopyMirrorFill: TradeService['notifyCopyMirrorFill'];
-  notifyDropCopyFill: TradeService['notifyDropCopyFill'];
   notifyAffiliatePayout: TradeService['notifyAffiliatePayout'];
   assertOwnerFeeSchedulePublished: TradeService['assertOwnerFeeSchedulePublished'];
   feeScheduleAt: TradeService['feeScheduleAt'];
@@ -718,8 +710,6 @@ export class TradeService {
   private readonly affiliateAccrue: AffiliateAccruePort;
   /** Best-effort identity payout after accrue (never fails the fill). */
   private readonly affiliatePayout: AffiliatePayoutPort;
-  /** Best-effort FIX drop-copy hitch after settle (never fails the fill). */
-  private readonly dropCopyIngest: DropCopyIngestPort;
   private readPlatformPauses: () => Promise<PauseSnapshot> = async () => NO_PAUSES;
   private onCopyMirrorFill?: (notice: {
     orderId: string;
@@ -776,7 +766,6 @@ export class TradeService {
     this.algoStore = options.algoStore ?? new SqlTwapParentStore(sql);
     this.affiliateAccrue = options.affiliateAccrue ?? new NoopAffiliateAccrue();
     this.affiliatePayout = options.affiliatePayout ?? new NoopAffiliatePayout();
-    this.dropCopyIngest = options.dropCopyIngest ?? new NoopDropCopyIngest();
     this.onCopyMirrorFill = options.onCopyMirrorFill;
     this.onHoldUnknownAlert = options.onHoldUnknownAlert;
     this.ifcDiscount = options.ifcDiscount ?? UNWIRED_IFC_DISCOUNT;
@@ -898,20 +887,6 @@ export class TradeService {
     const market = await this.marketById(marketId);
     if (!market) throw new TradeError(`market ${marketId} not found`, 'trade.market_not_found');
     return this.assertLifecycleAction(market, 'PLACE');
-  }
-
-  /**
-   * The lifecycle proof for an order placed on matching by another service (svc-fix's FIX gateway), by the symbol it
-   * received: the same gate spot placement passes, so a halt or a limit-only market refuses it the same way.
-   */
-  async lifecycleProofForSymbol(
-    symbol: string,
-    action: 'PLACE' | 'PLACE_POST_ONLY',
-    orderType: string,
-  ): Promise<{ marketId: string; proof: LifecycleAdmissionProof }> {
-    const market = await this.marketBySymbol(symbol);
-    if (!market) throw new TradeError(`market ${symbol} not found`, 'trade.market_not_found');
-    return { marketId: market.id, proof: await this.assertLifecycleAction(market, action, orderType) };
   }
 
   private async assertLifecycleAction(
@@ -1451,10 +1426,6 @@ export class TradeService {
     qty: Amount;
   }): Promise<void> {
     return fillFlow.notifyCopyMirrorFill(this.internal, notice);
-  }
-
-  private async notifyDropCopyFill(input: fillFlow.DropCopyFillNotice): Promise<void> {
-    return fillFlow.notifyDropCopyFill(this.internal, input);
   }
 
   private async notifyAffiliatePayout(input: {

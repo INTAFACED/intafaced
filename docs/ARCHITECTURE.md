@@ -23,7 +23,7 @@ The customer container is nginx over the built files. It sends unknown paths to 
 
 ## Services
 
-Every one is in `docker-compose.apps.yml` (`svc-fix` only under its `fix` profile). The unwired Rust matching prototype was deleted (one order book only; it lives in git history). `services/svc-chain` and `services/svc-bridge` do not exist. Postgres is one database with one schema and one role per service, so in dev a service cannot read another's tables (`tooling/infra/postgres-init/01-service-schemas.sql`).
+Every one is in `docker-compose.apps.yml`. The unwired Rust matching prototype was deleted (one order book only; it lives in git history). `services/svc-chain` and `services/svc-bridge` do not exist. Postgres is one database with one schema and one role per service, so in dev a service cannot read another's tables (`tooling/infra/postgres-init/01-service-schemas.sql`).
 
 | Service           | Owns (extend this folder, do not add a second copy)                                                                                                                                           |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -32,7 +32,6 @@ Every one is in `docker-compose.apps.yml` (`svc-fix` only under its `fix` profil
 | `svc-token`       | IFC emission schedule and staking ladder; the stake value lives in the ledger (`README.md`).                                                                                                  |
 | `svc-trade`       | Order lifecycle and fees: `src/spot`, `src/algo`, `src/futures`, `src/otc`, `src/convert`, `src/copy`, `src/controls`. Decides an order is allowed and funded; matches nothing (`README.md`). |
 | `svc-ws`          | Public depth and trade stream, plus the authenticated private `orders`, `fills`, `positions` channels (`src/private/gateway.ts`). Port 4014.                                                  |
-| `svc-fix`         | Java FIX gateway (`pom.xml`; tests run Maven then Vitest, `package.json`).                                                                                                                    |
 | `svc-execution`   | Partial execution management and external arbitrage and market-making doors; it has no whole-order lifecycle (`README.md`). The order store is `svc-trade`.                                   |
 | `svc-pay`         | Merchant payments, settlement into the ledger, rails behind `RailAdapter` (`src/rails`), `src/fraud`, `src/subscription-router.ts`, `src/kyb-router.ts`.                                      |
 | `svc-p2p`         | Peer-to-peer trades with ledger-backed escrow; holds no balance (`README.md`).                                                                                                                |

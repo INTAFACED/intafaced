@@ -1,11 +1,9 @@
 {
-  "inputs": {
-    "copy.opsStatus": { "sample": "null", "sample-nulls": "null" }
-  },
+  "inputs": { "copy.opsStatus": { "sample": "null", "sample-nulls": "null" } },
   "bodies": [
     "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"copy.opsStatus\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"Scope \\\"admin:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"copy.opsStatus\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
-    "{\"result\":{\"data\":{\"sovereign\":{\"shape\":\"sovereign\",\"custody\":false,\"feeModel\":\"protocol_fee_share\",\"pnlFeeForbidden\":true,\"rankingForbidden\":true,\"killUnfollowReal\":true},\"feeSharePublished\":false,\"leaderShareBps\":null,\"jurisdictionPublished\":false,\"blockers\":[{\"code\":\"trade.copy_fee_share_blank\"},{\"code\":\"trade.copy_jurisdiction_blank\"},{\"code\":\"trade.copy_place_disabled\"}],\"autoMirrorPlace\":{\"published\":false,\"socket\":\"socket.copy-auto-mirror-place\",\"residual\":\"TRADE_COPY_PLACE_MIRROR is off — refuse-closed (never silent skip of copy.placeMirror)\"},\"minInvestment\":null,\"statusLine\":\"feeShare=0 residual=leader_fee_share_unset jurisdiction=0 residual=served_regions_unset\",\"residual\":\"Copy trading is not available yet: the leader fee share and the list of served regions are not set.\",\"residuals\":{\"rates\":\"Copy trading is not available yet: the leader fee share is not set.\",\"jurisdiction\":\"Copy trading is not available yet: the list of served regions is not set.\",\"autoMirrorPlace\":\"TRADE_COPY_PLACE_MIRROR is off — refuse-closed (never silent skip of copy.placeMirror)\"}}}}"
+    "{\"result\":{\"data\":{\"sovereign\":{\"shape\":\"sovereign\",\"custody\":false,\"feeModel\":\"protocol_fee_share\",\"pnlFeeForbidden\":true,\"rankingForbidden\":true,\"killUnfollowReal\":true},\"feeSharePublished\":false,\"leaderShareBps\":null,\"jurisdictionPublished\":false,\"blockers\":[{\"code\":\"trade.copy_fee_share_blank\"},{\"code\":\"trade.copy_jurisdiction_blank\"},{\"code\":\"trade.copy_place_disabled\"}],\"autoMirrorPlace\":{\"published\":false,\"socket\":\"socket.copy-auto-mirror-place\",\"residual\":\"TRADE_COPY_PLACE_MIRROR is off \u2014 refuse-closed (never silent skip of copy.placeMirror)\"},\"minInvestment\":null,\"statusLine\":\"feeShare=0 residual=leader_fee_share_unset jurisdiction=0 residual=served_regions_unset\",\"residual\":\"Copy trading is not available yet: the leader fee share and the list of served regions are not set.\",\"residuals\":{\"rates\":\"Copy trading is not available yet: the leader fee share is not set.\",\"jurisdiction\":\"Copy trading is not available yet: the list of served regions is not set.\",\"autoMirrorPlace\":\"TRADE_COPY_PLACE_MIRROR is off \u2014 refuse-closed (never silent skip of copy.placeMirror)\"}}}}"
   ],
   "answers": {
     "copy.opsStatus": {
@@ -22,7 +20,6 @@
       "absent svc-token": [401, 0],
       "absent svc-support": [401, 0],
       "absent svc-market": [401, 0],
-      "absent svc-fix": [401, 0],
       "absent svc-agents": [401, 0],
       "absent svc-tax": [401, 0],
       "null anon": [401, 0],
@@ -38,7 +35,6 @@
       "null svc-token": [401, 0],
       "null svc-support": [401, 0],
       "null svc-market": [401, 0],
-      "null svc-fix": [401, 0],
       "null svc-agents": [401, 0],
       "null svc-tax": [401, 0],
       "wrong-type anon": [401, 0],
@@ -54,7 +50,6 @@
       "wrong-type svc-token": [401, 0],
       "wrong-type svc-support": [401, 0],
       "wrong-type svc-market": [401, 0],
-      "wrong-type svc-fix": [401, 0],
       "wrong-type svc-agents": [401, 0],
       "wrong-type svc-tax": [401, 0],
       "empty anon": [401, 0],
@@ -70,7 +65,6 @@
       "empty svc-token": [401, 0],
       "empty svc-support": [401, 0],
       "empty svc-market": [401, 0],
-      "empty svc-fix": [401, 0],
       "empty svc-agents": [401, 0],
       "empty svc-tax": [401, 0],
       "sample anon": [401, 0],
@@ -86,7 +80,6 @@
       "sample svc-token": [401, 0],
       "sample svc-support": [401, 0],
       "sample svc-market": [401, 0],
-      "sample svc-fix": [401, 0],
       "sample svc-agents": [401, 0],
       "sample svc-tax": [401, 0],
       "sample-nulls anon": [401, 0],
@@ -102,7 +95,6 @@
       "sample-nulls svc-token": [401, 0],
       "sample-nulls svc-support": [401, 0],
       "sample-nulls svc-market": [401, 0],
-      "sample-nulls svc-fix": [401, 0],
       "sample-nulls svc-agents": [401, 0],
       "sample-nulls svc-tax": [401, 0]
     }

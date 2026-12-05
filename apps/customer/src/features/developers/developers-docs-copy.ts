@@ -206,8 +206,6 @@ export const docsCopy = defineCopy(
     guide_rest_use: 'Placing and cancelling orders and reading your account, one request at a time.',
     guide_websocket: 'WebSocket',
     guide_websocket_use: 'Live market data and your own order events as they happen, without polling.',
-    guide_fix: 'FIX',
-    guide_fix_use: 'Institutional order entry over a FIX session.',
     ownedBy: 'Owned by {module}',
     wsStaticNote:
       'The hosts, the ping interval and the limits per address are read live on this page in the app; this text does not repeat them.',
@@ -416,8 +414,6 @@ export const docsCopy = defineCopy(
       guide_rest_use: 'Colocar y cancelar órdenes y leer tu cuenta, una petición a la vez.',
       guide_websocket: 'WebSocket',
       guide_websocket_use: 'Datos de mercado en vivo y los eventos de tus órdenes en el momento, sin sondeo.',
-      guide_fix: 'FIX',
-      guide_fix_use: 'Entrada de órdenes institucional por una sesión FIX.',
       ownedBy: 'Gestionado por {module}',
       wsStaticNote:
         'Los hosts, el intervalo de ping y los límites por dirección se leen en vivo en esta página de la app; este texto no los repite.',
@@ -625,8 +621,6 @@ export const docsCopy = defineCopy(
       guide_rest_use: 'Passer et annuler des ordres et lire votre compte, une requête à la fois.',
       guide_websocket: 'WebSocket',
       guide_websocket_use: 'Données de marché en direct et événements de vos ordres au moment où ils arrivent, sans interrogation répétée.',
-      guide_fix: 'FIX',
-      guide_fix_use: 'Saisie d’ordres institutionnelle par une session FIX.',
       ownedBy: 'Géré par {module}',
       wsStaticNote:
         'Les hôtes, l’intervalle de ping et les limites par adresse sont lus en direct sur cette page de l’app ; ce texte ne les répète pas.',

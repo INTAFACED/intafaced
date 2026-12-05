@@ -650,30 +650,19 @@ jobs:
         run: ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
       - name: Install
         run: pnpm install --frozen-lockfile
-      # svc-fix's pinned JDK and Maven archives, kept between runs: the build fetches them from GitHub's release host,
-      # whose 504s failed every journeys run before any test (runs 42561646967 and 42578853059, 9 Nov). Only the archives
-      # are kept; ensure-toolchain.mjs checks each one's pinned sha256/sha512 and fetches it again when it does not match.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ${{ runner.temp }}/stack-state/java-tools/jdk.tgz
-            ${{ runner.temp }}/stack-state/java-tools/maven.tgz
-          key: java-tools-${{ runner.os }}-${{ hashFiles('services/svc-fix/scripts/ensure-toolchain.mjs') }}
-      # The Rust services' release binaries and svc-fix's jar, kept between runs (project-state#3597): building them took
-      # 1m47s of this job on run 44913280955. `build` checks each against the hash of its own inputs kept beside it
-      # (stack-bin-inputs.sha256, stack-jar-inputs.sha256) and builds again any that does not match, so a copy from
-      # another commit is used only when it was built from the same source.
-      - name: The Rust and FIX builds' key
+      # The Rust services' release binaries, kept between runs (project-state#3597): building them took 1m47s of this
+      # job on run 44913280955. `build` checks each against the hash of its own inputs kept beside it
+      # (stack-bin-inputs.sha256) and builds again any that does not match, so a copy from another commit is used only
+      # when it was built from the same source.
+      - name: The Rust builds' key
         id: bins-key
         run: |
-          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates services/svc-fix/pom.xml services/svc-fix/PIN.quickfixj services/svc-fix/src/main | sha256sum | cut -c1-24)
+          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
           { echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             crates/*/dist
-            services/svc-fix/target/svc-fix-0.0.0.jar
-            services/svc-fix/target/stack-jar-inputs.sha256
           key: ${{ steps.bins-key.outputs.key }}
           restore-keys: ${{ steps.bins-key.outputs.prefix }}
       - name: Build what the stack starts
@@ -798,7 +787,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/stack-seed"
-          skip=(--exclude=./logs --exclude=./tmp --exclude=./java-tools --exclude=./cargo-target --exclude=./run/processes.json --exclude=./csp-violations.jsonl)
+          skip=(--exclude=./logs --exclude=./tmp --exclude=./cargo-target --exclude=./run/processes.json --exclude=./csp-violations.jsonl)
           tar -C "$RUNNER_TEMP/stack-state" -cf "$RUNNER_TEMP/stack-seed/state.tar" "${skip[@]}" .
           tar -cf "$RUNNER_TEMP/stack-seed/admin.tar" --exclude=apps/admin/.next/cache apps/admin/.next
           du -sh "$RUNNER_TEMP/stack-seed"
@@ -943,15 +932,6 @@ jobs:
           chmod 700 "$LOCAL_STACK_STATE"
           cp "$RUNNER_TEMP/stack-build/build-stamp.json" "$LOCAL_STACK_STATE/"
           rm -f "$RUNNER_TEMP/stack-build/outputs.tar"
-
-      # The build job's kept JDK and Maven archives, read only: a shard without the run's build builds svc-fix itself and
-      # fetched the JDK from the same release host (run 42568666064, 9 Nov: the build and 20 shards failed on its 504s).
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ${{ runner.temp }}/stack-state/java-tools/jdk.tgz
-            ${{ runner.temp }}/stack-state/java-tools/maven.tgz
-          key: java-tools-${{ runner.os }}-${{ hashFiles('services/svc-fix/scripts/ensure-toolchain.mjs') }}
 
       # The stack the build job seeded (its `Seed once` steps): the TEST gates, the market maker's accounts and the chart
       # history already written, and the console already built. Only on top of the run's build, whose stamp it extends.

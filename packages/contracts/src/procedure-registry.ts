@@ -1106,8 +1106,6 @@ import {
 
 import { EXECUTION_SPINE } from './execution-procedures.js';
 
-import { FIX_ADAPTER_STATUS, FIX_DROP_COPY_FILL } from './fix-procedures.js';
-
 import { IDENTITY_WORK_ITEMS, BANK_WORK_ITEMS, PAY_WORK_ITEMS, TRADE_WORK_ITEMS } from './home-work-items-procedures.js';
 
 import {
@@ -4006,8 +4004,6 @@ const part_dex_procedures: readonly ProcedureRecord[] = [
 
 const part_execution_procedures: readonly ProcedureRecord[] = [EXECUTION_SPINE];
 
-const part_fix_procedures: readonly ProcedureRecord[] = [FIX_ADAPTER_STATUS, FIX_DROP_COPY_FILL];
-
 const part_home_work_items_procedures: readonly ProcedureRecord[] = [
   IDENTITY_WORK_ITEMS,
   BANK_WORK_ITEMS,
@@ -6017,7 +6013,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_campaigns_tge_procedures,
   ...part_dex_procedures,
   ...part_execution_procedures,
-  ...part_fix_procedures,
   ...part_home_work_items_procedures,
   ...part_identity_account_appeal_procedures,
   ...part_identity_account_closure_procedures,

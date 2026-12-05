@@ -10,7 +10,6 @@ import { requireScope, type Principal } from '@intafaced/auth';
 import { formatAmount, LedgerError, parseAmount, userAvailable, type Amount } from '@intafaced/ledger-client';
 import { withMoneySpan } from '../../tracing.js';
 import { assertMarketOpen, assertQty, assertSettlementRails, assertSpotSurface, assertTradable } from '../risk.js';
-import { DROP_COPY_SOURCE_RFQ } from '../drop-copy-ingest.js';
 import { assertEmailProved } from '../email-proof.js';
 import {
   acceptConvertQuote,
@@ -194,25 +193,6 @@ export async function convertExecuteFor(
       }
       const settledAt = svc.now();
       await svc.convertStore.saveSettled(stored.quote, bound, settledAt);
-      await svc.notifyDropCopyFill({
-        fillId: ids.fillId,
-        orderId: ids.takerOrderId,
-        userId: bound.quote.userId,
-        marketId: bound.quote.marketId,
-        side: bound.quote.side,
-        price: formatAmount(bound.fillPrice),
-        qty: formatAmount(bound.quote.filledQty),
-        quoteAmount: formatAmount(bound.fillNotional),
-        feeAsset: bound.quote.quoteAsset,
-        feeAmount: '0',
-        ts: settledAt.toISOString(),
-        source: DROP_COPY_SOURCE_RFQ,
-        totals: {
-          cumQty: formatAmount(bound.quote.filledQty),
-          leavesQty: '0',
-          avgPx: formatAmount(bound.fillPrice),
-        },
-      });
       span.setAttribute('intafaced.fill_id', ids.fillId);
       return presentBoundConvertFill(bound, { ...ids, settledAt: settledAt.toISOString() });
     },

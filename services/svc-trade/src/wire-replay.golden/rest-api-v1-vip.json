@@ -1,7 +1,5 @@
 {
-  "inputs": {
-    "POST /api/v1/vip/applications": { "sample": "{}", "sample-nulls": "{}" }
-  },
+  "inputs": { "POST /api/v1/vip/applications": { "sample": "{}", "sample-nulls": "{}" } },
   "bodies": [
     "{\"code\":\"trade.unauthenticated\",\"message\":\"signed principal required\"}",
     "{\"code\":\"trade.permission_denied\",\"message\":\"Scope \\\"trade:read\\\" is required\"}",
@@ -27,7 +25,6 @@
       "absent svc-token": [401, 0],
       "absent svc-support": [401, 0],
       "absent svc-market": [401, 0],
-      "absent svc-fix": [401, 0],
       "absent svc-agents": [401, 0],
       "absent svc-tax": [401, 0]
     },
@@ -45,7 +42,6 @@
       "absent svc-token": [400, 3],
       "absent svc-support": [400, 3],
       "absent svc-market": [400, 3],
-      "absent svc-fix": [400, 3],
       "absent svc-agents": [400, 3],
       "absent svc-tax": [400, 3],
       "null anon": [401, 0],
@@ -61,7 +57,6 @@
       "null svc-token": [401, 0],
       "null svc-support": [401, 0],
       "null svc-market": [401, 0],
-      "null svc-fix": [401, 0],
       "null svc-agents": [401, 0],
       "null svc-tax": [401, 0],
       "wrong-type anon": [401, 0],
@@ -77,7 +72,6 @@
       "wrong-type svc-token": [401, 0],
       "wrong-type svc-support": [401, 0],
       "wrong-type svc-market": [401, 0],
-      "wrong-type svc-fix": [401, 0],
       "wrong-type svc-agents": [401, 0],
       "wrong-type svc-tax": [401, 0],
       "empty anon": [401, 0],
@@ -93,7 +87,6 @@
       "empty svc-token": [401, 0],
       "empty svc-support": [401, 0],
       "empty svc-market": [401, 0],
-      "empty svc-fix": [401, 0],
       "empty svc-agents": [401, 0],
       "empty svc-tax": [401, 0],
       "sample anon": [401, 0],
@@ -109,7 +102,6 @@
       "sample svc-token": [401, 0],
       "sample svc-support": [401, 0],
       "sample svc-market": [401, 0],
-      "sample svc-fix": [401, 0],
       "sample svc-agents": [401, 0],
       "sample svc-tax": [401, 0],
       "sample-nulls anon": [401, 0],
@@ -125,7 +117,6 @@
       "sample-nulls svc-token": [401, 0],
       "sample-nulls svc-support": [401, 0],
       "sample-nulls svc-market": [401, 0],
-      "sample-nulls svc-fix": [401, 0],
       "sample-nulls svc-agents": [401, 0],
       "sample-nulls svc-tax": [401, 0]
     }
