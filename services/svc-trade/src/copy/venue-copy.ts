@@ -457,6 +457,23 @@ export class VenueCopy {
     return allocateCopiedPositions({ buys, targeted, untargeted }).map((p) => ({ ...p, reportedBy }));
   }
 
+  /**
+   * How many of a venue follow's copies may still fill, judged on the venue's own record of each copy's key:
+   * a copy never signed, definitely refused, or in a final venue status is closed; one signed and not on the venue's
+   * record yet counts as open, since its outcome is not known. Null when the follow is not a venue follow.
+   */
+  async openCopies(followId: string, followerId: string): Promise<number | null> {
+    const b = await this.bound(followId);
+    if (!b) return null;
+    if (b.binding.followerId !== followerId) throw new CopyError('Follow not found', 'trade.copy_not_following');
+    let open = 0;
+    for (const m of await this.deps.placedMirrors(followId)) {
+      const state = await this.keyState(b, await this.deps.actions.find(followerId, m.orderKey), [], '');
+      if (!state.final) open += 1;
+    }
+    return open;
+  }
+
   /** The copies of one follow as the follower sees them: each one's venue order, as the venue reports it. */
   async copiedOrders(followId: string, followerId: string) {
     const b = await this.bound(followId);
