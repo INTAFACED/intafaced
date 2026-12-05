@@ -76,7 +76,7 @@ describe('venue Profit lock (J-wallet-26)', () => {
     const venue = {
       venue: { id: VENUE, displayName: 'TEST venue', proofLevel: 'simulator' },
       fills: async (_acc: unknown, since: Date) => read(fills.filter((f) => f.filledAt.getTime() >= since.getTime())),
-      // Shaped like Hyperliquid (#13164): spot USDC is a balance of its own beside the perpetual account's USDC-PERP, the
+      // Shaped like Hyperliquid: spot USDC is a balance of its own beside the perpetual account's USDC-PERP, the
       // asset its account summary names and the one its withdrawals draw on.
       balances: async () =>
         read([

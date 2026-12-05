@@ -141,7 +141,7 @@ export function DepositsOnTheirWay({ deposits, t }: { deposits: readonly VenueDe
 /**
  * The venue's figure for the asset this room moves: its free balance and the venue's as-of time. The asset is the one the
  * venue's account summary names, the balance its withdrawals draw on and a deposit credits: on Hyperliquid USDC-PERP, the
- * perpetual account's USDC, never spot USDC (#13164); on the TEST venue its USDC.
+ * perpetual account's USDC, never spot USDC; on the TEST venue its USDC.
  */
 type VenueFigure = { asset: string; free: string; asOf: string };
 

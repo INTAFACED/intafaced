@@ -47,7 +47,7 @@ export type VenueStatus = z.infer<typeof venueStatusSchema>;
 
 /**
  * The account summary's asset, as the venue names it (GET /venue/account-summary): the balance a withdrawal draws on.
- * Hyperliquid's is USDC-PERP, its perpetual account's USDC, never spot USDC (#13164).
+ * Hyperliquid's is USDC-PERP, its perpetual account's USDC, never spot USDC.
  */
 export const venueAccountAssetSchema = z.object({
   venueId: z.string(),
