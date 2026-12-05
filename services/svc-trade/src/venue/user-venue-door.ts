@@ -66,6 +66,7 @@ import {
   withOwnOrderLabel,
   triggerChangeRule,
   type VenueOrderType,
+  VENUE_ORDER_FINAL,
 } from '@intafaced/venue-contracts';
 import { requireMarketSlippageCapBps } from '../spot/risk.js';
 import { TradeError, type PublicTapePrint } from '../spot/types.js';
@@ -1130,8 +1131,6 @@ async function assertSignatureRecovers(
   }
 }
 
-/** An order in one of these states is finished at the venue: nothing it does changes its record again. */
-const FINISHED_ORDER: ReadonlySet<UserVenueOrder['status']> = new Set(['filled', 'canceled', 'rejected', 'expired']);
 /** How many finished orders' answers one door keeps, the oldest dropped first. */
 const FINISHED_ORDERS_KEPT = 20_000;
 
@@ -1141,7 +1140,7 @@ export class UserVenueDoor {
   connectedVenueId: string | null = null;
 
   /**
-   * The venue's answer about an order sent through this door once it is finished (`FINISHED_ORDER`), by venue, account
+   * The venue's answer about an order sent through this door once it is finished (`VENUE_ORDER_FINAL`), by venue, account
    * and client id: a finished order's record never changes, so it is never asked about again. Open desks list every
    * order they sent every 2 s (protections, orders by key), and each open order is still read each time.
    */
@@ -3365,7 +3364,7 @@ export class UserVenueDoor {
           this.deps.now(),
         );
       }
-      if (FINISHED_ORDER.has(read.value.status)) this.keepFinished(doneKey, { value: read.value, asOf: read.asOf });
+      if (VENUE_ORDER_FINAL[read.value.status]) this.keepFinished(doneKey, { value: read.value, asOf: read.asOf });
       return { ...base, state: 'accepted', order: read.value, asOf: read.asOf };
     }
     if (accepted) return { ...base, state: 'accepted', order: accepted.order, asOf: accepted.asOf };
