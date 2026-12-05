@@ -29,9 +29,8 @@
   inline-size: 1rem;
   block-size: 1rem;
 }
-/* The panel's body already keeps the side gutters; the title switch is 28px high. */
+/* The panel's body already keeps the side gutters. */
 .pdm .watchlist-title {
-  block-size: 2rem;
   margin-inline: 0;
 }
 
@@ -263,13 +262,13 @@
   }
 }
 
-/* "+ Add" at the foot, a 40px row. */
+/* "+ Add" at the foot, a 41px row. */
 .pdm > .pdm-add {
   display: flex;
   align-self: flex-start;
   align-items: center;
   gap: 0.5rem;
-  min-block-size: 2.8571rem;
+  min-block-size: 2.93rem;
 }
 
 /* The market search: a 320px panel on the kit's popover (its surface, hairline and shadow), under the head and over the
