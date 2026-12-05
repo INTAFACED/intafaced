@@ -75,7 +75,8 @@ import {
   removePanel,
   renameLayout,
   resetBorder,
-  resetBorders,
+  resetLayout,
+  resetStateOf,
   sharesOf,
   showing,
   startFrom,
@@ -173,6 +174,7 @@ export function PerpsFrame(parts: DeskParts) {
     if (order && parts.perps.some((m) => m.symbol === order.symbol)) parts.choose(order.symbol);
   };
   const [adding, setAdding] = useState(false);
+  const keyed = useRef<Keyed>({ back: null, focusFirst: false, first: null });
   const [gallery, setGallery] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
   const boxOf = usePanelBoxes();
@@ -211,6 +213,7 @@ export function PerpsFrame(parts: DeskParts) {
     return fitToWindow(el);
   }, []);
   const create = (from: DeskPerpPresetId | 'scratch') => {
+    keyed.current.back = null;
     setAdding(false);
     move((held) => {
       const next = createLayout(held, from, from === 'scratch' ? t('New layout') : names[from], markets);
@@ -218,7 +221,15 @@ export function PerpsFrame(parts: DeskParts) {
     });
     if (from === 'scratch') setGallery(true);
   };
-  useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => layoutKey(e, move, setAdding));
+  useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) =>
+    layoutKey(e, move, () => {
+      const now = keyed.current;
+      if (!adding) now.back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      if (adding && now.first) return now.first.focus();
+      now.focusFirst = true;
+      setAdding(true);
+    }),
+  );
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => panelKey(e, layer.current));
   useTradingKeys(parts.keys);
   useSearchKey(layer);
@@ -258,6 +269,7 @@ export function PerpsFrame(parts: DeskParts) {
                 move={move}
                 adding={adding}
                 setAdding={setAdding}
+                keyed={keyed}
                 create={create}
                 presets={presets}
                 names={names}
@@ -358,13 +370,7 @@ export function PerpsFrame(parts: DeskParts) {
           ? desk.panels.map((panel) => createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(boxKey(panel)), boxKey(panel)))
           : null}
         {footPair ? (
-          <div
-            className="xd-phone-bar pd-foot-pair"
-            role="group"
-            aria-label={t('Ticket')}
-            data-testid="venue-phone-bar"
-            data-obscures="bottom"
-          >
+          <div className="pd-foot-pair" role="group" aria-label={t('Ticket')} data-testid="venue-phone-bar" data-obscures="bottom">
             <Button tone="up" onClick={() => parts.toTicketOn(parts.market)('buy')}>
               {t('Long')}
             </Button>
@@ -430,7 +436,7 @@ function usePanelBoxes() {
  * new one. Not while the person is typing in a field, nor while a dialog is open over the desk: an order review open
  * would otherwise lose its place as the layout moved the order panel under it, and with it its modality.
  */
-function layoutKey(e: KeyboardEvent, move: (update: (held: PerpLayouts) => PerpLayouts) => void, setAdding: (open: boolean) => void) {
+function layoutKey(e: KeyboardEvent, move: (update: (held: PerpLayouts) => PerpLayouts) => void, openAdding: () => void) {
   if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || typing(e.target) || dialogOpen(e.target, document)) return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault();
@@ -445,9 +451,15 @@ function layoutKey(e: KeyboardEvent, move: (update: (held: PerpLayouts) => PerpL
   }
   if (e.code === 'KeyN') {
     e.preventDefault();
-    setAdding(true);
+    openAdding();
   }
 }
+
+/**
+ * The new-layout choices opened by Alt+N: the element focus was on when they opened (to take it back to when they close),
+ * whether the first choice is still to take the focus, and that first choice once drawn.
+ */
+type Keyed = { back: HTMLElement | null; focusFirst: boolean; first: HTMLButtonElement | null };
 
 /**
  * The widget keys (S08): Shift with an arrow moves the focus to the next panel on the desk (↓ or →) or the one before
@@ -540,6 +552,7 @@ function LayoutTabs({
   move,
   adding,
   setAdding,
+  keyed,
   create,
   presets,
   names,
@@ -551,6 +564,7 @@ function LayoutTabs({
   move: (update: (held: PerpLayouts) => PerpLayouts) => void;
   adding: boolean;
   setAdding: (open: boolean) => void;
+  keyed: React.RefObject<Keyed>;
   create: (from: DeskPerpPresetId | 'scratch') => void;
   /** The presets the desk's kind offers (`presetIdsOf`). */
   presets: readonly DeskPerpPresetId[];
@@ -562,7 +576,14 @@ function LayoutTabs({
   const { userId } = useSession();
   const [renaming, setRenaming] = useState<PerpLayout | null>(null);
   const [deleting, setDeleting] = useState<PerpLayout | null>(null);
-  const { id: popover, key: add } = usePopover(adding, () => setAdding(false));
+  const { id: popover, key: add } = usePopover(adding, () => {
+    const { back } = keyed.current;
+    keyed.current.back = null;
+    setAdding(false);
+    if (back === null) return;
+    if (back === document.body || !back.isConnected) (document.activeElement as HTMLElement | null)?.blur();
+    else back.focus();
+  });
   return (
     <div className="pd-layouts">
       <nav className="workspace-tabs lt-scroll-row" aria-label={t('Layouts')} data-testid="perps-layouts">
@@ -613,14 +634,29 @@ function LayoutTabs({
           title={t('New layout key')}
           aria-expanded={adding}
           aria-controls={adding ? popover : undefined}
-          onClick={() => setAdding(!adding)}
+          onClick={() => {
+            keyed.current.back = null;
+            setAdding(!adding);
+          }}
           data-testid="perps-layout-add"
         >
           <DeskIcon name="plus" />
         </Button>
         {adding ? (
           <div id={popover} className="lo-panel lo-menu lo-presets" role="dialog" aria-label={t('New layout')} data-testid="perps-presets">
-            <Button tone="bare" className="lo-preset-card" onClick={() => create('scratch')} data-testid="perps-preset-scratch">
+            <Button
+              ref={(el) => {
+                keyed.current.first = el;
+                if (el && keyed.current.focusFirst) {
+                  keyed.current.focusFirst = false;
+                  el.focus();
+                }
+              }}
+              tone="bare"
+              className="lo-preset-card"
+              onClick={() => create('scratch')}
+              data-testid="perps-preset-scratch"
+            >
               <span className="lo-preset-title">{t('Start from scratch')}</span>
               <span className="lo-preset-art">
                 <ScratchArt />
@@ -998,8 +1034,8 @@ function LayoutPanel({
     perps: parts.perps,
     listing: parts.listing,
     choose: (symbol) => applyLink(chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket)),
-    restore: () => setDesk(resetBorders(desk)),
-    canRestore: resetBorders(desk) !== desk,
+    restore: () => setDesk(resetLayout(desk, deskMarket)),
+    reset: resetStateOf(desk),
     layer,
     link: colour
       ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }
