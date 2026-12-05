@@ -20,6 +20,7 @@ import {
   parseJobs,
   parseTests,
   redIssueTitle,
+  writesToMain,
   splitTestPath,
 } from './bisect-main.mjs';
 import { MONEY_CHECK, MONEY_WORKFLOW_FILE, browserCheckSteps, checkIssueTitle } from './post-merge-trust.mjs';
@@ -182,4 +183,11 @@ test('a money check probe: built, the browser readied, the config run; it fails 
   r = runner({ 'playwright install': 1 });
   browserOrStop(r.run);
   assert.equal(r.calls.length, 2, 'one browser flake is retried');
+});
+
+test("a search a person starts on a test branch writes to no pull request or main's issues", () => {
+  assert.equal(writesToMain('main'), true);
+  assert.equal(writesToMain(''), true, "Main trust's dispatch leaves base at its default, main");
+  assert.equal(writesToMain(undefined), true);
+  assert.equal(writesToMain('test/13596-money-plant-2'), false, "run 47540632496's planted culprit stays off #13482");
 });

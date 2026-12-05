@@ -270,8 +270,13 @@ export async function noteTracedRed(repo, body, title = MAIN_RED_TITLE) {
   return issue.number;
 }
 
+/** Whether a search writes its result to pull requests and main's red issues: only a search of main's own red. One a
+ *  person starts on a test branch (`base`, to prove the search on a planted fault) only logs and sets its output: run
+ *  47540632496's planted culprit landed on main's money issue #13482 before this. Pure. */
+export const writesToMain = (base) => (base || 'main') === 'main';
+
 async function main() {
-  const { GOOD, BAD, TESTS, JOBS, GITHUB_REPOSITORY: repo, GITHUB_SERVER_URL, GITHUB_RUN_ID, GITHUB_OUTPUT } = process.env;
+  const { GOOD, BAD, TESTS, JOBS, BASE, GITHUB_REPOSITORY: repo, GITHUB_SERVER_URL, GITHUB_RUN_ID, GITHUB_OUTPUT } = process.env;
   if (!SHA.test(GOOD ?? '') || !SHA.test(BAD ?? '')) throw new Error('GOOD and BAD must be full commit shas');
   const tests = parseTests(TESTS);
   const jobs = parseJobs(JOBS);
@@ -293,13 +298,14 @@ async function main() {
   const runUrl = `${GITHUB_SERVER_URL}/${repo}/actions/runs/${GITHUB_RUN_ID}`;
   if (!blame.culprit) {
     const body = `Bisect of the red on main: the search pointed at \`${found.slice(0, 10)}\`, but ${blame.why}. [Bisect run](${runUrl}).\n\n_Opened by tooling/ci/bisect-main.mjs._`;
-    const issue = await noteUntracedRed(repo, body, redIssueTitle(tests));
+    const issue = writesToMain(BASE) ? await noteUntracedRed(repo, body, redIssueTitle(tests)) : null;
     console.log(`no culprit: ${blame.why}${issue ? `; commented on issue #${issue}` : ''}`);
     if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, 'culprit=\n');
     return;
   }
   const culprit = blame.culprit;
-  await report(repo, culprit, tests, probed, runUrl, jobs);
+  if (writesToMain(BASE)) await report(repo, culprit, tests, probed, runUrl, jobs);
+  else console.log(`culprit ${culprit}; a search on \`${BASE}\`, not main: nothing written to pull requests or issues`);
   // The revert job (main-bisect.yml revert-open) opens the culprit's revert through the normal seal.
   if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `culprit=${culprit}\n`);
 }

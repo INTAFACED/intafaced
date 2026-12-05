@@ -150,6 +150,7 @@ jobs:
           BAD: ${{ inputs.bad }}
           TESTS: ${{ inputs.tests }}
           JOBS: ${{ inputs.jobs }}
+          BASE: ${{ inputs.base }} # a search on a test branch writes to no pull request or issue (bisect-main.mjs writesToMain)
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node "$RUNNER_TEMP/bisect-main.mjs"
 
