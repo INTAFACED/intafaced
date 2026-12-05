@@ -170,7 +170,7 @@ describe('the paper options book (PG-hard)', () => {
     const caught = await place(trade, CALL, 'buy', '1890', '1', 'over-1').catch((e: unknown) => e);
     expect(caught).toMatchObject({ name: 'TradeError', code: 'trade.paper_options_buying_power' });
     expect(String((caught as Error).message)).toContain('not enough buying power');
-    expect(toCcxtError(caught)?.status).toBe(422);
+    expect(toCcxtError(caught)?.status).toBe(400);
     expect(await db.sql`SELECT id FROM trade.orders WHERE client_order_id = 'over-1'`).toHaveLength(0);
     expect(await trade.paperOptionsAccount(alice)).toMatchObject({ cash: '3000', held: '2400', buyingPower: '600' });
   });

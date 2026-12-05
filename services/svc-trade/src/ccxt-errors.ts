@@ -423,9 +423,9 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
    */
   'trade.paper_fill_refused': { ccxt: 'NotSupported', status: 403 },
   /** The owner's paper starting amount is blank: refused by name, never a made-up balance. */
-  'trade.paper_options_balance_unset': { ccxt: 'NotSupported', status: 503 },
+  'trade.paper_options_balance_unset': { ccxt: 'BadRequest', status: 400 },
   /** Paper buying power is short. Paper figures only: no real balance was read. */
-  'trade.paper_options_buying_power': { ccxt: 'InsufficientFunds', status: 422 },
+  'trade.paper_options_buying_power': { ccxt: 'InsufficientFunds', status: 400 },
   'trade.paper_option_no_position': { ccxt: 'InvalidOrder', status: 422 },
   'trade.paper_option_terms_incomplete': { ccxt: 'BadSymbol', status: 400 },
   'trade.hold_uncovered': { ccxt: 'ExchangeError', status: 500 },
