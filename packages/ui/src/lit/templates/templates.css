@@ -958,7 +958,7 @@
   align-items: flex-end;
 }
 
-.lt-field-row > .lit-field-control {
+.lt-field-row > :is(.lit-field-control, .lt-field) {
   flex: 1 1 16rem;
 }
 
@@ -1837,6 +1837,10 @@ button.lt-tab:focus-visible {
    so the table stays inside its card; a table that must not wrap scrolls in its own region (lt-table-scroll). */
 .lt-table :is(th, td) {
   white-space: normal;
+}
+/* A cell marked to stay on one line keeps it (a figure, a market's name): its table scrolls in its region instead. */
+.lt-table .lt-nowrap {
+  white-space: nowrap;
 }
 
 .lt-table th {
@@ -3588,12 +3592,25 @@ button.lt-tab:focus-visible {
   text-align: end;
 }
 
+/* A search row's words read from the start: the end alignment above is for amounts. */
+.lt-field-row[role='search'] input {
+  text-align: start;
+}
+
 /* A decimal field's box starts from a readable width, not its full row, so its unit stays beside it; in a column too
    narrow for the steppers and keys as well, they go to the next line and the box grows to fill its own. It never
    grows past its row, so at large text sizes it stays inside a narrow column. */
 .lt-field .lt-field-row-decimal input {
   flex: 1 1 6rem;
   min-inline-size: min(6rem, 100%);
+}
+
+/* A worked-out value is a figure on the page, not a box to type in. */
+.lt-field[data-figure] .lt-field-row-decimal input {
+  border-color: transparent;
+  background: none;
+  outline: none;
+  cursor: default;
 }
 
 .lt-field-unit {

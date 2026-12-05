@@ -14,12 +14,28 @@ const HIDDEN_AREAS = new Set(['home', 'money', 'trade', 'pay', 'more', 'person',
 
 /**
  * The beta's list (vite.config.ts calls this at build time): each room of the route table in those areas, shown when
- * `shown` names it, then each alias row (`/uc/record`, `/exchange`) with the state of the room it sends to, so a link to an
- * alias is hidden with its room.
+ * `shown` names it, or when it is a bare address no menu offers (`/trade/spot`, hidden) drawing the same screen as its
+ * shown `<path>/:param` room; then each alias row (`/uc/record`, `/exchange`) with the state of the room it sends to, so
+ * a link to an alias is hidden with its room.
  */
-export function betaRoomList(shown: readonly string[], routes: readonly { path: string; area: string; alias?: string }[]): BetaRooms {
+export function betaRoomList(
+  shown: readonly string[],
+  routes: readonly { path: string; area: string; alias?: string; screen?: string; hidden?: boolean }[],
+): BetaRooms {
   const on = new Set(shown);
-  const list = routes.filter((room) => !room.alias && HIDDEN_AREAS.has(room.area)).map((room) => [room.path, on.has(room.path)] as const);
+  const shownWith = (room: { path: string; screen?: string; hidden?: boolean }) =>
+    room.hidden === true &&
+    room.screen !== undefined &&
+    routes.some(
+      (other) =>
+        other.screen === room.screen &&
+        on.has(other.path) &&
+        /^\/:[A-Za-z]+$/.test(other.path.slice(room.path.length)) &&
+        other.path.startsWith(`${room.path}/`),
+    );
+  const list = routes
+    .filter((room) => !room.alias && HIDDEN_AREAS.has(room.area))
+    .map((room) => [room.path, on.has(room.path) || shownWith(room)] as const);
   const known = new Set(list.map(([route]) => route));
   const aliased = routes.flatMap((room) =>
     room.alias && !known.has(room.path) && betaHides(room.alias.split('?')[0]!, list) ? [[room.path, false] as const] : [],

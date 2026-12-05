@@ -63,6 +63,8 @@ function fakeHost(): { host: ChartHost; made: Made[] } {
     },
     panes: () => [],
     removePane: () => undefined,
+    // The studies keep the same candles in view across a redraw: they read and set the visible range.
+    timeScale: () => ({ getVisibleLogicalRange: () => null, setVisibleLogicalRange: () => undefined }),
     subscribeCrosshairMove: () => undefined,
     unsubscribeCrosshairMove: () => undefined,
   };

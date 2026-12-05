@@ -133,6 +133,55 @@ test("each test check runs its package's own vitest from that package, with no p
   });
 });
 
+test("a test check's vitest takes the check's remaining limit per test and per hook, never under vitest's own 5 s", () => {
+  assert.deepEqual(prePushChanged.ownLimit(84_321.7), ['--testTimeout=84321', '--hookTimeout=84321']);
+  assert.deepEqual(prePushChanged.ownLimit(1_200), ['--testTimeout=5000', '--hookTimeout=5000']);
+  assert.deepEqual(prePushChanged.ownLimit(-3), ['--testTimeout=5000', '--hookTimeout=5000']);
+});
+
+test('the one-at-a-time line runs the tests beside the changed files first, then the typecheck, then the list checks', () => {
+  const line = ['recorded calls', 'typecheck', 'render record', 'unit tests (@intafaced/customer)', 'ui tokens'].map((id) => ({ id }));
+  assert.deepEqual(
+    [...line].sort((a, b) => prePushChanged.lineRank(a) - prePushChanged.lineRank(b)).map((c) => c.id),
+    ['unit tests (@intafaced/customer)', 'typecheck', 'recorded calls', 'render record', 'ui tokens'],
+  );
+});
+
+test("a push that changes a file the futures selector list is built from runs that list's own test; any other push doesn't", async () => {
+  const { changesTheList } = await import('../../apps/customer/scripts/futures-selectors-reads.mjs');
+  const planned = (changed) =>
+    plan({ changed, present: changed, formatExts: [], registries: [], has: all, changesFuturesList: changesTheList }).find(
+      (c) => c.id === 'futures selectors',
+    );
+  for (const f of [
+    'apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs',
+    'apps/customer/tests/real-app/futures-desk.mjs',
+    'apps/customer/tests/real-app/venue-hl.mjs',
+    'apps/customer/scripts/futures-selectors.json',
+  ]) {
+    const c = planned([f]);
+    assert.ok(c, f);
+    assert.deepEqual(
+      [c.cwd, ...c.cmd.slice(0, 3)],
+      ['apps/customer', 'node_modules/.bin/vitest', 'run', 'scripts/futures-selectors.test.mjs'],
+    );
+    assert.match(c.fix, /^node apps\/customer\/scripts\/futures-selectors\.mjs --write/);
+  }
+  for (const f of [
+    'apps/customer/tests/real-app/J-bank-31.pw.mjs',
+    'apps/customer/src/a.tsx',
+    'apps/customer/tests/real-app/sub/venue.mjs',
+  ])
+    assert.equal(planned([f]), undefined, f);
+  // Without the predicate (a repo without the list) nothing is planned.
+  assert.equal(
+    plan({ changed: ['apps/customer/tests/real-app/futures-desk.mjs'], present: [], formatExts: [], registries: [], has: all }).find(
+      (c) => c.id === 'futures selectors',
+    ),
+    undefined,
+  );
+});
+
 test('a recording names its part as render.compare names it', () => {
   assert.equal(partOfFile('root.html'), '/');
   assert.equal(partOfFile('trade__spot__BTC-USDT.html'), '/trade/spot/BTC-USDT');
@@ -384,6 +433,53 @@ test('a fix/<n> push for a bug issue that changes no test file is refused, named
   }
 });
 
+test('a fix/<n> push whose every changed test imports what only the fix adds is refused, named, with its fix; one test that loads on main lets it through', () => {
+  const copy = [...BUG_TEST, 'tooling/scripts/pre-push-bug-imports.mjs'];
+  const base = { 'src/a.mjs': 'export const a = 1;\n' };
+  const red = plant('exit 0', {
+    copy,
+    base,
+    branch: 'fix/123',
+    change: {
+      'src/a.mjs': "export const a = 2;\nexport { fresh } from './fresh.mjs';\n",
+      'src/fresh.mjs': 'export const fresh = 1;\n',
+      'src/a.test.mjs': "import { test } from 'node:test';\nimport { fresh } from './fresh.mjs';\n",
+    },
+    gh: issueAnswer(['bug']),
+  });
+  try {
+    const r = red.push();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /no test this fix for #123 changes loads on the code before the fix/);
+    assert.match(r.out, /`src\/a\.test\.mjs` imports `\.\/fresh\.mjs`, a module only this fix adds \(TS2307\)/);
+    assert.match(r.out, /Fix: at least one changed test must load on main/);
+    assert.match(r.out, /- bug test\n/);
+    assert.match(red.ghCalls(), /repos\/INTAFACED\/intafaced\/issues\/123/);
+  } finally {
+    red.done();
+  }
+  const green = plant('exit 0', {
+    copy,
+    base,
+    branch: 'fix/123',
+    change: {
+      'src/a.mjs': 'export const a = 2;\n',
+      'src/fresh.mjs': 'export const fresh = 1;\n',
+      'src/a.test.mjs': "import { test } from 'node:test';\nimport { fresh } from './fresh.mjs';\n",
+      'src/b.test.mjs': "import { test } from 'node:test';\nimport { a } from './a.mjs';\n",
+    },
+    gh: issueAnswer(['bug']),
+  });
+  try {
+    const r = green.push();
+    assert.equal(r.code, 0, r.out);
+    // Nothing found, so GitHub is not asked.
+    assert.equal(green.ghCalls(), '');
+  } finally {
+    green.done();
+  }
+});
+
 test('a fix/<n> push for a bug issue that only regenerates the journey list goes through without asking GitHub; with untested code it is refused', () => {
   const base = { 'docs/roadmap/journeys.json': '[]\n', 'docs/roadmap/slices.json': '[]\n' };
   const green = plant('exit 0', {
@@ -565,7 +661,7 @@ test('the recorded-calls check lets a push go when its test only timed out, and 
   try {
     const r = late.push();
     assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /recorded calls TIMEOUT — its only failures were tests past vitest's own time limit/);
+    assert.match(r.out, /recorded calls TIMEOUT — its only failures were tests past their time limit/);
     assert.doesNotMatch(r.out, /recorded calls failed — push refused/);
     assert.doesNotMatch(r.out, /Fix: make each call named above/);
   } finally {

@@ -28,6 +28,8 @@ import {
   moneyAt,
   moneyInput,
   splitInherited,
+  sameFailure,
+  kindOfLine,
   mainsOwn,
   trackingIssue,
   redKinds,
@@ -914,7 +916,7 @@ test("fullVerdict: the journeys verdict's own rules with the given baseline, and
     reports: new Map(),
   };
   const read = () => ({ named, passedSince: {}, issues: {}, problems: [] });
-  const v = (report, r = read) => fullVerdict({ repo: REPO, report, run: run(1), inputs, read: r });
+  const v = (report, r = read) => fullVerdict({ repo: REPO, report, run: run(1, { head_branch: 'main', event: 'push' }), inputs, read: r });
   const ok = v(
     rep(
       spec('J-a-01 #1', 'expected', 'J-a-01.pw.mjs'),
@@ -1446,7 +1448,7 @@ test('fullVerdict: two journey files sharing one step id, both run, make a full 
     reports: new Map(),
   };
   const read = () => ({ named, passedSince: {}, issues: {}, problems: [] });
-  const v = (report, r = read) => fullVerdict({ repo: REPO, report, run: run(1), inputs, read: r });
+  const v = (report, r = read) => fullVerdict({ repo: REPO, report, run: run(1, { head_branch: 'main', event: 'push' }), inputs, read: r });
   assert.deepEqual(named.ran, ['J-w-04-lock.pw.mjs', 'J-w-04.pw.mjs'], 'the report lists both files it ran');
   const full = v(rep(...both()));
   assert.deepEqual([full.missing, full.red], [[], []], 'both files ran: a full run, clean');
@@ -1472,7 +1474,8 @@ test("fullVerdict: a file main has since deleted is not missing; one main still 
   const named = rep(a, b, gone);
   const read = () => ({ named, passedSince: {}, issues: {}, problems: [] });
   const base = { baseline: { run: { number: 100, id: 1 }, steps: [] }, money: {}, reports: new Map() };
-  const v = (report, onMain) => fullVerdict({ repo: REPO, report, run: run(1), inputs: { ...base, onMain }, read });
+  const v = (report, onMain) =>
+    fullVerdict({ repo: REPO, report, run: run(1, { head_branch: 'main', event: 'push' }), inputs: { ...base, onMain }, read });
   const mainNow = new Set(['J-a-01.pw.mjs', 'J-b-01.pw.mjs']);
   // Known good: main deleted the file, and the run holds every file main still has.
   assert.deepEqual(v(rep(a, b), mainNow).missing, [], 'a file main deleted is not held against the run');
@@ -1818,7 +1821,7 @@ test('C1: fullVerdict says where each red step last passed on main', () => {
       spec('J-a-01 #2', 'unexpected', 'J-a-01.pw.mjs'),
       spec('J-a-01 #3', 'unexpected', 'J-a-01.pw.mjs'),
     ),
-    run: run(1),
+    run: run(1, { head_branch: 'main', event: 'push' }),
     inputs,
     read,
   });
@@ -2397,6 +2400,29 @@ test("#1574: on a pull request ci.yml's seal reads only CI's own jobs and the sw
 const PR_READ_STEPS_LIST = ['Require the named journey steps on this exact head', 'Require the CI review on this exact head'];
 
 // ---- One verdict once the inputs finish: the first attempt waits with no check on the head (#1574) -----------------
+
+// project-state#4332: at 00:28 UTC on 5 Dec 2026, 28 of the 34 seals waiting in their job were drafts', each polling its
+// inputs for up to an hour. A draft can't merge; the CI review that `gh pr ready` starts starts its seal (sealedOnReview).
+test('#4332 sealNow: a draft with no verdict on its head waits with no job while the App alone seals; with one, it is re-judged', async () => {
+  const { sealNow, sealedOnReview, REVIEWED } = await import('./journey-seal.mjs');
+  const files = ['services/a.ts'];
+  const headCi = null;
+  assert.equal(
+    sealNow({ files, headCi, going: [], appOnly: true, draft: true }).now,
+    false,
+    'every input finished: still no seal on a draft',
+  );
+  assert.match(sealNow({ files, headCi, going: [], appOnly: true, draft: true }).why, /gh pr ready/);
+  assert.equal(sealNow({ files, headCi, going: ['CI run 1 (in_progress)'], appOnly: true, draft: true }).now, false);
+  // Planted, each seals as before: an edit on a draft with a verdict on its head, a ready one, and any draft while a
+  // pull request's own job could stand in for the seal.
+  assert.equal(sealNow({ files, headCi, going: [], appOnly: true, draft: true, verdict: true }).now, true, 'a verdict to re-judge');
+  assert.equal(sealNow({ files, headCi, going: [], appOnly: true, draft: false }).now, true, 'ready');
+  assert.equal(sealNow({ files, headCi, going: [], appOnly: false, draft: true }).now, true, 'not the App alone');
+  // What starts it later: the CI review's end on the pull request once ready, never while a draft.
+  assert.equal(sealedOnReview(REVIEWED, { draft: false }), true);
+  assert.equal(sealedOnReview(REVIEWED, { draft: true }), false);
+});
 
 test('#1574 sealNow: a first attempt waits only when nothing could stand in for the seal and an input is still going', async () => {
   const { sealNow, CI_JOBS_NAME } = await import('./journey-seal.mjs');
@@ -3561,6 +3587,7 @@ test('sealPull: a money-flag mismatch main made passes on a head whose own money
     baseline: { run: { number: 100, id: 1, sha: PASS_SHA }, steps: [{ step, state: 'regression', money: false, issue: 9 }] },
     money: { [step]: true }, // main's rule since #9539
     reports: new Map(),
+    proven: { steps: new Set(), problem: null },
   };
   const read = (issue) => () => ({ named, passedSince: {}, issues: { 9: issue }, problems: [], shas: {} });
   const rep = { states: { [step]: 'failed' }, files: { [step]: file }, ran: [...CANARY, file] };
@@ -3681,7 +3708,12 @@ test("sealPull: a pull request whose own money rule makes a baselined step money
   };
   const named = { states: { [step]: 'failed' }, files: { [step]: file }, ran: [file] };
   const entry = { step, state: 'regression', money: false, issue: 9 };
-  const inputs = { baseline: { run: { number: 100, id: 1, sha: PASS_SHA }, steps: [entry] }, money: { [step]: false }, reports: new Map() };
+  const inputs = {
+    baseline: { run: { number: 100, id: 1, sha: PASS_SHA }, steps: [entry] },
+    money: { [step]: false },
+    reports: new Map(),
+    proven: { steps: new Set(), problem: null },
+  };
   const read = () => ({ named, passedSince: {}, issues: { 9: parked }, problems: [], shas: {} });
   const rep = { states: { [step]: 'failed' }, files: { [step]: file }, ran: [...CANARY, file] };
   const asked = [];
@@ -3992,6 +4024,8 @@ test("fullVerdict and the beta lane: a pull request's hidden non-money red holds
     owners: { 'J-algo-dev-01': 'algo-dev', 'J-identity-01': 'identity', 'J-bank-05': 'bank' },
     orders: { 'J-algo-dev-01': 1, 'J-identity-01': 1, 'J-bank-05': 1 },
     reports: new Map(),
+    // A pull request's run is judged against the proven list (judgeOwn): all three steps are on it.
+    proven: { steps: new Set(['J-algo-dev-01#1', 'J-identity-01#1', 'J-bank-05#1']), problem: null },
   };
   const read = () => ({ named, passedSince: {}, issues: {}, problems: [] });
   const hidden = { steps: ['J-algo-dev-01#1', 'J-identity-01#1', 'J-bank-05#1'].map((step) => ({ step, paths: ['/hidden'] })) };
@@ -4296,4 +4330,235 @@ test('#13595: bodies with the same sealLines read the same to every body reader'
     assert.equal(redRunOf(n), redRunOf(b));
     assert.equal(failing(n), failing(b));
   }
+});
+
+test("project-state #4385: a pull request head's run is judged on its own report against main's proven list; main's runs keep the full verdict", async () => {
+  const spec = (title, status, file) => ({ title, file, tests: [{ status }] });
+  const rep = (...specs) => readReport({ suites: [{ specs }] });
+  const named = rep(spec('J-a-01 #1', 'expected', 'J-a-01.pw.mjs'), spec('J-a-01 #2', 'unexpected', 'J-a-01.pw.mjs'));
+  let asked = 0;
+  // The old inputs would make J-a-01 #2 red: unbuilt, but passed on main since the baseline's run.
+  const read = (o = {}) => {
+    asked++;
+    return { named: o.issuesOnly ? null : named, passedSince: o.issuesOnly ? {} : { 'J-a-01#2': 105 }, issues: {}, problems: [], shas: {} };
+  };
+  const inputs = {
+    baseline: { run: { number: 100, id: 1, sha: PASS_SHA }, steps: [{ step: 'J-a-01#2', state: 'unbuilt', money: false }] },
+    money: { 'J-a-01#1': false, 'J-a-01#2': false },
+    proven: { steps: new Set(['J-a-01#1']), problem: null },
+    reports: new Map(),
+  };
+  const v = (report, r = run(1)) => fullVerdict({ repo: REPO, report, run: r, inputs, read });
+  const both = (a, b) => rep(spec('J-a-01 #1', a, 'J-a-01.pw.mjs'), spec('J-a-01 #2', b, 'J-a-01.pw.mjs'));
+  // Known good: only a step off the list fails, and main's pass history is never asked for.
+  const good = v(both('expected', 'unexpected'));
+  assert.deepEqual([good.red, asked], [[], 0], "a step main once passed and the list doesn't hold is not the pull request's red");
+  // Planted: the proven step breaks.
+  const broke = v(both('unexpected', 'unexpected'));
+  assert.deepEqual(
+    broke.red.map((x) => [x.step, x.why, x.own]),
+    [['J-a-01#1', 'proven on main, failing in this run', true]],
+  );
+  // Main's own run keeps the old rule, history included.
+  const onMain = v(both('expected', 'unexpected'), run(2, { head_branch: 'main', event: 'push' }));
+  assert.deepEqual(
+    onMain.red.map((x) => x.step),
+    ['J-a-01#2'],
+  );
+  // An unreadable list on the default branch: red.
+  const blind = fullVerdict({
+    repo: REPO,
+    report: both('expected', 'expected'),
+    run: run(1),
+    inputs: { ...inputs, proven: { steps: new Set(), problem: 'gone' } },
+    read,
+  });
+  assert.equal(blind.red[0].step, '(input)');
+  // A red main has too, outside the pull request's area, is still passed over (owner decision 180), whatever main's line says.
+  const split = await splitInherited({
+    upTo: MAIN_SHA,
+    red: broke.red,
+    main: {
+      run: { id: 50, head_sha: MAIN_SHA },
+      problems: [],
+      red: new Map([['J-a-01#1', 'failing, not in the baseline']]),
+      lastPass: { 'J-a-01#1': PASS_SHA },
+    },
+    touches: { journeys: new Set(), paths: new Set(['apps/admin/src/x.ts']), shared: false },
+    rangeOf: async () => ({ files: ['services/svc-bank/src/y.ts'], commits: 1, short: false }),
+  });
+  assert.deepEqual([split.blocking.length, split.passed.length], [0, 1], JSON.stringify(split));
+  // Inside its area it still stops the pull request.
+  const mine = await splitInherited({
+    upTo: MAIN_SHA,
+    red: broke.red,
+    main: {
+      run: { id: 50, head_sha: MAIN_SHA },
+      problems: [],
+      red: new Map([['J-a-01#1', 'failing, not in the baseline']]),
+      lastPass: { 'J-a-01#1': PASS_SHA },
+    },
+    touches: { journeys: new Set(['J-a-01']), paths: new Set(['apps/admin/src/x.ts']), shared: false },
+    rangeOf: async () => ({ files: [], commits: 1, short: false }),
+  });
+  assert.equal(mine.blocking.length, 1);
+  // A step this head skips or loses is never main's failure: only a red of the same kind is inherited.
+  const skipped = v(both('skipped', 'unexpected'));
+  assert.deepEqual(
+    skipped.red.map((x) => [x.step, x.kind]),
+    [['J-a-01#1', 'skipped']],
+  );
+  const notMains = await splitInherited({
+    upTo: MAIN_SHA,
+    red: skipped.red,
+    main: {
+      run: { id: 50, head_sha: MAIN_SHA },
+      problems: [],
+      red: new Map([['J-a-01#1', 'failing, not in the baseline']]),
+      lastPass: { 'J-a-01#1': PASS_SHA },
+    },
+    touches: { journeys: new Set(), paths: new Set(['apps/admin/src/x.ts']), shared: false },
+    rangeOf: async () => ({ files: ['services/svc-bank/src/y.ts'], commits: 1, short: false }),
+  });
+  assert.deepEqual([notMains.blocking.length, notMains.passed.length], [1, 0]);
+  assert.equal(kindOfLine('passed in run 1719, skipped now'), 'skipped');
+  assert.equal(kindOfLine('passed in run 1719, missing now'), 'missing');
+  assert.equal(kindOfLine("called unbuilt, but passed on main in run 5, after the baseline's run 1"), 'failed');
+});
+
+// ---- A run file with no journey steps whose only reds main already has (#13228) ----
+
+test("touched journeys: a step-less run file whose every red fails the same way on main's run in the head's history is covered; a new red holds it", async () => {
+  // The #13228 shape on f18f613ed2: registry-blockers.pw.mjs (silent entries fail by name until their room names its
+  // blocker) ran on the head with the 12 reds main's run 47491344458 has, plus a new entry that passes; its seal run
+  // 47496144452 held the file as never run. Messages are cut from those two runs' reports.
+  const F = 'registry-blockers.pw.mjs';
+  const C = '\u001b[2m';
+  const coverage = (rows) =>
+    `Error: ${C}expect(${C}received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + ${rows.length}\n\n@@ -1,19 +1,24 @@\n  Array [\n${rows.map((r) => `+   "${r}",`).join('\n')}\n    "copy",\n-   "supported-assets",\n  ]`;
+  const silent =
+    'Error: repeat-buy: its room names no blocker where the person sees it: the room does not say that scheduled transfers are switched off';
+  const spec = (title, status, message) => ({
+    title,
+    file: F,
+    tests: [{ status, results: status === 'expected' ? [{ status: 'passed' }] : [{ status: 'failed', error: { message } }] }],
+  });
+  const rep = (...specs) => readReport({ suites: [{ file: F, specs }] });
+  const MAIN_ROWS = ['bank-account', 'bank-salary'];
+  const mainRep = rep(
+    spec('every blocked registry row has a sweep entry, and every entry is a blocked row', 'unexpected', coverage(MAIN_ROWS)),
+    spec('registry blocker: repeat-buy', 'unexpected', silent),
+    spec('registry blocker: deposit', 'expected'),
+  );
+  assert.deepEqual(Object.keys(mainRep.runTests), [F]);
+  assert.equal(mainRep.runTests[F]['registry blocker: deposit'], 'passed');
+  assert.deepEqual(mainRep.runTests[F]['registry blocker: repeat-buy'], { status: 'unexpected', first: silent, diff: [] });
+  assert.deepEqual(mainRep.ran, [], 'a red file is still never "ran"');
+  const ref = async () => ({ at: '47491344458 on 73636ac90c', runTests: mainRep.runTests });
+  const touched = (head, mainRunTests = ref) =>
+    judgeTouchedRun({
+      sha: HEAD,
+      repo: REPO,
+      files: [F],
+      runs: [run(1)],
+      reportOf: reports({ 1: head }),
+      verdictOf: async () => clean,
+      mainRunTests,
+    });
+  const headOf = (...extra) =>
+    rep(
+      spec('every blocked registry row has a sweep entry, and every entry is a blocked row', 'unexpected', coverage(MAIN_ROWS)),
+      spec('registry blocker: repeat-buy', 'unexpected', silent),
+      spec('registry blocker: deposit', 'expected'),
+      ...extra,
+    );
+  // Known good: main's reds alone, and a new entry that passes.
+  const good = await touched(headOf(spec('registry blocker: mining', 'expected')));
+  assert.equal(good.ok, true, good.lines.join('\n'));
+  assert.match(
+    good.lines.join('\n'),
+    /registry-blockers\.pw\.mjs ran, and each of its 2 red test\(s\) fails the same way on main's run 47491344458 on 73636ac90c, which this head contains, so it is inherited/,
+  );
+  // Fewer missing rows than main (an entry added for one): no worse, still inherited.
+  const fewer = headOf();
+  fewer.runTests[F]['every blocked registry row has a sweep entry, and every entry is a blocked row'] = rep(
+    spec('every blocked registry row has a sweep entry, and every entry is a blocked row', 'unexpected', coverage(['bank-account'])),
+  ).runTests[F]['every blocked registry row has a sweep entry, and every entry is a blocked row'];
+  assert.equal((await touched(fewer)).ok, true);
+  // Planted: a test main passes fails here.
+  const broke = await touched(
+    rep(
+      spec('every blocked registry row has a sweep entry, and every entry is a blocked row', 'unexpected', coverage(MAIN_ROWS)),
+      spec('registry blocker: repeat-buy', 'unexpected', silent),
+      spec('registry blocker: deposit', 'unexpected', 'Error: deposit at /deposit'),
+    ),
+  );
+  assert.equal(broke.ok, false, broke.lines.join('\n'));
+  assert.deepEqual(broke.kinds, ['yours']);
+  assert.match(broke.lines[0], /registry blocker: deposit \(run 1 \(attempt 1\): Error: deposit at \/deposit; passes on main\)/);
+  // Planted: a new test that fails.
+  const fresh = await touched(headOf(spec('registry blocker: mining', 'unexpected', 'Error: mining at /mining')));
+  assert.equal(fresh.ok, false);
+  assert.match(fresh.lines[0], /registry blocker: mining \(.*not on main\)/);
+  // Planted: a red main has, failing another way here (its entry changed).
+  const changed = await touched(
+    rep(
+      spec('every blocked registry row has a sweep entry, and every entry is a blocked row', 'unexpected', coverage(MAIN_ROWS)),
+      spec('registry blocker: repeat-buy', 'unexpected', `${silent}, changed`),
+    ),
+  );
+  assert.equal(changed.ok, false);
+  assert.match(changed.lines[0], /registry blocker: repeat-buy \(.*fails another way on main\)/);
+  // Planted: a new blocked row with no entry adds a line to the coverage test's diff.
+  const unlisted = await touched(
+    rep(
+      spec(
+        'every blocked registry row has a sweep entry, and every entry is a blocked row',
+        'unexpected',
+        coverage([...MAIN_ROWS, 'new-row']),
+      ),
+      spec('registry blocker: repeat-buy', 'unexpected', silent),
+    ),
+  );
+  assert.equal(unlisted.ok, false, unlisted.lines.join('\n'));
+  assert.match(unlisted.lines[0], /every blocked registry row has a sweep entry.*fails another way on main/);
+  // Fails closed: no run on main to compare with, main's run that didn't run the file, or one that can't be read.
+  for (const none of [
+    null,
+    async () => ({ none: "no finished full run on main is in this head's history" }),
+    async () => ({ at: '1 on cccccccccc', runTests: {} }),
+    async () => {
+      throw new Error('HTTP 500');
+    },
+  ]) {
+    const held = await touched(headOf(), none);
+    assert.equal(held.ok, false, held.lines.join('\n'));
+    assert.match(held.lines[0], /no finished Real-app journeys run on this exact head ran registry-blockers\.pw\.mjs/);
+  }
+  // A look sweep run clean is covered as before, without reading main.
+  const sweep = readReport({
+    suites: [
+      { file: 'rooms-fit.pw.mjs', specs: [{ title: 'rooms fit: /home', file: 'rooms-fit.pw.mjs', tests: [{ status: 'expected' }] }] },
+    ],
+  });
+  const swept = await judgeTouchedRun({
+    sha: HEAD,
+    repo: REPO,
+    files: ['rooms-fit.pw.mjs'],
+    runs: [run(1)],
+    reportOf: reports({ 1: sweep }),
+    verdictOf: async () => clean,
+    mainRunTests: async () => assert.fail('main is read only for a red step-less file'),
+  });
+  assert.equal(swept.ok, true, swept.lines.join('\n'));
+  // sameFailure: status, first line and a diff no wider than main's.
+  const f = (first, diff = [], status = 'unexpected') => ({ status, first, diff });
+  assert.equal(sameFailure(f('x', ['+ a', '+ b']), f('x', ['+ a'])), true);
+  assert.equal(sameFailure(f('x', ['+ a']), f('x', ['+ a', '+ b'])), false);
+  assert.equal(sameFailure(f('x'), f('x', [], 'timedOut')), false);
+  assert.equal(sameFailure('passed', f('x')), false);
+  assert.equal(sameFailure(undefined, f('x')), false);
+  // A test that never ran on either side is not inherited: it covers nothing.
+  assert.equal(sameFailure(f('', [], 'skipped'), f('', [], 'skipped')), false);
+  assert.equal(sameFailure(f('', [], 'none'), f('', [], 'none')), false);
 });

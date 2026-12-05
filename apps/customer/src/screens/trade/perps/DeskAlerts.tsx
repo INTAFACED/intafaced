@@ -20,9 +20,11 @@ import {
 } from '../../notifications/notify-api';
 import { isOff } from '../../notifications/use-triggers';
 import { alertSymbolOf as symbolOf, isOpenPriceAlert } from '../../charts/alerts/chart-alerts';
+import { tabKeys } from '../../../shared/tab-keys';
 import { deskAlertsCopy } from './alerts-copy';
 import { conditionOf, firingsOf, useDeskAlerts, useDeskTriggers } from './desk-alerts-read';
 import { CloseKey, OverlayIcon } from './overlay-parts';
+import { useLeaving, type Leaving } from './leaving';
 import { usePopover } from './popover';
 import { isPrice, stepPrice } from './price-step';
 import './alerts.css';
@@ -65,7 +67,8 @@ export function DeskAlerts({
     hub.current?.focus({ preventScroll: true });
   };
   const { id, key } = usePopover(panel || dialog !== null, dialog ? closeDialog : closePanel, '[data-testid="perps-alerts-bell"]');
-  if (!panel && !dialog) return null;
+  const leave = useLeaving(panel || null);
+  if (!leave.shown && !dialog) return null;
   return (
     <div
       id={id}
@@ -82,20 +85,21 @@ export function DeskAlerts({
           userId={userId}
           market={market}
           perps={perps}
-          panel={panel}
+          panel={leave.shown !== null}
+          leave={leave}
           dialog={dialog}
           setDialog={setDialog}
           closeDialog={closeDialog}
           hub={hub}
         />
       ) : (
-        <SignedOut />
+        <SignedOut leave={leave} />
       )}
     </div>
   );
 }
 
-function SignedOut() {
+function SignedOut({ leave }: { leave: Leaving }) {
   const { t } = deskAlertsCopy.useCopy();
   const here = typeof location === 'undefined' ? '/trade/perps' : location.pathname + location.search;
   return (
@@ -104,7 +108,8 @@ function SignedOut() {
       role="dialog"
       aria-label={t('Alerts')}
       data-testid="perps-alerts"
-      ref={focusOnOpen}
+      ref={leave.leaving ? leave.ref : focusOnOpen}
+      {...leave.marks}
       tabIndex={-1}
     >
       <HubHead />
@@ -125,6 +130,7 @@ function SignedIn({
   market,
   perps,
   panel,
+  leave,
   dialog,
   setDialog,
   closeDialog,
@@ -135,6 +141,8 @@ function SignedIn({
   market: VenueMarket;
   perps: readonly VenueMarket[];
   panel: boolean;
+  /** The panel's way out: while it leaves it stays drawn, inert, until its motion has played. */
+  leave: Leaving;
   dialog: AlertDialogState | null;
   setDialog: (next: AlertDialogState | null) => void;
   closeDialog: () => void;
@@ -152,12 +160,14 @@ function SignedIn({
   if (tab === null && list.data && (triggers.data || triggers.failure)) {
     setTab(firingsOf(list.data.items, triggers.data?.items ?? []).length > 0 ? 'activity' : 'manage');
   }
+  const { leaving, ref: going } = leave;
   const hubRef = useCallback(
     (el: HTMLElement | null) => {
       hub.current = el;
-      focusOnOpen(el);
+      if (leaving) going(el);
+      else focusOnOpen(el);
     },
-    [hub],
+    [hub, leaving, going],
   );
   return (
     <>
@@ -182,6 +192,7 @@ function SignedIn({
       {panel ? (
         <AlertsPanel
           hubRef={hubRef}
+          marks={leave.marks}
           api={api}
           list={resource}
           reload={list.reload}
@@ -200,6 +211,7 @@ function SignedIn({
 
 type ListResource = Resource<AlertList>;
 type HubTab = 'activity' | 'manage';
+const HUB_TABS: readonly HubTab[] = ['activity', 'manage'];
 
 function HubHead({ add }: { add?: () => void }) {
   const { t } = deskAlertsCopy.useCopy();
@@ -222,6 +234,7 @@ function HubHead({ add }: { add?: () => void }) {
  */
 function AlertsPanel({
   hubRef,
+  marks,
   api,
   list,
   reload,
@@ -234,6 +247,7 @@ function AlertsPanel({
   edit,
 }: {
   hubRef: (el: HTMLElement | null) => void;
+  marks: Leaving['marks'];
   api: ApiClient;
   list: ListResource;
   reload: () => void;
@@ -272,6 +286,7 @@ function AlertsPanel({
       aria-label={t('Alerts')}
       data-testid="perps-alerts"
       ref={hubRef}
+      {...marks}
       tabIndex={-1}
     >
       <HubHead add={list.status === 'ready' ? add : undefined} />
@@ -287,14 +302,15 @@ function AlertsPanel({
         </p>
       ) : null}
       {list.status === 'ready' && tab && !nothing ? (
-        <div className="lo-tabs" role="tablist" aria-label={t('Alert tabs')}>
-          {(['activity', 'manage'] as const).map((one) => (
+        <div className="lo-tabs" role="tablist" aria-label={t('Alert tabs')} onKeyDown={tabKeys(HUB_TABS, tab, setTab)}>
+          {HUB_TABS.map((one) => (
             <Button
               key={one}
               tone="bare"
               className="lo-tab"
               role="tab"
               aria-selected={one === tab}
+              tabIndex={one === tab ? 0 : -1}
               data-testid={`perps-alerts-tab-${one}`}
               onClick={() => setTab(one)}
             >
