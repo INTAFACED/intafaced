@@ -185,6 +185,11 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'No stop on': 'no stop on {symbols}',
   'No target on': 'no target on {symbols}',
   'No contract': 'No futures contract is listed',
+  'Markets unread degraded':
+    'The list of markets didn’t load. Your positions and open orders are below, with Close and Cancel; new orders wait for the list.',
+  'Markets unread kept': 'The list of markets didn’t load just now. Prices wait for it; the contracts shown are from the last answer.',
+  'Markets try again': 'Try again',
+  'Ticket waits for markets': 'New orders wait for the list of markets. Try again above.',
   'No contract reason': '{venue} lists no perpetual contract for this account.',
   // J-derivatives-01 #2: each contract open or blocked for this account, with every reason (svc-trade's gated list).
   'Gated list': 'Which contracts you may open',
