@@ -115,7 +115,7 @@ afterEach(() => {
 });
 
 async function ticket(
-  over: { side?: 'buy' | 'sell'; type?: 'limit' | 'market'; worst?: string; bid?: string; sizeUnit?: 'base' | 'quote' } = {},
+  over: { side?: 'buy' | 'sell'; type?: 'limit' | 'market'; worst?: string; bid?: string; ask?: string; sizeUnit?: 'base' | 'quote' } = {},
 ) {
   await act(async () =>
     root.render(
@@ -131,6 +131,7 @@ async function ticket(
         account={ACCOUNT}
         worst={over.worst ?? null}
         bid={over.bid ?? null}
+        ask={over.ask ?? null}
         sizeUnit={over.sizeUnit ?? 'quote'}
         capSet
         run={() => Promise.reject(new Error('TEST: nothing is sent'))}
