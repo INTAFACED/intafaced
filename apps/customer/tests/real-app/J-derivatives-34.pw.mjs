@@ -230,7 +230,7 @@ test(`${J} #1 turns on "Size from my risk" in the order ticket, types a TEST los
   await expect(lossLine).toHaveAttribute('data-loss', loss);
   await expect(lossLine).toHaveText(`${shown(loss)} USDC at ${shown(STOP)} USDC, no more than your ${RISK} USDC`);
   // Margin and liquidation are the venue's own preview of this order, digit for digit.
-  const clientId = (await sheet.locator('[data-line="client-id"]').innerText()).trim();
+  const clientId = await sheet.locator('[data-line="client-id"]').getAttribute('data-order-key');
   const p = (
     await venueRecord(owner, '/preview', {
       intent: {

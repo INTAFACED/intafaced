@@ -399,7 +399,7 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   );
 
   const sheet = await reviewLong(page);
-  const clientId = (await line(sheet, 'client-id').innerText()).trim();
+  const clientId = await line(sheet, 'client-id').getAttribute('data-order-key');
   const p = (
     await venueRecord(owner, '/preview', {
       intent: {
