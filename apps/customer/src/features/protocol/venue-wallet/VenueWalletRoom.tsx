@@ -57,8 +57,6 @@ import { localeDateTime } from '@intafaced/i18n/display';
  * Withdraw; one whose code can't be read is treated the same, never as a plain wallet.
  */
 
-/** The venue asset this room moves. TEST USDC: the stack's TEST USD token, credited by the TEST venue as USDC. */
-const ASSET = 'USDC';
 /** How long the room waits for the venue to credit a deposit, or settle a withdrawal, before it says so. */
 const FOLLOW_MS = 120_000;
 const FOLLOW_EVERY_MS = 1_500;
@@ -140,15 +138,23 @@ export function DepositsOnTheirWay({ deposits, t }: { deposits: readonly VenueDe
   );
 }
 
-/** The venue's figure for the room's asset: its free balance and the venue's as-of time. */
-type VenueFigure = { free: string; asOf: string };
+/**
+ * The venue's figure for the asset this room moves: its free balance and the venue's as-of time. The asset is the one the
+ * venue's account summary names, the balance its withdrawals draw on and a deposit credits: on Hyperliquid USDC-PERP, the
+ * perpetual account's USDC, never spot USDC (#13164); on the TEST venue its USDC.
+ */
+type VenueFigure = { asset: string; free: string; asOf: string };
+
+/** One withdrawal asked for: its key, the venue's asset, the amount and where it goes. */
+type WithdrawAsk = { key: string; asset: string; amount: string; destination: string };
 
 /** The venue's free balance of the asset, or null when the venue could not be read. No row is the venue holding none. */
-async function readVenueFigure(account: ReturnType<typeof createVenueAccountApi>, owner: string): Promise<VenueFigure | null> {
-  const read = await account.balances(owner);
-  if (!read.ok) return null;
-  const row = read.data.value.find((balance) => balance.asset === ASSET);
-  return { free: row?.free ?? '0', asOf: read.data.asOf };
+export async function readVenueFigure(account: ReturnType<typeof createVenueAccountApi>, owner: string): Promise<VenueFigure | null> {
+  const [named, read] = await Promise.all([account.withdrawAsset(owner), account.balances(owner)]);
+  if (!named.ok || !read.ok) return null;
+  const asset = named.data.value.asset;
+  const row = read.data.value.find((balance) => balance.asset === asset);
+  return { asset, free: row?.free ?? '0', asOf: read.data.asOf };
 }
 
 /** A fee the venue reports, or "not known": never shown as 0 when the venue does not publish it. */
@@ -333,7 +339,7 @@ export function VenueWalletRoom() {
   const [depositNote, setDepositNote] = useState<{ amount: string; hash: string; credited: boolean | null; belowMinimum?: boolean } | null>(
     null,
   );
-  const [withdrawAsk, setWithdrawAsk] = useState<{ key: string; amount: string; destination: string } | null>(null);
+  const [withdrawAsk, setWithdrawAsk] = useState<WithdrawAsk | null>(null);
   /** The venue's own list of the deposits it has seen for this wallet; null until read (or when the venue lists none). */
   const [deposits, setDeposits] = useState<readonly VenueDeposit[] | null>(null);
   /** Until when the room reads the list again: after a deposit is sent, and while one is confirming. */
@@ -496,7 +502,7 @@ export function VenueWalletRoom() {
    * was lost): if the venue never shows the record, the ask comes back with its SAME key, so trying again can't make a
    * second withdrawal; while the record is unknown, no new withdrawal starts.
    */
-  async function followWithdrawal(nonce: string, withdrawn: string, retry?: { key: string; amount: string; destination: string }) {
+  async function followWithdrawal(nonce: string, withdrawn: string, retry?: WithdrawAsk) {
     if (!owner) return;
     const until = Date.now() + FOLLOW_MS;
     let seen = false;
@@ -534,9 +540,16 @@ export function VenueWalletRoom() {
       const asked = canonicalAmount(amount);
       if (toTokenUnits(amount, decimals) === null || asked === null) return setRefusal(amountRefusal(decimals));
       if (!destinationReady) return setRefusal({ variant: 'refused', title: t('destinationTitle'), body: t('destinationBody') });
+      const named = await account.withdrawAsset(owner);
+      if (!named.ok) return setRefusal(venueRefusal(named, t));
       // One key for this withdrawal: a double press or a retry of it is the same prepared action, and one wallet prompt.
       setWithdrawal(null);
-      setWithdrawAsk({ key: venueWithdrawalKey(owner, Date.now()), amount: asked, destination: destination.toLowerCase() });
+      setWithdrawAsk({
+        key: venueWithdrawalKey(owner, Date.now()),
+        asset: named.data.value.asset,
+        amount: asked,
+        destination: destination.toLowerCase(),
+      });
     });
 
   /**
@@ -548,17 +561,26 @@ export function VenueWalletRoom() {
       if (!owner || !(await connectionLive('withdraw'))) return;
       const closed = doorRefusal(await doorNow());
       if (closed) return setRefusal(closed);
+      const named = await account.withdrawAsset(owner);
+      if (!named.ok) return setRefusal(venueRefusal(named, t));
       setWithdrawal(null);
-      setWithdrawAsk({ key: ask.key, amount: ask.amount, destination: ask.destination.toLowerCase() });
+      setWithdrawAsk({ key: ask.key, asset: named.data.value.asset, amount: ask.amount, destination: ask.destination.toLowerCase() });
     });
 
   /** The step-up names exactly what svc-trade re-hashes: this key, account, asset, amount and destination. */
-  const withdrawStepUp = (ask: { key: string; amount: string; destination: string }): StepUpBegin => ({
+  const withdrawStepUp = (ask: WithdrawAsk): StepUpBegin => ({
     scope: 'trade.step_up.venue.withdraw',
     purpose: 'venue.withdraw',
     target: ask.key,
     amount: ask.amount,
-    fields: { withdrawalKey: ask.key, owner: owner ?? '', subAccount: '', asset: ASSET, amount: ask.amount, destination: ask.destination },
+    fields: {
+      withdrawalKey: ask.key,
+      owner: owner ?? '',
+      subAccount: '',
+      asset: ask.asset,
+      amount: ask.amount,
+      destination: ask.destination,
+    },
   });
 
   const confirmedWithdraw = (stepUpApprovalId: string | null) =>
@@ -569,7 +591,7 @@ export function VenueWalletRoom() {
       const again = () => setWithdrawTry((n) => n + 1);
       const prepared = await account.prepareWithdrawal({
         owner,
-        asset: ASSET,
+        asset: ask.asset,
         amount: ask.amount,
         destination: ask.destination,
         withdrawalKey: ask.key,

@@ -6,6 +6,7 @@
  * posts nothing.
  */
 import {
+  venueAccountAssetSchema,
   venueBalancesSchema,
   venueDepositRoutesSchema,
   venueDepositsSchema,
@@ -42,6 +43,9 @@ export function createVenueAccountApi(api: ApiClient) {
   return {
     status: (signal?: AbortSignal) => api.rest('/venue/status', venueStatusSchema, { signal }),
     balances: (owner: string, signal?: AbortSignal) => api.rest('/venue/balances', venueBalancesSchema, { query: { owner }, signal }),
+    /** The asset the account's withdrawals draw on, as the venue names it (its account summary's asset). */
+    withdrawAsset: (owner: string, signal?: AbortSignal) =>
+      api.rest('/venue/account-summary', venueAccountAssetSchema, { query: { owner }, signal }),
     deposits: (owner: string, signal?: AbortSignal) => api.rest('/venue/deposits', venueDepositsSchema, { query: { owner }, signal }),
     withdrawal: (owner: string, nonce: string, signal?: AbortSignal) =>
       api.rest(`/venue/withdrawals/${encodeURIComponent(nonce)}`, venueWithdrawalReadSchema, { query: { owner }, signal }),

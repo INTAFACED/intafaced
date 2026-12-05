@@ -5,7 +5,7 @@ import type { EventBus } from '@intafaced/events';
 import { add, compare, div, formatAmount, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
 import type { profitLockViewSchema } from '@intafaced/contracts/trade-profit-lock-procedures';
-import { isTestVenue, type MaybeKnown, type UserVenue, type UserVenueAccount } from '@intafaced/venue-contracts';
+import { isTestVenue, VenueRefusalError, type MaybeKnown, type UserVenue, type UserVenueAccount } from '@intafaced/venue-contracts';
 import type { ProfitLock, ProfitLockOffer, ProfitLockStore } from './profit-lock-store.js';
 import type { PreparedActionStore } from './prepared-action-store.js';
 import type { UserVenueDoor } from './user-venue-door.js';
@@ -38,7 +38,7 @@ const DECIMAL_RE = /^[0-9]+(\.[0-9]+)?$/;
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const HUNDRED = parseAmount('100');
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-/** The asset the lock counts and withdraws: the venue's perpetuals collateral, USDC. */
+/** The unit the lock counts its profit and offer in: USDC. What a withdrawal draws on is the venue's own (withdrawAssetOf). */
 const PROFIT_LOCK_ASSET = 'USDC';
 /** USDC's smallest unit: an offer's amount is rounded down to it. */
 const ASSET_DECIMALS = 6;
@@ -123,6 +123,20 @@ export function filledIn(amount: Amount, free: Amount, fee: MaybeKnown<Amount>):
 /** Where offers are handed over; throws when the bus did not take one (it stays unpublished). */
 export interface ProfitLockNotices {
   publish(offer: ProfitLockOffer): Promise<void>;
+}
+
+/**
+ * The asset a withdrawal from the account draws on, as the venue names it: the asset of its own account summary, its
+ * perpetuals collateral (Hyperliquid: USDC-PERP). A venue that reports no summary is refused by name, never guessed.
+ */
+export async function withdrawAssetOf(venue: UserVenue, account: UserVenueAccount): Promise<string> {
+  if (!venue.accountSummary)
+    throw new VenueRefusalError({
+      venueId: venue.venue.id,
+      code: 'not_offered',
+      detail: `${venue.venue.displayName} reports no account summary, so the asset a withdrawal draws on is not known`,
+    });
+  return (await venue.accountSummary(account)).value.asset;
 }
 
 export function busProfitLockNotices(bus: Pick<EventBus, 'publish'>): ProfitLockNotices {
@@ -395,10 +409,11 @@ export class VenueProfitLocks {
     let balancesAsOf: Date;
     try {
       read = await this.profit(venue, lock, week);
+      const asset = await withdrawAssetOf(venue, account);
       const balances = await venue.balances(account);
-      free = balances.value.find((b) => b.asset === lock.asset)?.free ?? ZERO;
+      free = balances.value.find((b) => b.asset === asset)?.free ?? ZERO;
       balancesAsOf = balances.asOf;
-      const t = venue.withdrawalTerms ? (await venue.withdrawalTerms(lock.asset)).value : null;
+      const t = venue.withdrawalTerms ? (await venue.withdrawalTerms(asset)).value : null;
       terms = { fee: t?.fee ?? { known: false }, networkFee: t?.networkFee ?? { known: false } };
     } catch (err) {
       log('trade.profit_lock.venue_unread', { lock: lock.id, message: err instanceof Error ? err.message : String(err) });
