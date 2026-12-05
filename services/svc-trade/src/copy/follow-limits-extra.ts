@@ -13,6 +13,7 @@
  * positions are not closed.
  */
 import { formatAmount, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
+import { ORDER_FINAL, isOrderStatus } from '../spot/types.js';
 import { CopyError } from './errors.js';
 import { mirrorDivergence } from './mirror-events.js';
 
@@ -21,13 +22,11 @@ export const SLIPPAGE_BPS_MAX = 10_000;
 /** Postgres integer. A storage bound, not a default cap. */
 export const CONCURRENT_MAX = 2_147_483_647;
 
-export const TERMINAL_MIRROR_ORDER_STATUSES: ReadonlySet<string> = new Set(['filled', 'cancelled', 'rejected', 'expired']);
-
 export function mirrorOccupiesConcurrencySlot(status: string | null | undefined): boolean {
   if (status == null) return true;
   const trimmed = status.trim();
   if (!trimmed) return true;
-  return !TERMINAL_MIRROR_ORDER_STATUSES.has(trimmed);
+  return !(isOrderStatus(trimmed) && ORDER_FINAL[trimmed]);
 }
 
 function present(raw: string | number | null | undefined): string | undefined {

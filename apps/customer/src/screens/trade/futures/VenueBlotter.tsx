@@ -66,6 +66,7 @@ import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
 import { useDeskPlace } from '../perps/places';
 import { usePanelKeys } from '../perps/panel-keys';
 import type { TicketFill } from './VenueTicket';
+import { isVenueOrderStatus, VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
 
 /** When a venue charges by tier and leaves `market.takerFeeBps` unknown on the public listing, fill from `/venue/fees` (new-account tier). */
 function VenueCalculatorWithFees({
@@ -878,10 +879,8 @@ function recentOrderLimitPrice(order: VenueOrder): string | null {
   return order.type === 'limit' || order.type === 'stop_limit' ? order.price : null;
 }
 
-const FINISHED_ORDER_STATUSES: ReadonlySet<string> = new Set(['filled', 'canceled', 'expired', 'rejected']);
-
 function placeAgainFill(order: VenueOrder): TicketFill | null {
-  if (!FINISHED_ORDER_STATUSES.has(order.status)) return null;
+  if (!(isVenueOrderStatus(order.status) && VENUE_ORDER_FINAL[order.status])) return null;
   if (order.type !== 'market' && order.type !== 'limit') return null;
   if (order.trigger || order.reduceOnly) return null;
   if (order.origin !== undefined && order.origin !== 'user') return null;

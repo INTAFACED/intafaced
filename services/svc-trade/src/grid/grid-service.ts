@@ -39,7 +39,7 @@ import type { StepUpCheck } from '@intafaced/contracts';
 import { assertBotVerification, type BotVerificationPolicy } from '../algo/bots-verification.js';
 import { captureAlgoPlaceGrant, principalFromAlgoGrant } from '../algo/durable-principal.js';
 import type { PlaceOrderInput } from '../spot/trade-service.js';
-import type { FillRecord, Market, OrderRecord } from '../spot/types.js';
+import { ORDER_FINAL, type FillRecord, type Market, type OrderRecord } from '../spot/types.js';
 import { GridError } from './errors.js';
 import { GRID_COUNT_FLOOR } from './policy.js';
 import { orderIdFor } from '../spot/ids.js';
@@ -345,7 +345,6 @@ export function markOf(depth: Awaited<ReturnType<GridPorts['depth']>>): Amount |
   return (parseAmount(bid) + parseAmount(ask)) / 2n;
 }
 
-const TERMINAL: ReadonlySet<OrderRecord['status']> = new Set(['filled', 'cancelled', 'rejected', 'expired']);
 const LIVE: readonly GridStatus[] = ['running', 'paused_range'];
 const isLive = (status: GridStatus) => LIVE.includes(status);
 /** Statuses a stop or a failed start may leave: a live bot, or one whose create is still placing. */
@@ -1041,11 +1040,11 @@ export class GridService {
   private async closeOne(principal: Principal, bot: GridBot, order: GridOrder): Promise<boolean> {
     let record = await this.ports.findOrder(order.orderId);
     if (!record) return true;
-    if (!TERMINAL.has(record.status)) {
+    if (!ORDER_FINAL[record.status]) {
       await this.ports.cancelOrder(principal, order.orderId);
       record = await this.ports.findOrder(order.orderId);
     }
-    if (!record || !TERMINAL.has(record.status)) return false;
+    if (!record || !ORDER_FINAL[record.status]) return false;
     await this.settle(principal, bot, null, order, record);
     return true;
   }
@@ -1143,7 +1142,7 @@ export class GridService {
     for (const order of await this.ports.store.listOrders(bot.botId)) {
       if (order.status !== 'open') continue;
       const record = await this.ports.findOrder(order.orderId);
-      if (record && TERMINAL.has(record.status)) await this.settle(principal, bot, market, order, record);
+      if (record && ORDER_FINAL[record.status]) await this.settle(principal, bot, market, order, record);
     }
     await this.resizeStaleBuys(principal, bot, market);
 
@@ -1182,12 +1181,12 @@ export class GridService {
       const level = bot.levels[order.levelIndex];
       if (!level || level.qty === order.qty) continue;
       let record = await this.ports.findOrder(order.orderId);
-      if (record && !TERMINAL.has(record.status)) {
+      if (record && !ORDER_FINAL[record.status]) {
         await this.ports.cancelOrder(principal, order.orderId);
         record = await this.ports.findOrder(order.orderId);
       }
       // Not found or still open: the level keeps its open row, so no second buy is placed beside it; the next tick retries.
-      if (record && TERMINAL.has(record.status)) await this.settle(principal, bot, market, order, record);
+      if (record && ORDER_FINAL[record.status]) await this.settle(principal, bot, market, order, record);
     }
   }
 

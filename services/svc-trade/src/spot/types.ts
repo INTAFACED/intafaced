@@ -22,6 +22,24 @@ export type OrderSide = 'buy' | 'sell';
 export type OrderType = 'market' | 'limit';
 export type TimeInForce = 'GTC' | 'IOC' | 'FOK' | 'PO' | 'MOC' | 'GTD' | 'GTT';
 export type OrderStatus = 'pending' | 'open' | 'filled' | 'cancelled' | 'rejected' | 'expired' | 'recovery_required' | 'hold_unknown';
+/**
+ * Whether each house order status is final: the book fills and releases nothing more of it. The one list of them, spelled
+ * as the house book spells them (`cancelled`); `recovery_required` and `hold_unknown` wait on an operator, so are not.
+ */
+export const ORDER_FINAL = {
+  pending: false,
+  open: false,
+  filled: true,
+  cancelled: true,
+  rejected: true,
+  expired: true,
+  recovery_required: false,
+  hold_unknown: false,
+} as const satisfies Record<OrderStatus, boolean>;
+/** A status read from a row as text, checked against the house book's own spellings. */
+export function isOrderStatus(status: string): status is OrderStatus {
+  return Object.hasOwn(ORDER_FINAL, status);
+}
 export type RecoveryReason = 'SUBMIT_UNKNOWN' | 'CANCEL_UNKNOWN' | 'AMEND_UNKNOWN' | 'RECONCILIATION_REQUIRED';
 export type AmendPriority = 'retained' | 'lost';
 export type Liquidity = 'maker' | 'taker';
