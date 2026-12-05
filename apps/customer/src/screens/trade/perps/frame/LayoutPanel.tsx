@@ -56,6 +56,10 @@ export type PanelProps = {
   setDrag: (next: Drag | null) => void;
   /** Opens the alert dialog on the market of the chart whose alert control was pressed, at a price when one was named. */
   openAlert: (symbol: string, price?: string) => void;
+  /** The address, where it is the desk's Orders place (orders-place.ts): the Orders panel then holds every view and filter. */
+  ordersAt: string | null;
+  /** The venue order whose side sheet the address opens over the Orders panel. */
+  orderShown: string | null;
 };
 
 /** The least chart panel, in pixels, that holds the candles and the book side by side. */
@@ -82,6 +86,8 @@ export function LayoutPanel({
   drag,
   setDrag,
   openAlert,
+  ordersAt,
+  orderShown,
   panel,
 }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
@@ -104,7 +110,9 @@ export function LayoutPanel({
   ];
   const [bar, setBar] = useState<HTMLElement | null>(null);
   const [keys, setKeys] = useState<HTMLElement | null>(null);
-  const name = usePanelName(desk, panel);
+  const placeName = usePanelName(desk, panel);
+  const ordersHere = panel.type === 'orders' && ordersAt !== null;
+  const name = ordersHere ? t('Orders panel') : placeName;
   const shownContext = marketOf(desk, panel, deskMarket);
   const shown = parts.perps.find((m) => m.symbol === shownContext.symbol) ?? parts.market;
   const colour = desk.links?.members[panel.id];
@@ -237,7 +245,7 @@ export function LayoutPanel({
       views={views}
       account={onAccount(panel)}
       title={TITLED.includes(panel.type) ? name : undefined}
-      mark={isRecent(desk, panel) ? <TestMark test={parts.status.test} /> : undefined}
+      mark={isRecent(desk, panel) || ordersHere ? <TestMark test={parts.status.test} /> : undefined}
       figures={panel.type === 'option-chain' ? <span ref={setBar} /> : undefined}
       tools={
         panel.type === 'account' ? (
@@ -247,7 +255,7 @@ export function LayoutPanel({
         ) : undefined
       }
     >
-      <WhenNear always={panel.type === 'order-entry' || panel === totalsHost(desk)}>
+      <WhenNear always={panel.type === 'order-entry' || ordersHere || panel === totalsHost(desk)}>
         <PanelBody
           parts={parts}
           options={options}
@@ -262,6 +270,8 @@ export function LayoutPanel({
           bookId={bookId}
           totals={totals}
           totalsHere={totalsHere}
+          ordersAt={ordersHere ? ordersAt : null}
+          orderShown={orderShown}
         />
       </WhenNear>
     </Panel>

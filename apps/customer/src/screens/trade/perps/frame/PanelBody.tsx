@@ -14,6 +14,7 @@ import { BookColumn } from '../PerpsChart';
 import { PanelKeysProvider } from '../panel-keys';
 import { withSettings } from '../layouts';
 import { isRecent } from './panel-names';
+import { VenueOrdersPanel } from '../../../../features/trade/orders/VenueOrders';
 import { useMediaQuery } from '../../../../shared/outside';
 import { WIDE } from './frame-fit';
 
@@ -32,6 +33,8 @@ export function PanelBody({
   bookId,
   totals,
   totalsHere,
+  ordersAt,
+  orderShown,
 }: {
   parts: DeskParts;
   options: DeskOptions;
@@ -47,6 +50,8 @@ export function PanelBody({
   bookId: string;
   totals: React.ReactNode;
   totalsHere: React.ReactNode;
+  ordersAt: string | null;
+  orderShown: string | null;
 }) {
   const { t } = perpsCopy.useCopy();
   const wide = useMediaQuery(WIDE);
@@ -111,6 +116,11 @@ export function PanelBody({
     />
   ) : panel.type === 'option-payoff' ? (
     <OptionPayoff options={options} />
+  ) : ordersAt !== null ? (
+    <>
+      <VenueOrdersPanel path={ordersAt} owner={parts.owner} status={parts.status} order={orderShown} />
+      {totals}
+    </>
   ) : panel.type === 'orders' ? (
     <>
       {(isRecent(desk, panel) ? parts.recentOrders : parts.orders) ?? <p className="lt-note">{t('Orders no wallet')}</p>}

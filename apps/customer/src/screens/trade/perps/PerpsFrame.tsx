@@ -8,6 +8,7 @@ import { useRunning } from '../../../shared/running';
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { useLocation } from '../../../app/location';
 import { useEventListener, useMediaQuery, useWhenSet } from '../../../shared/outside';
+import { useVenueOrdersTitle } from '../../../features/trade/orders/VenueOrders';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { perpsCopy, presetNames } from './copy';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
@@ -21,6 +22,7 @@ import { measurePanels, settlePanels } from './desk-settle';
 import { askedToOpen } from './popover';
 import { PLACE_PANEL, useDeskPlace } from './places';
 import { useSearchKey, useTradingKeys } from './trading-keys';
+import { holdsOrders, leavingOrders, ordersPlaceOf, showingOrders } from './orders-place';
 import {
   activeLayout,
   addPanel,
@@ -100,6 +102,17 @@ export function PerpsFrame(parts: DeskParts) {
   const accountAsked = accountSheetAsked(useLocation());
   const shown = accountAsked ? withAccountPanel(layout.desk, deskMarket) : layout.desk;
   const place = useDeskPlace();
+  const path = useLocation();
+  const ordersPlace = ordersPlaceOf(path);
+  const ordersTitle = useVenueOrdersTitle(path);
+  const beforeOrders = useRef<string | null>(null);
+  useWhenSet(ordersPlace ? 'orders' : place === null ? 'desk' : null, (where) =>
+    setState((held) => {
+      if (where === 'orders' && !holdsOrders(activeLayout(held).desk)) beforeOrders.current = held.active;
+      const next = where === 'orders' ? showingOrders(held, t('Orders layout'), markets) : leavingOrders(held, beforeOrders.current);
+      return next.active === held.active ? next : showing(moveTo(held, next, deskMarket).state, deskMarket);
+    }),
+  );
   const [positionsAsked] = useState(() => place === 'positions');
   const desk =
     positionsAsked && !shown.panels.some((panel) => panel.type === 'positions') ? addPanel(shown, 'positions', deskMarket) : shown;
@@ -223,12 +236,18 @@ export function PerpsFrame(parts: DeskParts) {
     drag,
     setDrag,
     openAlert: (symbol: string, price?: string) => setAlertDialog({ mode: 'create', symbol, price }),
+    ordersAt: ordersPlace ? path : null,
+    orderShown: ordersPlace?.order ?? null,
   };
   return (
     <RoomFrame
       template="desk"
       mode="pro"
-      title={t(place === 'journal' ? 'Place journal' : place === 'rules' ? 'Place rules' : parts.kind === 'spot' ? 'Spot' : 'Perpetuals')}
+      title={
+        ordersPlace
+          ? ordersTitle
+          : t(place === 'journal' ? 'Place journal' : place === 'rules' ? 'Place rules' : parts.kind === 'spot' ? 'Spot' : 'Perpetuals')
+      }
       state={{ kind: 'ready' }}
     >
       <ToastProvider stack closeLabel={t('Dismiss notice')}>
