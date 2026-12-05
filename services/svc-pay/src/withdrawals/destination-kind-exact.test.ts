@@ -50,6 +50,18 @@ describe('a payout destination kind is used exactly as written', () => {
     });
   }
 
+  it('a held withdrawal stored with a padded kind before kinds had to be exact still resumes on its stored destination', async () => {
+    const { sql } = scriptedSql<Sql>((call) => (call.text.includes('SELECT status FROM pay.withdrawals') ? [{ status: 'held' }] : []));
+    const rail = new CryptoNativeAdapter({
+      chain: new MemoryChain(),
+      secret: 'test-only-crypto-native-secret-0000',
+      minConfirmations: 6,
+      toleranceSeconds: 300,
+    });
+    const held = new UserMoneyService(sql, payLedgerOver(new MemoryLedger()), new RailRegistry([rail]), { operatorCreditRails: [] });
+    await expect(held.preflightWithdrawal(ask(' crypto'))).resolves.toBeDefined();
+  });
+
   it('control: the exact kind "crypto" passes the rail gate and the preflight', async () => {
     expect(() => assertPayoutDestinationKind('crypto-native', { kind: 'crypto', ref: ADDRESS })).not.toThrow();
     await expect(money().preflightWithdrawal(ask('crypto'))).resolves.toBeDefined();

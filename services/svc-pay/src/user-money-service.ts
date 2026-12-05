@@ -654,7 +654,7 @@ export class UserMoneyService {
     // (and bank/sandbox must not accept a chain address). BEFORE claim/hold so
     // a mismatch never leaves a withdrawal row or stranded funds.
     try {
-      assertPayoutDestinationKind(adapter.id, input.destination);
+      assertPayoutDestinationKind(adapter.id, freshAsk ? input.destination : recoveredDestination(input.destination));
     } catch (err) {
       if (err instanceof DestinationKindError) {
         throw new PayError(err.message, err.code);
@@ -1647,6 +1647,7 @@ export class UserMoneyService {
       }
       // Checked before anything is posted: an illegal move throws and posts nothing.
       assertTransition(current.status === 'held' ? 'held' : 'requested', 'canceled');
+      const mayStillLand = current.status === 'pending' && (await holdMayStillLand(connection, current.id));
       let holdBooked: boolean;
       try {
         holdBooked = (await this.ledger.getTxByKey(`withdraw.hold:${holdKey}`)) !== null;
@@ -1660,7 +1661,7 @@ export class UserMoneyService {
       // A held row's hold was acknowledged before the row turned held. None on the ledger is a broken record: refuse rather
       // than credit funds that were never held.
       if (current.status === 'held' && !holdBooked) return refuse('The withdrawal has no hold on the ledger to give back');
-      if (current.status === 'pending' && !holdBooked && (await holdMayStillLand(connection, current.id))) {
+      if (mayStillLand && !holdBooked) {
         throw new PayError(
           'The withdrawal hold was just asked for and may still land; try the cancel again in a few minutes',
           'pay.ledger_outcome_unknown',
@@ -2026,7 +2027,8 @@ async function clearHoldAsk(connection: Sql, withdrawalId: string): Promise<void
 /**
  * A hold asked for less than `POST_IN_FLIGHT_BOUND_SECONDS` ago may still commit (shape.md rule 3). A cancel of a
  * `pending` row whose hold is not on the ledger waits until then: cancelling sooner would mark the row cancelled while a
- * late hold lands under it with nothing left to give it back.
+ * late hold lands under it with nothing left to give it back. Read BEFORE the hold's key, so a bound that had passed at
+ * this read had passed before the key was read, and any hold that committed is in that read.
  */
 async function holdMayStillLand(connection: Sql, withdrawalId: string): Promise<boolean> {
   const [ask] = HoldAsk.array().parse(
@@ -2037,4 +2039,12 @@ async function holdMayStillLand(connection: Sql, withdrawalId: string): Promise<
     `,
   );
   return ask?.flag === true;
+}
+
+/**
+ * A held or sent withdrawal finishing on its stored destination: a row stored before kinds had to be exact keeps its
+ * recovery path (its journalled send settles or is proven reversed), while every fresh ask is held to the exact kind.
+ */
+function recoveredDestination(destination: { kind: string; ref: string }): { kind: string; ref: string } {
+  return { ...destination, kind: destination.kind.trim() };
 }
