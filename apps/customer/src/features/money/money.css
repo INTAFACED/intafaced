@@ -1264,7 +1264,7 @@
 }
 .money-continuation > span {
   flex: 1;
-  min-width: 12.5rem;
+  min-width: min(12.5rem, 100%);
 }
 .money-dialog-body,
 .money-dialog-body form {
@@ -1624,7 +1624,7 @@
 }
 .money-selected-actions .button {
   min-height: 2.75rem;
-  min-width: 8.75rem;
+  min-width: min(8.75rem, 100%);
 }
 .money-selected-space > .loading,
 .money-selected-space > .failure {

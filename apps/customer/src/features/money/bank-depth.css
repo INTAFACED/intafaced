@@ -21,7 +21,7 @@
 }
 .bd-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(17.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(17.5rem, 100%), 1fr));
   gap: var(--if-space-4);
   align-items: start;
 }
@@ -242,7 +242,7 @@
 }
 .bd-choice-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(12.5rem, 100%), 1fr));
   gap: var(--if-space-3);
 }
 .bd-choice {
