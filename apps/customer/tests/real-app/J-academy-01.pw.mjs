@@ -101,12 +101,13 @@ test(`${J} #1 /academy is a hub with exactly the five tabs; the featured slot sh
     await expect(hub.locator('article')).toHaveCount(0);
     await stepPicture();
   } finally {
-    // What staff had chosen before this step, back in the slot.
-    if (was.curriculum) await setFeatured(was.curriculum.slug, was.reason ?? `TEST ${J}: put back`);
-    else if (was.lesson) {
-      const back = await staff('mutate', 'admin.featureLesson', { itemId: was.lesson.itemId, reason: was.reason ?? `TEST ${J}: put back` });
-      expect(back.status, JSON.stringify(back.body).slice(0, 300)).toBe(200);
-    } else await setFeatured(null, `TEST ${J}: put back`);
+    // What staff had chosen before this step, back in the slot: a course lesson by its item, else the curriculum item or nothing.
+    const reason = was.reason ?? `TEST ${J}: put back`;
+    const back =
+      was.lesson && !was.curriculum
+        ? await staff('mutate', 'admin.featureLesson', { itemId: was.lesson.itemId, reason })
+        : await staff('mutate', 'admin.setFeatured', { itemSlug: was.curriculum?.slug ?? null, reason });
+    expect(back.status, JSON.stringify(back.body).slice(0, 300)).toBe(200);
   }
 });
 
