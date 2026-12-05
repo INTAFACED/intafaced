@@ -1193,7 +1193,7 @@
   }
 }
 /* The app's dock is drawn only at this width (shell.css, .mobile-doors): the ticket stands over it. */
-@media (max-width: 767px) {
+@media (max-width: 47.9375rem) {
   .pd .lo-ticket {
     --pdt-dock: var(--lit-dock-h, 0rem);
   }
