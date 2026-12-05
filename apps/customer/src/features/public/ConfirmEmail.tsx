@@ -9,6 +9,7 @@ import type { ApiResult } from '../../shared/api';
 import { FailureNote } from '../../shared/failure-note';
 import { confirmEmailCopy } from './confirm-email-copy';
 import { IDENTITY_AUTH_CONFIRM_EMAIL } from '@intafaced/contracts/identity-auth-procedures';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -77,7 +78,7 @@ export function ConfirmEmail() {
             </div>
             {refusal?.code === 'auth.email_confirm_unwired' ? (
               <p className="lt-refusal" role="alert">
-                {t('unwired')} <small lang="zxx">{refusal.code}</small>
+                {t('unwired')} <RefusalReference code={refusal.code} />
               </p>
             ) : (
               refusal && <FailureNote result={refusal} />
