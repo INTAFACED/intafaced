@@ -664,7 +664,7 @@ test(`${J} #6 places a resting entry with a stop and a target, opens another mar
 
 const trpcData = (res) => res.json?.result?.data?.json ?? res.json?.result?.data;
 
-/** A TEST spot market of this run's own that offers Good til cancelled and Immediate or cancel only, listed by two operators. */
+/** A TEST spot market of this run's own that offers Good till cancelled and Immediate or cancel only, listed by two operators. */
 async function spotWithoutPostOnly(founders) {
   const base = `J25${randomBytes(3).toString('hex').toUpperCase()}`;
   const symbol = `${base}-USDC`;
@@ -741,7 +741,7 @@ test(`${J} #7 sets the spot time in force in the desk settings, then opens the s
   await expect(offered).toHaveText(/Post only/);
   await stepPicture(page);
 
-  // Where it doesn't, the ticket starts from Good til cancelled, the venue's own.
+  // Where it doesn't, the ticket starts from Good till cancelled, the venue's own.
   const notOffered = await spotTicketTif(noPostOnly);
-  await expect(notOffered).toHaveText(/Good til cancelled/);
+  await expect(notOffered).toHaveText(/^Good till cancelled$/);
 });
