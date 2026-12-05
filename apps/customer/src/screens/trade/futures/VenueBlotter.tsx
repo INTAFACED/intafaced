@@ -46,7 +46,7 @@ import {
   type ActionResult,
   type RunAction,
   type VenueAccount,
-  useAsOfText,
+  useEventTime,
   ReadProblem,
   orderTypeWords,
 } from '../../../features/trade/venue/VenueKit';
@@ -931,7 +931,7 @@ export function RecentOrders({
   const shown = useBalance();
   const { hideBalances } = useDeskView();
   const v = venueCopy.useCopy().t;
-  const asOfText = useAsOfText();
+  const time = useEventTime();
   const venue = useVenueApi();
   const read = useVenueRead(
     async (signal) => {
@@ -1024,7 +1024,7 @@ export function RecentOrders({
             cell: (r) => shown(fmtPrice(recentOrderRealised(r.order, fillsByOrder), '0.01')),
             cellMarks: (r) => ({ 'data-cell': 'realised', ...signOf(recentOrderRealised(r.order, fillsByOrder)) }),
           },
-          { key: 'time', label: v('Time'), cell: (r: VenueOrderHistoryEntry) => asOfText(r.placedAt) },
+          { key: 'time', label: v('Time'), cell: (r: VenueOrderHistoryEntry) => time(r.placedAt) },
           ...(panel?.placeAgain
             ? [
                 {
