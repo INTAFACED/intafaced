@@ -106,6 +106,12 @@ export interface DeskParts {
   choose: (symbol: string) => void;
   /** The venue's header: its name, trading mode and the email notice. */
   header: React.ReactNode;
+  /**
+   * The market's own strip, where the desk's chart does not name it (the spot desk: its pair, its trading mode and
+   * session lines). On a phone the frame draws it above the part it shows, so every part names the market; wide, under
+   * the header (intafaced issue 13564).
+   */
+  ticker?: React.ReactNode;
   /** The action limit warning and a markets read problem, above the desk. */
   alerts: React.ReactNode;
   /** Every market the venue lists, spot included (the new desk's market search and watchlists). */
