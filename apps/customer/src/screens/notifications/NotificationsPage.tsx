@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button, EmptyState, ToggleChips } from '@intafaced/ui/lit';
+import { tabKeys } from '../../shared/tab-keys';
 import { notifyCopy } from './copy';
 import { centreCopy } from './centre-copy';
 import { InboxFailure, InboxRow } from './InboxRow';
@@ -47,14 +48,22 @@ export default function NotificationsPage() {
   return (
     <>
       <div className="lt-actions">
-        <div className="lt-tabs" role="tablist" aria-label={copy.t('Notification filters')}>
+        <div className="lt-tabs" role="tablist" aria-label={copy.t('Notification filters')} onKeyDown={tabKeys(TABS, tab, setTab)}>
           {TABS.map((value) => (
-            <button key={value} type="button" role="tab" className="lt-tab" aria-selected={tab === value} onClick={() => setTab(value)}>
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              className="lt-tab"
+              aria-selected={tab === value}
+              tabIndex={tab === value ? 0 : -1}
+              onClick={() => setTab(value)}
+            >
               {copy.t(value === 'unread' ? 'Unread' : 'All')}
             </button>
           ))}
         </div>
-        <Button tone="secondary" disabled={!anyUnread} onClick={() => void inbox.readAll()}>
+        <Button tone="quiet" disabled={!anyUnread} onClick={() => void inbox.readAll()}>
           {copy.t('Mark all as read')}
         </Button>
       </div>

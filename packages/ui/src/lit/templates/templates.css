@@ -958,7 +958,7 @@
   align-items: flex-end;
 }
 
-.lt-field-row > .lit-field-control {
+.lt-field-row > :is(.lit-field-control, .lt-field) {
   flex: 1 1 16rem;
 }
 
@@ -1666,6 +1666,14 @@ button.lt-tab:focus-visible {
   line-height: var(--lit-type-label-line);
   inline-size: min(100vw - 1rem, 30rem);
   max-block-size: 85vh;
+}
+
+/* A sheet or dialog wraps its own lines wherever it is opened from. It is drawn in the top layer but inherits from the
+   element that holds it, so one opened from a dense table's cell (white-space: nowrap) ran its sentences off its side:
+   the position close review's note on a phone. */
+.lt-sheet,
+.lt-dialog {
+  white-space: normal;
 }
 
 /* An open sheet or dialog taller than its room keeps its head (the title and Close) and its buttons in place, and only
@@ -3590,6 +3598,11 @@ button.lt-tab:focus-visible {
   flex: 1 1 auto;
   min-inline-size: 0;
   text-align: end;
+}
+
+/* A search row's words read from the start: the end alignment above is for amounts. */
+.lt-field-row[role='search'] input {
+  text-align: start;
 }
 
 /* A decimal field's box starts from a readable width, not its full row, so its unit stays beside it; in a column too

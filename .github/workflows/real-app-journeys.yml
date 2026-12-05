@@ -540,7 +540,7 @@ jobs:
     needs: [touch, build]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # seconds
+    timeout-minutes: 10 # about 2 minutes: every page of its 6-hour window (5 on 5 Dec 2026), each candidate's jobs, 40 re-runs at most
     permissions:
       contents: read
       actions: write # re-run the deferred runs
@@ -596,7 +596,7 @@ jobs:
     # Only after a full run that ran: a deferred one ran nothing, and letting runs go from it would loop deferred runs.
     if: ${{ always() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.journeys == '' && needs.touch.outputs.mode != 'none' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # seconds
+    timeout-minutes: 10 # about 2 minutes: every page of its 6-hour window (5 on 5 Dec 2026), each candidate's jobs, 40 re-runs at most
     permissions:
       contents: read
       actions: write # re-run the deferred runs

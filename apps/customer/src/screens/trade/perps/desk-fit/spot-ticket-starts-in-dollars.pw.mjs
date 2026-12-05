@@ -38,7 +38,7 @@ test('spot: with Dollars as its amount type, 20 buys the whole steps it covers a
     return route.fulfill({ json: { ...answer.json, value: { ...answer.json.value, spot } } });
   });
 
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await page.getByTestId('perps-settings-key').click();
   await page.getByTestId('perps-menu-settings').click();
   await page.getByTestId('perps-settings-tab-orders').click();

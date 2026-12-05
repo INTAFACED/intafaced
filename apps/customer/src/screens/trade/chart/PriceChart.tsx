@@ -11,7 +11,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { chartValue } from '../../../shared/chart-value';
 import { usePreferences } from '../../../shared/preferences';
-import { useChartOptionsInPlace } from '../../../shared/chart-stage';
+import { removeAfterItsPartsLetGo, useChartOptionsInPlace } from '../../../shared/chart-stage';
 import type { Candle } from '../../../data/types';
 import type { ChartInterval } from './candles';
 import type { ChartApi, ChartHost, ChartSeries } from '../../charts/chart-host';
@@ -183,8 +183,6 @@ const VOLUME_FOOT = { scaleMargins: { top: 0.75, bottom: 0 } };
 const RIGHT_OFFSET = 6;
 /** The axes' type size, as the redesign draws them; the price scale's tick labels keep clear of its tags at it. */
 const AXIS_TYPE = 13;
-
-const removeAfterItsPartsLetGo = (api: ChartApiLike) => queueMicrotask(() => api.remove());
 
 interface Zone {
   language: string;
@@ -541,7 +539,12 @@ export function PriceChart({
       {/* The plot's own positioned box: the order marks drawn over it (VenueChartOrders, portalled into the host's parent)
           take their coordinates from the plot's top, not from above the legend strip. */}
       <div className="lt-canvas">
-        <div ref={host} data-testid="pc-host" className="lt-chart-host" />
+        <div
+          ref={host}
+          data-testid="pc-host"
+          className="lt-chart-host"
+          data-price-lines={orderLines.length ? orderLines.map((line) => line.title ?? line.side).join(' | ') : undefined}
+        />
       </div>
     </div>
   );

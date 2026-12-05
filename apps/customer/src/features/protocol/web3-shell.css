@@ -7,13 +7,14 @@
     gap: var(--if-space-2);
     flex-wrap: nowrap;
     justify-content: flex-end;
-    min-width: 0;
+    min-inline-size: 0;
   }
   .web3-chip {
     border: 1px solid var(--lit-line-strong);
-    border-radius: var(--if-r-pill);
+    border-radius: var(--lit-radius-key);
     padding: var(--if-space-0-5) var(--if-space-2-5);
-    font-size: var(--if-text-xs);
+    font-size: var(--lit-type-micro-size);
+    line-height: var(--lit-type-micro-line);
     color: var(--lit-text-2);
     white-space: nowrap;
     flex: none;
@@ -21,7 +22,7 @@
   /* Only the network chip gives way on a narrow bar; its whole sentence stays in its title. */
   .web3-chip[data-chip='network'] {
     flex: 0 1 auto;
-    min-width: 0;
+    min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -42,10 +43,11 @@
   }
   /* The edge refused this region: one line above the room, in words. */
   .web3-region-notice {
-    margin: var(--if-space-3) var(--if-space-4) 0;
+    margin-block: var(--if-space-3) 0;
+    margin-inline: var(--if-space-4);
     padding: var(--if-space-2-5) var(--if-space-3);
     border: 1px solid var(--lit-warn-text);
-    border-radius: 6px;
+    border-radius: var(--lit-radius-control);
   }
 }
 /* The wrapped bar grows to hold its chips. Outside the layer: volt.css fixes every bar's height there, and an unlayered

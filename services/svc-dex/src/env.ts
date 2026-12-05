@@ -98,7 +98,7 @@ const schema = baseEnvSchema
         .transform((v) => (typeof v === 'boolean' ? v : !['0', 'false', 'off', 'no'].includes(v.toLowerCase()))),
 
       /**
-       * ── Venue cost parameters (S-I3 / `socket.dex-fee-source`) ────────────
+       * ── Venue cost parameters (S-I3 / `socket.dex-fee-source`)
        *
        * CLOB knobs have NO default. A default of 0 / '0' understates the user's
        * cost. Set both from the venue (SovereignVenue.takerFeeBps and

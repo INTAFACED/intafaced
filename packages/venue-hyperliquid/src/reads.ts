@@ -33,6 +33,7 @@ import {
   type VenueBook,
   type VenueBookLevel,
   type VenueBookListener,
+  type VenueTradesListener,
   type VenueCandle,
   type VenueCandleInterval,
   type VenuePrint,
@@ -418,6 +419,57 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     };
   }
 
+  /**
+   * `UserVenue.watchTrades`: `symbol`'s public prints from `HyperliquidMarketStream`'s `trades` subscription, mapped as
+   * `trades` maps them, oldest first: the ones it holds now (an empty list for a market with none), then each new one. A
+   * dropped or silent socket, or a print that does not read, refuses `venue_down`; the watch resumes with the stream.
+   */
+  watchTrades(symbol: string, listener: VenueTradesListener): () => void {
+    const stream = this.marketStream;
+    if (stream === null) {
+      listener.onRefusal({
+        venueId: this.venue.id,
+        code: 'venue_down',
+        detail: `${this.venue.displayName}: no live market stream is enabled for trade pushes`,
+      });
+      return () => {};
+    }
+    let stopped = false;
+    let unwatch: (() => void) | null = null;
+    const refuse = (detail: string) => {
+      if (!stopped) listener.onRefusal({ venueId: this.venue.id, code: 'venue_down', detail });
+    };
+    void this.market(symbol).then(
+      (m) => {
+        if (stopped) return;
+        unwatch = stream.watchTrades(m.coin, {
+          onTrades: (rows) => {
+            if (stopped) return;
+            let prints: VenuePrint[];
+            try {
+              prints = rows.map((raw) => printOf(m.symbol, raw));
+            } catch (err) {
+              refuse(`${m.symbol}: unreadable trades push: ${messageOf(err)}`);
+              return;
+            }
+            listener.onTrades(prints);
+          },
+          onRefusal: refuse,
+        });
+      },
+      (err: unknown) => {
+        if (stopped) return;
+        if (err instanceof VenueRefusalError) listener.onRefusal(err.refusal);
+        else refuse(messageOf(err));
+      },
+    );
+    return () => {
+      stopped = true;
+      unwatch?.();
+      unwatch = null;
+    };
+  }
+
   /** The venue's mid price of every listed market (`allMids`), by our symbol. A coin we do not list is left out. */
   async mids(): Promise<AsOf<ReadonlyMap<string, Amount>>> {
     const { byCoin } = await this.loadMarkets();
@@ -513,18 +565,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   async trades(symbol: string, limit: number): Promise<AsOf<readonly VenuePrint[]>> {
     if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError(`trades limit must be a whole number above 0, not ${limit}`);
     const m = await this.market(symbol);
-    const rows = arr(await this.info({ type: 'recentTrades', coin: m.coin }), 'recentTrades').map((raw) => {
-      const t = obj(raw, 'recentTrades[]');
-      const side = str(t.side, 'side');
-      return {
-        tradeId: typeof t.tid === 'number' && Number.isSafeInteger(t.tid) ? String(t.tid) : str(t.hash, 'hash'),
-        symbol: m.symbol,
-        price: amt(t.px, 'px'),
-        amount: amt(t.sz, 'sz'),
-        takerSide: side === 'B' ? ('buy' as const) : side === 'A' ? ('sell' as const) : null,
-        tradedAt: new Date(int(t.time, 'time')),
-      };
-    });
+    const rows = arr(await this.info({ type: 'recentTrades', coin: m.coin }), 'recentTrades').map((raw) => printOf(m.symbol, raw));
     rows.sort((x, y) => y.tradedAt.getTime() - x.tradedAt.getTime());
     return this.asOf(rows.slice(0, limit), rows[0]?.tradedAt.getTime());
   }
@@ -603,8 +644,6 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     rows.sort((x, y) => x.openAt.getTime() - y.openAt.getTime());
     return this.asOf(rows.slice(-limit));
   }
-
-  // ── account reads ──────────────────────────────────────────────────────
 
   async balances(account: UserVenueAccount): Promise<AsOf<readonly UserVenueBalance[]>> {
     const { spot, perps, time } = await this.spotAndPerps(this.user(account));
@@ -765,6 +804,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     raw: { [key: string]: Json },
     status: VenueOrderStatus | null,
     leverageOf: (coin: string) => Promise<number | null>,
+    venueStatus: string | null = null,
   ): Promise<UserVenueOrder> {
     const coin = str(raw.coin, 'order coin');
     const m = await this.marketOfCoin(coin);
@@ -803,7 +843,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
             : ('stop' as const)
           : ('user' as const);
     return {
-      ...triggerOf(raw, resolved),
+      ...triggerOf(raw, resolved, venueStatus),
       venueOrderId: raw.oid !== undefined ? String(int(raw.oid, 'oid')) : null,
       venueClientOrderId: typeof raw.cloid === 'string' ? raw.cloid.toLowerCase() : null,
       symbol: m?.symbol ?? coin,
@@ -874,7 +914,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const venueStatus = str(wrapped.status, 'historical order status');
       const status = mapOrderStatus(venueStatus);
       list.push({
-        order: withCancelReason(await this.toOrder(account, order, status === 'open' ? null : status, lev), venueStatus),
+        order: withCancelReason(await this.toOrder(account, order, status === 'open' ? null : status, lev, venueStatus), venueStatus),
         placedAt: new Date(int(order.timestamp, 'order timestamp')),
       });
     }
@@ -958,7 +998,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const status = mapOrderStatus(venueStatus);
     // An open order's part-filled state comes from its sizes.
     const order = withCancelReason(
-      await this.toOrder(account, raw, status === 'open' ? null : status, this.leverageLookup(account)),
+      await this.toOrder(account, raw, status === 'open' ? null : status, this.leverageLookup(account), venueStatus),
       venueStatus,
     );
     return this.asOf(order, typeof wrapped.statusTimestamp === 'number' ? wrapped.statusTimestamp : undefined);
@@ -1113,15 +1153,18 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         const szi = amt(p.szi, 'szi');
         if (szi === ZERO) continue;
         const leverage = obj(p.leverage, 'position leverage');
+        const isolated = leverage.type === 'isolated';
+        const unrealisedPnl = amt(p.unrealizedPnl, 'unrealizedPnl');
+        const marginUsed = amt(p.marginUsed, 'marginUsed');
         list.push({
           symbol: await this.symbolOfCoin(coin),
           side: compare(szi, ZERO) > 0 ? 'long' : 'short',
           size: abs(szi),
           entryPrice: amt(p.entryPx, 'entryPx'),
           markPrice: markOfPosition(amt(p.positionValue, 'positionValue'), abs(szi)),
-          unrealisedPnl: amt(p.unrealizedPnl, 'unrealizedPnl'),
-          marginMode: leverage.type === 'isolated' ? 'isolated' : 'cross',
-          margin: amt(p.marginUsed, 'marginUsed'),
+          unrealisedPnl,
+          marginMode: isolated ? 'isolated' : 'cross',
+          margin: marginPosted(isolated, marginUsed, unrealisedPnl),
           leverageBps: int(leverage.value, 'leverage value') * BPS_PER_X,
           liquidationPrice: venueLiquidationPx(p.liquidationPx),
         });
@@ -1329,16 +1372,19 @@ export function withCancelReason<T extends Pick<UserVenueOrder, 'cancelReason'>>
 /**
  * A trigger order's trigger as the venue reports it: `isTrigger` with its `triggerPx`, judged on the mark price;
  * a take profit by its `orderType` ("Take Profit Market", "Take Profit Limit"), else a stop loss. It is `waiting` while the
- * order is open and was not triggered (`triggered`, or a status past open), `failed` when the venue rejected it. An
- * ordinary order, or a trigger the venue reports without its price, carries none.
+ * order is open and was not triggered, `triggered` once the venue's own status word says so (an order whose trigger fired
+ * rests as a limit order, which our status reads as open), its record says `triggered`, or its status is past open;
+ * `failed` when the venue rejected it. An ordinary order, or a trigger the venue reports without its price, carries none.
  */
 function triggerOf(
   raw: { readonly [key: string]: Json },
   status: VenueOrderStatus,
+  venueStatus: string | null,
 ): Pick<UserVenueOrder, 'trigger'> | Record<string, never> {
   if (raw.isTrigger !== true || typeof raw.triggerPx !== 'string') return {};
   const orderType = typeof raw.orderType === 'string' ? raw.orderType : '';
-  const fired = raw.triggered === true || (status !== 'open' && status !== 'canceled' && status !== 'rejected');
+  const fired =
+    venueStatus === 'triggered' || raw.triggered === true || (status !== 'open' && status !== 'canceled' && status !== 'rejected');
   return {
     trigger: {
       price: amt(raw.triggerPx, 'triggerPx'),
@@ -1399,4 +1445,28 @@ function latestEntryPerOrder(raw: readonly Json[]): { [key: string]: Json }[] {
     const { triggerPx = null, timestamp = null } = placed;
     return [{ ...e, order: { ...order, isTrigger: true, triggered: true, triggerPx, timestamp } }];
   });
+}
+
+/**
+ * A position's margin posted, without its result (`UserVenuePosition.margin`: the margin ratio is maintenance over the
+ * margin and its result). An isolated position's `marginUsed` already holds its unrealised result (`rawUsd` plus its
+ * signed value), so the result is taken back out; a cross position's `marginUsed` is its value over its leverage, with
+ * no result in it.
+ */
+function marginPosted(isolated: boolean, marginUsed: Amount, unrealisedPnl: Amount): Amount {
+  return isolated ? sub(marginUsed, unrealisedPnl) : marginUsed;
+}
+
+/** One of the venue's trades (a `recentTrades` row, or a `trades` push) as our print: the taker's side, `B` a buy and `A` a sell. */
+function printOf(symbol: string, raw: Json): VenuePrint {
+  const t = obj(raw, 'recentTrades[]');
+  const side = str(t.side, 'side');
+  return {
+    tradeId: typeof t.tid === 'number' && Number.isSafeInteger(t.tid) ? String(t.tid) : str(t.hash, 'hash'),
+    symbol,
+    price: amt(t.px, 'px'),
+    amount: amt(t.sz, 'sz'),
+    takerSide: side === 'B' ? 'buy' : side === 'A' ? 'sell' : null,
+    tradedAt: new Date(int(t.time, 'time')),
+  };
 }

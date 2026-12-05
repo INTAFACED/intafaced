@@ -29,7 +29,6 @@ import {
   publishedPublicTapeLimit,
 } from './internal.js';
 
-// ── Reads ─────────────────────────────────────────────────────────────────
 export async function getOrder(svc: TradeServiceInternal, principal: Principal, orderId: string): Promise<OrderRecord> {
   requireScope(principal, 'trade:read');
   const order = await svc.findOrder(orderId);

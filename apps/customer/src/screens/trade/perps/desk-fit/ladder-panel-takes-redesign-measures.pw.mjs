@@ -7,8 +7,8 @@ useDemoNode();
 // The ladder panel as the redesign's ladder picture (S18) measures it: a 16px inset with the P&L lines 8 under the head's
 // rule, each line 13px on 18, its figure before its name, the position and order lines in their own column at the end;
 // Long, the size and Short in three equal 32px columns 8 apart, the side keys raised with their words bold in the side's
-// colour, the size a raised track with 24px − and +; a rule 12 under them; price rows every 28px, the price centred in
-// the body font at 13px; the last-price pill 21 tall and bold; the zoom keys two joined 33px boxes.
+// colour, the size a raised track with 24px − and +; the limit key on a 32px row of its own 8 under them; a rule 12 under it; price rows every 28px, the price centred in
+// the body font at 13px; the last-price pill 21 tall and bold; the zoom keys two joined 34px boxes (the redesign's code, issue 13770).
 test('desk at 1710x985: the ladder panel takes the redesign ladder picture measures', async ({ page }) => {
   await page.setViewportSize({ width: 1710, height: 985 });
   await prepareDemoPage(page, {
@@ -16,7 +16,7 @@ test('desk at 1710x985: the ladder panel takes the redesign ladder picture measu
     node: node.url,
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
   await page.getByTestId('perps-panel-add').click();
@@ -42,6 +42,7 @@ test('desk at 1710x985: the ladder panel takes the redesign ladder picture measu
     const sides = q('perps-book-sides');
     const long = q('perps-book-long');
     const short = q('perps-book-short');
+    const limit = q('perps-book-long-limit');
     const size = q('perps-book-size');
     const [less, more] = size.querySelectorAll('button');
     const input = size.querySelector('input');
@@ -67,14 +68,22 @@ test('desk at 1710x985: the ladder panel takes the redesign ladder picture measu
       ordersBesideFigures: box(orders).top < box(pnl.querySelector('dl')).bottom && box(orders).left > box(openRow).left,
       ordersLines,
       position: !/No position|Position not read/.test(orders.textContent),
-      keys: [long, size, short].map((el) => ({ left: box(el).left, right: box(el).right, width: box(el).width, height: box(el).height })),
+      keys: [long, size, short].map((el) => ({
+        left: box(el).left,
+        right: box(el).right,
+        top: box(el).top,
+        bottom: box(el).bottom,
+        width: box(el).width,
+        height: box(el).height,
+      })),
       sideKeys: [long, short].map((el) => ({ weight: css(el).fontWeight, bg: css(el).backgroundColor, colour: css(el).color })),
       upText: probe('var(--lit-up-text)'),
       downText: probe('var(--lit-down-text)'),
       track: { bg: css(size).backgroundColor, height: box(size).height },
       steppers: [less, more].map((el) => [box(el).width, box(el).height]),
       input: { size: parseFloat(css(input).fontSize), align: css(input).textAlign },
-      rule: { width: css(sides).borderBottomWidth, gap: ruleBelow - box(long).bottom },
+      limit: { left: box(limit).left, right: box(limit).right, top: box(limit).top, height: box(limit).height },
+      rule: { width: css(sides).borderBottomWidth, gap: ruleBelow - box(limit).bottom },
       rowHeight: box(row).height,
       price: { size: parseFloat(css(price).fontSize), family: css(price).fontFamily, align: css(price).textAlign },
       pill: { height: box(pill).height, weight: css(pill).fontWeight, pad: parseFloat(css(pill).paddingLeft) },
@@ -118,6 +127,11 @@ test('desk at 1710x985: the ladder panel takes the redesign ladder picture measu
   }
   expect(m.input.size, at).toBeCloseTo(13, 1);
   expect(m.input.align, at).toBe('center');
+  // The limit key on its own 32px row 8 under them, across Long to Short.
+  expect(m.limit.height, at).toBeCloseTo(32, 0);
+  expect(m.limit.top - long.bottom, at).toBeCloseTo(8, 0);
+  expect(Math.abs(m.limit.left - long.left), at).toBeLessThanOrEqual(1);
+  expect(Math.abs(m.limit.right - short.right), at).toBeLessThanOrEqual(1);
   expect(m.rule, at).toEqual({ width: '1px', gap: expect.any(Number) });
   expect(m.rule.gap, at).toBeCloseTo(12, 0);
 
@@ -131,8 +145,8 @@ test('desk at 1710x985: the ladder panel takes the redesign ladder picture measu
 
   const [out, into] = m.zoom;
   for (const key of m.zoom) {
-    expect(key.width, at).toBeCloseTo(33, 0);
-    expect(key.height, at).toBeCloseTo(33, 0);
+    expect(key.width, at).toBeCloseTo(34, 0);
+    expect(key.height, at).toBeCloseTo(34, 0);
     expect(key.border, at).toBe('1px');
   }
   // Joined: the second box shares the first's edge.

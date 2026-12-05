@@ -152,6 +152,7 @@ it('settlements', async () => {
       onBreakeven={() => {}}
       breakevenBusy={false}
       breakevenNote={() => null}
+      desk={{ onTrade: () => {} }}
     />,
   );
   await press('History');

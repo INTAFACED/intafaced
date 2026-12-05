@@ -22,8 +22,6 @@ export function amountFor(list: readonly AssetAmount[], assetCode: string): stri
   return list.find((entry) => entry.assetCode === assetCode)?.amount ?? null;
 }
 
-// ---- settlements and payouts (P26-P30) -----------------------------------------------------------------
-
 /** Gross less fees must equal net, to the last decimal. A statement that does not add up is flagged, not smoothed over. */
 export function statementTies(s: Pick<Settlement, 'gross' | 'fees' | 'net'>): boolean {
   return parseAmount(s.gross) - parseAmount(s.fees) === parseAmount(s.net);
@@ -138,8 +136,6 @@ export function actorName(id: string, names: ReadonlyMap<string, string>): strin
 
 export const minReasonOk = (reason: string) => reason.trim().length >= 3 && reason.trim().length <= 500;
 
-// ---- limits (P37) --------------------------------------------------------------------------------------
-
 export type LimitRow = {
   kind: CapKind;
   configured: boolean;
@@ -201,8 +197,6 @@ export function freshnessAt(asOf: string, now: number): Freshness {
   return Number.isFinite(at) ? { asOf, lagSeconds: Math.max(0, Math.round((now - at) / 1000)) } : { asOf: null, lagSeconds: null };
 }
 
-// ---- pricing (P36) -------------------------------------------------------------------------------------
-
 /** Basis points as a percentage with two places, by integer arithmetic: 150 is "1.50%". */
 export const bpsPercent = (bps: number): string => `${Math.floor(bps / 100)}.${String(bps % 100).padStart(2, '0')}%`;
 
@@ -211,8 +205,6 @@ export const isCalcAmount = (value: string) => /^\d+(\.\d{1,18})?$/.test(value.t
 export function pricingAssets(rules: readonly PricingRule[] | null): string[] {
   return rules ? [...new Set(rules.map((r) => r.assetCode))].sort() : [];
 }
-
-// ---- shared by the money pages ----------------------------------------------------------------------
 
 /** A decimal string rounded to `places` for a headline figure (half up, by integer arithmetic). Never a JS number. */
 export function roundedDecimal(value: string, places: number): string {
@@ -235,8 +227,6 @@ export function sumByAsset(rows: ReadonlyArray<{ assetCode: string; amount: stri
   for (const r of rows) by.set(r.assetCode, (by.get(r.assetCode) ?? 0n) + parseAmount(r.amount));
   return [...by.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([assetCode, v]) => ({ assetCode, amount: formatAmount(v) }));
 }
-
-// ---- where a payout goes ----------------------------------------------------------------------------
 
 export type RailWords = 'crypto' | 'bank' | 'other';
 /** The kind of destination a rail takes. The service holds the same map; this only picks the words and the form. */
@@ -310,8 +300,6 @@ export function destinationOfApproval<D extends { railId: string; destinationMas
   return list.find((d) => d.railId === approval.railId && d.destinationMasked === approval.destinationMasked) ?? null;
 }
 
-// ---- approvals ---------------------------------------------------------------------------------------
-
 export const ageOf = (a: Pick<Approval, 'createdAt'>, now: number) => Math.max(0, now - Date.parse(a.createdAt));
 /** Pending and ending within a day of `now`. */
 export const expiresToday = (a: Pick<Approval, 'status' | 'expiresAt'>, now: number) => {
@@ -321,8 +309,6 @@ export const expiresToday = (a: Pick<Approval, 'status' | 'expiresAt'>, now: num
 /** "Waiting for approval from Finance": who can decide it. */
 export const waitingFrom = (a: Pick<Approval, 'status' | 'checkerUserId'>): 'team' | 'intafaced' | null =>
   a.status !== 'pending' ? null : a.checkerUserId !== null ? 'intafaced' : 'team';
-
-// ---- the statement -----------------------------------------------------------------------------------
 
 export type RunningView = { shown: true } | { shown: false; reason: 'no_opening' | 'order_ambiguous' | 'none' | 'unavailable' };
 /**
@@ -381,8 +367,6 @@ export const STATEMENT_MAX_DAYS = 92;
 export const statementRangeTooWide = (r: { from?: string; to?: string }) =>
   r.from && r.to ? Date.parse(r.to) - Date.parse(r.from) > STATEMENT_MAX_DAYS * 86_400_000 : false;
 
-// ---- refunds -----------------------------------------------------------------------------------------
-
 /** A refund amount a merchant typed, checked against what is left to refund. `null` means fine. */
 export function refundAmountProblem(typed: string, refundable: string): 'empty' | 'format' | 'zero' | 'over' | null {
   const text = typed.trim();
@@ -400,8 +384,6 @@ export function refundRate(refunded: string, captured: string): string | null {
   const hundredths = (parseAmount(refunded) * 10_000n + cap / 2n) / cap;
   return `${hundredths / 100n}.${String(hundredths % 100n).padStart(2, '0')}%`;
 }
-
-// ---- payout form -------------------------------------------------------------------------------------
 
 export type PayoutBlock = 'nothing' | 'paused' | 'kyb' | 'noDestination' | 'overCap' | null;
 /**
@@ -433,8 +415,6 @@ export function payoutHeadroom(usage: Pick<Usage, 'rows'> | null, assetId: strin
   const row = usage?.rows.find((r) => r.kind === 'daily_payout' && r.assetCode === assetId);
   return row ? { limit: row.limit, remaining: row.remaining } : null;
 }
-
-// ---- payout timeline ---------------------------------------------------------------------------------
 
 export type TrailEvent = {
   key: string;
