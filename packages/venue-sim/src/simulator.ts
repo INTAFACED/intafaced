@@ -939,6 +939,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
   /** Perpetuals whose index the venue does not publish now (`setIndexPublished`). */
   private readonly indexUnpublished = new Set<string>();
+  /** TEST: each perpetual's price 24 hours ago as the venue publishes it (`setDayOpen`); none published by default. */
+  private readonly dayOpens = new Map<string, Amount>();
   /** True when this simulator runs in strict real-venue mode. */
   readonly realVenue: boolean;
   /** Markets whose fees were explicitly overridden via `setMarketFees` (respected even in `ratesByTier` mode). */
@@ -1387,6 +1389,22 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     this.samplePrices(symbol);
   }
 
+  /**
+   * TEST control: the perpetual's price 24 hours ago as the venue publishes it (Hyperliquid's `prevDayPx`), from which its
+   * 24 h move is read (J-charts-desk-24 #5); null publishes none again, the simulator's default. The simulator keeps no
+   * day of marks, so without this no perpetual has a 24 h figure. The mark itself is not moved.
+   */
+  setDayOpen(symbol: string, price: Amount | null): void {
+    const market = this.market(symbol);
+    if (market.kind !== 'perpetual') refuse(this.venue.id, 'not_offered', `${symbol} is cash spot: it has no 24 h price here`);
+    if (price === null) {
+      this.dayOpens.delete(symbol);
+      return;
+    }
+    if (compare(price, ZERO) <= 0) refuse(this.venue.id, 'venue_rejected', 'a price 24 hours ago must be above zero');
+    this.dayOpens.set(symbol, price);
+  }
+
   /** TEST control: whether the venue publishes the perpetual's index now (J-derivatives-08 #6). Unpublished, no sample is kept. */
   setIndexPublished(symbol: string, published: boolean): void {
     const market = this.market(symbol);
@@ -1717,7 +1735,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       const markPrice = m.kind === 'perpetual' ? this.marks.get(m.symbol) : undefined;
       if (markPrice === undefined) continue;
       const indexPrice = this.indexUnpublished.has(m.symbol) ? undefined : this.indexes.get(m.symbol);
-      list.push({ symbol: m.symbol, markPrice, ...(indexPrice === undefined ? {} : { indexPrice }) });
+      const openPrice = this.dayOpens.get(m.symbol);
+      list.push({
+        symbol: m.symbol,
+        markPrice,
+        ...(indexPrice === undefined ? {} : { indexPrice }),
+        ...(openPrice === undefined ? {} : { openPrice }),
+      });
     }
     return this.asOf(list);
   }
