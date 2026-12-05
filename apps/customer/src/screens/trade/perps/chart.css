@@ -535,6 +535,64 @@
   font-weight: 700;
 }
 
+/* The spot desk's strip under the order bar: the venue's figures, the interval keys and the chart's market and DOM. */
+.pdc-spot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding-block: 0.25rem;
+  padding-inline: 1rem 0.857142857rem;
+  border-block-start: 1px solid var(--lit-grid-line);
+}
+.pdc-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.857142857rem;
+  margin: 0;
+  font-size: 0.821428571rem;
+}
+.pdc-figures > div {
+  display: flex;
+  gap: 0.357142857rem;
+}
+.pdc-figures dt {
+  color: var(--lit-text-2);
+}
+.pdc-figures dd {
+  margin: 0;
+  color: var(--lit-text-1);
+}
+.pdc-intervals {
+  flex-wrap: wrap;
+  gap: 0.142857143rem;
+}
+.pdc-spot-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+/*
+ * Under the chart: "Trade from the chart" and the DOM. The panel scrolls as one, the candles keeping most of its height
+ * and the DOM drawn whole under them, so none of it is boxed into a strip of its own.
+ */
+.chart-panel:has(> .pdc-below) {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.chart-panel:has(> .pdc-below) > .pdc {
+  flex: none;
+  block-size: max(20rem, 75%);
+}
+.pdc-below {
+  flex: none;
+  padding: 0.5rem;
+  border-block-start: 1px solid var(--lit-grid-line);
+}
+
 /* A phone, or a narrow window: the book column goes under the chart, and the plot keeps a readable height. */
 @container room (max-width: 1023px) {
   .chart-panel,

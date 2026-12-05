@@ -15,7 +15,7 @@ import {
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { venueOrdersCopy } from '../../../features/trade/orders/venue-orders-copy';
 import { navigate } from '../../../app/location';
-import { FrameHost, type ChartLayers, type DeskFrame, type DeskKeys, type DeskParts } from '../futures/VenueFuturesDesk';
+import { FrameHost, type ChartLayers, type DeskFrame, type DeskKeys, type DeskParts, type SpotChart } from '../futures/VenueFuturesDesk';
 import { RecentOrders } from '../futures/VenueBlotter';
 import type { CancelOutcome } from './OneClick';
 import { VenueCancelMany, VenueEditOrder } from './VenueOrderChanges';
@@ -25,6 +25,8 @@ import { VenueStatement } from './VenueStatement';
 import { spotVenueCopy } from './venue-copy';
 import type { VenueOrderType, VenueSide } from './venue-desk';
 import type { TicketHandle } from './VenueSideForm';
+import type { ChartOrderHost } from '../../charts/chart-host';
+import type { TicketFill } from '../futures/VenueTicket';
 
 type SpotTab = 'open' | 'history' | 'positions';
 
@@ -160,6 +162,8 @@ interface SpotTicketKeys {
   /** A market order's worst price on this side under the owner's protection, or null when it is blank. */
   worstOf: (side: VenueSide) => string | null;
   handles: Record<VenueSide, RefObject<TicketHandle | null>>;
+  /** A chart's or book's fill on one side's ticket: with a price, a limit there in review; without, its size alone. Never sent. */
+  fill: (side: VenueSide, fill: TicketFill) => void;
 }
 
 /**
@@ -168,14 +172,26 @@ interface SpotTicketKeys {
  * nothing while an order has no answer yet. Shift+Q puts focus on the shown ticket's size. A spot desk holds no position:
  * the flatten hold does nothing.
  */
-function spotKeys({ openTicket, side: shown, setSide, setType, offeredTypes, bestBid, bestAsk, worstOf, handles }: SpotTicketKeys): {
+function spotKeys({
+  openTicket,
+  side: shown,
+  setSide,
+  setType,
+  offeredTypes,
+  bestBid,
+  bestAsk,
+  worstOf,
+  handles,
+  fill: fillTicket,
+}: SpotTicketKeys): {
   keys: DeskKeys;
-  toTicket: (side: VenueSide) => void;
+  toTicket: ChartLayers['toTicket'];
 } {
   const needTicket = () => flushSync(() => openTicket.current?.());
-  const toTicket = (side: VenueSide) => {
+  const toTicket = (side: VenueSide, fill?: TicketFill) => {
     needTicket();
     setSide(side);
+    if (fill) fillTicket(side, fill);
   };
   const keys: DeskKeys = {
     trade: (side, kind) => {
@@ -206,6 +222,7 @@ export function SpotDeskFrame({
   pending,
   account,
   chart,
+  chartOrders,
   ticket,
   tables,
   rules,
@@ -219,7 +236,10 @@ export function SpotDeskFrame({
   /** The orders with no answer yet, which hold every new order, or what their look-up found: shown on every layout. */
   pending: ReactNode;
   account: ReactNode;
-  chart: ReactNode;
+  /** The chart's market, the DOM and "Trade from the chart", which the desk's chart draws on the desk's own market. */
+  chart: SpotChart;
+  /** Placing and moving orders on the chart itself (J-charts-desk-15), drawn over the chart on the desk's own market. */
+  chartOrders: (host: ChartOrderHost | null) => ReactNode;
   ticket: ReactNode;
   tables: ReactNode;
   rules: ReactNode;
@@ -228,8 +248,9 @@ export function SpotDeskFrame({
   const { t } = spotVenueCopy.useCopy();
   const { status, market, markets, owner } = orders;
   const { keys, toTicket } = spotKeys(ticketKeys);
+  const goTo = (shown: VenueMarket) => navigate(`/trade/spot/${shown.symbol}`);
   const layers: ChartLayers = {
-    orders: undefined,
+    orders: chartOrders,
     lines: [],
     orderLines: [],
     owner,
@@ -261,9 +282,9 @@ export function SpotDeskFrame({
         {figures}
       </div>
     ),
-    chartPanel: chart,
-    layersFor: () => layers,
-    toTicketOn: () => toTicket,
+    spotChart: chart,
+    layersFor: (shown) => (shown.symbol === market.symbol ? layers : { ...layers, orders: undefined, toTicket: () => goTo(shown) }),
+    toTicketOn: (shown) => (shown.symbol === market.symbol ? toTicket : () => goTo(shown)),
     ticket,
     nextStep: null,
     openTicket: ticketKeys.openTicket,

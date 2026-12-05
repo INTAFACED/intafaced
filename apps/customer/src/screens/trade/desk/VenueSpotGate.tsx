@@ -13,6 +13,8 @@ import { deskCopy } from './copy';
 import { KYC_REQUIRED } from './venue-access';
 import { VenueSpotDesk } from './VenueSpotDesk';
 import { VenueVerifyDesk } from './VenueVerifyDesk';
+import { DeskShell } from '../perps/DeskShell';
+import { PerpsFrame } from '../perps/PerpsFrame';
 
 /** The desk's own symbol form ("BTC-USDC"), whichever way the address writes it. */
 const venueSymbolOf = (pair: string) => pair.replace(/[/_]/g, '-').toUpperCase();
@@ -62,7 +64,7 @@ export function settledAddress(
 
 /**
  * The spot page in venue mode: loading, today's desk for a pair the venue doesn't list, the Verify desk, the venue's
- * notice when its markets can't be read, else the venue desk.
+ * notice when its markets can't be read, else the venue desk in the new desk's shell and frame (as Futures).
  */
 export function spotGateChoice(
   available: boolean,
@@ -174,11 +176,14 @@ export function VenueSpotGate({
       </div>
     );
   }
+  const up = mode.status;
   return (
     <VenueFrame mode={mode}>
       {/* A venue whose orders a trading session's key signs (status `tradesSignedBy`): the desk signs with this tab's key. */}
-      <SpotDeskSession status={mode.status}>
-        <VenueSpotDesk status={mode.status} market={market} markets={r.status === 'ready' ? r.data.value : [market]} />
+      <SpotDeskSession status={up}>
+        <DeskShell list="spot">
+          {() => <VenueSpotDesk status={up} market={market} markets={r.status === 'ready' ? r.data.value : [market]} frame={PerpsFrame} />}
+        </DeskShell>
       </SpotDeskSession>
     </VenueFrame>
   );
