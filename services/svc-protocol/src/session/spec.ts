@@ -20,8 +20,6 @@ import { swapMinOutFloor } from '../amm/slippage.js';
 
 export const ZERO_ADDRESS: Address = '0x0000000000000000000000000000000000000000';
 
-// ── Limits (must match SessionKeyLib) ───────────────────────────────────────
-
 /** `SessionKeyLib.MAX_SESSION_DURATION` — 30 days. No permanent grants. */
 export const MAX_SESSION_DURATION_SECONDS = 30 * 24 * 60 * 60;
 export const MAX_TARGETS = 32;
@@ -248,8 +246,6 @@ export function readSwapExactInCall(data: Hex): SwapExactInCall | 'truncated' | 
   return null;
 }
 
-// ── The spec ────────────────────────────────────────────────────────────────
-
 /**
  * A granted session, in memory.
  *
@@ -334,8 +330,6 @@ export function decodeSessionSpec(encoded: Hex): SessionSpec {
 export function hashSessionSpec(spec: SessionSpec): Hex {
   return keccak256(encodeSessionSpec(spec));
 }
-
-// ── Validation ──────────────────────────────────────────────────────────────
 
 export type SessionScopeCode =
   | 'session.key_required'
@@ -483,8 +477,6 @@ export function createSessionSpec(input: SessionSpecInput, ctx: GrantContext): S
   assertGrantableSession(spec, ctx);
   return spec;
 }
-
-// ── Call-time policy ────────────────────────────────────────────────────────
 
 export type SessionCallCode =
   | 'allowed'

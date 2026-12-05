@@ -96,7 +96,6 @@ export const centreCopy = defineCopy('notifications-centre', {
   pushSubscribeFailed: 'This browser could not set up push for this site. Nothing was registered. Try again in a moment.',
   pushCodeSent: 'We asked for a code to be sent to this device. Type it below to confirm it.',
   pushDevice: 'A device is registered.',
-  // Topic table
   tableTopic: 'Category',
   // Category grid
   catTitle: 'What reaches you, by category',

@@ -224,8 +224,6 @@ export class CryptoNativeAdapter implements RailAdapter {
     return railRefusalIfBlocking(this, { amount, assetId, railRef, at: this.now() });
   }
 
-  // ── The interface ──────────────────────────────────────────────────────
-
   async authorize(p: PaymentIntent): Promise<RailResult> {
     const blocked = this.blockMoney(p.amount, p.assetId);
     if (blocked) return blocked;
@@ -898,8 +896,6 @@ export class CryptoNativeAdapter implements RailAdapter {
       body,
     };
   }
-
-  // ── internals ──────────────────────────────────────────────────────────
 
   /**
    * WHICH KIND OF "the chain did not answer" THIS WAS.

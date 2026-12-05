@@ -101,7 +101,6 @@ const ID = '22222222-2222-4222-8222-222222222222';
 const NOT_ID = 'not-an-id';
 const REASON = 'a reason';
 
-// ── Courses (authoring/courses.rs) ──────────────────────────────────────────────────────────────────────────────────
 const COURSE_NOT_FOUND = { 'academy.course_not_found': 'NOT_FOUND' } as const;
 const COURSE_EDIT = {
   ...COURSE_NOT_FOUND,
@@ -281,7 +280,6 @@ export const ACADEMY_ADMIN_SAVE_OUTLINE = defineProcedure({
   ],
 });
 
-// ── Course quiz trail (assessment/quizzes.rs, trail.rs, analytics.rs) ───────────────────────────────────────────────
 const QUIZ_NOT_FOUND = { 'academy.quiz_not_found': 'NOT_FOUND' } as const;
 const QUIZ_CHANGE = {
   ...QUIZ_NOT_FOUND,
@@ -456,7 +454,6 @@ export const ACADEMY_ADMIN_RESCORE_COURSE_QUIZ = defineProcedure({
   ],
 });
 
-// ── Certificate designs and issue rules (certs/designs.rs, issue_rules.rs) ──────────────────────────────────────────
 const CERT_NOT_FOUND = { 'academy.cert_not_found': 'NOT_FOUND' } as const;
 const CERT_ID = 'cert-1';
 const NOTHING_IN = [
@@ -643,7 +640,6 @@ export const ACADEMY_ADMIN_DEACTIVATE_CERT_DESIGN = defineProcedure({
   ],
 });
 
-// ── Staff enrolment, invitations, course email and learner exports (community/staff_enrolment.rs) ───────────────────
 const PATH = 'foundations';
 const HISTORY_IN = [
   { verdict: 'accept', input: { path: PATH } },
@@ -803,7 +799,6 @@ export const ACADEMY_ADMIN_REQUEST_LEARNER_EXPORT = defineProcedure({
   ],
 });
 
-// ── Learner tags (community/learner_desk.rs) ────────────────────────────────────────────────────────────────────────
 export const ACADEMY_ADMIN_LEARNER_TAGS = defineProcedure({
   ...base,
   name: 'academy.admin.learnerTags',
@@ -832,7 +827,6 @@ export const ACADEMY_ADMIN_TAG_LEARNERS = defineProcedure({
   ],
 });
 
-// ── Numbers and the reports centre (community/metrics.rs, analytics.rs) ─────────────────────────────────────────────
 export const ACADEMY_ADMIN_OPS_METRICS = defineProcedure({
   ...base,
   name: 'academy.admin.opsMetrics',
