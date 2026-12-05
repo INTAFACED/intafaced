@@ -1127,17 +1127,22 @@ jobs:
           while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
           pnpm turbo run build "${filters[@]}" '--filter=!./apps/*'
 
-      # sbe-codec's jar is built from Maven Central, whose TLS certificate reads as expired on a clock a year ahead: build
-      # it here on today's clock when this job tests sbe-codec or svc-ws, so the run below finds it built.
-      - name: Build sbe-codec's jar on today's clock
+      # Maven Central's TLS certificate reads as expired on a clock a year ahead, so what sbe-codec fetches from it is
+      # fetched here on today's clock: its jar when this job tests svc-ws or sbe-codec, and its test phase's plugins
+      # when it tests sbe-codec, so the run below fetches nothing.
+      - name: Fetch sbe-codec's Maven needs on today's clock
         run: |
           set -o pipefail
           filters=()
           while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
-          if pnpm ls -r --depth -1 --json "${filters[@]}" | jq -r '.[].name' | grep -xE '@intafaced/(sbe-codec|svc-ws)' > /dev/null; then
+          names=$(pnpm ls -r --depth -1 --json "${filters[@]}" | jq -r '.[].name')
+          if grep -xE '@intafaced/(sbe-codec|svc-ws)' <<< "$names" > /dev/null; then
             pnpm --filter @intafaced/sbe-codec run build:jar
           else
             echo "no sbe-codec or svc-ws tests in this job"
+          fi
+          if grep -x '@intafaced/sbe-codec' <<< "$names" > /dev/null; then
+            node packages/sbe-codec/scripts/run-mvn.mjs test -DskipTests
           fi
 
       - name: Run pnpm test a year ahead
