@@ -63,7 +63,7 @@ import { VenueRoutes } from './VenueRoutes';
 import { VenueCollateral, VenueTiers } from './VenueRisk';
 import { ExitLines } from './ExitLines';
 import { feeBasis, netAt } from './exit-figures';
-import { withOwnRates } from './own-rates';
+import { withOwnRates, type FeeWait } from './own-rates';
 import { useBreakeven } from './use-breakeven';
 import { positionLines, restingLines } from './risk-strip';
 import type { ChartOrderLine } from '../chart/PriceChart';
@@ -485,7 +485,7 @@ function Contracts({
   const unverified = useUnverified();
   const connected = useOwner();
   const owner = unverified ? null : connected;
-  const perps = useOwnRates(listedPerps, owner, status.venue.id);
+  const { perps, feeWait } = useOwnRates(listedPerps, owner, status.venue.id);
   const market = perps.find((m) => m.symbol === shownSymbol) ?? perps[0]!;
   const { hideBalances, events } = useDeskView();
   const reloadAccount = useCallback(() => reloadVenueAccount(owner, { positions: true }), [owner]);
@@ -646,6 +646,7 @@ function Contracts({
           side={side}
           setSide={setSide}
           disabled={needsSession}
+          feeWait={feeWait}
           handle={takeTicket}
         />
       ) : null}
@@ -749,21 +750,25 @@ export function FrameHost({ frame, parts }: { frame: DeskFrame; parts: DeskParts
 
 /** How often the desk reads the account's fee rates: a tier moves with days of volume, not seconds. */
 const FEE_TIER_POLL_MS = 60_000;
+const FEE_TIER_RETRY_MS = 10_000;
 
 /**
  * The listed perpetuals with the person's own fee rates where the listing names none (`own-rates.ts`): read from the
  * venue's `/fee-tier` answer for their address, the same read the account panel's fees tab shares.
  */
-function useOwnRates(perps: VenueMarket[], owner: string | null, venueId: string): VenueMarket[] {
+function useOwnRates(perps: VenueMarket[], owner: string | null, venueId: string): { perps: VenueMarket[]; feeWait: FeeWait | null } {
   const venue = useVenueApi();
   const needed = owner !== null && perps.some((m) => !m.makerFeeBps.known || !m.takerFeeBps.known);
   const tier = useVenueRead(
     (signal) => (needed && owner ? venue.feeTier(owner, signal, venueId) : Promise.resolve(null)),
     needed ? `acct-tier:${venueId}:${owner}` : 'acct-tier:off',
     FEE_TIER_POLL_MS,
+    undefined,
+    FEE_TIER_RETRY_MS,
   );
   const own = needed ? (tier.data?.value.account?.perpetual ?? null) : null;
-  return useMemo(() => withOwnRates(perps, own), [perps, own]);
+  const priced = useMemo(() => withOwnRates(perps, own), [perps, own]);
+  return { perps: priced, feeWait: needed && tier.data === null ? { detail: tier.failure?.message || null } : null };
 }
 
 /** A position's fee basis from the account's fills and the market it is on (J-derivatives-32). */
