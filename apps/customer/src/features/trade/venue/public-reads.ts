@@ -18,8 +18,8 @@ export function publicVenueApi(api: ApiClient): VenueApi {
   return {
     ...venueApi(api),
     book,
-    candles: (symbol, interval, limit, signal) =>
-      api.rest('/venue/chart-candles', venueChartCandlesReadSchema, { query: { symbol, interval, limit: String(limit) }, signal }),
+    candles: (symbol, interval, limit, signal, before) =>
+      api.rest('/venue/chart-candles', venueChartCandlesReadSchema, { query: { symbol, interval, limit: String(limit), before }, signal }),
     bestPrices: async (symbol, signal) => {
       const read = await book(symbol, 1, signal);
       if (!read.ok) return read;

@@ -5,6 +5,7 @@ import {
   VenueRefusalError,
   encodeVenueWire,
   historyPage,
+  isTestVenue,
   parseHistoryQuery,
   withOwnOrderLabel,
   type UserVenueAccount,
@@ -15,8 +16,8 @@ import type { ZodType } from 'zod';
 import type { ApiResult } from '../../../shared/api';
 
 /**
- * A person's own fills, balances, positions, account mode, margin summary, value history, open orders, orders by client id and order
- * history on the venue, read from their own browser.
+ * A person's own fills, balances, positions, account mode, margin summary, value history, open orders, orders by client id, order
+ * history, leverage, isolated margin, funding payments and fee tier on the venue, read from their own browser.
  *
  * The test network limits each IP by the weight of its reads a minute. Through svc-trade's door, every desk's own-wallet
  * reads left from the box's one IP, and one trading tester spent more than all of it. Where the door names the venue's
@@ -44,7 +45,11 @@ export type WalletRead =
   | 'accountHistory'
   | 'openOrders'
   | 'orderByClientId'
-  | 'orderHistory';
+  | 'orderHistory'
+  | 'leverage'
+  | 'isolatedMargin'
+  | 'fundingPayments'
+  | 'feeTier';
 
 /** An order-history read's filters and page marker, as the door's `/orders/history` takes them (`parseHistoryQuery`). */
 export type WalletHistoryQuery = Readonly<Record<string, string | undefined>>;
@@ -53,7 +58,8 @@ export interface WalletReader {
   readonly venueId: string;
   /**
    * `arg` is the start time of a fills read (`since`), the client order id of an `orderByClientId` read, the range of an
-   * `accountHistory` read, and the filters and page marker of an `orderHistory` read.
+   * `accountHistory` read, the filters and page marker of an `orderHistory` read, the market of a `leverage` or
+   * `isolatedMargin` read, and the start time of a `fundingPayments` read.
    */
   read<T>(read: WalletRead, owner: string, schema: ZodType<T>, arg?: string | WalletHistoryQuery): Promise<ApiResult<T>>;
   /** After the person's own signed action: what this page kept of their reads is read again. */
@@ -121,10 +127,13 @@ export function walletReader(
           if (!shown.ok) return shown;
           const records = history.value.map((r, i) => ({ ...r, order: shown.data[i]! }));
           value = historyPage({ ...history, value: records }, query, reads.venue.displayName);
-        } else if (read === 'fills') {
+        } else if (read === 'fills' || read === 'fundingPayments') {
           const from = new Date(typeof arg === 'string' ? arg : '');
           if (Number.isNaN(from.getTime())) return refused('error', 'trade.venue.invalid_since', 'since is required (an ISO time)', 400);
-          value = await reads.fills(account, from);
+          value = read === 'fills' ? await reads.fills(account, from) : await reads.fundingPayments(account, from);
+        } else if (read === 'leverage' || read === 'isolatedMargin') {
+          if (typeof arg !== 'string' || arg === '') return refused('error', 'trade.venue_request_invalid', 'symbol is required', 400);
+          value = read === 'leverage' ? await reads.leverage(account, arg) : await reads.isolatedMargin(account, arg);
         } else if (read === 'balances') value = await reads.balances(account);
         else if (read === 'accountMode') value = await reads.accountMode(account);
         else if (read === 'accountSummary') value = await reads.accountSummary(account);
@@ -145,6 +154,8 @@ export function walletReader(
             if (!shown.ok) return shown;
             value = { ...one, value: shown.data[0] };
           }
+        } else if (read === 'feeTier') {
+          value = { ...(await reads.feeStatus(account)), test: isTestVenue(reads.venue) };
         } else value = await reads.positions(account);
       } catch (err) {
         // The door answers an unusable filter or page marker 400 in the same words (user-venue-door.ts `orderHistory`).

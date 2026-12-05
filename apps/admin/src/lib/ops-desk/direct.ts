@@ -12,7 +12,7 @@ interface EscalateAnswer {
   readonly replay: boolean;
 }
 
-export function readEscalateAnswer(raw: unknown): EscalateAnswer | null {
+function readEscalateAnswer(raw: unknown): EscalateAnswer | null {
   if (!isRecord(raw) || typeof raw.disputeId !== 'string' || typeof raw.replay !== 'boolean') return null;
   if (typeof raw.escalations !== 'number' || !Number.isInteger(raw.escalations)) return null;
   return { disputeId: raw.disputeId, escalations: raw.escalations, replay: raw.replay };

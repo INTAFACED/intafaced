@@ -31,6 +31,16 @@ export const maybeKnown = <T extends z.ZodTypeAny>(value: T) =>
   z.union([z.object({ known: z.literal(true), value }), z.object({ known: z.literal(false) })]);
 export type MaybeKnown<T> = { known: true; value: T } | { known: false };
 
+/**
+ * A position's liquidation price: the venue's figure; `none` when the venue gives none because the account's money covers
+ * the position at this size, so no fall in price liquidates it shown in words, never as 0; else not known.
+ */
+export const liquidationPriceSchema = z.union([
+  z.object({ known: z.literal(true), value: decimalSchema }),
+  z.object({ known: z.literal(false), none: z.literal(true).optional() }),
+]);
+export type LiquidationPrice = z.infer<typeof liquidationPriceSchema>;
+
 export const asOf = <T extends z.ZodTypeAny>(value: T) => z.object({ venueId: z.string(), value, asOf: isoTime });
 export type AsOf<T> = { venueId: string; value: T; asOf: string };
 
@@ -572,7 +582,7 @@ export const venuePositionSchema = z.object({
   marginMode,
   margin: decimalSchema,
   leverageBps: z.number().int().positive(),
-  liquidationPrice: maybeKnown(decimalSchema),
+  liquidationPrice: liquidationPriceSchema,
   // The margin the venue requires to keep the position open (J-derivatives-05 #2); absent from an older door: not published.
   maintenanceMargin: maybeKnown(decimalSchema).optional(),
 });
@@ -601,7 +611,7 @@ export const venueIsolatedMarginSchema = z.object({
   removable: decimalSchema,
   free: decimalSchema,
   asset: z.string(),
-  liquidationPrice: maybeKnown(decimalSchema),
+  liquidationPrice: liquidationPriceSchema,
   rule: z.string(),
 });
 export type VenueIsolatedMargin = z.infer<typeof venueIsolatedMarginSchema>;
@@ -959,9 +969,9 @@ export type VenueAnalyticsRead = z.infer<typeof venueAnalyticsReadSchema>;
 
 /**
  * Public venue ticker row (J-cex-spot-14 #8): a spot market's last print and best prices from the venue's own tape and
- * book, and its day's high, low and volumes as the venue publishes them (never summed from a tape); a
- * perpetual's from the venue's own published prices (`mark`, its oracle `index`, `open` 24 hours ago, the move since
- * then as `change` and the ratio `changePct`), with no last print. A figure the venue does not publish is null.
+ * book, and its day's high, low and volumes as the venue publishes them (never summed from a tape), with
+ * `open` 24 hours ago and the last print's move since as `change` and the ratio `changePct`; a perpetual's from the venue's own published prices (`mark`, its
+ * oracle `index`, the same `open`, and the mark's move since), with no last print. A figure the venue does not publish is null.
  */
 export const venueTickerRowSchema = z.object({
   symbol: z.string(),
@@ -1061,7 +1071,7 @@ export const venuePreviewSchema = z.object({
       leverageBps: z.number().int().positive(),
       marginMode,
       initialMargin: maybeKnown(decimalSchema),
-      liquidationPrice: maybeKnown(decimalSchema),
+      liquidationPrice: liquidationPriceSchema,
       riskTier: z
         .object({
           current: z.number().int().positive().nullable(),
