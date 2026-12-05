@@ -164,6 +164,19 @@
 .pd .rd .lt-star:not([aria-pressed='true']):hover {
   color: var(--lit-text-3);
 }
+/* A table's settings key keeps its icon's colour under the pointer and while pressed: only the layer reacts. */
+.pd .rd .lt-table-key:hover {
+  color: var(--lit-text-2);
+}
+/* A sortable header's key is the whole header cell, 30px high, its words where the column aligns them; at least the cell's
+   width, so a column is never sized narrower than its header's words. */
+.pd .rd .lt-sort {
+  min-inline-size: 100%;
+  block-size: 2.1429rem;
+}
+.pd .rd th[data-align='end'] .lt-sort {
+  justify-content: flex-end;
+}
 :where(.rd) .svg-defs {
   position: absolute;
   width: 0;

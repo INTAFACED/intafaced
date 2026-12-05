@@ -300,6 +300,31 @@ export function FlattenHold({
       >
         {busy ? t('Flattening') : t('Flatten')}
       </Button>
+      {verdict && verdict.kind !== 'running' ? (
+        <p role="status" data-testid="venue-flatten-verdict" data-verdict={verdict.kind}>
+          {verdict.kind === 'clear' ? (
+            <>
+              {scoped === null ? t('All clear', { venue: venueName }) : t('All clear on', { venue: venueName, symbol: scoped })}{' '}
+              <time dateTime={verdict.readAt}>{stamp(verdict.readAt, timeZone)}</time>
+            </>
+          ) : verdict.readFailed ? (
+            t('Not all clear read failed', { venue: venueName, detail: verdict.readFailed })
+          ) : (
+            <>
+              {t('Not all clear', {
+                markets: verdict.open
+                  .map((symbol) => {
+                    const why = legs.find((l) => l.symbol === symbol && l.state !== 'done' && l.reason)?.reason;
+                    return why ? t('Still open why', { symbol, reason: why }) : symbol;
+                  })
+                  .join('; '),
+                venue: venueName,
+              })}{' '}
+              {verdict.readAt ? <time dateTime={verdict.readAt}>{stamp(verdict.readAt, timeZone)}</time> : null}
+            </>
+          )}
+        </p>
+      ) : null}
       <span id="venue-flatten-how" className="xd-risk-note">
         {unread ? (
           t('Flatten unread')
@@ -339,31 +364,6 @@ export function FlattenHold({
             </li>
           ))}
         </ol>
-      ) : null}
-      {verdict && verdict.kind !== 'running' ? (
-        <p role="status" data-testid="venue-flatten-verdict" data-verdict={verdict.kind}>
-          {verdict.kind === 'clear' ? (
-            <>
-              {scoped === null ? t('All clear', { venue: venueName }) : t('All clear on', { venue: venueName, symbol: scoped })}{' '}
-              <time dateTime={verdict.readAt}>{stamp(verdict.readAt, timeZone)}</time>
-            </>
-          ) : verdict.readFailed ? (
-            t('Not all clear read failed', { venue: venueName, detail: verdict.readFailed })
-          ) : (
-            <>
-              {t('Not all clear', {
-                markets: verdict.open
-                  .map((symbol) => {
-                    const why = legs.find((l) => l.symbol === symbol && l.state !== 'done' && l.reason)?.reason;
-                    return why ? t('Still open why', { symbol, reason: why }) : symbol;
-                  })
-                  .join('; '),
-                venue: venueName,
-              })}{' '}
-              {verdict.readAt ? <time dateTime={verdict.readAt}>{stamp(verdict.readAt, timeZone)}</time> : null}
-            </>
-          )}
-        </p>
       ) : null}
     </div>
   );

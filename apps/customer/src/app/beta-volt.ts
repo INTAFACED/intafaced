@@ -48,18 +48,23 @@ export function betaRooms(): BetaRooms | undefined {
   return typeof __BETA_VOLT_ROOMS__ === 'undefined' ? undefined : __BETA_VOLT_ROOMS__;
 }
 
-/** Whether this build hides `path`: it opens a room the beta's list holds as not shown (looked up as `findRoom` does). */
+/** The beta's row for `path`, looked up as `findRoom` does: undefined for a room the beta never hides, and in every other build. */
+export function betaRow(path: string, list: BetaRooms | undefined = betaRooms()): BetaRooms[number] | undefined {
+  return list?.find(([route]) => route === path) ?? list?.find(([route]) => hasPattern(route) && matchPath(route, path) !== undefined);
+}
+
+/** Whether this build hides `path`: it opens a room the beta's list holds as not shown. */
 export function betaHides(path: string, list: BetaRooms | undefined = betaRooms()): boolean {
-  if (!list) return false;
-  const row = list.find(([route]) => route === path) ?? list.find(([route]) => hasPattern(route) && matchPath(route, path) !== undefined);
+  const row = betaRow(path, list);
   return row !== undefined && !row[1];
 }
 
 /**
  * Where a press that navigates in code lands in this build: `href` itself, unless it opens a room the beta hides; then the
  * nearest parent room the beta shows (`/dex/pools` to `/dex`, if `/dex` is shown), else Home. So a Back button never ends
- * on "Not in this beta". With the switch off it is always `href`. location.ts's navigate() and leaveTo() call it with
- * feature-registry's betaHidden, so a switched-off room is passed over like one the beta leaves out.
+ * on a room the beta hides. With the switch off it is always `href`. location.ts's navigate() and leaveTo() call it with
+ * feature-registry's betaHidden, so a switched-off room is passed over like one the beta leaves out; App.tsx sends an
+ * address the beta keeps off the same way (feature-registry's betaAddressRedirect).
  */
 export function betaShownHref(
   href: string,

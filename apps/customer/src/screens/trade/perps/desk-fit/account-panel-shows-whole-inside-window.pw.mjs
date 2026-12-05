@@ -21,7 +21,7 @@ for (const { width, height, wallet } of [
       node: node.url,
       refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
     });
-    await page.goto('/trade/perps');
+    await page.goto('/trade/futures');
     if (wallet) await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 

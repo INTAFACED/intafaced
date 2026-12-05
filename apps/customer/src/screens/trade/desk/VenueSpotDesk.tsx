@@ -4,18 +4,16 @@ import './exchange-desk.css';
 import './venue-widgets.css';
 import { usePreferences } from '../../../shared/preferences';
 import { maintenanceOf } from '../../../shared/market-maintenance';
-import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { useVenueBest } from '../../../features/trade/venue/live-reads';
 import { draftId, keys, type OrderIntent, type VenueMarket, type VenueOrder, type VenueUp } from '../../../features/trade/venue-api';
 import {
   ReadProblem,
-  VENUE_POLL_MS,
   VenueHeader,
   heldKeys,
   heldTags,
   useOwner,
   useVenueAccount,
   useVenueActions,
-  useVenueApi,
   word,
   type ActionResult,
 } from '../../../features/trade/venue/VenueKit';
@@ -80,7 +78,6 @@ export function VenueSpotDesk({
   const v = venueCopy.useCopy().t;
   const d = deskCopy.useCopy().t;
   const owner = useOwner();
-  const venue = useVenueApi();
   const account = useVenueAccount(owner);
   const { run, resend, keptSignature } = useVenueActions(owner);
   const access = useTradeAccess();
@@ -119,7 +116,7 @@ export function VenueSpotDesk({
   const [settledKeys, setSettledKeys] = useState<string[]>([]);
   const tags = useMemo(() => (owner ? heldTags(owner) : null), [owner]);
   const tagOf = (clientOrderId: string) => tags?.get(clientOrderId);
-  const best = useVenueRead((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
+  const best = useVenueBest(market.symbol);
   const cancelled = useCancelledOrders(owner, [
     ...cancelledKeys,
     ...cancelledElsewhere.map((clientOrderId) => ({ key: '', clientOrderId })),
@@ -454,12 +451,13 @@ export function VenueSpotDesk({
         balances={account.balances.data}
         onDeposit={() => setDialog('deposit')}
         onWithdraw={() => setDialog('withdraw')}
-        onFlatten={(amount) => {
+        onFlatten={(amount, left) => {
           setType('market');
           setTicketSide('sell');
           flattenHandle.current?.flatten(
             amount,
             cap?.known ? slippageLimit('sell', best.data?.value ?? null, cap.value, market.tickSize) : null,
+            left,
           );
         }}
         withdrawal={owner && withdrawalNonce ? <WithdrawalTracker owner={owner} nonce={withdrawalNonce} /> : null}

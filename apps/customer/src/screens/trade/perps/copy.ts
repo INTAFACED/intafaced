@@ -14,6 +14,8 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Preset scanner': 'Scanner',
   'Preset pnl': 'P&L',
   'Preset options': 'Options',
+  'Orders layout': 'Orders',
+  'Orders panel': 'Orders',
   'New layout': 'New layout',
   'New layout key': 'New layout (Alt+N)',
   'Layout key': 'Alt+{n}',

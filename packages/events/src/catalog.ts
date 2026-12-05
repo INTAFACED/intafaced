@@ -34,8 +34,6 @@ function defineEvent<TSchema extends z.ZodTypeAny>(
   return { subject: subject(service, entity, verb), service, entity, verb, version, schema, description };
 }
 
-// ── Shared primitives ────────────────────────────────────────────────────────
-
 /** Unsigned money. Decimal string, never a JS number — 18 decimals matter. No leading minus. */
 export const amountSchema = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amount must be a decimal string (max 18dp)');
 /**
@@ -64,8 +62,6 @@ export const engineOrderIdSchema = z
   .regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(:(tp|sl))?$/, {
     message: 'must be an order uuid, optionally suffixed :tp or :sl',
   });
-
-// ── identity (§4.1) ──────────────────────────────────────────────────────────
 
 export const xpEarned = defineEvent(
   'identity',
@@ -424,8 +420,6 @@ export const staffDeleted = defineEvent(
   'A staff record was removed under a four-eyes approval (OPS-admin-access-03). The customer account, if any, is untouched.',
 );
 
-// ── ledger (§4.2) ────────────────────────────────────────────────────────────
-
 export const ledgerTxPosted = defineEvent(
   'ledger',
   'tx',
@@ -526,8 +520,6 @@ export const ledgerFreezeUpdated = defineEvent(
   'Ledger posting was frozen or thawed. Durable state, not a process signal — every replica reads the same row (§4.2).',
 );
 
-// ── token (§4.3) ─────────────────────────────────────────────────────────────
-
 export const stakeCreated = defineEvent(
   'token',
   'stake',
@@ -557,8 +549,6 @@ export const buybackExecuted = defineEvent(
   }),
   'Structural buyback & burn ran. One flywheel across both planes (§17.3).',
 );
-
-// ── bank (§8.1) ──────────────────────────────────────────────────────────────
 
 /**
  * A margin call was raised on a collateralised loan.
@@ -655,8 +645,6 @@ export const quantOrderFilled = defineEvent(
   'A paper strategy run filled an order under a fill alert. svc-notify writes one inbox notice per event id.',
 );
 
-// ── blueprint (§7.1) ─────────────────────────────────────────────────────────
-//
 // Doctrine §0.7 governs these payloads as much as any UI string: nothing here
 // names the intelligence behind a profile. §10 governs their contents — no
 // payload on this bus carries profile axes, birth data, or anything else
@@ -707,8 +695,6 @@ export const crewMemberCreated = defineEvent(
   }),
   'Crew placement. svc-academy routes the lobby, svc-agents opens the crew channel.',
 );
-
-// ── matching (§5.1) ──────────────────────────────────────────────────────────
 
 export const orderAccepted = defineEvent(
   'matching',
@@ -973,8 +959,6 @@ export const venueBalanceChanged = defineEvent(
   "A person's own venue balance changed — private WS fans this to the owning principal only.",
 );
 
-// ── protocol (§17.4 · Protocol Plane, non-custodial) ─────────────────────────
-//
 // Every event below is an OBSERVATION of chain state, not a record of something
 // the platform did. Note what none of them carry: no balance, no key material,
 // no amount that moved. The Protocol Plane holds nothing, so there is nothing
@@ -1040,8 +1024,6 @@ export const protocolSessionKeyCancelled = defineEvent(
   }),
   'A session key was revoked on chain. Consumers stop routing agent execution through it.',
 );
-
-// ── agents (§8.2) ────────────────────────────────────────────────────────────
 
 /**
  * Note what these payloads do NOT carry: no prompt, no completion text, no
@@ -1198,8 +1180,6 @@ export const agentRunCompleted = defineEvent(
   }),
   'A background run of an agent session finished. Published once per run, so the person is told once.',
 );
-
-// ── p2p (§6.2) ───────────────────────────────────────────────────────────────
 
 export const p2pOfferCreated = defineEvent(
   'p2p',
@@ -1909,8 +1889,6 @@ export const bankCardCashbackEarned = defineEvent(
   "Cashback was earned on a partner-held card capture. svc-campaigns owes it in USDC and pays it to the person's own wallet.",
 );
 
-// ── core-ops: platform alert rules (OPS-alerts-01) ───────────────────────────
-
 const alertRuleIdSchema = z.string().guid();
 /** Stable identity of one alert instance: the rule's id and the hash of its label set. */
 const alertInstanceSchema = z.string().regex(/^[a-f0-9]{64}$/, 'instance is a sha-256 of the label set');
@@ -1977,8 +1955,6 @@ export const coreOpsAlertPolicyUpdated = defineEvent(
   'A platform alert routing tree was saved. Business key ops:alert-policy:<version>. The tree itself is the durable row.',
 );
 
-// ── core-ops: on-call alert groups (OPS-oncall-01) ───────────────────────────
-
 /** An alert group id as svc-ops stores it. Acknowledge, resolve and silence are idempotent on ops:alert-group:<group>:<action>:<n>. */
 const alertGroupIdSchema = z.string().min(1).max(128);
 
@@ -2028,8 +2004,6 @@ export const coreOpsAlertGroupResolved = defineEvent(
   }),
   'An on-call alert group was resolved. Its chain stops; a new firing opens a new group.',
 );
-
-// ── core-ops: reconciliation alerts (OPS-reconciliation-04) ──────────────────
 
 /**
  * A reconciliation alert as svc-ops stores it: one per control, failing asset and period. Every change carries the
@@ -2153,8 +2127,6 @@ export const coreOpsReconciliationAlertAccepted = defineEvent(
   'A reconciliation discrepancy was accepted with a note, frozen evidence and a second approver. Never changes a balance. Business key ops:reconciliation-alert:<alertId>:<sequence>.',
 );
 
-// ── core-ops: compliance cases (OPS-cases-01) ────────────────────────────────
-
 export const coreOpsComplianceCaseCreated = defineEvent(
   'core-ops',
   'compliance_case',
@@ -2186,8 +2158,6 @@ export const coreOpsComplianceInboxUpdated = defineEvent(
   }),
   'A compliance inbox was defined or its favourite flag changed.',
 );
-
-// ── core-ops: joint restore (OPS-ledger-desk-05) ─────────────────────────────
 
 const restoreBase = {
   restoreNo: z.string().min(1).max(128),
@@ -2225,8 +2195,6 @@ export const coreOpsRestoreFailed = defineEvent(
   }),
   'A joint restore step failed or was refused; nothing was finalised. Business key ops:restore:failed:<restoreNo>:<step>.',
 );
-
-// ── pay: custody audit log (W-security-accounts-05) ─────────────────────────
 
 /** The kinds of wallet and custody action the audit log records. */
 export const CUSTODY_AUDIT_CATEGORIES = ['withdrawal', 'address_change', 'limit_change', 'freeze', 'policy_change'] as const;
@@ -2272,8 +2240,6 @@ export const payCustodyAuditCreated = defineEvent(
   custodyAuditEntryPayloadSchema,
   'A wallet or custody action (withdrawal, address change, limit change, freeze, policy change) was recorded for the append-only audit log behind /custody-ops. Deduplicated by entryKey.',
 );
-
-// ── pay: a crypto deposit was credited (W-deposit-05, W-deposit-09) ─────────
 
 /**
  * One crypto deposit the ledger has credited to the customer's available balance. Published by svc-pay after the
@@ -2395,8 +2361,6 @@ export const academyDiscussionPostDeleted = defineEvent(
   "A moderator deleted a learner's discussion post, or every post of theirs in one course, with a reason. One event per moderation event; deduplicated by eventId.",
 );
 
-// ── The registry ─────────────────────────────────────────────────────────────
-
 export const EVENT_CATALOG = {
   xpEarned,
   rankUpdated,
@@ -2510,8 +2474,6 @@ export function eventBySubject(s: string): EventDef | undefined {
   return ALL_EVENTS.find((e) => e.subject === s);
 }
 
-// ── Declared wiring sockets ──────────────────────────────────────────────────
-
 /**
  * AN EVENT WITH NO PUBLISHER, OR NO SUBSCRIBER — SAID OUT LOUD.
  *
@@ -2542,7 +2504,7 @@ export function eventBySubject(s: string): EventDef | undefined {
  *
  * THE RULES, because a socket list rots into a suppression list otherwise:
  *
- *   1. A reason names WHAT is missing and WHY it is acceptable today. "TODO",
+ *   1. A reason names WHAT is missing and WHY it is acceptable today. "to do",
  *      "later" and "not yet" are not reasons; the gate rejects a reason under
  *      40 characters for exactly that.
  *   2. Deleting the event is never how an entry leaves this list. An orphan is
@@ -2695,8 +2657,6 @@ export const WIRING_SOCKETS = [
     reason:
       'svc-trade subscribes when it gains the spread place door and spread holds; svc-matching only admits spread orders from svc-trade, so a fill cannot occur before its money consumer exists.',
   },
-  // ── no publisher ───────────────────────────────────────────────────────────
-  //
   // `bankMarginCalled` was here, and was the reason this section existed: a
   // complete event with a complete svc-notify consumer that parked on a stream
   // no service had ever created. svc-bank now owns `INTAFACED_BANK` and publishes
@@ -2726,8 +2686,6 @@ export const WIRING_SOCKETS = [
       'Publisher waits on a buyback ledger recipe. svc-token refuse-closes recordBuyback with token.buyback_tokens_unmoved rather than emit buybackExecuted for a buy that did not happen — no existing ledger-client recipe books tokensBought (burn spends fee-funded engine; mintEmission prints supply). Nothing observes a buy that did not happen; the recipe PR owns the publisher.',
   },
 
-  // ── no subscriber ──────────────────────────────────────────────────────────
-  //
   // `xpEarned` was here, and was Class B: PUBLISHED INTO THE VOID by svc-p2p and
   // svc-trade, with the producers' idempotency keys already shaped to match
   // `identity.xp_events.idempotency_key` — a handshake with a consumer that did

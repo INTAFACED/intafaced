@@ -24,7 +24,7 @@ for (const { width, height } of [
     await routeDeskSettings(page, 'trade.watchlists', [
       { id: 'majors', name: 'Majors', flag: null, sections: [{ id: 'main', title: 'Main', collapsed: false, symbols }] },
     ]);
-    await page.goto('/trade/perps');
+    await page.goto('/trade/futures');
     await connectDeskWallet(page);
     if (width < 1024) await showPart(page, 'Markets');
 
