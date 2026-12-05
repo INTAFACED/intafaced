@@ -47,7 +47,7 @@ import { NotOfferedChips } from '../desk/VenueOrderOptions';
 import { ticketSummary } from './ticket-summary';
 import { sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './value-size';
 import { centsUp, marginShortfall, openingShare, type OpeningOrder } from './margin-short';
-import { sizeFromRisk, type RiskFees, type RiskSize } from './risk-strip';
+import { lossInCents, sizeFromRisk, type RiskFees, type RiskSize } from './risk-strip';
 import { ChecklistSettings, ChecklistTicks } from './PreTradeChecklist';
 import { deviceStore, firstUnticked, holdsOrder, readChecklist, type Checklist } from './pre-trade-checklist';
 import { VenueSplitReview, type SplitReviewData } from './VenueSplitReview';
@@ -254,6 +254,8 @@ export function Ticket({
       minNotional: market.minOrderNotional ?? null,
     });
   const sized = fromRisk ? riskSized(side, entry) : null;
+  // The loss at the stop in cents, never understated (#13654); the exact figure stays in the sizing.
+  const lossShown = sized?.ok ? lossInCents(sized.lossAtStop, risk) : undefined;
   const sizeOf = (from: typeof sized) => (from ? (from.ok ? from.size : '') : typedSize);
   const deskTicket = view.perpDeskTicketBeforeCutover === true;
   const value = deskTicket && unit === 'quote' && !fromRisk ? typedValue : null;
@@ -630,7 +632,9 @@ export function Ticket({
       intent,
       preview: preview.data,
       priceCorrected: corrected,
-      plan: sized?.ok ? { risk: canonicalDecimal(risk), stop: canonicalDecimal(stopLoss), loss: sized.lossAtStop } : null,
+      plan: sized?.ok
+        ? { risk: canonicalDecimal(risk), stop: canonicalDecimal(stopLoss), loss: lossInCents(sized.lossAtStop, risk) }
+        : null,
       worth,
       exits: exits.map(([leg, at]): ExitLeg => [leg, at.trim()]),
     });
@@ -1013,7 +1017,7 @@ export function Ticket({
             className="lt-note"
             data-testid="venue-risk-size"
             data-size={sized.ok ? sized.size : undefined}
-            data-loss={sized.ok ? sized.lossAtStop : undefined}
+            data-loss={lossShown}
             data-reason={sized.ok ? undefined : sized.reason}
           >
             {sized.ok
@@ -1024,7 +1028,7 @@ export function Ticket({
                   asset: market.quoteAsset,
                   stop: displayAmount(canonicalDecimal(stopLoss)),
                   lot: market.lotSize,
-                  loss: displayAmount(sized.lossAtStop),
+                  loss: displayAmount(lossShown),
                 })
               : riskSizeText(t, sized, market, side)}
           </p>
