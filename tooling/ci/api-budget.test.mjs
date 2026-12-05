@@ -200,7 +200,7 @@ test("the journeys verdict's step waits for any reset, inside its job's time lim
   const start = job.indexOf('- name: Verdict against the list of steps not built yet');
   const step = job.slice(start, job.indexOf('- name:', start + 1));
   assert.ok(waitOf(step) >= 60, 'any reset is at most an hour away');
-  assert.ok(limitOf(job) >= waitOf(step) + 10, 'the steps before it and one wait');
+  assert.ok(limitOf(job) >= waitOf(step) + 20 + 10, "the shard download's 20 minutes, the other steps and one wait");
 });
 
 test('every Start the seal, and CI jobs, waits for any reset, inside its time limit', () => {
