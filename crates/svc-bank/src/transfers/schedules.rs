@@ -905,10 +905,11 @@ fn mark_rejected(tx: &mut Transaction<'_>, exec: &str, code: &str) -> Result<Out
 
 /// What a run to another person is refused with as a one-off send would be: the occurrence is consumed as rejected with
 /// that code (never retried every pass), unless an earlier attempt already moved the money.
-const RUN_REFUSALS: [&str; 7] = [
+const RUN_REFUSALS: [&str; 8] = [
     "bank.capability_inactive",
     "bank.capability_required",
     "bank.kyc_gates_unset",
+    "bank.extra_controls_pending",
     "bank.personal_transfer_limit_exceeded",
     "bank.personal_transfer_daily_limit_exceeded",
     super::terms::TERMS_UNSET,
@@ -978,6 +979,31 @@ fn fire(d: &Deps<'_>, s: &Schedule, n: i64) -> Result<Outcome, Refusal> {
                     claim_amount,
                     now,
                 )?;
+                // The sender's own extra checks: a run above their allowance is refused as a one-off send is.
+                super::safety::assert_extras_allow(
+                    d.w.extras.as_ref(),
+                    &from.user_id,
+                    &to.user_id,
+                    &from.asset_id,
+                    claim_amount,
+                )?;
+                // A recipient who holds payments from strangers for their answer: a one-off send waits in its hold, but a
+                // run has no send row a hold can wait on, so it pays nothing in. Money the partner bank holds is never
+                // held, as for a one-off send.
+                if d.custody.bank_for(&from.user_id).is_none()
+                    && super::holds::holds_from(
+                        tx,
+                        super::holds::hold_days(d),
+                        &from.user_id,
+                        &to.user_id,
+                    )?
+                {
+                    return Err(crate::partner::refuse(
+                        "bank.recipient_cannot_receive",
+                        "This person holds payments from people they have never paid until they answer, and a standing \
+                         order's run cannot wait for that answer: nothing was sent. Send them a one-off payment instead.",
+                    ));
+                }
             }
             Ok((from, to))
         })();

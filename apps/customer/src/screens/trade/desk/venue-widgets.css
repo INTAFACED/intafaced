@@ -156,6 +156,11 @@
   justify-items: end;
   gap: 0.25rem;
 }
+/* The flatten's outcome stands right under its key, as small as the lines under it, so the panel shows it unscrolled. */
+.xd-flatten > [data-verdict] {
+  margin: 0;
+  font-size: var(--lit-type-micro-size);
+}
 .xd-flatten ul {
   margin: 0;
   padding: 0;

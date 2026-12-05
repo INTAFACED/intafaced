@@ -12,6 +12,7 @@ import type { AsOf, OrderIntent, VenueMarket, VenueOrder, VenuePreview, VenueUp 
 import { VenueReviewRows } from './VenueReviewRows';
 import { VenueVerifyDesk } from './VenueVerifyDesk';
 import { WithdrawalLine } from './VenueAccountPanel';
+import { onVenuePriceRule } from '@intafaced/contracts/venue-price';
 import {
   deskTif,
   gtdClientId,
@@ -605,5 +606,25 @@ describe('J-cex-spot-02: placing safely on the venue desk', () => {
     } finally {
       Object.defineProperty(globalThis, 'sessionStorage', { value: before, configurable: true });
     }
+  });
+});
+
+describe('a price the venue refuses for its significant figures is refused on the ticket', () => {
+  const CAPPED = { ...MARKET, tickSize: '0.001', priceSignificantFigures: 5 } as VenueMarket;
+  const buy = (price: string): TicketFields => ({ side: 'buy', type: 'limit', price, amount: '0.1' });
+  const venueTakes = (price: string) => onVenuePriceRule(price, CAPPED.tickSize, 'down') === price;
+
+  it('95000.001 is off the step at that price, as the venue says; 95001 and 9500.1 are on it', () => {
+    expect(venueTakes('95000.001')).toBe(false);
+    expect(ticketProblem(buy('95000.001'), CAPPED, null)).toBe('price_step');
+    expect(ticketProblem(buy('95001'), CAPPED, null)).toBeNull();
+    expect(ticketProblem(buy('95001.000'), CAPPED, null)).toBeNull();
+    expect(ticketProblem(buy('9500.1'), CAPPED, null)).toBeNull();
+    expect(ticketProblem(buy('9500.12'), CAPPED, null)).toBe('price_step');
+    expect(ticketProblem(buy('123456'), CAPPED, null)).toBeNull();
+  });
+
+  it('a market that publishes no cap keeps its tick alone', () => {
+    expect(ticketProblem(limitBuy, MARKET, null)).toBeNull();
   });
 });

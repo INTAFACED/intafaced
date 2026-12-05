@@ -178,7 +178,6 @@ export function onChange(listener: () => void): () => void {
   return () => window.removeEventListener(CHANGED, listener);
 }
 
-// ── Price alerts ────────────────────────────────────────────────────────────────────────────────────────────────
 // `notify.alerts` (scope notify:read) lists the person's watches with whether any can fire; `notify.createAlert` and
 // `notify.cancelAlert` (scope notify:write) change them. Prices are decimal strings end to end, never a number. Neither
 // mutation takes a request id, so a lost answer cannot be replayed safely; the page checks the list instead.
@@ -360,7 +359,6 @@ export function cancelPriceAlert(
   );
 }
 
-// ── Managing an alert (C-alerts-scan-02) ────────────────────────────────────────────────────────────────────────
 // `notify.updateAlert`, `notify.setAlertActive` and `notify.deleteAlert` (scope notify:write); `notify.alertTriggers` (notify:read).
 // Each change sets a value rather than adding to one, so repeating it after a lost answer does no harm.
 
@@ -451,15 +449,11 @@ export const listAlertTriggers = (
     },
   );
 
-// ── How many alerts a person may hold (C-alerts-scan-03a) ───────────────────────────────────────────────────────
-
 export type AlertQuota = ProcedureOutput<typeof NOTIFY_ALERT_QUOTA>;
 
 /** The price alerts the person holds open and the cap the platform set. `max: null` means the cap is not set, and a create is refused. */
 export const readAlertQuota = (api: ApiClient, signal?: AbortSignal): Promise<ApiResult<AlertQuota>> =>
   api.call(NOTIFY_ALERT_QUOTA, undefined, { signal });
-
-// ── A watchlist alert (C-alerts-scan-03c) ───────────────────────────────────────────────────────────────────────
 
 export interface WatchlistIntent {
   marketIds: string[];
@@ -509,7 +503,6 @@ export function createPriceAlerts(
   );
 }
 
-// ── Following a watchlist (J-charts-desk-09 #7, C-alerts-scan-03) ───────────────────────────────────────────────
 // `notify.createWatchlistAlert` and `notify.stopWatchlistAlert` (notify:write), `notify.watchlistAlerts` (notify:read). The list is
 // the account's own (`trade.watchlists`), read by the service from identity: the page sends only which list, never its markets.
 

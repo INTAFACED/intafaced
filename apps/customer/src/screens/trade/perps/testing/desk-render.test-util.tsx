@@ -1,6 +1,7 @@
 // The new perp desk (/trade/perps): its default preset shows every name of the futures desk's selector contract
-// (scripts/futures-selectors.json) that today's venue desk shows, with a name inside a hidden tab counted as missing; it is
-// hidden from the beta and from the menus; and every dialog or popover opened from it keeps Lime A's key colour.
+// (scripts/futures-selectors.json) that its own widgets draw with no frame around them, with a name inside a hidden tab
+// counted as missing; it is hidden from the beta and from the menus; and every dialog or popover opened from it keeps
+// Lime A's key colour.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, vi, type Mock } from 'vitest';
@@ -431,8 +432,10 @@ export function render(node: React.ReactElement) {
   act(() => mounted.render(node));
 }
 
-/** The futures widgets with no perp desk around them: no desk settings, no account order defaults. */
-export const today = () => <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />;
+/** The perp desk's own widgets laid out flat, with no frame around them: every name they draw is in view, none in a tab. */
+export const unframed = () => (
+  <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+);
 
 export const perps = () => <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />;
 

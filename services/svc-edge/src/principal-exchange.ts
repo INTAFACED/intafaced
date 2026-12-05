@@ -45,7 +45,7 @@ import {
  * This module is the join. It is the only place in the system that turns proof
  * of identity into authority, so its failure modes are the platform's.
  *
- * ── The rule that matters more than the happy path ──────────────────────────
+ * ── The rule that matters more than the happy path
  *
  * `x-intafaced-*` headers are the edge's vocabulary, not the caller's. A client
  * that sends `x-intafaced-principal` is either confused or attacking, and the

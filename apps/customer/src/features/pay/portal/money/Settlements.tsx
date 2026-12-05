@@ -248,8 +248,6 @@ function Settlements({ portal, merchantId }: { portal: PortalApi; merchantId: st
   );
 }
 
-// ---- detail -------------------------------------------------------------------------------------------
-
 const layerWords = { global: 'feeLayerGlobal', tier: 'feeLayerTier', merchant: 'feeLayerMerchant' } as const;
 
 /** `/pay/settlements/:id`: what came in, the fees as they were recorded, and where the money went. */
