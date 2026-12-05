@@ -25,7 +25,7 @@ import {
   type Amount,
 } from '@intafaced/ledger-client/money';
 import type { JournalTradeFigures, ReplayBar, TradeJournal } from '@intafaced/contracts/trade-journal-procedures';
-import { journalTradeComplete, type JournalBook, type KeptReplay, type TradeJournalStore } from './trade-journal-store.js';
+import { journalTradeComplete, sameFills, type JournalBook, type KeptReplay, type TradeJournalStore } from './trade-journal-store.js';
 import { REPLAY_BARS_BEFORE_ENTRY, TRADE_JOURNAL_MAX_DAYS, TRADE_JOURNAL_MAX_TRADES } from '@intafaced/contracts/trade-journal-procedures';
 import {
   isTestVenue,
@@ -664,7 +664,7 @@ export async function workTradeJournal(
   const worked = await Promise.all(
     trips.map(async (trip) => {
       const kept = keptComplete.get(trip.tradeId);
-      if (kept) return kept;
+      if (kept && sameFills(kept.fillIds, [...new Set(trip.parts.map((p) => p.fillId))])) return kept;
       // From 10 bars before the entry bar, so the trade's replay keeps the bars it starts on; the figures read from the
       // entry bar on.
       const from = new Date(bucketOf(trip.openedAt) - REPLAY_BARS_BEFORE_ENTRY * MINUTE_MS);

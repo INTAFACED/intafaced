@@ -69,7 +69,7 @@ export interface TradeJournalStore {
   replayOf(book: JournalBook, tradeId: string): Promise<StoredReplay | null>;
 }
 
-const sameFills = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
+export const sameFills = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
 
 /**
  * The kept trades `trades` show were paired wrongly: each shares a fill with one of `trades` without being it fill for
