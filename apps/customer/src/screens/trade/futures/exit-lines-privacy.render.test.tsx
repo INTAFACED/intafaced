@@ -50,7 +50,7 @@ function fakeHost(paneHeight = 2000): ChartOrderHost {
   const main = fake<ChartOrderHost['main']>({
     priceToCoordinate: (price: number) => 4000 - price,
     coordinateToPrice: (y: number) => 4000 - y,
-    getPane: () => ({ paneIndex: () => 0 }),
+    getPane: () => ({ paneIndex: () => 0, getHeight: () => paneHeight, getSeries: () => [] }),
     priceScale: () => ({ width: () => 60 }),
     applyOptions: () => undefined,
   });
