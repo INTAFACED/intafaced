@@ -11,3 +11,4 @@ export * from './journey-read.js';
 export * from './http-server.js';
 export * from './recorded-order.js';
 export * from './wallet-reads.js';
+export * from './budget.js';

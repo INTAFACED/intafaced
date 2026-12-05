@@ -299,6 +299,7 @@ export function createRoomApi(api: ApiClient) {
     gridPresets: (signal?: AbortSignal) => api.call(TRADE_BOTS_GRID_PRESETS, undefined, { signal }),
     gridCreate: (input: GridRequest) => callAs(api, TRADE_BOTS_GRID_CREATE, input, gridBotSchema),
     gridGet: (botId: string, signal?: AbortSignal) => callAs(api, TRADE_BOTS_GRID_GET, { botId }, gridBotSchema, { signal }),
+    gridPrepare: (botId: string) => callAs(api, TRADE_BOTS_GRID_GET, { botId, prepare: true }, gridBotSchema),
     gridList: (signal?: AbortSignal) => callAs(api, TRADE_BOTS_GRID_LIST, undefined, z.array(gridBotSchema), { signal }),
     gridStop: (botId: string) => api.call(TRADE_BOTS_GRID_STOP, { botId }),
     gridSubmitPermission: (input: {
@@ -316,6 +317,7 @@ export function createRoomApi(api: ApiClient) {
     recurringCreate: (input: z.input<typeof RECURRING_CREATE.input>) => api.call(RECURRING_CREATE, input),
     recurringSubmitPermission: (input: z.input<typeof RECURRING_SUBMIT_PERMISSION.input>) => api.call(RECURRING_SUBMIT_PERMISSION, input),
     recurringGet: (ruleId: string, signal?: AbortSignal) => api.call(RECURRING_GET, { ruleId }, { signal }),
+    recurringPrepare: (ruleId: string) => api.call(RECURRING_GET, { ruleId, prepare: true }),
     recurringList: (signal?: AbortSignal) => api.call(RECURRING_LIST, {}, { signal }),
     recurringUpdate: (input: z.input<typeof RECURRING_UPDATE.input>) => api.call(RECURRING_UPDATE, input),
     recurringTerminate: (ruleId: string) => api.call(RECURRING_TERMINATE, { ruleId }),

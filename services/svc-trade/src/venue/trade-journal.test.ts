@@ -719,6 +719,47 @@ describe('trade journal: the read and its own record', () => {
     clock = at('10:10:00');
   });
 
+  it('a trade kept complete is not worked again: a later read asks the venue for no candles', async () => {
+    const store = new InMemoryTradeJournalStore();
+    clock = at('10:10:00');
+    const first = await readTradeJournal(deps(venue(), store), input, 'user-1');
+    expect(first.trades.map((t) => t.excursion.complete)).toEqual([true, true]);
+    const asked: string[] = [];
+    const counting = venue({
+      candles: async (symbol: string) => {
+        asked.push(symbol);
+        return { venueId: 'hl-test', asOf: at('10:11:00'), value: symbol === 'BTC-PERP' ? btcCandles : ethCandles };
+      },
+    });
+    clock = at('10:11:00');
+    const again = await readTradeJournal(deps(counting, store), input, 'user-1');
+    expect(asked).toEqual([]);
+    expect(again.trades).toEqual(first.trades);
+    clock = at('10:10:00');
+  });
+
+  it('a trade kept complete but with other fills is worked again and replaced, never reused (#13682)', async () => {
+    const store = new InMemoryTradeJournalStore();
+    clock = at('10:10:00');
+    const first = await readTradeJournal(deps(venue(), store), input, 'user-1');
+    const [rows] = [...store.rows.values()];
+    const right = first.trades[0]!;
+    const stored = rows!.get(right.tradeId)!;
+    rows!.set(right.tradeId, { ...stored, trade: { ...stored.trade, fillIds: [...stored.trade.fillIds, 'paired-wrongly'] } });
+    const asked: string[] = [];
+    const counting = venue({
+      candles: async (symbol: string) => {
+        asked.push(symbol);
+        return { venueId: 'hl-test', asOf: at('10:11:00'), value: symbol === 'BTC-PERP' ? btcCandles : ethCandles };
+      },
+    });
+    clock = at('10:11:00');
+    const again = await readTradeJournal(deps(counting, store), input, 'user-1');
+    expect(asked).toContain(right.symbol);
+    expect(again.trades.find((t) => t.tradeId === right.tradeId)!.fillIds).toEqual(right.fillIds);
+    clock = at('10:10:00');
+  });
+
   it("a trade kept paired wrongly is replaced once the venue names each fill's position, with header and rows agreeing (#13682)", async () => {
     const store = new InMemoryTradeJournalStore();
     const asOf = at('05:20:00');
