@@ -255,7 +255,6 @@ vi.mock('../../../../data', async (original) => ({
 }));
 
 vi.mock('../../../../features/trade', () => ({ ActionLimitWarning: () => null }));
-
 vi.mock('../../../../features/trade/use-venue-mode', async () => {
   const { useState } = await import('react');
   return {
@@ -274,7 +273,6 @@ const { session, plainApi } = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../../features/session', () => ({ useApi: () => plainApi, useSession: () => session }));
-
 vi.mock('../../../../features/session/session', () => ({ useSession: () => session }));
 
 // The account's desk settings as the desk reads them: ready, with what each test sets.
@@ -345,7 +343,6 @@ function makePerp(symbol: string): VenueMarket {
 }
 
 export let host: HTMLDivElement;
-
 export let root: Root | null = null;
 
 beforeEach(() => {
@@ -439,7 +436,6 @@ export function render(node: React.ReactElement) {
 
 /** The futures widgets with no perp desk around them: no desk settings, no account order defaults. */
 export const today = () => <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />;
-
 export const perps = () => <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />;
 
 // ---- The contract's names, found as the journeys find them (Playwright's getBy*: a name matches as a substring, any case)
@@ -450,7 +446,6 @@ export type Entry = { kind: string; name?: string; role?: string };
 const drawn = (el: Element) => !el.closest('[hidden], [aria-hidden="true"], [style*="display: none"], [style*="display:none"]');
 
 const has = (text: string | null | undefined, name: string) => (text ?? '').replace(/\s+/g, ' ').toLowerCase().includes(name.toLowerCase());
-
 export const textOf = (el: Element) => el.textContent ?? '';
 
 export function labelOf(el: Element): string {
