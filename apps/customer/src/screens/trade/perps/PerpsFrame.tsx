@@ -43,6 +43,7 @@ import { Panel, type PanelHead } from './Panel';
 import { PANEL_WORDS, PanelGallery } from './PanelGallery';
 import { useLayoutsDesk } from './layouts-book';
 import { BookColumn, PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from './PerpsChart';
+import { useLeaving } from './leaving';
 import { askedToOpen, usePopover } from './popover';
 import { PLACE_PANEL, useDeskPlace } from './places';
 import { PanelKeysProvider } from './panel-keys';
@@ -223,7 +224,7 @@ export function PerpsFrame(parts: DeskParts) {
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => panelKey(e, layer.current));
   useTradingKeys(parts.keys);
   useSearchKey(layer);
-  const placeOf = (panel: DeskPanel) => boxOf(ticket.open && panel === order ? 'ticket-away' : boxKey(panel));
+  const placeOf = (panel: DeskPanel) => boxOf(ticket.drawn && panel === order ? 'ticket-away' : boxKey(panel));
   const panelProps = {
     parts,
     options,
@@ -558,6 +559,7 @@ function LayoutTabs({
   const [renaming, setRenaming] = useState<PerpLayout | null>(null);
   const [deleting, setDeleting] = useState<PerpLayout | null>(null);
   const { id: popover, key: add } = usePopover(adding, () => setAdding(false));
+  const presetsLeave = useLeaving(adding || null);
   return (
     <div className="pd-layouts">
       <nav className="workspace-tabs lt-scroll-row" aria-label={t('Layouts')} data-testid="perps-layouts">
@@ -613,8 +615,16 @@ function LayoutTabs({
         >
           <DeskIcon name="plus" />
         </Button>
-        {adding ? (
-          <div id={popover} className="lo-panel lo-menu lo-presets" role="dialog" aria-label={t('New layout')} data-testid="perps-presets">
+        {presetsLeave.shown ? (
+          <div
+            id={popover}
+            className="lo-panel lo-menu lo-presets"
+            role="dialog"
+            aria-label={t('New layout')}
+            data-testid="perps-presets"
+            ref={presetsLeave.ref}
+            {...presetsLeave.marks}
+          >
             <Button tone="bare" className="lo-preset-card" onClick={() => create('scratch')} data-testid="perps-preset-scratch">
               <span className="lo-preset-title">{t('Start from scratch')}</span>
               <span className="lo-preset-art">
