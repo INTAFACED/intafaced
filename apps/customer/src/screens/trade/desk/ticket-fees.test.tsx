@@ -146,6 +146,7 @@ function BuyTicket({ status }: { status: VenueUp }) {
       account={ACCOUNT}
       worst={null}
       bid={null}
+      ask={null}
       sizeUnit="base"
       capSet={false}
       run={() => Promise.reject(new Error('TEST: nothing is sent'))}
