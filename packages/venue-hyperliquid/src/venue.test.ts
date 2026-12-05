@@ -1160,6 +1160,27 @@ describe('preview reads the venue and sends nothing', () => {
     expect(known.venueFee).toEqual({ known: true, value: { asset: 'PURR', amount: a('0.04') } });
   });
 
+  it('a post-only (ALO) order priced through the book names the refusal submit gets and charges no fee (#13298)', async () => {
+    const fake = fakeVenue();
+    fake.info.userFees = () => FEES;
+    fake.info.l2Book = book([['1999', '5']], [['2000', '5']]);
+    const v = venueWith(fake);
+    const p = (await v.preview(account, order({ timeInForce: 'ALO', price: a('2001') }))).value;
+    expect(p.refusal).toEqual({ venueId: v.venue.id, code: 'venue_rejected', detail: 'post-only order would take liquidity' });
+    expect(p.role).toBe('maker');
+    expect(p.venueFee).toEqual({ known: true, value: { asset: 'USDC-PERP', amount: a('0') } });
+    expect(p.builderFee).toEqual({ known: true, value: { asset: 'USDC-PERP', amount: a('0') } });
+    // A sell at 1999 meets the bid the same way; one priced away from the book rests as maker with no refusal.
+    const sell = (await v.preview(account, order({ timeInForce: 'ALO', side: 'sell', price: a('1999') }))).value;
+    expect(sell.refusal?.code).toBe('venue_rejected');
+    const resting = (await v.preview(account, order({ timeInForce: 'ALO', price: a('1999.5') }))).value;
+    expect(resting.refusal ?? null).toBeNull();
+    expect(resting.role).toBe('maker');
+    // 0.5 × 1999.5 = 999.75 at the 1.5 bps maker rate.
+    expect(resting.venueFee).toEqual({ known: true, value: { asset: 'USDC-PERP', amount: a('0.1499625') } });
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+
   it('refuses on its face what prepare refuses, before any book is read', async () => {
     const fake = fakeVenue();
     fake.info.userFees = () => FEES;
