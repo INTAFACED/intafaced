@@ -322,7 +322,8 @@ function MoveForm({
     setStage({ at: 'review', direction, amount: formatAmount(value), key: keys.spotPerpsMove(owner, direction, draftId()) });
   };
 
-  const send = async (s: { direction: Direction; amount: string; key: string }, again: boolean) => {
+  const send = async (move: { direction: Direction; amount: string; key: string }, again: boolean) => {
+    const s = { direction: move.direction, amount: move.amount, key: move.key };
     setStage({ at: 'sending', ...s });
     const before = again && stage.at === 'done' ? stage.before : await figures();
     const result = await run(
