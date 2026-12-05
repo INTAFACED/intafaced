@@ -1910,10 +1910,13 @@ async function splitOrAll(inherited, red, run) {
  * Whether a head's failed test in a run file with no journey steps (`head`, journey-verdict.mjs failureOf) fails the same
  * way on main (`main`, the same test there): main failed it too, with the same status and first error line, and every
  * changed line of its expect diff is one main's has, so a head that fails it no worse matches and one that adds a line
- * (a new blocked registry row with no entry) does not.
+ * (a new blocked registry row with no entry) does not. A test that never ran (skipped, or no result) is never inherited:
+ * one skipped on both main and the head proves nothing ran, so it can't stand in for a pass.
  */
+const NEVER_RAN = new Set(['skipped', 'none']);
 export const sameFailure = (main, head) =>
   Boolean(main && main !== 'passed' && head && head !== 'passed') &&
+  !NEVER_RAN.has(head.status) &&
   main.status === head.status &&
   main.first === head.first &&
   head.diff.every((l) => main.diff.includes(l));

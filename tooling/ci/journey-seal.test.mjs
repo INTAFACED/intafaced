@@ -4535,4 +4535,7 @@ test("touched journeys: a step-less run file whose every red fails the same way 
   assert.equal(sameFailure(f('x'), f('x', [], 'timedOut')), false);
   assert.equal(sameFailure('passed', f('x')), false);
   assert.equal(sameFailure(undefined, f('x')), false);
+  // A test that never ran on either side is not inherited: it covers nothing.
+  assert.equal(sameFailure(f('', [], 'skipped'), f('', [], 'skipped')), false);
+  assert.equal(sameFailure(f('', [], 'none'), f('', [], 'none')), false);
 });
