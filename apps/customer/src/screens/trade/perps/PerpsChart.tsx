@@ -45,7 +45,7 @@ import {
 import { zoneName } from '../desk/time';
 import { direction, fmtPct, useVenueTickers, venuePrices } from '../../../data';
 import type { ChartLayers } from '../futures/VenueFuturesDesk';
-import { useDeskView } from '../futures/desk-view';
+import { limitTimeInForce, useDeskView } from '../futures/desk-view';
 import { engineProtectionLines } from '../futures/chart-lines';
 import { smallestSize } from '../futures/value-size';
 import { futuresVenueCopy } from '../futures/venue-copy';
@@ -309,7 +309,8 @@ export function PerpsChart({
   const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? [], look, ft);
   const { hideBalances } = useDeskView();
   const optionLines = useOptionOrderLines(market.baseAsset, look.optionOrders);
-  const accountLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines, ...optionLines];
+  const ownLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
+  const accountLines = hideBalances ? [] : [...ownLines, ...optionLines];
   const chartLines = [...accountLines, ...extremeLines];
   const last = tape.data?.value[0];
   const tickerRead = useVenueTickers();
@@ -521,6 +522,15 @@ export function PerpsChart({
               {older.behind ? null : (
                 <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} />
               )}
+              {ownLines.length === 0 ? null : (
+                <ul className="sr-only" aria-label={t('Account lines')} data-testid="chart-account-lines">
+                  {ownLines.map((line, n) => (
+                    <li key={n} data-testid="chart-account-line" data-price={line.price} data-tone={line.tone ?? line.side}>
+                      {t('Account line', { title: line.title ?? '', price: displayAmount(line.price) })}
+                    </li>
+                  ))}
+                </ul>
+              )}
               {hideBalances || optionLines.length === 0 ? null : (
                 <ul className="sr-only" aria-label={t('Option order lines')} data-testid="chart-option-lines">
                   {optionLines.map((line, n) => (
@@ -726,6 +736,8 @@ export function BookColumn({
   const bookAt = useFreshAsOf(book.data);
   const levels = BOOK_ZOOM[zoom]!;
   const asks = book.data?.value.asks.slice(0, levels) ?? [];
+  const postOnly = limitTimeInForce(useDeskView().orders, market.timeInForce) === 'ALO';
+  const limitAt = (postOnly ? book.data?.value.bids[0]?.price : book.data?.value.asks[0]?.price) ?? null;
   const bids = book.data?.value.bids.slice(0, levels) ?? [];
   const rows = [...asks, ...bids, ...(tape.data?.value ?? [])];
   const onTick = columnFormat(
@@ -854,6 +866,21 @@ export function BookColumn({
               onClick={() => layers.toTicket('sell', { size })}
             >
               {t('Short')}
+            </Button>
+            <Button
+              tone="up"
+              size="sm"
+              className="pdc-limit"
+              data-testid="perps-book-long-limit"
+              aria-label={limitAt ? t('Ticket long limit', { symbol, price: onTick(limitAt) }) : undefined}
+              title={limitAt ? undefined : t('Long limit unread')}
+              disabled={!limitAt}
+              onClick={() => limitAt && layers.toTicket('buy', { price: limitAt, size })}
+            >
+              {t('Long limit')}
+              <span className="pdc-limit-price" data-testid="perps-book-long-limit-price">
+                {limitAt ? onTick(limitAt) : '—'}
+              </span>
             </Button>
           </div>
         </>

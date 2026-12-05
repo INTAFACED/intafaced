@@ -497,6 +497,40 @@ describe('the perp desk alerts panel', () => {
     act(() => void savePreferences({ timeZone: 'device', timeZoneChosen: false }));
   });
 
+  it('Right, Left, Home and End move between Activity and Manage, and only the chosen tab is a Tab stop', async () => {
+    answers['notify.alerts'] = () => trpc({ items: [row()], evaluation: LIVE });
+    act(() => root.render(<Desk />));
+    await settle();
+    const tabs = () => [...host.querySelectorAll<HTMLElement>('[role="tablist"] [role="tab"]')];
+    const press = (key: string, held: KeyboardEventInit = {}) =>
+      act(
+        () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...held })),
+      );
+    /** The tab that is focused, once it is the one selected and the only one in the Tab order. */
+    const chosen = () => {
+      const at = tabs().findIndex((tab) => tab === document.activeElement);
+      expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(tabs().map((_, i) => String(i === at)));
+      expect(tabs().map((tab) => tab.tabIndex)).toEqual(tabs().map((_, i) => (i === at ? 0 : -1)));
+      return tabs()[at]?.textContent;
+    };
+    act(() => tabs()[1]!.focus());
+    expect(chosen()).toBe('Manage');
+    press('ArrowLeft');
+    expect(chosen()).toBe('Activity');
+    press('ArrowLeft');
+    expect(chosen()).toBe('Manage');
+    press('ArrowRight');
+    expect(chosen()).toBe('Activity');
+    press('End');
+    expect(chosen()).toBe('Manage');
+    press('Home');
+    expect(chosen()).toBe('Activity');
+    // With Shift or Alt the arrows are the desk's own keys.
+    press('ArrowRight', { shiftKey: true });
+    press('ArrowRight', { altKey: true });
+    expect(chosen()).toBe('Activity');
+  });
+
   it('keeps the fired alerts where the platform keeps no log, and names a log that can’t be read', async () => {
     answers['notify.alerts'] = () => trpc({ items: [row({ status: 'fired', firedAt: '2026-12-02T09:30:00.000Z' })], evaluation: LIVE });
     answers['notify.alertTriggers'] = () => refusal(412, 'notify.alert_trigger_log_retention_unset');

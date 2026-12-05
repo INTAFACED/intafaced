@@ -814,7 +814,10 @@ impl LedgerDoor {
                 ),
             )));
         };
-        if auth.scheme == Some("keypair") && !callers_of(door).contains(&service.as_str()) {
+        // A key proves the caller; in production posture a name claimed under the shared secret is held to the same
+        // list (`Posting::binding_claimed_names`), so no service calls a door that is not its own.
+        let binds = auth.scheme == Some("keypair") || self.cfg.posting.claimed_names_bind;
+        if binds && !callers_of(door).contains(&service.as_str()) {
             return answer(errors::http_error(&Failure::ledger(
                 errors::CALLER_FORBIDDEN,
                 format!("Caller {service} may not call {door}."),

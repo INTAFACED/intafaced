@@ -11,6 +11,7 @@ import {
   keys,
   walletTypedData,
   type AsOf,
+  type LiquidationPrice,
   type MaybeKnown,
   preparedStep,
   type KeptSignature,
@@ -26,13 +27,13 @@ import type { VenueMode } from '../use-venue-mode';
 import { venueCopy } from './venue-copy';
 import { feeShown } from './fee-rates';
 import { READ_STALE, VENUE_POLL_MS } from './poll';
-import { useAsOfText, useVenueApi, word } from './venue-words';
+import { useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
 import { useDeskView } from '../../../screens/trade/futures/desk-view';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
 export { VENUE_POLL_MS, readAllVenueOrders };
-export { outcomeText, useAsOfText, useVenueApi, word } from './venue-words';
+export { outcomeText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 export { OutcomeLine, ReadBack } from './volt/VoltVenue';
 
 /** The TEST label every venue figure carries while the venue is a TEST one. */
@@ -46,10 +47,20 @@ export function TestMark({ test }: { test: boolean }) {
   );
 }
 
-/** A figure the venue may not publish: its value, or "not known", never 0. */
-export function Known({ value, render = (v) => displayAmount(v) }: { value: MaybeKnown<string>; render?: (v: string) => ReactNode }) {
+/**
+ * A figure the venue may not publish: its value, or "not known", never 0. A liquidation price the venue gives none of,
+ * because the account's money covers the position at this size, says so in words.
+ */
+export function Known({
+  value,
+  render = (v) => displayAmount(v),
+}: {
+  value: MaybeKnown<string> | LiquidationPrice;
+  render?: (v: string) => ReactNode;
+}) {
   const { t } = venueCopy.useCopy();
-  return <>{value.known ? render(value.value) : t('Not known')}</>;
+  if (value.known) return <>{render(value.value)}</>;
+  return <>{'none' in value && value.none ? t('Liquidation none') : t('Not known')}</>;
 }
 
 /**
@@ -606,6 +617,10 @@ const FILL_SORT: DeskColumnKeys<FillTableRow> = {
   realised: { type: 'decimal', value: (r) => fillOf(r).realisedPnl },
 };
 
+/** The venue answers oldest first, so trades of one moment are turned round too. */
+const newestFirst = (fills: readonly VenueFill[]): VenueFill[] =>
+  [...fills].reverse().sort((a, b) => Date.parse(b.filledAt) - Date.parse(a.filledAt));
+
 export function FillsTable({
   fills,
   test,
@@ -635,8 +650,8 @@ export function FillsTable({
   const { t } = venueCopy.useCopy();
   const hidden = useHidden(hiddenProp);
   const shown = (text: string) => (hidden ? HIDDEN_MASK : text);
-  const asOfText = useAsOfText();
-  const rows = (fills?.value ?? []).filter((f) => !symbol || f.symbol === symbol);
+  const time = useEventTime();
+  const rows = newestFirst(fills?.value ?? []).filter((f) => !symbol || f.symbol === symbol);
   const showType = Boolean(orders) || groupByOrder;
   const orderOf = (id: string | null): VenueOrder | undefined => (id ? orders?.get(id.toLowerCase()) : undefined);
   const typeWordOf = (id: string | null): string | null => {
@@ -670,7 +685,7 @@ export function FillsTable({
             {
               key: 'time',
               label: t('Time'),
-              cell: (r: FillTableRow) => asOfText(r.kind === 'fill' ? r.fill.filledAt : r.first.filledAt),
+              cell: (r: FillTableRow) => time(r.kind === 'fill' ? r.fill.filledAt : r.first.filledAt),
             },
             { key: 'market', label: t('Market'), cell: (r) => (r.kind === 'fill' ? r.fill.symbol : r.first.symbol) },
             {
@@ -763,16 +778,7 @@ export function FillsTable({
               key: 'realised',
               label: t('Realised result'),
               align: 'end',
-              cell: (r) =>
-                shown(
-                  r.kind === 'fill'
-                    ? r.fill.realisedPnl === null
-                      ? t('Not known')
-                      : r.fill.realisedPnl
-                    : r.group.realisedPnl === null
-                      ? '—'
-                      : r.group.realisedPnl,
-                ),
+              cell: (r) => shown((r.kind === 'fill' ? r.fill.realisedPnl : r.group.realisedPnl) ?? '—'),
               cellMarks: () => ({ 'data-cell': 'realised' }),
             },
             ...(tagOf

@@ -53,6 +53,7 @@ import {
   type VenueOrderType,
   type VenueSide,
 } from './venue-desk';
+import { priceStepOf } from '../perps/price-step';
 import type { Access } from './venue-access';
 import { VenueReviewRows } from './VenueReviewRows';
 import { VerifyNote } from './VenueVerifyDesk';
@@ -249,8 +250,9 @@ export function VenueSideForm({
     }
     setLive({ signature, state: 'checking' });
     let gone = false;
+    const stop = new AbortController();
     const timer = setTimeout(() => {
-      void venue.preview(owner, intent).then((answer) => {
+      void venue.preview(owner, intent, { signal: stop.signal }).then((answer) => {
         if (gone) return;
         setLive(
           answer.ok
@@ -261,6 +263,7 @@ export function VenueSideForm({
     }, PREVIEW_DEBOUNCE_MS);
     return () => {
       gone = true;
+      stop.abort();
       clearTimeout(timer);
     };
     // The signature names every part of the intent.
@@ -525,7 +528,7 @@ export function VenueSideForm({
           value={price}
           onValueChange={(next) => edit(() => setPrice(next))}
           precision={pricePlaces}
-          tick={market.tickSize}
+          tick={priceStepOf(market, price)}
           min={market.tickSize}
           unit={market.quoteAsset}
           stepLabels={{ up: d('Price up one step'), down: d('Price down one step') }}
@@ -661,7 +664,7 @@ export function VenueSideForm({
         ) : issue === 'amount_step' && amount ? (
           <p className="lt-note">{t('Not a step', { field: d('Amount'), step: market.lotSize })}</p>
         ) : issue === 'price_step' && price ? (
-          <p className="lt-note">{t('Not a step', { field: d('Price'), step: market.tickSize })}</p>
+          <p className="lt-note">{t('Not a step', { field: d('Price'), step: priceStepOf(market, price) })}</p>
         ) : bought?.ok === false && bought.reason === 'below_minimum' ? (
           <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-below-min">
             {perp('Value below minimum', {

@@ -20,6 +20,7 @@ import {
 } from '../../notifications/notify-api';
 import { isOff } from '../../notifications/use-triggers';
 import { alertSymbolOf as symbolOf, isOpenPriceAlert } from '../../charts/alerts/chart-alerts';
+import { tabKeys } from '../../../shared/tab-keys';
 import { deskAlertsCopy } from './alerts-copy';
 import { conditionOf, firingsOf, useDeskAlerts, useDeskTriggers, type Firing } from './desk-alerts-read';
 import { MarketSearch } from './market-search';
@@ -230,6 +231,7 @@ function SignedIn({
 
 type ListResource = Resource<AlertList>;
 type HubTab = 'activity' | 'manage';
+const HUB_TABS: readonly HubTab[] = ['activity', 'manage'];
 
 function HubHead({ add }: { add?: () => void }) {
   const { t } = deskAlertsCopy.useCopy();
@@ -320,14 +322,15 @@ function AlertsPanel({
         </p>
       ) : null}
       {list.status === 'ready' && tab && !nothing ? (
-        <div className="lo-tabs" role="tablist" aria-label={t('Alert tabs')}>
-          {(['activity', 'manage'] as const).map((one) => (
+        <div className="lo-tabs" role="tablist" aria-label={t('Alert tabs')} onKeyDown={tabKeys(HUB_TABS, tab, setTab)}>
+          {HUB_TABS.map((one) => (
             <Button
               key={one}
               tone="bare"
               className="lo-tab"
               role="tab"
               aria-selected={one === tab}
+              tabIndex={one === tab ? 0 : -1}
               data-testid={`perps-alerts-tab-${one}`}
               onClick={() => setTab(one)}
             >

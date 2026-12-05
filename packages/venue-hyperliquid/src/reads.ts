@@ -2,6 +2,7 @@ import { abs, add, compare, div, max, mul, parseAmount, sub, ZERO, type Amount }
 import {
   VenueRefusalError,
   type AsOf,
+  type LiquidationPrice,
   type MaybeKnown,
   type PlaceUserOrderIntent,
   type UserVenueAccount,
@@ -135,6 +136,15 @@ const HL_CANDLE_INTERVALS: ReadonlySet<VenueCandleInterval> = new Set([
 function mainDexOpenInterest(m: HlMarket, openInterests: ReadonlyMap<string, Amount>): UserVenueMarket['openInterest'] {
   const size = m.kind === 'perpetual' && m.dex === null ? openInterests.get(m.coin) : undefined;
   return size === undefined ? { known: false } : { known: true, value: { size, capSize: null } };
+}
+
+/**
+ * A position's `liquidationPx` as the venue reports it: `null` is the venue saying the account's money covers the position
+ * at this size, so none; a field it leaves out is not known.
+ */
+function venueLiquidationPx(px: Json | undefined): LiquidationPrice {
+  if (typeof px === 'string') return { known: true, value: parseAmount(px) };
+  return px === null ? { known: false, none: true } : { known: false };
 }
 
 function firstChargeAfter(nowMs: number, publishedMs: number, intervalMs: number): Date {
@@ -710,7 +720,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     account: UserVenueAccount,
     m: HlMarket,
     read: { intent: PlaceUserOrderIntent; state: { [key: string]: Json }; isolatedX: number | null; cost: Amount; fees: Amount },
-  ): Promise<MaybeKnown<Amount>> {
+  ): Promise<LiquidationPrice> {
     const { intent } = read;
     const held = heldPosition(read.state, m.coin);
     if (!m.marginTiers || !held) return { known: false };
@@ -755,6 +765,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     raw: { [key: string]: Json },
     status: VenueOrderStatus | null,
     leverageOf: (coin: string) => Promise<number | null>,
+    venueStatus: string | null = null,
   ): Promise<UserVenueOrder> {
     const coin = str(raw.coin, 'order coin');
     const m = await this.marketOfCoin(coin);
@@ -793,7 +804,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
             : ('stop' as const)
           : ('user' as const);
     return {
-      ...triggerOf(raw, resolved),
+      ...triggerOf(raw, resolved, venueStatus),
       venueOrderId: raw.oid !== undefined ? String(int(raw.oid, 'oid')) : null,
       venueClientOrderId: typeof raw.cloid === 'string' ? raw.cloid.toLowerCase() : null,
       symbol: m?.symbol ?? coin,
@@ -864,7 +875,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const venueStatus = str(wrapped.status, 'historical order status');
       const status = mapOrderStatus(venueStatus);
       list.push({
-        order: withCancelReason(await this.toOrder(account, order, status === 'open' ? null : status, lev), venueStatus),
+        order: withCancelReason(await this.toOrder(account, order, status === 'open' ? null : status, lev, venueStatus), venueStatus),
         placedAt: new Date(int(order.timestamp, 'order timestamp')),
       });
     }
@@ -948,7 +959,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const status = mapOrderStatus(venueStatus);
     // An open order's part-filled state comes from its sizes.
     const order = withCancelReason(
-      await this.toOrder(account, raw, status === 'open' ? null : status, this.leverageLookup(account)),
+      await this.toOrder(account, raw, status === 'open' ? null : status, this.leverageLookup(account), venueStatus),
       venueStatus,
     );
     return this.asOf(order, typeof wrapped.statusTimestamp === 'number' ? wrapped.statusTimestamp : undefined);
@@ -1103,17 +1114,20 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         const szi = amt(p.szi, 'szi');
         if (szi === ZERO) continue;
         const leverage = obj(p.leverage, 'position leverage');
+        const isolated = leverage.type === 'isolated';
+        const unrealisedPnl = amt(p.unrealizedPnl, 'unrealizedPnl');
+        const marginUsed = amt(p.marginUsed, 'marginUsed');
         list.push({
           symbol: await this.symbolOfCoin(coin),
           side: compare(szi, ZERO) > 0 ? 'long' : 'short',
           size: abs(szi),
           entryPrice: amt(p.entryPx, 'entryPx'),
           markPrice: markOfPosition(amt(p.positionValue, 'positionValue'), abs(szi)),
-          unrealisedPnl: amt(p.unrealizedPnl, 'unrealizedPnl'),
-          marginMode: leverage.type === 'isolated' ? 'isolated' : 'cross',
-          margin: amt(p.marginUsed, 'marginUsed'),
+          unrealisedPnl,
+          marginMode: isolated ? 'isolated' : 'cross',
+          margin: marginPosted(isolated, marginUsed, unrealisedPnl),
           leverageBps: int(leverage.value, 'leverage value') * BPS_PER_X,
-          liquidationPrice: typeof p.liquidationPx === 'string' ? { known: true, value: parseAmount(p.liquidationPx) } : { known: false },
+          liquidationPrice: venueLiquidationPx(p.liquidationPx),
         });
       }
     list.sort((a, b) => a.symbol.localeCompare(b.symbol));
@@ -1275,7 +1289,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           removable: toUsdInt(max(ZERO, sub(margin, minimumMargin)), 'floor'),
           free: amt(state.withdrawable, 'withdrawable'),
           asset: PERP_COLLATERAL_ASSET,
-          liquidationPrice: typeof p.liquidationPx === 'string' ? { known: true, value: parseAmount(p.liquidationPx) } : { known: false },
+          liquidationPrice: venueLiquidationPx(p.liquidationPx),
           rule: `margin may be taken out only while what stays is at least the larger of the position's initial margin (its value at the mark over its ${leverageX}x leverage) and 10% of its value`,
         },
         typeof state.time === 'number' ? state.time : undefined,
@@ -1319,16 +1333,19 @@ export function withCancelReason<T extends Pick<UserVenueOrder, 'cancelReason'>>
 /**
  * A trigger order's trigger as the venue reports it: `isTrigger` with its `triggerPx`, judged on the mark price;
  * a take profit by its `orderType` ("Take Profit Market", "Take Profit Limit"), else a stop loss. It is `waiting` while the
- * order is open and was not triggered (`triggered`, or a status past open), `failed` when the venue rejected it. An
- * ordinary order, or a trigger the venue reports without its price, carries none.
+ * order is open and was not triggered, `triggered` once the venue's own status word says so (an order whose trigger fired
+ * rests as a limit order, which our status reads as open), its record says `triggered`, or its status is past open;
+ * `failed` when the venue rejected it. An ordinary order, or a trigger the venue reports without its price, carries none.
  */
 function triggerOf(
   raw: { readonly [key: string]: Json },
   status: VenueOrderStatus,
+  venueStatus: string | null,
 ): Pick<UserVenueOrder, 'trigger'> | Record<string, never> {
   if (raw.isTrigger !== true || typeof raw.triggerPx !== 'string') return {};
   const orderType = typeof raw.orderType === 'string' ? raw.orderType : '';
-  const fired = raw.triggered === true || (status !== 'open' && status !== 'canceled' && status !== 'rejected');
+  const fired =
+    venueStatus === 'triggered' || raw.triggered === true || (status !== 'open' && status !== 'canceled' && status !== 'rejected');
   return {
     trigger: {
       price: amt(raw.triggerPx, 'triggerPx'),
@@ -1389,4 +1406,14 @@ function latestEntryPerOrder(raw: readonly Json[]): { [key: string]: Json }[] {
     const { triggerPx = null, timestamp = null } = placed;
     return [{ ...e, order: { ...order, isTrigger: true, triggered: true, triggerPx, timestamp } }];
   });
+}
+
+/**
+ * A position's margin posted, without its result (`UserVenuePosition.margin`: the margin ratio is maintenance over the
+ * margin and its result). An isolated position's `marginUsed` already holds its unrealised result (`rawUsd` plus its
+ * signed value), so the result is taken back out; a cross position's `marginUsed` is its value over its leverage, with
+ * no result in it.
+ */
+function marginPosted(isolated: boolean, marginUsed: Amount, unrealisedPnl: Amount): Amount {
+  return isolated ? sub(marginUsed, unrealisedPnl) : marginUsed;
 }

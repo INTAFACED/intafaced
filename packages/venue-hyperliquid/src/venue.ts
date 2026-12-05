@@ -560,7 +560,9 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
    *   to a position over the account's leverage (none to close one, and only what the account's resting orders on that
    *   side do not already close), as `openOrders` reports a resting order's lock;
    * - the fee asset: spot fees in the asset received, perp fees in the perp collateral; our builder fee in the same;
-   * - the role: taker when the order meets the book's resting levels now or is IOC/market, maker otherwise.
+   * - the role: taker when the order meets the book's resting levels now or is IOC/market, maker otherwise; a post-only
+   *   order that would meet them is refused by the venue (`badAloPxRejected`), so its preview names that refusal,
+   *   charges nothing and prices no liquidation.
    * The venue publishes no pre-trade liquidation price: it is worked out from its margin tiers (`margin.ts`) as
    * if the order fills in full, what meets the book now at its prices and the rest at the limit, or not known.
    */
@@ -590,6 +592,16 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     const contra = arr(levels[intent.side === 'buy' ? 1 : 0], 'l2Book side');
     const takes: Array<{ qty: Amount; price: Amount }> = [];
     let left = intent.amount;
+    const crossesNow = (raw: Json | undefined): boolean => {
+      if (raw === undefined) return false;
+      const price = amt(obj(raw, 'l2Book level').px, 'level px');
+      return intent.side === 'buy' ? compare(price, intent.price) <= 0 : compare(price, intent.price) >= 0;
+    };
+    const venueRefuses: VenueOrderPreview['refusal'] =
+      intent.timeInForce === 'ALO' && crossesNow(contra[0])
+        ? { venueId, code: 'venue_rejected', detail: 'post-only order would take liquidity' }
+        : null;
+    if (venueRefuses) left = ZERO;
     for (const raw of contra) {
       if (left === ZERO) break;
       const level = obj(raw, 'l2Book level');
@@ -649,7 +661,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         marginMode: lev.type === 'isolated' ? 'isolated' : 'cross',
         initialMargin: { known: true, value: initialMargin },
         liquidationPrice:
-          venueFee.known && builderFee.known
+          !venueRefuses && venueFee.known && builderFee.known
             ? await this.liquidationAfter(account, m, {
                 intent,
                 state: obj(held, 'clearinghouseState'),
@@ -675,6 +687,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       // The account's own rates from `userFees`, as the venue charges them now (J-cex-spot-10 #1).
       rates: { makerFeeBps: maker, takerFeeBps: taker },
       perpetual,
+      refusal: venueRefuses,
       // What would fill now needs a walk of the venue's book (l2Book) at this size; until it is read, not known.
       fill: { known: false },
     });
