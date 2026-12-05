@@ -55,6 +55,7 @@ vi.mock('../session/webauthn', () => ({
   },
 }));
 
+import { ApiKeyCreate } from './ApiKeyCreate';
 import { ApiKeys } from './ApiKeys';
 import { ApiKeyDetail, keyIdFromPath } from './ApiKeyDetail';
 import { apiKeysCopy } from './api-keys-copy';
@@ -264,6 +265,48 @@ describe('the key list', () => {
     await act(async () => host.querySelector<HTMLFormElement>('dialog form')!.requestSubmit());
     await settleUntil(shows('We could not confirm that the key was revoked.'));
     expect(world.asked.filter((a) => a.procedure === 'developerKeys.list')).toHaveLength(2);
+  });
+});
+
+describe('an account that can hold no more keys', () => {
+  const described = (el: Element) => host.querySelector(`#${el.getAttribute('aria-describedby')}`)?.textContent;
+  const listed = (limit: number | null, used: number) => ({ ok: true, data: { keys: [], cap: { limit, live: used } } });
+  const form = async (limit: number | null, used: number) => {
+    world.queries['developerKeys.list'] = [listed(limit, used)];
+    world.queries['developerKeys.scopes'] = [{ ok: true, data: { scopes: [] } }];
+    world.queries['subAccounts.list'] = [{ ok: true, data: [] }];
+    await render(<ApiKeyCreate />);
+    await settleUntil(() => buttons(/^Create key$/).length > 0);
+    return [...buttons(/^Create key$/), ...buttons(/^Create with a passkey$/)];
+  };
+
+  it.each([
+    [null, 0, 'The number of keys an account may hold is not set, so new keys are refused.'],
+    [3, 3, 'This account holds as many keys as it may. Revoke one to make another.'],
+  ])('cap %s with %s in use: the list and the form hold Create back with the reason', async (limit, used, reason) => {
+    world.queries['developerKeys.list'] = [listed(limit, used)];
+    await render(<ApiKeys />);
+    await settleUntil(shows(reason));
+    expect(host.querySelector('a[href="/uc/safe/api-keys/new"]')).toBeNull();
+    const [create] = buttons(/^Create a key$/);
+    expect(create!.disabled).toBe(true);
+    expect(described(create!)).toContain(reason);
+    act(() => root?.unmount());
+
+    const submits = await form(limit, used);
+    expect(submits.map((b) => [b.disabled, described(b)])).toEqual([
+      [true, reason],
+      [true, reason],
+    ]);
+  });
+
+  it('offers Create while there is room', async () => {
+    world.queries['developerKeys.list'] = [listed(3, 2)];
+    await render(<ApiKeys />);
+    await settleUntil(shows('2 of 3'));
+    expect(host.querySelector('a[href="/uc/safe/api-keys/new"]')).not.toBeNull();
+    act(() => root?.unmount());
+    expect((await form(3, 2)).map((b) => b.disabled)).toEqual([false, false]);
   });
 });
 

@@ -247,7 +247,7 @@ function List({ current }: { current: () => boolean }) {
                           <time dateTime={item.createdAt}>{date(item.createdAt)}</time>
                         </div>
                         <a
-                          className="button button--secondary withdrawal-open"
+                          className="lt-button lt-button-secondary withdrawal-open"
                           href={href(item.id)}
                           aria-label={t('detailFor', { id: item.id })}
                           onClick={(event) => {
@@ -501,7 +501,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
         )}
       </ReadResult>
       <a
-        className="button button--secondary withdrawal-return"
+        className="lt-button lt-button-secondary withdrawal-return"
         href="/uc/withdraw"
         onClick={(event) => {
           if (!active()) event.preventDefault();

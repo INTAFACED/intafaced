@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { moveOutRefusal } from './move-out';
+import { moveOutRefusal, payoutChainRefusal } from './move-out';
 
 describe('moveOutRefusal (J-derivatives-25 #10)', () => {
   it('takes exactly the venue’s withdrawable figure and refuses the smallest amount above it', () => {
@@ -11,5 +11,13 @@ describe('moveOutRefusal (J-derivatives-25 #10)', () => {
     expect(moveOutRefusal('1', null)).toBe('unreported');
     expect(moveOutRefusal(null, '10')).toBe('amount');
     expect(moveOutRefusal('0', '10')).toBe('amount');
+  });
+});
+
+describe('payoutChainRefusal (#13178)', () => {
+  it('passes a venue paying on the pay-in’s chain, and refuses another chain or none named', () => {
+    expect(payoutChainRefusal(84532, 84532)).toBeNull();
+    expect(payoutChainRefusal(421614, 84532)).toBe('other');
+    expect(payoutChainRefusal(null, 84532)).toBe('undeclared');
   });
 });

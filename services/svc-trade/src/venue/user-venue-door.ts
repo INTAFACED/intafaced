@@ -42,6 +42,7 @@ import {
   ordersTakenTogether,
   cancelsTakenTogether,
   tradesSignedByOf,
+  withdrawalChainOf,
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
@@ -329,6 +330,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_together_owner_only'
   | 'trade.venue_order_not_resting'
   | 'trade.venue_order_amount_raise'
+  | 'trade.venue_order_price_change'
   | 'trade.replace_not_offered'
   | 'trade.venue_order_is_trigger'
   // J-derivatives-04 #6: a whole-position take profit and stop loss rest, and another whole close was asked for.
@@ -1193,6 +1195,7 @@ export class UserVenueDoor {
       cancelsPerAction: cancelsTakenTogether(venue.venue),
       // Who signs the venue's orders, cancels and changes: the owner's wallet, or a trading session's key it approved once.
       tradesSignedBy: tradesSignedByOf(venue.venue),
+      withdrawalChainId: withdrawalChainOf(venue.venue),
       // The venue's own scheduled cancel (J-cex-spot-07), with the owner's published timeouts (null: blank); null where the
       // venue offers none.
       scheduledCancel: venue.venue.scheduledCancel
@@ -2245,8 +2248,8 @@ export class UserVenueDoor {
 
   /**
    * A change never raises an order's amount (J-cex-spot-05 #3): the amount left after it is at most what rests on the
-   * venue now, read from the venue's own record, and the side is the resting order's. Refused before the wallet is
-   * asked, so the order and its lock are untouched.
+   * venue now, read from the venue's own record, and the side is the resting order's. An amend also keeps the
+   * resting price: only a replacement gets every new-order check. Refused before the wallet is asked, so the order and its lock are untouched.
    */
   private async assertNoRaise(
     venue: UserVenue,
@@ -2273,6 +2276,13 @@ export class UserVenueDoor {
       throw new UserVenueDoorError(
         `raising an order's amount is refused: ${formatAmount(resting.remaining)} rests and ${formatAmount(amount)} was asked; place a new order for more. This order and its lock are untouched`,
         'trade.venue_order_amount_raise',
+        409,
+      );
+    }
+    if (intent.kind === 'amend_order' && intent.price !== resting.price) {
+      throw new UserVenueDoorError(
+        `an order's price is not changed in place: ${formatAmount(resting.price)} rests and ${formatAmount(intent.price)} was asked; cancel and replace the order. This order and its lock are untouched`,
+        'trade.venue_order_price_change',
         409,
       );
     }
