@@ -821,6 +821,12 @@ export class VenueRefusalError extends Error {
 export type MaybeKnown<T> = { readonly known: true; readonly value: T } | { readonly known: false };
 
 /**
+ * A position's liquidation price: the venue's figure; `none` when the venue gives none because the account's money covers
+ * the position at this size, so no fall in price liquidates it shown in words, never as 0; else not known.
+ */
+export type LiquidationPrice = MaybeKnown<Amount> | { readonly known: false; readonly none: true };
+
+/**
  * The venue's own figures for one builder address (OWNER 288 change 1e), per fee asset: what it has credited the builder
  * in builder fees since the start, and what of that the builder has not yet claimed. The recon compares them with the
  * ledger's builder-fee totals for the venue, so a fee we never read, a dropped side or a foreign fee shows as a break.
@@ -1000,8 +1006,8 @@ export interface UserVenuePosition {
   readonly marginMode: VenueMarginMode;
   readonly margin: Amount;
   readonly leverageBps: number;
-  /** `known: false` where the venue publishes none — never read as "far away". */
-  readonly liquidationPrice: MaybeKnown<Amount>;
+  /** `known: false` where the venue publishes none — never read as "far away"; `none` where no fall liquidates it. */
+  readonly liquidationPrice: LiquidationPrice;
   /**
    * The margin the venue requires to keep this position open (J-derivatives-05 #2: the margin ratio is this over the
    * position's margin and its unrealised result). Absent or `known: false` where the venue publishes none.
@@ -1023,7 +1029,7 @@ export interface UserVenueIsolatedMargin {
   readonly removable: Amount;
   readonly free: Amount;
   readonly asset: string;
-  readonly liquidationPrice: MaybeKnown<Amount>;
+  readonly liquidationPrice: LiquidationPrice;
   /** The venue's words for its removal limit, shown as written. */
   readonly rule: string;
 }
@@ -2201,8 +2207,8 @@ export interface VenueOrderPreview {
     readonly marginMode: VenueMarginMode;
     /** Margin the order posts at its limit price (zero for reduce-only). */
     readonly initialMargin: MaybeKnown<Amount>;
-    /** Of the position after the order fills in full; `known: false` where the venue publishes none. */
-    readonly liquidationPrice: MaybeKnown<Amount>;
+    /** Of the position after the order fills in full; `known: false` where the venue publishes none; `none` where no fall liquidates it. */
+    readonly liquidationPrice: LiquidationPrice;
     /**
      * The venue margin tier this order puts the position into (J-derivatives-02 #6), where the venue publishes margin
      * tiers; `null` or absent when the venue publishes no tiers. `confirmRequired` is true when an opening order moves

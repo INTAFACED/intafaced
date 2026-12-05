@@ -43,3 +43,4 @@ export type { SignResult } from './wallet/eip1193';
 export { createExplorerApi } from './explorer/explorer-api';
 export { exactUnits } from './tokens/format';
 export { networkLabel, roomStandingBlockers, type Slug } from './blockers';
+export { PostQuantumLink, PostQuantumRoom } from './post-quantum/PostQuantumRoom';
