@@ -169,7 +169,7 @@
   .pd-blotter .lt-table-scroll .lt-table tbody tr {
     block-size: 2.8571rem;
   }
-  .pd-blotter .lt-table-scroll .lt-table td:is([data-cell='actions'], [data-cell='keys']) {
+  .pd-blotter :is(.lt-table-scroll, [role='region']) .lt-table td:is([data-cell='actions'], [data-cell='keys']) {
     white-space: nowrap;
   }
   .pd-blotter .lt-table-scroll .lt-table td:is([data-cell='actions'], [data-cell='keys']) > bdi {
