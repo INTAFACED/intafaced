@@ -368,21 +368,16 @@ describe('the perp chart panel', () => {
     expect(less().disabled).toBe(true);
   });
 
-  it('where the venue’s smallest order is above one lot, the minus is off at that order and steps down to it, never below', () => {
+  it('where the venue’s smallest order is above one lot, the minus stays on there, so a size under it can be tried and refused on the ticket', () => {
     draw(layers(), false, { ...BTC, minOrderNotional: '1500' });
     const less = () =>
       [...byId('perps-book-size').querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Less BTC') as HTMLButtonElement;
     const size = () => host.querySelector<HTMLInputElement>('[data-testid="perps-book-size"] input')!.value;
-    const smallest = size();
-    expect(Number(smallest)).toBeGreaterThan(0.01);
-    expect(less().disabled).toBe(true);
-    press([...byId('perps-book-size').querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'More BTC')!);
+    expect(Number(size())).toBeGreaterThan(0.01);
     expect(less().disabled).toBe(false);
-    press(less());
-    expect(size()).toBe(smallest);
-    expect(less().disabled).toBe(true);
+    while (!less().disabled) press(less());
+    expect(size()).toBe('0.01');
   });
-
   it('the ladder’s Hide P&L key masks its open and day P&L and shows them again (#12900)', () => {
     draw(layers({ position: { ...LONG, unrealisedPnl: '12.5' } }));
     const key = byId('perps-book-hide-pnl');

@@ -44,20 +44,20 @@ for (const [width, height] of [
     await hide.click();
     await expect(open).toHaveText(before ?? '');
 
-    // The minus is off at the smallest size, on once the size is larger.
+    // The minus is off at one lot, the smallest size the stepper takes, and on above it.
     const size = panel.getByTestId('perps-book-size');
     const less = size.getByRole('button', { name: /^Less / });
-    const more = size.getByRole('button', { name: /^More / });
-    await expect(less).toBeDisabled();
-    await more.click();
+    await size.locator('input').fill('0.00002');
     await expect(less).toBeEnabled();
     await less.click();
+    await expect(size.locator('input')).toHaveValue('0.00001');
     await expect(less).toBeDisabled();
 
     // Flatten: whole inside the panel, at the foot before the zoom keys, covering nothing.
     const flatten = panel.getByTestId('perps-book-flatten');
     await expect(flatten).toBeVisible();
     await expect(flatten).toHaveText('Flatten');
+    await flatten.scrollIntoViewIfNeeded();
     const fit = await panel.evaluate((root) => {
       const box = (el) => el.getBoundingClientRect();
       const f = root.querySelector('[data-testid="perps-book-flatten"]');
