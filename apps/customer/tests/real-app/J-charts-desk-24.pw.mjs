@@ -59,7 +59,7 @@ const tab = (name, p = page) => layouts(p).getByRole('button', { name, exact: tr
 /** The layouts' names, as their tabs read (each tab's menu key is an icon, with no text). */
 const layoutNames = async (p = page) => (await layouts(p).getByRole('button').allInnerTexts()).map((t) => t.trim()).filter(Boolean);
 /** The market a panel is on: its head's search field holds the symbol. */
-const marketOf = (testId, p = page) => p.getByTestId(testId).getByLabel('Search markets', { exact: true });
+const marketOf = (testId, p = page) => p.getByTestId(testId).getByRole('combobox', { name: 'Search markets', exact: true });
 /** A panel's drawn box, rounded to the pixel. */
 async function boxOf(testId, p = page) {
   const box = await p.getByTestId(testId).boundingBox();
@@ -534,8 +534,45 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
   await expect(ticket).toContainText('Paper');
   await expect(ticket).toContainText('TEST');
   await expect(ticket.getByRole('button', { name: 'Review order', exact: true })).toBeEnabled();
+  // The payoff is drawn from what the ticket holds: buy 2 contracts at 1,830 TEST each, on a 65,000 strike call of
+  // contract size 1 (`TEST_OPTION_LISTINGS`).
+  await ticket.getByRole('group', { name: 'Buy or sell', exact: true }).getByRole('button', { name: 'Buy', exact: true }).click();
+  await ticket.getByLabel('Size in contracts', { exact: true }).fill('2');
+  await ticket.getByLabel('Limit price', { exact: true }).fill('1830');
   await chain.getByRole('button', { name: 'Simulated returns', exact: true }).click();
-  await expect(chain.getByRole('region', { name: 'Result at expiry', exact: true })).toBeVisible();
+  const payoff = chain.getByRole('region', { name: 'Result at expiry', exact: true });
+  await expect(payoff).toBeVisible();
+  const kv = (label) =>
+    payoff
+      .locator('[data-slot="key-value-row"]')
+      .filter({ has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) })
+      .locator('dd');
+  await expect(kv('Net price')).toHaveText(/^You pay 3,660(\.0+)? TEST$/);
+  await expect(kv('Best result')).toHaveText('Unlimited');
+  await expect(kv('Worst result')).toHaveText(/^−3,660(\.0+)? TEST$/);
+  await expect(kv('Break-even')).toHaveText(/^66,830(\.0+)? TEST$/);
+  // Each price at expiry's result is (max(price − strike, 0) − premium) × size × contract size, every figure TEST.
+  const rows = payoff.getByRole('table', { name: 'Result at expiry', exact: true }).locator('tbody tr');
+  await expect(rows).toHaveCount(3);
+  const figureOf = (text) =>
+    text
+      .replace(/TEST|[,+\s]/g, '')
+      .replace('−', '-')
+      .replace(/(\.\d*?)0+$/, '$1')
+      .replace(/\.$/, '');
+  const expected = [
+    ['32500', '-3660', 'Loss'],
+    ['65000', '-3660', 'Loss'],
+    ['97500', '61340', 'Profit'],
+  ];
+  for (const [i, [spot, result, word]] of expected.entries()) {
+    const cells = rows.nth(i).getByRole('cell');
+    await expect(cells).toHaveCount(3);
+    const [spotText, resultText, wordText] = await cells.allInnerTexts();
+    expect(spotText).toContain('TEST');
+    expect(resultText).toContain('TEST');
+    expect([figureOf(spotText), figureOf(resultText), wordText.trim()], `payoff row ${i + 1}`).toEqual([spot, result, word]);
+  }
   await expect(page.getByTestId('perps-chart')).toBeVisible();
   await stepPicture(page);
 });
