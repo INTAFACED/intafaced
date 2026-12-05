@@ -9,6 +9,7 @@ import {
   IDENTITY_AUTH_WALLET_SIGN_IN,
 } from '@intafaced/contracts/identity-auth-procedures';
 import { callAs, type ApiResult, type DeviceAuthorisation, type SecondStep } from '../../../shared/api';
+import { RefusalReference } from '../../../shared/refusal-reference';
 import { FailureNote } from '../../../shared/failure-note';
 import { useFocusStep } from '../../../shared/focus-step';
 import { useLeave } from '../../../shared/leave';
@@ -336,11 +337,7 @@ export function SignInStep({
               {codeWords.t('stateHelp')}
             </a>
           )}
-          {refusal?.code && (
-            <small className="lt-ref" lang="zxx">
-              {refusal.code}
-            </small>
-          )}
+          {refusal?.code && <RefusalReference code={refusal.code} />}
         </div>
       ) : (
         refusal && (

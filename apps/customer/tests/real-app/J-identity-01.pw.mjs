@@ -77,7 +77,7 @@ async function refused(page, who, fields, { status, code, words }) {
   expect(error?.data?.intafacedCode ?? error?.data?.cause?.code ?? error?.data?.code).toBe(code);
   expect(res.status()).toBe(status);
   await expect(sheetRefusal(page)).toContainText(words);
-  await expect(sheetRefusal(page).locator('small')).toHaveText(code);
+  await expect(sheetRefusal(page).locator('small')).toHaveText(`Reference · ${code}`);
   await expect(page.getByRole('dialog', { name: 'About you', exact: true })).toBeVisible();
   await noAccount(who);
   return error.message;
@@ -275,7 +275,7 @@ test.describe('a passkey or a wallet', () => {
     await expect(sheet(bare).getByRole('button', { name: /social|google|apple/i })).toHaveCount(0);
     await sheet(bare).getByRole('button', { name: 'Connect a wallet', exact: true }).click();
     await expect(sheetRefusal(bare)).toContainText('No wallet answered in this browser. Nothing was signed in.');
-    await expect(sheetRefusal(bare).locator('small')).toHaveText('wallet.none_in_browser');
+    await expect(sheetRefusal(bare).locator('small')).toHaveText('Reference · wallet.none_in_browser');
     await bare.context().close();
 
     // A wallet and a name of no account: both refused in words, nobody signed in.
@@ -371,7 +371,7 @@ test(`${J} #4 "Sign in to trade" opens a sheet over the desk; "We sent 6 digits 
   const first = outbox();
   await askCode(page, phone);
   await expect(sheetRefusal(page)).toContainText('Codes by text message need a provider that is switched off in this build.');
-  await expect(sheetRefusal(page).locator('small')).toHaveText('vendor.sms');
+  await expect(sheetRefusal(page).locator('small')).toHaveText('Reference · vendor.sms');
   await expect(sheet(page).getByLabel('Email or phone number', { exact: true })).toHaveValue(phone);
   expect((await gainedSince(page, first)).filter((line) => line.includes(phone.slice(1)))).toEqual([]);
   expect(mailedCodes(switcher.email)).toHaveLength(0);
@@ -389,7 +389,7 @@ test(`${J} #4 "Sign in to trade" opens a sheet over the desk; "We sent 6 digits 
     await expect(sheetRefusal(page)).toContainText('Email delivery is switched off in this build, so a sign-in code cannot be sent.', {
       timeout: 15_000,
     });
-    await expect(sheetRefusal(page).locator('small')).toHaveText('vendor.email');
+    await expect(sheetRefusal(page).locator('small')).toHaveText('Reference · vendor.email');
     await expect(sheet(page).getByLabel('Code', { exact: true })).toHaveCount(0);
     await expect(sheet(page).getByRole('button', { name: 'Use a password', exact: true })).toBeEnabled();
     expect(mailedCodes(offline.email)).toHaveLength(0);
@@ -983,7 +983,7 @@ test(`${J} #9 a blocked province is refused with its reason, a US person from th
     await expect(sheetRefusal(page)).toContainText('Sign-up is paused: the blocked-countries list is not set. Nothing was created.', {
       timeout: 15_000,
     });
-    await expect(sheetRefusal(page).locator('small')).toHaveText('identity.screening_unset');
+    await expect(sheetRefusal(page).locator('small')).toHaveText('Reference · identity.screening_unset');
   } finally {
     await screeningList(true);
   }

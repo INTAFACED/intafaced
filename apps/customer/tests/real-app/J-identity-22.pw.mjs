@@ -113,7 +113,7 @@ test(`${J} #1 with the blocked-countries list switched off for one restart, sign
     await expect(sheetRefusal(page)).toContainText('Sign-up is paused: the blocked-countries list is not set. Nothing was created.', {
       timeout: 15_000,
     });
-    await expect(sheetRefusal(page).locator('small')).toHaveText('identity.screening_unset');
+    await expect(sheetRefusal(page).locator('small')).toHaveText('Reference · identity.screening_unset');
     await expect(page.getByRole('dialog', { name: 'About you', exact: true })).toBeVisible();
 
     // Sign-in: the known person's right password is refused by identity with the same typed reason, and no session opens.

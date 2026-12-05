@@ -3,6 +3,7 @@ import { Button, Field, RadioTrack } from '@intafaced/ui/lit';
 import { SelectField } from '@intafaced/ui/lit/templates';
 import { IDENTITY_AUTH_SIGN_UP_FINISH, IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING } from '@intafaced/contracts/identity-auth-procedures';
 import type { ApiResult } from '../../../shared/api';
+import { RefusalReference } from '../../../shared/refusal-reference';
 import type { SignUpTicket } from '../../../app/way-in';
 import { FailureNote } from '../../../shared/failure-note';
 import { useFocusStep } from '../../../shared/focus-step';
@@ -182,11 +183,7 @@ export function AboutYou({
           {problem ? (
             <div className="lt-refusal" role="alert">
               <p className="lt-refusal-body">{problem}</p>
-              {refusal.code && (
-                <small className="lt-ref" lang="zxx">
-                  {refusal.code}
-                </small>
-              )}
+              {refusal.code && <RefusalReference code={refusal.code} />}
             </div>
           ) : (
             <FailureNote result={refusal} />

@@ -50,7 +50,7 @@ export function EmbeddedWalletRoom() {
       const result = await client.exportKey(wallet.providerWalletId);
       if (!result.ok) {
         setExported(null);
-        return setRefusal(clientRefusal(result.failure, provider, t));
+        return setRefusal(clientRefusal(result.failure, provider, t, result.nothingSent));
       }
       setExported(result.data.privateKey);
     });
@@ -59,7 +59,7 @@ export function EmbeddedWalletRoom() {
     once(async () => {
       if (!wallet || !client) return;
       const result = await client.addRecoveryPasskey(wallet.providerWalletId);
-      if (!result.ok) return setRefusal(clientRefusal(result.failure, provider, t));
+      if (!result.ok) return setRefusal(clientRefusal(result.failure, provider, t, result.nothingSent));
       setNotice(t('recoveryAdded', { provider: name, count: String(result.data.passkeys) }));
     });
 
@@ -160,7 +160,7 @@ export function EmbeddedWalletRoom() {
                     userId={userId}
                     wallet={wallet}
                     client={client}
-                    providerFailure={(failure) => clientRefusal(failure, provider, t).body}
+                    providerFailure={(failure, nothingSent) => clientRefusal(failure, provider, t, nothingSent).body}
                     t={t}
                   />
                 ) : null}
@@ -206,7 +206,7 @@ export function EmbeddedWalletRoom() {
               wallet={wallet}
               client={client}
               gasSponsorCode={gasSponsorCode}
-              providerFailure={(failure) => clientRefusal(failure, provider, t).body}
+              providerFailure={(failure, nothingSent) => clientRefusal(failure, provider, t, nothingSent).body}
             />
           ) : null}
         </>

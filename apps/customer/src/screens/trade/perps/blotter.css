@@ -117,6 +117,12 @@
   align-items: center;
   gap: 0.25rem;
 }
+/* What Breakeven came to, on a line of its own under the row's keys; it wraps there and never widens the table. */
+.pd-blotter td[data-cell='actions'] [data-testid='breakeven-note'] {
+  inline-size: 0;
+  min-inline-size: 100%;
+  white-space: normal;
+}
 
 /* On a desk wide enough for the table, Place again on a finished order shows over its row where a pointer can hover
    it, and whenever it has the keyboard's focus; a touch screen, which cannot hover, always shows it. A phone-width
@@ -435,7 +441,7 @@
     row-gap: calc(var(--pd-touch) - 2rem);
   }
 }
-/* The table's settings key has a row of its own here; its list clips at that row, so the row is as tall as the press. */
+/* A phone: the table's settings key has a row of its own, as tall as its press, so the table's scroll box cuts none of it. */
 @container room (max-width: 599px) {
   .pd-blotter .lt-table-tools {
     min-block-size: var(--pd-touch);
