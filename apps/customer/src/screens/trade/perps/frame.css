@@ -56,7 +56,7 @@
   color: var(--muted);
 }
 
-/* The top bar's and the panel heads' keys at the redesign's own measures, read from its code (#13767): the shown layout
+/* The top bar's and the panel heads' keys at the redesign's own measures, read from its code (issue 13767): the shown layout
    tab padded at its start alone, the tab's menu glyph 24 square, New layout and every icon key 32 square, Add panel
    padded 12 across, all with corners of 4. */
 :where(.rd) .tab-pill--active {
