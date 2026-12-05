@@ -6,6 +6,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chooseType, ticketField } from './ticket.test-util';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
@@ -165,7 +166,6 @@ function render(status: VenueUp = STATUS) {
 }
 
 const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
-const field = (label: string) => ticket().querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
 const button = (scope: HTMLElement, text: string) =>
   [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!;
 
@@ -181,23 +181,22 @@ async function press(b: HTMLButtonElement) {
     b.click();
   });
 }
-const typesGroup = () => ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
 
 describe('the futures ticket never sends a worst price left over from a limit order', () => {
   it('re-fills the worst price from the best ask plus the 50 bps cap when the ticket switches from Limit to Market', async () => {
     render();
-    await press(button(typesGroup(), 'Limit'));
-    type(field('Price'), '20000');
-    await press(button(typesGroup(), 'Market'));
+    await chooseType('Limit');
+    type(ticketField('Price'), '20000');
+    await chooseType('Market');
     // 90000 × (1 + 0.005) = 90450, on the 1 tick: the bound svc-trade puts on a market buy.
-    expect(field('Worst price (slippage limit)').value).toBe('90450');
+    expect(ticketField('Worst price (slippage limit)').value).toBe('90450');
   });
 
   it('refuses a market buy whose worst price sits below the best ask, and sends nothing', async () => {
     render();
-    await press(button(typesGroup(), 'Market'));
-    type(field('Size (BTC)'), '0.001');
-    type(field('Worst price (slippage limit)'), '20000');
+    await chooseType('Market');
+    type(ticketField('Size (BTC)'), '0.001');
+    type(ticketField('Worst price (slippage limit)'), '20000');
     await press(button(ticket(), 'Review long'));
     const refusal = ticket().querySelector('[role="alert"][data-code="trade.venue.worst_price_wrong_side"]');
     expect(refusal?.textContent).toBe(
@@ -209,8 +208,8 @@ describe('the futures ticket never sends a worst price left over from a limit or
 
   it('names the worst price the market order goes at in its review, beside the slippage cap', async () => {
     render();
-    await press(button(typesGroup(), 'Market'));
-    type(field('Size (BTC)'), '0.001');
+    await chooseType('Market');
+    type(ticketField('Size (BTC)'), '0.001');
     await press(button(ticket(), 'Review long'));
     expect(preview).toHaveBeenCalledTimes(1);
     expect(preview.mock.calls[0]![1]).toMatchObject({ type: 'market', price: '90450', timeInForce: 'IOC' });
@@ -221,12 +220,12 @@ describe('the futures ticket never sends a worst price left over from a limit or
 
   it('re-fills the worst price from the best bid less the cap when a market order turns to Short, and refuses one above the bid', async () => {
     render();
-    await press(button(typesGroup(), 'Market'));
+    await chooseType('Market');
     await press(button(ticket(), 'Short'));
     // 89990 × (1 − 0.005) = 89540.05, up toward the market on the venue's price rule: the bound on a market sell.
-    expect(field('Worst price (slippage limit)').value).toBe('89541');
-    type(field('Size (BTC)'), '0.001');
-    type(field('Worst price (slippage limit)'), '95000');
+    expect(ticketField('Worst price (slippage limit)').value).toBe('89541');
+    type(ticketField('Size (BTC)'), '0.001');
+    type(ticketField('Worst price (slippage limit)'), '95000');
     await press(button(ticket(), 'Review short'));
     const refusal = ticket().querySelector('[role="alert"][data-code="trade.venue.worst_price_wrong_side"]');
     expect(refusal?.textContent).toBe(
@@ -238,9 +237,9 @@ describe('the futures ticket never sends a worst price left over from a limit or
   it('with no fresh best price, refuses nothing it cannot check and still names the worst price it sends', async () => {
     render();
     bestPrices.mockResolvedValue({ ok: false, message: 'TEST Venue did not answer', code: 'trade.venue.unavailable' });
-    await press(button(typesGroup(), 'Market'));
-    type(field('Size (BTC)'), '0.001');
-    type(field('Worst price (slippage limit)'), '91000');
+    await chooseType('Market');
+    type(ticketField('Size (BTC)'), '0.001');
+    type(ticketField('Worst price (slippage limit)'), '91000');
     await press(button(ticket(), 'Review long'));
     expect(ticket().querySelector('[data-code="trade.venue.worst_price_wrong_side"]')).toBeNull();
     expect(preview.mock.calls[0]![1]).toMatchObject({ type: 'market', price: '91000' });
@@ -266,20 +265,21 @@ async function choose(symbol: string) {
 // A market ticket on a contract chosen after the desk opened shows its worst price from that contract's best price and
 // the cap, and reviews at it even before that contract's best-price poll has answered.
 describe('a market ticket on a newly chosen contract has its worst price from that contract', () => {
-  it('shows the worst price from the new contract’s best ask plus the 50 bps cap, with nothing pressed', async () => {
+  it('shows the worst price from the new contract’s best ask plus the 50 bps cap, with no price typed', async () => {
     mockState.markets = [BTC, ETH];
     render();
     await choose('ETH-PERP');
-    expect(ticket().querySelector('[data-testid="venue-order-types"] button[aria-pressed="true"]')?.textContent).toBe('Market');
+    await chooseType('Market');
     // 3000 × (1 + 0.005) = 3015, on the 0.1 tick.
-    expect(field('Worst price (slippage limit)').value).toBe('3015');
+    expect(ticketField('Worst price (slippage limit)').value).toBe('3015');
   });
 
   it('reviews a market order there at that worst price, never "Enter a price."', async () => {
     mockState.markets = [BTC, ETH];
     render();
     await choose('ETH-PERP');
-    type(field('Size (ETH)'), '0.01');
+    await chooseType('Market');
+    type(ticketField('Size (ETH)'), '0.01');
     await press(button(ticket(), 'Review long'));
     expect(ticket().textContent).not.toContain('Enter a price.');
     expect(preview).toHaveBeenCalledTimes(1);
@@ -293,7 +293,8 @@ describe('a market ticket on a newly chosen contract has its worst price from th
     mockState.unpolled = ['ETH-PERP'];
     render();
     await choose('ETH-PERP');
-    type(field('Size (ETH)'), '0.01');
+    await chooseType('Market');
+    type(ticketField('Size (ETH)'), '0.01');
     await press(button(ticket(), 'Review long'));
     expect(ticket().textContent).not.toContain('Enter a price.');
     expect(preview.mock.calls[0]![1]).toMatchObject({ symbol: 'ETH-PERP', type: 'market', price: '3015' });
@@ -311,15 +312,16 @@ describe('a corrected stop clears the refusal for the old one', () => {
   it('drops the wrong-side alert and shows the worked-out size and loss once the stop moves below the mark', async () => {
     // A TEST builder fee of 0.5 bps, so the size can be worked out after every fee.
     render({ ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0.5' } });
-    await press(button(typesGroup(), 'Market'));
+    await chooseType('Market');
+    await press(button(ticket(), 'More order options'));
     await press(ticket().querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Size from my risk"]')!);
     type(riskField(), '12');
-    type(field('Stop loss (optional)'), '91000');
+    type(ticketField('Stop loss (optional)'), '91000');
     await press(button(ticket(), 'Review long'));
     const refusal = ticket().querySelector('[role="alert"][data-code="trade.risk_size.stop_wrong_side"]');
     expect(refusal?.textContent).toBe('Refused: a long’s stop must sit below the mark, 90,000 USDC. Nothing was sent.');
 
-    type(field('Stop loss (optional)'), '89000');
+    type(ticketField('Stop loss (optional)'), '89000');
     expect(ticket().querySelector('[role="alert"]')).toBeNull();
     const note = ticket().querySelector<HTMLElement>('[data-testid="venue-risk-size"]');
     expect(note?.dataset.reason).toBeUndefined();
@@ -338,9 +340,9 @@ describe('the ticket refuses an exit on the wrong side of the mark before it sen
   it('refuses a long’s stop above the mark, and sends nothing', async () => {
     mockState.markets = [EXITS];
     render();
-    await press(button(typesGroup(), 'Market'));
-    type(field('Size (BTC)'), '0.001');
-    type(field('Stop loss (optional)'), '91000');
+    await chooseType('Market');
+    type(ticketField('Size (BTC)'), '0.001');
+    type(ticketField('Stop loss (optional)'), '91000');
     await press(button(ticket(), 'Review long'));
     const refusal = ticket().querySelector('[role="alert"][data-code="trade.protection_wrong_side"]');
     expect(refusal?.textContent).toBe(
@@ -353,9 +355,9 @@ describe('the ticket refuses an exit on the wrong side of the mark before it sen
   it('refuses a long’s take profit at the mark, and sends nothing', async () => {
     mockState.markets = [EXITS];
     render();
-    await press(button(typesGroup(), 'Market'));
-    type(field('Size (BTC)'), '0.001');
-    type(field('Take profit (optional)'), '90000');
+    await chooseType('Market');
+    type(ticketField('Size (BTC)'), '0.001');
+    type(ticketField('Take profit (optional)'), '90000');
     await press(button(ticket(), 'Review long'));
     const refusal = ticket().querySelector('[role="alert"][data-code="trade.protection_wrong_side"]');
     expect(refusal?.textContent).toBe(
@@ -367,10 +369,10 @@ describe('the ticket refuses an exit on the wrong side of the mark before it sen
   it('refuses a short’s stop below the mark, and sends nothing', async () => {
     mockState.markets = [EXITS];
     render();
-    await press(button(typesGroup(), 'Market'));
+    await chooseType('Market');
     await press(button(ticket(), 'Short'));
-    type(field('Size (BTC)'), '0.001');
-    type(field('Stop loss (optional)'), '89000');
+    type(ticketField('Size (BTC)'), '0.001');
+    type(ticketField('Stop loss (optional)'), '89000');
     await press(button(ticket(), 'Review short'));
     const refusal = ticket().querySelector('[role="alert"][data-code="trade.protection_wrong_side"]');
     expect(refusal?.textContent).toBe(
@@ -383,9 +385,9 @@ describe('the ticket refuses an exit on the wrong side of the mark before it sen
     mockState.markets = [{ ...EXITS, mark: { known: true, value: '88000' } }];
     render();
     mockState.markets = [EXITS];
-    await press(button(typesGroup(), 'Market'));
-    type(field('Size (BTC)'), '0.001');
-    type(field('Stop loss (optional)'), '89000');
+    await chooseType('Market');
+    type(ticketField('Size (BTC)'), '0.001');
+    type(ticketField('Stop loss (optional)'), '89000');
     await press(button(ticket(), 'Review long'));
     expect(ticket().querySelector('[data-code="trade.protection_wrong_side"]')).toBeNull();
     expect(preview).toHaveBeenCalledTimes(1);
@@ -394,10 +396,10 @@ describe('the ticket refuses an exit on the wrong side of the mark before it sen
   it('reviews a long whose stop sits below the mark and take profit above it', async () => {
     mockState.markets = [EXITS];
     render();
-    await press(button(typesGroup(), 'Market'));
-    type(field('Size (BTC)'), '0.001');
-    type(field('Stop loss (optional)'), '89000');
-    type(field('Take profit (optional)'), '95000');
+    await chooseType('Market');
+    type(ticketField('Size (BTC)'), '0.001');
+    type(ticketField('Stop loss (optional)'), '89000');
+    type(ticketField('Take profit (optional)'), '95000');
     await press(button(ticket(), 'Review long'));
     expect(ticket().querySelector('[data-code="trade.protection_wrong_side"]')).toBeNull();
     expect(preview).toHaveBeenCalledTimes(1);
@@ -410,12 +412,12 @@ describe('a resting limit order’s exits are judged on its own limit price', ()
     mockState.markets = [{ ...BTC, triggerSources: ['mark'], mark: { known: true, value: '1563.5' } }];
     mockState.best = { bid: '1563', ask: '1564' };
     render();
-    await press(button(typesGroup(), 'Limit'));
+    await chooseType('Limit');
     if (side === 'short') await press(button(ticket(), 'Short'));
-    type(field('Price'), price);
-    type(field('Size (BTC)'), '0.01');
-    if (exits.takeProfit) type(field('Take profit (optional)'), exits.takeProfit);
-    if (exits.stopLoss) type(field('Stop loss (optional)'), exits.stopLoss);
+    type(ticketField('Price'), price);
+    type(ticketField('Size (BTC)'), '0.01');
+    if (exits.takeProfit) type(ticketField('Take profit (optional)'), exits.takeProfit);
+    if (exits.stopLoss) type(ticketField('Stop loss (optional)'), exits.stopLoss);
     await press(button(ticket(), `Review ${side}`));
     return ticket().querySelector('[role="alert"][data-code="trade.protection_wrong_side"]')?.textContent ?? null;
   }
