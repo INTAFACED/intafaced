@@ -10,6 +10,7 @@ import { displayAmount, formatAmount, parseAmount } from '../../../shared/money'
 import { usePreferences } from '../../../shared/preferences';
 import { useUnverified } from '../../../features/trade/venue/public-reads';
 import { useFreshAsOf, useFreshStep, useVenueRead } from '../../../features/trade/venue/shared-read';
+import { liveCandles, useVenueBook, useVenueTape } from '../../../features/trade/venue/live-reads';
 import { useDeviceSetting } from '../../../features/trade/hooks';
 import { useEventListener } from '../../../shared/outside';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
@@ -247,9 +248,14 @@ export function PerpsChart({
   const { interval, limit } = range ? rangeRead(range, Date.now()) : { interval: picked, limit: CANDLE_LIMIT };
   const candleKey = `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
   const unverified = useUnverified();
-  const candles = useVenueRead((signal) => venue.candles(symbol, interval, limit, signal), candleKey, VENUE_POLL_MS);
+  const candles = useVenueRead(
+    (signal) => venue.candles(symbol, interval, limit, signal),
+    candleKey,
+    VENUE_POLL_MS,
+    liveCandles(symbol, interval, limit),
+  );
   const clockOffsetMs = useReadClock(candles.data?.asOf ?? null);
-  const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
+  const tape = useVenueTape(symbol, TAPE_ROWS);
   const candleNow = useFreshStep(candles.data, stepOf(interval));
   const read = useMemo(
     () => (candles.data && candleNow !== null ? venueChartCandles(candles.data.value, interval, candleNow, limit) : null),
@@ -709,7 +715,6 @@ export function BookColumn({
   only?: 'book' | 'tape';
 }) {
   const { t } = perpsChartCopy.useCopy();
-  const venue = useVenueApi();
   const { timeZone } = usePreferences();
   const [tab, setTab] = useState<'book' | 'tape'>(only ?? 'book');
   const [zoom, setZoom] = useState(BOOK_ZOOM.length - 1);
@@ -720,7 +725,7 @@ export function BookColumn({
     setSizeFor(symbol);
     setSize(null);
   }
-  const book = useVenueRead((signal) => venue.book(symbol, BOOK_DEPTH, signal), `venue-book:${symbol}`, VENUE_POLL_MS);
+  const book = useVenueBook(symbol, BOOK_DEPTH);
   const smallestAt = (price: string | null) => smallestSize(price, market.lotSize, market.minOrderNotional ?? null);
   const size = ownSize ?? smallestAt(book.data?.value.bids[0]?.price ?? (market.mark.known ? market.mark.value : null));
   const lot = parseAmount(market.lotSize);
@@ -732,7 +737,7 @@ export function BookColumn({
   const pick = (price: string, side: 'ask' | 'bid') =>
     side === 'ask' ? layers.toTicket('buy', { price, size }) : layers.toTicket('sell', { price, size: ownSize ?? smallestAt(price) });
   const unverified = useUnverified();
-  const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
+  const tape = useVenueTape(symbol, TAPE_ROWS);
   const bookAt = useFreshAsOf(book.data);
   const levels = BOOK_ZOOM[zoom]!;
   const asks = book.data?.value.asks.slice(0, levels) ?? [];
