@@ -5,7 +5,7 @@ import {
   host,
   root,
   render,
-  today,
+  unframed,
   perps,
   labelOf,
   key,
@@ -574,7 +574,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     for (const id of NEW_PARTS) expect(ticket().querySelector(`[data-testid="${id}"]`), id).not.toBeNull();
     for (const name of NEW_KEYS) expect(button(name), name).toBeDefined();
     act(() => root!.unmount());
-    render(today());
+    render(unframed());
     for (const id of NEW_PARTS) expect(ticket().querySelector(`[data-testid="${id}"]`), id).toBeNull();
     for (const name of NEW_KEYS) expect(button(name), name).toBeUndefined();
     expect(ticket().textContent).not.toContain('Bid 59,999.9');
