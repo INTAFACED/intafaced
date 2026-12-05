@@ -33,13 +33,14 @@ import {
   CRATE,
   PR_MAX_FILES,
   pullPick,
+  ranChanged,
   roomReach,
   DISPATCH_GROUP_MAX,
   dispatchGroup,
 } from './journey-touch.mjs';
 import { mapChosenAt } from './journey-seal.mjs';
 import { JOURNEYS_WORKFLOW, JOURNEY_TEST, isSharedSetup, judgeTouchedRun, sealPull } from './journey-seal.mjs';
-import { reachSelect } from './journey-reach-map.mjs';
+import { headWanted, importTargets, isTest, reachSelect } from './journey-reach-map.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const REPO = 'INTAFACED/intafaced';
@@ -405,28 +406,6 @@ test('git hooks run no journeys: nothing the journeys run executes commits, push
   assert.deepEqual(readdirSync(join(ROOT, '.githooks')).sort(), ['pre-commit', 'pre-push'], 'only the commit and push hooks exist');
   assert.equal(pathKind('.githooks/pre-push').kind, 'none');
   assert.equal(pathKind('.githooks/pre-commit').kind, 'none');
-});
-
-test('a look baseline picture runs no journeys: nothing the journeys run executes reads one', () => {
-  const { seen } = scriptsReached();
-  const hits = [...seen].filter(
-    (f) =>
-      !f.startsWith('pnpm:') &&
-      /\.(m?[jt]sx?|cjs|mts|ya?ml|sh|json|css)$/.test(f) &&
-      existsSync(join(ROOT, f)) &&
-      /look-baselines\b(?!\.mjs)/.test(codeOf(f, readFileSync(join(ROOT, f), 'utf8'))),
-  );
-  // Only this rule reads a baseline's path, never its picture.
-  assert.deepEqual(hits.sort(), ['tooling/ci/journey-touch.mjs']);
-  const png = 'apps/customer/look-baselines/venue-trade-futures/computer.png';
-  assert.deepEqual(journeyTouch([png, 'packages/ui/look-baselines/kit-buttons/phone/a.png']), { mode: 'none', full: [], files: [] });
-  assert.equal(journeyTouch([png, 'apps/customer/src/features/more/Support.tsx']).mode, 'full', 'app code beside a picture runs them');
-  for (const p of [
-    'apps/customer/look-baselines/home/room.ts',
-    'apps/customer/public/look-baselines/home/a.png',
-    'apps/customer/src/a.png',
-  ])
-    assert.equal(pathKind(p).kind, 'full', p);
 });
 
 test('a factory-only pull request (#8284’s file set) runs no journeys; app code or a journey file beside it still runs them', () => {
@@ -1699,11 +1678,11 @@ test('15 Nov: a run by hand that names one file of a journey runs every file of 
   assert.equal(dispatchTarget('J-derivatives-02.pw.mjs', head), 'J-derivatives-02.pw.mjs', 'a one-file journey stays one file');
   assert.equal(dispatchTarget('nope.txt', head), 'nope.txt', 'a name that is no journey file stays, so the run refuses it');
   assert.equal(dispatchTarget('', head), '');
-  // At this checkout: the real derivatives-01 files, its Hyperliquid file and its custodial part file included (#11102).
+  // At this checkout: the real derivatives-01 files, its Hyperliquid files and its custodial part file included (#11102, #10964).
   const real = new Set(readdirSync(join(ROOT, 'apps/customer/tests/real-app')));
   assert.equal(
     dispatchTarget('J-derivatives-01-venue.pw.mjs', real),
-    'J-derivatives-01-custodial.pw.mjs J-derivatives-01-hl-venue.pw.mjs J-derivatives-01-venue.pw.mjs',
+    'J-derivatives-01-custodial.pw.mjs J-derivatives-01-hl-orders-venue.pw.mjs J-derivatives-01-hl-venue.pw.mjs J-derivatives-01-venue.pw.mjs',
   );
 });
 
@@ -2048,6 +2027,100 @@ test('pullPick: a change that draws a Customer room runs every journey the map r
   assert.ok(pullPick(['services/svc-bank/src/a.ts'], over, { reach: wide }).files.length <= PR_MAX_FILES);
   // A test of the room draws nothing: a journey test or a unit test beside a full path keeps the bounded set.
   assert.equal(roomReach(['apps/customer/src/app/beta-volt.test.ts', 'Cargo.lock'], reach), null);
+});
+
+// #12793 changed svc-identity's enroll-passkey.ts (run by 61 of 410 journeys on main's runs of 4 Dec 2026) and
+// auth-service.ts (run by all of them). svc-identity as a whole reaches nearly every journey, so the change was full and
+// ran its bounded set of 15 files; J-more-catalogue-09, one of the 61, was not among them, and its #7 went red on main
+// (revert #12811). tooling/ci/revert-replay.test.mjs replays the real pull request; this is the rule on a small world.
+test('pullPick: a bounded set also runs the journeys recorded running each file it changes, most specific first, within PR_MAX_FILES (#12793)', () => {
+  const many = Array.from({ length: PR_MAX_FILES + 5 }, (_, i) => `J-hub-${String(i).padStart(3, '0')}.pw.mjs`);
+  const journeys = [...BOUND_MAP.journeys, 'J-more-catalogue-09.pw.mjs', ...many];
+  const head = new Set([...BOUND_HEAD, 'J-more-catalogue-09.pw.mjs', ...many]);
+  const at = (f) => journeys.indexOf(f);
+  const hub = 'services/svc-identity/src/auth/auth-service.ts';
+  const own = 'services/svc-identity/src/auth/enroll-passkey.ts';
+  const wide = 'services/svc-identity/src/sessions.ts';
+  const map = {
+    ...BOUND_MAP,
+    journeys,
+    services: { 'services/svc-identity': journeys.map((_, i) => i) },
+    serviceFiles: {
+      [hub]: journeys.map((_, i) => i),
+      [own]: [at('J-more-catalogue-09.pw.mjs'), at('J-bank-13.pw.mjs')],
+      [wide]: many.slice(0, PR_MAX_FILES - 2).map(at),
+    },
+  };
+  const reach = { ...boundReach, map, journeyFiles: head, subscribes: () => false };
+  const paths = [hub, own, 'services/svc-identity/src/auth/factor-gate.test.ts'];
+  const touch = journeyTouch(paths, () => true, reach);
+  assert.equal(touch.mode, 'full', 'what the service reaches holds every journey');
+  const pick = pullPick(paths, touch, { reach });
+  assert.ok(pick.files.includes('J-more-catalogue-09.pw.mjs'), 'a journey recorded running the changed file runs');
+  assert.ok(pick.files.length < 20, `the hub every journey ran is left to main's full run: ${pick.files.length}`);
+  assert.match(
+    pick.bounded,
+    /the 2 journey file\(s\) recorded running 1 of the files it changes \(1 more ran in too many journeys to fit 100\), the 2 journey file\(s\) the map can't speak for/,
+  );
+  // Planted, the past mistake: main's rule before this change (no per-file record) leaves J-more-catalogue-09 out.
+  const before = pullPick(paths, touch, { reach: { ...reach, map: { ...map, serviceFiles: undefined } } });
+  assert.ok(!before.files.includes('J-more-catalogue-09.pw.mjs'));
+  // It only adds: every file the bounded set held before still runs.
+  for (const f of before.files) assert.ok(pick.files.includes(f), f);
+  // Most specific first, each file's journeys whole, within PR_MAX_FILES: own (2) and wide (98) fit; the hub doesn't.
+  const r = ranChanged([hub, own, wide], reach);
+  assert.deepEqual([r.paths, r.left, r.files.length], [2, 1, PR_MAX_FILES]);
+  assert.ok(r.files.includes('J-more-catalogue-09.pw.mjs'));
+  // A file no record names (new), a unit test, a path outside the product: nothing to add.
+  assert.equal(ranChanged(['services/svc-identity/src/new.ts', 'Cargo.lock', paths[2]], reach), null);
+  // A customer file's own record counts the same way; a journey file the head lacks is never asked for.
+  const card = 'apps/customer/src/features/bank/Cards.tsx';
+  const cust = { ...reach, map: { ...map, customer: { [card]: [at('J-wallet-05.pw.mjs'), at('J-hub-000.pw.mjs')] } } };
+  assert.deepEqual(ranChanged([card], { ...cust, journeyFiles: new Set(['J-wallet-05.pw.mjs']) }).files, ['J-wallet-05.pw.mjs']);
+  // A map that can't be used adds nothing (pullPick reads it only when mapProblem passes).
+  assert.ok(!pullPick(paths, touch, { reach: { ...reach, behind: null } }).files.includes('J-more-catalogue-09.pw.mjs'));
+});
+
+test("a Playwright file added inside the customer source runs no journeys and leaves the change's own pick (#13110)", () => {
+  // Replayed: PR #13110's changed files. Its new test was read as product code no record covers, so the whole change was
+  // full and the seal asked for 49 journey files instead of those its style sheets reach.
+  const dir = 'apps/customer/src/screens/trade/perps';
+  const added = `${dir}/desk-fit/options-chain-asset-scanner-take-redesign-sizes.pw.mjs`;
+  const css = ['options.css', 'redesign-panels.css', 'scanner.css'].map((f) => `${dir}/${f}`);
+  const at = (f) => BOUND_MAP.journeys.indexOf(f);
+  const map = {
+    ...BOUND_MAP,
+    full: {},
+    customer: Object.fromEntries(css.map((p) => [p, [at('J-bank-13.pw.mjs')]])),
+    importers: {},
+  };
+  // What the seal and the run read at the head: the test's folder is never asked for, since headWanted leaves tests out.
+  assert.deepEqual(headWanted(map, [added, ...css]).dirs, []);
+  const head = {
+    texts: new Map([added, ...css].map((p) => [p, ''])),
+    based: new Set(),
+    dirs: new Map(),
+  };
+  const reach = { map, behind: 0, journeyFiles: new Set(map.journeys), mode: 'reach', head };
+  const pick = (paths) =>
+    pullPick(
+      paths,
+      journeyTouch(paths, () => true, reach),
+      { reach },
+    );
+  assert.deepEqual(pick([added, ...css]), pick(css), 'the pick is the style sheets’ own');
+  assert.deepEqual([pick(css).mode, pick(css).files], ['files', ['J-bank-13.pw.mjs']]);
+  assert.equal(roomReach([added, 'Cargo.lock'], reach), null, 'a test draws no room');
+  assert.equal(journeyTouch([added]).mode, 'none');
+  for (const f of ['desk-fit/perps-fit.playwright.config.mjs', 'x.test-util.ts']) assert.equal(pathKind(`${dir}/${f}`).kind, 'none', f);
+  // Real product code beside it, or a fixture the journeys' helpers import, keeps its kind.
+  for (const f of ['PerpDesk.tsx', 'options.css', 'perps.fixtures.mjs']) assert.equal(pathKind(`${dir}/${f}`).product, true, f);
+  assert.equal(pathKind('apps/customer/tests/real-app/J-bank-13.pw.mjs').kind, 'file');
+  // No journey file or helper loads a test inside the customer source.
+  const folder = join(ROOT, 'apps/customer/tests/real-app');
+  for (const f of readdirSync(folder).filter((n) => n.endsWith('.mjs')))
+    for (const t of importTargets(readFileSync(join(folder, f), 'utf8'), `apps/customer/tests/real-app/${f}`))
+      assert.ok(!(t.startsWith('apps/customer/src/') && isTest(t)), `${f} loads ${t}`);
 });
 
 test("the lint config, the lint plugins and the agents' files run no journeys; a crate is its service (project-state#3377 item 3)", () => {

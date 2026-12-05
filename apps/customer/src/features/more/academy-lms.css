@@ -172,7 +172,7 @@
 }
 .academy-lms-chip[data-status='failed'],
 .academy-lms-chip[data-status='revoked'] {
-  border-color: var(--color-negative);
+  border-color: var(--lit-down);
   color: var(--color-text);
 }
 .academy-lms-form {

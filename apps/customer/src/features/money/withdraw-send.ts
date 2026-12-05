@@ -38,7 +38,7 @@ export function rulesProblem(value: string, rules: WithdrawNetworkRules): 'nrBel
 export type WithdrawSend = { assetId: string; networkId: string; address: string; amount: string; clientRef: string; quoteRef: string };
 
 /** The svc-pay rail that pays out to a wallet address. */
-export const WALLET_RAIL = 'crypto-native';
+const WALLET_RAIL = 'crypto-native';
 
 export function createWithdrawSend(api: ApiClient) {
   return {
@@ -117,7 +117,7 @@ export function above(value: string, limit: string): boolean {
  * other refusal keeps the service's own message. `wallet_withdraw_unavailable` is the door that is shut while no custody
  * signer is connected: every rail refuses it before anything is claimed or held.
  */
-export const SEND_REFUSAL_KEYS = {
+const SEND_REFUSAL_KEYS = {
   'pay.wallet_withdraw_unavailable': 'sNoSigner',
   'pay.withdraw_confirmations_unset': 'sDepthUnset',
   'pay.guard_screening_unavailable': 'sScreening',

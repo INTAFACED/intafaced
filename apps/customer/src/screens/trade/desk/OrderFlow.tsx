@@ -8,7 +8,7 @@ import { memo, useMemo, useState, type PointerEvent as ReactPointerEvent, type R
 import type { OrderBook } from '@intafaced/exchange-contract/schemas';
 import type { Order } from '../../../features/trade/trade-api';
 import type { Preferences } from '../../../shared/preferences';
-import { Bone, Button, StateBlock } from '@intafaced/ui/lit';
+import { Bone, Button, HIDDEN_MASK, StateBlock } from '@intafaced/ui/lit';
 import { fmtAmount, fmtPct, fmtPrice, refusalCopy, type Loadable } from '../../../data';
 import { useQueuePosition, useTape } from './data';
 import { useNow } from './hooks';
@@ -35,6 +35,7 @@ import { scaled } from './order-math';
 import { placesOf } from './text';
 import { depthGeometry } from '../chart/depth-geometry';
 import { clockSeconds } from './time';
+import { useDeskView } from '../futures/desk-view';
 
 export interface LadderPick {
   side: 'buy' | 'sell';
@@ -81,6 +82,8 @@ function Ladder<O extends WorkingOrder>({
   const ladder = useMemo(() => buildLadder(data, step, mine), [data, step, mine]);
   const amountPlaces = placesOf(market.lotSize);
   const size = (value: string) => (value === '' ? '' : fmtAmount(value, { places: amountPlaces, fixed: true }));
+  const { hideBalances } = useDeskView();
+  const myOrders = (value: string) => (value === '' ? '' : hideBalances ? HIDDEN_MASK : size(value));
   const double = columns === 'double';
   if (ladder.rows.length === 0)
     return (
@@ -122,7 +125,7 @@ function Ladder<O extends WorkingOrder>({
       </div>
       <div className="lt-levels" role="rowgroup">
         {ladder.rows.map((row) => {
-          const highlight = row.best ? `best-${row.best}` : row.myBid || row.myAsk ? 'mine' : undefined;
+          const highlight = row.best ? `best-${row.best}` : (row.myBid || row.myAsk) && !hideBalances ? 'mine' : undefined;
           const price = fmtPrice(row.price, market.tickSize);
           return (
             <div
@@ -134,14 +137,14 @@ function Ladder<O extends WorkingOrder>({
               data-price={row.price}
               data-bid={row.bid}
               data-ask={row.ask}
-              data-my-bid={row.myBid}
-              data-my-ask={row.myAsk}
+              data-my-bid={hideBalances ? undefined : row.myBid}
+              data-my-ask={hideBalances ? undefined : row.myAsk}
               data-highlight={highlight}
               aria-label={row.best === 'bid' ? t('Ladder best bid') : row.best === 'ask' ? t('Ladder best ask') : undefined}
             >
               {double ? (
                 <span role="gridcell" className="lt-grow lt-num" data-testid="of-my-bid">
-                  {size(row.myBid)}
+                  {myOrders(row.myBid)}
                 </span>
               ) : null}
               <span role="gridcell" className="lt-grow">
@@ -171,8 +174,8 @@ function Ladder<O extends WorkingOrder>({
               </span>
               <span role="gridcell" className="lt-grow lt-num" data-testid={double ? 'of-my-ask' : 'of-mine'}>
                 {double
-                  ? size(row.myAsk)
-                  : [row.myBid && `+${size(row.myBid)}`, row.myAsk && `−${size(row.myAsk)}`].filter(Boolean).join(' ')}
+                  ? myOrders(row.myAsk)
+                  : [row.myBid && `+${myOrders(row.myBid)}`, row.myAsk && `−${myOrders(row.myAsk)}`].filter(Boolean).join(' ')}
                 {row.myBid || row.myAsk ? renderCancel(myOrdersAt(mine, row.price, step)) : null}
               </span>
             </div>
@@ -236,7 +239,7 @@ function QueueRow({ market, order }: { market: FlowMarket; order: Order }) {
           ? t('My queue first')
           : view.ahead.kind === 'one'
             ? t('My queue ahead one', { size: size(view.ahead.size), asset: market.base })
-            : t('My queue ahead', { n: view.ahead.n, size: size(view.ahead.size), asset: market.base })}
+            : t('My queue ahead', { count: view.ahead.n, size: size(view.ahead.size), asset: market.base })}
       </span>
       <span data-testid="of-queue-chance">
         {chance ? t('My queue chance', { pct: fmtPct(chance.ratio, { signed: false }) }) : t('My queue chance unset')}
@@ -246,7 +249,7 @@ function QueueRow({ market, order }: { market: FlowMarket; order: Order }) {
           ? t('My queue basis', {
               traded: size(chance.tradedThrough),
               asset: market.base,
-              seconds: chance.windowSeconds,
+              count: chance.windowSeconds,
               toFill: size(chance.sizeToFill),
             })
           : t('My queue basis unset')}{' '}
@@ -347,7 +350,7 @@ function TimeAndSales({
                   {setting.units === 'base'
                     ? fmtAmount(row.amount, { places: amountPlaces, fixed: true })
                     : fmtAmount(row.value, { places: placesOf(market.tickSize) })}
-                  {row.prints > 1 ? <span className="lt-quiet"> · {t('Tape prints', { n: row.prints })}</span> : null}
+                  {row.prints > 1 ? <span className="lt-quiet"> · {t('Tape prints', { count: row.prints })}</span> : null}
                 </span>
               </div>
             ))}
@@ -592,7 +595,7 @@ export function OrderFlowView<O extends WorkingOrder>({
             >
               {LADDER_STEPS.map((n) => (
                 <option key={n} value={String(n)}>
-                  {n === 1 ? t('Step tick') : t('Step ticks', { n })}
+                  {n === 1 ? t('Step tick') : t('Step ticks', { count: n })}
                 </option>
               ))}
             </select>

@@ -8,7 +8,7 @@
  * header (`Bearer undefined`, a caller's `githubToken()` with no token) is dropped.
  */
 import { execFile } from 'node:child_process';
-import { BUDGET_TITLE, isBudgetResponse, resetWait, waitLine } from './api-budget.mjs';
+import { afterReset } from './api-budget.mjs';
 import { countCall } from './api-count.mjs';
 
 const API = 'https://api.github.com/';
@@ -48,13 +48,7 @@ export async function githubFetch(
     await sleep(waits[i]);
     res = await fetchOnce(url, init);
   }
-  if (!isBudgetResponse(res)) return res;
-  const reset = res.headers.get('x-ratelimit-reset');
-  const ms = resetWait(reset, { now: now() });
-  if (ms === null) return res;
-  console.log(`::notice title=${BUDGET_TITLE}::${waitLine(ms, reset)}`);
-  await sleep(ms);
-  return fetchOnce(url, init);
+  return afterReset(res, () => fetchOnce(url, init), { sleep, now });
 }
 
 async function fetchOnce(url, init) {

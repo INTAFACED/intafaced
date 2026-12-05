@@ -30,6 +30,7 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'venueFee',
   'builderFee',
   'realisedPnl',
+  'positionBefore',
   'size',
   'entryPrice',
   'markPrice',
@@ -86,6 +87,7 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   // UserVenueMarginTier (J-derivatives-02 #2): the notional a tier starts at and its maintenance rate
   'fromNotional',
   'maintenanceRate',
+  'maintenanceDeduction',
   // UserVenuePosition.maintenanceMargin and UserVenueLeverageChange (J-derivatives-05 #2 #4)
   'maintenanceMargin',
   'positionSize',
@@ -191,6 +193,7 @@ const DATE_FIELDS: ReadonlySet<string> = new Set([
   'settledAt',
   'validUntil',
   'since',
+  'openBefore',
   'lastOracleUpdateAt',
   'reopensAt',
   // UserVenueMarketEvent and UserVenueSettlement (J-derivatives-27 #9 #10)
@@ -292,6 +295,7 @@ export function decodeVenueWire<T>(value: unknown): T {
  * not passed through as the venue's own word.
  */
 const MONEY_VALUE_PARENTS: ReadonlySet<string> = new Set([
+  'crossAvailable',
   'liquidationPrice',
   'maintenanceMargin',
   'marginRatio',

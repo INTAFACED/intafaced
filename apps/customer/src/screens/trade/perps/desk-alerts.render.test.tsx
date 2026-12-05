@@ -251,6 +251,15 @@ describe('the perp desk alerts panel', () => {
     expect(field('Target price').value).toBe('3000.01');
   });
 
+  it("opened from the bell on the chart's last price, the target is that price, not the mark, and nothing is sent until Save (#12903)", async () => {
+    act(() => root.render(<Desk panel={false} start={{ mode: 'create', symbol: 'ETH-PERP', price: '3012.5' }} />));
+    await settle();
+    expect(choice('Market').value).toBe('ETH-PERP');
+    expect(field('Target price').value).toBe('3012.5');
+    expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 3000');
+    expect(posted('notify.createAlert')).toEqual([]);
+  });
+
   it('picking another market shows its mark, puts an untouched target at it, and steps by its tick (#12086)', async () => {
     act(() => root.render(<Desk panel={false} start={{ mode: 'create' }} />));
     await settle();
@@ -351,6 +360,40 @@ describe('the perp desk alerts panel', () => {
     await settle();
     expect(firedRows()).toEqual([said]);
     expect(q('time')!.getAttribute('datetime')).toBe(firedAt);
+  });
+
+  it('Right, Left, Home and End move between Activity and Manage, and only the chosen tab is a Tab stop', async () => {
+    answers['notify.alerts'] = () => trpc({ items: [row()], evaluation: LIVE });
+    act(() => root.render(<Desk />));
+    await settle();
+    const tabs = () => [...host.querySelectorAll<HTMLElement>('[role="tablist"] [role="tab"]')];
+    const press = (key: string, held: KeyboardEventInit = {}) =>
+      act(
+        () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...held })),
+      );
+    /** The tab that is focused, once it is the one selected and the only one in the Tab order. */
+    const chosen = () => {
+      const at = tabs().findIndex((tab) => tab === document.activeElement);
+      expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(tabs().map((_, i) => String(i === at)));
+      expect(tabs().map((tab) => tab.tabIndex)).toEqual(tabs().map((_, i) => (i === at ? 0 : -1)));
+      return tabs()[at]?.textContent;
+    };
+    act(() => tabs()[1]!.focus());
+    expect(chosen()).toBe('Manage');
+    press('ArrowLeft');
+    expect(chosen()).toBe('Activity');
+    press('ArrowLeft');
+    expect(chosen()).toBe('Manage');
+    press('ArrowRight');
+    expect(chosen()).toBe('Activity');
+    press('End');
+    expect(chosen()).toBe('Manage');
+    press('Home');
+    expect(chosen()).toBe('Activity');
+    // With Shift or Alt the arrows are the desk's own keys.
+    press('ArrowRight', { shiftKey: true });
+    press('ArrowRight', { altKey: true });
+    expect(chosen()).toBe('Activity');
   });
 
   it('keeps the fired alerts where the platform keeps no log, and names a log that can’t be read', async () => {

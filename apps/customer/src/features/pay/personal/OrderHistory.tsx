@@ -239,7 +239,7 @@ function ExportOrders({ pay }: { pay: PersonalPayApi }) {
   return (
     <PaySection title={t('exportTitle')} description={t('exportBody')}>
       <form
-        className="lt-actions"
+        className="lt-field-row p2p-toolbar"
         onSubmit={(event) => {
           event.preventDefault();
           void run();

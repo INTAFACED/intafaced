@@ -2,17 +2,20 @@
 // two devices, each device its own storage, the account a record with compare-and-set on its version.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  DESK_SPOT_PRESET_IDS,
   deskLayoutCount,
   deskLayoutsValueSchema,
   EMPTY_DESK_LAYOUTS,
   type DeskLayoutsValue,
   type DeskLinkContext,
+  type DeskPanelSetting,
+  type DeskWorkspaceV2,
 } from '@intafaced/contracts/desk-layouts-preferences';
 import { CONFLICT, type RecordIo } from '../../../features/watchlists';
 import { REPLY_UNKNOWN } from '../../../features/preferences/account-record';
 import { saveAs } from '../desk/saved-layouts';
 import { presetLayout } from '../desk/workspace';
-import { createLayoutsBook, LAYOUTS_KEY, OPEN_WAIT_MS, type LayoutsBook } from './layouts-book';
+import { createLayoutsBook, LAYOUTS_KEY, OPEN_WAIT_MS, SPOT_LAYOUTS_KEY, type LayoutsBook, type LayoutsList } from './layouts-book';
 import {
   activeLayout,
   createLayout,
@@ -23,6 +26,7 @@ import {
   renameLayout,
   showing,
   withDesk,
+  withSettings,
   type PerpLayouts,
 } from './layouts';
 
@@ -86,13 +90,14 @@ function device() {
     getItem: (key: string) => kept.get(key) ?? null,
     setItem: (key: string, value: string) => void kept.set(key, value),
   };
-  const open = async (userId: string | null, io: RecordIo<DeskLayoutsValue> | null) => {
+  const open = async (userId: string | null, io: RecordIo<DeskLayoutsValue> | null, list?: LayoutsList) => {
     const book = createLayoutsBook({
       userId,
       io,
       storage: () => storage,
       names: NAMES,
       chartSettings: () => ({ interval: '1h', range: null }),
+      ...(list ? { list } : {}),
     });
     book.start();
     await settle();
@@ -295,6 +300,79 @@ describe("the perp desk's layouts, kept with the account", () => {
   });
 });
 
+describe('a table arranged in a layout’s panel', () => {
+  const VIEW = { order: ['mark', 'size'], hide: ['margin'], sort: ['side', '-mark'], filter: { side: { has: 'long' } } };
+  /** The Trade layout's positions panel with one table arranged in it. */
+  const arrange = (table: string, view: DeskPanelSetting) => (held: PerpLayouts) => {
+    const desk = activeLayout(held).desk;
+    const panel = desk.panels.find((one) => one.type === 'positions')!;
+    const kept = panel.settings.tables;
+    const tables = kept && typeof kept === 'object' && !Array.isArray(kept) ? kept : {};
+    return withDesk(held, withSettings(desk, panel.id, { tables: { ...tables, [table]: view } }));
+  };
+  const tableIn = (desk: DeskWorkspaceV2, table: string) =>
+    (desk.panels.find((one) => one.type === 'positions')!.settings.tables as Record<string, unknown> | undefined)?.[table];
+  const viewIn = (book: LayoutsBook, table: string) => tableIn(activeLayout(shown(book)!).desk, table);
+
+  it('opens arranged on a second device: its columns, their order, two sort keys and a filter', async () => {
+    const a = account();
+    await change(await device().open('a', a.io), arrange('positions', VIEW));
+    expect(viewIn(await device().open('a', a.io), 'positions')).toEqual(VIEW);
+  });
+
+  it('signed out, stays on this device and reaches no account', async () => {
+    const a = account();
+    const laptop = device();
+    await change(await laptop.open(null, null), arrange('positions', VIEW));
+    expect(viewIn(await laptop.open(null, null), 'positions')).toEqual(VIEW);
+    expect(a.held.writes).toBe(0);
+  });
+
+  it('a preset whose only change is a table joins the account at the first sign-in, not dropped as untouched', async () => {
+    const a = account();
+    await change(await device().open('a', a.io), make('Scalp'));
+    const laptop = device();
+    laptop.kept.set(LAYOUTS_KEY, JSON.stringify(arrange('positions', VIEW)(first())));
+    const book = await laptop.open('a', a.io);
+    const trades = shown(book)!.layouts.filter((one) => one.desk.preset === 'trade');
+    const kept = trades.map((one) => tableIn(one.desk, 'positions'));
+    expect(kept).toContainEqual(VIEW);
+  });
+});
+
+describe('a Trade the account kept as it shipped before issue 13097', () => {
+  it("opens in Trade's arrangement now, its ticket on the first screen, with nothing written; one arranged since stays", async () => {
+    // Trade as accounts kept it before: the order ticket a window high below the last column.
+    const BEFORE: Record<string, { x: number; y: number; w: number; h: number }> = {
+      account: { x: 0, y: 0, w: 6, h: 10 },
+      markets: { x: 0, y: 10, w: 6, h: 14 },
+      chart: { x: 6, y: 0, w: 12, h: 24 },
+      orders: { x: 18, y: 0, w: 6, h: 11 },
+      positions: { x: 18, y: 11, w: 6, h: 13 },
+      order: { x: 18, y: 24, w: 6, h: 24 },
+    };
+    const savedAt = '2026-12-01T00:00:00.000Z';
+    const shipped = first().layouts.map(({ id, name, desk }) => ({
+      id,
+      name,
+      savedAt,
+      desk: id === 'trade' ? { ...desk, panels: desk.panels.map((p) => ({ ...p, grid: BEFORE[p.id]! })) } : desk,
+    }));
+    const theirs = { ...shipped[0]!, id: 'mine', name: 'Mine', desk: moveBorder(shipped[0]!.desk, '', 17) };
+    const a = account(deskLayoutsValueSchema.parse({ ...EMPTY_DESK_LAYOUTS, perps: { layouts: [...shipped, theirs], active: 'trade' } }));
+    const book = await device().open('a', a.io);
+    const trade = named(book, 'Trade').desk;
+    for (const one of trade.panels) expect(one.grid, one.id).toEqual(first().layouts[0]!.desk.panels.find((p) => p.id === one.id)!.grid);
+    expect(trade.panels.find((p) => p.id === 'order')!.grid).toMatchObject({ y: 0 });
+    // Theirs, arranged since, as they left it: its ticket still below the window.
+    expect(named(book, 'Mine').desk).toEqual(theirs.desk);
+    expect(named(book, 'Mine').desk.panels.find((p) => p.id === 'orders')!.grid).toMatchObject({ x: 17, y: 0 });
+    expect(named(book, 'Mine').desk.panels.find((p) => p.id === 'order')!.grid).toMatchObject({ y: 24 });
+    // Read, not rewritten: the account keeps what it had.
+    expect(a.held.writes).toBe(0);
+  });
+});
+
 describe("a layout the account keeps that this desk can't draw (#12925)", () => {
   it('is counted, left out of the tabs, and kept with the account through a change', async () => {
     const preset = first().layouts[0]!;
@@ -320,5 +398,92 @@ describe("a layout the account keeps that this desk can't draw (#12925)", () => 
     await change(book, make('Scalp'));
     expect(a.names()).toEqual(['Mine', 'Newer', 'Scalp']);
     expect(book.view().hidden).toBe(1);
+  });
+});
+
+describe("the venue Spot desk's layouts: a list of their own (#12916)", () => {
+  /** The Spot desk's first layouts: its own presets only. */
+  const spotFirst = (): PerpLayouts => {
+    const all = first();
+    return { layouts: all.layouts.filter((one) => DESK_SPOT_PRESET_IDS.some((id) => id === one.desk.preset)), active: all.active };
+  };
+  const SPOT_PRESETS = spotFirst().layouts.map((one) => one.name);
+  const changeSpot = async (book: LayoutsBook, update: (held: PerpLayouts) => PerpLayouts) => {
+    book.change(update, book.firstOf(spotFirst()));
+    await settle();
+  };
+
+  it('a save on the Spot desk leaves the Futures list byte for byte as it was, and the reverse', async () => {
+    const a = account();
+    const laptop = device();
+    await change(await laptop.open('a', a.io), make('Scalp'));
+    const perps = JSON.stringify(a.held.value!.perps);
+    expect(a.held.value!.spot).toBeUndefined();
+
+    const spot = await laptop.open('a', a.io, 'spot');
+    expect(shown(spot)).toBeNull();
+    await changeSpot(spot, make('Range'));
+    expect(JSON.stringify(a.held.value!.perps)).toBe(perps);
+    expect(a.held.value!.spot!.layouts.map((one) => one.name)).toEqual([...SPOT_PRESETS, 'Range']);
+    expect(names(spot)).toEqual([...SPOT_PRESETS, 'Range']);
+
+    const spotList = JSON.stringify(a.held.value!.spot);
+    const futures = await laptop.open('a', a.io);
+    expect(names(futures)).toEqual([...PRESETS, 'Scalp']);
+    await change(futures, make('Swing'));
+    expect(JSON.stringify(a.held.value!.spot)).toBe(spotList);
+    expect(a.names()).toEqual([...PRESETS, 'Scalp', 'Swing']);
+    // Opened again, each desk shows its own list and none of the other's.
+    expect(names(await laptop.open('a', a.io, 'spot'))).toEqual([...SPOT_PRESETS, 'Range']);
+    expect(names(await laptop.open('a', a.io))).toEqual([...PRESETS, 'Scalp', 'Swing']);
+  });
+
+  it('each desk keeps its own copy on this device, under its own key, signed in or out', async () => {
+    const a = account();
+    const laptop = device();
+    await changeSpot(await laptop.open(null, null, 'spot'), make('Range'));
+    expect(laptop.kept.has(LAYOUTS_KEY)).toBe(false);
+    expect(JSON.parse(laptop.kept.get(SPOT_LAYOUTS_KEY)!).layouts.map((one: { name: string }) => one.name)).toEqual([
+      ...SPOT_PRESETS,
+      'Range',
+    ]);
+    expect(shown(await laptop.open(null, null))).toBeNull();
+
+    // Signed in, the device's Spot layouts join the account's Spot list only.
+    const spot = await laptop.open('a', a.io, 'spot');
+    expect(names(spot)).toEqual([...SPOT_PRESETS, 'Range']);
+    expect(a.held.value!.perps).toBeUndefined();
+    expect(laptop.kept.has(`${SPOT_LAYOUTS_KEY}:a`)).toBe(true);
+    expect(laptop.kept.has(`${SPOT_LAYOUTS_KEY}.joined`)).toBe(true);
+    expect([`${LAYOUTS_KEY}:a`, `${LAYOUTS_KEY}.joined`].some((key) => laptop.kept.has(key))).toBe(false);
+  });
+
+  it('an older service that refuses the Spot list shows the save as unsaved, keeps it on this device, and sends it on the next good write', async () => {
+    const a = account();
+    const laptop = device();
+    const spot = await laptop.open('a', a.io, 'spot');
+    // What an identity service from before the Spot list says to a record holding one.
+    a.held.refuse = 'identity.preferences_value_invalid';
+    await changeSpot(spot, make('Range'));
+    expect(spot.view().problem).toEqual({ kind: 'unsaved', code: 'identity.preferences_value_invalid' });
+    expect(names(spot)).toEqual([...SPOT_PRESETS, 'Range']);
+    expect(a.held.value).toBeNull();
+    expect(names(await laptop.open('a', a.io, 'spot'))).toEqual([...SPOT_PRESETS, 'Range']);
+    a.held.refuse = null;
+    const next = await laptop.open('a', a.io, 'spot');
+    expect(next.view().problem).toBeNull();
+    expect(a.held.value!.spot!.layouts.map((one) => one.name)).toEqual([...SPOT_PRESETS, 'Range']);
+    expect(a.held.value!.perps).toBeUndefined();
+  });
+
+  it("a Spot layout over the limit is counted against it, and the Spot desk's presets are not", async () => {
+    const a = account();
+    a.held.cap = 1;
+    const spot = await device().open('a', a.io, 'spot');
+    await changeSpot(spot, make('Range'));
+    expect(deskLayoutCount(a.held.value!)).toBe(1);
+    await changeSpot(spot, make('Scalp'));
+    expect(spot.view().problem).toEqual({ kind: 'unsaved', code: 'identity.desk_layout_cap_exceeded' });
+    expect(a.held.value!.spot!.layouts.map((one) => one.name)).toEqual([...SPOT_PRESETS, 'Range']);
   });
 });

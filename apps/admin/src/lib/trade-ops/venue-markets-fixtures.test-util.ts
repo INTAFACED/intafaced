@@ -12,7 +12,7 @@ export const LISTED = {
   reason: 'TEST stop routing',
   recordedAt: '2026-11-09T12:05:00.000Z',
 };
-export const LIMITS = {
+const LIMITS = {
   version: 1,
   maxOrderQty: '2',
   maxOrderNotional: '200',

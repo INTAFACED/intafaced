@@ -3,7 +3,7 @@
  * request, and a freshness chip. Status is a shape plus a word, never colour alone.
  */
 import type { ReactNode } from 'react';
-import { Button, StateBlock, formatAsOf } from '@intafaced/ui/lit';
+import { Button, StateBlock } from '@intafaced/ui/lit';
 import { FreshnessChip } from '@intafaced/ui/lit/templates';
 import type { Words } from './refusals';
 import { VerifyFirstNote } from '../../../shared/verify-first';
@@ -29,10 +29,6 @@ export function Refusal({ words, onRetry }: { words: Words; onRetry?: () => void
 /** Freshness of a polled region. `asOf` null means no good answer (unknown), `refused` means the service said no. */
 export function Freshness({ asOf, refused = false, now }: { asOf: number | null; refused?: boolean; now?: number }) {
   return <FreshnessChip asOf={asOf} refused={refused} staleAfterMs={STALE_AFTER_MS} now={now} showAsOf={asOf !== null} />;
-}
-
-export function asOfText(asOf: number | null): string {
-  return asOf === null ? 'not read' : (formatAsOf(asOf) ?? 'unknown');
 }
 
 /**

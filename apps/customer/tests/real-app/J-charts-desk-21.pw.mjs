@@ -411,7 +411,7 @@ test(`${J} #4 sends /positions and /pnl: the same positions and today's P&L as t
   if (!s.linkedAt) throw new Error(`${J} #1 linked no chat`);
   const { chat, owner } = s;
   const venue = await venueNow();
-  await openVenueRoom(page, { ...s, account: s.who }, '/trade/positions');
+  await openVenueRoom(page, { ...s, account: s.who }, '/trade/futures?open=positions');
   const row = page.getByTestId('positions-all').locator(`tr[data-venue="${venue.id}"][data-symbol="${PERP}"]`);
   await expect(row).toBeVisible({ timeout: 30_000 });
   const cell = async (name) => (await row.locator(`[data-cell="${name}"]`).innerText()).replace(/,/g, '').trim();
@@ -462,6 +462,16 @@ test(`${J} #4 sends /positions and /pnl: the same positions and today's P&L as t
   );
   expect(open, pnl).not.toBeNull();
   expect(sameDecimal(open[1], await cell('unrealised'))).toBe(true);
+
+  // Today's profit in chat is the desk's own figure for today: its P&L calendar's result for this UTC day.
+  await page.getByTestId('perps-layout-add').click();
+  await page.getByTestId('perps-preset-pnl').click();
+  await page.getByRole('button', { name: 'Calendar', exact: true }).click();
+  const deskDay = page.getByTestId('perps-calendar').locator(`[data-day="${dayStart.slice(0, 10)}"]`);
+  await expect(deskDay).toHaveAttribute('data-state', 'result', { timeout: 30_000 });
+  const dayFigure = /: ([+-][\d,.]+) USDC$/.exec(await deskDay.getAttribute('title'));
+  expect(dayFigure, "the desk's figure for today").not.toBeNull();
+  expect(sameDecimal(t[4], dayFigure[1].replace('+', '')), `${t[4]} is what the desk shows for today, ${dayFigure[1]}`).toBe(true);
   await stepPicture(await showChat(page.context(), chat));
 
   // The venue can't be read (the TEST venue's down switch): it is named, and no figures or "no positions" are shown.

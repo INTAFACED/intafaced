@@ -10,7 +10,8 @@
  * directory names and journey file names, never text a record's request or page carried):
  *   { v, mode: 'reach' | 'full', why?, runs: [{ id, head, created }], journeys: [file], full: { [file]: reason },
  *     services: { 'services/svc-x': [journey index] }, packages: { 'packages/x': [journey index] },
- *     customer: { 'apps/customer/src/…': [journey index] }, consumers: { 'packages/x': [consumer dir] },
+ *     customer: { 'apps/customer/src/…': [journey index] }, serviceFiles?: { 'services/svc-x/src/…': [journey index] }
+ *     (each service source file with a function that ran while the journey ran: the records' `code`), consumers: { 'packages/x': [consumer dir] },
  *     dependents: { 'packages/x': [package dir] }, harness: [dir], subscribers: [service dir], money: [dir],
  *     importers?: { 'apps/customer/src/…': [path] } (only the customer files no run recorded), built?: [path],
  *     computed?: [path], screens?: [path] (the screens SCREENS loads only when they open), busLogged?: true (every record it is built from ran with a bus that logs each delivery) }
@@ -102,6 +103,8 @@ const JOURNEY_FILE = /^J-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+(?:-[a-z0-9-]+)?\
 const SERVICE_DIR = /^services\/svc-[a-z0-9-]+$/;
 const PACKAGE_DIR = /^packages\/[a-z0-9-]+$/;
 const CUSTOMER_SRC = /^apps\/customer\/src\/[A-Za-z0-9._@/-]+$/;
+/** A service's own source file as service-reach.mjs records it (`services/svc-x/src/a/b.ts`). */
+const SERVICE_SOURCE = /^services\/svc-[a-z0-9-]+\/src\/[A-Za-z0-9._@/-]+$/;
 /** The bus's subscribe call: a service holding one handles events no request log shows. */
 export const SUBSCRIBES = /\.subscribe\s*\(|\bconsumers\.get\s*\(|\bpullSubscribe\s*\(/;
 
@@ -287,6 +290,7 @@ export function runReach(records, services) {
       services: new Set(),
       packages: new Set(),
       customer: new Set(),
+      code: new Set(),
       incomplete: new Set(),
       due: false,
       after: false,
@@ -304,12 +308,14 @@ export function runReach(records, services) {
       if (own?.customer) o.customer.add(own.customer);
       if (own?.package) o.packages.add(own.package);
     }
+    // A service's own source files with a function that ran while the file ran (service-reach.mjs).
+    for (const c of r.code ?? []) if (SERVICE_SOURCE.test(String(c))) o.code.add(String(c));
   }
   const out = {};
   for (const [f, o] of Object.entries(by)) {
     if (o.incomplete.size) out[f] = { full: `its record is incomplete (${[...o.incomplete].sort().join(', ')})` };
     else if (o.due && !o.after) out[f] = { full: 'its afterAll record never came, so its record is partial' };
-    else out[f] = { services: o.services, packages: o.packages, customer: o.customer };
+    else out[f] = { services: o.services, packages: o.packages, customer: o.customer, code: o.code };
   }
   return out;
 }
@@ -431,7 +437,7 @@ const CUSTOMER_DIR = 'apps/customer/src/';
 /** A test no journeys run runs, so it loads nothing into a journey: a unit test (vitest, node:test) or a helper only unit
  *  tests import (`*.test-util.ts`), and a Playwright file or config inside the customer source (each run by its own
  *  config; the journeys' config runs tests/real-app). */
-const isTest = (f) =>
+export const isTest = (f) =>
   /\.(test|spec|test-util)\.[cm]?[jt]sx?$/.test(f) || (f.startsWith(CUSTOMER_DIR) && /(\.pw\.mjs|playwright\.config\.[cm]?[jt]s)$/.test(f));
 /** The files whose text can name another file to load: scripts, style sheets and pages. */
 const GRAPH_FILE = /\.(?:[cm]?[jt]sx?|mts|cts|css|html?)$/;
@@ -840,10 +846,11 @@ export function buildMap({
   const services_ = {};
   const packages = {};
   const customer = {};
+  const serviceFiles = {};
   for (const f of journeys) {
     let why = null;
     let clean = 0;
-    const union = { services: new Set(), packages: new Set(), customer: new Set() };
+    const union = { services: new Set(), packages: new Set(), customer: new Set(), code: new Set() };
     const counts = speaksFor(whole, f, unbuilt);
     whole.forEach((r, i) => {
       if (why || !r.files.has(f)) return;
@@ -856,7 +863,7 @@ export function buildMap({
       // lacks or passed, or a red test of a file some whole run doesn't hold. This run can't speak for it.
       else {
         clean += 1;
-        for (const k of Object.keys(union)) for (const v of x[k]) union[k].add(v);
+        for (const k of Object.keys(union)) for (const v of x[k] ?? []) union[k].add(v);
       }
     });
     if (!why && !clean)
@@ -870,6 +877,7 @@ export function buildMap({
     for (const d of union.services) (services_[d] ??= []).push(i);
     for (const d of union.packages) (packages[d] ??= []).push(i);
     for (const d of union.customer) (customer[d] ??= []).push(i);
+    for (const d of union.code) (serviceFiles[d] ??= []).push(i);
   }
   const sorted = (o) =>
     Object.fromEntries(
@@ -885,6 +893,9 @@ export function buildMap({
     services: sorted(services_),
     packages: sorted(packages),
     customer: sorted(customer),
+    // Each service source file's own reach (fileReach), only once the records carry it: a map built from runs before the
+    // service recorder (intafaced #9173) is byte for byte what it was.
+    ...(Object.keys(serviceFiles).length ? { serviceFiles: sorted(serviceFiles) } : {}),
     consumers: sorted(consumers),
     dependents: sorted(dependents),
     harness: [...harness].sort(),
@@ -1161,6 +1172,23 @@ export function pathReach(map, path, subscribesHere = false, head = null) {
   }
   if (p.startsWith('apps/admin/')) return { full: 'the admin app, which no record covers' };
   return { full: 'a product path the map does not cover' };
+}
+
+/**
+ * The journeys recorded running this very file, as indices into the map's `journeys`: a customer source file's own
+ * record (`customer`), or a service source file whose functions ran while the journey ran (`serviceFiles`, from the
+ * records' `code`: service-reach.mjs). Empty for anything else, and for a file no record names (new, or never run).
+ * Narrower than pathReach, which reads a service whole, and never used to narrow: a change that reaches a top-level line
+ * every journey ran at the stack's start shows here only where a function of the file ran, so this only adds journeys
+ * to a pull request's bounded set (journey-touch.mjs pullPick), never removes one. (Failure it prevents: #12793 changed
+ * svc-identity's enroll-passkey.ts, which 61 of 410 journeys ran, J-more-catalogue-09 among them; svc-identity as a whole
+ * reaches 408, so the change was full and ran a bounded set of 15 files without it, and J-more-catalogue-09 #7 went red
+ * on main, revert #12811.)
+ */
+export function fileReach(map, path) {
+  const p = String(path);
+  const own = CUSTOMER_SRC.test(p) ? map?.customer?.[p] : SERVICE_SOURCE.test(p) ? map?.serviceFiles?.[p] : null;
+  return Array.isArray(own) ? own : [];
 }
 
 /**

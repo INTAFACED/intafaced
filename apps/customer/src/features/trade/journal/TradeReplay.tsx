@@ -28,7 +28,7 @@ const DAY_MS = 86_400_000;
 export function TradeReplay({ owner, tradeId }: { owner: string; tradeId: string }) {
   const { t } = journalCopy.useCopy();
   const api = useApi();
-  // The journal's own window (JournalRoom), so the trade is found where the journal lists it.
+  // The journal's own window (JournalView), so the trade is found where the journal lists it.
   const [since] = useState(() => new Date(Date.now() - (TRADE_JOURNAL_MAX_DAYS - 1) * DAY_MS).toISOString());
   const read = useResource(
     (signal) => api.call(TRADE_JOURNAL_REPLAY, { owner, since, tradeId }, { signal }),
@@ -198,13 +198,13 @@ function ReplayMarks({
   shown: readonly ReplayMark[];
 }) {
   const { t } = journalCopy.useCopy();
-  const marks: SeriesMark[] = shown.flatMap((m): SeriesMark[] =>
-    m.kind === 'entry'
-      ? [{ time: SECONDS(m.bar), position: 'belowBar', shape: 'arrowUp', token: '--lit-up', text: t('chartEntry') }]
-      : m.kind === 'exit'
-        ? [{ time: SECONDS(m.bar), position: 'aboveBar', shape: 'arrowDown', token: '--lit-down', text: t('chartExit') }]
-        : [],
-  );
+  const marks: SeriesMark[] = shown.flatMap((m): SeriesMark[] => {
+    if (m.kind !== 'entry' && m.kind !== 'exit') return [];
+    const text = t(m.kind === 'entry' ? 'chartEntry' : 'chartExit');
+    return plan.arrows[m.kind] === 'up'
+      ? [{ time: SECONDS(m.bar), position: 'belowBar', shape: 'arrowUp', token: '--lit-up', text }]
+      : [{ time: SECONDS(m.bar), position: 'aboveBar', shape: 'arrowDown', token: '--lit-down', text }];
+  });
   const points = stopLine(plan, drawn).map((p) => ({ time: SECONDS(p.time), value: chartValue(p.value) }));
   const key = `${shown.map((m) => `${m.kind}:${m.bar}`).join(',')}|${points.map((p) => `${p.time}:${p.value}`).join(',')}`;
   useSeriesMarks(host, marks, { token: '--lit-warn-text', points }, key);

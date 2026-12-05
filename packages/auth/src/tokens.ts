@@ -323,8 +323,6 @@ export async function verifyAccessToken(token: string, config: TokenConfig): Pro
   };
 }
 
-// ── Refresh tokens ───────────────────────────────────────────────────────────
-
 /**
  * Refresh tokens are opaque random strings. Only their hash is stored, so a
  * database read never yields a usable credential.

@@ -73,7 +73,6 @@ import { seal } from './guest-requests.js';
 import { refuseCommentSecret, SupportError } from './support-service.js';
 import type { StaffMember } from './desk-staff.js';
 
-// ---------------------------------------------------------------------------------------------------------------------
 // What the chat needs from the rest of the service.
 
 /** The part of the support service a chat uses: the desk's members as they read now, and the request a chat becomes. */
@@ -96,7 +95,7 @@ export interface ChatProfileSource {
 }
 
 /** Identity not wired: every account reads unread, never an invented type. */
-export const UNREAD_PROFILES: ChatProfileSource = { profileOf: async () => null };
+const UNREAD_PROFILES: ChatProfileSource = { profileOf: async () => null };
 
 /**
  * svc-identity's `GET /internal/campaign-participant/:userId` (`campaignParticipantSchema`), which answers the account
@@ -150,7 +149,6 @@ export interface ChatSettings {
   readonly claimSecret: string;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Pure rules.
 
 /** Who can answer now, from the desk's members as they read (the heartbeat window already folded in). */
@@ -162,7 +160,7 @@ export function agentsNow(staff: readonly Pick<StaffMember, 'availability'>[]): 
 
 const b64 = (value: string | Buffer) => Buffer.from(value).toString('base64url');
 const mac = (secret: string, payload: string) => createHmac('sha256', secret).update(`support.chat.identity.v1:${payload}`).digest();
-export const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 
 /** A claim naming one account, signed by svc-support, working until `expiresAt`. */
 export function signIdentityClaim(secret: string, userId: string, expiresAt: Date): string {
@@ -216,7 +214,6 @@ export function transcriptText(messages: readonly Pick<SupportChatMessage, 'auth
   return full.slice(0, max - tail.length) + tail;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // The book: where sessions, messages and enquiries are kept.
 
 export type SessionRow = {
@@ -677,7 +674,6 @@ export class SqlChatBook implements ChatBook {
   }
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // The service.
 
 /** Who is calling a session door: the signed principal's account, if any, and the access token the body carried. */
@@ -855,8 +851,6 @@ export class SupportChat {
     }
     return { status: 'not_connected', code: 'vendor.email', session: this.view(session) };
   }
-
-  // The desk -------------------------------------------------------------------------------------------------------
 
   async inbox(limit: number): Promise<SupportChatDeskSession[]> {
     return (await this.book.openSessions(limit)).map((s) => this.deskView(s));
