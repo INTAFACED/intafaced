@@ -998,6 +998,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         feeAsset: str(f.feeToken, 'feeToken'),
         realisedPnl: perp && !dir.startsWith('Open') ? amt(f.closedPnl, 'closedPnl') : null,
         filledAt: new Date(int(f.time, 'fill time')),
+        ...(perp && typeof f.startPosition === 'string' ? { positionBefore: amt(f.startPosition, 'fill startPosition') } : {}),
       });
     }
     list.sort(
@@ -1017,7 +1018,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   async fundingPayments(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFundingPayment[]>> {
     const seen = new Map<string, { readonly time: number; readonly delta: { [key: string]: Json } }>();
     const sinceMs = since.getTime();
-    let startTime = sinceMs;
+    let startTime = Math.floor(sinceMs / FILLS_GRID_MS) * FILLS_GRID_MS;
     for (;;) {
       const page = arr(await this.info({ type: 'userFunding', user: this.user(account), startTime }), 'funding');
       let added = 0;
@@ -1334,10 +1335,15 @@ export function mapOrderStatus(venueStatus: string): VenueOrderStatus {
  * One entry per order from Hyperliquid's `historicalOrders`, which lists every status change of an order under its `oid`:
  * the entry with the latest `statusTimestamp`, and on equal times a final status over `open` (a filled IOC's
  * two entries share one time). An entry without an `oid` stands alone. The venue's order of entries is kept.
+ *
+ * A stop that fired loses its trigger on its last entry: the venue writes `isTrigger: false`, `triggerPx: "0.0"` and the
+ * time it fired as `timestamp`. Its trigger and the time it was placed are taken
+ * from its earliest entry that still carries the trigger, in whatever order the venue lists them, so it still reads as the stop the person placed.
  */
 function latestEntryPerOrder(raw: readonly Json[]): { [key: string]: Json }[] {
   const entries = raw.map((entry) => obj(entry, 'historical order'));
   const best = new Map<string, { [key: string]: Json }>();
+  const triggers = new Map<string, { [key: string]: Json }>();
   const keyOf = (e: { [key: string]: Json }) => {
     const oid = obj(e.order, 'historical order.order').oid;
     return oid === undefined || oid === null ? null : String(int(oid, 'oid'));
@@ -1347,11 +1353,21 @@ function latestEntryPerOrder(raw: readonly Json[]): { [key: string]: Json }[] {
   for (const e of entries) {
     const key = keyOf(e);
     if (key === null) continue;
+    const order = obj(e.order, 'historical order.order');
+    const was = triggers.get(key);
+    if (order.isTrigger === true && (!was || int(order.timestamp, 'order timestamp') < int(was.timestamp, 'order timestamp')))
+      triggers.set(key, order);
     const kept = best.get(key);
     if (!kept || at(e) > at(kept) || (at(e) === at(kept) && isOpen(kept) && !isOpen(e))) best.set(key, e);
   }
-  return entries.filter((e) => {
+  return entries.flatMap((e) => {
     const key = keyOf(e);
-    return key === null || best.get(key) === e;
+    if (key === null) return [e];
+    if (best.get(key) !== e) return [];
+    const order = obj(e.order, 'historical order.order');
+    const placed = triggers.get(key);
+    if (!placed || order.isTrigger === true) return [e];
+    const { triggerPx = null, timestamp = null } = placed;
+    return [{ ...e, order: { ...order, isTrigger: true, triggered: true, triggerPx, timestamp } }];
   });
 }
