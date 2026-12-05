@@ -36,7 +36,7 @@ export function flowMarketOf(market: Pick<VenueMarket, 'symbol' | 'baseAsset' | 
 /**
  * The venue market as the desk shows its prices at `price`: its tick coarsened by the venue's cap on significant figures
  * (`priceStepOf`), so a spot market whose tick is a hair-thin 0.00000001 reads PURR at 4.5795 to 4 places on the chart,
- * the chart's Buy and Sell keys and the DOM, as its book does, never 4.57950000 (#13866). With no price yet, its tick.
+ * the chart's Buy and Sell keys and the DOM, as its book does, never 4.57950000. With no price yet, its tick.
  * Every step it gives is one the venue takes, so a price picked from these reads is still on the market's tick.
  */
 export function shownMarketAt<M extends { tickSize: string; priceSignificantFigures?: number | null }>(market: M, price: string | null): M {

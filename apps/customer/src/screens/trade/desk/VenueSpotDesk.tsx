@@ -195,7 +195,7 @@ export function VenueSpotDesk({
   const [clickAmount, setClickAmount] = useState('');
   const bestBid = best.data?.value.bid ?? null;
   const bestAsk = best.data?.value.ask ?? null;
-  // Prices on the chart, its Buy and Sell keys and the DOM at the step the venue takes at today's price (#13866).
+  // Prices on the chart, its Buy and Sell keys and the DOM at the step the venue takes at today's price.
   const shownStep = shownMarketAt(market, bestBid ?? bestAsk).tickSize;
   const shown = useMemo(() => ({ ...market, tickSize: shownStep }), [market, shownStep]);
   const flowMarket = useMemo(() => flowMarketOf(shown), [shown]);
