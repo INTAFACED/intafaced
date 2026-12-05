@@ -119,7 +119,7 @@
   white-space: nowrap;
 }
 .api-keys__reason {
-  color: var(--if-text-muted);
+  color: var(--lit-text-2);
 }
 .api-keys__facts {
   margin: 0;
