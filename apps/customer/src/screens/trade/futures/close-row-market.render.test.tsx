@@ -7,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
+import { flatFrame } from './flat-frame.test-util';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -57,6 +58,10 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
 vi.mock('../../../features/session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
+vi.mock('../../../data/venue-market-states', async (original) => ({
+  ...(await original<typeof import('../../../data/venue-market-states')>()),
+  useVenueTickers: () => ({ status: 'empty' }),
+}));
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
 vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
@@ -176,7 +181,9 @@ describe('a position row closes on its own contract while the desk shows another
   it('Close 40% on the ETH-PERP row, with the desk on BTC-PERP, sends 0.021 ETH-PERP and names the close in ETH', async () => {
     root = createRoot(host);
     const mounted = root;
-    act(() => mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" />));
+    act(() =>
+      mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />),
+    );
     const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
     expect(row).not.toBeNull();
     await act(async () => {
@@ -207,7 +214,9 @@ describe('a position close is sent only after its review is confirmed', () => {
   it('Close 40% opens a review naming the size, side, worst price and fees, and sends nothing until Confirm close', async () => {
     root = createRoot(host);
     const mounted = root;
-    act(() => mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" />));
+    act(() =>
+      mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />),
+    );
     const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
     await act(async () => {
       closeButton(row, 'Close 40%').click();
@@ -248,7 +257,9 @@ describe('a position close is sent only after its review is confirmed', () => {
   it('Cancel on the review sends nothing, and a refused preview names its reason and sends nothing', async () => {
     root = createRoot(host);
     const mounted = root;
-    act(() => mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" />));
+    act(() =>
+      mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />),
+    );
     const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
     await act(async () => {
       closeButton(row, 'Close 40%').click();
@@ -271,5 +282,45 @@ describe('a position close is sent only after its review is confirmed', () => {
       'The close was not sent: TEST close tolerance is blank',
     );
     expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Close key is off, with the reason beside it, unless the percent is a whole number from 1 to 100', () => {
+  const RANGE = 'Enter a whole number from 1 to 100.';
+  async function typed(value: string) {
+    root = createRoot(host);
+    const mounted = root;
+    act(() =>
+      mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />),
+    );
+    const close = host.querySelector<HTMLElement>(
+      '[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"] [data-testid="venue-close"]',
+    )!;
+    const box = close.querySelector('input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, value);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    return { close, box };
+  }
+
+  it.each(['0', '150', 'abc', '', '1.5', '-5', '1e1'])('"%s": the key is off and the box says why', async (value) => {
+    const { close, box } = await typed(value);
+    const key = close.querySelector('button')!;
+    expect(key.disabled).toBe(true);
+    expect(key.textContent?.trim()).toBe('Close');
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(box.getAttribute('aria-describedby')!)?.textContent).toBe(RANGE);
+  });
+
+  it.each(['1', '100'])('"%s": the key is on and opens the review', async (value) => {
+    const { close } = await typed(value);
+    const key = closeButton(close.parentElement!, `Close ${value}%`);
+    expect(key.disabled).toBe(false);
+    expect(close.textContent).not.toContain(RANGE);
+    await act(async () => {
+      key.click();
+    });
+    expect(preview).toHaveBeenCalledTimes(1);
   });
 });

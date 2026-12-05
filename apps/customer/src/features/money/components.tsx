@@ -2,7 +2,7 @@ import { t as copyText, Text } from './copy';
 import { useRef, useState, type ReactNode } from 'react';
 import { useNativeFields } from '../../shared/native-fields';
 import { useMounted } from '../../shared/outside';
-import { z, type ZodType } from 'zod';
+import { type ZodType } from 'zod';
 import { currentPreferences } from '../../shared/preferences';
 import { amount, date } from './money-format';
 import { useSession } from '../session';
@@ -37,7 +37,7 @@ function identity(value: object): number {
   return id;
 }
 
-export const PAGE_SIZE = 50;
+const PAGE_SIZE = 50;
 export { amount, date };
 export const funds = (value: string | null | undefined, asset: string) =>
   currentPreferences().hideBalances && value != null ? `•••• ${asset}` : amount(value, asset);
@@ -226,11 +226,6 @@ export const positiveMoney = (asset: string | undefined, name = 'amount', label 
     decimalSchema.safeParse(value).success && parseAmount(value) > 0n
       ? null
       : copyText('components.enter.an.exact.decimal.amount.greater.than'),
-});
-export const uuidField = (name: string, label: string): ActionField => ({
-  name,
-  label,
-  validate: (value) => (z.string().guid().safeParse(value).success ? null : copyText('components.enter.a.valid.id')),
 });
 export const startsField: ActionField = {
   name: 'startsAt',

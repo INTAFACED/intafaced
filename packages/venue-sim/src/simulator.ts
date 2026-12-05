@@ -1796,23 +1796,25 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
   /**
    * The newest `limit` candles of `symbol`'s prints on `interval`, oldest first; an interval with no print is not sent.
-   * When `since` is given, only buckets opening at or after `since` are returned.
+   * When `since` is given, only buckets opening at or after `since` are returned; with `openBefore`, only those before it.
    * TEST: only the prints the simulator keeps (`PRINTS_KEPT`) are counted.
    */
   async candles(
     symbol: string,
     interval: VenueCandleInterval,
-    query: number | { readonly limit: number; readonly since?: Date },
+    query: number | { readonly limit: number; readonly since?: Date; readonly openBefore?: Date },
   ): Promise<AsOf<readonly VenueCandle[]>> {
     this.up();
     const market = this.market(symbol);
     const stepMs = VENUE_CANDLE_INTERVALS[interval] * 1000;
     const limit = typeof query === 'number' ? query : query.limit;
     const sinceMs = typeof query === 'number' ? undefined : query.since?.getTime();
+    const beforeMs = typeof query === 'number' ? undefined : query.openBefore?.getTime();
     const out: VenueCandle[] = [];
     for (const p of this.prints.get(market.symbol) ?? []) {
       const openMs = Math.floor(p.tradedAt.getTime() / stepMs) * stepMs;
       if (sinceMs !== undefined && openMs < sinceMs) continue;
+      if (beforeMs !== undefined && openMs >= beforeMs) continue;
       if (!this.kept('candles', market.symbol, p.tradedAt)) continue;
       const last = out[out.length - 1];
       if (last && last.openAt.getTime() === openMs)
@@ -5122,6 +5124,33 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return min(intent.amount, max(ZERO, sub(held.size, claimed)));
   }
 
+  /**
+   * A resting order's closing share is fixed when it is placed (`closingPart`), locked at its fees alone. When the
+   * position it closes has shrunk since (a reduce-only fill, a liquidation), the part of this fill the position no longer
+   * holds opens instead, and needs its margin: it moves from free into the order's lock now, or, when free can't cover
+   * it, the order can't fill (false).
+   */
+  private coverClosing(market: SimMarketConfig, side: OrderState, qty: Amount): boolean {
+    const closing = side.closing ?? ZERO;
+    if (market.kind !== 'perpetual' || side.order.reduceOnly || closing === ZERO) return true;
+    const held = side.account.positions.get(market.symbol);
+    const against = held && held.size !== ZERO && (held.side === 'long') !== (side.order.side === 'buy') ? held.size : ZERO;
+    const closes = min(qty, closing);
+    const excess = sub(closes, min(closes, against));
+    if (excess === ZERO) return true;
+    const remaining = side.order.remaining;
+    const lockAt = (c: Amount) =>
+      add(mul(side.lockPerUnit, sub(remaining, c), QUOTE_ROUND), mul(side.closeLockPerUnit ?? side.lockPerUnit, c, QUOTE_ROUND));
+    const topUp = max(ZERO, sub(lockAt(sub(closing, excess)), lockAt(closing)));
+    const balance = this.lockBalance(side.account, side.marginAccount, side.order.lockedAsset);
+    if (compare(balance.free, topUp) < 0) return false;
+    balance.free = sub(balance.free, topUp);
+    balance.locked = add(balance.locked, topUp);
+    side.closing = sub(closing, excess);
+    side.order = { ...side.order, locked: add(side.order.locked, topUp) };
+    return true;
+  }
+
   private lockOfNext(o: OrderState, qty: Amount, round: 'floor' | typeof QUOTE_ROUND): { lock: Amount; closing: Amount } {
     const closing = min(qty, o.closing ?? ZERO);
     const lock = add(mul(o.lockPerUnit, sub(qty, closing), round), mul(o.closeLockPerUnit ?? o.lockPerUnit, closing, round));
@@ -5264,6 +5293,11 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
   /** One fill between a resting maker and an incoming taker at the maker's price. */
   private fill(market: SimMarketConfig, maker: OrderState, taker: OrderState, qty: Amount, price: Amount): void {
+    for (const side of [maker, taker])
+      if (!this.coverClosing(market, side, qty)) {
+        this.release(side, 'canceled', 'margin');
+        return;
+      }
     const now = this.clock();
     for (const [side, role] of [
       [maker, 'maker'],
@@ -5424,12 +5458,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         return refused('venue_rejected', 'reduce-only order would open or grow a position');
       if (compare(intent.amount, held.size) > 0) return refused('venue_rejected', 'reduce-only order is larger than the position');
     }
-    const now = this.sourcePrice(market.symbol, trigger.source);
+    const unfilledEntry = parent?.order.filled === ZERO ? parent.order : null;
+    const now = unfilledEntry ? unfilledEntry.price : this.sourcePrice(market.symbol, trigger.source);
     if (now !== null && crossed(intent.side, trigger, now)) {
       const want = (trigger.role === 'take_profit') === (intent.side === 'sell') ? 'above' : 'below';
       return refused(
         'venue_rejected',
-        `a ${trigger.role === 'take_profit' ? 'take profit' : 'stop loss'} on this side must trigger ${want} the ${trigger.source} price ${formatAmount(now)}: this one would fire at once`,
+        `a ${trigger.role === 'take_profit' ? 'take profit' : 'stop loss'} on this side must trigger ${want} the ${unfilledEntry ? "entry's limit" : trigger.source} price ${formatAmount(now)}: this one would fire at once`,
       );
     }
     const { lockAsset, lockPerUnit } = this.orderLock(market, intent, setting, builderFee, state);
@@ -5928,7 +5963,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private release(
     order: OrderState,
     status: UserVenueOrder['status'],
-    cancelReason: 'position_closed' | 'linked' | 'scheduled_cancel' | 'self_trade' | null = null,
+    cancelReason: 'position_closed' | 'linked' | 'scheduled_cancel' | 'self_trade' | 'margin' | null = null,
   ): void {
     const o = order.order;
     if (o.locked !== ZERO) {

@@ -222,11 +222,22 @@ describe('shared venue reads', () => {
       await vi.advanceTimersByTimeAsync(READ_HOLD_MS);
       expect(await first).toEqual({ n: 2 });
       const twice = setup(true, [429, 429]);
+      // The refusal carries the venue's hold as a typed wait, not only in its words.
       const refused = expect(twice.venue.read({ type: 'userFees', user: '0xa' })).rejects.toMatchObject({
-        refusal: { code: 'venue_down' },
+        refusal: { code: 'venue_down', retryAfterSeconds: READ_HOLD_MS / 1000 },
       });
       await vi.advanceTimersByTimeAsync(READ_HOLD_MS);
       await refused;
+      // A read asked while the hold stands is not sent, and says how long is left.
+      twice.tick(1_000);
+      await expect(twice.venue.read({ type: 'openOrders', user: '0xa' })).rejects.toMatchObject({
+        refusal: {
+          code: 'venue_down',
+          detail: `info openOrders not sent: the venue's rate limit holds reads for ${READ_HOLD_MS / 1000 - 1} s more`,
+          retryAfterSeconds: READ_HOLD_MS / 1000 - 1,
+        },
+      });
+      expect(twice.calls).toHaveLength(2);
       // The second 429 holds reads again; once that hold has passed, the read goes and nothing was kept from before.
       twice.tick(READ_HOLD_MS);
       await twice.venue.read({ type: 'userFees', user: '0xa' });

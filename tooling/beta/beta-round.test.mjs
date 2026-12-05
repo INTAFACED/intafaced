@@ -20,6 +20,7 @@ import {
   frontAction,
   frontUnitText,
   moveDue,
+  provenHead,
   readied,
   round,
   slotStart,
@@ -41,6 +42,7 @@ const settingsFor = (ceiling) =>
   `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_CUSTODY_LAYER=off LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000`;
 const SETTINGS = settingsFor(CEILING);
 const NEW = 'b'.repeat(40);
+const THIRD = 'c'.repeat(40);
 const PASS = { ok: true, lines: ['ok   the Customer page carries the TEST banner ("TEST FUNDS")'] };
 
 function home() {
@@ -62,6 +64,7 @@ function fakes(
   {
     head = OLD,
     target = NEW,
+    proven = { sha: target, run: 1, why: "the head of run 1, main's newest finished journeys run" },
     check = PASS,
     checkFor = () => check,
     launch = 0,
@@ -84,6 +87,7 @@ function fakes(
   };
   const io = {
     paidCeiling,
+    proven: () => proven,
     git: (_cwd, ...args) => {
       if (args[0] === 'rev-parse') return { status: 0, stdout: `${args[1] === 'HEAD' ? head : target}\n`, stderr: '' };
       if (args[0] === 'checkout') {
@@ -543,9 +547,43 @@ test('a round 30 minutes after the last update still moves to a moved main, and 
   assert.match(fs.readFileSync(paths.log, 'utf8'), /round: update \(checkout aaaaaaaaa, main bbbbbbbbb\)/);
 });
 
+test("the beta moves only to the head of main's newest finished journeys run, never to a main no run finished on", async () => {
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T08:30:00Z' }));
+  const run = (sha) => ({ sha, run: 7, why: "the head of run 7, main's newest finished journeys run" });
+  // Main is at NEW; the newest finished run is on THIRD, a commit before it: the beta moves to THIRD.
+  const moved = await round(paths, fakes(paths, { proven: run(THIRD) }).io);
+  assert.equal(moved.sha, THIRD);
+  assert.equal(moved.mainAt, NEW);
+  assert.match(moved.why, /the head of run 7/);
+  // The newest finished run is on the commit served, or none is read: no move.
+  for (const proven of [run(THIRD), { sha: null, why: "main's finished journeys runs are unread (gh: 502), so the beta stays" }]) {
+    const { io, seen } = fakes(paths, { head: THIRD, proven });
+    const end = await round(paths, io);
+    assert.ok(!steps(seen).includes('checkout'), 'the checkout does not move');
+    assert.equal(end.sha, THIRD);
+    assert.match(end.why, proven.sha ? /^serves the head of run 7/ : /unread \(gh: 502\)/);
+  }
+});
+
+test("provenHead: a cancelled run, one without its merged report, or one missing a shard's report is passed over", () => {
+  const runs = [
+    { id: 5, run_number: 50, head_sha: 'e', status: 'completed', conclusion: 'cancelled' },
+    { id: 4, run_number: 40, head_sha: 'd', status: 'completed', conclusion: 'failure' },
+    { id: 3, run_number: 30, head_sha: 'c', status: 'completed', conclusion: 'failure' },
+    { id: 2, run_number: 20, head_sha: 'b', status: 'completed', conclusion: 'success' },
+  ];
+  const shards = (n) => Array.from({ length: n }, (_, i) => `real-app-journeys-shard-${i + 1}`);
+  const jobs = [{ name: 'Journeys (shard 1 of 2)' }, { name: 'Journeys (shard 2 of 2)' }];
+  const reports = { 4: shards(2), 3: ['real-app-journeys', ...shards(1)], 2: ['real-app-journeys', ...shards(2)] };
+  const got = provenHead(runs, (id) => ({ jobs, artifacts: reports[id] }));
+  assert.deepEqual([got.sha, got.run], ['b', 20]);
+  assert.equal(provenHead(runs.slice(0, 2), (id) => ({ jobs, artifacts: reports[id] ?? [] })).sha, null);
+  assert.equal(provenHead(runs, (id) => ({ jobs: null, artifacts: reports[id] })).sha, null, 'jobs unread: not whole');
+});
+
 // ── While testers are on: a daily slot, on demand, and back to the last good commit (#11029) ──────────────
 
-const THIRD = 'c'.repeat(40);
 /** Testers are on: someone invited has opened the TEST mailbox (beta-invited.mjs invited.json). */
 const invite = (paths) =>
   fs.writeFileSync(paths.invited, JSON.stringify({ kind: 'intafaced-beta-invited', tokens: { tester1: '2026-11-22T10:00:00Z' } }));

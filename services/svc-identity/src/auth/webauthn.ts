@@ -111,7 +111,7 @@ export function b64urlDecode(input: string): Buffer {
 
 // ── challenge store ──────────────────────────────────────────────────────────
 
-export type ChallengeKind = 'registration' | 'authentication' | 'step-up' | 'second-step';
+export type ChallengeKind = 'registration' | 'authentication' | 'step-up' | 'second-step' | 'owner-proof';
 
 export interface ChallengeEntry {
   challenge: string;

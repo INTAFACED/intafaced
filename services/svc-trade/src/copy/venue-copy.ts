@@ -34,7 +34,7 @@ import {
   type UserVenueAccount,
   type UserVenueFill,
   type UserVenueOrder,
-  type VenueOrderStatus,
+  VENUE_ORDER_FINAL,
 } from '@intafaced/venue-contracts';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
@@ -186,9 +186,6 @@ export const venueFlattenKey = (followId: string, leaderFillId: string) => `copy
 function closesOf(rows: readonly StoredVenueAction[], prefix: string): StoredVenueAction[] {
   return rows.filter((r) => r.businessKey === prefix || r.businessKey.startsWith(`${prefix}:`) || r.businessKey.startsWith(`${prefix}#`));
 }
-
-/** Venue statuses after which an order fills no more; typed by the venue's own spelling (`canceled`), so a misspelt one does not compile. */
-const FINAL: ReadonlySet<VenueOrderStatus> = new Set<VenueOrderStatus>(['filled', 'canceled', 'expired', 'rejected']);
 
 // ── the desk ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -403,7 +400,7 @@ export class VenueCopy {
       // Signed and not on the venue's record yet: its outcome is not known, so all of it may still sell.
       return { filled, feeInBase, pending: intent.amount - filled > 0n ? intent.amount - filled : 0n, final: false, order: null };
     }
-    const final = FINAL.has(order.status);
+    const final = VENUE_ORDER_FINAL[order.status];
     return { filled, feeInBase, pending: final ? 0n : order.remaining, final, order };
   }
 
@@ -455,6 +452,23 @@ export class VenueCopy {
     }
     const reportedBy = { venue: b.venue.venue.displayName, test: isTestVenue(b.venue.venue), asOf };
     return allocateCopiedPositions({ buys, targeted, untargeted }).map((p) => ({ ...p, reportedBy }));
+  }
+
+  /**
+   * How many of a venue follow's copies may still fill, judged on the venue's own record of each copy's key:
+   * a copy never signed, definitely refused, or in a final venue status is closed; one signed and not on the venue's
+   * record yet counts as open, since its outcome is not known. Null when the follow is not a venue follow.
+   */
+  async openCopies(followId: string, followerId: string): Promise<number | null> {
+    const b = await this.bound(followId);
+    if (!b) return null;
+    if (b.binding.followerId !== followerId) throw new CopyError('Follow not found', 'trade.copy_not_following');
+    let open = 0;
+    for (const m of await this.deps.placedMirrors(followId)) {
+      const state = await this.keyState(b, await this.deps.actions.find(followerId, m.orderKey), [], '');
+      if (!state.final) open += 1;
+    }
+    return open;
   }
 
   /** The copies of one follow as the follower sees them: each one's venue order, as the venue reports it. */

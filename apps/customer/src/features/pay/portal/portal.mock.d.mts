@@ -1,7 +1,6 @@
 export const USER_ID: string;
 export const TEST_TOTP_CODE: string;
 export const OWNER_SCOPES: string[];
-export const OWNER_SCOPES_WITH_MONEY: string[];
 export function accessTokenFor(scopes?: string[]): string;
 export function createPortalMock(
   scenario?: string,

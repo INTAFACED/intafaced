@@ -802,6 +802,8 @@ export interface VenueRefusal {
   readonly code: VenueRefusalCode;
   /** The venue's own words, or ours where the refusal is ours. Never a raw code alone. */
   readonly detail: string;
+  /** Whole seconds until asking again can help, when the venue named it (its rate limit holding reads); absent otherwise. */
+  readonly retryAfterSeconds?: number;
 }
 
 export class VenueRefusalError extends Error {
@@ -906,6 +908,12 @@ export interface UserVenueFill {
   /** Realised result the venue reports for a closing fill; `null` on an opening fill or spot. */
   readonly realisedPnl: Amount | null;
   readonly filledAt: Date;
+  /**
+   * The signed position on the fill's market just before it, as the venue reports it on the fill (above zero: long).
+   * Absent where the venue names none. The trade journal pairs fills from it (svc-trade trade-journal.ts), so a
+   * position read taken at another moment than the fills never shifts the pairing.
+   */
+  readonly positionBefore?: Amount;
 }
 
 export interface UserVenueOrder {
@@ -940,9 +948,10 @@ export interface UserVenueOrder {
    * other trigger order attached to the same entry filled first, so this one never closes what that one already did;
    * `scheduled_cancel` when the account's scheduled cancel (`schedule_cancel`, J-cex-spot-07) reached its time;
    * `self_trade` when the account's own new order would have traded with it and the venue's self-trade rule
-   * (`selfTrade`, `cancel_resting`) cancelled it instead (J-derivatives-04 #7).
+   * (`selfTrade`, `cancel_resting`) cancelled it instead (J-derivatives-04 #7); `margin` when, at its fill, the account
+   * no longer had the margin for what it would open (the position it was to close had shrunk since it was placed).
    */
-  readonly cancelReason?: 'position_closed' | 'linked' | 'scheduled_cancel' | 'self_trade' | null;
+  readonly cancelReason?: 'position_closed' | 'linked' | 'scheduled_cancel' | 'self_trade' | 'margin' | null;
   /** Where the order came from, as the venue reports it (J-derivatives-04 #2). Absent on an older adapter. */
   readonly origin?: VenueOrderOrigin;
   /** The venue's own id for what placed it (e.g. a liquidation part id `liq-1-1`), when not the person directly. */
@@ -1059,6 +1068,11 @@ export interface UserVenueAccountSummary {
    * already counted. Absent where the venue reports none: the app then refuses a move out before anything is signed.
    */
   readonly withdrawable?: Amount;
+  /**
+   * What the account's cross positions can lose before the venue liquidates them: its cross value less their maintenance
+   * requirement. `known: false` where the venue's answer doesn't give it; absent where the adapter reads none.
+   */
+  readonly crossAvailable?: MaybeKnown<Amount>;
   /**
    * The account's cross margin as the venue judges it (J-derivatives-26), or `null` with no cross position open (and on a
    * venue that reads none). Absent where the venue reports no cross figure at all.
@@ -1652,6 +1666,11 @@ export interface UserVenueMarginTier {
   readonly fromNotional: Amount;
   readonly maxLeverageBps: number;
   readonly maintenanceRate: Amount;
+  /**
+   * Taken off `notional * maintenanceRate` at this tier, on a venue that judges a position on its value at the mark
+   * (`position-liquidation.ts`). Absent: the venue takes the rate on the position's entry value, with nothing off.
+   */
+  readonly maintenanceDeduction?: Amount;
 }
 
 /**
@@ -1964,12 +1983,13 @@ export interface VenuePerpetualPrice {
 }
 
 /**
- * A spot market's last 24 hours as the venue publishes them in one public read, no account: the day's highest and lowest
- * price and its volume in the base asset (`baseVolume`) and in the quote asset (`volume`). A figure the venue does not
- * publish is left out, never made from a part of the day (a tape that answers only its newest trades).
+ * A spot market's last 24 hours as the venue publishes them in one public read, no account: its price 24 hours
+ * ago (`openPrice`), the day's highest and lowest price and its volume in the base asset (`baseVolume`) and in the quote
+ * asset (`volume`). A figure the venue does not publish is left out, never made from a part of the day (a tape that answers only its newest trades).
  */
 export interface VenueSpotDay {
   readonly symbol: string;
+  readonly openPrice?: Amount;
   readonly highPrice?: Amount;
   readonly lowPrice?: Amount;
   readonly baseVolume?: Amount;
@@ -2255,9 +2275,10 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly cancelsPerAction?: number;
   /**
    * The venue's own scheduled cancel (`schedule_cancel`, J-cex-spot-07): declared, with the least time ahead it accepts a
-   * cancel time (`minLeadMs`). A venue that declares none offers no scheduled cancel, and the app says so.
+   * cancel time (`minLeadMs`) and, where the venue publishes one, the most times a day it fires one for an account
+   * (`firesPerDay`). A venue that declares none offers no scheduled cancel, and the app says so.
    */
-  readonly scheduledCancel?: { readonly minLeadMs: number };
+  readonly scheduledCancel?: { readonly minLeadMs: number; readonly firesPerDay?: number };
   /**
    * The position modes this venue offers (J-derivatives-05 #3): `one_way` holds one net position per contract, `hedge` a
    * long and a short side by side. A venue that declares none is read as one-way only (`positionModesOf`): a mode nobody
@@ -2277,6 +2298,19 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    */
   readonly tradesSignedBy?: VenueTradeSigner;
   readonly withdrawalAssets?: Readonly<Record<string, string>>;
+  /**
+   * The chain a withdrawal from this venue is paid on, to the person's own wallet (INTAFACED/intafaced#13178): where the
+   * venue's bridge or sender pays it, which can differ from the network the wallet signs on. A move that forwards what
+   * arrived to a pay-in on another chain is refused before anything is signed. A venue that declares none has no payout
+   * chain promised for it (`withdrawalChainOf` reads null).
+   */
+  readonly withdrawalChainId?: number;
+}
+
+/** The chain `venue` pays a withdrawal on, as it declares it; null when it declares none or what it declares is no chain id. */
+export function withdrawalChainOf(venue: Pick<UserVenueDescriptor, 'withdrawalChainId'>): number | null {
+  const id = venue.withdrawalChainId;
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
 export type VenueTradeSigner = 'owner_wallet' | 'session_key';
@@ -2303,6 +2337,38 @@ export function positionModesOf(venue: UserVenueDescriptor): readonly VenuePosit
 }
 
 /** The venue's scheduled cancel as it records it for one account: when it cancels, and what it last did. */
+/**
+ * The scheduled cancels signed for one account through svc-trade's door and the venue's answers, from svc-trade's store:
+ * kept across restarts and shared by every instance, unlike anything an adapter holds in memory.
+ */
+export interface SignedScheduledCancels {
+  /** A signed change whose answer is not known, with no answered change after it: the schedule is not known. */
+  readonly unanswered: boolean;
+  /** Each change the venue accepted, oldest first: when it was prepared, and the time it set (`null`: removed). */
+  readonly accepted: readonly { readonly preparedAt: Date; readonly cancelsAt: Date | null }[];
+}
+
+/**
+ * The record from each scheduled cancel signed for one account, oldest first: when it was prepared, its intent, and the
+ * venue's answer (`null`: none recorded yet, so it may have gone out). A later definite answer makes an earlier lost one
+ * moot, as the venue holds one schedule and the later change replaced it.
+ */
+export function signedScheduledCancelsOf(
+  sent: readonly { readonly preparedAt: Date; readonly intent: ScheduleCancelIntent; readonly outcome: VenueSubmitOutcome | null }[],
+): SignedScheduledCancels {
+  let unanswered = false;
+  const accepted: { preparedAt: Date; cancelsAt: Date | null }[] = [];
+  for (const { preparedAt, intent, outcome } of sent) {
+    if (!outcome?.definite) {
+      unanswered = true;
+      continue;
+    }
+    unanswered = false;
+    if (outcome.accepted) accepted.push({ preparedAt, cancelsAt: intent.time === null ? null : new Date(intent.time) });
+  }
+  return { unanswered, accepted };
+}
+
 export interface UserVenueScheduledCancel {
   /** When the venue cancels every open order of the account; `null` when nothing is scheduled. */
   readonly cancelsAt: Date | null;
@@ -2412,13 +2478,14 @@ export interface UserVenue {
   /**
    * The newest `limit` candles of `symbol`'s own prints on `interval`, oldest first, no account (J-cex-spot-01 #5: the
    * desk's chart; J-charts-desk-01: the chart workbench). When `since` is given, only candles whose bucket starts at or
-   * after `since` are returned (at most the newest `limit` of those). Refuses `unknown_market` for a symbol it does not
+   * after `since` are returned (at most the newest `limit` of those). When `openBefore` is given, only candles that open before
+   * it: a chart dragged back reads its older candles a page at a time, and an empty answer is the venue's end. Refuses `unknown_market` for a symbol it does not
    * list. Optional, as `trades`.
    */
   candles?(
     symbol: string,
     interval: VenueCandleInterval,
-    query: number | { readonly limit: number; readonly since?: Date },
+    query: number | { readonly limit: number; readonly since?: Date; readonly openBefore?: Date },
   ): Promise<AsOf<readonly VenueCandle[]>>;
 
   // ── signed actions ─────────────────────────────────────────────────────
@@ -2512,9 +2579,11 @@ export interface UserVenue {
 
   /**
    * The venue's scheduled cancel for this account (J-cex-spot-07), as the venue records it. Present only on a venue whose
-   * descriptor declares `scheduledCancel`.
+   * descriptor declares `scheduledCancel`. `signed` is svc-trade's own record of the scheduled cancels signed for the
+   * account through its door: a venue that publishes no read of the schedule it holds answers from it, and without it
+   * says the schedule is not known; a venue that reads its own schedule ignores it.
    */
-  scheduledCancel?(account: UserVenueAccount): Promise<AsOf<UserVenueScheduledCancel>>;
+  scheduledCancel?(account: UserVenueAccount, signed?: SignedScheduledCancels): Promise<AsOf<UserVenueScheduledCancel>>;
   /**
    * The venue's published fee tiers, and with an account its tier, counted volume and rates as the venue reports them
    * (J-cex-spot-10 #2 #6). Absent on an adapter that does not read them; the door then refuses `not_offered`.

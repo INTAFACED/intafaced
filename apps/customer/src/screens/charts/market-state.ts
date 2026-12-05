@@ -13,8 +13,6 @@ import type { Loadable } from '../../data/types';
 import { readServerClock } from '../../shared/server-clock';
 import { STATE_POLL_MS, type BookHaltView, type LifecycleView } from './data-status';
 
-export { STATE_POLL_MS };
-
 const OFF: Loadable<never> = { status: 'empty' };
 
 /** The server clock is read less often: its offset moves slowly. */

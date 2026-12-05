@@ -60,7 +60,7 @@ export function embeddedRefusal(failure: Failed, provider: ProtocolEmbeddedWalle
     case 'wallet.embedded_provider_unwired':
       return said('unwiredTitle', 'unwiredBody');
     case 'wallet.embedded_provider_down':
-      return { ...said('downTitle', 'downBody'), variant: 'unreachable' };
+      return { ...said('downTitle', 'downNothingBody'), variant: 'unreachable' };
     case 'wallet.embedded_wallet_mismatch':
       return said('mismatchTitle', 'mismatchBody');
     case 'denied.region_blocked':
@@ -75,15 +75,18 @@ export function embeddedRefusal(failure: Failed, provider: ProtocolEmbeddedWalle
   }
 }
 
-/** A failure at the provider or the passkey, on this device, in the room's words. The provider is named. */
-export function clientRefusal(failure: ClientFailure, provider: ProtocolEmbeddedWalletProvider | null, t: T): Refusal {
+/**
+ * A failure at the provider or the passkey, on this device, in the room's words. The provider is named. A provider that
+ * stopped answering is said to have done nothing only when that is known (`nothingSent`).
+ */
+export function clientRefusal(failure: ClientFailure, provider: ProtocolEmbeddedWalletProvider | null, t: T, nothingSent = false): Refusal {
   const name = providerName(provider, t);
   switch (failure) {
     case 'down':
       return {
         variant: 'unreachable',
         title: t('downTitle'),
-        body: t('downBody', { provider: name }),
+        body: t(nothingSent ? 'downNothingBody' : 'downBody', { provider: name }),
         reference: 'wallet.embedded_provider_down',
       };
     case 'busy':
@@ -99,6 +102,8 @@ export function clientRefusal(failure: ClientFailure, provider: ProtocolEmbedded
       return { variant: 'refused', title: t('unsupportedTitle'), body: t('unsupportedBody'), reference: 'passkey_unsupported' };
     case 'chain':
       return { variant: 'refused', title: t('chainTitle'), body: t('chainBody'), reference: 'chain_refused' };
+    case 'in_doubt':
+      return { variant: 'refused', title: t('inDoubtTitle'), body: t('inDoubtBody'), reference: 'wallet.send_in_doubt' };
     case 'spent':
       return { variant: 'refused', title: t('spentTitle'), body: t('spentBody', { provider: name }), reference: 'wallet.export_spent' };
     default:
@@ -196,7 +201,7 @@ export function EmbeddedWalletRoom() {
       let passkey = pendingPasskey.current;
       if (!passkey) {
         const made = await latestClient.createPasskey();
-        if (!made.ok) return setRefusal(clientRefusal(made.failure, latest.data.provider, t));
+        if (!made.ok) return setRefusal(clientRefusal(made.failure, latest.data.provider, t, made.nothingSent));
         passkey = pendingPasskey.current = made.data;
       }
       const result = await embedded.create(passkey);
@@ -216,7 +221,7 @@ export function EmbeddedWalletRoom() {
       const challenge = await venue.challenge({ address: wallet.address, origin: window.location.origin });
       if (!challenge.ok) return setRefusal(venueRefusal(challenge, venueCopy.t));
       const signed = await client.signMessage(wallet.providerWalletId, challenge.data.message);
-      if (!signed.ok) return setRefusal(clientRefusal(signed.failure, provider, t));
+      if (!signed.ok) return setRefusal(clientRefusal(signed.failure, provider, t, signed.nothingSent));
       const result = await venue.open({ challenge: challenge.data.challenge, signature: signed.data.signature });
       if (!result.ok) return setRefusal(venueRefusal(result, venueCopy.t));
       setOpened(result.data);
@@ -229,7 +234,7 @@ export function EmbeddedWalletRoom() {
       const result = await client.exportKey(wallet.providerWalletId);
       if (!result.ok) {
         setExported(null);
-        return setRefusal(clientRefusal(result.failure, provider, t));
+        return setRefusal(clientRefusal(result.failure, provider, t, result.nothingSent));
       }
       setExported(result.data.privateKey);
     });
@@ -238,7 +243,7 @@ export function EmbeddedWalletRoom() {
     once(async () => {
       if (!wallet || !client) return;
       const result = await client.addRecoveryPasskey(wallet.providerWalletId);
-      if (!result.ok) return setRefusal(clientRefusal(result.failure, provider, t));
+      if (!result.ok) return setRefusal(clientRefusal(result.failure, provider, t, result.nothingSent));
       setNotice(t('recoveryAdded', { provider: name, count: String(result.data.passkeys) }));
     });
 
@@ -265,14 +270,14 @@ export function EmbeddedWalletRoom() {
           variant: 'unreachable',
           title: t('readFailedTitle'),
           body: t('readFailedBody'),
-          reference: codeOf(failure) ?? failure.reason,
-          action: { label: t('tryAgain'), href: '/wallet/embedded' },
+          reference: codeOf(failure),
+          action: { label: t('tryAgain'), href: '/wallet/embedded', onPress: status.reload },
         },
       };
     }
     if (refusal) return { kind: 'ready', partial: { missing: refusal } };
     return { kind: 'ready' };
-  }, [userId, status.resource, refusal, t]);
+  }, [userId, status.resource, status.reload, refusal, t]);
 
   const time = (iso: string) => localeDateTime(new Date(iso));
   const current = wallet ? 2 : busy ? 1 : 0;
@@ -339,7 +344,7 @@ export function EmbeddedWalletRoom() {
                     userId={userId}
                     wallet={wallet}
                     client={client}
-                    providerFailure={(failure) => clientRefusal(failure, provider, t).body}
+                    providerFailure={(failure, nothingSent) => clientRefusal(failure, provider, t, nothingSent).body}
                     t={t}
                   />
                 ) : null}
@@ -385,7 +390,7 @@ export function EmbeddedWalletRoom() {
               wallet={wallet}
               client={client}
               gasSponsorCode={read?.gasSponsor.code ?? GAS_SPONSOR_UNSET}
-              providerFailure={(failure) => clientRefusal(failure, provider, t).body}
+              providerFailure={(failure, nothingSent) => clientRefusal(failure, provider, t, nothingSent).body}
             />
           ) : null}
         </>
