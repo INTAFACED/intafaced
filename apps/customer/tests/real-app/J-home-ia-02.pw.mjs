@@ -604,8 +604,15 @@ test(`${J} #8 a deep link while signed out: public rooms open, private rooms ask
   await expect(main.getByRole('heading', { level: 1, name: 'How can we help?', exact: true })).toBeVisible();
   await expect(main.getByRole('textbox', { name: 'Search answers', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toHaveCount(0);
-  await page.goto('/trade');
+  // The landing page's own Markets door opens the Markets list, not "Page not found".
+  await page.goto('/');
+  await page
+    .getByRole('navigation', { name: 'Public navigation', exact: true })
+    .first()
+    .getByRole('link', { name: 'Markets', exact: true })
+    .click();
   await expect(page).toHaveURL(/\/trade$/);
+  await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toHaveCount(0);
   const markets = page.getByRole('grid', { name: 'Markets', exact: true });
   await expect(markets).toBeVisible();
   await expect(
