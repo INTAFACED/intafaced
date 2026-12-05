@@ -574,7 +574,7 @@
 }
 .bd-cal__item[data-status='failed'],
 .bd-cal__item[data-status='refused'] {
-  border-left-color: var(--color-negative);
+  border-inline-start-color: var(--lit-down);
 }
 .bd-cal__item[data-status='skipped'],
 .bd-cal__item[data-status='paused'] {

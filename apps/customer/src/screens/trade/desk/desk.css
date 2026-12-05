@@ -1677,7 +1677,7 @@
     cursor: pointer;
   }
   .dk-layouts-btn[aria-expanded='true'] {
-    border-color: var(--if-accent);
+    border-color: var(--lit-accent);
   }
   .dk-layouts-pop {
     display: grid;
@@ -1706,7 +1706,7 @@
     inline-size: 1rem;
     block-size: 1rem;
     margin: 0;
-    accent-color: var(--if-accent);
+    accent-color: var(--lit-accent);
   }
   .dk-layouts-actions {
     display: flex;
@@ -1832,7 +1832,7 @@
   }
   .if-desk[data-arranging='true'] [data-widget] {
     position: relative;
-    outline: 1px dashed var(--if-accent);
+    outline: 1px dashed var(--lit-accent);
     outline-offset: -1px;
   }
   .dk-arrange-move {
@@ -1850,7 +1850,7 @@
     inset-inline-end: 0;
     z-index: 20;
     inline-size: 0.5rem;
-    background: var(--if-accent);
+    background: var(--lit-accent);
     opacity: 0.6;
     cursor: col-resize;
     touch-action: none;
