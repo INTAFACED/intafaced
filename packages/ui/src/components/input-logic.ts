@@ -6,18 +6,19 @@
  *
  * Typing (readTypedDecimal): a "," and a "." are the same decimal mark, so "0,02"
  * is 0.02, except where the other mark could be a thousands separator ("1,000" or
- * "12,345" on a "." keyboard): that is refused, never read as 1 or 12.345. Text
- * that is not an amount the field takes (a second mark, more decimals than
- * `precision`, a mark where only whole numbers go, a letter or a minus sign)
- * is never turned into a different number: the box keeps it as typed, says why,
- * and holds no value until it is fixed, so the digits after a refused key never
- * join on ("0,02" is never 2). Paste is cleaned by
+ * "12,345" on a "." keyboard): that is refused, never read as 1 or 12.345. A key
+ * that adds a decimal past `precision` cannot be typed: the box keeps what it
+ * showed (finerThanPrecision in decimal-draft.ts). Other text that is not an
+ * amount the field takes (a second mark, a mark where only whole numbers go, a
+ * letter or a minus sign) is never turned into a different number: the box keeps
+ * it as typed, says why, and holds no value until it is fixed, so the digits after
+ * a refused key never join on ("0,02" is never 2). Paste is cleaned by
  * parsePasted and cut DOWN to `precision`.
  */
 import { parsePasted, parseTyped, stepDecimal, toDisplay, type DecimalSeparator } from './amount-input-logic.js';
 
 export interface DecimalOptions {
-  /** Max decimals. Typing more is refused; pasting more is cut off (down). */
+  /** Max decimals. A key that types more is refused; pasting more is cut off (down). */
   precision: number;
   /** The person's decimal mark while typing. Default ".". The value stays canonical. */
   decimalSeparator?: DecimalSeparator;
