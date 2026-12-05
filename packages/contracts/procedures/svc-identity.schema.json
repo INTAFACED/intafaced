@@ -33834,6 +33834,9 @@
                           }
                         },
                         "additionalProperties": false
+                      },
+                      "deskKeys": {
+                        "type": "boolean"
                       }
                     },
                     "additionalProperties": false
@@ -37300,6 +37303,9 @@
                           }
                         },
                         "additionalProperties": false
+                      },
+                      "deskKeys": {
+                        "type": "boolean"
                       }
                     },
                     "additionalProperties": false

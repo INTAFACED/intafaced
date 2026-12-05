@@ -216,7 +216,7 @@ function DailyLossPage({ owner }: { owner: string | null }) {
   );
 }
 
-/** Display: the theme (dark only in the beta), accessible colours, the sounds and privacy mode, all in the account's view record. */
+/** Display: the theme (dark only in the beta), accessible colours, privacy mode, the desk's single keys and the sounds, all in the account's view record. */
 function DisplayPage() {
   const { t } = perpsSettingsCopy.useCopy();
   const view = usePreferences();
@@ -248,6 +248,13 @@ function DisplayPage() {
         onChange={(next) => savePreferences({ hideBalances: next })}
         testId="perps-settings-privacy"
       />
+      <SwitchRow
+        label={t('Single keys')}
+        help={t('Single keys note')}
+        checked={view.deskKeys}
+        onChange={(next) => savePreferences({ deskKeys: next })}
+        testId="perps-settings-desk-keys"
+      />
       <div className="lo-stack-gap" />
       <div role="group" aria-label={t('Sounds')}>
         <div className="lo-section-title">{t('Sounds')}</div>
@@ -270,7 +277,9 @@ function DisplayPage() {
       </div>
       <ResetKey
         testId="perps-settings-display-reset"
-        onClick={() => savePreferences({ accessibleColours: false, hideBalances: false, soundLoading: false, soundTrading: false })}
+        onClick={() =>
+          savePreferences({ accessibleColours: false, hideBalances: false, soundLoading: false, soundTrading: false, deskKeys: true })
+        }
       >
         {t('Reset')}
       </ResetKey>

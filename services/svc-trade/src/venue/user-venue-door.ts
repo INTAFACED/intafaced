@@ -66,6 +66,7 @@ import {
   withOwnOrderLabel,
   triggerChangeRule,
   type VenueOrderType,
+  VENUE_ORDER_FINAL,
 } from '@intafaced/venue-contracts';
 import { requireMarketSlippageCapBps } from '../spot/risk.js';
 import { TradeError, type PublicTapePrint } from '../spot/types.js';
@@ -473,6 +474,19 @@ function refusedApproval(row: StoredVenueAction): boolean {
 const refusedOrder = refusedApproval;
 /** A retried order's later tries are stored under `<its key>:retry:<n>` (`retryOrderKey`). */
 const ORDER_RETRY_INFIX = ':retry:';
+/**
+ * A cancel that was signed and is not known to have been taken: its answer was lost, or the venue refused it.
+ * A cancel is safe to send twice (the second finds the order gone), so the next press is a new try under its own key,
+ * never the stuck one replayed: a lost answer must never leave a stop the person can no longer move or cancel.
+ */
+const cancelNotTaken = (row: StoredVenueAction): boolean =>
+  row.signature !== null && !(row.lastOutcome?.definite === true && row.lastOutcome.accepted);
+/**
+ * A press by the person, not one of our own senders (an agent account, a live run, Convert, the protection engine), which
+ * prepare and submit a cancel under the key they chose and read its stored answer themselves.
+ */
+const personPresses = (caller: DoorCaller): boolean =>
+  !caller.agentAccount && !caller.liveRun && !caller.convert && !caller.protectionEngine;
 
 /** The key a fixed agent's approval was first prepared under: a retry's `:<n>` taken off (`fixedAgentApprovalKey`). */
 const approvalBase = (key: string) => key.replace(/:\d+$/, '');
@@ -1117,8 +1131,6 @@ async function assertSignatureRecovers(
   }
 }
 
-/** An order in one of these states is finished at the venue: nothing it does changes its record again. */
-const FINISHED_ORDER: ReadonlySet<UserVenueOrder['status']> = new Set(['filled', 'canceled', 'rejected', 'expired']);
 /** How many finished orders' answers one door keeps, the oldest dropped first. */
 const FINISHED_ORDERS_KEPT = 20_000;
 
@@ -1128,7 +1140,7 @@ export class UserVenueDoor {
   connectedVenueId: string | null = null;
 
   /**
-   * The venue's answer about an order sent through this door once it is finished (`FINISHED_ORDER`), by venue, account
+   * The venue's answer about an order sent through this door once it is finished (`VENUE_ORDER_FINAL`), by venue, account
    * and client id: a finished order's record never changes, so it is never asked about again. Open desks list every
    * order they sent every 2 s (protections, orders by key), and each open order is still read each time.
    */
@@ -2538,8 +2550,10 @@ export class UserVenueDoor {
     if (intent.kind === 'move_trigger') assertMoveTriggerIntent(intent);
     const key =
       req.retryRefused === true && intent.kind === 'place_order'
-        ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey))
-        : this.businessKey(intent, req.actionKey);
+        ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), refusedOrder)
+        : (intent.kind === 'cancel_order' || intent.kind === 'cancel_orders') && personPresses(caller)
+          ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), cancelNotTaken)
+          : this.businessKey(intent, req.actionKey);
     const deadlineAt = parseRequestDeadline(req.requestDeadline);
     // J-cex-spot-04 #7: a fresh action whose request deadline has passed is refused before any step-up, venue call or
     // hold. A replay of an already-stored key is waived so retries still see their stored action.
@@ -2852,9 +2866,10 @@ export class UserVenueDoor {
    * approval: its own key the first time; the latest try's key while that try is unsent, unanswered or taken, so an order
    * the venue took or may have taken is never sent again; and `<key>:retry:<n>` once the venue definitely refused the
    * latest try, which placed nothing. Every try keeps the order's client order key, so the venue sees the same client
-   * order id each time (J-derivatives-33 #5), and each try's own row answers its own stored outcome.
+   * order id each time (J-derivatives-33 #5), and each try's own row answers its own stored outcome. A cancel takes a new
+   * try once the latest is signed and not known to be taken (`cancelNotTaken`): it names the same order each time.
    */
-  private async retryOrderKey(principal: Principal, base: string): Promise<string> {
+  private async retryOrderKey(principal: Principal, base: string, next: (latest: StoredVenueAction) => boolean): Promise<string> {
     const prefix = `${base}${ORDER_RETRY_INFIX}`;
     const first = await this.deps.store.find(principal.userId, base);
     if (first === null) return base;
@@ -2863,7 +2878,7 @@ export class UserVenueDoor {
       Number.isInteger(n(r.businessKey)),
     );
     const latest = tries.reduce((a, r) => (n(r.businessKey) > n(a.businessKey) ? r : a));
-    return refusedOrder(latest) ? `${prefix}${n(latest.businessKey) + 1}` : latest.businessKey;
+    return next(latest) ? `${prefix}${n(latest.businessKey) + 1}` : latest.businessKey;
   }
 
   /** Every stored action of this person under keys starting `prefix`: what a revoke reads the assistant's orders by (#12). */
@@ -3349,7 +3364,7 @@ export class UserVenueDoor {
           this.deps.now(),
         );
       }
-      if (FINISHED_ORDER.has(read.value.status)) this.keepFinished(doneKey, { value: read.value, asOf: read.asOf });
+      if (VENUE_ORDER_FINAL[read.value.status]) this.keepFinished(doneKey, { value: read.value, asOf: read.asOf });
       return { ...base, state: 'accepted', order: read.value, asOf: read.asOf };
     }
     if (accepted) return { ...base, state: 'accepted', order: accepted.order, asOf: accepted.asOf };

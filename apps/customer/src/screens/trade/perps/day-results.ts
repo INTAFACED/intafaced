@@ -1,4 +1,5 @@
-import { add, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/money-math';
+import { add, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/money-math';
+import { fillResultOf } from '@intafaced/venue-contracts';
 import type { VenueFill, VenueMarket } from '../../../features/trade/venue-api';
 
 /** The venue keeps only an account's 10,000 most recent fills: a read that returns that many may have lost older ones. */
@@ -40,16 +41,22 @@ export function collateralOf(markets: readonly Pick<VenueMarket, 'kind' | 'margi
 }
 
 /**
- * A fill's realised result less its fees in `asset`, counted as the daily loss limit counts it (svc-trade's `dailyLossOf`):
- * a spot buy's fee in the asset it bought is valued at that fill's price. A fee in anything else has no price here, so the
- * fill can't be counted (null).
+ * A fill's realised result less its fees in `asset`, by the one count the daily loss limit uses too (venue-contracts'
+ * `fillResultOf`, under svc-trade's `dailyLossOf`): a fee in the fill's base asset is valued at its price; a fee in any
+ * other asset has no price here, so the fill can't be counted (null).
  */
 function resultOf(f: VenueFill, asset: string): Amount | null {
-  const fees = add(parseAmount(f.venueFee), parseAmount(f.builderFee));
-  const realised = f.realisedPnl === null ? ZERO : parseAmount(f.realisedPnl);
-  if (f.feeAsset === asset) return sub(realised, fees);
-  if (f.symbol.startsWith(`${f.feeAsset}-`)) return sub(realised, mul(fees, parseAmount(f.price), 'ceil'));
-  return null;
+  return fillResultOf(
+    {
+      symbol: f.symbol,
+      price: parseAmount(f.price),
+      venueFee: parseAmount(f.venueFee),
+      builderFee: parseAmount(f.builderFee),
+      feeAsset: f.feeAsset,
+      realisedPnl: f.realisedPnl === null ? null : parseAmount(f.realisedPnl),
+    },
+    asset,
+  );
 }
 
 /** Each day of `month` from `fills`, every fill the venue returned since the month began, as they stood at `now`. */
