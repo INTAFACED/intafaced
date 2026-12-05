@@ -125,8 +125,6 @@ export const RECOVERY_REFUSAL_CODES = [
 ] as const;
 export type RecoveryRefusalCode = (typeof RECOVERY_REFUSAL_CODES)[number];
 
-// ── Death notices (RC-identity-02) ──────────────────────────────────────────────────────────────────────────────────
-
 export const DEATH_NOTICE_STATES = ['received', 'confirmed', 'rejected'] as const;
 export const DEATH_NOTICE_REPORTERS = ['executor', 'administrator', 'family', 'other'] as const;
 /** The four-eyes approval a second person gives before a notice is confirmed. Filed at svc-identity against the account. */
@@ -160,8 +158,6 @@ export const deathNoticeViewSchema = z
   })
   .strict();
 export type DeathNoticeView = z.infer<typeof deathNoticeViewSchema>;
-
-// ── Recovery claims (RC-identity-08): what svc-bank asks identity before it sweeps ──────────────────────────────────
 
 /**
  * The text every recovery key signs for one claim: ECDSA P-256 with SHA-256, the signature as Web Crypto writes it

@@ -12,8 +12,6 @@ import type { Pending } from '../buy/write-lock';
 
 export type Side = 'buy' | 'sell';
 
-/* ------------------------------------------------------------------ create blocker */
-
 export type CreateBlocker = 'Scheduler unknown' | 'Create off block' | 'Scheduler off block' | 'Market closed block';
 
 /**
@@ -37,8 +35,6 @@ export const CREATE_BLOCKER_CODE: Record<CreateBlocker, string | undefined> = {
   'Scheduler off block': 'trade.algo_jobs_disabled',
   'Market closed block': 'trade.market_closed',
 };
-
-/* ------------------------------------------------------------------ client ids */
 
 /** A short random token that names one intent. It is made once per intent, so a re-send reuses the same ids. */
 export function newNonce(): string {
@@ -70,8 +66,6 @@ export function ownsNote(room: 'scaled' | 'iceberg' | 'algo' | 'execCancel', pen
   if (room === 'algo') return pending.kind === 'algo';
   return pending.kind === 'cancel';
 }
-
-/* ------------------------------------------------------------------ schedule (TWAP, VWAP, POV) */
 
 /** The room refuses a plan with more slices than this, so one typo cannot ask for thousands of child orders. */
 export const MAX_SLICES = 500;
@@ -194,8 +188,6 @@ export function planSchedule(draft: PlanDraft): { plan: Plan | null; problems: P
   };
 }
 
-/* ------------------------------------------------------------------ iceberg */
-
 export type IcebergProblem = 'total' | 'display' | 'displayTooBig' | 'lot' | 'price';
 
 export interface IcebergReview {
@@ -240,8 +232,6 @@ export function reviewIceberg(input: {
     referenceMin: total !== null && input.lot !== null ? floorToStep(str(total / 15n), input.lot) : null,
   };
 }
-
-/* ------------------------------------------------------------------ scaled ladder */
 
 export type Distribution = 'equal' | 'ascending' | 'descending' | 'ratio';
 export type LadderProblem = 'total' | 'lot' | 'count' | 'range' | 'samePrices' | 'tooSmall' | 'ratio';
@@ -370,8 +360,6 @@ export function buildLadder(input: LadderInput): { ladder: Ladder | null; proble
     },
   };
 }
-
-/* ------------------------------------------------------------------ scaled results and recovery */
 
 export interface BatchSummary {
   placed: number;
