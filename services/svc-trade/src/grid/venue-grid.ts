@@ -28,6 +28,7 @@ import {
   InMemoryServerAgentKeyStore,
   ServerAgentKeys,
   serverAgentApprovalKey,
+  type NextMode,
   type ServerAgentKeyStore,
 } from '../venue/server-agent-keys.js';
 import { isInteractive, UserVenueDoorError, type UserVenueDoor } from '../venue/user-venue-door.js';
@@ -396,13 +397,13 @@ export class VenueGrid {
     return (await this.deps.store.find(botId)) !== null;
   }
 
-  async get(principal: Principal, botId: string): Promise<VenueGridView> {
-    return this.view(principal, await this.own(principal, botId));
+  async get(principal: Principal, botId: string, opts: { prepare?: boolean } = {}): Promise<VenueGridView> {
+    return this.view(principal, await this.own(principal, botId), opts.prepare ? 'strict' : 'ifConnected');
   }
 
   async list(principal: Principal): Promise<readonly VenueGridView[]> {
     const out: VenueGridView[] = [];
-    for (const bot of await this.deps.store.listForUser(principal.userId)) out.push(await this.view(principal, bot, false));
+    for (const bot of await this.deps.store.listForUser(principal.userId)) out.push(await this.view(principal, bot, 'none'));
     return out;
   }
 
@@ -442,7 +443,7 @@ export class VenueGrid {
         await this.cancelOpen(now, principal.tier);
       }
       await this.stopKeyIfLastUse(now.userId, now.venueId, now.owner);
-      return this.view(principal, await this.stored(bot.botId));
+      return this.view(principal, await this.stored(bot.botId), 'ifConnected');
     });
   }
 
@@ -778,25 +779,24 @@ export class VenueGrid {
     return outcome.accepted ? 'done' : 'refused';
   }
 
-  private async view(principal: Principal, bot: VenueGridBot, withNext = true): Promise<VenueGridView> {
+  private async view(principal: Principal, bot: VenueGridBot, mode: NextMode = 'strict'): Promise<VenueGridView> {
     const { venue, account } = await this.venueOf(bot.owner);
     const keyStatus = await this.keys.statusOnVenue({ userId: bot.userId, kind: 'grid-bots', venue, account });
     let next: VenueGridNext | null = null;
-    if (withNext && isInteractive(principal)) {
+    if (mode !== 'none' && isInteractive(principal)) {
       if (bot.status === 'signing' || (LIVE.includes(bot.status) && (keyStatus.needsRenewal || !keyStatus.approved))) {
-        const { answer } = await this.keys.prepareApproval({
-          door: this.deps.door,
-          principal,
-          kind: 'grid-bots',
-          owner: bot.owner,
-        });
-        next = {
-          step: 'approve_agent',
-          actionKey: answer.actionKey,
-          digest: answer.prepared.digest,
-          // Read back through the record's own schema, so what the wallet is asked to sign is the shape the record names.
-          typedData: NEXT_TYPED_DATA.parse(encodeVenueWire(answer.prepared.typedData)),
-        };
+        const approval = { door: this.deps.door, principal, kind: 'grid-bots' as const, owner: bot.owner };
+        const prepared =
+          mode === 'ifConnected' ? await this.keys.prepareApprovalIfConnected(approval) : await this.keys.prepareApproval(approval);
+        const answer = prepared?.answer;
+        if (answer)
+          next = {
+            step: 'approve_agent',
+            actionKey: answer.actionKey,
+            digest: answer.prepared.digest,
+            // Read back through the record's own schema, so what the wallet is asked to sign is the shape the record names.
+            typedData: NEXT_TYPED_DATA.parse(encodeVenueWire(answer.prepared.typedData)),
+          };
       } else if (bot.status === 'stopped' && keyStatus.active === null && keyStatus.pendingRevoke) {
         const rev = await this.keys.prepareRevokeIfListed({
           door: this.deps.door,
