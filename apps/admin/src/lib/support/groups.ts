@@ -22,8 +22,8 @@ export interface DeskScopeView {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const GROUP_NAME_MAX = 80;
-export const KEY_MIN = 8;
-export const KEY_MAX = 200;
+const KEY_MIN = 8;
+const KEY_MAX = 200;
 
 const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
 

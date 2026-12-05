@@ -48,6 +48,12 @@ const TP_SIZE = '0.01';
 const ITEMS = ['TEST: the trend on the hour agrees', 'TEST: my stop sits past the last swing', 'TEST: no news in the next hour'];
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const S = 10n ** 18n;
+/** A USDC amount as the ticket writes it: rounded up to the cent, both places shown. */
+const inCents = (v) => {
+  const cent = 10n ** 16n;
+  const [whole, fraction = ''] = fromUnits(((toUnits(v) + cent - 1n) / cent) * cent).split('.');
+  return `${whole}.${fraction.padEnd(2, '0')}`;
+};
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
@@ -220,15 +226,16 @@ test(`${J} #1 turns on "Size from my risk" in the order ticket, types a TEST los
   expect(toUnits(loss) * 10_000n * S * S >= exact).toBe(true);
   expect(toUnits(loss) * 10_000n * S * S - exact < 10_000n * S * S).toBe(true); // within one unit
   expect(toUnits(loss) <= toUnits(RISK)).toBe(true);
+  expect(toUnits(inCents(loss)) <= toUnits(RISK)).toBe(true);
   await expect(ticketNow.getByRole('textbox', { name: 'Size (ETH)', exact: true })).toHaveValue(size);
   await expect(note).toHaveText(
-    `Size ${size} ETH, worked out from a loss of ${RISK} USDC at a stop of ${shown(STOP)} USDC and rounded down to the venue’s step of ${t.m.lotSize} ETH. At the stop it loses ${shown(loss)} USDC, after the venue’s fee and our builder fee on the way in and out.`,
+    `Size ${size} ETH, worked out from a loss of ${RISK} USDC at a stop of ${shown(STOP)} USDC and rounded down to the venue’s step of ${t.m.lotSize} ETH. At the stop it loses ${shown(inCents(loss))} USDC, after the venue’s fee and our builder fee on the way in and out.`,
   );
 
   const sheet = await review(page, 'Review long');
   const lossLine = sheet.locator('[data-line="risk-loss"]');
   await expect(lossLine).toHaveAttribute('data-loss', loss);
-  await expect(lossLine).toHaveText(`${shown(loss)} USDC at ${shown(STOP)} USDC, no more than your ${RISK} USDC`);
+  await expect(lossLine).toHaveText(`${shown(inCents(loss))} USDC at ${shown(STOP)} USDC, no more than your ${RISK} USDC`);
   // Margin and liquidation are the venue's own preview of this order, digit for digit.
   const clientId = (await sheet.locator('[data-line="client-id"]').innerText()).trim();
   const p = (

@@ -24,7 +24,7 @@ export function clampRecentDeliveriesLimit(limit: number): number {
   return Math.min(limit, RECENT_DELIVERIES_LIMIT_MAX);
 }
 
-export function recentOutcome(status: DeliveryStatus): RecentOutcome | null {
+function recentOutcome(status: DeliveryStatus): RecentOutcome | null {
   if (status === 'accepted') return 'sent';
   if (status === 'refused') return 'refused';
   if (status === 'failed' || status === 'abandoned') return 'failed';

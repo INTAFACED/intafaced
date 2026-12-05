@@ -119,7 +119,9 @@ export function gridRouter(grid?: GridService, venueGrid?: VenueGrid | null) {
       TRADE_BOTS_GRID_GET,
       ({ ctx, input }) =>
         call(async (g): Promise<VenueGridView | GridBotView> =>
-          venueGrid && (await venueGrid.has(input.botId)) ? venueGrid.get(ctx.principal, input.botId) : g.get(ctx.principal, input.botId),
+          venueGrid && (await venueGrid.has(input.botId))
+            ? venueGrid.get(ctx.principal, input.botId, { prepare: input.prepare === true })
+            : g.get(ctx.principal, input.botId),
         ),
       gridRefusalOf,
     ),

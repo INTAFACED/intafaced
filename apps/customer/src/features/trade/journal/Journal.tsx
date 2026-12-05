@@ -11,7 +11,7 @@ import { ScrollTable, Waiting } from '../../more';
 import { useApi } from '../../session';
 import { TabList, usePolled } from '../../protocol';
 import { displayAmount } from '../../../shared/money';
-import { VENUE_POLL_MS } from '../venue/poll';
+import { JOURNAL_POLL_MS } from '../venue/poll';
 import { TestMark } from '../venue/volt/VoltVenue';
 import { useAsOfText } from '../venue/VenueKit';
 import { journalCopy } from './journal-copy';
@@ -49,7 +49,7 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
   const read = usePolled<TradeJournal>(
     (signal) => api.call(TRADE_JOURNAL_CLOSED_TRADES, { owner, since, limit: TRADE_JOURNAL_MAX_TRADES }, { signal }),
     `journal:${owner}:${since}`,
-    VENUE_POLL_MS,
+    JOURNAL_POLL_MS,
   );
   const journal = read.data;
   const choose = (next: View) => {
@@ -102,6 +102,24 @@ function money(value: string, asset: string) {
   return `${displayAmount(value)} ${asset}`;
 }
 
+const LINES = {
+  made: { tone: 'neutral', stroke: {} },
+  rules: { tone: 'up', stroke: { strokeDasharray: '0 6', strokeLinecap: 'round' } },
+} as const;
+
+function LineKey({ line, name }: { line: keyof typeof LINES; name: string }) {
+  return (
+    <span className="lt-chart-key" data-key={line}>
+      <span className="lt-chart" data-tone={LINES[line].tone}>
+        <svg className="lt-line-sample" aria-hidden="true">
+          <line className="lt-chart-line" x1="2" x2="30" y1="50%" y2="50%" {...LINES[line].stroke} />
+        </svg>
+      </span>
+      <span data-testid={`equity-legend-${line}`}>{name}</span>
+    </span>
+  );
+}
+
 function Equity({ journal }: { journal: TradeJournal }) {
   const { t } = journalCopy.useCopy();
   const equity = useMemo(() => equityOf(journal), [journal]);
@@ -115,47 +133,49 @@ function Equity({ journal }: { journal: TradeJournal }) {
     <section className="lt-stack" aria-labelledby="journal-equity" data-testid="journal-equity">
       <h2 id="journal-equity">{t('equityTitle')}</h2>
       <p className="lt-hint">{t('explain')}</p>
-      <figure className="lt-chart lt-timeline" data-testid="equity-chart">
-        <svg
-          viewBox={`0 0 ${places.width} ${places.height}`}
-          preserveAspectRatio="none"
-          role="img"
-          aria-label={t('chartLabel')}
-          data-points={equity.points.length}
-        >
-          <line
-            className="lt-timeline-zero"
-            x1="0"
-            x2={places.width}
-            y1={places.zeroY}
-            y2={places.zeroY}
-            vectorEffect="non-scaling-stroke"
-          />
-          <g className="lt-chart" data-tone="neutral" data-line="made">
-            <polyline className="lt-chart-line" points={line(places.made)} vectorEffect="non-scaling-stroke" />
-          </g>
-          <g className="lt-chart" data-tone="up" data-line="rules">
-            <polyline className="lt-chart-line" points={line(places.rules)} vectorEffect="non-scaling-stroke" />
-          </g>
-          {equity.points.map((p, i) => (
-            <g key={p.trade.tradeId} className="lt-chart" data-tone="neutral">
-              <line
-                className="lt-chart-line lt-timeline-dot"
-                x1={places.made[i]!.x}
-                x2={places.made[i]!.x}
-                y1={places.made[i]!.y}
-                y2={places.made[i]!.y}
-                vectorEffect="non-scaling-stroke"
-                data-point={p.trade.tradeId}
-                onClick={() => setOpen(p.trade.tradeId)}
-              />
-            </g>
-          ))}
-        </svg>
-        <figcaption>
-          <span data-testid="equity-legend-made">{t('lineMade')}</span>
-          <span data-testid="equity-legend-rules">{t('lineRules')}</span>
+      <figure className="lt-chart lt-timeline">
+        <figcaption data-keys>
+          <LineKey line="made" name={t('lineMade')} />
+          <LineKey line="rules" name={t('lineRules')} />
         </figcaption>
+        <div className="lt-timeline-plot" data-testid="equity-chart">
+          <svg
+            viewBox={`0 0 ${places.width} ${places.height}`}
+            preserveAspectRatio="none"
+            role="img"
+            aria-label={t('chartLabel')}
+            data-points={equity.points.length}
+          >
+            <line
+              className="lt-timeline-zero"
+              x1="0"
+              x2={places.width}
+              y1={places.zeroY}
+              y2={places.zeroY}
+              vectorEffect="non-scaling-stroke"
+            />
+            <g className="lt-chart" data-tone={LINES.made.tone} data-line="made">
+              <polyline className="lt-chart-line" points={line(places.made)} vectorEffect="non-scaling-stroke" {...LINES.made.stroke} />
+            </g>
+            <g className="lt-chart" data-tone={LINES.rules.tone} data-line="rules">
+              <polyline className="lt-chart-line" points={line(places.rules)} vectorEffect="non-scaling-stroke" {...LINES.rules.stroke} />
+            </g>
+            {equity.points.map((p, i) => (
+              <g key={p.trade.tradeId} className="lt-chart" data-tone="neutral">
+                <line
+                  className="lt-chart-line lt-timeline-dot"
+                  x1={places.made[i]!.x}
+                  x2={places.made[i]!.x}
+                  y1={places.made[i]!.y}
+                  y2={places.made[i]!.y}
+                  vectorEffect="non-scaling-stroke"
+                  data-point={p.trade.tradeId}
+                  onClick={() => setOpen(p.trade.tradeId)}
+                />
+              </g>
+            ))}
+          </svg>
+        </div>
       </figure>
       <dl className="lt-stack" data-testid="equity-ends">
         <div data-testid="equity-end-made" data-amount={equity.made}>

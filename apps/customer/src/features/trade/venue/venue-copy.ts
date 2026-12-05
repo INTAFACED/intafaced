@@ -6,6 +6,7 @@ export const venueCopy = defineCopy('trade.venue', {
   TEST: 'TEST',
   'Venue TEST note': 'Every figure here is a TEST figure from a TEST venue.',
   'Not known': 'not known',
+  'Liquidation none': 'none at this size: your account’s money covers it',
   'As of': 'As of {time}',
   Venue: 'Venue',
   'Trading mode': 'Trading mode',
@@ -146,6 +147,8 @@ export const venueCopy = defineCopy('trade.venue', {
   'Outcome id conflict':
     'Refused before your wallet was asked: this client order id was already used for a different order. That order is untouched; nothing was signed or sent.',
   'Outcome unknown': 'Not known: the venue gave no definite answer. It is being read back by its client id; nothing is sent again.',
+  'Outcome unknown cancel':
+    'Not known: the venue gave no definite answer to the cancel. Press again to send a new cancel; a cancel sent twice finds the order gone.',
   'Outcome rejected wallet': 'You cancelled in your wallet. Nothing was signed or sent.',
   'Outcome wallet failed': '{message}',
   'Outcome step up': 'Refused before your wallet was asked: {detail}',

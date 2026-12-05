@@ -24,6 +24,7 @@ import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
 import { keptSettings, useDeskSettingsRecord } from './desk-settings';
 import { OptionTicket, switchSide, useContractName } from './OptionTicket';
+import { useLeaving } from './leaving';
 import { deskOptionsCopy } from './options-copy';
 import './redesign-panels.css';
 import './options.css';
@@ -129,7 +130,7 @@ export function OptionChain({
       ) : null}
     </>
   );
-  const open = options.ticket && market !== null;
+  const ticket = useLeaving(options.ticket ? market : null);
   return (
     <div className="rd pd-own pdo">
       {bar
@@ -161,7 +162,7 @@ export function OptionChain({
             bar,
           )
         : null}
-      {open ? null : notice}
+      {ticket.shown ? null : notice}
       {view === 'Returns' ? (
         <div className="pdo-page">
           <OptionPayoff options={options} />
@@ -183,10 +184,11 @@ export function OptionChain({
           keep={keepChain}
         />
       )}
-      {open ? (
+      {ticket.shown ? (
         <OptionTicket
-          market={market}
-          quote={quotes.get(market.symbol)}
+          market={ticket.shown}
+          leave={ticket}
+          quote={quotes.get(ticket.shown.symbol)}
           policy={paperOnly(policy)}
           writer={writer}
           entry={options.entry}

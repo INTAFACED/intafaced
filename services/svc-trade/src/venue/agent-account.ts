@@ -93,6 +93,7 @@ export type AgentAccountCode =
   | 'agents.order_size_cap_exceeded'
   | 'agents.leverage_cap_exceeded'
   | 'agents.daily_loss_cap_reached'
+  | 'agents.daily_loss_uncounted'
   // The assistant's connection and orders (agent-orders.ts, J-agents-21 #6 #7 #10).
   | 'agents.key_unknown'
   | 'agents.key_revoked'

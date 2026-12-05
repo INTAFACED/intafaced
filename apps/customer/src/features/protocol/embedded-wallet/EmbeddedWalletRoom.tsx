@@ -128,7 +128,7 @@ export function EmbeddedWalletRoom() {
     `embedded-wallet:${userId ?? 'out'}`,
   );
   const connections = useResource(
-    (signal) => (userId ? venue.status(signal) : Promise.resolve({ ok: true as const, data: { connections: [] } })),
+    (signal) => (userId ? venue.status(signal) : Promise.resolve({ ok: true as const, data: { connections: [], made: null } })),
     `embedded-wallet-venue:${userId ?? 'out'}`,
   );
   const [made, setMade] = useState<ProtocolEmbeddedWalletRecord | null>(null);
