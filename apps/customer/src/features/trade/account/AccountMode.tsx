@@ -99,10 +99,41 @@ function resultLine(t: T, result: ActionResult, venue: string): string {
       return t('refused', { detail: result.message });
     case 'outcome':
       return result.outcome.accepted ? '' : t('refused', { detail: result.outcome.refusal.detail });
-    default:
-      return t('pending', { venue });
+    case 'wallet_failed':
+      return result.message ? t('walletFailed', { detail: result.message }) : t('walletFailedBare');
+    case 'waiting':
+      return t('walletWaiting');
+    case 'unknown':
+      return t('unknown', { venue });
   }
 }
+
+const FOLLOW_MS = 10_000;
+
+function useFollowMove(
+  move: { key: string; amount: string; direction: Direction; venueId?: string } | null,
+  resend: ReturnType<typeof useVenueActions>['resend'],
+  onAnswer: (result: Extract<ActionResult, { kind: 'outcome' }>) => void,
+) {
+  usePolled(
+    async () => {
+      if (!move) return null;
+      const result = await resend(moveIntent(move), move.venueId ? { venueId: move.venueId } : {});
+      if (result.kind === 'outcome') onAnswer(result);
+      return { ok: true as const, data: result.kind };
+    },
+    `move-follow:${move?.key ?? ''}`,
+    FOLLOW_MS,
+  );
+}
+
+const moveIntent = (move: { key: string; amount: string; direction: Direction }) => ({
+  kind: 'spot_perps_transfer' as const,
+  direction: move.direction,
+  asset: USDC,
+  amount: move.amount,
+  moveKey: move.key,
+});
 
 /**
  * The mode panel in the trading account (J-derivatives-29 #1, #3, #4, #6, #7, #8, #11): the mode and what it means, the
@@ -294,7 +325,7 @@ function MoveForm({
   onMoved: () => void;
 }) {
   const { t } = accountModeCopy.useCopy();
-  const { run } = useVenueActions(owner);
+  const { run, resend } = useVenueActions(owner);
   const figures = useFigures(owner, venue.id);
   const [direction, setDirection] = useState<Direction>('perps_to_spot');
   const [amount, setAmount] = useState('');
@@ -326,16 +357,29 @@ function MoveForm({
     const s = { direction: move.direction, amount: move.amount, key: move.key };
     setStage({ at: 'sending', ...s });
     const before = again && stage.at === 'done' ? stage.before : await figures();
-    const result = await run(
-      { kind: 'spot_perps_transfer', direction: s.direction, asset: USDC, amount: s.amount, moveKey: s.key },
-      venue.id ? { venueId: venue.id } : {},
-    );
-    const after = again && stage.at === 'done' ? stage.after : await figures();
+    const result = await (again ? resend : run)(moveIntent(s), venue.id ? { venueId: venue.id } : {});
+    const after = again && stage.at === 'done' && stage.result.kind === 'outcome' ? stage.after : await figures();
     setStage({ at: 'done', ...s, result, before, after, again });
     onMoved();
   };
 
   const accepted = stage.at === 'done' && stage.result.kind === 'outcome' && stage.result.outcome.accepted;
+  const unknown = stage.at === 'done' && stage.result.kind === 'unknown';
+  const sameAgain = stage.at === 'done' && (unknown || stage.result.kind === 'wallet_failed' || stage.result.kind === 'waiting');
+  const following = unknown ? stage : null;
+  useFollowMove(
+    following
+      ? { key: following.key, amount: following.amount, direction: following.direction, ...(venue.id ? { venueId: venue.id } : {}) }
+      : null,
+    resend,
+    (result) =>
+      void figures().then((after) => {
+        setStage((now) =>
+          now.at === 'done' && now.key === following?.key && now.result.kind === 'unknown' ? { ...now, result, after } : now,
+        );
+        onMoved();
+      }),
+  );
   return (
     <section className="lt-stack" data-testid="mode-move" aria-label={t('moveTitle')}>
       <h4>{t('moveTitle')}</h4>
@@ -347,6 +391,7 @@ function MoveForm({
           { value: 'perps_to_spot', label: t('perpsToSpot') },
           { value: 'spot_to_perps', label: t('spotToPerps') },
         ]}
+        disabled={unknown}
         onChange={(value) => {
           setDirection(value as Direction);
           setStage({ at: 'idle' });
@@ -357,12 +402,13 @@ function MoveForm({
         inputMode="decimal"
         data-testid="mode-move-amount"
         value={amount}
+        disabled={unknown}
         onChange={(e) => {
           setAmount(e.target.value);
           setStage({ at: 'idle' });
         }}
       />
-      <Button tone="primary" data-testid="mode-move-review" onClick={review}>
+      <Button tone="primary" data-testid="mode-move-review" disabled={unknown} onClick={review}>
         {t('moveReview')}
       </Button>
       {problem ? (
@@ -408,9 +454,9 @@ function MoveForm({
           {stage.again && stage.result.kind === 'outcome' && stage.result.reused ? (
             <p data-testid="mode-move-again-same">{t('moveAgainSame')}</p>
           ) : null}
-          {accepted ? (
+          {accepted || sameAgain ? (
             <Button tone="primary" data-testid="mode-move-again" onClick={() => void send(stage, true)}>
-              {t('moveAgain')}
+              {unknown ? t('moveFollow', { venue: venue.name }) : accepted ? t('moveAgain') : t('moveSign')}
             </Button>
           ) : null}
         </div>
@@ -562,7 +608,7 @@ export function SpotShortOffer({
   const { t } = accountModeCopy.useCopy();
   const balance = useBalance();
   const { hideBalances } = useDeskView();
-  const { run } = useVenueActions(owner);
+  const { run, resend } = useVenueActions(owner);
   const newKey = () => keys.spotPerpsMove(owner, 'perps_to_spot', draftId());
   const [nextKey, setNextKey] = useState(newKey);
   const [sent, setSent] = useState<{
@@ -581,6 +627,17 @@ export function SpotShortOffer({
     return { spot: freeOf(read.data.value.spot, USDC), perps: freeOf(read.data.value.perps, USDC), asOf: read.data.asOf };
   };
   const landed = sent?.result.kind === 'outcome' && sent.result.outcome.accepted ? sent.result.outcome : null;
+  const unknownMove = sent?.result.kind === 'unknown' ? sent : null;
+  useFollowMove(
+    unknownMove ? { key: unknownMove.key, amount: unknownMove.amount, direction: 'perps_to_spot' } : null,
+    resend,
+    (result) =>
+      void (result.outcome.accepted ? figures() : Promise.resolve(null)).then((after) => {
+        setSent((now) => (now && now.key === unknownMove?.key && now.result.kind === 'unknown' ? { ...now, result, after } : now));
+        if (!keepsDraft(result)) setNextKey(newKey());
+        onLanded();
+      }),
+  );
   const readSinceLanded =
     landed !== null &&
     mode.state !== 'loading' &&
@@ -589,13 +646,7 @@ export function SpotShortOffer({
   if (sent && landed && !(lock !== null && readSinceLanded)) {
     const send = async () => {
       setBusy(true);
-      const again = await run({
-        kind: 'spot_perps_transfer',
-        direction: 'perps_to_spot',
-        asset: USDC,
-        amount: sent.amount,
-        moveKey: sent.key,
-      });
+      const again = await run(moveIntent({ key: sent.key, amount: sent.amount, direction: 'perps_to_spot' }));
       setBusy(false);
       setSent({ ...sent, again });
       onLanded();
@@ -648,21 +699,24 @@ export function SpotShortOffer({
         </ButtonLink>
       </div>
     );
+  const same = sent && !landed && keepsDraft(sent.result) ? sent : null;
   const move = async () => {
     setBusy(true);
-    const before = { spot: spotFree, perps: perpsFree };
-    const result = await run({ kind: 'spot_perps_transfer', direction: 'perps_to_spot', asset: USDC, amount: needed, moveKey: nextKey });
+    const before = same ? same.before : { spot: spotFree, perps: perpsFree };
+    const amount = same ? same.amount : needed;
+    const key = same ? same.key : nextKey;
+    const result = await (same ? resend : run)(moveIntent({ key, amount, direction: 'perps_to_spot' }));
     const after = result.kind === 'outcome' && result.outcome.accepted ? await figures() : null;
     setBusy(false);
     if (!keepsDraft(result)) setNextKey(newKey());
-    setSent({ key: nextKey, amount: needed, result, before, after, again: null });
+    setSent({ key, amount, result, before, after, again: null });
     onLanded();
   };
   return (
     <div role="alert" className="lt-refusal" data-testid="spot-short" data-state="offer" data-needed={hideBalances ? undefined : needed}>
       <p>{t('spotShort', { free: balance(spotFree), lock, needed: balance(needed) })}</p>
       <Button tone="primary" data-testid="spot-short-move" disabled={busy} onClick={() => void move()}>
-        {t('spotShortSign', { needed: balance(needed) })}
+        {unknownMove ? t('moveFollow', { venue: venueName }) : t('spotShortSign', { needed: balance(same ? same.amount : needed) })}
       </Button>
       {sent && !landed ? <p data-testid="spot-short-result">{resultLine(t, sent.result, venueName)}</p> : null}
     </div>
