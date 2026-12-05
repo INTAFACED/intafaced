@@ -1254,7 +1254,12 @@
     { "kind": "role", "role": "heading", "name": "Can’t read the venue", "from": ["apps/customer/tests/real-app/J-wallet-26.pw.mjs"] },
     { "kind": "role", "role": "heading", "name": "Collateral", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "role", "role": "heading", "name": "Connected", "from": ["apps/customer/tests/real-app/venue-wallet-room.mjs"] },
-    { "kind": "role", "role": "heading", "name": "Connection expired", "from": ["apps/customer/tests/real-app/venue-wallet-room.mjs"] },
+    {
+      "kind": "role",
+      "role": "heading",
+      "name": "Connection expired",
+      "from": ["apps/customer/tests/real-app/J-wallet-26.pw.mjs", "apps/customer/tests/real-app/venue-wallet-room.mjs"]
+    },
     {
       "kind": "role",
       "role": "heading",
