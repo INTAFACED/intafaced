@@ -18,6 +18,7 @@ const messages = {
   'Shown on': 'Shown on',
   'Shown on {interval}': 'Shown on {interval}',
   'Hidden on this interval': 'Hidden on this interval',
+  'Not offered on this chart: its market has no such data.': 'Not offered on this chart: its market has no such data.',
   // An indicator pane's own controls
   '{name} pane': '{name} pane',
   'Move {name} pane up': 'Move {name} pane up',

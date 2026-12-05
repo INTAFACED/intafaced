@@ -38,6 +38,7 @@ import { judgeEngineSequence, probeEngineSequence } from '../sequence-guard.js';
 import { attributionFromPrincipal, withCallAttribution, type AuthAttribution } from '../auth-attribution.js';
 import { type LifecycleAdmissionProof } from '../../lifecycle-proof.js';
 import { TradeError, type Market, type OrderRecord, type OrderType, type TimeInForce } from '../types.js';
+import { spotOrderMove, startSpotOrder } from '../order-status.js';
 import type { PlaceOrderInput, TradeServiceInternal } from '../trade-service.js';
 import { assertSamePlaceCommand } from './internal.js';
 import { assertAdmittedUnderOverload } from '../../futures/overload.js';
@@ -503,7 +504,7 @@ export async function executeAdmittedOrder(svc: TradeServiceInternal, evidence: 
       ${orderId}, ${userId}, ${input.subAccountId ?? null}, ${market.id}, ${input.clientOrderId!},
       ${input.side}, ${orderType},
       ${input.price == null ? null : formatAmount(input.price)}::numeric,
-      ${formatAmount(input.qty)}::numeric, 'pending', ${tif},
+      ${formatAmount(input.qty)}::numeric, ${startSpotOrder('live')}, ${tif},
       ${hold.assetId}, ${formatAmount(hold.amount)}::numeric, ${perks.feeDiscountBps}, ${feeTier}, ${tierVolume},
       ${feeIfc?.tokenAsset ?? null}, ${feeIfc?.discountBps ?? null},
       ${protectionPrice === null ? null : formatAmount(protectionPrice)}::numeric,
@@ -563,7 +564,7 @@ export async function executeAdmittedOrder(svc: TradeServiceInternal, evidence: 
     // and read `order.hold:<orderId>`. The row was just stamped, so an
     // absent read is still inside the in-flight bound: do not delete here.
     await svc.sql`
-      UPDATE trade.orders SET status = 'hold_unknown', updated_at = now()
+      UPDATE trade.orders SET status = ${spotOrderMove('hold_reply_lost', ['pending'])}, updated_at = now()
        WHERE id = ${orderId} AND status = 'pending'
     `;
     const read = await svc.readHoldByKey({ id: orderId, userId });
@@ -635,7 +636,7 @@ export async function placePaperOrderIsolated(
       ${orderId}, ${userId}, ${input.subAccountId ?? null}, ${market.id}, ${input.clientOrderId as string},
       ${input.side}, ${orderType},
       ${input.price == null ? null : formatAmount(input.price)}::numeric,
-      ${formatAmount(input.qty)}::numeric, 'open', ${tif},
+      ${formatAmount(input.qty)}::numeric, ${startSpotOrder('paper')}, ${tif},
       ${holdAsset}, ${formatAmount(0n)}::numeric, 0,
       null,
       false, ${JSON.stringify(lifecycleProof)}::text::jsonb,
