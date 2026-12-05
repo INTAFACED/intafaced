@@ -33,6 +33,7 @@ import {
 } from './venue-account-api';
 import { venueWalletCopy } from './venue-wallet-copy';
 import { ProfitLock, type ProfitLockSign } from './ProfitLock';
+import { venueApi } from '../../trade';
 import { sleep as pause } from '@intafaced/contracts/sleep';
 import { localeDateTime } from '@intafaced/i18n/display';
 
@@ -148,9 +149,16 @@ type VenueFigure = { asset: string; free: string; asOf: string };
 /** One withdrawal asked for: its key, the venue's asset, the amount and where it goes. */
 type WithdrawAsk = { key: string; asset: string; amount: string; destination: string };
 
+/** The venue's account summary, read the person's own way: only its asset is the room's. */
+export type SummaryRead = (owner: string) => Promise<ApiResult<{ value: { asset: string } }>>;
+
 /** The venue's free balance of the asset, or null when the venue could not be read. No row is the venue holding none. */
-export async function readVenueFigure(account: ReturnType<typeof createVenueAccountApi>, owner: string): Promise<VenueFigure | null> {
-  const [named, read] = await Promise.all([account.withdrawAsset(owner), account.balances(owner)]);
+export async function readVenueFigure(
+  account: ReturnType<typeof createVenueAccountApi>,
+  summary: SummaryRead,
+  owner: string,
+): Promise<VenueFigure | null> {
+  const [named, read] = await Promise.all([summary(owner), account.balances(owner)]);
   if (!named.ok || !read.ok) return null;
   const asset = named.data.value.asset;
   const row = read.data.value.find((balance) => balance.asset === asset);
@@ -316,6 +324,10 @@ export function VenueWalletRoom() {
 
   // ── the person's venue account (svc-trade's user-venue door) ──────────────────────────────────────────────────────
   const account = useMemo(() => createVenueAccountApi(api), [api]);
+  const summary: SummaryRead = useMemo(() => {
+    const trading = venueApi(api);
+    return (owner: string) => trading.accountSummary(owner);
+  }, [api]);
   const live = connection !== null && !expired && !blocked;
   /** A withdrawal the venue has not settled (or whose answer is not known): no second one starts until it is read back. */
   const [unsettledNonce, setUnsettledNonce] = useState<string | null>(null);
@@ -358,7 +370,7 @@ export function VenueWalletRoom() {
   const figureRead = useResource(
     async (): Promise<ApiResult<VenueFigure | 'unread' | null>> => ({
       ok: true,
-      data: owner && askable ? ((await readVenueFigure(account, owner)) ?? 'unread') : null,
+      data: owner && askable ? ((await readVenueFigure(account, summary, owner)) ?? 'unread') : null,
     }),
     `venue-wallet:figure:${askable ? owner : ''}`,
   );
@@ -447,7 +459,7 @@ export function VenueWalletRoom() {
     const until = Date.now() + FOLLOW_MS;
     while (mounted.current && Date.now() < until && from !== null && added !== null) {
       await pause(FOLLOW_EVERY_MS);
-      const next = await readVenueFigure(account, owner);
+      const next = await readVenueFigure(account, summary, owner);
       if (!mounted.current) return;
       if (next) setFigure(next);
       const now = next ? scaledDecimal(next.free) : null;
@@ -484,7 +496,7 @@ export function VenueWalletRoom() {
       const sentAmount = canonicalAmount(amount);
       if (units === null || sentAmount === null) return setRefusal(amountRefusal(route.tokenDecimals));
       // The figure before, so a credit is known by the venue's own record: unread, nothing is asked of the wallet.
-      const before = await readVenueFigure(account, owner);
+      const before = await readVenueFigure(account, summary, owner);
       if (!before) return setRefusal({ variant: 'unreachable', title: t('venueDownTitle'), body: t('venueDownBody') });
       // The person's own transfer, from their wallet to the venue's deposit address. INTAFACED sends nothing.
       const sent = await wallet.sign({ kind: 'transaction', to: route.token, data: transferCalldata(route.address, units) });
@@ -515,7 +527,7 @@ export function VenueWalletRoom() {
         setWithdrawal({ amount: withdrawn, record });
         if (record.status !== 'pending') {
           setUnsettledNonce(null);
-          const next = await readVenueFigure(account, owner);
+          const next = await readVenueFigure(account, summary, owner);
           if (mounted.current && next) setFigure(next);
           return;
         }
@@ -540,7 +552,7 @@ export function VenueWalletRoom() {
       const asked = canonicalAmount(amount);
       if (toTokenUnits(amount, decimals) === null || asked === null) return setRefusal(amountRefusal(decimals));
       if (!destinationReady) return setRefusal({ variant: 'refused', title: t('destinationTitle'), body: t('destinationBody') });
-      const named = await account.withdrawAsset(owner);
+      const named = await summary(owner);
       if (!named.ok) return setRefusal(venueRefusal(named, t));
       // One key for this withdrawal: a double press or a retry of it is the same prepared action, and one wallet prompt.
       setWithdrawal(null);
@@ -561,7 +573,7 @@ export function VenueWalletRoom() {
       if (!owner || !(await connectionLive('withdraw'))) return;
       const closed = doorRefusal(await doorNow());
       if (closed) return setRefusal(closed);
-      const named = await account.withdrawAsset(owner);
+      const named = await summary(owner);
       if (!named.ok) return setRefusal(venueRefusal(named, t));
       setWithdrawal(null);
       setWithdrawAsk({ key: ask.key, asset: named.data.value.asset, amount: ask.amount, destination: ask.destination.toLowerCase() });

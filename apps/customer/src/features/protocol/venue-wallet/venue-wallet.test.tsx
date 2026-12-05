@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { DepositTerms, DepositsOnTheirWay, WithdrawalView, depositStatusText, readFailedState, readVenueFigure } from './VenueWalletRoom';
+import {
+  DepositTerms,
+  DepositsOnTheirWay,
+  WithdrawalView,
+  depositStatusText,
+  readFailedState,
+  readVenueFigure,
+  type SummaryRead,
+} from './VenueWalletRoom';
 import { venueRefusal } from './connect-wallet';
 import {
   canonicalAmount,
@@ -316,14 +324,22 @@ describe('the asset the room moves is the venue’s own (#13164)', () => {
     return { rest } as ApiClient;
   };
 
+  const summaryOf =
+    (down: string | null = null): SummaryRead =>
+    async () =>
+      down === '/venue/account-summary'
+        ? { ok: false, reason: 'unreachable', message: 'down' }
+        : { ok: true, data: answers['/venue/account-summary'] as { value: { asset: string } } };
+
   it('the figure is the free balance of the asset the venue withdraws, never spot USDC', async () => {
-    const account = createVenueAccountApi(client());
-    expect(await readVenueFigure(account, '0xabc')).toEqual({ asset: 'USDC-PERP', free: '40', asOf: '2026-12-05T00:00:01.000Z' });
-    const named = await account.withdrawAsset('0xabc');
-    expect(named.ok && named.data.value.asset).toBe('USDC-PERP');
+    expect(await readVenueFigure(createVenueAccountApi(client()), summaryOf(), '0xabc')).toEqual({
+      asset: 'USDC-PERP',
+      free: '40',
+      asOf: '2026-12-05T00:00:01.000Z',
+    });
   });
 
   it('a summary that can’t be read leaves the figure unread, never a guessed asset or 0', async () => {
-    expect(await readVenueFigure(createVenueAccountApi(client('/venue/account-summary')), '0xabc')).toBeNull();
+    expect(await readVenueFigure(createVenueAccountApi(client()), summaryOf('/venue/account-summary'), '0xabc')).toBeNull();
   });
 });
