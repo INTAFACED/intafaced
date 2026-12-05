@@ -290,6 +290,17 @@ test(`${J} #1 opens Profit lock, sets a weekly target of TEST 200 USDC, a 50 per
   expect(asOf).toBeLessThanOrEqual(Date.now() + 5_000);
   await expect(panel.getByTestId('profit-lock-offer')).toHaveCount(0);
   await stepPicture();
+
+  // The connection's end (a minute, on this stack) takes nothing away: the saved lock and the week's profit stay readable
+  // with no new signature, on this page and after a reload.
+  const expired = page.getByRole('heading', { name: 'Connection expired', exact: true });
+  await expect(expired).toBeVisible({ timeout: 75_000 });
+  for (const again of [false, true]) {
+    if (again) await page.reload();
+    await expect(expired).toBeVisible({ timeout: 30_000 });
+    await expect(panel.getByTestId('profit-lock-setting')).toContainText(`Weekly target ${TARGET} TEST USDC`, { timeout: 30_000 });
+    await expect(panel.getByTestId('profit-lock-profit')).toContainText(`Realised profit ${realised} TEST USDC`);
+  }
 });
 
 test(`${J} #2 closes TEST trades whose realised profit passes 200 this week: one "Profit lock ready" message naming the week's profit as the venue reports it, the share and the address; it does not repeat that week`, async ({
