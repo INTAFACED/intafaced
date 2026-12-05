@@ -165,24 +165,28 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       # A red live run keeps what the log alone can't show (#13780): each failed step's screenshot, step picture and page
-      # snapshot (error-context.md), and every stack service's whole log, where the next step prints only each one's
-      # last 100 lines (service logs are value-free, as they are printed into public job logs: screening-boot-log.ts). TEST funds only; the pages show the funded TEST wallet's address, never its key.
+      # snapshot (error-context.md). TEST funds only; the pages show the funded TEST wallet's address, never its key. No
+      # stack log goes into it: an artifact is not masked (the next step prints them to this job's masked output).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() && steps.plan.outputs.files != ''
         with:
           name: hl-venue-daily-failure
-          path: |
-            /tmp/intafaced-real-app/results
-            ${{ env.LOCAL_STACK_STATE }}/logs
+          path: /tmp/intafaced-real-app/results
           retention-days: 7
           if-no-files-found: warn
+      # Each service's log from a little before to a minute after every failed step, as Real-app journeys prints them
+      # (tooling/ci/stack-log-window.mjs), to this job's output, which masks secrets (#13780: the last 100 lines missed
+      # the failing steps).
       - name: Stack logs
         if: failure() && steps.plan.outputs.files != ''
         run: |
-          for f in "$LOCAL_STACK_STATE"/logs/*.log; do
-            [ -f "$f" ] || continue
-            echo "::group::$f"; tail -100 "$f" || true; echo "::endgroup::"
-          done
+          node tooling/ci/stack-log-window.mjs "$JOURNEY_REPORT" "$LOCAL_STACK_STATE/logs" || {
+            echo "::warning::stack-log-window.mjs failed; printing each log's last 2000 lines"
+            for f in "$LOCAL_STACK_STATE"/logs/*.log; do
+              [ -f "$f" ] || continue
+              echo "::group::$f"; tail -2000 "$f" || true; echo "::endgroup::"
+            done
+          }
       - name: Stop the stack
         if: always() && steps.plan.outputs.files != ''
         run: node tooling/scripts/local-test-stack.mjs stop || true
