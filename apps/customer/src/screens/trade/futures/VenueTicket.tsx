@@ -52,7 +52,7 @@ import { ChecklistSettings, ChecklistTicks } from './PreTradeChecklist';
 import { deviceStore, firstUnticked, holdsOrder, readChecklist, type Checklist } from './pre-trade-checklist';
 import { VenueSplitReview, type SplitReviewData } from './VenueSplitReview';
 import { VenueTierConfirm } from './VenueTierConfirm';
-import { DailyLossConfirm, DeskDailyLoss, DailyLossRefused } from '../../../features/trade/risk/DailyLossParts';
+import { DailyLossConfirm, DeskDailyLoss, DailyLossRefused, dailyLossRefusal } from '../../../features/trade/risk/DailyLossParts';
 import { advisoryReached, counted, useDailyLoss } from '../../../features/trade/risk/daily-loss-source';
 import { venueRiskCopy } from './venue-risk-copy';
 import { bpsToPercent, clampToBand, planSplitOrders, projectedVenueTier, roomLeft, takenAssets } from './venue-risk-logic';
@@ -841,7 +841,7 @@ export function Ticket({
   const needsLossConfirm = review !== null && !review.intent.reduceOnly && advisoryReached(dailyLoss) !== null;
   const showsChecklist = review !== null && holdsOrder(checklist, review.intent);
   const riskRefused = problemCode?.startsWith('trade.risk_size.') === true;
-  const lossRefused = result?.kind === 'refused' && result.code === 'trade.daily_loss_limit_reached';
+  const lossRefused = result?.kind === 'refused' ? dailyLossRefusal(result.code) : null;
   const Fields = deskTicket ? TicketFields : Fragment;
   const riskFields = (
     <>
@@ -1385,7 +1385,7 @@ export function Ticket({
           }}
           after={
             <>
-              {lossRefused ? <DailyLossRefused view={dailyLoss} /> : null}
+              {lossRefused ? <DailyLossRefused view={dailyLoss} code={lossRefused} /> : null}
               {attached ? <AttachedLine attached={attached} /> : null}
               {review.plan && (attached?.state === 'done' || attached?.state === 'linked') && attached.set.includes('stop_loss') ? (
                 <p className="lt-note" data-testid="venue-planned-stop" data-stop={review.plan.stop}>
