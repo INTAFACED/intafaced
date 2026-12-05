@@ -70,7 +70,7 @@ test('a room drawn wholly from the desk kit has no finding', { skip }, async () 
 test('the older wrapper is a finding', { skip }, async () => {
   const kit = await kitOn('<div class="legacy-room"><h1>Old</h1></div>');
   assert.deepEqual(kit.findings['kit-wrapper'], ['renders in the older wrapper (app/LegacyRoom.tsx, .legacy-room)']);
-  assert.deepEqual((await kitOn('<div data-legacy-room=""><h1>Old</h1></div>')).findings['kit-wrapper']?.length, 1);
+  assert.deepEqual((await kitOn('<div class="if-business"><h1>Old</h1></div>')).findings['kit-wrapper']?.length, 1);
 });
 
 test('an old token name that reaches the room is a finding, by name; the space steps and motion names are not', { skip }, async () => {

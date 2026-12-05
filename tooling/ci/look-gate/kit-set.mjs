@@ -2,7 +2,7 @@
  * ONE DESIGN SYSTEM (#13834): whether a Customer route is drawn wholly from the desk's kit, read from the rendered page.
  * The look gate (look-gate.mjs) runs it on every Customer route at the phone (390x844) and the computer (1440x900), so
  * one report says, for the whole app, which routes are still off the kit, kind by kind:
- *   kit-wrapper  the route renders its room in the older wrapper (`app/LegacyRoom.tsx`, `.legacy-room`);
+ *   kit-wrapper  the route renders its room in the older wrapper (`app/LegacyRoom.tsx`: `.legacy-room`, or `.if-business` for Pay);
  *   kit-token    a style that reaches the room reads an old token name (OLD_NAMES, the list of #13342: `--color-*`,
  *                `--font-sans`, `--text-14/15/18`, `--spacing-*`, and the `--if-*` names for colour, text size, line
  *                height, font and radius; the `--if-space-*` steps and the motion names stay);
@@ -18,11 +18,11 @@
  */
 
 /** The old token names (#13342), as a regular expression's source. */
-export const OLD_NAMES =
+const OLD_NAMES =
   '--(?:color-[a-z0-9-]+|font-sans|text-1[458]|spacing-[a-z0-9-]+|if-(?:text|leading|font|r)-[a-z0-9-]+|if-(?:accent-text|alloc-[0-9]+|base|bg|down|down-bg|down-hover|down-text|error|error-text|fg|fg-2|fg-3|fg-disabled|field|focus|grid|hover|lime|lime-hover|lime-press|lime-soft|line|line-popup|line-strong|line-stronger|ma-[0-9]+|menu|on-down|on-lime|on-up|overlay-disabled|overlay-hover|overlay-press|panel|pill-active|popover|raised|scrim|tooltip|up|up-bg|up-bg-soft|up-hover|up-text|vol-down|vol-up|warn|warn-text))(?![a-z0-9-])';
 
 /** The desk's set: the custom properties whose values each kind may take. */
-export const DESK_SET = {
+const DESK_SET = {
   font: '^--lit-font-',
   size: '^--lit-type-[a-z]+-size$',
   row: '^--(?:lit-row-h|lit-table-head-h|if-row-h|if-book-row-h|if-table-row-h(?:-dense)?|if-table-head-h(?:-dense)?)$',
@@ -32,7 +32,7 @@ export const DESK_SET = {
 };
 
 /** A kit part's class around the browser's own control (a field, a choice, a date, an amount, a key). */
-export const KIT_CONTROL_WRAPPER =
+const KIT_CONTROL_WRAPPER =
   '^(?:lit|lt)-[a-z-]*(?:field|choice|radio|date|amount|search|select|chip|segment|tab|switch|check|pick|sort|star|stepper|toggle|input|key|button|tip|legal)';
 
 /** The config measureKit takes. */
@@ -63,7 +63,7 @@ export function measureKit({ oldNames, deskSet, controlWrapper }) {
   };
 
   // The older wrapper.
-  const legacy = room.querySelector('.legacy-room, [data-legacy-room]');
+  const legacy = room.querySelector('.legacy-room, .if-business');
   if (legacy) put('wrapper', 'renders in the older wrapper (app/LegacyRoom.tsx, .legacy-room)', legacy);
 
   // Every style rule that applies now, with the selector it matches by (a nested rule's written out whole).
@@ -210,7 +210,7 @@ export function measureKit({ oldNames, deskSet, controlWrapper }) {
 }
 
 /** The kinds a row's findings take, in the order the report lists them. */
-export const KIT_KINDS = { wrapper: 'kit-wrapper', token: 'kit-token', control: 'kit-control', scale: 'kit-scale' };
+const KIT_KINDS = { wrapper: 'kit-wrapper', token: 'kit-token', control: 'kit-control', scale: 'kit-scale' };
 
 /**
  * measureKit's maps as a row's findings (`{ 'kit-token': ['reads --if-text-sm'] }`, sorted), and one note naming an
