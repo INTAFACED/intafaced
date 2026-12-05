@@ -277,10 +277,13 @@ export function ProtectDialog({
 
   /**
    * Move a stop that rests on the venue to a new trigger (J-derivatives-34 #6, J-derivatives-35 #4): the venue holds a
-   * trigger order, so the new one is placed first, on the same side and source and on no more than the position holds now
-   * (a part closed since leaves the old stop larger than the position), and only then the old one cancelled, each signed
-   * once. The position is never left with no stop: a new stop refused cancels nothing, and an old one whose cancel fails
-   * rests beside the new one, said so. Both are reduce-only, so a daily loss limit never holds them.
+   * trigger order, so a new one is placed on the same side and source, on no more than the position holds now (a part
+   * closed since leaves the old stop larger than the position), and the old one cancelled, each signed once. A part stop
+   * is placed first and only then the old one cancelled, so a refused new stop cancels nothing and an old one whose cancel
+   * fails rests beside the new one, said so. A whole-position stop is cancelled first: the venue door lets one stop for
+   * the whole position rest at a time (svc-trade user-venue-door.ts `assertOneWholeClose`) and Hyperliquid replaces no
+   * trigger order in one action, so between the two the position has no stop, as with the breakeven stop; a failed second
+   * step says so. Both are reduce-only, so a daily loss limit never holds them.
    */
   async function refusalOnMarkNow(p: ProtectionView, trigger: string): Promise<Refusal | null> {
     const held = { kind: kindWords(t, p.kind).toLowerCase(), from: canonical(p.triggerPrice ?? '') };
@@ -303,7 +306,8 @@ export function ProtectDialog({
   async function move(p: ProtectionView, trigger: string): Promise<{ moved: true } | { refusal: Refusal }> {
     if (busy.current) return { refusal: { message: t('Move busy'), code: null } };
     if (!positive(trigger)) return { refusal: { message: t('Field invalid', { field: t('Trigger price') }), code: null } };
-    if (!p.actionKey) return { refusal: { message: t('Move engine'), code: null } };
+    const oldKey = p.actionKey;
+    if (!oldKey) return { refusal: { message: t('Move engine'), code: null } };
     const chosen = exitSigner();
     if ('refusal' in chosen) return { refusal: chosen.refusal };
     busy.current = true;
@@ -312,6 +316,15 @@ export function ProtectDialog({
       const crossed = await refusalOnMarkNow(p, canonical(trigger));
       if (crossed) return { refusal: crossed };
       const held = { kind: kindWords(t, p.kind).toLowerCase(), from: canonical(p.triggerPrice ?? ''), to: canonical(trigger) };
+      const quantity = movedSize(p.quantity, position?.size ?? null);
+      const cancelOld = async () =>
+        refusalOf(await run({ kind: 'cancel_order', symbol: p.symbol, clientOrderKey: oldKey }), (r) => outcomeText(v, r));
+      const whole = quantity !== p.quantity || coverage(p.quantity, position?.size ?? '0')?.whole === true;
+      if (whole) {
+        const notCancelled = await cancelOld();
+        if (notCancelled) return { refusal: notCancelled };
+      }
+      const notPlaced = whole ? 'Move unprotected' : 'Move not placed';
       const clientOrderId = protectionClientId(Date.now(), counter.current++);
       const created = await connected(() =>
         createThroughHolds({
@@ -319,24 +332,24 @@ export function ProtectDialog({
           symbol: p.symbol,
           kind: p.kind,
           side: p.side,
-          quantity: canonical(movedSize(p.quantity, position?.size ?? null)),
+          quantity: canonical(quantity),
           triggerSource: p.triggerSource,
           triggerPrice: canonical(trigger),
           clientOrderId,
           signer: chosen.signer,
         }),
       );
-      if (left()) return { refusal: { message: t('Move not placed', { detail: t('Arm still waiting'), ...held }), code: null } };
+      if (left()) return { refusal: { message: t(notPlaced, { detail: t('Arm still waiting'), ...held }), code: null } };
       if (!created.ok) {
         const detail = heldReadSeconds(created) !== null ? t('Arm still waiting') : created.message;
-        return { refusal: { message: t('Move not placed', { detail, ...held }), code: created.code ?? null } };
+        return { refusal: { message: t(notPlaced, { detail, ...held }), code: created.code ?? null } };
       }
       if (created.data.restsOn === 'venue') {
         const placed = refusalOf(await sign(created.data), (r) => outcomeText(v, r));
-        if (placed) return { refusal: { message: t('Move not placed', { detail: placed.message, ...held }), code: placed.code } };
+        if (placed) return { refusal: { message: t(notPlaced, { detail: placed.message, ...held }), code: placed.code } };
       }
-      const cancelled = await run({ kind: 'cancel_order', symbol: p.symbol, clientOrderKey: p.actionKey });
-      const notCancelled = refusalOf(cancelled, (r) => outcomeText(v, r));
+      if (whole) return { moved: true };
+      const notCancelled = await cancelOld();
       if (notCancelled)
         return { refusal: { message: t('Move both rest', { detail: notCancelled.message, ...held }), code: notCancelled.code } };
       return { moved: true };

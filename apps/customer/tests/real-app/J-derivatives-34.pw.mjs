@@ -511,8 +511,8 @@ test(`${J} #6 closes part of the position, moves its stop and cancels a resting 
   expect(sameDecimal(closed.filled, half)).toBe(true);
   await sheet.getByRole('button', { name: 'Back', exact: true }).click();
 
-  // Its stop moved after the partial close: the new stop is placed on what the position holds now before the
-  // old one is cancelled, so the position is never left without a stop; each sent once, no checklist on the way.
+  // Its stop moved after the partial close: the old trigger cancelled and the new one placed on what the position
+  // holds now, each sent once, no checklist on the way.
   const stopAt = async (price) => (await openOrders(owner)).filter((o) => o.reduceOnly && o.trigger && sameDecimal(o.trigger.price, price));
   expect(await stopAt(STOP)).toHaveLength(1);
   const dialog = await exitOrders(page);

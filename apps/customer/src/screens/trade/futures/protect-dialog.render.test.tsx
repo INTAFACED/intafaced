@@ -444,9 +444,9 @@ describe('ProtectDialog moving a stop to the wrong side of the mark', () => {
   });
 });
 
-// A stop moved after part of the position was closed: the venue still holds the stop for the old size, so the
-// new one is sized to what the position holds now, and it is placed before the old one is cancelled: the position is
-// never left with no stop, and a new stop the venue refuses cancels nothing.
+// A stop moved after part of the position was closed: the venue still holds the stop for the old size, so the new one
+// is sized to what the position holds now. A whole-position stop is cancelled first, since the venue door lets one stop
+// for the whole position rest at a time; a part stop is placed first, so a new one the venue refuses cancels nothing.
 describe('ProtectDialog moving a stop after a partial close', () => {
   const ACCEPTED_CANCEL: Awaited<ReturnType<RunAction>> = {
     kind: 'outcome',
@@ -456,12 +456,12 @@ describe('ProtectDialog moving a stop after a partial close', () => {
     nonce: '2',
   };
 
-  function renderDialog(run: RunAction) {
+  function renderDialog(run: RunAction, size: string) {
     act(() => {
       root.render(
         <ProtectDialog
           market={MARKET}
-          position={{ ...POSITION, size: '0.12' }}
+          position={{ ...POSITION, size }}
           side="long"
           owner={OWNER}
           venueName="TEST Venue"
@@ -483,7 +483,7 @@ describe('ProtectDialog moving a stop after a partial close', () => {
     await flush();
   }
 
-  it('places the new stop on what the position holds now, then cancels the old one', async () => {
+  function recorded() {
     const order: string[] = [];
     const run = vi.fn<RunAction>(async () => {
       order.push('cancel old');
@@ -497,30 +497,42 @@ describe('ProtectDialog moving a stop after a partial close', () => {
       order.push('send new');
       return acceptedSubmit();
     });
-    renderDialog(run);
+    return { order, run };
+  }
+
+  it('moves a stop larger than what is left onto what the position holds now', async () => {
+    const { order, run } = recorded();
+    renderDialog(run, '0.12');
     await moveTo('2400');
 
     expect(createProtection).toHaveBeenCalledTimes(1);
     expect(createProtection.mock.calls[0]?.[0]).toMatchObject({ kind: 'stop_loss', triggerPrice: '2400', quantity: '0.12' });
-    expect(order).toEqual(['prepare new', 'send new', 'cancel old']);
+    expect(order).toEqual(['cancel old', 'prepare new', 'send new']);
     expect(run).toHaveBeenCalledWith(expect.objectContaining({ kind: 'cancel_order', clientOrderKey: 'protection:stop-2300' }));
     expect(host.querySelector('[data-testid="protection-refusal"]')).toBeNull();
   });
 
-  it('cancels nothing when the venue refuses the new stop, and says the old one still rests', async () => {
+  it('places a part stop first, then cancels the old one', async () => {
+    const { order, run } = recorded();
+    renderDialog(run, '0.5');
+    await moveTo('2400');
+
+    expect(createProtection.mock.calls[0]?.[0]).toMatchObject({ kind: 'stop_loss', triggerPrice: '2400', quantity: '0.3' });
+    expect(order).toEqual(['prepare new', 'send new', 'cancel old']);
+    expect(host.querySelector('[data-testid="protection-refusal"]')).toBeNull();
+  });
+
+  it('cancels nothing when the venue refuses the new part stop, and says the old one still rests', async () => {
     const run = vi.fn<RunAction>();
-    createProtection.mockResolvedValueOnce({
-      ok: false,
-      message: '0.3 is more than the position holds (0.12)',
-      code: 'trade.protection_above_position',
-    });
-    renderDialog(run);
+    createProtection.mockResolvedValueOnce({ ok: false, message: 'TEST venue refused it', code: 'venue.refused' });
+    renderDialog(run, '0.5');
     await moveTo('2400');
 
     expect(run).not.toHaveBeenCalled();
     expect(submit).not.toHaveBeenCalled();
     const refusal = host.querySelector('[data-testid="protection-refusal"]')?.textContent ?? '';
-    expect(refusal).toContain('Nothing was cancelled: your stop loss at 2300 still rests.');
-    expect(refusal).not.toContain('The position has no stop');
+    expect(refusal).toContain(
+      'The new stop loss at 2400 was not placed: TEST venue refused it. Nothing was cancelled: your stop loss at 2300 still rests.',
+    );
   });
 });
