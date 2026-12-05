@@ -9,6 +9,7 @@ useDemoNode();
 // layout; an address naming a layout the person doesn't have opens the usual one, with a short note.
 test('desk at 1440x900: each layout has its own address, which Back, Forward, a reload and a link follow', async ({ page }) => {
   await openDesk(page, 1440, 900);
+  const desk = new URL(page.url()).pathname;
   const strip = page.getByRole('navigation', { name: 'Layouts' });
   const shown = strip.locator('[aria-current="true"]');
   const layoutInAddress = () => new URL(page.url()).searchParams.get('layout');
@@ -38,7 +39,7 @@ test('desk at 1440x900: each layout has its own address, which Back, Forward, a 
   expect(layoutInAddress()).toBe(ids[1]);
   await page.goBack();
   await expect(tabOf(ids[0]).locator('.tab-main')).toHaveAttribute('aria-current', 'true');
-  expect(new URL(page.url()).pathname).toBe('/trade/perps');
+  expect(new URL(page.url()).pathname).toBe(desk);
   await expect(page.getByTestId('perps-frame')).toBeVisible();
 
   // Forward: the second again.
@@ -58,11 +59,11 @@ test('desk at 1440x900: each layout has its own address, which Back, Forward, a 
   await expect(page.getByTestId('perps-layout-lost')).toHaveCount(0);
 
   // A link to the third opens it.
-  await reopen(`/trade/perps?layout=${encodeURIComponent(ids[2])}`);
+  await reopen(`${desk}?layout=${encodeURIComponent(ids[2])}`);
   await expect(tabOf(ids[2]).locator('.tab-main')).toHaveAttribute('aria-current', 'true', { timeout: 15_000 });
 
   // A layout the person doesn't have: the usual layout, and a note says so.
-  await reopen('/trade/perps?layout=someone-elses');
+  await reopen(`${desk}?layout=someone-elses`);
   await expect(page.getByTestId('perps-layout-lost')).toHaveText(
     'The layout in this link isn’t one of yours, so the desk opened on your usual layout.',
   );
