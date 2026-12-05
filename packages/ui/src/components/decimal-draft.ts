@@ -51,7 +51,7 @@ export interface RefusedMark {
  * ends the refused mark, as does any keystroke elsewhere or a value set from outside.
  * `mark` is the refused mark the keystroke before left.
  */
-export function finerThanPrecision(key: Keystroke, mark: RefusedMark | null): { refuse: boolean; mark: RefusedMark | null } {
+function finerThanPrecision(key: Keystroke, mark: RefusedMark | null): { refuse: boolean; mark: RefusedMark | null } {
   const { read, raw, shown, caret } = key;
   const added = raw.length - shown.length;
   if (added <= 0) return { refuse: false, mark: null };
