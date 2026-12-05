@@ -238,6 +238,12 @@ export interface HyperliquidTestnetOptions {
    */
   readonly shareReads?: boolean;
   /**
+   * Whether the read being sent now is a journey's own (`isJourneyRead`, journey-read.ts): with `shareReads`, such a read
+   * is sent to the venue, never answered from a kept or streamed answer, so a recording run records the answer it got.
+   * Given by the venue server; the browser's wallet reads never mark a read.
+   */
+  readonly ownRead?: () => boolean;
+  /**
    * Take each viewed market's book, trades and candles from one WebSocket to the venue (`HyperliquidMarketStream`,
    * market-stream.ts) instead of REST, which weighs them against the machine's one IP. Only with `shareReads`. `true`
    * opens the platform's own WebSocket to the test network; tests pass their own `connect` and `every`.
@@ -358,6 +364,7 @@ export abstract class HyperliquidCore {
   private marketsInFlight: Promise<MarketIndex> | null = null;
   private lastMissRefreshMs = Number.NEGATIVE_INFINITY;
   private readonly shareReads: boolean;
+  private readonly ownRead: () => boolean;
   /** Viewed markets' public reads from one WebSocket (`marketStream`), or null. */
   protected readonly marketStream: HyperliquidMarketStream | null;
   /** The HIP-3 perp DEXs listed beside the main one (`HyperliquidTestnetOptions.perpDexs`). */
@@ -428,6 +435,7 @@ export abstract class HyperliquidCore {
     if (!Number.isSafeInteger(chainId) || chainId <= 0) throw new Error(`wallet chain ${String(chainId)} is not a chain id`);
     this.chainId = chainId;
     this.shareReads = options.shareReads === true;
+    this.ownRead = options.ownRead ?? (() => false);
     const stream = options.marketStream;
     this.marketStream =
       this.shareReads && stream !== undefined
@@ -461,6 +469,7 @@ export abstract class HyperliquidCore {
    */
   protected async info(body: Record<string, Json>, { fresh = false }: { fresh?: boolean } = {}): Promise<Json> {
     if (!this.shareReads) return parseJson(await this.readOnce(body));
+    if (this.ownRead()) return parseJson(await this.readOnce(body, true));
     const streamed = this.marketStream?.answer(body);
     if (streamed !== undefined) {
       this.streamed(String(body.type));

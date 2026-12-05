@@ -10,7 +10,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, ren
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import nativeOrigin from './native-origin.cjs';
+import { customerOrigin } from './native-origin.cjs';
 
 const BUNDLE_ID = 'app.intafaced.mobile';
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -84,7 +84,7 @@ if (CHECK_ONLY) {
 let origin;
 if (process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0') fail('TLS certificate verification must remain enabled for native staging');
 try {
-  origin = nativeOrigin.customerOrigin(process.env.MOBILE_CUSTOMER_ORIGIN);
+  origin = customerOrigin(process.env.MOBILE_CUSTOMER_ORIGIN);
 } catch (error) {
   fail(error.message);
 }

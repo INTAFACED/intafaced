@@ -27,7 +27,7 @@ export interface ListingForm {
 }
 
 /** The market symbol as the service keys it: trimmed and upper-case. */
-export const cleanSymbol = (symbol: string): string => symbol.trim().toUpperCase();
+const cleanSymbol = (symbol: string): string => symbol.trim().toUpperCase();
 
 /** Why the form cannot be sent yet, in words, or null. */
 export function listingProblem(form: ListingForm): string | null {

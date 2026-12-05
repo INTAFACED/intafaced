@@ -346,7 +346,3 @@ export async function callAs<R extends AppProcedure, T>(
   if (!result.ok) return result;
   return { ok: true, data: schema.parse(result.data) };
 }
-
-export function unavailable<T = never>(message: string): ApiResult<T> {
-  return { ok: false, reason: 'not_supported', message };
-}
