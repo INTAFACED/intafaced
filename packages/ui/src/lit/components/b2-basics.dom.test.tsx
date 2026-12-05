@@ -131,6 +131,31 @@ describe('DecimalInput when it does not take what is typed', () => {
     expect(page.querySelector('output')!.textContent).toBe('1.25');
   });
 
+  it('a key that adds a decimal past its precision is refused where it was typed: the box and caret stay', async () => {
+    const page = draw(<Amount initial="12.55" />);
+    const box = page.querySelector('input')!;
+    await typeAt(box, 3, '7');
+    expect(box.value).toBe('12.55');
+    expect(box.selectionStart).toBe(3);
+    expect(box.hasAttribute('aria-invalid')).toBe(false);
+    expect(page.querySelector('output')!.textContent).toBe('12.55');
+  });
+
+  it('a deletion is never refused, even when what is left has more decimals than it takes', async () => {
+    const page = draw(<Amount initial="" precision={2} />);
+    const box = page.querySelector('input')!;
+    await typeKeys(box, '1,000');
+    expect(box.value).toBe('1,000');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, ',000');
+      box.setSelectionRange(0, 0);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(box.value).toBe(',000');
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(page.querySelector('output')!.textContent).toBe('');
+  });
+
   it('a keystroke it takes moves the caret on by one, where it was typed', async () => {
     const page = draw(<Amount />);
     const box = page.querySelector('input')!;
@@ -146,8 +171,8 @@ async function typeKeys(box: HTMLInputElement, text: string) {
 }
 
 // Each row is typed key by key into an empty field: a comma is the decimal point and stays as typed, a comma that could
-// group thousands is refused, and text a field can't take stays as typed, refused in words, so the digits after a
-// refused key never join on into a larger order.
+// group thousands is refused, a key that adds digits finer than the field's precision is refused, and other text a
+// field can't take stays as typed, refused in words, so the digits after a refused key never join on into a larger order.
 describe('an order ticket field typed key by key is never a different number', () => {
   const rows: { field: string; precision: number; typed: string; box: string; value: string; says?: string }[] = [
     { field: 'ETH-PERP size', precision: 4, typed: '0,02', box: '0,02', value: '0.02' },
@@ -159,7 +184,11 @@ describe('an order ticket field typed key by key is never a different number', (
     { field: 'PURR-USDC sell amount', precision: 0, typed: '2.9979', box: '2.9979', value: '', says: 'Whole numbers only' },
     { field: 'a size', precision: 4, typed: '-3', box: '-3', value: '', says: 'Numbers only' },
     { field: 'a size', precision: 4, typed: '1e2', box: '1e2', value: '', says: 'Numbers only' },
-    { field: 'a size', precision: 2, typed: '1.234', box: '1.234', value: '', says: 'Up to 2 decimal places' },
+    // J-cex-spot-04 #3: finer digits than the tick or lot cannot be typed; the box keeps the figure on the step.
+    { field: 'a size', precision: 2, typed: '1.234', box: '1.23', value: '1.23' },
+    { field: 'a spot price on a 0.1 tick', precision: 1, typed: '20.15', box: '20.1', value: '20.1' },
+    { field: 'a spot price on a 1e-8 tick', precision: 8, typed: '1.111111115', box: '1.11111111', value: '1.11111111' },
+    { field: 'a spot price on a 0.1 tick', precision: 1, typed: '20.157', box: '20.1', value: '20.1' },
     { field: 'a venue size', precision: 18, typed: '1,000', box: '1,000', value: '', says: 'No thousands separators' },
     { field: 'a venue price', precision: 18, typed: '2,500', box: '2,500', value: '', says: 'No thousands separators' },
     { field: 'a venue size', precision: 18, typed: '1,0005', box: '1,0005', value: '1.0005' },
