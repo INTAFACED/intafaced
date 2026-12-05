@@ -53,7 +53,11 @@ import {
   SEAL,
   getTried,
   betaOfArtifact,
+  editSealsNothing,
+  revertOf,
+  sealLines,
 } from './journey-seal.mjs';
+import { redRunOf } from './journeys-revert.mjs';
 
 const REPO = 'INTAFACED/intafaced';
 const HEAD = 'a'.repeat(40);
@@ -4252,4 +4256,44 @@ test('--wait-inputs: a 502 on one poll waits for the next, which judges (#12878,
   assert.equal(r.status, 0, `the step waited out GitHub's 502 and judged:\n${out}`);
   assert.match(out, /poll 1 of 12 could not be read \(GET .*HTTP 502\); it counts as waiting/);
   assert.match(out, /judging now: #5 is no longer open/);
+});
+
+test('#13595: an edit keeping the title, the base and every body line the seal reads seals nothing', () => {
+  const body = 'Fixes #1\n\n## Handover\nHead: abc\nLeft-or-replaced: J-bank-13 #2\n- Failing: `J-bank-13 #2`\n';
+  const edit = (from, to, changes = {}) => ({ action: 'edited', changes: { body: { from }, ...changes }, pull_request: { body: to } });
+  assert.equal(editSealsNothing(edit(body, body.replace('Head: abc', 'Head: def\nNext: merge'))), true);
+  assert.equal(editSealsNothing(edit(body, body.replace(/\n/g, '\r\n'))), true);
+  assert.equal(editSealsNothing({ action: 'edited', changes: {}, pull_request: { body } }), true);
+  for (const to of [
+    body.replace('J-bank-13 #2\n', 'J-bank-13 #2 #3\n'),
+    body + 'left-or-replaced: J-bank-14 #1\n',
+    body.replace('Fixes #1', '```\nFixes #1'),
+    body.replace('Fixes #1', '<!-- Fixes #1'),
+    body + `Reverts INTAFACED/intafaced#5\n`,
+    body + '- Red run: https://github.com/INTAFACED/intafaced/actions/runs/9\n',
+    body.replace('- Failing: `J-bank-13 #2`', '- Failing: `J-bank-13 #3`'),
+  ])
+    assert.equal(editSealsNothing(edit(body, to)), false, to);
+  assert.equal(editSealsNothing(edit(body, body, { title: { from: 'x' } })), false);
+  assert.equal(editSealsNothing(edit(body, body, { base: { ref: { from: 'dev' } } })), false);
+  assert.equal(editSealsNothing({ ...edit(body, body), action: 'synchronize' }), false);
+});
+
+test('#13595: bodies with the same sealLines read the same to every body reader', () => {
+  const repo = 'INTAFACED/intafaced';
+  const bodies = [
+    'Left-or-replaced: J-bank-13 #1\n```\nLeft-or-replaced: J-bank-14 #1\n```\nReverts INTAFACED/intafaced#7\n- Red run: https://github.com/INTAFACED/intafaced/actions/runs/42\n- Failing: `J-bank-13 #1`',
+    '<!--\nLeft-or-replaced: J-bank-13 #1\n-->\nleft-or-replaced: J-x #1\n~~~\nReverts INTAFACED/intafaced#8\n~~~',
+  ];
+  const noise = (b) => `prose\n${b.split('\n').join('\n- a handover line\n')}\nNext: merge`;
+  const failing = (b) => /^- Failing: (.+)$/m.exec(String(b).replace(/\r/g, ''))?.[1] ?? '';
+  for (const b of bodies) {
+    const n = noise(b);
+    assert.equal(sealLines(n), sealLines(b));
+    const ex = (x) => ({ ...exemptions(x), steps: [...exemptions(x).steps] });
+    assert.deepEqual(ex(n), ex(b));
+    assert.equal(revertOf({ title: 'Revert "x"', body: n, repo }), revertOf({ title: 'Revert "x"', body: b, repo }));
+    assert.equal(redRunOf(n), redRunOf(b));
+    assert.equal(failing(n), failing(b));
+  }
 });
