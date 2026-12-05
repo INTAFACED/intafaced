@@ -154,14 +154,20 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
     await page.goto(href);
     await expect(page, `${href} by address`).toHaveURL(new RegExp(`${escape(href.split('?')[0])}(\\?|$)`));
     await expect(page.locator('main'), `${href} by address`).not.toBeEmpty();
-    // Each blocked Advanced row opens to its blocker: the reason of its row in the feature registry, under the row's code;
-    // a live room shows none.
-    const blocker = page.locator('main [data-room-blocker]');
+    // Each blocked Advanced row opens to its blocker: its feature registry row's customer words, under the row's id; a
+    // live room shows none.
     const row = blockedFeatureFor(href.split('?')[0]);
-    if (row) {
-      await expect(blocker, `${href} names its blocker`).toHaveAttribute('data-room-blocker', row.id);
-      await expect(blocker, `${href} names its blocker`).toHaveText(`Waits for: ${row.reason}`);
-    } else await expect(blocker, `${href} is live: no blocker`).toHaveCount(0);
+    const named = row ? { id: row.id, text: `Waits for: ${row.waitsFor}` } : null;
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const note = document.querySelector('main [data-room-blocker]');
+            return note ? { id: note.getAttribute('data-room-blocker'), text: note.textContent } : null;
+          }),
+        { message: `${href} opens to its blocker` },
+      )
+      .toEqual(named);
     if (BUSINESS_ONLY.has(href)) continue;
     await page.goto('/home');
     const name = ROOM_NAME[href] ?? title;

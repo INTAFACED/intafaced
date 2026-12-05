@@ -29,6 +29,8 @@ export interface Feature {
   status: FeatureStatus;
   /** Shown in the dev ribbon, so it names the cause in plain words. */
   reason: string;
+  /** What a blocked room waits for, in a customer's words, shown above the room; a row without it shows nothing there. */
+  waitsFor?: string;
   unlock: string;
   /** The tab the feature belongs to (`tabHome` gives that tab's landing page). */
   tab: FeatureTab;
@@ -132,6 +134,7 @@ export const features: readonly Feature[] = [
     status: 'blocked',
     reason: 'Custody withdrawal is not connected',
     unlock: 'custody contract',
+    waitsFor: 'custody withdrawals to be connected',
     tab: 'money',
   },
   {
@@ -162,6 +165,7 @@ export const features: readonly Feature[] = [
     status: 'blocked',
     reason: 'Contracts or flags not live',
     unlock: 'per contract',
+    waitsFor: 'published settlement rules for live option orders',
     tab: 'trade',
   },
   {
@@ -172,6 +176,7 @@ export const features: readonly Feature[] = [
     reason:
       'The leader fee share and the list of countries where copy trading is allowed are not approved, so the service refuses every new follow',
     unlock: 'Approval of the leader fee share and of the country list',
+    waitsFor: 'approval of the leader fee share and of the countries where copy trading is allowed',
     tab: 'trade',
   },
   {
@@ -192,6 +197,7 @@ export const features: readonly Feature[] = [
     status: 'blocked',
     reason: 'Not a first-release customer path',
     unlock: 'per contract',
+    waitsFor: 'a later release: scheduled execution and the quote desk are not part of the first one',
     tab: 'trade',
   },
   {

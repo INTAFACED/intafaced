@@ -56,9 +56,9 @@ async function blockerOn(path: string) {
   await act(async () => root.render(<App />));
   return host.querySelector('main [data-room-blocker]');
 }
-const reasonOf = (id: string) => features.find((feature) => feature.id === id)?.reason;
+const waitsForOf = (id: string) => features.find((feature) => feature.id === id)?.waitsFor;
 
-// Issue 13449, J-home-ia-13 #1: each blocked Advanced row opens to its blocker, the reason of its feature row.
+// Issue 13449, J-home-ia-13 #1: each blocked Advanced row opens to its blocker, in the customer words of its feature row.
 describe('a blocked room names what it waits for', () => {
   it.each([
     ['/execution', 'execution-quote'],
@@ -66,13 +66,21 @@ describe('a blocked room names what it waits for', () => {
     ['/trade/copy', 'copy'],
     ['/trade/options', 'margin-futures-options'],
     ['/uc/withdraw/address', 'withdraw'],
+    ['/bank/ramps', 'bank-ramps'],
+    ['/bank/analytics', 'bank-analytics'],
+    ['/bank/business', 'bank-business'],
   ])('%s names its row %s and its reason', async (path, id) => {
     const note = await blockerOn(path);
     expect(note?.getAttribute('data-room-blocker')).toBe(id);
     expect(note?.getAttribute('role')).toBe('note');
-    expect(note?.textContent).toBe(`Waits for: ${reasonOf(id)}`);
+    expect(waitsForOf(id)).toBeTruthy();
+    expect(note?.textContent).toBe(`Waits for: ${waitsForOf(id)}`);
   });
   it('a live room names none', async () => {
     expect(await blockerOn('/trade/bots')).toBeNull();
+  });
+  it('a blocked row with no customer words names none: its reason is for the team', async () => {
+    expect(features.find((feature) => feature.id === 'deposit')?.waitsFor).toBeUndefined();
+    expect(await blockerOn('/uc/recharge')).toBeNull();
   });
 });

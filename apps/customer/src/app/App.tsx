@@ -81,11 +81,11 @@ function DevRibbon({ feature }: { feature: Feature }) {
   );
 }
 
-function RoomBlocker({ feature }: { feature: Feature }) {
+function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: string }) {
   const { t } = shellCopy.useCopy();
   return (
     <p className="room-blocker" role="note" data-room-blocker={feature.id}>
-      {t('Waits for: {reason}', { reason: feature.reason })}
+      {t('Waits for: {reason}', { reason: waitsFor })}
     </p>
   );
 }
@@ -286,7 +286,7 @@ export function App() {
   ) : (
     <Shell door={room?.door} path={path}>
       {ribbon}
-      {blocked && <RoomBlocker feature={blocked} />}
+      {blocked?.waitsFor && <RoomBlocker feature={blocked} waitsFor={blocked.waitsFor} />}
       <RoomBoundary key={path}>{body}</RoomBoundary>
     </Shell>
   );
