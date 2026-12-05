@@ -14,6 +14,8 @@ import { BookColumn } from '../PerpsChart';
 import { PanelKeysProvider } from '../panel-keys';
 import { withSettings } from '../layouts';
 import { isRecent } from './panel-names';
+import { useMediaQuery } from '../../../../shared/outside';
+import { WIDE } from './frame-fit';
 
 /** What a panel of the layout holds under its head, by the panel's type. */
 export function PanelBody({
@@ -47,6 +49,7 @@ export function PanelBody({
   totalsHere: React.ReactNode;
 }) {
   const { t } = perpsCopy.useCopy();
+  const wide = useMediaQuery(WIDE);
   return panel.type === 'watchlist' ? (
     <PortalContainer container={layer}>
       <DeskMarkets
@@ -80,6 +83,7 @@ export function PanelBody({
       {parts.blotter}
       {totalsHere}
       {parts.header}
+      {wide ? parts.ticker : null}
       {parts.specs}
     </PanelKeysProvider>
   ) : panel.type === 'pnl' ? (

@@ -112,7 +112,7 @@ function deskMarket(): VenueMarket {
   const mounted = root;
   act(() =>
     mounted.render(
-      <DeskViewProvider value={{ hideBalances: false, orders: {}, perpDeskTicketBeforeCutover: true }}>
+      <DeskViewProvider value={{ hideBalances: false, orders: {} }}>
         <VenueFuturesDesk
           mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
           symbol="BTC-PERP"
