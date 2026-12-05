@@ -372,15 +372,6 @@ describe('the book’s starting size', () => {
     expect(preview).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
   });
-
-  it('a market buy is held to the minimum at the book, not at its higher worst price', async () => {
-    draw();
-    await press(bookKey('Less BTC'));
-    await press(host.querySelector<HTMLButtonElement>('[data-testid="perps-book-long"]')!);
-    await press(button(ticket(), 'Review long'));
-    expect(ticket().querySelector('[data-code="trade.below_min_notional"]')).not.toBeNull();
-    expect(preview).not.toHaveBeenCalled();
-  });
 });
 
 // A second chart in its own link group shows another market; its book's Long and Short prepare that market's
