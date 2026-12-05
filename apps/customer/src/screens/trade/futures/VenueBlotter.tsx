@@ -1,6 +1,6 @@
 import { venueBound } from '@intafaced/contracts/venue-price';
 import { useBalance, useDeskView } from './desk-view';
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { Sheet, Table, TextField, type Column, type SortState } from '@intafaced/ui/lit/templates';
@@ -13,6 +13,7 @@ import { stamp } from '../../../shared/time';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   draftId,
+  heldReadSeconds,
   keys,
   leverageTimes,
   partOf,
@@ -623,6 +624,11 @@ function CloseControl({
   const [result, setResult] = useState<{ amount: string; asset: string; result: ActionResult } | null>(null);
   const [review, setReview] = useState<{ intent: OrderIntent; preview: AsOf<VenuePreview>; asset: string; quote: string } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState<number | null>(null);
+  const waitStop = useRef<AbortController | null>(null);
+  const leaves = useCallback((el: HTMLDivElement | null) => {
+    if (el === null) waitStop.current?.abort();
+  }, []);
   const sending = useRef(false);
   // The worst price is read once per close id, so a double press sends the same close at the same price.
   const draft = useRef<{ percent: string; size: string; id: string; price: Promise<string> } | null>(null);
@@ -663,8 +669,14 @@ function CloseControl({
       clientOrderKey: keys.close(owner, position.symbol, id),
       builderFee: null,
     };
-    const preview = await venue.preview(owner, intent);
-    if (!preview.ok) return setProblem(t('Close refused', { detail: preview.message }));
+    waitStop.current?.abort();
+    const stop = new AbortController();
+    waitStop.current = stop;
+    const preview = await venue.preview(owner, intent, { onWait: setWaiting, signal: stop.signal });
+    if (stop.signal.aborted) return;
+    setWaiting(null);
+    if (!preview.ok)
+      return setProblem(heldReadSeconds(preview) !== null ? t('Close still waiting') : t('Close refused', { detail: preview.message }));
     setReview({ intent, preview: preview.data, asset: market.baseAsset, quote: market.quoteAsset });
   }
 
@@ -683,7 +695,7 @@ function CloseControl({
     value.known ? `${shown(displayAmount(value.value.amount))} ${value.value.asset}` : v('Not known');
 
   return (
-    <div className="lt-stack" data-testid="venue-close">
+    <div className="lt-stack" data-testid="venue-close" ref={leaves}>
       <TextField
         label={t('Close percent', { symbol: position.symbol })}
         inputMode="numeric"
@@ -693,9 +705,18 @@ function CloseControl({
         aria-invalid={part === null || undefined}
         hint={part === null ? t('Close percent range') : undefined}
       />
-      <Button tone="secondary" disabled={unknown !== null || market === null || part === null} onClick={() => void reviewClose()}>
+      <Button
+        tone="secondary"
+        disabled={unknown !== null || market === null || part === null || waiting !== null}
+        onClick={() => void reviewClose()}
+      >
         {part === null ? t('Close button no percent') : t('Close button', { percent: String(part) })}
       </Button>
+      {waiting !== null ? (
+        <p className="lt-quiet" role="status" data-testid="venue-close-waiting">
+          {t('Close waiting', { count: String(waiting) })}
+        </p>
+      ) : null}
       {problem ? (
         <p className="lt-callout lt-callout-bad" role="alert" data-testid="venue-close-refused">
           {problem}
