@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueFill, VenuePosition } from '../venue-api';
+import { onVenuePriceRule } from '@intafaced/contracts/venue-price';
 import {
   breakEven,
   leverageBpsOfTimes,
@@ -110,6 +111,25 @@ describe('preLiquidationStop', () => {
     const short = position({ side: 'short', markPrice: '59990', unrealisedPnl: '0.3' });
     expect(preLiquidationStop(short, '50', '0.1')).toEqual({ ok: true, trigger: '65400' });
     expect(preLiquidationStop(short, '33', '1')).toEqual({ ok: true, trigger: '65090' });
+  });
+  it('lands on the venue price rule, 5 significant figures as well as the tick, still toward the price now (#13297)', () => {
+    // 54909.0909… is 54909.1 on a 0.1 tick, 6 significant figures the venue refuses: a long's goes up to 54910.
+    const long = preLiquidationStop(position(), '33', '0.1');
+    expect(long).toEqual({ ok: true, trigger: '54910' });
+    expect(long.ok && onVenuePriceRule(long.trigger, '0.1', 'down')).toBe('54910');
+    // A short's 65090.9090… goes down to 65090, never past the level.
+    const short = position({ side: 'short', markPrice: '59990', unrealisedPnl: '0.3' });
+    expect(preLiquidationStop(short, '33', '0.1')).toEqual({ ok: true, trigger: '65090' });
+    // A cheap market keeps its finer tick places within the 5 figures: 1.23456… on a 0.0001 tick goes up to 1.2346.
+    const cheap = position({
+      size: '1000',
+      entryPrice: '1.5',
+      markPrice: '1.5',
+      margin: '300',
+      maintenanceMargin: { known: true, value: '8.6' },
+    });
+    const at = preLiquidationStop(cheap, '20', '0.0001');
+    expect(at.ok && onVenuePriceRule(at.trigger, '0.0001', 'down')).toBe(at.ok && at.trigger);
   });
   it('refuses a level outside (0, 100), an unpublished maintenance, and a ratio already past the level', () => {
     for (const level of ['0', '100', '120', '-5', 'abc', ''])
