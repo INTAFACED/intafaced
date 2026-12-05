@@ -1416,6 +1416,14 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     summary: 'The same public order book pushed as it moves, as server-sent events, signed in or out',
   },
   {
+    name: 'venuePublicTradesStream',
+    method: 'GET',
+    path: '/api/v1/venue/public-trades/stream',
+    product: 'accounts',
+
+    summary: 'The venue’s public trades on a listed market pushed as they happen, as server-sent events, signed in or out',
+  },
+  {
     name: 'venueTickers',
     method: 'GET',
     path: '/api/v1/venue/tickers',
