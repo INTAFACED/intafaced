@@ -13,6 +13,8 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { countCall } from './api-count.mjs';
+import { runJobsSync } from './run-jobs.mjs';
 
 export const RUN_BAR_MINUTES = 17;
 export const SPREAD_BAR = 1.3;
@@ -57,7 +59,10 @@ export function verdict(rows) {
   };
 }
 
-const gh = (...args) => JSON.parse(execFileSync('gh', ['api', ...args], { encoding: 'utf8', maxBuffer: 64 << 20 }));
+const gh = (...args) => {
+  countCall();
+  return JSON.parse(execFileSync('gh', ['api', ...args], { encoding: 'utf8', maxBuffer: 64 << 20 }));
+};
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
@@ -72,8 +77,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     for (const run of runs) {
       if (rows.length >= want) break;
       if (run.conclusion === 'cancelled' || run.conclusion === 'skipped') continue;
-      const { jobs } = gh(`repos/${repo}/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`);
-      const row = readAttempt(jobs);
+      const jobs = runJobsSync(`repos/${repo}/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs`, gh);
+      const row = jobs ? readAttempt(jobs) : null;
       if (row) rows.push({ id: run.id, attempt: run.run_attempt, created: run.created_at, ...row });
     }
   }
@@ -83,6 +88,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     );
   const v = verdict(rows);
   console.log(
-    `${v.attempts} attempts, ${v.journeyRuns} ran journeys: median ${v.runMedian?.toFixed(1)} min (bar ${RUN_BAR_MINUTES}: ${v.runBar ? 'holds' : 'fails'}); ${v.spreadOver} over ${SPREAD_BAR}x their median shard, worst ${v.worstSpread?.toFixed(2)}x (bar: ${v.spreadBar ? 'holds' : 'fails'})`,
+    `${v.attempts} attempts, ${v.journeyRuns} ran journeys: median ${v.runMedian?.toFixed(1) ?? 'none'} min (bar ${RUN_BAR_MINUTES}: ${v.runBar ? 'holds' : 'fails'}); ${v.spreadOver} over ${SPREAD_BAR}x their median shard, worst ${v.worstSpread?.toFixed(2) ?? 'none'}x (bar: ${v.spreadBar ? 'holds' : 'fails'})`,
   );
 }
