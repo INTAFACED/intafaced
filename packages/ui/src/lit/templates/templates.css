@@ -2881,6 +2881,69 @@ button.lt-tab:focus-visible {
   display: block;
 }
 
+/* A settings row (the desk's settings page, issue 13335): the setting's words and hint at the start, its control at
+   the end, a hairline between rows, so a page of settings reads as a list rather than a stack of full-width boxes. */
+.lt-field[data-layout='row'],
+.lt-field[data-layout='row']:has(> input:is([type='checkbox'], [type='radio'])) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--lit-gap-item);
+  row-gap: 0;
+  padding-block: var(--lit-gap-item);
+}
+.lt-field[data-layout='row'] > * {
+  grid-column: 1;
+}
+.lt-field[data-layout='row'] > small {
+  margin-block-start: var(--if-space-1);
+}
+.lt-field[data-layout='row'] > :is(select, input, .lit-segmented) {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  justify-self: end;
+}
+.lt-field[data-layout='row'] > select {
+  inline-size: auto;
+  max-inline-size: 14rem;
+}
+.lt-field[data-layout='row'] + .lt-field[data-layout='row'] {
+  border-block-start: 1px solid var(--lit-line);
+}
+
+/* A row's tick box is drawn as the kit's switch (.lit-switch's track and knob), still a tick box to the reader. */
+:where([data-look='lit']) .lt-field[data-layout='row'] > input[type='checkbox'] {
+  justify-content: start;
+  inline-size: 2rem;
+  block-size: 1.125rem;
+  padding-inline: 0.1875rem;
+  border: 0;
+  border-radius: var(--if-r-pill);
+  background: var(--if-line-stronger);
+  transition: background-color var(--lit-t-quick) var(--lit-ease);
+}
+:where([data-look='lit']) .lt-field[data-layout='row'] > input[type='checkbox']:hover:not(:disabled) {
+  background: var(--lit-control-rim);
+}
+:where([data-look='lit']) .lt-field[data-layout='row'] > input[type='checkbox']::before {
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  border-radius: 50%;
+  clip-path: none;
+  transform: none;
+  transition: transform var(--if-dur-200) var(--if-ease-medium);
+}
+:where([data-look='lit']) .lt-field[data-layout='row'] > input[type='checkbox']:checked {
+  background: var(--lit-text-1);
+}
+:where([data-look='lit']) .lt-field[data-layout='row'] > input[type='checkbox']:checked::before {
+  background: var(--lit-page);
+  transform: translateX(0.875rem);
+}
+:where([data-look='lit']) .lt-field[data-layout='row'] > input[type='checkbox']:checked:dir(rtl)::before {
+  transform: translateX(-0.875rem);
+}
+
 /* ---- the browser's own form controls, drawn by the kit (issue 10316) ----
    The app's base reset (packages/ui/src/theme/base.css) leaves every input with appearance: none and no size, which
    draws a tick as nothing, and the browser's own fieldset, file and date chrome reads as unfinished on Volt's black.
