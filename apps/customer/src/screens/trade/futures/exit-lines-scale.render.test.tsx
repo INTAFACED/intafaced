@@ -51,7 +51,8 @@ function fakeHost(applied: Record<string, unknown>[]): ChartOrderHost {
   const main = fake<ChartOrderHost['main']>({
     priceToCoordinate: (price: number) => 4000 - price,
     coordinateToPrice: (y: number) => 4000 - y,
-    getPane: () => ({ paneIndex: () => 0 }),
+    getPane: () => ({ paneIndex: () => 0, getHeight: () => 2000, getSeries: () => [] }),
+    priceScale: () => ({ width: () => 60 }),
     applyOptions: (options: Record<string, unknown>) => void applied.push(options),
   });
   return { chart, main, element, tickSize: '0.1' };
@@ -120,6 +121,7 @@ function scaleWith(openOrders: VenueOrder[], openPositions = true) {
             movesInPlace
             breakeven={vi.fn()}
             breakevenBusy={false}
+            breakevenNote={null}
             onChanged={vi.fn()}
           />
         </DeskViewProvider>

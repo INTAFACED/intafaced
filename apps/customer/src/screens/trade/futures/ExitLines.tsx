@@ -130,6 +130,7 @@ export function ExitLines({
     return { net, r: rAt(net, riskNet) };
   };
 
+  const liquidation = position?.liquidationPrice.known ? position.liquidationPrice.value : null;
   const inView: string[] = [];
   for (const price of [look.openPositions ? position?.entryPrice : null, shownStop?.trigger?.price, shownTarget?.trigger?.price]) {
     if (price && !hideBalances) inView.push(price);
