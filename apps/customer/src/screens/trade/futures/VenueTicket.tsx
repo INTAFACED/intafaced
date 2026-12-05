@@ -2,7 +2,7 @@
 import { useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { limitTimeInForce, useBalance, useDeskView } from './desk-view';
 import { DecimalInput, Disclosure, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
-import { Button, Checkbox, Field, Segmented, Select, Switch } from '@intafaced/ui/lit';
+import { Button, Checkbox, Field, Segmented, Select, Switch, useToastIfAny } from '@intafaced/ui/lit';
 import { useLocation } from '../../../app/location';
 import { accountSheetHref } from '../perps/account-sheet-address';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
@@ -197,6 +197,12 @@ export function Ticket({
   } | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [last, setLast] = useState<ActionResult | null>(null);
+  const [ring, setRing] = useState<'buy' | 'sell' | null>(null);
+  const notices = useToastIfAny();
+  const answered = (answer: ActionResult) => {
+    setLast(answer);
+    notices?.add({ title: outcomeText(v, answer) });
+  };
   const counter = useRef(0);
   const sending = useRef(false);
   const keysHeld = useMemo(() => heldKeys(owner), [owner]);
@@ -709,7 +715,7 @@ export function Ticket({
     );
     sending.current = false;
     setSplitResult(answer);
-    setLast(answer);
+    answered(answer);
     account.reload();
     if (answer.kind === 'outcome' && answer.outcome.accepted) {
       const legs = (answer.outcome.legs ?? []).map((leg, i) => {
@@ -739,11 +745,12 @@ export function Ticket({
     setChecklistWait(waits);
     if (waits !== null) return;
     sending.current = true;
+    setRing(review.intent.side);
     const answer = await run(review.intent);
     sending.current = false;
     hold(answer, review.intent);
     setResult(answer);
-    setLast(answer);
+    answered(answer);
     account.reload();
     // The next opening order starts unticked.
     setTicked(new Set());
@@ -1262,7 +1269,7 @@ export function Ticket({
           checklist={checklist}
           onSent={(answer) => {
             hold(answer, routed.intent);
-            setLast(answer);
+            answered(answer);
             account.reload();
           }}
           onClose={() => setRouted(null)}
@@ -1310,10 +1317,13 @@ export function Ticket({
             </>
           }
           result={result}
+          ring={ring}
+          onRingEnd={() => setRing(null)}
           onConfirm={() => void confirm()}
           onClose={() => {
             setReview(null);
             setResult(null);
+            setRing(null);
             setAttached(null);
             setTierAccepted(false);
             setLossAccepted(false);

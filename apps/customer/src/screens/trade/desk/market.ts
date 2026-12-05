@@ -95,7 +95,7 @@ export type NamedMode = (typeof NAMED_MODES)[number];
  * The modes the desk keeps its form on in. Limit-only and post-only take some orders; cancel-only takes none, and the
  * form stays so the person is told why in words before Confirm (`trade.mode_cancel_only`), and open orders still cancel.
  */
-export const DESK_MODES = ['OPEN', 'POST_ONLY', 'LIMIT_ONLY', 'CANCEL_ONLY'] as const;
+const DESK_MODES = ['OPEN', 'POST_ONLY', 'LIMIT_ONLY', 'CANCEL_ONLY'] as const;
 /**
  * Whether the desk offers Flatten (a market close): OPEN, or limit-only, whose allowed actions keep CLOSE. Post-only and
  * cancel-only refuse it at the service, so the button is not offered there.
