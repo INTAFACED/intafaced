@@ -102,6 +102,20 @@ describe('UserVenueDoor: the venue scheduled cancel (J-cex-spot-07)', { timeout:
     expect(await door(null).status()).toMatchObject({ scheduledCancel: { minLeadMs: 5_000, timeoutsSec: null } });
   });
 
+  it("carries the venue's daily limit on firings where it declares one, and nothing where it declares none (#13206)", async () => {
+    const none = await door(PUBLISHED).status();
+    expect(none).toMatchObject({ scheduledCancel: { minLeadMs: 5_000 } });
+    expect(none).not.toHaveProperty('scheduledCancel.firesPerDay');
+    venue.sim.declareScheduledCancel(5_000, 10);
+    try {
+      expect(await door(PUBLISHED).status()).toMatchObject({
+        scheduledCancel: { minLeadMs: 5_000, timeoutsSec: PUBLISHED, firesPerDay: 10 },
+      });
+    } finally {
+      venue.sim.declareScheduledCancel(5_000);
+    }
+  });
+
   it('arms it with a published timeout, timed from now, and the venue records that time; a retry is the same action', async () => {
     const d = door(PUBLISHED);
     const actionKey = `schedule-cancel:${owner}:arm-1`;
