@@ -13,7 +13,7 @@ async function openNewTester(page, width, height, routes = async () => {}) {
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
   await routes();
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 }
 
