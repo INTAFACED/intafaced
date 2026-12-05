@@ -200,7 +200,7 @@ test.describe('on the desk', () => {
       node: node.url,
       refusal: { code: 'desk_moves.no_answer', message: 'The demo world has no answer for this call.' },
     });
-    await page.goto('/trade/perps');
+    await page.goto('/trade/futures');
     await connectDemoWallet(page, { signedIn: true });
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     await expect(page.getByTestId('perps-chart')).toBeVisible();

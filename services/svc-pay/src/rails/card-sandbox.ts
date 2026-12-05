@@ -140,8 +140,6 @@ export class CardSandboxAdapter implements RailAdapter {
     return railRefusalIfBlocking(this, { amount, assetId, railRef, at: this.now() });
   }
 
-  // ── Test controls ──────────────────────────────────────────────────────────
-  //
   // A rail's failure branches are the ones that strand money, so they have to be
   // reachable on demand rather than only when a real acquirer happens to be
   // having a bad day.
@@ -236,8 +234,6 @@ export class CardSandboxAdapter implements RailAdapter {
     this.up = true;
     this.lastContact = this.now();
   }
-
-  // ── The interface ──────────────────────────────────────────────────────────
 
   async authorize(p: PaymentIntent): Promise<RailResult> {
     const blocked = this.blockMoney(p.amount, p.assetId, chargeRef(p.paymentId));
@@ -562,8 +558,6 @@ export class CardSandboxAdapter implements RailAdapter {
 
     return toRailEvent(this.id, body, this.options.noteMalformedEvidenceDueBy);
   }
-
-  // ── internals ──────────────────────────────────────────────────────────────
 
   /** Sign a webhook the way the acquirer would — used by tests and the harness. */
   signWebhook(payload: Record<string, unknown>, at: Date = this.now()): RailWebhookRequest {

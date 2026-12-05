@@ -3,7 +3,7 @@
  * The beta's links: every room the look gate draws that the beta shows, drawn whole as the beta's build draws it
  * (the beta's list, and React's JSX runtime swapped for beta-links.ts as vite.config.ts swaps it), holds no link to a room
  * the beta hides (betaHidden: no Order 1 step shows it, switched off, or not a personal account's without the venue door), so no link
- * in the beta opens "Not in this beta" or a room that only says it is switched off. Nor do a dropped link's own words
+ * in the beta sends the person elsewhere or opens a room that only says it is switched off. Nor do a dropped link's own words
  * stay behind: a caption written beside the link in the same element goes with it, never left as a loose line.
  */
 import { execFileSync } from 'node:child_process';

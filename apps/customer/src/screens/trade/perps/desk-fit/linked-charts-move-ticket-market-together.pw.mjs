@@ -149,7 +149,7 @@ test('desk at 1440x900: each layout comes back on the market it was left on, aft
   await expect(chartOn(page, 'perps-chart-2')).toHaveValue('XSTK-PERP');
 
   // After a reload, on the desk's own address with no market in it: the layout shown and the one behind it each keep theirs.
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
   await expect(page.getByTestId('perps-layouts').locator('[aria-current="true"]')).toHaveText('Two charts');

@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import { asset, campaignDecimal, id } from './campaigns-base.js';
 
-// ── Earning rules (CM-rewards-hub-05) ───────────────────────────────────────────────────────────────────────────────
-
 /**
  * The triggers an earning rule may name: events declared in `packages/events`, each with the names its incentive
  * formula may read. `trade.fill.settled`: `amount` is the fill's quote amount, `fee` its fee, `qty` its quantity.

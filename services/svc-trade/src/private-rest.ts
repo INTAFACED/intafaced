@@ -1569,8 +1569,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     });
   }
 
-  // ── Static paths first (before :id) ───────────────────────────────────────
-
   app.get<{ Querystring: { limit?: string } }>('/api/v1/admin/orders/open', privateWith('trade:read', 'admin:read'), async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
@@ -2725,8 +2723,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
   };
   app.post('/api/v1/positions/margin-mode', privateWrite, derivativesNotSupported('setMarginMode'));
 
-  // ── Create (money path) ───────────────────────────────────────────────────
-
   /**
    * POST /api/v1/orders/batch — bounded, sequential professional entry.
    *
@@ -3342,8 +3338,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  // ── Cancel-all-after (dead-man switch) ────────────────────────────────────
-
   /**
    * POST /api/v1/orders/cancel-all-after { timeout: <whole seconds> }.
    *
@@ -3603,7 +3597,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  // ── By client order id ────────────────────────────────────────────────────
   // A client id is unique per market (it keys the order id with the user and the market), so the symbol is required.
 
   async function orderByClientId(
@@ -3676,8 +3669,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       }
     });
   }
-
-  // ── By id ─────────────────────────────────────────────────────────────────
 
   app.get<{ Params: { id: string } }>('/api/v1/orders/:id', privateRead, async (req, reply) => {
     const principal = requirePrincipal(req, reply);

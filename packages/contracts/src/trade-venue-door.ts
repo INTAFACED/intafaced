@@ -701,8 +701,6 @@ export type VenueAccountMode = NonNullable<VenueAccountModeRead['mode']>;
 export const venuePositionModeSchema = z.enum(['one_way', 'hedge']);
 export type VenuePositionMode = z.infer<typeof venuePositionModeSchema>;
 
-// ── J-derivatives-31: the venue's vaults, a position in one, and its lock-up, each the venue's own figure ──────────
-
 /**
  * One vault the venue lists (J-derivatives-31 #1): its lock-up in seconds, the leader's profit share in basis points, what
  * it holds and its past return over `days` (basis points, negative a loss); each `null` where the venue does not publish it.
@@ -740,8 +738,6 @@ export const venueVaultHoldingsSchema = z.object({
   ),
 });
 export type VenueVaultHoldings = z.infer<typeof venueVaultHoldingsSchema>;
-
-// ── J-cex-spot-21: staking on the venue, each figure the venue's own ──────────────────────────────────────────────
 
 /**
  * The venue's staking terms (J-cex-spot-21 #1): its validators with their commission (basis points), stake and status, its
@@ -782,8 +778,6 @@ export const venueStakingAccountSchema = z.object({
   }),
 });
 export type VenueStakingAccount = z.infer<typeof venueStakingAccountSchema>;
-
-// ── J-derivatives-07: a liquidation and its aftermath, each the venue's own figure ────────────────────────────────
 
 /** One part of a liquidation the venue carried out, with its own id, size, price and fee. */
 export const venueLiquidationPartSchema = z.object({
@@ -1083,8 +1077,6 @@ export const venuePreviewSchema = z.object({
 });
 export type VenuePreview = z.infer<typeof venuePreviewSchema>;
 
-// ── Routing over several venues (J-derivatives-28) ───────────────────────────────────────────────────────────────
-
 export const health = z.object({ state: z.enum(['up', 'down']), since: isoTime, reason: z.string().nullable(), checkedAt: isoTime });
 export type VenueHealth = z.infer<typeof health>;
 export const level = z.object({ price: decimalSchema, amount: decimalSchema });
@@ -1358,8 +1350,6 @@ export interface ProtectionRequest {
   signer?: { role: 'owner' | 'agent'; address: string };
 }
 
-// ── Conditional spot orders (J-cex-spot-08; svc-trade src/venue/spot-conditionals.ts) ─────────────────────────────
-
 export const SPOT_CONDITIONAL_KINDS = ['stop_limit', 'stop_market', 'oco', 'bracket', 'oto'] as const;
 export type SpotConditionalKind = (typeof SPOT_CONDITIONAL_KINDS)[number];
 /**
@@ -1622,10 +1612,8 @@ export const venueConversionSchema = z.object({
     .optional(),
 });
 
-/** `/venue/convert/history`. */
 export const venueConvertHistorySchema = z.object({ conversions: z.array(venueConversionSchema), asOf: isoTime.nullable() });
 
-// ── The person's agent accounts and their assistant's connection (`/venue/agent-accounts/*`, J-agents-21) ───────────
 // These follow `services/svc-trade/src/venue/agent-account.ts`, `agent-orders.ts` and `agent-order-calls.ts`.
 
 /** The person's own caps on the assistant's orders on one agent account (#16); null is not set. */

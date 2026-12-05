@@ -6,7 +6,7 @@ import type { ReputationSnapshot } from './reputation.js';
  * `TRK-p2p.merchants.md` Stage 1. This file is the state machine and the
  * eligibility rule; `p2p-service` does the writing and the history.
  *
- * ── THE ONE RULE THE SPEC LEADS WITH ─────────────────────────────────────
+ * ── THE ONE RULE THE SPEC LEADS WITH
  *
  * "Limits and badges derive from reputation + explicit programme rules, not a
  * fresh account borrowing merchant trust."
@@ -18,7 +18,7 @@ import type { ReputationSnapshot } from './reputation.js';
  * justified an approval are stored on the row rather than recomputed, because
  * reputation moves and a decision has to stay explicable afterwards.
  *
- * ── WHAT THIS FILE DELIBERATELY DOES NOT DECIDE ──────────────────────────
+ * ── WHAT THIS FILE DELIBERATELY DOES NOT DECIDE
  *
  * The tier ladder and the numeric limits are PRODUCT LAW and are open questions
  * in the spec (§5: "Badge tiers and numeric limits — product law?"). Inventing

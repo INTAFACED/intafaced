@@ -10,7 +10,7 @@ import { BlueprintError, type BlueprintService } from './blueprint-service.js';
  *
  * Mounted from its records (`@intafaced/contracts/blueprint-procedures`): this file holds only the handlers.
  *
- * ── Authorisation, stated once ──────────────────────────────────────────────
+ * ── Authorisation, stated once
  * Every owner procedure operates on `ctx.principal.userId` and never on a
  * userId from the input. There is deliberately no "onboard this other person"
  * or "erase that account" path: a Blueprint is the most personal object in the
