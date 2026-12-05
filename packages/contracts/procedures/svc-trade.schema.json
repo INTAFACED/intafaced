@@ -22191,6 +22191,17 @@
               "readable": {
                 "type": "boolean"
               },
+              "unread": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["rate_limited", "refused", "no_answer"]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "profit": {
                 "anyOf": [
                   {
@@ -22209,7 +22220,7 @@
                 "type": ["string", "null"]
               }
             },
-            "required": ["from", "readable", "profit", "asOf", "lastReadAt"],
+            "required": ["from", "readable", "unread", "profit", "asOf", "lastReadAt"],
             "additionalProperties": false
           },
           "offer": {
@@ -22485,6 +22496,17 @@
               "readable": {
                 "type": "boolean"
               },
+              "unread": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["rate_limited", "refused", "no_answer"]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "profit": {
                 "anyOf": [
                   {
@@ -22503,7 +22525,7 @@
                 "type": ["string", "null"]
               }
             },
-            "required": ["from", "readable", "profit", "asOf", "lastReadAt"],
+            "required": ["from", "readable", "unread", "profit", "asOf", "lastReadAt"],
             "additionalProperties": false
           },
           "offer": {
@@ -22786,6 +22808,17 @@
               "readable": {
                 "type": "boolean"
               },
+              "unread": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["rate_limited", "refused", "no_answer"]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "profit": {
                 "anyOf": [
                   {
@@ -22804,7 +22837,7 @@
                 "type": ["string", "null"]
               }
             },
-            "required": ["from", "readable", "profit", "asOf", "lastReadAt"],
+            "required": ["from", "readable", "unread", "profit", "asOf", "lastReadAt"],
             "additionalProperties": false
           },
           "offer": {
