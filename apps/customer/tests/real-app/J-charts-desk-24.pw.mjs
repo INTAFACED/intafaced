@@ -214,9 +214,17 @@ test(`${J} #2 adds the depth panel, moves and resizes it, then reloads: it is wh
   await page.mouse.down();
   await page.mouse.move(chart.x + 30, chart.y + chart.height / 2, { steps: 8 });
   await page.mouse.up();
+  // The desk lays the panels out again after the drop: read the boxes once it has.
+  await expect
+    .poll(
+      async () => {
+        const [ladder, beside] = [await boxOf('perps-depth'), await boxOf('perps-chart')];
+        return ladder.x + ladder.width <= beside.x + 1;
+      },
+      { message: 'the ladder now sits at the chart’s start' },
+    )
+    .toBe(true);
   const moved = await boxOf('perps-depth');
-  const chartNow = await boxOf('perps-chart');
-  expect(moved.x + moved.width, 'the ladder now sits at the chart’s start').toBeLessThanOrEqual(chartNow.x + 1);
   expect(moved).not.toEqual(added);
 
   // Resized: the border between it and the chart, moved two grid steps with the keyboard.
