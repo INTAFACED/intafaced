@@ -35,24 +35,32 @@ export type Keyed = { back: HTMLElement | null; focusFirst: boolean; first: HTML
  * The widget keys (S08): Shift with an arrow moves the focus to the next panel on the desk (↓ or →) or the one before
  * (↑ or ←), in reading order, round from the last to the first. It only moves the focus and presses nothing; not with
  * Alt, Ctrl or ⌘ held, nor while the person is typing in a field.
+ *
+ * The focus lands on the panel itself (its labelled section), never on a control inside it: a panel whose first control
+ * was a text field (the chart's market search) kept every later press, since a key in a field is the field's, and one
+ * whose first control was a menu key (the account panel's ⋮) opened its menu on the next press (issue 13363). Tab goes on
+ * from the panel into its controls. The order is each panel's place with its column unscrolled, since moving to the panel
+ * below a column's window scrolls that column.
  */
 export function panelKey(e: KeyboardEvent, room: HTMLElement | null) {
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
   if (!step || !e.shiftKey || e.altKey || e.metaKey || e.ctrlKey || typing(e.target) || !room) return;
   const panels = [...room.querySelectorAll<HTMLElement>('[data-panel]')]
-    .map((el) => ({ el, at: el.getBoundingClientRect() }))
-    .sort((a, b) => a.at.top - b.at.top || a.at.left - b.at.left)
+    .map((el) => ({
+      el,
+      at: el.getBoundingClientRect(),
+      unscrolledTop: el.getBoundingClientRect().top + (el.closest('.pd-column')?.scrollTop ?? 0),
+    }))
+    .sort((a, b) => a.unscrolledTop - b.unscrolledTop || a.at.left - b.at.left)
     .map(({ el }) => el);
   if (panels.length === 0) return;
   e.preventDefault();
   const now = panels.findIndex((el) => el.contains(document.activeElement));
-  const next = panels[now === -1 ? (step > 0 ? 0 : panels.length - 1) : (now + step + panels.length) % panels.length]!;
-  const inside = next.querySelector<HTMLElement>(FOCUSABLE);
-  if (inside) return inside.focus();
+  const slot = panels[now === -1 ? (step > 0 ? 0 : panels.length - 1) : (now + step + panels.length) % panels.length]!;
+  const next = slot.querySelector<HTMLElement>('section[aria-label]') ?? slot;
   next.tabIndex = -1;
   next.focus();
 }
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
 
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
