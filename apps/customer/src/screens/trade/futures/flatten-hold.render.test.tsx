@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueIntent, VenueMarket, VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import type { ActionResult, RunAction } from '../../../features/trade/venue/VenueKit';
-import { FlattenHold } from './VenueFlatten';
+import { FlattenHold, type FlattenHoldHandle } from './VenueFlatten';
 import { closeWorstPrice } from './VenueFuturesDesk';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -99,6 +99,7 @@ function render(
   orders: VenueOrder[] = [],
   onSettled = vi.fn(),
   cancelsPerAction: number | null = 20,
+  handle?: React.Ref<FlattenHoldHandle>,
   heldKey: (venueClientOrderId: string) => string | undefined = () => undefined,
 ) {
   venueReads.positions = positions;
@@ -117,10 +118,57 @@ function render(
         heldKey={heldKey}
         venueName="TEST venue"
         onSettled={onSettled}
+        handle={handle}
       />,
     ),
   );
 }
+
+describe('the F key over one market’s panel flattens that market alone', () => {
+  it('cancels and closes ETH only, leaves BTC as it is, and reads all clear on ETH while BTC stays open', async () => {
+    const run = vi.fn<RunAction>(async (intent) => {
+      if (intent.kind === 'cancel_orders') {
+        venueReads.orders = (venueReads.orders as VenueOrder[]).filter((o) => o.symbol !== 'ETH-PERP');
+        return cancelled;
+      }
+      venueReads.positions = (venueReads.positions as VenuePosition[]).filter((p) => p.symbol !== symbolOf(intent));
+      return filled;
+    });
+    const handle = createRef<FlattenHoldHandle>();
+    render(
+      run,
+      [position('BTC-PERP', 'long', '0.5'), position('ETH-PERP', 'short', '2')],
+      [order('BTC-PERP', '0xa1'), order('ETH-PERP', '0xe1')],
+      vi.fn(),
+      20,
+      handle,
+    );
+    act(() => handle.current!.start('ETH-PERP'));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(650)));
+    act(() => handle.current!.stop());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(10)));
+    expect(run.mock.calls.map((c) => c[0])).toEqual([
+      { kind: 'cancel_orders', orders: [{ symbol: 'ETH-PERP', venueClientOrderId: '0xe1' }] },
+      expect.objectContaining({ kind: 'place_order', symbol: 'ETH-PERP', side: 'buy', amount: '2', reduceOnly: true }),
+    ]);
+    expect(lines().map((l) => `${l.getAttribute('data-leg')} ${l.getAttribute('data-symbol')} ${l.getAttribute('data-state')}`)).toEqual([
+      'cancel ETH-PERP done',
+      'close ETH-PERP done',
+    ]);
+    expect(verdict()?.getAttribute('data-verdict')).toBe('clear');
+    expect(verdict()?.textContent).toContain('All clear on ETH-PERP: TEST venue reads no open position and no open order on it');
+  });
+
+  it('a market with no position and no order starts no hold', async () => {
+    const run = vi.fn<RunAction>();
+    const handle = createRef<FlattenHoldHandle>();
+    render(run, [position('BTC-PERP', 'long', '0.5')], [], vi.fn(), 20, handle);
+    act(() => handle.current!.start('ETH-PERP'));
+    expect(button().hasAttribute('data-holding')).toBe(false);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(700)));
+    expect(run).not.toHaveBeenCalled();
+  });
+});
 
 describe('Flatten everything (J-derivatives-33)', () => {
   it('#1 sends nothing when let go before 0.65 s, and fills only while held', async () => {
@@ -330,7 +378,7 @@ describe('Flatten everything (J-derivatives-33)', () => {
       return cancelled;
     });
     venueReads.byClientId = order('PURR-USDC', '0xb1');
-    render(run, [], [order('PURR-USDC', '0xb1')], vi.fn(), 20, (id) => (id === '0xb1' ? held : undefined));
+    render(run, [], [order('PURR-USDC', '0xb1')], vi.fn(), 20, undefined, (id) => (id === '0xb1' ? held : undefined));
     venueReads.byClientId = order('PURR-USDC', '0xb1');
     await hold();
     const [intent, opts] = run.mock.calls[0]!;
