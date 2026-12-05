@@ -64,7 +64,7 @@ type LogEntry = {
 };
 
 /** One log row as the fields it changed, in a fixed order: priority, type, labels. */
-export function fieldChanges(entry: LogEntry): SupportTicketPropertyChange[] {
+function fieldChanges(entry: LogEntry): SupportTicketPropertyChange[] {
   const base = { logId: entry.id, ticketId: entry.ticketId, setBy: entry.by, reason: entry.reason, setAt: entry.at };
   const out: SupportTicketPropertyChange[] = [];
   const { before, after } = entry;

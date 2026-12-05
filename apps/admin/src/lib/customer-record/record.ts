@@ -22,17 +22,7 @@ import { TRADE_ADMIN_CUSTOMER_ORDERS, TRADE_ADMIN_VENUE_ACCOUNTS_ORDERS } from '
 import { TRADE_ACCOUNT_CONTROLS_HISTORY } from '@intafaced/contracts/trade-account-controls-procedures';
 import { BANK_OPS_CUSTOMER_CARDS } from '@intafaced/contracts/bank-ops-3-procedures';
 
-export {
-  CUSTOMER_TABS,
-  INDICATOR_STRIP,
-  RECORD_SOURCE_UNWIRED,
-  RISK_CARD,
-  TAB_LABELS,
-  customerId,
-  customerTab,
-  requestIdQuery,
-  type CustomerTab,
-} from './tabs';
+export { CUSTOMER_TABS, INDICATOR_STRIP, RISK_CARD, customerId, customerTab, requestIdQuery, type CustomerTab } from './tabs';
 
 /**
  * One customer's record across money, trade, pay, cards, documents and tickets (OPS-founder-01, ops-console-founder-002), at

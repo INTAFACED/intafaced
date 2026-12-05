@@ -120,7 +120,7 @@ export interface MemoryStorage {
   setItem(key: string, value: string): void;
 }
 
-export const browserStorage = (): MemoryStorage | null => {
+const browserStorage = (): MemoryStorage | null => {
   try {
     return globalThis.localStorage ?? null;
   } catch {

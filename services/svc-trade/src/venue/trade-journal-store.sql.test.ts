@@ -173,4 +173,36 @@ describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', (
     expect(await store.replayOf(BOOK, 'fill-r')).toEqual({ ...full, storedAt: t0 });
     expect(await store.replayOf(BOOK, 'fill-s')).toEqual({ ...done, storedAt: t1 });
   });
+  it('drops or replaces a kept trade a later read pairs otherwise, with its replay (#13682)', async () => {
+    const store = new SqlTradeJournalStore(db!.sql);
+    const t0 = new Date('2026-11-28T12:10:00Z');
+    const t1 = new Date('2026-11-28T12:20:00Z');
+    const since = new Date('2026-11-28T12:00:00Z');
+    // Kept paired wrongly: a phantom on fills p1 and p2, and a trade keyed p3 holding a fill it does not own.
+    const phantom = { ...trade('p1', '2026-11-28T12:01:00.000Z', true), fillIds: ['p1', 'p2'] };
+    const wrong = { ...trade('p3', '2026-11-28T12:03:00.000Z', true), fillIds: ['p3', 'p4'] };
+    const other = trade('keep-me', '2026-11-28T12:04:00.000Z', true);
+    await store.keep(BOOK, [phantom, wrong, other], t0);
+    await store.keep(OTHER, [phantom], t0);
+    await store.keepReplays(BOOK, [{ tradeId: 'p1', complete: true, interval: '1m', bars: [], stops: [] }], t0);
+    // The right pairing: one trade on p0 to p2, and p3 with p5.
+    const right = { ...trade('p0', '2026-11-28T12:02:00.000Z', true), fillIds: ['p0', 'p1', 'p2'] };
+    const fixed = { ...wrong, fillIds: ['p3', 'p5'] };
+    await store.keep(BOOK, [right, fixed], t1);
+    expect(await store.list(BOOK, since, 10)).toEqual([
+      { trade: other, storedAt: t0 },
+      { trade: fixed, storedAt: t1 },
+      { trade: right, storedAt: t1 },
+    ]);
+    expect(await store.replayOf(BOOK, 'p1')).toBeNull();
+    // Another account's record is its own.
+    expect((await store.list(OTHER, since, 10)).map((r) => r.trade.tradeId)).toEqual(['p1']);
+    // The same pairing again changes nothing.
+    await store.keep(BOOK, [{ ...right, netPnl: '1' }, fixed], new Date('2026-11-28T12:30:00Z'));
+    expect((await store.list(BOOK, since, 10)).map((r) => [r.trade.tradeId, r.storedAt])).toEqual([
+      ['keep-me', t0],
+      ['p3', t1],
+      ['p0', t1],
+    ]);
+  });
 });

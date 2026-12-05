@@ -28,7 +28,7 @@ const sameCaps = (a: readonly PayCap[], b: readonly PayCap[]) => {
 };
 
 /** Which sections of this merchant's control profile are missing. Each missing one means money refuses. */
-export function missingSections(profile: MerchantControlProfile): string[] {
+function missingSections(profile: MerchantControlProfile): string[] {
   return [
     profile.tierId === null ? 'tier' : null,
     profile.caps === null ? 'caps' : null,

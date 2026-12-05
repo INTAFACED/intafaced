@@ -13,9 +13,9 @@ export { sessionSchema } from '@intafaced/contracts/customer-session-session-res
 export type Session = z.infer<typeof sessionSchema>;
 
 /** One lock name for every tab of this origin, so two tabs never rotate the same cookie at once. */
-export const REFRESH_LOCK = 'ifc-session-refresh';
+const REFRESH_LOCK = 'ifc-session-refresh';
 /** Cross-tab announcements: a rotated access token for the same user, and logout. Memory to memory; nothing is stored. */
-export const SESSION_CHANNEL = 'ifc-session';
+const SESSION_CHANNEL = 'ifc-session';
 
 /**
  * Refresh timing. The server accepts the just-rotated cookie again for REFRESH_REUSE_GRACE_SECONDS (default 10) and hands
@@ -33,7 +33,7 @@ const BACKOFF_MAX_MS = 60_000;
  * tab acted as a sub-account and is back on the main account, because the sub-account could not be confirmed again.
  */
 export type SessionNotice = 'reused' | 'frozen' | 'idle' | 'subaccount_ended';
-export function noticeFor(code: string | undefined): SessionNotice | null {
+function noticeFor(code: string | undefined): SessionNotice | null {
   if (code === 'auth.session_reused') return 'reused';
   if (code === 'auth.account_frozen') return 'frozen';
   return code === 'auth.session_idle' ? 'idle' : null;
@@ -46,7 +46,7 @@ export function noticeFor(code: string | undefined): SessionNotice | null {
  * left unused. Before the first refresh or the first use is known, a refresh counts as use, as it always did.
  */
 /** Calls `onUse` for a key, a click or a touch, at most once every few seconds; returns the way to stop listening. */
-export function watchUse(onUse: (at: number) => void, now: () => number = Date.now): () => void {
+function watchUse(onUse: (at: number) => void, now: () => number = Date.now): () => void {
   const target = globalThis.window;
   if (!target?.addEventListener) return () => undefined;
   let last = 0;
@@ -167,7 +167,7 @@ export function createSessionRefresher(
 export type SessionRefresher = ReturnType<typeof createSessionRefresher>;
 
 /** `auth.subAccountSession` on the main account's token: a token for this tab only, never stored or shared. */
-export async function requestSubAccountSession(
+async function requestSubAccountSession(
   main: Session,
   subAccountId: string,
   options: { fetch?: typeof fetch } = {},
