@@ -399,6 +399,12 @@
   .pd-phone-part[hidden] {
     display: none !important;
   }
+  /* The spot desk's market strip (its pair, mode and session lines) above every part, so the part shown names it. */
+  .pd-room > .pd-phone-ticker {
+    flex: none;
+    padding-block: 0.5rem;
+    padding-inline: 1rem;
+  }
   .pd-room:has(> .pd-foot-pair) {
     padding-block-end: 5rem;
   }

@@ -339,6 +339,7 @@ export function PerpsFrame(parts: DeskParts) {
             </Button>
           </p>
         ) : null}
+        {tree && !wide && parts.ticker ? <div className="pd-phone-ticker">{parts.ticker}</div> : null}
         {tree && !wide ? (
           <div className="pd-frame pd-phone" data-testid="perps-frame" data-tab={tab}>
             {tabs.map((one) => (
@@ -918,6 +919,7 @@ function LayoutPanel({
   panel,
 }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
+  const wide = useMediaQuery(WIDE);
   const tables = panel.settings.tables;
   const views: TableViews = {
     of: (table) => readTableView(tables, table),
@@ -1114,6 +1116,7 @@ function LayoutPanel({
             {parts.blotter}
             {totalsHere}
             {parts.header}
+            {wide ? parts.ticker : null}
             {parts.specs}
           </PanelKeysProvider>
         ) : panel.type === 'pnl' ? (
