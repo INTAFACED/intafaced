@@ -287,7 +287,8 @@ export function Ticket({
       ? null
       : sizeBelowMinimum({
           size,
-          price: valuedAt(side, sizingPrice(type, side, entry, best.data?.value.bid ?? null), best.data?.value.ask ?? null),
+          price: sizingPrice(type, side, entry, best.data?.value.bid ?? null),
+          worthAt: valuedAt(side, sizingPrice(type, side, entry, best.data?.value.bid ?? null), best.data?.value.ask ?? null),
           lot: market.lotSize,
           minNotional: market.minOrderNotional ?? null,
         });
@@ -569,7 +570,8 @@ export function Ticket({
         ? null
         : sizeBelowMinimum({
             size: askedSize,
-            price: valuedAt(side, sizedAt, askNow),
+            price: sizedAt,
+            worthAt: valuedAt(side, sizedAt, askNow),
             lot: market.lotSize,
             minNotional: market.minOrderNotional ?? null,
           });

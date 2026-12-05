@@ -95,10 +95,9 @@ for (const [width, height] of DESK_SIZES) {
       .getByRole('dialog', { name: /Order ticket/ })
       .or(page.getByTestId('perps-ticket'))
       .first();
-    // A buy at 58,878 fills at the best ask, 58,843, which is where the venue values it: 0.00001 BTC there is 0.58843
-    // USDC; the venue's smallest order is 10 USDC, 17 lots, worth 10.00331 at the ask.
+    // 0.00001 BTC at 58,878 is 0.58878 USDC; the venue's smallest order is 10 USDC, 17 lots here.
     await expect(ticket.getByTestId('venue-ticket-below-minimum')).toHaveText(
-      'Under the venue’s smallest order: 0.00017 BTC, which is 10.00331 USDC at this price.',
+      'Under the venue’s smallest order: 0.00017 BTC, which is 10.00926 USDC at this price.',
     );
   });
 }
