@@ -6,6 +6,8 @@ import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
   continueInWallet,
+  expectVenuePrice,
+  marketTick,
   openVenueDesk,
   sameDecimal,
   testDeposit,
@@ -220,10 +222,11 @@ test(`${J} #2 opens a position within the cap: the venue position with entry, ma
 
   const row = page.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"]`);
   await expect(row).toBeVisible({ timeout: 15_000 });
-  await expect(row.locator('[data-cell="entry"]')).toHaveText(p.entryPrice);
-  await expect(row.locator('[data-cell="mark"]')).toHaveText(p.markPrice);
+  const tick = await marketTick(owner, SYMBOL);
+  await expectVenuePrice(row.locator('[data-cell="entry"]'), p.entryPrice, tick);
+  await expectVenuePrice(row.locator('[data-cell="mark"]'), p.markPrice, tick);
   expect(p.liquidationPrice.known).toBe(true);
-  await expect(row.locator('[data-cell="liquidation"]')).toHaveText(p.liquidationPrice.value);
+  await expectVenuePrice(row.locator('[data-cell="liquidation"]'), p.liquidationPrice.value, tick);
   run.write({ opened: { entry: p.entryPrice, mark: p.markPrice } });
 });
 
@@ -314,7 +317,11 @@ test(`${J} #4 the venue's feed goes stale: the venue's own rule and state shown;
     // The mark the venue reports is the desk's, and it held.
     const [p] = (await venueRecord(owner, '/positions')).value;
     expect(p.markPrice).toBe(markBefore);
-    await expect(page.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"] [data-cell="mark"]`)).toHaveText(p.markPrice);
+    await expectVenuePrice(
+      page.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"] [data-cell="mark"]`),
+      p.markPrice,
+      await marketTick(owner, SYMBOL),
+    );
 
     // No protection of ours anywhere on the desk.
     const shown = await page.getByTestId('if-futures').innerText();

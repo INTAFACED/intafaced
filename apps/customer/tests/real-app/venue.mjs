@@ -3,7 +3,7 @@ import { createPublicClient, erc20Abi, http, keccak256, toHex } from 'viem';
 import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { expect } from './journey.mjs';
-import { api, ORIGIN, restartWithSetting, stackUrl, toUnits } from './stack.mjs';
+import { api, fromUnits, ORIGIN, restartWithSetting, stackUrl, toUnits } from './stack.mjs';
 import { signIn } from './desk.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { connectWhenAsked } from './dex.mjs';
@@ -349,6 +349,37 @@ export async function shownBalance(page, asset) {
 }
 
 /** A decimal string's exact value, so "1000" and "1000.0" compare equal. */
+/** A tick's decimal places, trailing zeros aside. */
+const tickDigits = (tick) => (tick.split('.')[1] ?? '').replace(/0+$/, '').length;
+
+/** `exact` rounded half away from zero to `tick`'s decimal places. */
+export function onTick(exact, tick) {
+  const step = 10n ** BigInt(18 - tickDigits(tick));
+  const units = toUnits(exact);
+  const abs = units < 0n ? -units : units;
+  const rounded = ((abs + step / 2n) / step) * step;
+  return fromUnits(units < 0n ? -rounded : rounded);
+}
+
+/** The tick of `symbol` on the venue's own market list, as `owner` reads it. */
+export async function marketTick(owner, symbol, base = TEST_VENUE) {
+  const market = (await venueRecord(owner, '/markets', {}, base)).value.find((m) => m.symbol === symbol);
+  expect(market, `${symbol} is on the venue's own market list`).toBeTruthy();
+  return market.tickSize;
+}
+
+/**
+ * A price on the positions room's row (J-derivatives-01 #9): at its market's own digits, the venue's figure rounded to
+ * the market's tick, with the venue's exact figure on hover.
+ */
+export async function expectVenuePrice(cell, exact, tick, options = {}) {
+  await expect(cell.locator('[title]')).toHaveAttribute('title', exact, options);
+  const shown = (await cell.innerText()).replace(/,/g, '').trim();
+  const digits = tickDigits(tick);
+  expect(shown, `a price at the ${tick} tick's digits`).toMatch(new RegExp(`^-?\\d+${digits ? `\\.\\d{${digits}}` : ''}$`));
+  expect(sameDecimal(shown, onTick(exact, tick)), `${shown} is ${exact} at the market's digits`).toBe(true);
+}
+
 export function sameDecimal(a, b) {
   const units = (x) => toUnits(String(x).replace(/,/g, '').replace('−', '-').trim());
   return units(a) === units(b);
