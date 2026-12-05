@@ -1712,6 +1712,96 @@ button.lt-menu-item:focus-visible {
     animation: none;
   }
 }
+/* A stack (ToastProvider stack, the trading desk's order results): the newest in front, each one behind 8px lower and 5%
+   smaller; the pointer or focus on it opens them into a list with 4px gaps, the newest at the top. Each comes in and goes
+   out over 200ms on the medium curve, dropping into place as the kit's overlays do; --toast-out is how long the provider
+   keeps one drawn while it goes. The durations are 0 under reduced motion (tokens.css). */
+.lit-toasts[data-stack] {
+  display: grid;
+  justify-items: center;
+}
+.lit-toasts[data-stack] .lit-toast {
+  --toast-out: var(--if-dur-200);
+  grid-area: 1 / 1;
+  z-index: calc(3 - var(--toast-place, 0));
+  translate: 0 calc(var(--toast-place, 0) * 8px);
+  scale: calc(1 - var(--toast-place, 0) * 0.05);
+  transform-origin: 50% 100%;
+  animation: lit-toast-stack-in var(--if-dur-200) var(--if-ease-medium) both;
+}
+.lit-toasts[data-stack][data-open] {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 4px;
+}
+.lit-toasts[data-stack][data-open] .lit-toast {
+  translate: none;
+  scale: none;
+}
+.lit-toasts[data-stack] .lit-toast[data-leaving] {
+  pointer-events: none;
+  animation: lit-toast-stack-out var(--if-dur-200) var(--if-ease-medium) both;
+}
+@keyframes lit-toast-stack-in {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--toast-place, 0) * 8px - var(--if-enter-drop));
+  }
+}
+@keyframes lit-toast-stack-out {
+  to {
+    opacity: 0;
+    translate: 0 calc(var(--toast-place, 0) * 8px - var(--if-enter-drop));
+  }
+}
+
+/* A key that has just sent an order: a ring runs once round its border, up for a buy and down for a sell
+   (data-lit-ring="buy" or "sell"). A form's submit draws it in 50ms and clears it in 150ms; a one-click key
+   (data-lit-ring="buy key") in 100ms and 100ms. CSS alone, on the medium curve; 0 under reduced motion (tokens.css). */
+@property --ring-turn {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+[data-lit-ring] {
+  --ring-colour: var(--lit-up);
+  --ring-draw: var(--if-dur-50);
+  --ring-clear: calc(var(--if-dur-50) * 3);
+  position: relative;
+}
+[data-lit-ring~='sell'] {
+  --ring-colour: var(--lit-down);
+}
+[data-lit-ring~='key'] {
+  --ring-draw: var(--if-dur-100);
+  --ring-clear: var(--if-dur-100);
+}
+[data-lit-ring]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--ring-colour);
+  border-radius: inherit;
+  pointer-events: none;
+  mask: conic-gradient(var(--ring-colour) var(--ring-turn), transparent 0);
+  animation:
+    lit-ring-draw var(--ring-draw) var(--if-ease-medium) both,
+    lit-ring-clear var(--ring-clear) var(--if-ease-medium) var(--ring-draw) both;
+}
+@keyframes lit-ring-draw {
+  from {
+    --ring-turn: 0deg;
+  }
+  to {
+    --ring-turn: 360deg;
+  }
+}
+@keyframes lit-ring-clear {
+  to {
+    opacity: 0;
+  }
+}
 
 /* Payee: the person being paid, on one row: face, name over handle, a confirmed badge, the tick. */
 .lit-payee {

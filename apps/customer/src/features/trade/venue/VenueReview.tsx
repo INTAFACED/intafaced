@@ -91,6 +91,8 @@ export function ReviewDialog({
   extra,
   after,
   result,
+  ring = null,
+  onRingEnd,
   onConfirm,
   onClose,
 }: {
@@ -110,6 +112,10 @@ export function ReviewDialog({
   /** What follows the order's outcome on the sheet (the protections attached to an entry, J-derivatives-03 #4). */
   after?: ReactNode;
   result: ActionResult | null;
+  /** The order Confirm has just sent, by its side: a ring runs once round Confirm (the kit's data-lit-ring). */
+  ring?: 'buy' | 'sell' | null;
+  /** The ring has run its course, so the next order's can run again. */
+  onRingEnd?: () => void;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -162,6 +168,10 @@ export function ReviewDialog({
             (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed')
           }
           onClick={() => void confirm()}
+          data-lit-ring={ring ?? undefined}
+          onAnimationEnd={(e) => {
+            if (e.animationName === 'lit-ring-clear') onRingEnd?.();
+          }}
         >
           {confirmLabel}
         </Button>
