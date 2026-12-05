@@ -16,7 +16,7 @@ const tabNames = (page) =>
   layoutsOf(page)
     .getByRole('button')
     .evaluateAll((els) =>
-      els.filter((el) => !/: layout menu$/.test(el.getAttribute('aria-label') ?? '')).map((el) => (el.textContent ?? '').trim()),
+      els.filter((el) => !(el.getAttribute('aria-label') ?? '').endsWith(': layout menu')).map((el) => (el.textContent ?? '').trim()),
     );
 
 /** The shown layout's name. */
