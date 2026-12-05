@@ -65,22 +65,22 @@
 :where(.rd) .tab-pill--active .tab-main {
   padding-inline: 0.8571rem 0;
 }
-:where(.rd) .tab-glyph.lit-bare {
+:where(.rd) .tab-pill .tab-glyph {
   width: 1.7143rem;
   height: 1.7143rem;
   border-radius: 0.2857rem;
 }
-:where(.rd) :is(.plus-btn, .topbar-icon, .chrome-btn).lit-bare {
+:where(.rd) :is(.pd-add .plus-btn, .topbar .topbar-icon, .widget-chrome .chrome-btn) {
   width: 2.2857rem;
   height: 2.2857rem;
   border-radius: 0.2857rem;
 }
-:where(.rd) .add-widget.lit-bare {
+:where(.rd) .topbar .add-widget {
   padding-inline: 0.8571rem;
   border-radius: 0.2857rem;
 }
 /* A panel head's market search: the redesign's search key, sitting where the head puts it. */
-:where(.rd) .chrome-search.lit-bare {
+:where(.rd) .pdm-head .chrome-search {
   margin-inline-start: 0;
 }
 
