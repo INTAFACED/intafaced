@@ -233,13 +233,37 @@ test(`${J} #2 adds the depth panel, moves and resizes it, then reloads: it is wh
   const saved = nextSave();
   await border.press('ArrowRight');
   await border.press('ArrowRight');
-  const sized = await boxOf('perps-depth');
+  // Each step redraws the desk: the size it ends on is the one two reads in a row agree on.
+  let sized = null;
+  await expect
+    .poll(
+      async () => {
+        const now = await boxOf('perps-depth');
+        const settled = sized !== null && JSON.stringify(now) === JSON.stringify(sized);
+        sized = now;
+        return settled;
+      },
+      { message: 'the ladder settles at its new size', intervals: [250, 250, 500, 1000] },
+    )
+    .toBe(true);
   expect(sized.width, 'the ladder is wider').toBeGreaterThan(moved.width);
   await saved;
-  // The account holds the arrangement before the reload reads it.
+  // The account holds the arrangement before the reload reads it: its saved ladder, once two reads in a row agree (each
+  // step may save again).
+  const savedLadder = async () =>
+    JSON.stringify(
+      ((await ownLayouts(state().account)).value?.perps?.layouts ?? []).flatMap((l) => l.desk.panels.filter((p) => p.type === 'depth')),
+    );
+  let held = null;
   await expect
-    .poll(async () =>
-      Boolean((await ownLayouts(state().account)).value?.perps?.layouts?.some((l) => l.desk.panels.some((p) => p.type === 'depth'))),
+    .poll(
+      async () => {
+        const now = await savedLadder();
+        const settled = now === held && now !== '[]';
+        held = now;
+        return settled;
+      },
+      { message: 'the account holds the ladder', intervals: [1000, 1000, 2000] },
     )
     .toBe(true);
 
