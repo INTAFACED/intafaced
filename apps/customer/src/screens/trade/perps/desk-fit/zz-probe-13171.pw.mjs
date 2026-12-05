@@ -33,7 +33,10 @@ let userId = null;
 
 test.setTimeout(180000);
 test('probe 13171', async ({ page }) => {
-  page.on('console', (m) => (m.type() === 'error' ? console.log('PAGEERR', m.text().slice(0, 200)) : null));
+  page.setDefaultTimeout(15000);
+  page.on('console', (m) =>
+    m.type() === 'error' && !m.text().includes('Failed to load resource') ? console.log('PAGEERR', m.text().slice(0, 200)) : null,
+  );
   page.on('response', async (r) => {
     if (r.url().includes('auth.refresh') || r.url().includes('auth.session')) {
       try {
@@ -86,6 +89,7 @@ test('probe 13171', async ({ page }) => {
 
   const openSettings = async (tab) => {
     await page.getByTestId('perps-settings-key').click();
+    await page.getByTestId('perps-menu-settings').click();
     await page.getByTestId('perps-settings-tab-' + tab).click();
   };
   const flip = async (id) => {
