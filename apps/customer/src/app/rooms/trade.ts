@@ -169,6 +169,15 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
   { path: '/trade', title: 'Markets', description: 'Prices for every market', door: 'Trade', area: 'trade', screen: 'trade/markets' },
   { path: '/exchange', title: 'Trade', description: 'Spot trading terminal', door: 'Trade', area: 'trade', alias: '/trade' },
   {
+    path: '/trade/spot',
+    title: 'Trade',
+    description: 'Linked chart, book and order ticket',
+    door: 'Trade',
+    area: 'trade',
+    hidden: true,
+    screen: 'trade/desk',
+  },
+  {
     path: '/trade/spot/:pair',
     title: 'Trade',
     description: 'Linked chart, book and order ticket',
@@ -238,12 +247,20 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     hidden: true,
   },
   {
-    path: '/trade/perps',
-    title: 'Perpetuals',
-    description: 'Perpetual futures on your own venue account',
+    path: '/trade/perp',
+    title: 'Futures',
+    description: 'Perpetual and dated contracts',
     door: 'Trade',
     area: 'trade',
-    screen: 'trade/perps',
+    alias: '/trade/futures',
+  },
+  {
+    path: '/trade/perps',
+    title: 'Futures',
+    description: 'Perpetual and dated contracts',
+    door: 'Trade',
+    area: 'trade',
+    alias: '/trade/futures',
     hidden: true,
   },
   {
@@ -314,11 +331,13 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     screen: 'trade/futures',
   },
   {
+    // The trading account is the desk's Account panel and its move-money sheet now: the old address opens the desk with both open.
     path: '/trade/account',
     title: 'Trading account',
     description: 'Your trading money on your venue accounts beside your spending money at your partner bank, and moves between them',
     door: 'Trade',
     area: 'trade',
+    alias: '/trade/futures?open=account',
   },
   {
     path: '/trade/staking',
@@ -340,6 +359,7 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     description: 'Futures positions on every connected venue, with totals, leverage, close all and sub-accounts',
     door: 'Trade',
     area: 'trade',
+    screen: 'trade/futures',
   },
   {
     path: '/trade/orders',

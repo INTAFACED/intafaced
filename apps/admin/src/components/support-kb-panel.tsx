@@ -38,13 +38,13 @@ export type KbStep =
   | { readonly kind: 'audience'; readonly id: string; readonly revision: number; readonly audience: SupportKbAudience };
 
 /** The words for who may read an article. An article with no audience on the wire is public. */
-export const KB_AUDIENCE_WORDS: Record<SupportKbAudience, string> = {
+const KB_AUDIENCE_WORDS: Record<SupportKbAudience, string> = {
   public: 'Everyone',
   signed_in: 'Signed-in customers only',
   staff: 'Staff only',
 };
 
-export const kbAudienceOf = (a: SupportKbArticle): SupportKbAudience => a.audience ?? 'public';
+const kbAudienceOf = (a: SupportKbArticle): SupportKbAudience => a.audience ?? 'public';
 
 export function kbPublishRequest(form: KbForm): SupportActionRequest | null {
   const base = form.baseRevision.trim() === '' ? NaN : Number(form.baseRevision);

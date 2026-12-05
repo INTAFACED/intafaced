@@ -27,7 +27,8 @@ export const DEMO_ROOMS = [
   { path: '/trade', signedIn: true },
   { path: '/trade/spot/PURR-USDC', signedIn: true },
   { path: '/trade/futures', signedIn: true },
-  // The new perp desk, hidden from the beta until /trade/futures is pointed at it: judged with the venue on too.
+  // The desk's old address, which /trade/futures opens too: it stays while main's look gate self-test names it, since
+  // CI runs main's gate against this list.
   { path: '/trade/perps', signedIn: true },
   { path: '/money', signedIn: true },
   { path: '/uc/recharge', signedIn: true },

@@ -7,7 +7,7 @@ import type { WatchlistValue } from '@intafaced/contracts/watchlists-preferences
 import type { MarketRow, TickerRow } from '../../data';
 import { listedSymbol } from './model';
 
-export const EXPORT_HEADER = ['symbol', 'section', 'last', 'change_pct_24h', 'high_24h', 'low_24h', 'volume_24h'] as const;
+const EXPORT_HEADER = ['symbol', 'section', 'last', 'change_pct_24h', 'high_24h', 'low_24h', 'volume_24h'] as const;
 
 /** Largest import file read, in bytes. A bigger file is refused before it is read. */
 export const IMPORT_MAX_BYTES = 256 * 1024;

@@ -18,6 +18,7 @@ import {
 } from './venue.mjs';
 import { setVenueRouting } from './venue-routing.mjs';
 import { moreOrderOptions } from './ticket-more.mjs';
+import { ledgerRead } from './ledger-door.mjs';
 
 // J-derivatives-01's steps on the user's own venue account (B1, project-state #1789), in the running app against the
 // stack's TEST venue simulator (BTC-PERP, isolated margin only). One test per step, titled "J-derivatives-01 #<n>" as
@@ -348,6 +349,8 @@ test(`${J} #4 picks the contract and reads its strip: family, settle asset, cont
     expect(await strip.getByTestId('venue-funding-next').getAttribute('dateTime')).toBe(nextFundingAt);
     expect(new Date(nextFundingAt).getTime()).toBeGreaterThan(Date.now() - 60_000);
   }).toPass({ timeout: 20_000 });
+  // The step's picture is of the strip, which the desk draws below the positions.
+  await strip.scrollIntoViewIfNeeded();
 });
 
 test(`${J} #5 chooses the margin mode: the modes the venue offers for the contract, the others listed as not offered by this venue; nothing changes`, async ({
@@ -507,23 +510,9 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
     /^As of (\d{1,2} [A-Z][a-z]{2,3} \d{4}, \d{2}:\d{2}:\d{2}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z)$/,
   );
   await expect(room.getByTestId('venue-test').first()).toHaveText('TEST');
+  // The step's picture is of the positions panel, not the ticket the desk's right column opens on.
+  await row.scrollIntoViewIfNeeded();
 });
-
-/** One read of svc-ledger's own operator door, as the stack's TEST founder a with admin:treasury reads it (as J-derivatives-17). */
-let staffDoor;
-async function ledgerRead(path) {
-  staffDoor ??= (async () => {
-    const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-    const ctx = await gates.makeContext({ log: () => {} });
-    const sessions = await gates.approverSessions(ctx);
-    return { ctx, token: await sessions.a.treasuryToken() };
-  })();
-  const { ctx, token } = await staffDoor;
-  const res = await fetch(`${ctx.url('ledger')}${path}`, { headers: { authorization: `Bearer ${token}` } });
-  const text = await res.text();
-  expect(res.status, text.slice(0, 300)).toBe(200);
-  return JSON.parse(text);
-}
 
 /** The person's fills on SYMBOL, as the venue records them. */
 const symbolFills = async (owner) => (await venueRecord(owner, '/fills', { since: since() })).value.filter((f) => f.symbol === SYMBOL);

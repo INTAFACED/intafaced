@@ -368,6 +368,24 @@ describe('killLiveAlgoParent', () => {
     expect(parentStore.get('parent-1')?.status).toBe('stopped');
   });
 
+  it.each(['expired', 'rejected'] as const)('a child the venue already ended (%s) is stopped — killed: true', async (status) => {
+    const { parentStore, emsStore } = wired();
+    parentStore.seed(live({ parentClientOrderId: 'parent-1', kind: 'twap' }));
+    seedAck(emsStore);
+    const street = new FakeCancel(venueOrder({ status }));
+    const result = await killLiveAlgoParent({
+      parentClientOrderId: 'parent-1',
+      parentStore,
+      emsStore,
+      cancelByVenue: { street: street.fn },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.killed).toBe(true);
+    expect(result.children).toEqual([{ clientOrderId: 'child-1', venueId: 'street', outcome: 'stopped', status }]);
+    expect(parentStore.get('parent-1')?.status).toBe('stopped');
+  });
+
   it('REJECTED child is already_stopped and is not canceled again — killed: true', async () => {
     const { parentStore, emsStore } = wired();
     parentStore.seed(live({ parentClientOrderId: 'parent-1', kind: 'twap' }));

@@ -18,7 +18,7 @@ const UNKNOWN: DisposeReply = {
   },
 };
 
-export function readDisposeReply(raw: unknown): DisposeReply {
+function readDisposeReply(raw: unknown): DisposeReply {
   if (!isRecord(raw)) return UNKNOWN;
   if (raw.ok === true && typeof raw.itemId === 'string' && (raw.status === 'cleared' || raw.status === 'rejected')) {
     return { ok: true, itemId: raw.itemId, status: raw.status };

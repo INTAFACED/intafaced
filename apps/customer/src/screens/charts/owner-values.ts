@@ -9,8 +9,6 @@ import { useDataEnv, useSource } from '../../data/hooks';
 import { constantSource } from '../../data/source';
 import type { Loadable } from '../../data/types';
 import { chartOwnerValuesSchema } from '@intafaced/contracts/customer-screens-charts-owner-values';
-export { chartOwnerValuesSchema } from '@intafaced/contracts/customer-screens-charts-owner-values';
-
 export type ChartOwnerValues = z.infer<typeof chartOwnerValuesSchema>;
 
 /** The refusal a control shows when the owner value it needs is blank. */

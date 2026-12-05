@@ -34192,6 +34192,9 @@
                           }
                         },
                         "additionalProperties": false
+                      },
+                      "deskKeys": {
+                        "type": "boolean"
                       }
                     },
                     "additionalProperties": false
@@ -36291,6 +36294,9 @@
                             "additionalProperties": false
                           },
                           "openPositions": {
+                            "type": "boolean"
+                          },
+                          "optionOrders": {
                             "type": "boolean"
                           },
                           "pnlUnit": {
@@ -37655,6 +37661,9 @@
                           }
                         },
                         "additionalProperties": false
+                      },
+                      "deskKeys": {
+                        "type": "boolean"
                       }
                     },
                     "additionalProperties": false
@@ -39790,6 +39799,9 @@
                             "additionalProperties": false
                           },
                           "openPositions": {
+                            "type": "boolean"
+                          },
+                          "optionOrders": {
                             "type": "boolean"
                           },
                           "pnlUnit": {

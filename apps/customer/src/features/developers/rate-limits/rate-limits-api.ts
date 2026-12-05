@@ -31,7 +31,7 @@ export const sendLimitRequest = (api: ApiClient, input: LimitRequestCreateInput)
   api.call(IDENTITY_API_LIMIT_REQUESTS_CREATE, input);
 
 /** The typed refusals the form names in its own words; anything else goes to the shared failure panel. */
-export const LIMIT_FORM_REFUSALS = [
+const LIMIT_FORM_REFUSALS = [
   'identity.rate_limits_unset',
   'identity.key_not_found',
   'identity.key_not_live',

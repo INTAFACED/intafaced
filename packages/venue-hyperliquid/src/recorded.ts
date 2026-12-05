@@ -1,6 +1,7 @@
 import { isRecord } from '@intafaced/contracts/guards';
 import { DECIMALS, parseAmount } from '@intafaced/ledger-client/money';
 import type { FetchLike } from './core.js';
+import { isJourneyRead } from './journey-read.js';
 
 /**
  * RECORDED ANSWERS (`hl-recorded`): the Hyperliquid test network's answers kept in a file and played back, so the venue
@@ -30,7 +31,16 @@ import type { FetchLike } from './core.js';
  * book the service still kept from an earlier poll, which reached no network and so is in no recording, while the replay
  * answers the epoch's last book. Such a write is the recorded one when each price that differs stands to the book the
  * replay last answered exactly as the recorded price stood to another book recorded in this epoch or the one before
- * (within one unit in the last place shown): the same rule on the same venue's book, from the other poll.
+ * (within one unit in the last place shown): the same rule on the same venue's book, from the other poll. Or it stands so
+ * to a book the replay answered in an earlier epoch as the recorded one to a book recorded in that same epoch: a price
+ * read once and used for several orders (a journey's opening order, its take profit and stop loss) came from the book
+ * of the epoch it was read in, live and in the replay alike. Once such a write is answered, the venue's later answers
+ * name that order (by its client id or order id, never another order at the same price) by the price the replay sent
+ * (`limitPx`, `triggerPx`), as they name it by the client id it sent.
+ * A journey's own read (`journeyRead`, journey-read.ts) is recorded as the journey's (`journey`), and replayed as the
+ * answer it got live: the replay's nth such read of a key answers the nth recorded one, when that one was recorded at or
+ * before the current epoch; otherwise it is answered as any read is. So a journey that prices its orders from one read
+ * sends the recorded prices and sizes, whichever book its epoch recorded last.
  * A request with no answer is never sent on and never given another request's answer: the fetch throws
  * `NotRecordedError` (the adapter reads it as the venue down, or a submit's answer lost) and the request is kept in the
  * replay's `misses`, so a run can fail on it by name.
@@ -44,6 +54,8 @@ export interface HlRecordedCall {
   readonly status: number;
   readonly answer: unknown;
   readonly source: 'testnet' | 'documented-shape';
+  /** The answer a journey's own read got (`journeyRead`); absent for every other call. */
+  readonly journey?: true;
 }
 
 export interface HlRecording {
@@ -83,7 +95,7 @@ export function parseRecording(raw: unknown): HlRecording {
     if (path !== '/info' && path !== '/exchange') throw new Error(`hl-recorded: call ${i} names no venue path`);
     if (typeof status !== 'number' || !Number.isInteger(status)) throw new Error(`hl-recorded: call ${i} has no HTTP status`);
     if (source !== 'testnet' && source !== 'documented-shape') throw new Error(`hl-recorded: call ${i} names no source`);
-    return { path, request, status, answer, source };
+    return c.journey === true ? { path, request, status, answer, source, journey: true } : { path, request, status, answer, source };
   });
   const note = typeof raw.note === 'string' ? raw.note : '';
   return raw.trader === TRADER ? { label: 'TEST', note, trader: TRADER, calls } : { label: 'TEST', note, calls };
@@ -223,6 +235,82 @@ function withoutPrices(request: unknown): unknown {
   return isRecord(request) && isRecord(request.action) ? { ...request, action: walk(request.action) } : request;
 }
 
+/** The venue's order-price fields in its answers (an open order's, a status's, a history entry's). */
+const ANSWER_PRICE_KEYS = new Set(['limitPx', 'triggerPx']);
+
+/** A write's order field as the venue's answers name it: `p` is the order's `limitPx`. */
+const answerField = (k: string) => (k === 'p' ? 'limitPx' : k);
+
+/**
+ * Where a repriced order's sent price goes in the venue's answers: by the order (its recorded client id `cloid:<id>` or
+ * order id `oid:<n>`), the answer field, and the recorded price's scaled value.
+ */
+const movedKey = (order: string, field: string, recorded: bigint) => `${order} ${field} ${recorded}`;
+
+/** The ids an order in a venue answer is named by (`cloid`, `oid`), as `movedKey` keys them. */
+function orderIdsOf(value: Record<string, unknown>): string[] {
+  const ids: string[] = [];
+  if (typeof value.cloid === 'string') ids.push(`cloid:${value.cloid.toLowerCase()}`);
+  if (typeof value.oid === 'number' || typeof value.oid === 'string') ids.push(`oid:${String(value.oid)}`);
+  return ids;
+}
+
+/**
+ * `value` with each price the replay sent in place of a recorded one swapped in, on the order it was sent for only
+ * (`moved`, by `movedKey`): another order at the same recorded price keeps its own.
+ */
+function swapOrderPrices(value: unknown, moved: ReadonlyMap<string, string>): unknown {
+  if (moved.size === 0) return value;
+  if (Array.isArray(value)) return value.map((v) => swapOrderPrices(v, moved));
+  if (!isRecord(value)) return value;
+  const ids = orderIdsOf(value);
+  return Object.fromEntries(
+    Object.entries(value).map(([k, v]) => {
+      if (!ANSWER_PRICE_KEYS.has(k) || typeof v !== 'string') return [k, swapOrderPrices(v, moved)];
+      const recorded = amountOf(v);
+      if (recorded === null) return [k, v];
+      for (const id of ids) {
+        const now = moved.get(movedKey(id, k, recorded));
+        if (now !== undefined) return [k, now];
+      }
+      return [k, v];
+    }),
+  );
+}
+
+/** Each order of an order write, in order: its prices by field (`p`, `triggerPx`) and its client id when it has one. */
+function ordersOf(request: unknown): { prices: [string, string][]; cloid: string | null }[] {
+  if (!isRecord(request) || !isRecord(request.action) || request.action.type !== 'order' || !Array.isArray(request.action.orders))
+    return [];
+  return request.action.orders.map((o: unknown) => {
+    const prices: [string, string][] = [];
+    const walk = (value: unknown): void => {
+      if (Array.isArray(value)) value.forEach(walk);
+      else if (isRecord(value))
+        for (const [k, v] of Object.entries(value)) {
+          if (PRICE_KEYS.has(k) && typeof v === 'string') prices.push([k, v]);
+          else walk(v);
+        }
+    };
+    walk(o);
+    const c = isRecord(o) && typeof o.c === 'string' ? o.c.toLowerCase() : null;
+    return { prices, cloid: c };
+  });
+}
+
+/** The order id the venue answered each order of a write with (`statuses[i].resting.oid` or `.filled.oid`), or null. */
+function answeredOids(answer: unknown): (string | null)[] {
+  const response = isRecord(answer) && isRecord(answer.response) ? answer.response : null;
+  const data = response && isRecord(response.data) ? response.data : null;
+  const statuses = data && Array.isArray(data.statuses) ? data.statuses : [];
+  return statuses.map((st: unknown) => {
+    if (!isRecord(st)) return null;
+    const placed = isRecord(st.resting) ? st.resting : isRecord(st.filled) ? st.filled : null;
+    const oid = placed?.oid;
+    return typeof oid === 'number' || typeof oid === 'string' ? String(oid) : null;
+  });
+}
+
 /** A plain decimal string as the scaled bigint (`parseAmount`), or null when it is none. */
 function amountOf(text: string): bigint | null {
   try {
@@ -295,6 +383,10 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
   /** The read keys that are a market's book (`l2Book`), and the book each was last answered with. */
   const books = new Set<string>();
   const servedBook = new Map<string, HlRecordedCall>();
+  const movedPrices = new Map<string, string>();
+  const journeyReads = new Map<string, { epoch: number; call: HlRecordedCall }[]>();
+  const journeyAsked = new Map<string, number>();
+  const servedIn = new Map<string, { epoch: number; call: HlRecordedCall }[]>();
   const seen = new Set<string>();
   const named = new Set<string>();
   for (const call of recording.calls) {
@@ -308,6 +400,7 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
       const list = reads.get(key) ?? [];
       list.push({ epoch: writes.length, call });
       reads.set(key, list);
+      if (call.journey) journeyReads.set(key, [...(journeyReads.get(key) ?? []), { epoch: writes.length, call }]);
       if (isRecord(call.request) && call.request.type === 'l2Book') books.add(key);
     }
   }
@@ -321,7 +414,8 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
   let epoch = 0;
   /**
    * Whether `request` is the next recorded write `next` with only its prices moved, each priced from the book the replay
-   * last answered as the recorded one was from another book recorded in this epoch or the one before (the module comment).
+   * last answered as the recorded one was from another book recorded in this epoch or the one before, or from a book it
+   * answered in an earlier epoch as the recorded one was from a book recorded in that epoch (the module comment).
    */
   const repriced = (request: unknown, next: (typeof writes)[number]): boolean => {
     const now = orderPrices(request);
@@ -332,19 +426,21 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
       const recorded = then[i];
       if (recorded === undefined) return false;
       if (price === recorded) return true;
-      for (const book of books) {
-        const served = servedBook.get(book);
-        if (!served) continue;
+      const stands = (served: HlRecordedCall, earlier: HlRecordedCall) => {
         const touchNow = touchOf(served.answer);
-        for (const entry of reads.get(book) ?? []) {
-          if (entry.epoch !== epoch && entry.epoch !== epoch - 1) continue;
-          const touchThen = touchOf(entry.call.answer);
-          for (const side of [0, 1] as const) {
-            const s = touchNow[side];
-            const t = touchThen[side];
-            if (s !== null && t !== null && samePricing({ current: price, recorded, served: s, earlier: t })) return true;
-          }
-        }
+        const touchThen = touchOf(earlier.answer);
+        return ([0, 1] as const).some((side) => {
+          const s = touchNow[side];
+          const t = touchThen[side];
+          return s !== null && t !== null && samePricing({ current: price, recorded, served: s, earlier: t });
+        });
+      };
+      for (const book of books) {
+        const entries = reads.get(book) ?? [];
+        const last = servedBook.get(book);
+        if (last && entries.some((e) => (e.epoch === epoch || e.epoch === epoch - 1) && stands(last, e.call))) return true;
+        for (const served of servedIn.get(book) ?? [])
+          if (entries.some((e) => e.epoch === served.epoch && stands(served.call, e.call))) return true;
       }
       return false;
     });
@@ -367,12 +463,33 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
           toCurrent.set(recorded, current);
           toRecorded.set(current, recorded);
         }
+        const sentOrders = ordersOf(request);
+        const oids = answeredOids(next.call.answer);
+        ordersOf(next.call.request).forEach((was, i) => {
+          const ids = [...(was.cloid ? [`cloid:${was.cloid}`] : []), ...(oids[i] ? [`oid:${oids[i]}`] : [])];
+          was.prices.forEach(([field, price], j) => {
+            const now = sentOrders[i]?.prices[j]?.[1];
+            const recorded = amountOf(price);
+            if (now === undefined || now === price || recorded === null) return;
+            for (const id of ids) movedPrices.set(movedKey(id, answerField(field), recorded), now);
+          });
+        });
         epoch += 1;
         found = next.call;
       }
     } else {
-      for (const entry of reads.get(key) ?? []) if (entry.epoch <= epoch) found = entry.call;
-      if (found && books.has(key)) servedBook.set(key, found);
+      const asked = isJourneyRead() ? (journeyAsked.get(key) ?? 0) : null;
+      const own = asked === null ? undefined : journeyReads.get(key)?.[asked];
+      if (asked !== null) journeyAsked.set(key, asked + 1);
+      if (own && own.epoch <= epoch) found = own.call;
+      else for (const entry of reads.get(key) ?? []) if (entry.epoch <= epoch) found = entry.call;
+      const served = found;
+      if (served && books.has(key)) {
+        servedBook.set(key, served);
+        const list = servedIn.get(key) ?? [];
+        if (!list.some((e) => e.epoch === epoch && e.call === served)) list.push({ epoch, call: served });
+        servedIn.set(key, list);
+      }
     }
     if (!found) {
       const otherAccount = user !== null && earlier.has(user) && !named.has(user);
@@ -380,7 +497,9 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
       throw new NotRecordedError(path, request);
     }
     const swapped = swapNumbers(
-      swapStrings(found.answer, (s) => (CLOID_RE.test(s) || ADDRESS_RE.test(s) ? (toCurrent.get(s.toLowerCase()) ?? s) : s)),
+      swapStrings(swapOrderPrices(found.answer, movedPrices), (s) =>
+        CLOID_RE.test(s) || ADDRESS_RE.test(s) ? (toCurrent.get(s.toLowerCase()) ?? s) : s,
+      ),
       (n) => expiryNow.get(n) ?? n,
     );
     return answer({ ...found, answer: show(swapped) });
@@ -407,6 +526,7 @@ export function recordingFetch(inner: FetchLike, into: HlRecordedCall[]): FetchL
     const path = pathOf(input);
     const write = path === '/exchange';
     if (write) writing += 1;
+    const journey = !write && isJourneyRead();
     let call: HlRecordedCall;
     let res: Awaited<ReturnType<FetchLike>>;
     let text: string;
@@ -414,6 +534,7 @@ export function recordingFetch(inner: FetchLike, into: HlRecordedCall[]): FetchL
       res = await inner(input, init);
       text = await res.text();
       call = { path, request: JSON.parse(init.body), status: res.status, answer: JSON.parse(text), source: 'testnet' };
+      if (journey) call = { ...call, journey: true };
     } catch (err) {
       // A write that got no answer: what came back during it is kept, after it would have been.
       if (write) writing -= 1;

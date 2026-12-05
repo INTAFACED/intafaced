@@ -29,27 +29,27 @@ The folder's `check.sh`, which CI's model check runs, runs it after the Received
 
 The shortest order of events (`SHOW_TRACE=1`): driver A takes the lock, and its connection drops. A reads the row (`processing`) and the partner refuses its move for funds. The money arrives. Driver B takes the free lock and reads the row (`processing`). A records `refused`. B's move under the same key is made, and B's stamp (`WHERE status = 'processing'`) matches nothing and throws. The row says refused and the money sits in the partner's payouts account; `redrive` reads only `processing` rows, so nothing pays it out or gives it back.
 
-The fix (`Fixed`, `giveBackRefused` in the TypeScript, `give_back_refused` in `crates/svc-bank/src/partner_account/cash_out.rs`, #8597): a driver whose move was made but whose stamp found the row no longer `processing` reads the row, and a `refused` one gets its money back under the request's back key (`bank.cash-out-back:<id>`), once, stamped as `partner_back_move_id`. A crash between the move and the give-back is not modelled; for it the re-drive job also looks at partner-held rows refused in the last day whose key has a move and nothing given back (`payouts.db.test.ts`, "a refused request whose move a crashed driver made anyway").
+The fix (`Fixed`, `give_back_refused` in `crates/svc-bank/src/partner_account/cash_out.rs`, #8597, made first in the TypeScript service that #10459 deleted): a driver whose move was made but whose stamp found the row no longer `processing` reads the row, and a `refused` one gets its money back under the request's back key (`bank.cash-out-back:<id>`), once, stamped as `partner_back_move_id`. A crash between the move and the give-back is not modelled; for it the re-drive job also looks at partner-held rows refused in the last day whose key has a move and nothing given back (`crates/svc-bank/tests/partner_account_payouts.rs`, `a_refused_request_whose_move_a_crashed_driver_made_anyway_the_re_drive_job_gives_it_back_once`).
 
-The same on the real service with a real Postgres is "a request refused while its lock was lost never leaves the money taken" in `crates/svc-bank/tests/partner_account_payouts.rs` (ported from the TypeScript's `cash-out/payouts.db.test.ts`): it holds each driver just before its partner move, ends driver A's lock connection (`pg_terminate_backend`), lets a replay B take the freed lock, then lets A be refused for funds and B's move be made, and checks the request never ends refused with the money taken. It also holds the crash path ("a driver that lost its lock makes the order move anyway, then crashes before giving it back").
+The same on the real service with a real Postgres is "a request refused while its lock was lost never leaves the money taken" in `crates/svc-bank/tests/partner_account_payouts.rs` (ported from the TypeScript service's tests in #10459): it holds each driver just before its partner move, ends driver A's lock connection (`pg_terminate_backend`), lets a replay B take the freed lock, then lets A be refused for funds and B's move be made, and checks the request never ends refused with the money taken. It also holds the crash path ("a driver that lost its lock makes the order move anyway, then crashes before giving it back").
 
 ## What it covers
 
-| Model step | Code (`crates/svc-bank/src/partner_account/cash_out.rs`, `drive`, partner-held branch)                                      |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `Lock`     | `with_lock(d.store, &w.gate, LOCK, &row.id, ...)` (`cash_out/session_lock.rs`): `pg_advisory_lock` on a reserved connection |
-| `LoseLock` | that connection dropping: Postgres frees the lock; the body runs on other connections and does not notice                   |
-| `Read`     | the row read again under the lock; not `processing`, it returns                                                             |
-| `Move`     | `held_bank(...).move_` under `move_key(&now.id)`; the partner's key deduplication and funds check                           |
-| `Record`   | `moved(...)` `WHERE status = 'processing'`: `refused` on `bank.partner_insufficient_funds`, else `partner_move_id`          |
-| `GiveBack` | `give_back_refused`                                                                                                         |
-| `Arrive`   | money reaching the customer's account at the partner                                                                        |
+| Model step | Code (`crates/svc-bank/src/partner_account/cash_out.rs`, `drive`, partner-held branch)                                                                          |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Lock`     | `with_lock(d.store, &w.gate, LOCK, &row.id, ...)` (`crates/svc-bank/src/partner_account/cash_out/session_lock.rs`): `pg_advisory_lock` on a reserved connection |
+| `LoseLock` | that connection dropping: Postgres frees the lock; the body runs on other connections and does not notice                                                       |
+| `Read`     | the row read again under the lock; not `processing`, it returns                                                                                                 |
+| `Move`     | `held_bank(...).move_` under `move_key(&now.id)`; the partner's key deduplication and funds check                                                               |
+| `Record`   | `moved(...)` `WHERE status = 'processing'`: `refused` on `bank.partner_insufficient_funds`, else `partner_move_id`                                              |
+| `GiveBack` | `give_back_refused`                                                                                                                                             |
+| `Arrive`   | money reaching the customer's account at the partner                                                                                                            |
 
 Not covered: the ledger (custodial) branch of `drive` and `partner.pay`, which follow the same pattern and are switched off at launch; the self-freeze check; a crash at any step.
 
 ## Last confirmed
 
-Against this branch with the fix for #8597 (based on `origin/main` `83b6b0ff54`), 16 Nov 2026 UTC. Whoever changes a covered function reruns `check-cashout.sh` and updates this line.
+The model was written against the TypeScript service with the fix for #8597 (based on `origin/main` `83b6b0ff54`), 16 Nov 2026 UTC. Read again against the Rust, `crates/svc-bank/src/partner_account/cash_out.rs` at `a5d7dad289` (`origin/main`, 5 Dec 2026): `drive`'s partner-held branch takes the lock, reads the row again under it, moves under `move_key`, records with `WHERE status = 'processing'` and gives a refused row back (`give_back_refused`), as the model says. CI's Model check reruns `check-cashout.sh` on every change to svc-bank, and its plan fails when a file or name in the table above is gone (`tooling/ci/model-check.mjs`); whoever changes what a covered step does updates the model and this line.
 
 ## Changing it
 

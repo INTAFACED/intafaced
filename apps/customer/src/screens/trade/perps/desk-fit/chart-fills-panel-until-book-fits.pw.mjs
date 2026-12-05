@@ -24,6 +24,22 @@ test('desk at 1440x900 and 1710x985: the chart fills its panel until the book fi
     const mark = panel.getByTestId('venue-test').first();
     await expect(mark).toBeInViewport({ ratio: 1 });
     expect(Math.abs((await middle(mark)) - (await middle(title))), `${id}: the mark is on the title's line`).toBeLessThanOrEqual(6);
+    expect(
+      await mark.evaluate((node) => {
+        const box = node.getBoundingClientRect();
+        const across = box.top + box.height / 2;
+        const down = box.left + box.width / 2;
+        const points = [
+          [box.left + box.height / 2, across],
+          [down, across],
+          [box.right - box.height / 2, across],
+          [down, box.top + 2],
+          [down, box.bottom - 2],
+        ];
+        return points.every(([x, y]) => node.contains(document.elementFromPoint(x, y)));
+      }),
+      `${id}: nothing covers the mark`,
+    ).toBe(true);
     const head = await panel.locator('thead').first().boundingBox();
     expect(head.y - (await panel.boundingBox()).y, `${id}: where its table starts`).toBeLessThanOrEqual(112);
   }
