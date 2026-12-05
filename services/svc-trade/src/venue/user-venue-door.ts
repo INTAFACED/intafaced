@@ -1229,7 +1229,11 @@ export class UserVenueDoor {
       // The venue's own scheduled cancel (J-cex-spot-07), with the owner's published timeouts (null: blank); null where the
       // venue offers none.
       scheduledCancel: venue.venue.scheduledCancel
-        ? { minLeadMs: venue.venue.scheduledCancel.minLeadMs, timeoutsSec: this.publishedTimeouts() }
+        ? {
+            minLeadMs: venue.venue.scheduledCancel.minLeadMs,
+            timeoutsSec: this.publishedTimeouts(),
+            ...(venue.venue.scheduledCancel.firesPerDay !== undefined ? { firesPerDay: venue.venue.scheduledCancel.firesPerDay } : {}),
+          }
         : null,
       test,
       ...(test ? { label: 'TEST' } : {}),
