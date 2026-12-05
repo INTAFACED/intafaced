@@ -19,7 +19,7 @@ import { doorOk, testDeposit, testVenue, venueForThisFile, venueInfo, venueRecor
 // from the TEST venue or our services, never typed from the page.
 //
 // The desk's words for the journey's panels: "depth" is the Ladder panel, "orders" the Open orders panel, and the
-// scanner's "Biggest gainers" press is its "Top gainers" key (biggest 24 h rise first).
+// scanner's "Biggest gainers" key orders by the biggest 24 h rise first.
 const J = 'J-charts-desk-24';
 const PERP = 'BTC-PERP';
 /** The desk with no market in its address, so each layout opens on the market it keeps. */
@@ -73,10 +73,10 @@ async function pickLayout(name, p = page) {
   await tab(name, p).click();
   await expect(tab(name, p)).toHaveAttribute('aria-current', 'true');
 }
-/** The positions panel's Orders tab: the venue's resting orders on this account. */
+/** The positions panel's Open orders tab: the venue's resting orders on this account. */
 async function openOrdersTab() {
   const blotter = page.getByTestId('perps-blotter');
-  await blotter.getByRole('group', { name: 'Positions', exact: true }).getByRole('button', { name: 'Orders', exact: true }).click();
+  await blotter.getByRole('group', { name: 'Positions', exact: true }).getByRole('button', { name: 'Open orders', exact: true }).click();
   return blotter.getByTestId('venue-open-orders');
 }
 const restingRow = (orders, id) => orders.locator(`a[href="/trade/orders/${id}"]`);
@@ -360,7 +360,7 @@ test(`${J} #5 picks the Scanner layout, presses Biggest gainers and chooses a ro
   }
   await pickLayout('Scanner');
   const scanner = page.getByTestId('perps-scanner');
-  await scanner.getByRole('group', { name: 'Scan for', exact: true }).getByRole('button', { name: 'Top gainers', exact: true }).click();
+  await scanner.getByRole('group', { name: 'Scan for', exact: true }).getByRole('button', { name: 'Biggest gainers', exact: true }).click();
 
   // The venue's own figures, through our public door: rises first, biggest first, then every market with none.
   const tickers = async () => {
