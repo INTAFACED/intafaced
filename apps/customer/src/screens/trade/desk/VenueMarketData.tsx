@@ -6,7 +6,7 @@ import { displayAmount, formatAmount, parseAmount } from '../../../shared/money'
 import { fractionDigits } from '../../../data/decimal';
 import { usePreferences } from '../../../shared/preferences';
 import { useFreshAsOf, useFreshStep, useVenueRead } from '../../../features/trade/venue/shared-read';
-import { liveCandles, useVenueBook } from '../../../features/trade/venue/live-reads';
+import { liveCandles, useVenueBook, useVenueTape } from '../../../features/trade/venue/live-reads';
 import type { VenueCandle, VenueMarket, VenuePrint } from '../../../features/trade/venue-api';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { forwardFill, type OhlcvRow } from '../../../data/derive';
@@ -123,7 +123,7 @@ export function VenueMarketPanel({
   const [interval, setChartInterval] = useState<ChartInterval>('15m');
   const [host, setHost] = useState<ChartOrderHost | null>(null);
   const book = useVenueBook(market.symbol, BOOK_DEPTH);
-  const tape = useVenueRead((signal) => venue.trades(market.symbol, TAPE_ROWS, signal), `venue-tape:${market.symbol}`, VENUE_POLL_MS);
+  const tape = useVenueTape(market.symbol, TAPE_ROWS);
   const candles = useVenueRead(
     (signal) => venue.candles(market.symbol, interval, CANDLE_LIMIT, signal),
     `venue-candles:${market.symbol}:${interval}`,
