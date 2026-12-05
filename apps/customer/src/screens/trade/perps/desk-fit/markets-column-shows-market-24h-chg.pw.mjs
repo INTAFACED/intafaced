@@ -16,7 +16,7 @@ test('desk at 1440x900: the markets column shows Market, 24h chg, 24h %, Mark an
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
   await publishLiveFigures(page);
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 

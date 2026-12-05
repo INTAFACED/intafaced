@@ -1153,9 +1153,12 @@
   background: var(--lit-line-strong);
 }
 
-/* ---- charts drawings: a price alert's handle on the chart, by the price axis, dotted, dragged to a new level ---- */
+/* ---- charts drawings: a price alert's handle on the chart, on its line, dotted, dragged to a new level ---- */
+/* On its line from the inline start, clear of the line titles the chart draws by its price axis; a room sets `x` past
+   any other label at its height. Never wrapped, so its price reads whole. */
 .lt-chart-mark[data-mark='alert'] {
-  inset-inline-end: 4.5rem;
+  inset-inline-start: 8px;
+  white-space: nowrap;
   border-style: dotted;
   pointer-events: auto;
   cursor: ns-resize;
@@ -1625,11 +1628,12 @@ button.lt-menu-item:focus-visible {
 }
 
 /* Toast: a short confirmation at the top of the screen, under the top bar; an opaque raised panel, never glass. The
-   region lets taps through where no toast is. */
+   region lets taps through where no toast is. A room whose head reaches lower than the top bar (the perp desk's bar of
+   parts on a phone) sets --toasts-start to where its head ends, so a toast never covers the keys under the top bar. */
 .lit-toasts {
   position: fixed;
   z-index: 60;
-  inset-block-start: calc(var(--lit-topbar-h) + 0.75rem);
+  inset-block-start: calc(var(--toasts-start, var(--lit-topbar-h)) + 0.75rem);
   inset-inline: 0;
   display: flex;
   flex-direction: column;
@@ -3470,14 +3474,21 @@ a.lit-button {
   padding-inline: 0.5rem;
   line-height: 1;
 }
-/* Side keys in a narrow row beside a stepper (a book ladder's Long and Short): their words whole on less padding. */
+/* Side keys in a row beside a stepper (the book's Long and Short, as the redesign's code draws them, issue 13770): their
+   words in the body size, bold, 12 in from each side, and no fade: they change at once. */
 [data-lit-keys='tight'] > .lit-button {
-  padding-inline: 0.25rem;
+  padding-inline: 12px;
+  font-size: var(--lit-type-body-size);
+  font-weight: 700;
+  transition: none;
 }
-/* A stepper's − and + beside its size box: square icon keys with no side padding. */
+/* A stepper's − and + beside its size box (issue 13770): 24px icon keys with no side padding and no fade. */
 [data-lit-keys='stepper'] > .lit-button {
   min-inline-size: 1.5rem;
+  min-block-size: 24px;
+  block-size: 24px;
   padding-inline: 0;
+  transition: none;
 }
 /* A ladder's Long and Short (the redesign's ladder, S18): 32px raised keys with their words bold in the side's colour,
    not a solid fill. */
@@ -3529,17 +3540,19 @@ a.lit-button {
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-/* Two keys joined into one strip (a ladder's zoom): 33px boxes with 1px edges, the second sharing the first's. */
+/* Two keys joined into one strip (a ladder's zoom): 34px boxes with 1px edges, the second sharing the first's, and no
+   fade (the redesign's code, issue 13770). */
 [data-lit-keys='joined'] {
   display: inline-flex;
   gap: 0;
 }
 [data-lit-keys='joined'] > .lit-button {
-  inline-size: 33px;
-  min-inline-size: 33px;
-  block-size: 33px;
-  min-block-size: 33px;
+  inline-size: 34px;
+  min-inline-size: 34px;
+  block-size: 34px;
+  min-block-size: 34px;
   padding: 0;
+  transition: none;
   border: 1px solid var(--lit-line);
   border-radius: 0;
   background: transparent;
@@ -3690,23 +3703,27 @@ a.lit-button {
   border-radius: 0;
   background: transparent;
 }
+/* As the redesign's code draws them (issue 13769): 13px bold, 8px ends, 4px corners, no motion. */
 [data-lit-segmented='ranges'] > .lit-segmented > button {
   flex: 0 0 auto;
   min-block-size: 1.7143rem;
   min-inline-size: 1.7143rem;
-  padding: 0 0.4286rem;
+  padding: 0 0.5714rem;
   border: 1px solid transparent;
-  border-radius: 0.3571rem;
+  border-radius: var(--if-r-xs);
   background: transparent;
   box-shadow: none;
-  color: var(--lit-text-3);
-  font-size: 0.8571rem;
-  font-weight: 600;
+  color: var(--lit-text-2);
+  font-size: 0.9286rem;
+  font-weight: 700;
   letter-spacing: 0.0071rem;
+  transition: none;
 }
-/* The chosen range is the text colour with no edge or fill, never lime: lime is for keys. */
+/* The chosen range is lifted by its fill alone (the chosen segment's), its words the others' colour; never lime: lime is
+   for keys. */
 [data-lit-segmented='ranges'] > .lit-segmented > button[aria-pressed='true'] {
-  color: var(--lit-text-1);
+  color: var(--lit-text-2);
+  background: color-mix(in srgb, var(--lit-text-1) 14%, var(--lit-solid-bg-raised));
 }
 /* Fields with their words beside the control: the words in a 5rem column (or --fields-words), the control filling the rest, the hint under
    the words, an error across both. In a narrow room each field stacks, its words above its control. */
@@ -3851,5 +3868,5 @@ a.lit-button {
   box-shadow: inset 0 0 0 1px var(--lit-line-strong);
 }
 [data-lit-react='layer'] [data-lit-segmented='ranges'] > .lit-segmented > button:not([aria-pressed='true']):hover {
-  color: var(--lit-text-3);
+  color: var(--lit-text-2);
 }

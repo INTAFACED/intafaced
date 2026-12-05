@@ -322,7 +322,6 @@ export function VenueWalletRoom() {
       setClock(Date.now());
     });
 
-  // ── the person's venue account (svc-trade's user-venue door) ──────────────────────────────────────────────────────
   const account = useMemo(() => createVenueAccountApi(api), [api]);
   const live = connection !== null && !expired && !blocked;
   /** A withdrawal the venue has not settled (or whose answer is not known): no second one starts until it is read back. */
@@ -866,7 +865,7 @@ export function VenueWalletRoom() {
                   </div>
                 ) : null}
                 {withdrawal ? <WithdrawalView amount={withdrawal.amount} record={withdrawal.record} t={t} /> : null}
-                {owner && live ? (
+                {owner && !blocked ? (
                   <ProfitLock
                     owner={owner}
                     busy={busy || withdrawAsk !== null || unsettled}

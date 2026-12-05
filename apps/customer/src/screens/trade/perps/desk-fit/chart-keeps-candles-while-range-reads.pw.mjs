@@ -14,7 +14,7 @@ test('desk at 1440x900: pressing a range keeps the last candles on screen while 
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
   await routeDeskSettings(page);
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDemoWallet(page, { signedIn: true });
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
   // The layout the beta walk used: the chart wide enough to show its ranges as a row of keys.

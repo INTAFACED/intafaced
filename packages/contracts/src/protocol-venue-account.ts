@@ -88,6 +88,17 @@ export const venueDepositRoutesSchema = z.object({
 });
 export type VenueAssetRoute = z.infer<typeof venueDepositRoutesSchema>['value'][number];
 export const venueWithdrawalReadSchema = z.object({ venueId: z.string(), asOf: z.string(), value: venueWithdrawalSchema.nullable() });
+/**
+ * The person's withdrawals from their venue account (J-wallet-08 #2, INTAFACED/intafaced#13167): each one they signed through
+ * the door, as the venue reports it now, newest first, with `askedAt`, when they asked for it (the time a line falls back to
+ * where the venue reports none of its own).
+ */
+export const venueWithdrawalsSchema = z.object({
+  venueId: z.string(),
+  asOf: z.string(),
+  value: z.array(venueWithdrawalSchema.extend({ askedAt: z.string() })),
+});
+export type VenueListedWithdrawal = z.infer<typeof venueWithdrawalsSchema>['value'][number];
 
 /** One on-chain deposit as the venue reports it (J-dex-protocol-05 #2): confirming, credited, or not credited and why. */
 export const venueDepositSchema = z.object({

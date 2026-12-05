@@ -903,8 +903,6 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
       toTrpcError,
     }),
 
-    // ── Registry (a read model, not custody) ──────────────────────────────
-
     /**
      * AMM (`protocol.amm`) — constant-product pools on the Protocol Plane.
      *

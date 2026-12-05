@@ -133,8 +133,6 @@ export const creditPreviewActInputSchema = z.discriminatedUnion('product', [
 ]);
 export type CreditPreviewActInput = z.infer<typeof creditPreviewActInputSchema>;
 
-// ---- The older preview doors the credit-preview rooms also call (BK-loan-09, BK-loan-10, BK-cops-09) ---------------
-
 /** The owner's missed-payment policy: blank reads `not_set`, never a default. */
 export const loanMissedPaymentPolicySchema = z.union([
   z.object({ status: z.literal('not_set') }).strict(),

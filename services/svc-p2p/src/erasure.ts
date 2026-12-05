@@ -7,7 +7,6 @@ import { withSpan } from './tracing.js';
 /**
  * P2P EXPORT AND ERASURE — stage 1 (§0.9 · GDPR Art. 15 / Art. 17).
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT WAS HERE BEFORE: NOTHING.
  *
  * `blueprint.export` / `blueprint.erase` are real, self-only and a genuine hard
@@ -21,7 +20,6 @@ import { withSpan } from './tracing.js';
  * and covering none of the offers, trades, disputes or reputation this service
  * holds about a person.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE TWO RULES THIS FILE IS BUILT ON
  *
  * 1 · **Never erase something the platform still owes an answer about.** A
@@ -38,7 +36,6 @@ import { withSpan } from './tracing.js';
  *     and the reason — and the reasons here are honest ones ("a settled trade
  *     is the audit trail for a movement of value") rather than "compliance".
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT STAGE 1 DOES NOT DO, stated here rather than discovered later:
  *
  *   · **Settled trades are retained, not pseudonymised.** Replacing a user id
@@ -50,7 +47,6 @@ import { withSpan } from './tracing.js';
  *     the person themselves. When a platform-wide erasure signal exists, this
  *     is what it calls.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * PAYMENT INSTRUMENTS — the thing this file was written before and now covers.
  *
  * The first version of this file said instruments were "not yet built". They
@@ -473,8 +469,6 @@ export class P2pErasure {
             });
           }
 
-          // ── THE REPORT IS RE-ASSERTED BEFORE IT IS MADE ──────────────────
-          //
           // Rule 2 at the top of this file says the response must say what was
           // kept and why. That is a claim about the state of the database at
           // COMMIT, and everything above is a claim about the state at the

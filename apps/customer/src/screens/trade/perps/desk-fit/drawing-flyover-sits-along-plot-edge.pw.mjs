@@ -15,7 +15,7 @@ test('desk at 1440x900: the drawing flyover sits along the plot edge and leaves 
   });
   await routeDeskSettings(page);
 
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 

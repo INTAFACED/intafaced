@@ -66,8 +66,6 @@ function useChangeText(): (usd: string | null, pct: string | null) => string {
     );
 }
 
-// ── where the buttons go ─────────────────────────────────────────────────────
-
 type Mode = 'simple' | 'pro';
 const PILLS = [
   { id: 'Buy', href: (mode: Mode) => buyHref(null, null, false, mode) },
@@ -106,8 +104,6 @@ function ActionPills({ mode, layout }: { mode: PillMode; layout: Mode }) {
     </nav>
   );
 }
-
-// ── the headline ─────────────────────────────────────────────────────────────
 
 /** A USD decimal rounded half-up to cents, as the string HeroNumber animates. Unknown stays null. */
 function cents(value: string | null): string | null {
@@ -193,8 +189,6 @@ function Headline({ view, hidden, copy }: { view: MoneyView; hidden: boolean; co
     </>
   );
 }
-
-// ── the coin table ───────────────────────────────────────────────────────────
 
 /** Under one dollar counts as a small balance. Unpriced coins are never small: their worth is unknown. */
 function isSmall(row: MoneyRow): boolean {
@@ -497,8 +491,6 @@ function HoldingsCard({
   );
 }
 
-// ── named accounts ───────────────────────────────────────────────────────────
-
 function Accounts({ accounts, hidden, copy }: { accounts: NamedAccount[]; hidden: boolean; copy: Copy }) {
   const { t } = copy;
   return (
@@ -525,8 +517,6 @@ function Accounts({ accounts, hidden, copy }: { accounts: NamedAccount[]; hidden
     </section>
   );
 }
-
-// ── the screen ───────────────────────────────────────────────────────────────
 
 /** `/money` with the user-venue door off: the portfolio, on the overview template (MoneyRoom.tsx). */
 export default function Portfolio() {
