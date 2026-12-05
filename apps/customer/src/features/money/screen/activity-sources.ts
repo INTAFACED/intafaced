@@ -73,6 +73,11 @@ export interface SourceLine {
   asset: string;
   /** Unsigned decimal string. */
   amount: string;
+  /**
+   * Set when `amount` is the chain's base units, not the asset's own unit: a wallet token that did not answer
+   * `decimals()`. Such an amount is said as base units (`lineAmount`), never shown as if it were the amount.
+   */
+  baseUnits?: true;
   /** ISO time the source gives the movement. */
   at: string;
   /** The source's own reference: a transaction hash, a fill id, an order id, a deposit reference, a partner move id. */
@@ -136,16 +141,17 @@ const shortAddress = (address: string) => (address.length > 12 ? `${address.slic
 /**
  * The wallet's lines: one per token transfer in or out of the address. A transfer to itself moves nothing and a
  * transaction with no token transfer (a call that only spent gas) is not a movement of what the person holds; both are
- * left out, and the list says the wallet's lines are its token transfers. A token with no decimals published shows its
- * raw amount and a token with no symbol its address, as the indexer reports them.
+ * left out, and the list says the wallet's lines are its token transfers. A token with no decimals published keeps its
+ * base units, marked `baseUnits` so they are said as base units, and a token with no symbol shows its address, as the
+ * indexer reports them.
  */
 export function walletLines(rows: readonly IndexedTx[], network: string): SourceLine[] {
   const out: SourceLine[] = [];
   for (const row of rows) {
     row.transfers.forEach((transfer, index) => {
       if (transfer.direction === 'self') return;
-      const amount =
-        transfer.token.decimals === null ? transfer.amount : trimZeros(formatUnits(BigInt(transfer.amount), transfer.token.decimals));
+      const decimals = transfer.token.decimals;
+      const amount = decimals === null ? transfer.amount : trimZeros(formatUnits(BigInt(transfer.amount), decimals));
       const incoming = transfer.direction === 'in';
       out.push({
         id: `wallet:${row.hash.toLowerCase()}:${index}`,
@@ -155,6 +161,7 @@ export function walletLines(rows: readonly IndexedTx[], network: string): Source
         direction: incoming ? 'in' : 'out',
         asset: transfer.token.symbol ?? shortAddress(transfer.token.address),
         amount,
+        ...(decimals === null ? { baseUnits: true as const } : {}),
         at: new Date(row.timestamp * 1000).toISOString(),
         ref: row.hash.toLowerCase(),
         state: row.status === 'success' ? 'completed' : 'failed',

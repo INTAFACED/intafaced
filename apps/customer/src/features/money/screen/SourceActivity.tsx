@@ -42,6 +42,12 @@ type T = ReturnType<typeof sourcesCopy.useCopy>['t'];
 /** A figure exactly as its source reports it, to every place it has: a source's fee of 0.000000175 is never shown rounded. */
 const exact = (value: string) => fmtAmount(value, { places: 18 });
 
+/** A line's amount with its asset; base units a token did not scale are said as base units, never as the amount. */
+export const lineAmount = (line: SourceLine, t: T, sign = '') =>
+  line.baseUnits
+    ? t('{amount} base units of {asset}', { amount: `${sign}${exact(line.amount)}`, asset: line.asset })
+    : `${sign}${exact(line.amount)} ${line.asset}`;
+
 /** The kit's colour for an amount, by the way the money went. */
 const AMOUNT_TONE = { in: 'lt-up', out: 'lt-down' } as const;
 
@@ -525,7 +531,7 @@ function RecentRow({
   test: boolean;
 }) {
   const signed = line.state === 'completed' || line.state === 'set_aside';
-  const amount = `${signed ? (line.direction === 'in' ? '+' : '−') : ''}${exact(line.amount)} ${line.asset}`;
+  const amount = lineAmount(line, t, signed ? (line.direction === 'in' ? '+' : '−') : '');
   return (
     <ActivityRow
       icon={<AssetIcon asset={line.asset} />}
@@ -570,7 +576,6 @@ function LineRow({
   const counted = line.state === 'completed';
   const holding = line.state === 'set_aside';
   const sub = subOf(line, t);
-  const amount = exact(line.amount);
   const [open, setOpen] = useState(false);
   const fill = line.source === 'venue' && line.detail?.kind === 'trade' ? line.detail : null;
   const orderId = line.detail?.kind === 'trade' || line.detail?.kind === 'order' ? (line.detail.order ?? undefined) : undefined;
@@ -640,7 +645,7 @@ function LineRow({
         </td>
         <td data-testid="money-act__amount" data-label={t('Amount')} className="lt-end">
           <Amount
-            value={counted || holding ? `${up ? '+' : '−'}${amount} ${line.asset}` : `${amount} ${line.asset}`}
+            value={lineAmount(line, t, counted || holding ? (up ? '+' : '−') : '')}
             hidden={hidden}
             className={counted ? AMOUNT_TONE[line.direction] : undefined}
             data-direction={line.direction}
