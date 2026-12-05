@@ -67,10 +67,13 @@ export function Border({
   split,
   desk,
   setDesk,
+  settle,
 }: {
   split: Extract<Tree, { kind: 'split' }>;
   desk: DeskWorkspaceV2;
   setDesk: (next: DeskWorkspaceV2) => void;
+  /** A border let go, put back or moved by a key: the panels settle into their new sizes (never while the pointer is down). */
+  settle: (next: DeskWorkspaceV2) => void;
 }) {
   const label = useBorderLabel(desk, split);
   const held = useRef<BorderDrag | null>(null);
@@ -115,7 +118,7 @@ export function Border({
       onPointerUp={() => {
         const d = held.current;
         held.current = null;
-        if (d?.moved) setDesk(d.desk);
+        if (d?.moved) settle(d.desk);
       }}
       onPointerCancel={() => {
         const d = held.current;
@@ -123,14 +126,14 @@ export function Border({
         if (d?.kept) setDesk(d.start);
         else if (d?.moved) drawSplits(d.room, desk);
       }}
-      onDoubleClick={() => setDesk(resetBorder(desk, split.path))}
+      onDoubleClick={() => settle(resetBorder(desk, split.path))}
       onKeyDown={(e) => {
         const back = axis === 'cols' ? 'ArrowLeft' : 'ArrowUp';
         const on = axis === 'cols' ? 'ArrowRight' : 'ArrowDown';
         const shortcut = e.altKey || e.ctrlKey || e.metaKey;
         if ((e.key !== back && e.key !== on) || shortcut) return;
         e.preventDefault();
-        setDesk(moveBorder(desk, split.path, split.at + (e.key === on ? 1 : -1)));
+        settle(moveBorder(desk, split.path, split.at + (e.key === on ? 1 : -1)));
       }}
     />
   );

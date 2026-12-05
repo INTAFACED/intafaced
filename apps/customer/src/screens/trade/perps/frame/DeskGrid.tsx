@@ -46,6 +46,7 @@ export function Node({
   drag,
   desk,
   setDesk,
+  settle,
 }: {
   tree: Tree;
   root?: boolean;
@@ -56,8 +57,9 @@ export function Node({
   drag: Drag | null;
   desk: DeskWorkspaceV2;
   setDesk: (next: DeskWorkspaceV2) => void;
+  settle: (next: DeskWorkspaceV2) => void;
 }) {
-  const part = (inner: Tree) => <Node tree={inner} box={box} drag={drag} desk={desk} setDesk={setDesk} />;
+  const part = (inner: Tree) => <Node tree={inner} box={box} drag={drag} desk={desk} setDesk={setDesk} settle={settle} />;
   if (below && !(tree.kind === 'split' && tree.axis === 'cols'))
     return (
       <div className={root ? 'pd-column pd-frame' : 'pd-column'} data-testid={root ? 'perps-frame' : undefined} ref={restWhole}>
@@ -93,9 +95,9 @@ export function Node({
       <SplitCell col={0} row={0}>
         {part(tree.a)}
       </SplitCell>
-      <Border split={tree} desk={desk} setDesk={setDesk} />
+      <Border split={tree} desk={desk} setDesk={setDesk} settle={settle} />
       <SplitCell col={cols ? 1 : 0} row={cols ? 0 : 1}>
-        <Node tree={tree.b} below={below} box={box} drag={drag} desk={desk} setDesk={setDesk} />
+        <Node tree={tree.b} below={below} box={box} drag={drag} desk={desk} setDesk={setDesk} settle={settle} />
       </SplitCell>
     </SplitGrid>
   );

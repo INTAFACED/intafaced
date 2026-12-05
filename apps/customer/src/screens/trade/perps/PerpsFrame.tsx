@@ -1,6 +1,6 @@
 import { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Button, Segmented } from '@intafaced/ui/lit';
+import { createPortal, flushSync } from 'react-dom';
+import { Button, Segmented, ToastProvider } from '@intafaced/ui/lit';
 import { RoomFrame } from '@intafaced/ui/lit/templates';
 import type { DeskLinkContext, DeskPanel, DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
 import { useUnverified } from '../../../features/trade/venue/public-reads';
@@ -17,6 +17,7 @@ import { useDeskOptions } from './DeskOptions';
 import { FloatingTicket, useFloatingTicket } from './FloatingTicket';
 import { PanelGallery } from './PanelGallery';
 import { useLayoutsDesk } from './layouts-book';
+import { measurePanels, settlePanels } from './desk-settle';
 import { askedToOpen } from './popover';
 import { PLACE_PANEL, useDeskPlace } from './places';
 import { useSearchKey, useTradingKeys } from './trading-keys';
@@ -187,6 +188,11 @@ export function PerpsFrame(parts: DeskParts) {
   useTradingKeys(parts.keys);
   useSearchKey(layer);
   const placeOf = (panel: DeskPanel) => boxOf(ticket.open && panel === order ? 'ticket-away' : boxKey(panel));
+  const settle = (next: DeskWorkspaceV2) => {
+    const before = measurePanels(layer.current);
+    flushSync(() => setDesk(next));
+    settlePanels(layer.current, before);
+  };
   const panelProps = {
     parts,
     options,
@@ -194,6 +200,7 @@ export function PerpsFrame(parts: DeskParts) {
     deskMarket,
     layer,
     setDesk,
+    settle,
     updateDesk,
     applyLink,
     drag,
@@ -207,133 +214,160 @@ export function PerpsFrame(parts: DeskParts) {
       title={t(place === 'journal' ? 'Place journal' : place === 'rules' ? 'Place rules' : parts.kind === 'spot' ? 'Spot' : 'Perpetuals')}
       state={{ kind: 'ready' }}
     >
-      <div className="pd-room rd" ref={fit}>
-        <div className="pd-head" data-obscures={wide ? undefined : 'top'}>
-          <TopBar
-            parts={parts}
-            alertsOpen={alertsOpen}
-            galleryOpen={gallery}
-            toggleAlerts={() => setAlertsOpen((open) => !open)}
+      <ToastProvider stack closeLabel={t('Dismiss notice')}>
+        <div className="pd-room rd" ref={fit}>
+          <div className="pd-head" data-obscures={wide ? undefined : 'top'}>
+            <TopBar
+              parts={parts}
+              alertsOpen={alertsOpen}
+              galleryOpen={gallery}
+              toggleAlerts={() => setAlertsOpen((open) => !open)}
+              bell={bell}
+              tabs={
+                <LayoutTabs
+                  state={state}
+                  setState={setState}
+                  move={move}
+                  adding={adding}
+                  setAdding={setAdding}
+                  keyed={keyed}
+                  create={create}
+                  presets={presets}
+                  names={names}
+                  markets={markets}
+                  layer={layer}
+                />
+              }
+              gallery={
+                <PanelGallery
+                  desk={desk}
+                  open={gallery}
+                  setOpen={setGallery}
+                  types={panelTypesOf(parts.kind)}
+                  oneChart={oneChart}
+                  add={(type: PerpPanelType) => {
+                    const next = addPanel(desk, type, deskMarket, oneChart);
+                    setDesk(next);
+                    if (!wide) setPicked(phoneTabOf(next, type, stepFirst));
+                  }}
+                />
+              }
+              layer={layer}
+            />
+            {!wide && tree ? (
+              <div className="pd-phone-tabs" data-lit-segmented="tabs">
+                <Segmented
+                  label={t('Desk parts')}
+                  options={tabs.map((one) => ({ value: one.tab, label: t(TAB_WORDS[one.tab]) }))}
+                  value={tab}
+                  onChange={showTab}
+                  marks={{ 'data-testid': 'perps-phone-tabs' }}
+                />
+              </div>
+            ) : null}
+          </div>
+          <DeskAlerts
+            market={parts.market}
+            perps={parts.perps}
+            panel={alertsOpen}
+            closePanel={() => setAlertsOpen(false)}
+            dialog={alertDialog}
+            setDialog={setAlertDialog}
             bell={bell}
-            tabs={
-              <LayoutTabs
-                state={state}
-                setState={setState}
-                move={move}
-                adding={adding}
-                setAdding={setAdding}
-                keyed={keyed}
-                create={create}
-                presets={presets}
-                names={names}
-                markets={markets}
-                layer={layer}
-              />
-            }
-            gallery={
-              <PanelGallery
-                desk={desk}
-                open={gallery}
-                setOpen={setGallery}
-                types={panelTypesOf(parts.kind)}
-                oneChart={oneChart}
-                add={(type: PerpPanelType) => {
-                  const next = addPanel(desk, type, deskMarket, oneChart);
-                  setDesk(next);
-                  if (!wide) setPicked(phoneTabOf(next, type, stepFirst));
-                }}
-              />
-            }
-            layer={layer}
           />
-          {!wide && tree ? (
-            <div className="pd-phone-tabs" data-lit-segmented="tabs">
-              <Segmented
-                label={t('Desk parts')}
-                options={tabs.map((one) => ({ value: one.tab, label: t(TAB_WORDS[one.tab]) }))}
-                value={tab}
-                onChange={showTab}
-                marks={{ 'data-testid': 'perps-phone-tabs' }}
-              />
+          <FloatingTicket float={ticket} room={layer} market={parts.market} box={ticketBox} />
+          <AccountSheet status={parts.status} owner={parts.owner} />
+          {!order && ticket.spot
+            ? createPortal(
+                <section
+                  className="pd-panel"
+                  aria-label={t('Order')}
+                  data-testid="perps-ticket"
+                  data-type="order-entry"
+                  data-lit-ticket="dense"
+                >
+                  <div className="pd-panel-body">{parts.ticket}</div>
+                </section>,
+                ticketBox,
+                'floating-ticket',
+              )
+            : null}
+          {parts.alerts}
+          {parts.question}
+          {unkept ? (
+            <p className="pd-unkept" role="status" data-testid="perps-layouts-unkept">
+              {t('Layouts not kept')}
+            </p>
+          ) : null}
+          {hidden > 0 ? (
+            <p className="pd-unkept" role="status" data-testid="perps-layouts-hidden" data-count={hidden}>
+              {t('Layouts hidden', { count: String(hidden) })}
+            </p>
+          ) : null}
+          {problem ? (
+            <p className="pd-unkept" role="status" data-testid="perps-layouts-problem">
+              {problem.kind === 'unread' ? t('Layouts not read') : `${t('Layouts not saved')} ${l(refusalKey(problem.code))}`}{' '}
+              <Button tone="quiet" size="sm" onClick={book.retry}>
+                {t('Try again')}
+              </Button>
+            </p>
+          ) : null}
+          {tree && !wide ? (
+            <div className="pd-frame pd-phone" data-testid="perps-frame" data-tab={tab}>
+              {tabs.map((one) => (
+                <div key={one.tab} className="pd-phone-part" data-tab={one.tab} hidden={one.tab !== tab}>
+                  {one.panels.map((panel) => (
+                    <Node
+                      key={panel.id}
+                      tree={{ kind: 'panel', panel }}
+                      box={placeOf}
+                      drag={drag}
+                      desk={desk}
+                      setDesk={setDesk}
+                      settle={settle}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+          ) : tree ? (
+            <Node tree={tree} root below={belowOf(desk)} box={placeOf} drag={drag} desk={desk} setDesk={setDesk} settle={settle} />
+          ) : (
+            <p role="alert">{t('Layout not drawable')}</p>
+          )}
+          {tree
+            ? desk.panels.map((panel) => createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(boxKey(panel)), boxKey(panel)))
+            : null}
+          {footPair ? (
+            <div className="pd-foot-pair" role="group" aria-label={t('Ticket')} data-testid="venue-phone-bar" data-obscures="bottom">
+              <Button tone="up" onClick={() => parts.toTicketOn(parts.market)('buy')}>
+                {t('Long')}
+              </Button>
+              <Button tone="down" onClick={() => parts.toTicketOn(parts.market)('sell')}>
+                {t('Short')}
+              </Button>
             </div>
           ) : null}
+          {drag?.over ? <DropTarget over={drag.over} /> : null}
         </div>
-        <DeskAlerts
-          market={parts.market}
-          perps={parts.perps}
-          panel={alertsOpen}
-          closePanel={() => setAlertsOpen(false)}
-          dialog={alertDialog}
-          setDialog={setAlertDialog}
-          bell={bell}
-        />
-        <FloatingTicket float={ticket} room={layer} market={parts.market} box={ticketBox} />
-        <AccountSheet status={parts.status} owner={parts.owner} />
-        {!order && ticket.spot
-          ? createPortal(
-              <section
-                className="pd-panel"
-                aria-label={t('Order')}
-                data-testid="perps-ticket"
-                data-type="order-entry"
-                data-lit-ticket="dense"
-              >
-                <div className="pd-panel-body">{parts.ticket}</div>
-              </section>,
-              ticketBox,
-              'floating-ticket',
-            )
-          : null}
-        {parts.alerts}
-        {parts.question}
-        {unkept ? (
-          <p className="pd-unkept" role="status" data-testid="perps-layouts-unkept">
-            {t('Layouts not kept')}
-          </p>
-        ) : null}
-        {hidden > 0 ? (
-          <p className="pd-unkept" role="status" data-testid="perps-layouts-hidden" data-count={hidden}>
-            {t('Layouts hidden', { count: String(hidden) })}
-          </p>
-        ) : null}
-        {problem ? (
-          <p className="pd-unkept" role="status" data-testid="perps-layouts-problem">
-            {problem.kind === 'unread' ? t('Layouts not read') : `${t('Layouts not saved')} ${l(refusalKey(problem.code))}`}{' '}
-            <Button tone="quiet" size="sm" onClick={book.retry}>
-              {t('Try again')}
-            </Button>
-          </p>
-        ) : null}
-        {tree && !wide ? (
-          <div className="pd-frame pd-phone" data-testid="perps-frame" data-tab={tab}>
-            {tabs.map((one) => (
-              <div key={one.tab} className="pd-phone-part" data-tab={one.tab} hidden={one.tab !== tab}>
-                {one.panels.map((panel) => (
-                  <Node key={panel.id} tree={{ kind: 'panel', panel }} box={placeOf} drag={drag} desk={desk} setDesk={setDesk} />
-                ))}
-              </div>
-            ))}
-          </div>
-        ) : tree ? (
-          <Node tree={tree} root below={belowOf(desk)} box={placeOf} drag={drag} desk={desk} setDesk={setDesk} />
-        ) : (
-          <p role="alert">{t('Layout not drawable')}</p>
-        )}
-        {tree
-          ? desk.panels.map((panel) => createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(boxKey(panel)), boxKey(panel)))
-          : null}
-        {footPair ? (
-          <div className="pd-foot-pair" role="group" aria-label={t('Ticket')} data-testid="venue-phone-bar" data-obscures="bottom">
-            <Button tone="up" onClick={() => parts.toTicketOn(parts.market)('buy')}>
-              {t('Long')}
-            </Button>
-            <Button tone="down" onClick={() => parts.toTicketOn(parts.market)('sell')}>
-              {t('Short')}
-            </Button>
-          </div>
-        ) : null}
-      </div>
+      </ToastProvider>
     </RoomFrame>
+  );
+}
+
+/**
+ * Where a dragged panel would land, lit: one box over the desk that glides from place to place as the pointer moves
+ * (perps.css, .pd-drop), drawn only while the panel is over a place.
+ */
+function DropTarget({ over }: { over: NonNullable<Drag['over']> }) {
+  const box = over.box;
+  return (
+    <div
+      className="pd-drop"
+      aria-hidden="true"
+      data-testid="perps-drop"
+      style={{ '--pd-drop-x': box.x, '--pd-drop-y': box.y, '--pd-drop-w': box.w, '--pd-drop-h': box.h } as React.CSSProperties}
+    />
   );
 }
 

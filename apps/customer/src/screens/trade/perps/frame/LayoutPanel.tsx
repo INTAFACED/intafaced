@@ -48,6 +48,8 @@ export type PanelProps = {
   /** The room's root inside the palette scope, where the menus' lists are drawn so they keep Lime A. */
   layer: React.RefObject<HTMLDivElement | null>;
   setDesk: (next: DeskWorkspaceV2) => void;
+  /** Keeps a layout a panel was moved or resized to, then settles each panel from its old place and size. */
+  settle: (next: DeskWorkspaceV2) => void;
   updateDesk: (change: (now: DeskWorkspaceV2) => DeskWorkspaceV2) => void;
   applyLink: (change: LinkChange) => void;
   drag: Drag | null;
@@ -74,6 +76,7 @@ export function LayoutPanel({
   deskMarket,
   layer,
   setDesk,
+  settle,
   updateDesk,
   applyLink,
   drag,
@@ -137,7 +140,7 @@ export function LayoutPanel({
           {
             key: `move-${side}`,
             label: t(word),
-            onSelect: () => setDesk(movePanel(desk, panel.id, next.id, 'swap')),
+            onSelect: () => settle(movePanel(desk, panel.id, next.id, 'swap')),
             testId: `${testId}-move-${side}`,
           },
         ]
@@ -174,8 +177,8 @@ export function LayoutPanel({
         if (drag?.id === panel.id) setDrag({ id: panel.id, over: dropAt(e.clientX, e.clientY, panel.id) });
       },
       onPointerUp: () => {
-        if (drag?.id === panel.id && drag.over) setDesk(movePanel(desk, panel.id, drag.over.id, drag.over.to));
         setDrag(null);
+        if (drag?.id === panel.id && drag.over) settle(movePanel(desk, panel.id, drag.over.id, drag.over.to));
       },
       onPointerCancel: () => setDrag(null),
     },
