@@ -81,7 +81,7 @@ const routes = (feature) =>
       path
         .replace(/:asset\b/g, 'BTC')
         // A well-formed id that names no record: rooms that route only a uuid show their honest not-found state.
-        .replace(/:agentId\b/g, '00000000-0000-4000-8000-000000000000')
+        .replace(/:(agentId|runId)\b/g, '00000000-0000-4000-8000-000000000000')
         .replace(/:campaignId\b/g, 'cmp_TEST-not-a-record')
         .replace(/:[A-Za-z]+/g, 'TEST-not-a-record'),
     );
