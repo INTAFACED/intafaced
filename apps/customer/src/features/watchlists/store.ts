@@ -50,7 +50,7 @@ export function refusalCode(message: string | undefined): string {
 }
 
 /** One account record (a namespace), read and written with compare-and-set. `read` checks a get; `stored` checks a set's reply. */
-export function useAccountRecord<T extends JsonValue>(
+function useAccountRecord<T extends JsonValue>(
   namespace: string,
   schemas: { read: ZodType<{ version: number; value: T | null }>; stored: ZodType<{ version: number; value: T | null }> },
   requestId: (userId: string, ifVersion: number, value: T) => string,

@@ -24,9 +24,9 @@ import { SupportError } from './support-service.js';
 export type RoutingMode = (typeof SUPPORT_ROUTING_MODES)[number];
 
 /** The actor named on an automatic assignment's audit row: the routing worker's fixed id (a trail row's actor is an id). */
-export const ROUTING_ACTOR = SUPPORT_ROUTING_ACTOR_ID;
+const ROUTING_ACTOR = SUPPORT_ROUTING_ACTOR_ID;
 /** Skills are short tags; the same rule binds an agent's skills and a request's need. */
-export const SKILL_PATTERN = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+const SKILL_PATTERN = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 
 export interface GroupRouting {
   readonly groupId: string;

@@ -13,7 +13,7 @@ import { IDENTITY_AFFILIATES_SHARE_STATS, IDENTITY_AFFILIATES_SHARE_TAG } from '
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 
 /** The address a tag opens: the invitation page, which counts the visit and then shows the invitation. */
-export function shareTagHref(tag: string): string {
+function shareTagHref(tag: string): string {
   return `${location.origin}/invite?tag=${encodeURIComponent(tag)}`;
 }
 
