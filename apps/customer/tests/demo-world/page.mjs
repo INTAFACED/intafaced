@@ -92,8 +92,7 @@ export async function prepareDemoPage(page, { signedIn, node, refusal, onUnanswe
 /**
  * Signed in, once the room has loaded: connects the TEST wallet where the room asks, as the seeded trader would. On a
  * phone the perp desk shows one part at a time and its order ticket, which asks, is on the Order part: the connect opens
- * that part, connects, and shows the Chart part, where a connected desk opens (before connecting, the desk opens on its
- * first step instead).
+ * that part, connects, and shows again the part the desk landed on.
  */
 export async function connectDemoWallet(page, { signedIn }) {
   if (!signedIn) return;
@@ -110,14 +109,20 @@ export async function connectDemoWallet(page, { signedIn }) {
     );
   if (!seen) return;
   if (!(await connect.isVisible())) {
+    const landed = await parts
+      .locator('button[aria-pressed="true"]')
+      .first()
+      .textContent({ timeout: 1_000 })
+      .catch(() => null);
     await order.click();
     const asked = await connect.waitFor({ state: 'visible', timeout: 5_000 }).then(
       () => true,
       () => false,
     );
     if (asked) await connectShown(page, connect);
-    const chart = parts.getByRole('button', { name: 'Chart', exact: true });
-    if (await chart.isVisible()) await chart.click();
+    // Connecting changes the parts (the account's first step leaves the Chart part), so the part is found again by name.
+    const back = parts.getByRole('button', { name: landed?.trim() || 'Chart', exact: true });
+    if (await back.isVisible()) await back.click();
     await page.mouse.move(-1, -1);
     return;
   }
