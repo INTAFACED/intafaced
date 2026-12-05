@@ -22,7 +22,7 @@ export const ORDER_STATUSES = [
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 /** How a row is first written: a live order before its hold, or a row with no hold to wait for. */
-export const SPOT_ORDER_STARTS = ['live', 'paper', 'house_maker'] as const;
+const SPOT_ORDER_STARTS = ['live', 'paper', 'house_maker'] as const;
 export type SpotOrderStart = (typeof SPOT_ORDER_STARTS)[number];
 
 const START = {
