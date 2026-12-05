@@ -49,7 +49,7 @@ export default function PerpsScreen({ search, venue: readByOpener }: ScreenProps
     >
       <DeskSettingsProvider value={settings}>
         <ChartLookContext.Provider value={look}>
-          <DeskViewProvider value={{ hideBalances, orders, perpDeskTicketBeforeCutover: true, events }}>
+          <DeskViewProvider value={{ hideBalances, orders, events }}>
             {venue.mode === 'checking' || (venue.mode === 'on' && layouts.waiting) ? (
               <div role="status" aria-busy="true">
                 <Skeleton shape="chart" />
