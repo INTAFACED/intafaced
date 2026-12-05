@@ -258,3 +258,19 @@ export function restingLines(symbol: string, orders: readonly VenueOrder[]): Res
     .filter((o) => o.symbol === symbol && !o.trigger && RESTING.has(o.status) && num(o.remaining) > 0n)
     .map((o) => ({ price: o.price, side: o.side, size: o.remaining }));
 }
+
+/**
+ * The loss at the stop as the ticket shows it: in cents, the quote asset's display precision, rounded up so it
+ * is never understated, with both places written ("250.00"). Where a risk typed past the cent would make the rounded
+ * figure read more than that risk, the exact loss is shown instead, so "no more than your risk" stays true.
+ */
+export function lossInCents(lossAtStop: string, risk: string): string {
+  const exact = dec(lossAtStop);
+  if (exact === null) return lossAtStop;
+  const cent = SCALE / 100n;
+  const up = ((exact + cent - 1n) / cent) * cent;
+  const limit = dec(risk.trim());
+  if (limit !== null && up > limit) return lossAtStop;
+  const [whole = '0', fraction = ''] = str(up).split('.');
+  return `${whole}.${fraction.padEnd(2, '0')}`;
+}

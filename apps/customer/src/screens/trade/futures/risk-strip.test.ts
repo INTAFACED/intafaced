@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import { dec, str, sub, times } from '../../../data/decimal';
-import { positionLines, restingLines, riskOf, sizeFromRisk } from './risk-strip';
+import { lossInCents, positionLines, restingLines, riskOf, sizeFromRisk } from './risk-strip';
 
 const position = (over: Partial<VenuePosition>): VenuePosition =>
   ({
@@ -194,5 +194,22 @@ describe('restingLines', () => {
       { price: '95000', side: 'buy', size: '0.05' },
       { price: '99000', side: 'sell', size: '0.02' },
     ]);
+  });
+});
+
+// The ticket's sizing line shows the loss at the stop in cents, never understated, never "249.997320192 USDC".
+describe('lossInCents', () => {
+  it('rounds the loss at the stop up to the cent and writes both places', () => {
+    expect(lossInCents('249.997320192', '250')).toBe('250.00');
+    expect(lossInCents('49.969605', '50')).toBe('49.97');
+    expect(lossInCents('10.5896525', '12')).toBe('10.59');
+    expect(lossInCents('12.3', '50')).toBe('12.30');
+    expect(lossInCents('7', '50')).toBe('7.00');
+    expect(lossInCents('1234.5', '5000')).toBe('1234.50');
+  });
+
+  it('shows the exact loss where the cent above it would read more than the risk typed', () => {
+    expect(lossInCents('49.9985', '49.999')).toBe('49.9985');
+    expect(lossInCents('49.9985', ' 50 ')).toBe('50.00');
   });
 });

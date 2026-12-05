@@ -47,7 +47,7 @@ import { ticketSummary } from './ticket-summary';
 import { sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './value-size';
 import { centsUp, marginShortfall, openingShare, type OpeningOrder } from './margin-short';
 import type { FeeWait } from './own-rates';
-import { sizeFromRisk, type RiskFees, type RiskSize } from './risk-strip';
+import { lossInCents, sizeFromRisk, type RiskFees, type RiskSize } from './risk-strip';
 import { ChecklistSettings, ChecklistTicks } from './PreTradeChecklist';
 import { deviceStore, firstUnticked, holdsOrder, readChecklist, type Checklist } from './pre-trade-checklist';
 import { VenueSplitReview, type SplitReviewData } from './VenueSplitReview';
@@ -121,6 +121,8 @@ export function Ticket({
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const view = useDeskView();
+  const tellRefused = (code: string | undefined, message: string) =>
+    view.events?.answered({ kind: 'refused', code, message, beforeWallet: true });
   const here = useLocation();
   const [chosenTif, setChosenTif] = useState<VenueTimeInForce | null>(null);
   const limitTif =
@@ -261,6 +263,7 @@ export function Ticket({
       : feeWait?.detail
         ? t('risk_size_fee_held', { venue: status.venue.displayName, detail: feeWait.detail })
         : t('risk_size_fee_unread', { venue: status.venue.displayName });
+  const lossShown = sized?.ok ? lossInCents(sized.lossAtStop, risk) : undefined;
   const sizeOf = (from: typeof sized) => (from ? (from.ok ? from.size : '') : typedSize);
   const value = unit === 'quote' && !fromRisk ? typedValue : null;
   const bought =
@@ -632,6 +635,7 @@ export function Ticket({
       const route = await venue.routePreview(owner, intent);
       if (ticketChangedSincePress()) return;
       if (!route.ok) {
+        tellRefused(route.code, route.message);
         setProblemCode(route.code ?? null);
         return setProblem(v('Outcome refused', { detail: route.message }));
       }
@@ -641,6 +645,7 @@ export function Ticket({
     const preview = await venue.preview(owner, intent);
     if (ticketChangedSincePress()) return;
     if (!preview.ok) {
+      tellRefused(preview.code, preview.message);
       // Past the open-interest cap: the venue's reason, and the room left where the venue reports both figures (J-derivatives-02 #7).
       // The figures are read fresh from the venue, so the room is the venue's now, not the desk's last poll.
       const fresh = preview.code === 'trade.venue.open_interest_above_cap' ? await venue.markets() : null;
@@ -698,6 +703,7 @@ export function Ticket({
       const answered = await venue.preview(owner, order);
       if (ticketChangedSincePress()) return;
       if (!answered.ok) {
+        tellRefused(answered.code, answered.message);
         setProblemCode(answered.code ?? null);
         return setProblem(v('Outcome refused', { detail: answered.message }));
       }
@@ -1026,7 +1032,7 @@ export function Ticket({
                   asset: market.quoteAsset,
                   stop: displayAmount(canonicalDecimal(stopLoss)),
                   lot: market.lotSize,
-                  loss: displayAmount(sized.lossAtStop),
+                  loss: displayAmount(lossShown),
                 })
               : riskRefusal(sized, side)}
           </p>
@@ -1394,7 +1400,7 @@ export function Ticket({
                       <dt>{t('Loss at stop')}</dt>
                       <dd className="lt-num" data-line="risk-loss" data-loss={review.plan.loss}>
                         {t('Loss at stop value', {
-                          loss: displayAmount(review.plan.loss),
+                          loss: displayAmount(lossInCents(review.plan.loss, review.plan.risk)),
                           risk: displayAmount(review.plan.risk),
                           stop: displayAmount(review.plan.stop),
                           asset: market.quoteAsset,

@@ -330,8 +330,10 @@ describe('a corrected stop clears the refusal for the old one', () => {
     const note = ticket().querySelector<HTMLElement>('[data-testid="venue-risk-size"]');
     expect(note?.dataset.reason).toBeUndefined();
     expect(note?.dataset.size).toBe('0.007');
+    // The exact loss is kept on the line; its words show it in cents, rounded up.
     expect(note?.dataset.loss).toBe('10.5896525');
     expect(note?.textContent).toContain('Size 0.007 BTC, worked out from a loss of 12 USDC at a stop of 89,000 USDC');
+    expect(note?.textContent).toContain('At the stop it loses 10.59 USDC, after the venue’s fee');
     expect(preview).not.toHaveBeenCalled();
   });
 });
