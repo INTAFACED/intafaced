@@ -8,11 +8,11 @@ import { futuresVenueCopy } from '../../../screens/trade/futures/venue-copy';
 
 const { pickVenueSpotMarket, spotGateChoice } = spotGate;
 /** The address the desk settles on, read off the module so this file loads on code that does not have it yet. */
-const settledAddress = (market: { symbol: string } | undefined, symbol: string, search: string): string | null => {
+const settledAddress = (market: { symbol: string } | undefined, symbol: string, search: string, bare?: boolean): string | null => {
   const settle = ('settledAddress' in spotGate ? spotGate.settledAddress : undefined) as
-    ((m: { symbol: string } | undefined, s: string, q: string) => string | null) | undefined;
+    ((m: { symbol: string } | undefined, s: string, q: string, bare?: boolean) => string | null) | undefined;
   expect(settle, 'the desk names the address it settles on').toBeTypeOf('function');
-  return settle!(market, symbol, search);
+  return settle!(market, symbol, search, bare);
 };
 
 // The council's round on the venue desks: an answer that is not definite is read back and never re-sent; a definite
@@ -151,6 +151,9 @@ describe('the spot page in venue mode', () => {
     const direct = pickVenueSpotMarket(markets, 'BTC-USDC', false);
     expect(direct?.symbol).toBe('BTC-USDC');
     expect(settledAddress(direct, 'BTC-USDC', '')).toBeNull();
+    // The bare /trade/spot names no pair: it always settles on the pair it picked, even the default one.
+    expect(settledAddress({ symbol: 'BTC-USDT' }, 'BTC-USDT', '', true)).toBe('/trade/spot/BTC-USDT');
+    expect(settledAddress(undefined, 'BTC-USDT', '', true)).toBeNull();
     // No open spot market at all: the menu click still shows what the venue lists rather than nothing.
     expect(pickVenueSpotMarket(markets.slice(0, 2), 'BTC-USDT', true)?.symbol).toBe('BTC-USDC');
   });

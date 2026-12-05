@@ -54,7 +54,7 @@ export default function NotificationsPage() {
             </button>
           ))}
         </div>
-        <Button tone="secondary" disabled={!anyUnread} onClick={() => void inbox.readAll()}>
+        <Button tone="quiet" disabled={!anyUnread} onClick={() => void inbox.readAll()}>
           {copy.t('Mark all as read')}
         </Button>
       </div>

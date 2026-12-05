@@ -198,13 +198,13 @@ function ReplayMarks({
   shown: readonly ReplayMark[];
 }) {
   const { t } = journalCopy.useCopy();
-  const marks: SeriesMark[] = shown.flatMap((m): SeriesMark[] =>
-    m.kind === 'entry'
-      ? [{ time: SECONDS(m.bar), position: 'belowBar', shape: 'arrowUp', token: '--lit-up', text: t('chartEntry') }]
-      : m.kind === 'exit'
-        ? [{ time: SECONDS(m.bar), position: 'aboveBar', shape: 'arrowDown', token: '--lit-down', text: t('chartExit') }]
-        : [],
-  );
+  const marks: SeriesMark[] = shown.flatMap((m): SeriesMark[] => {
+    if (m.kind !== 'entry' && m.kind !== 'exit') return [];
+    const text = t(m.kind === 'entry' ? 'chartEntry' : 'chartExit');
+    return plan.arrows[m.kind] === 'up'
+      ? [{ time: SECONDS(m.bar), position: 'belowBar', shape: 'arrowUp', token: '--lit-up', text }]
+      : [{ time: SECONDS(m.bar), position: 'aboveBar', shape: 'arrowDown', token: '--lit-down', text }];
+  });
   const points = stopLine(plan, drawn).map((p) => ({ time: SECONDS(p.time), value: chartValue(p.value) }));
   const key = `${shown.map((m) => `${m.kind}:${m.bar}`).join(',')}|${points.map((p) => `${p.time}:${p.value}`).join(',')}`;
   useSeriesMarks(host, marks, { token: '--lit-warn-text', points }, key);

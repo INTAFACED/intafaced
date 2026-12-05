@@ -16,11 +16,7 @@ export const KB_MOUNTED_DOORS = ['listKb', 'searchKb', 'getKb'] as const;
 
 export type KbMountedDoor = (typeof KB_MOUNTED_DOORS)[number];
 
-export const KB_HONEST_GAPS = [
-  'gap.no_user_defined_workflow_engine',
-  'gap.agents_gateway_owns_runtime',
-  'gap.no_invent_sla_timings',
-] as const;
+const KB_HONEST_GAPS = ['gap.no_user_defined_workflow_engine', 'gap.agents_gateway_owns_runtime', 'gap.no_invent_sla_timings'] as const;
 
 export function kbDoorsInRouterSource(): readonly KbMountedDoor[] {
   const here = dirname(fileURLToPath(import.meta.url));
@@ -28,12 +24,12 @@ export function kbDoorsInRouterSource(): readonly KbMountedDoor[] {
   return KB_MOUNTED_DOORS.filter((door) => new RegExp(`\\b${door}\\s*:`).test(src));
 }
 
-export function kbCatalogTestsPresent(): boolean {
+function kbCatalogTestsPresent(): boolean {
   const here = dirname(fileURLToPath(import.meta.url));
   return existsSync(join(here, 'kb-catalog.test.ts'));
 }
 
-export function kbCatalogHonest(): boolean {
+function kbCatalogHonest(): boolean {
   const spine = publishedOnly(PLATFORM_KB_SPINE);
   return (
     spine.length > 0 &&
@@ -43,7 +39,7 @@ export function kbCatalogHonest(): boolean {
   );
 }
 
-export function kbMountMatrixComplete(): boolean {
+function kbMountMatrixComplete(): boolean {
   return kbDoorsInRouterSource().length === KB_MOUNTED_DOORS.length;
 }
 

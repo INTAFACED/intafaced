@@ -183,7 +183,7 @@ type Leaf = { name: string; value: string };
  * Walks `message` exactly as `types[typeName]` declares it (nested structs and arrays included) and returns every leaf
  * with its field name. A field the types do not declare is never read, and `undeclared` lists the names so they can be refused.
  */
-export function walkTyped(typedData: TypedDataDocument): { leaves: Leaf[]; undeclared: string[] } {
+function walkTyped(typedData: TypedDataDocument): { leaves: Leaf[]; undeclared: string[] } {
   const leaves: Leaf[] = [];
   const undeclared: string[] = [];
   const visit = (typeName: string, value: unknown, depth: number) => {
@@ -281,7 +281,7 @@ export function describeRequest(request: SignRequest): SheetFact[] {
 }
 
 /** The one object both the sheet and the wallet call use, so what is shown is what is sent. */
-export function transactionParams(request: Extract<SignRequest, { kind: 'transaction' }>, account: string, chainId: number) {
+function transactionParams(request: Extract<SignRequest, { kind: 'transaction' }>, account: string, chainId: number) {
   return {
     from: account,
     to: request.to,

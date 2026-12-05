@@ -86,6 +86,24 @@ describe('the boot script', () => {
     expect(html.hasAttribute('data-boot')).toBe(false);
   });
 
+  it('takes the frame out of the page once it is done, and at once where it never shows (#13567)', async () => {
+    const frame = () => document.getElementById('boot-frame');
+    for (const path of ['/trade', '/money']) {
+      boot(path);
+      expect(frame(), path).toBeNull();
+    }
+    boot('/home', { layoutMode: 'pro' });
+    expect(frame()).toBeNull();
+    const root = boot('/home');
+    expect(frame()).not.toBeNull();
+    root.innerHTML = '<div data-testid="if-home"></div>';
+    await flush();
+    expect(frame()).toBeNull();
+    boot('/home');
+    window.dispatchEvent(new Event('error'));
+    expect(frame()).toBeNull();
+  });
+
   it('notices a text-only change inside #root', async () => {
     const root = boot('/');
     root.innerHTML = '<div></div>';
