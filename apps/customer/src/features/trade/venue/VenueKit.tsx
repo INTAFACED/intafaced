@@ -542,7 +542,7 @@ function useHidden(hidden: boolean | undefined): boolean {
  */
 export function BalanceTable({ label, rows, hidden: hiddenProp }: { label: string; rows: readonly VenueBalance[]; hidden?: boolean }) {
   const { t } = venueCopy.useCopy();
-  const hidden = useHidden(hiddenProp) && hiddenProp === true;
+  const hidden = useHidden(hiddenProp);
   const amount = (v: string) => (hidden ? HIDDEN_MASK : displayAmount(v));
   return (
     <Table
