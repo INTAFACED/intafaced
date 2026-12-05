@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { PUBLIC_ORIGIN, VIEWER_HEADER, appRequestHeaders, publicLocation, viewerFromAccess, viewerToken } from './beta-front.mjs';
 import { viewerRows } from './beta-host.mjs';
 import { TOKEN_RE, agentsInvite } from './beta-invited.mjs';
+
+/** Each front a test starts keeps its files here, never in the live beta's ~/.intafaced/beta (#13727). */
+const ownBetaDir = () => mkdtempSync(join(tmpdir(), 'beta-front-own-'));
 
 test('the public origin becomes the stack loopback origin; any other origin passes unchanged, so Edge still refuses it', () => {
   assert.equal(appRequestHeaders({ origin: PUBLIC_ORIGIN, host: 'beta.intafaced.com' }).origin, 'http://localhost:6210');
@@ -152,7 +158,10 @@ test("through the front, a service token's mailbox holds only the walk's mail, a
     res.end('{"result":{"data":{"accepted":true}}}');
   });
   stack.listen(0, '127.0.0.1');
-  const app = frontApp({ upstream: await listening(stack), statusFile: '/nonexistent/status.json' }).listen(0, '127.0.0.1');
+  const app = frontApp({ upstream: await listening(stack), dir: ownBetaDir(), statusFile: '/nonexistent/status.json' }).listen(
+    0,
+    '127.0.0.1',
+  );
   const appPort = await listening(app);
   const signUp = (email) => {
     const body = JSON.stringify({ channel: 'email', handle: 'pubx', email, password: 'x', country: 'DE', dateOfBirth: '1990-01-01' });
@@ -256,7 +265,7 @@ test("two callers through the front get two of Edge's rate-limit buckets; a spoo
     req.pipe(up);
   });
   const customerPort = await listen(customer);
-  const front = frontApp({ upstream: customerPort, statusFile: '/nonexistent/status.json' });
+  const front = frontApp({ upstream: customerPort, dir: ownBetaDir(), statusFile: '/nonexistent/status.json' });
   const frontPort = await listen(front);
 
   const call = (headers) =>
@@ -312,7 +321,7 @@ test("a sign-up with any address but the viewer's TEST address is refused at the
     });
   });
   const upPort = await listen(upstream);
-  const front = frontApp({ upstream: upPort, statusFile: '/nonexistent/status.json' });
+  const front = frontApp({ upstream: upPort, dir: ownBetaDir(), statusFile: '/nonexistent/status.json' });
   const frontPort = await listen(front);
   const token = viewerToken('alice@gmail.com');
   const signUp = (input, headers = {}) =>
@@ -384,7 +393,7 @@ test("the front names when the viewer's account changed, and an open tab reloads
   const changedFile = path.join(dir, 'changed.json');
   const alice = viewerToken('alice@gmail.com');
   fs.writeFileSync(changedFile, JSON.stringify({ tokens: { [alice]: '2026-11-28T01:00:00.000Z' } }));
-  const front = frontApp({ upstream: 1, statusFile: path.join(dir, 'status.json'), changedFile, cacheMs: 0 });
+  const front = frontApp({ upstream: 1, dir, statusFile: path.join(dir, 'status.json'), changedFile, cacheMs: 0 });
   const port = await new Promise((resolve) => front.listen(0, '127.0.0.1', () => resolve(front.address().port)));
   const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
   const state = (headers = {}) =>
@@ -537,7 +546,7 @@ test("every address-taking identity call is refused at the front for any address
     });
   });
   const upPort = await listen(upstream);
-  const front = frontApp({ upstream: upPort, statusFile: '/nonexistent/status.json' });
+  const front = frontApp({ upstream: upPort, dir: ownBetaDir(), statusFile: '/nonexistent/status.json' });
   const frontPort = await listen(front);
   const token = viewerToken('alice@gmail.com');
   const alice = { cookie: `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}` };
@@ -657,7 +666,7 @@ test('#12399: failed identity calls, signed out included, and app crashes are lo
     });
   });
   const upPort = await listen(upstream);
-  const front = frontApp({ upstream: upPort, statusFile: '/nonexistent/status.json', eventsFile, seenFile });
+  const front = frontApp({ upstream: upPort, dir, statusFile: '/nonexistent/status.json', eventsFile, seenFile });
   const port = await listen(front);
   const send = (method, p, body, cookie = `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}`) =>
     new Promise((resolve, reject) => {
@@ -780,7 +789,7 @@ async function frontHarness(options = {}) {
       res.end('{"result":{"data":{"accepted":true}}}');
     });
   });
-  const front = frontApp({ upstream: await listen(upstream), statusFile: '/nonexistent/status.json', ...options });
+  const front = frontApp({ upstream: await listen(upstream), dir: ownBetaDir(), statusFile: '/nonexistent/status.json', ...options });
   const port = await listen(front);
   const ask = (at, { method = 'POST', body, headers = {} } = {}) =>
     new Promise((resolve, reject) => {
@@ -923,6 +932,7 @@ test("the closing question: a tester's answer is kept by the front, read back, r
   });
   const front = frontApp({
     upstream: await listen(upstream),
+    dir,
     statusFile: '/nonexistent/status.json',
     eventsFile: path.join(dir, 'front-events.log'),
     seenFile: path.join(dir, 'seen.json'),
@@ -1004,4 +1014,17 @@ test("the closing question: a tester's answer is kept by the front, read back, r
     upstream.close();
     fs.rmSync(dir, { recursive: true });
   }
+});
+
+// #13727: a front a test started with the default files wrote its planted viewers into the live beta's seen.json, and the
+// round then counted them as testers and held main off the beta for up to a day.
+test('under the test runner a front refuses the live beta folder and names the fix; its own folder is served (#13727)', async () => {
+  const { frontApp } = await import('./beta-front.mjs');
+  assert.throws(() => frontApp(), /live beta's statusFile, changedFile, invitedFile, eventsFile, seenFile, answersFile .*pass dir: /);
+  assert.throws(
+    () => frontApp({ dir: ownBetaDir(), seenFile: join(homedir(), '.intafaced', 'beta', 'seen.json') }),
+    /live beta's seenFile /,
+  );
+  const front = frontApp({ dir: ownBetaDir() });
+  assert.equal(typeof front.listen, 'function');
 });
