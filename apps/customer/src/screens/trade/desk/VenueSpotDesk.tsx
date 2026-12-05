@@ -454,12 +454,13 @@ export function VenueSpotDesk({
         balances={account.balances.data}
         onDeposit={() => setDialog('deposit')}
         onWithdraw={() => setDialog('withdraw')}
-        onFlatten={(amount) => {
+        onFlatten={(amount, left) => {
           setType('market');
           setTicketSide('sell');
           flattenHandle.current?.flatten(
             amount,
             cap?.known ? slippageLimit('sell', best.data?.value ?? null, cap.value, market.tickSize) : null,
+            left,
           );
         }}
         withdrawal={owner && withdrawalNonce ? <WithdrawalTracker owner={owner} nonce={withdrawalNonce} /> : null}
