@@ -1,5 +1,7 @@
 {
-  "inputs": { "entryExits.list": { "sample": "{\"owner\":\"placeholder\"}", "sample-nulls": "{\"owner\":null}" } },
+  "inputs": {
+    "entryExits.list": { "sample": "{\"owner\":\"placeholder\"}", "sample-nulls": "{\"owner\":null}" }
+  },
   "bodies": [
     "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"entryExits.list\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"Scope \\\"trade:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"entryExits.list\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",

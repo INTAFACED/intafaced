@@ -13,7 +13,7 @@
     "{\"code\":\"trade.permission_denied\",\"message\":\"Scope \\\"trade:read\\\" is required\"}",
     "{\"statusCode\":500,\"error\":\"Internal Server Error\",\"message\":\"replay stub: sql\"}",
     "{\"statusCode\":500,\"error\":\"Internal Server Error\",\"message\":\"replay stub: sql.unsafe\"}",
-    "{\"code\":\"BadRequest\",\"message\":\"account/trades limit is unset \u2014 refuse to invent 100\",\"intafacedCode\":\"trade.account_trades_limit_unset\"}"
+    "{\"code\":\"BadRequest\",\"message\":\"account/trades limit is unset — refuse to invent 100\",\"intafacedCode\":\"trade.account_trades_limit_unset\"}"
   ],
   "answers": {
     "POST /api/v1/account/api-key/rotation": {

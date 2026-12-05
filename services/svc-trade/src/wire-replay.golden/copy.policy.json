@@ -1,5 +1,7 @@
 {
-  "inputs": { "copy.policy": { "sample": "null", "sample-nulls": "null" } },
+  "inputs": {
+    "copy.policy": { "sample": "null", "sample-nulls": "null" }
+  },
   "bodies": [
     "{\"result\":{\"data\":{\"sovereignShape\":\"sovereign\",\"feeModel\":\"protocol_fee_share\",\"pnlFeeForbidden\":true,\"rankingForbidden\":true,\"killUnfollowReal\":true,\"feeShareUnsetResidual\":\"Copy trading is not available yet: the leader fee share is not set.\",\"jurisdictionUnsetResidual\":\"Copy trading is not available yet: the list of served regions is not set.\",\"lawResidual\":\"Copy trading is not available yet: the leader fee share and the list of served regions are not set.\",\"inventsLeaderShareBps\":false,\"inventsJurisdictionAllowlist\":false,\"moneyViaLedgerClientOnly\":true}}}"
   ],

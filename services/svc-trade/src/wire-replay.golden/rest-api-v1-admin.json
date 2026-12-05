@@ -4,7 +4,7 @@
     "{\"code\":\"AuthenticationError\",\"message\":\"Authentication required\",\"intafacedCode\":\"auth.required\"}",
     "{\"code\":\"PermissionDenied\",\"message\":\"Scope \\\"admin:read\\\" is required\",\"intafacedCode\":\"scope.denied\"}",
     "{\"statusCode\":500,\"error\":\"Internal Server Error\",\"message\":\"replay stub: sql\"}",
-    "{\"code\":\"BadRequest\",\"message\":\"admin orders limit is unset \u2014 refuse to invent 100\",\"intafacedCode\":\"trade.admin_orders_limit_unset\"}"
+    "{\"code\":\"BadRequest\",\"message\":\"admin orders limit is unset — refuse to invent 100\",\"intafacedCode\":\"trade.admin_orders_limit_unset\"}"
   ],
   "answers": {
     "GET /api/v1/admin/fees": {

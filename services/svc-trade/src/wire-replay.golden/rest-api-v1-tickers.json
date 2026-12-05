@@ -1,7 +1,7 @@
 {
   "inputs": {},
   "bodies": [
-    "{\"code\":\"BadRequest\",\"message\":\"tickers limit is unset \u2014 refuse to invent 500\",\"intafacedCode\":\"trade.tickers_limit_unset\"}"
+    "{\"code\":\"BadRequest\",\"message\":\"tickers limit is unset — refuse to invent 500\",\"intafacedCode\":\"trade.tickers_limit_unset\"}"
   ],
   "answers": {
     "GET /api/v1/tickers": {

@@ -1,10 +1,12 @@
 {
-  "inputs": { "POST /internal/buyback/ioc-buy": { "sample": "{}", "sample-nulls": "{}" } },
+  "inputs": {
+    "POST /internal/buyback/ioc-buy": { "sample": "{}", "sample-nulls": "{}" }
+  },
   "bodies": [
     "{\"statusCode\":400,\"code\":\"FST_ERR_CTP_EMPTY_JSON_BODY\",\"error\":\"Bad Request\",\"message\":\"Body cannot be empty when content-type is set to 'application/json'\"}",
     "{\"error\":\"unauthorized\",\"code\":\"auth.required\",\"message\":\"service auth required\"}",
     "{\"error\":\"forbidden\",\"code\":\"trade.buyback_forbidden\",\"message\":\"the buyback buy is for the token service only\"}",
-    "{\"error\":\"bad_request\",\"code\":\"trade.buyback_invalid\",\"message\":\"symbol, clientOrderId (1\u201364 chars) and positive decimal-string qty and price are required\"}"
+    "{\"error\":\"bad_request\",\"code\":\"trade.buyback_invalid\",\"message\":\"symbol, clientOrderId (1–64 chars) and positive decimal-string qty and price are required\"}"
   ],
   "answers": {
     "POST /internal/buyback/ioc-buy": {

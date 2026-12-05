@@ -1,7 +1,9 @@
 {
-  "inputs": { "POST /api/v1/markets/:marketId/orders/mass-cancel": { "sample": "{}", "sample-nulls": "{}" } },
+  "inputs": {
+    "POST /api/v1/markets/:marketId/orders/mass-cancel": { "sample": "{}", "sample-nulls": "{}" }
+  },
   "bodies": [
-    "{\"code\":\"BadRequest\",\"message\":\"markets limit is unset \u2014 refuse to invent 50\",\"intafacedCode\":\"trade.markets_limit_unset\"}",
+    "{\"code\":\"BadRequest\",\"message\":\"markets limit is unset — refuse to invent 50\",\"intafacedCode\":\"trade.markets_limit_unset\"}",
     "{\"statusCode\":400,\"code\":\"FST_ERR_CTP_EMPTY_JSON_BODY\",\"error\":\"Bad Request\",\"message\":\"Body cannot be empty when content-type is set to 'application/json'\"}",
     "{\"code\":\"AuthenticationError\",\"message\":\"Authentication required\",\"intafacedCode\":\"auth.required\"}",
     "{\"code\":\"PermissionDenied\",\"message\":\"Scope \\\"trade:write\\\" is required\",\"intafacedCode\":\"scope.denied\"}",

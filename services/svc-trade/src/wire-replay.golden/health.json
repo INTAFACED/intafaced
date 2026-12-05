@@ -1,5 +1,7 @@
 {
-  "inputs": { "health": { "sample": "null", "sample-nulls": "null" } },
+  "inputs": {
+    "health": { "sample": "null", "sample-nulls": "null" }
+  },
   "bodies": ["{\"result\":{\"data\":{\"ok\":true,\"service\":\"svc-trade\"}}}"],
   "answers": {
     "health": {

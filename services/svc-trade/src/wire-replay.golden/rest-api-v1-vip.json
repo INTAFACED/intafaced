@@ -1,5 +1,7 @@
 {
-  "inputs": { "POST /api/v1/vip/applications": { "sample": "{}", "sample-nulls": "{}" } },
+  "inputs": {
+    "POST /api/v1/vip/applications": { "sample": "{}", "sample-nulls": "{}" }
+  },
   "bodies": [
     "{\"code\":\"trade.unauthenticated\",\"message\":\"signed principal required\"}",
     "{\"code\":\"trade.permission_denied\",\"message\":\"Scope \\\"trade:read\\\" is required\"}",

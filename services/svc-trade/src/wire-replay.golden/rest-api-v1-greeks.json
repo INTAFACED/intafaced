@@ -7,7 +7,7 @@
     "{\"statusCode\":400,\"code\":\"FST_ERR_CTP_EMPTY_JSON_BODY\",\"error\":\"Bad Request\",\"message\":\"Body cannot be empty when content-type is set to 'application/json'\"}",
     "{\"ok\":false,\"error\":\"trade.unauthenticated\",\"message\":\"signed principal required\",\"executed\":false,\"orders\":[]}",
     "{\"ok\":false,\"error\":\"trade.permission_denied\",\"message\":\"Scope \\\"trade:read\\\" is required\",\"executed\":false,\"orders\":[]}",
-    "{\"ok\":false,\"error\":\"trade.delta_hedge_target_unset\",\"message\":\"TRADE_DELTA_HEDGE_TARGET is unset \u2014 refuse auto delta-hedge rather than invent a target\",\"executed\":false,\"orders\":[]}",
+    "{\"ok\":false,\"error\":\"trade.delta_hedge_target_unset\",\"message\":\"TRADE_DELTA_HEDGE_TARGET is unset — refuse auto delta-hedge rather than invent a target\",\"executed\":false,\"orders\":[]}",
     "{\"error\":\"trade.unauthenticated\",\"message\":\"signed principal required\"}",
     "{\"error\":\"trade.permission_denied\",\"message\":\"Scope \\\"trade:read\\\" is required\"}",
     "{\"ok\":false,\"linked\":false,\"code\":\"trade.greeks_missing_input\",\"reason\":\"missing_input\",\"message\":\"right is missing\",\"field\":\"right\"}"

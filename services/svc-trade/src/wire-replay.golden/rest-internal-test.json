@@ -1,5 +1,7 @@
 {
-  "inputs": { "POST /internal/test/age": { "sample": "{}", "sample-nulls": "{}" } },
+  "inputs": {
+    "POST /internal/test/age": { "sample": "{}", "sample-nulls": "{}" }
+  },
   "bodies": [
     "{\"statusCode\":400,\"code\":\"FST_ERR_CTP_EMPTY_JSON_BODY\",\"error\":\"Bad Request\",\"message\":\"Body cannot be empty when content-type is set to 'application/json'\"}",
     "{\"error\":\"test_age.unauthenticated\",\"message\":\"the TEST age door answers a signed service call only\"}",

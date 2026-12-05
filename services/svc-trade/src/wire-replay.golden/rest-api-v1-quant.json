@@ -12,7 +12,7 @@
     "{\"statusCode\":400,\"code\":\"FST_ERR_CTP_EMPTY_JSON_BODY\",\"error\":\"Bad Request\",\"message\":\"Body cannot be empty when content-type is set to 'application/json'\"}",
     "{\"ok\":false,\"error\":\"trade.unauthenticated\",\"message\":\"signed principal required\",\"executed\":false,\"launched\":false,\"posted\":false,\"orders\":[]}",
     "{\"ok\":false,\"error\":\"trade.permission_denied\",\"message\":\"Scope \\\"trade:write\\\" is required\",\"executed\":false,\"launched\":false,\"posted\":false,\"orders\":[]}",
-    "{\"ok\":false,\"error\":\"trade.quant_live_deploy_unpinned\",\"message\":\"TRADE_QUANT_LIVE_DEPLOY_PIN is unset \u2014 refuse live deploy rather than launch without eligibility\",\"executed\":false,\"launched\":false,\"posted\":false,\"orders\":[]}",
+    "{\"ok\":false,\"error\":\"trade.quant_live_deploy_unpinned\",\"message\":\"TRADE_QUANT_LIVE_DEPLOY_PIN is unset — refuse live deploy rather than launch without eligibility\",\"executed\":false,\"launched\":false,\"posted\":false,\"orders\":[]}",
     "{\"code\":\"AuthenticationError\",\"message\":\"Authentication required\",\"intafacedCode\":\"auth.required\"}",
     "{\"code\":\"PermissionDenied\",\"message\":\"Scope \\\"trade:read\\\" is required\",\"intafacedCode\":\"scope.denied\"}",
     "{\"code\":\"NotFound\",\"message\":\"the user-venue door is off on this deployment (TRADE_USER_VENUE_URL unset)\",\"intafacedCode\":\"trade.user_venue_off\"}",

@@ -1,5 +1,7 @@
 {
-  "inputs": { "copy.flatten": { "sample": "{\"followId\":\"placeholder\"}", "sample-nulls": "{\"followId\":null}" } },
+  "inputs": {
+    "copy.flatten": { "sample": "{\"followId\":\"placeholder\"}", "sample-nulls": "{\"followId\":null}" }
+  },
   "bodies": [
     "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"copy.flatten\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"Scope \\\"trade:write\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"copy.flatten\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
