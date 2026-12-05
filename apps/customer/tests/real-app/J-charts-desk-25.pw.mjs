@@ -131,9 +131,19 @@ async function fillsReads(n) {
     await page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/venue/fills') && r.ok(), { timeout: 30_000 });
 }
 
-async function openDesk() {
+async function connectedAt(path) {
   const s = state();
-  await openVenueDesk(page, s.account, DESK, s.walletKey);
+  await page.goto(path);
+  const connect = page.getByRole('button', { name: 'Connect TEST Wallet', exact: true });
+  const address = page.getByTestId('venue-wallet-address');
+  await expect(address.or(connect)).toBeVisible({ timeout: 30_000 });
+  if (await connect.isVisible()) await connect.click();
+  await expect(address).toHaveText(new RegExp(`^${s.owner}$`, 'i'));
+  return s;
+}
+
+async function openDesk() {
+  const s = await connectedAt(DESK);
   await expect(page.getByTestId('venue-contract-strip').getByRole('heading')).toContainText(SYMBOL, { timeout: 30_000 });
   await expect(page.getByTestId('pc-host').locator('canvas').first()).toBeVisible({ timeout: 30_000 });
   return s;
@@ -694,8 +704,7 @@ async function spotWithoutPostOnly(founders) {
 
 /** The spot ticket's time in force as it starts, on a limit order. */
 async function spotTicketTif(symbol) {
-  const { walletKey, account } = state();
-  await openVenueDesk(page, account, `/trade/spot/${symbol}`, walletKey);
+  await connectedAt(`/trade/spot/${symbol}`);
   const tif = page.getByTestId('venue-tif');
   await expect(tif).toBeVisible({ timeout: 30_000 });
   return tif.getByRole('combobox');
