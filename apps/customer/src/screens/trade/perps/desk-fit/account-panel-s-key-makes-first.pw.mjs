@@ -70,8 +70,9 @@ for (const [width, height] of [
     await expect(page.getByText(/wallet to trade|Connect (the|a) wallet/)).toHaveCount(0);
     await expect(page.getByTestId('venue-read-problem')).toHaveCount(0);
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/unverified-${width}.png` });
+    const desk = page.url();
     await go.click();
     await expect(page.getByTestId('way-in').getByLabel('Legal name', { exact: true })).toBeVisible();
-    await expect(page).toHaveURL(/\/trade\/perps$/);
+    await expect(page).toHaveURL(desk);
   });
 }
