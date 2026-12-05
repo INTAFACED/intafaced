@@ -19,6 +19,11 @@
  * ratchet.json `failInAddedFiles` replaced tests that judged the files a change ADDS: any finding in an added file
  * fails, even when a removal elsewhere pays for it, as the test did.
  *
+ * A rule the change turns on (in its own `.oxlintrc.json`, against its merge base's) lands at zero: the whole tree at the head is
+ * linted with the head's config and any finding of that rule fails, so no rule lands with a backlog (garden plan v2's one
+ * rule, project-state#4359: "A new rule lands with every old case fixed by script or given a reasoned per-line
+ * suppression in the same PR"; t3code lints its whole tree at error). A reasoned suppression is not a finding.
+ *
  * Usage:
  *   node tooling/ci/lint-ratchet.mjs                    merge base with main .. HEAD (an automatic revert of X: X^ .. HEAD)
  *   node tooling/ci/lint-ratchet.mjs --base <ref> --head <ref> [--rules-ref <ref>] [--json]
@@ -176,10 +181,67 @@ export function lintSide(files, config, dir, oxlint, found = {}) {
   return counts;
 }
 
+/** The rules a config turns on, top level and in its overrides, by the name a finding carries (ruleOf, kind dropped). */
+export function enabledRules(config) {
+  const on = (v) => !['off', 0, 'allow'].includes(Array.isArray(v) ? v[0] : v);
+  const name = (r) => (r.includes('/') ? r : `eslint/${r}`).replace(/^@typescript-eslint\//u, 'typescript/');
+  return new Set(
+    [config?.rules ?? {}, ...(config?.overrides ?? []).map((o) => o.rules ?? {})].flatMap((rules) =>
+      Object.entries(rules)
+        .filter(([, v]) => on(v))
+        .map(([r]) => name(r)),
+    ),
+  );
+}
+
+/** The rules the head's config turns on that main's does not. */
+export function newRules(mainConfig, headConfig) {
+  const was = enabledRules(mainConfig);
+  return [...enabledRules(headConfig)].filter((r) => !was.has(r)).sort();
+}
+
+/** Every finding of `rules` in the whole tree at `cwd`, linted with its own config: [{ rule, file, line, text }]. */
+export function wholeTree(oxlint, rules, cwd = ROOT) {
+  const run = spawnSync(oxlint, ['-c', CONFIG, '--format', 'json'], {
+    cwd,
+    encoding: 'utf8',
+    maxBuffer: 512 * 1024 * 1024,
+    env: { ...process.env, GARDEN_TREE: cwd },
+  });
+  let parsed;
+  try {
+    parsed = JSON.parse(run.stdout);
+  } catch {
+    throw new Error(`oxlint gave no JSON (exit ${run.status}): ${(run.stderr || run.stdout || '').slice(0, 800)}`);
+  }
+  const wanted = new Set(rules);
+  return (parsed.diagnostics ?? [])
+    .map((d) => ({
+      rule: ruleOf(d).replace(/\[[\w-]+\]$/u, ''),
+      file: String(d.filename).split('\\').join('/'),
+      line: d.labels?.[0]?.span?.line,
+      text: d.message,
+    }))
+    .filter((f) => wanted.has(f.rule));
+}
+
+/** Main's config doesn't know a rule this change turns on, so it reads that rule's suppressions as unused: they are
+ * taken off the head's `unused-suppression` count, file by file (each directive naming only such rules). */
+export function excuseUnused(counts, files, fresh) {
+  const own = new Set(fresh.map((r) => `suppression/${r}`));
+  for (const [file, text] of Object.entries(files)) {
+    const lines = new Map();
+    for (const s of suppressionsOf(text)) lines.set(s.line, (lines.get(s.line) ?? true) && own.has(s.rule));
+    const n = [...lines.values()].filter(Boolean).length;
+    if (n && counts['unused-suppression']?.[file]) counts['unused-suppression'][file] = Math.max(0, counts['unused-suppression'][file] - n);
+  }
+  return counts;
+}
+
 const sum = (byFile) => Object.values(byFile ?? {}).reduce((a, b) => a + b, 0);
 
 /** The verdict: one row per rule seen on either side, and the rules that rose. */
-export function compare(base, head, starts, added = new Set()) {
+export function compare(base, head, starts, added = new Set(), excused = new Set()) {
   const rows = [];
   for (const rule of [...new Set([...Object.keys(base), ...Object.keys(head)])].sort()) {
     const was = sum(base[rule]);
@@ -190,9 +252,10 @@ export function compare(base, head, starts, added = new Set()) {
         .filter((f) => (head[rule][f] ?? 0) > 0 && keep(f))
         .sort();
     const newFiles = (starts.failInAddedFiles ?? []).includes(rule) ? inFiles((f) => added.has(f)) : [];
-    const fails = rose || newFiles.length > 0;
-    const files = rose || newFiles.length ? inFiles((f) => newFiles.includes(f) || (head[rule][f] ?? 0) > (base[rule]?.[f] ?? 0)) : [];
-    rows.push({ rule, was, now, fails, newFiles, files });
+    // A suppression of a rule this change turns on is how an old case lands without a fix (wholeTree), so it is excused.
+    const fails = !excused.has(rule) && (rose || newFiles.length > 0);
+    const files = fails ? inFiles((f) => newFiles.includes(f) || (head[rule][f] ?? 0) > (base[rule]?.[f] ?? 0)) : [];
+    rows.push({ rule, was, now, fails, newFiles: fails ? newFiles : [], files, excused: excused.has(rule) });
   }
   return { rows, failing: rows.filter((r) => r.fails) };
 }
@@ -205,13 +268,16 @@ export function table({ rows }, nFiles) {
     '|---|---:|---:|---|',
   ];
   for (const r of rows) {
-    const status = r.newFiles?.length
-      ? `**FAILS: in file(s) this change adds**: ${r.newFiles.join(', ')}`
-      : r.now > r.was
-        ? `**FAILS: +${r.now - r.was}** in ${r.files.join(', ')}`
-        : r.now < r.was
-          ? `fell ${r.now - r.was}`
-          : 'held';
+    const status =
+      r.excused && r.now > r.was
+        ? `rose ${r.now - r.was}: suppressions of a rule this change turns on`
+        : r.newFiles?.length
+          ? `**FAILS: in file(s) this change adds**: ${r.newFiles.join(', ')}`
+          : r.now > r.was
+            ? `**FAILS: +${r.now - r.was}** in ${r.files.join(', ')}`
+            : r.now < r.was
+              ? `fell ${r.now - r.was}`
+              : 'held';
     lines.push(`| ${r.rule} | ${r.was} | ${r.now} | ${status} |`);
   }
   if (!rows.length) lines.push('| (no findings on either side) | 0 | 0 | held |');
@@ -285,13 +351,28 @@ export function run(argv = process.argv.slice(2)) {
     const started = Date.now();
     const found = {};
     const baseCounts = lintSide(read(from, 'base'), rules.config, join(dir, 'base'), oxlint);
-    const headCounts = lintSide(read(head, 'head'), rules.config, join(dir, 'head'), oxlint, found);
+    const headFiles = read(head, 'head');
+    const headConfig = restored ? null : show(head, CONFIG);
+    const fresh = headConfig ? newRules(JSON.parse(show(base, CONFIG) ?? '{}'), JSON.parse(headConfig)) : [];
+    const headCounts = excuseUnused(lintSide(headFiles, rules.config, join(dir, 'head'), oxlint, found), headFiles, fresh);
     const added = new Set(files.filter((f) => !f.base).map((f) => f.head));
-    const verdict = compare(baseCounts, headCounts, rules.starts, added);
+    const verdict = compare(baseCounts, headCounts, rules.starts, added, new Set(fresh.map((r) => `suppression/${r}`)));
+    const backlog = fresh.length ? wholeTree(oxlint, fresh) : [];
+    if (fresh.length)
+      console.log(
+        `lint-ratchet: this change turns on ${fresh.join(', ')}; the whole tree at the head holds ${backlog.length} finding(s) of it`,
+      );
     const text = table(verdict, files.length) + `\n\n(${Date.now() - started} ms)`;
     if (argv.includes('--json')) console.log(JSON.stringify({ files: files.length, ...verdict, ms: Date.now() - started }));
     else console.log(text);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
+    if (backlog.length) {
+      console.error(
+        `✖ lint-ratchet: a rule lands at zero findings: fix every old case by script, or give it a reasoned per-line suppression, in this change (project-state#4359, the one rule).`,
+      );
+      for (const f of backlog.slice(0, 20)) console.error(`  ${f.file}:${f.line}  ${f.rule}: ${f.text}`);
+      if (backlog.length > 20) console.error(`  ... and ${backlog.length - 20} more`);
+    }
     if (verdict.failing.length) {
       for (const r of verdict.failing) {
         console.error(
@@ -305,7 +386,7 @@ export function run(argv = process.argv.slice(2)) {
       }
       return 1;
     }
-    return 0;
+    return backlog.length ? 1 : 0;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

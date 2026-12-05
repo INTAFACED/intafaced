@@ -9,7 +9,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symli
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compare, countedIn, ruleOf, suppressionsOf, TEST_FILE } from './lint-ratchet.mjs';
+import { compare, countedIn, enabledRules, newRules, ruleOf, suppressionsOf, TEST_FILE } from './lint-ratchet.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling', 'ci', 'lint-ratchet.mjs');
@@ -328,5 +328,49 @@ test('a new suppression of a garden rule, or a bare disable, in a test file fail
     assert.equal(other.code, 0, other.out);
   } finally {
     r.done();
+  }
+});
+
+// Garden plan v2's one rule (project-state#4359): a rule a change turns on lands at zero over the whole tree.
+// Split so this file holds no suppression of its own.
+const QUIET = `// oxlint-${'disable'}-next-line garden/no-double-cast -- the reason it stays`;
+const WITHOUT_CAST = { ...CONFIG, rules: { 'garden/no-promise-copy': 'error' } };
+
+test('the rules a config turns on, and the ones a change adds', () => {
+  const head = {
+    rules: { 'no-console': 'error', 'typescript/no-explicit-any': ['error'], 'garden/x': 'off' },
+    overrides: [{ files: ['a/**'], rules: { '@typescript-eslint/no-non-null-assertion': 'error' } }],
+  };
+  assert.deepEqual([...enabledRules(head)].sort(), ['eslint/no-console', 'typescript/no-explicit-any', 'typescript/no-non-null-assertion']);
+  assert.deepEqual(newRules({ rules: { 'no-console': 'warn' } }, head), ['typescript/no-explicit-any', 'typescript/no-non-null-assertion']);
+  assert.deepEqual(newRules(head, { rules: {} }), []);
+});
+
+test('turning on a rule whose old cases are left on main fails and names them', skip, () => {
+  const r = repo(ENFORCING, WITHOUT_CAST);
+  try {
+    const { code, out } = r.pr({ '.oxlintrc.json': CONFIG });
+    assert.equal(code, 1, out);
+    assert.match(out, /turns on garden\/no-double-cast; the whole tree at the head holds 2 finding/u);
+    assert.match(out, /a rule lands at zero findings/u);
+    assert.match(out, /src\/a\.ts:1 {2}garden\/no-double-cast/u);
+  } finally {
+    r.done();
+  }
+});
+
+test('turning on a rule with every old case fixed, or given a reasoned suppression, in the same change passes', skip, () => {
+  for (const a of [
+    'export const n = Number("1") + 1;\nexport function moved() {\n  return Number("x") * 2;\n}\n',
+    `${QUIET}\n${CAST}export function moved() {\n  ${QUIET}\n  return ("x" as unknown as number) * 2;\n}\n`,
+  ]) {
+    const r = repo(ENFORCING, WITHOUT_CAST);
+    try {
+      const { code, out } = r.pr({ '.oxlintrc.json': CONFIG, 'src/a.ts': a });
+      assert.equal(code, 0, out);
+      assert.match(out, /the whole tree at the head holds 0 finding/u);
+    } finally {
+      r.done();
+    }
   }
 });
