@@ -179,10 +179,10 @@ afterEach(() => {
 function render(orders: DeskOrderDefaults = {}) {
   const mounted = (root ??= createRoot(host));
   const frame = (p: DeskParts) => p.ticket;
-  // As /trade/perps draws it (perps/index.tsx): its own desk ticket.
+  // As /trade/perps draws it (perps/index.tsx): the desk's one ticket.
   act(() =>
     mounted.render(
-      <DeskViewProvider value={{ hideBalances: false, orders, perpDeskTicketBeforeCutover: true }}>
+      <DeskViewProvider value={{ hideBalances: false, orders }}>
         <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />
       </DeskViewProvider>,
     ),
