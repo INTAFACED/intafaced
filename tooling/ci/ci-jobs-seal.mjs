@@ -399,7 +399,8 @@ export const RERAN = reran();
 /** How long the seal then waits, in its own job, for the re-run Doctrine gates job to end: 15 minutes (the job's healthy
  *  run is about 4, its timeout 10). */
 export const GATES_WAIT_POLLS = 90;
-/** At most this many re-runs in one seal job: main may change a rule again while one runs. */
+/** At most this many re-runs waited for in one seal job: main may change a rule again while one runs. One more is posted
+ *  without waiting, and its end starts the seal again (judgeWaitingOnGates). */
 export const RERUN_ROUNDS = 2;
 
 /**
@@ -449,16 +450,28 @@ export async function awaitGatesRerun({ repo, step, get, sleep = (ms) => new Pro
  * never a red, until the re-run has judged; a change the re-run can't clear (a gate list read before FRESH_MAIN_STEP) is
  * red as before. `judge()` returns { ci, money, model, rules }; `rerun(step)` and `wait(step)` are rerunStaleGates and
  * awaitGatesRerun. Returns the last verdicts.
+ *
+ * While the seal waits here, CI's START_JOB leaves it alone (journey-seal.mjs recheckStep, CI_JOBS_STEP), so the CI run
+ * the seal re-ran a job of can finish and take the next round's re-run. Until 6 Dec 2026 that job waited out the running
+ * seal (4 minutes) while the seal waited for its run to finish (rerunStaleGates, 3 minutes): all 30 seals red on a stale
+ * rule alone in the 7 days to 5 Dec ended that way (29 "had not finished after 180 s", 1 "already running"), 26 of them
+ * on their second round (a Doctrine gates change and a Bug test on the base change, or main changing a rule again during
+ * the first re-run). So a round left over once RERUN_ROUNDS are spent is still re-run, without waiting: the seal ends red
+ * and that job's end starts it again, as an input's end does.
  */
 export async function judgeWaitingOnGates({ judge, rerun, wait, log = console.log }) {
   let v = await judge();
-  for (let round = 0; round < RERUN_ROUNDS; round++) {
+  for (let round = 0; ; round++) {
     const step = staleRulesRerun(v);
     if (!step) break;
     for (const x of [v.ci, v.money, v.model, v.rules]) for (const l of x.lines) log(`${x.ok ? '✓' : '…'} ${l}`);
     const said = await rerun(step);
     log(said);
     if (!said.startsWith(reran(step.name))) break;
+    if (round >= RERUN_ROUNDS) {
+      log(`main changed a rule again after ${RERUN_ROUNDS} re-runs; this seal ends here and that job's end starts it again`);
+      break;
+    }
     const waited = await wait(step);
     log(waited.line);
     if (!waited.done) break;
