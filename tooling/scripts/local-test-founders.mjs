@@ -24,12 +24,12 @@ import { FOUNDER_VAULT_NAME } from './local-test-facts.mjs';
 export { FOUNDER_VAULT_NAME };
 /** Each founder's last used TOTP step (a, b), shared with local-test-gates.mjs so no tool replays a code. */
 export const FOUNDER_STEPS_NAME = 'founder-totp-steps.json';
-export const PIN_STAMP_NAME = 'identity-founder-pin.json';
-export const VAULT_KIND = 'intafaced-local-test-founders';
+const PIN_STAMP_NAME = 'identity-founder-pin.json';
+const VAULT_KIND = 'intafaced-local-test-founders';
 /** Docker compose edge. This seed never talks to it. */
 export const DOCKER_EDGE_PORT = '4000';
 /** A shared Postgres, not this stack's. */
-export const SHARED_POSTGRES_PORT = '5432';
+const SHARED_POSTGRES_PORT = '5432';
 
 /**
  * The two identity slots are the service's env names. The accounts behind them
@@ -83,7 +83,7 @@ export function founderVaultFiles({ stateDir } = {}) {
   return [path.join(stateDir, FOUNDER_VAULT_NAME)];
 }
 
-export function founderVaultPath(stateDir) {
+function founderVaultPath(stateDir) {
   return path.join(stateDir, FOUNDER_VAULT_NAME);
 }
 
@@ -267,7 +267,7 @@ export function founderPinStampFromEnv(env) {
   };
 }
 
-export function pinStampPath(stateDir) {
+function pinStampPath(stateDir) {
   return path.join(stateDir, 'run', PIN_STAMP_NAME);
 }
 

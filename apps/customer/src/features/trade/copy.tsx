@@ -1,7 +1,6 @@
 import { defineCopy } from '../../shared/i18n';
 import { currentPreferences } from '../../shared/preferences';
 import { Failure } from '../../shared/ui';
-import type { ApiResult } from '../../shared/api';
 import { uiCopy, uiMessage, type UiMessage } from '../../shared/ui-copy';
 import { localeDate, localeDateTime, localeTime } from '@intafaced/i18n/display';
 
@@ -2558,9 +2557,6 @@ export function tradeDate(value: string | number, style: 'date' | 'time' | 'date
       : localeDateTime(date, options, language);
 }
 
-// Authored refusal provenance stays outside the API object and recovery marker.
-// Original provider messages are never matched or translated.
-type TradeRefusal = Extract<ApiResult<never>, { ok: false }>;
 type TradeArguments<K extends keyof typeof en> = Parameters<typeof tradeCopy.t<K>> extends [unknown, ...infer A] ? A : never;
 const authoredRefusals = new WeakMap<object, () => string>();
 export function tradeRefusal<K extends keyof typeof en, const O extends { reason: string }>(
@@ -2580,12 +2576,6 @@ export function tradeError<K extends keyof typeof en>(key: K, ...args: TradeArgu
   const error = new Error(message());
   authoredRefusals.set(error, message);
   return error;
-}
-export function tradeFailureFrom(source: { message: string; messageCopy?: UiMessage }, reason: TradeRefusal['reason']): TradeRefusal {
-  const result: TradeRefusal = { ok: false, reason, message: source.message };
-  const message = authoredRefusals.get(source) ?? (source.messageCopy ? () => uiMessage(source.messageCopy!) : undefined);
-  if (message) authoredRefusals.set(result, message);
-  return result;
 }
 export function TradeOriginalMessage({ source }: { source: { message: string; messageCopy?: UiMessage } }) {
   const { requestedLocale } = tradeCopy.useCopy();

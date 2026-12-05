@@ -26,8 +26,3 @@ export function parseHistory(raw: unknown): AccountControlResult[] | null {
   }
   return rows;
 }
-
-export function parseResult(raw: unknown): AccountControlResult | null {
-  const r = accountControlResultSchema.safeParse(raw);
-  return r.success ? r.data : null;
-}
