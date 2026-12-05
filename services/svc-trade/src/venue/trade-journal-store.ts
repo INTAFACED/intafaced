@@ -49,7 +49,7 @@ export interface StoredReplay extends KeptReplay {
  * Whether a trade is kept for good: worked with its candles and with its funding known. A trade kept with either missing
  * (a venue that answered no funding history) is incomplete, and replaced once a later read has both.
  */
-function journalTradeComplete(trade: JournalTradeFigures): boolean {
+export function journalTradeComplete(trade: JournalTradeFigures): boolean {
   return trade.excursion.complete && trade.funding !== null;
 }
 

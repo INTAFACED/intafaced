@@ -25,7 +25,7 @@ import {
   type Amount,
 } from '@intafaced/ledger-client/money';
 import type { JournalTradeFigures, ReplayBar, TradeJournal } from '@intafaced/contracts/trade-journal-procedures';
-import type { JournalBook, KeptReplay, TradeJournalStore } from './trade-journal-store.js';
+import { journalTradeComplete, type JournalBook, type KeptReplay, type TradeJournalStore } from './trade-journal-store.js';
 import { REPLAY_BARS_BEFORE_ENTRY, TRADE_JOURNAL_MAX_DAYS, TRADE_JOURNAL_MAX_TRADES } from '@intafaced/contracts/trade-journal-procedures';
 import {
   isTestVenue,
@@ -556,10 +556,18 @@ export async function workTradeJournal(
     .sort((a, b) => b.closedAt.getTime() - a.closedAt.getTime())
     .slice(0, input.limit);
 
+  const book = { venueId: account.venueId, owner: account.owner, subAccount: account.subAccount };
+  const keptComplete = new Map(
+    (await deps.store.list(book, since, TRADE_JOURNAL_MAX_TRADES))
+      .filter((r) => journalTradeComplete(r.trade))
+      .map((r) => [r.trade.tradeId, r.trade] as const),
+  );
   const candleReads = new Map<string, Promise<readonly VenueCandle[]>>();
   const replays: KeptReplay[] = [];
   const worked = await Promise.all(
     trips.map(async (trip) => {
+      const kept = keptComplete.get(trip.tradeId);
+      if (kept) return kept;
       // From 10 bars before the entry bar, so the trade's replay keeps the bars it starts on; the figures read from the
       // entry bar on.
       const from = new Date(bucketOf(trip.openedAt) - REPLAY_BARS_BEFORE_ENTRY * MINUTE_MS);
@@ -586,7 +594,6 @@ export async function workTradeJournal(
       return trade;
     }),
   );
-  const book = { venueId: account.venueId, owner: account.owner, subAccount: account.subAccount };
   await deps.store.keep(book, worked, now);
   await deps.store.keepReplays(book, replays, now);
   const onVenue = new Set(worked.map((t) => t.tradeId));

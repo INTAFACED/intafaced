@@ -1,4 +1,5 @@
 import {
+  VENUE_LANE_HEADER,
   VenueRefusalError,
   decodeVenueWire,
   encodeVenueWire,
@@ -16,6 +17,7 @@ import {
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import { readServerEvents } from '@intafaced/contracts/push-stream';
+import { inPersonLane } from './venue-lane.js';
 
 /**
  * A `UserVenue` reached over HTTP: the TEST venue simulator's loopback server today
@@ -213,7 +215,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     try {
       res = await f(new URL(path, this.opts.baseUrl), {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...(inPersonLane() ? { [VENUE_LANE_HEADER]: 'person' } : {}) },
         body: JSON.stringify(encodeVenueWire(body)),
         signal: AbortSignal.timeout(this.opts.timeoutMs),
       });
