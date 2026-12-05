@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle } from '../../data/types';
 import type { DeskMarket } from '../trade/desk/market';
 import type { ChartHost } from './chart-host';
+import { ChartLookContext, DEFAULT_CHART_LOOK } from './chart-look';
 
 // TEST candles and markets, not published figures.
 const world = vi.hoisted(() => ({
@@ -106,19 +107,22 @@ describe('compare lines', () => {
   it('keeps the remaining line drawn with its own data after an earlier market is removed', () => {
     const { host, alive } = fakeHost();
     const markets = ['BTC/USDT', 'ETH/USDT', 'SOL/USDT'].map(market);
+    // Each line is told apart by the name on its label, which a person turns on (it starts off).
     act(() => {
       root = createRoot(container);
       root.render(
-        <CompareTools
-          host={host}
-          market={markets[0]!}
-          markets={markets}
-          interval="1m"
-          style="candles"
-          bars={[]}
-          percent={false}
-          onPercent={() => undefined}
-        />,
+        <ChartLookContext.Provider value={{ ...DEFAULT_CHART_LOOK, compareName: true }}>
+          <CompareTools
+            host={host}
+            market={markets[0]!}
+            markets={markets}
+            interval="1m"
+            style="candles"
+            bars={[]}
+            percent={false}
+            onPercent={() => undefined}
+          />
+        </ChartLookContext.Provider>,
       );
     });
     // The picker offers the one not yet added, so the default pick adds ETH and then SOL.
