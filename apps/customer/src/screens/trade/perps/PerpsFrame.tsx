@@ -1291,8 +1291,9 @@ function WhenNear({ always, tall = false, children }: { always: boolean; tall?: 
 const totalsHost = (desk: DeskWorkspaceV2) =>
   ['account', 'positions', 'order-entry', 'orders'].flatMap((type) => desk.panels.filter((panel) => panel.type === type))[0];
 
-/** The panels whose name is drawn as their title; the others' bodies open with a heading of their own. */
-const TITLED: readonly string[] = ['orders', 'order-entry', 'depth', 'tape', 'pnl', 'closed-trades', 'option-payoff'];
+/** The panels whose name is drawn as their title; the others' bodies open with a heading of their own, or none, as the
+    ladder's opens on its P&L lines under its head (the redesign's ladder, S18). */
+const TITLED: readonly string[] = ['orders', 'order-entry', 'tape', 'pnl', 'closed-trades', 'option-payoff'];
 
 const SIDES = [
   ['start', 'Move to start'],
