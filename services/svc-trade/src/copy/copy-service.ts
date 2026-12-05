@@ -1927,7 +1927,7 @@ export class CopyService {
    * Attribute + settle leader fee-share for a follower fill via ledger-client.
    * Blank §8 rates → refuse. Cap / kill → typed skip or refuse.
    *
-   * ── Reserve-then-post (closes the concurrent over-pay race) ───────────────
+   * ── Reserve-then-post (closes the concurrent over-pay race)
    *
    * Order: attribute gross/capped intent → **atomic reserve** under the period
    * cap → post ledger with the reserved amount → **release** on ledger failure.

@@ -22,8 +22,6 @@ export const isPayloadHash = (v: unknown): v is string => typeof v === 'string' 
 /** Approval ids are opaque strings (1..128). */
 export const isApprovalId = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.trim().length <= 128;
 
-// ── Plain words for the service's own refusal codes ─────────────────────────
-
 export const APPROVAL_CODE_WORDS: Record<string, string> = {
   'action_approval.same_person': 'The person who proposed this cannot approve or reject it. A different signed-in operator must do it.',
   'action_approval.payload_mismatch':
@@ -53,8 +51,6 @@ export function serviceCode(code: string, message: string): string {
 }
 
 export const wordsForApprovalCode = (code: string): string | null => APPROVAL_CODE_WORDS[code] ?? null;
-
-// ── What the operator types ─────────────────────────────────────────────────
 
 export type ApprovalVerb = 'approve' | 'reject' | 'revoke';
 
@@ -103,8 +99,6 @@ export function validateApply(body: Record<string, unknown>): Validated<{ approv
   return { ok: true, value: { approvalId: (body.approvalId as string).trim(), requestId: body.requestId } };
 }
 export { isVersion };
-
-// ── This session's own actions (kept in the tab, never sent anywhere) ───────
 
 export interface ApprovalLogEntry {
   readonly at: string;

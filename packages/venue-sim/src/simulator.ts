@@ -1620,8 +1620,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return true;
   }
 
-  // ── UserVenue: market reads ────────────────────────────────────────────
-
   async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
     this.up();
     const state = account ? this.account(account) : null;
@@ -2053,8 +2051,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       perpetual,
     });
   }
-
-  // ── UserVenue: signed actions ──────────────────────────────────────────
 
   async prepare(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent): Promise<PreparedVenueAction> {
     return this.prepareAction({ account, signer, intent }, 'signed');
@@ -2632,8 +2628,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     }
     return outcome;
   }
-
-  // ── UserVenue: account reads ───────────────────────────────────────────
 
   async balances(account: UserVenueAccount): Promise<AsOf<readonly UserVenueBalance[]>> {
     this.up();
@@ -3669,8 +3663,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     }
   }
 
-  // ── liquidation and its aftermath (J-derivatives-07) ─────────────────────────────────────────────────────────────
-
   /** The position's liquidation state on `symbol` and the venue's rules for it. A market it liquidates nothing on refuses. */
   async liquidationStatus(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueLiquidationStatus>> {
     this.up();
@@ -3796,8 +3788,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return this.asOf([...this.account(account).agents.values()]);
   }
 
-  // ── UserVenueSubAccountReads ───────────────────────────────────────────
-
   async subAccounts(account: UserVenueAccount): Promise<AsOf<readonly UserVenueSubAccount[]>> {
     this.up();
     this.mainOnly(account);
@@ -3861,8 +3851,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private mainOnly(account: UserVenueAccount): void {
     if (account.subAccount !== null) refuse(this.venue.id, 'not_offered', 'sub-accounts and transfers are read on the main account');
   }
-
-  // ── internals ──────────────────────────────────────────────────────────
 
   /** A balance below zero is money the venue made up: fail loudly, never report it. */
   private assertNoNegativeBalance(): void {

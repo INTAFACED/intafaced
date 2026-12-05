@@ -320,7 +320,6 @@ function route(name: RestRouteName, kind: CcxtCapabilityKind, refuseArmIds: read
  * extensions that own refuse arms or private discovery on the private surface.
  */
 export const CCXT_CAPABILITY_MATRIX: readonly CcxtCapabilityRow[] = [
-  // ── Public meta (beyond REST_ROUTES — bots discover without probing) ──────
   {
     name: 'fetchCapabilities',
     method: 'GET',
@@ -343,7 +342,6 @@ export const CCXT_CAPABILITY_MATRIX: readonly CcxtCapabilityRow[] = [
     notes: 'Per listed futures market: order types, time in force and flags with available or refused plus the typed code (D-orders-01)',
   },
 
-  // ── Public (REST_ROUTES) ──────────────────────────────────────────────────
   route('fetchMarkets', 'supported', [], 'List listings; paper + schedule flags on wire'),
   route('fetchTicker', 'supported', [], 'BBO + last from book/tape; matching 404 is trade.no_book; never invents 24h stats'),
   route('fetchTickers', 'supported', [], 'All-market ticker map; no-book and hop-down omitted, not empty BBO; 200 empty ladder stays'),
@@ -357,7 +355,6 @@ export const CCXT_CAPABILITY_MATRIX: readonly CcxtCapabilityRow[] = [
     'Spot always refuse; futures only when a rate is published — never invent 0',
   ),
 
-  // ── Private (REST_ROUTES) ─────────────────────────────────────────────────
   route('fetchTradingFees', 'supported', [], 'Per-market maker/taker fee rates'),
   route('fetchBalance', 'supported', [], 'Ledger balances for principal'),
   route(

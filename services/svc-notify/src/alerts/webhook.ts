@@ -85,8 +85,6 @@ export function webhookTestLoopback(raw: string | undefined, appEnv: string | un
   return on;
 }
 
-// ── Addresses ────────────────────────────────────────────────────────────────
-
 const blocked = new BlockList();
 for (const [net, prefix] of [
   ['0.0.0.0', 8],
@@ -235,8 +233,6 @@ function isLoopbackHost(host: string): boolean {
   return family !== 0 && loopback.check(host, family === 4 ? 'ipv4' : 'ipv6');
 }
 
-// ── One attempt ──────────────────────────────────────────────────────────────
-
 /**
  * Why an attempt ended as it did. The page explains each one in words; the code is what is stored.
  *
@@ -327,8 +323,6 @@ export function httpPostWebhook(policy: AlertWebhookPolicy, resolve: Resolve = s
     });
   };
 }
-
-// ── The delivery record ──────────────────────────────────────────────────────
 
 export type WebhookDeliveryStatus = 'pending' | 'delivered' | 'failed';
 
@@ -505,8 +499,6 @@ export class PostgresAlertWebhookStore implements AlertWebhookStore {
     return rows.map(mapDelivery);
   }
 }
-
-// ── The worker ───────────────────────────────────────────────────────────────
 
 /** How often the worker looks for due deliveries. A constant: the owner sets the schedule, not the polling. */
 export const ALERT_WEBHOOK_TICK_MS = 1_000;

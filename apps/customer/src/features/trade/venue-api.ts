@@ -133,8 +133,6 @@ export function preparedStep(
   return { step: 'sign' };
 }
 
-// ── A position's protections (J-derivatives-03; svc-trade src/venue/protections.ts) ─────────────────────────────
-
 /** One conditional spot order: only the price fields its kind takes are sent. Amounts are decimal strings. */
 export interface SpotConditionalRequest {
   owner: string;
@@ -154,8 +152,6 @@ export interface SpotConditionalRequest {
   /** Who signs the person's own orders here: the owner's wallet when absent, or the desk's trading session key. */
   signer?: { role: 'owner' | 'agent'; address: string };
 }
-
-// ── Intents, as the door takes them: every Amount a decimal string ─────────────────────────────────────────────────
 
 export interface OrderIntent {
   kind: 'place_order';
@@ -222,8 +218,6 @@ export type VenueIntent =
   // own signed venue action.
   | { kind: 'staking_transfer'; direction: 'to_staking' | 'to_spot'; asset: string; amount: string; moveKey: string }
   | { kind: 'staking_delegate'; validator: string; direction: 'delegate' | 'undelegate'; asset: string; amount: string; moveKey: string };
-
-// ── Business keys ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** A key part: lowercase, no separators the door's key shape reserves. */
 const part = (value: string) => value.toLowerCase().replace(/[^a-z0-9.-]/g, '-');
@@ -298,8 +292,6 @@ export const keys = {
   delegation: (owner: string, validator: string, direction: 'delegate' | 'undelegate', draft: string) =>
     `delegation:${part(owner)}:${part(validator)}:${direction}:${draft}`,
 };
-
-// ── Figures ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The canonical decimal a service hashes (`formatAmount`): no trailing zeros, no plus sign. */
 export function canonicalDecimal(value: string): string {
@@ -408,8 +400,6 @@ function historyArgs(query: Record<string, string | undefined>): Record<string, 
   const { owner: _owner, subAccount: _subAccount, venueId: _venueId, ...filters } = query;
   return filters;
 }
-
-// ── The door ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export function venueApi(api: ApiClient) {
   const read = <T>(path: string, schema: z.ZodType<T>, query: Record<string, string | undefined>, signal?: AbortSignal) =>

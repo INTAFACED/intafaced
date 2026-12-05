@@ -235,8 +235,6 @@ export function DisputesView(props: DisputesProps) {
   );
 }
 
-// ---- detail ---------------------------------------------------------------------------------------------
-
 /** `/pay/disputes/:disputeId` on the record-list template: the case, where its money is, and who covers a shortfall. */
 export function DisputeRoom({ portal, disputeId }: { portal: PortalApi; disputeId: string }) {
   const dispute = useResource((s) => portal.dispute(disputeId, s), `portal:dispute:${disputeId}`);

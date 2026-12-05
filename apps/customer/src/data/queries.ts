@@ -60,8 +60,6 @@ const nowOf = (env: DataEnv) => (env.now ?? Date.now)();
 const DERIVATION_CANDLES = 25;
 const REFUSED_SIGNED_OUT: Loadable<never> = { status: 'refused', code: 'auth.required' };
 
-// ── Sources ─────────────────────────────────────────────────────────────────
-
 /** All spot markets, with `orderable` meaning "can be traded now". */
 export function allMarketsSource(env: DataEnv): Source<MarketRow[]> {
   return env.poller.source('markets', marketsFetcher(env.api), { intervalMs: INTERVALS.markets });

@@ -485,7 +485,6 @@ export interface LiquidationTickResult {
 /**
  * "The source handed back something that is not a price."
  *
-/**
  * Scan open positions once; liquidate those the planner says are underwater
  * given external marks only.
  */

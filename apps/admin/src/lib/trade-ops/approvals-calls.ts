@@ -29,8 +29,6 @@ function withServiceCode<T>(o: Outcome<T>): Outcome<T> {
   return code === o.code ? o : { ...o, code };
 }
 
-// ── svc-trade accountControls ───────────────────────────────────────────────
-
 export interface RestrictionState {
   /** null = the service has no trading account for that user id. */
   readonly state: AccountControlState | null;
@@ -82,8 +80,6 @@ export async function changeRestriction(
     ),
   );
 }
-
-// ── svc-identity actionApproval ─────────────────────────────────────────────
 
 /**
  * The hash identity stores for a restriction proposal and an approver must repeat. Same canonical function the

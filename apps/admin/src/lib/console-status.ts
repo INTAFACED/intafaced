@@ -1,7 +1,7 @@
 /**
  * WHAT CAN THIS CONSOLE ACTUALLY DO RIGHT NOW?
  *
- * ── The failure this exists to make impossible ──────────────────────────────
+ * ── The failure this exists to make impossible
  *
  * `apps/admin` on :3100 returned 404 for `/api/kill-switch`, and the deployed
  * container held none of `EDGE_URL`, `ADMIN_OPERATOR_TOKEN` or
@@ -21,7 +21,7 @@
  * Deployment transport presence is computed from names alone. It cannot establish
  * human authority, approval readiness, service reachability or action availability.
  *
- * ── Never a value, only a name ──────────────────────────────────────────────
+ * ── Never a value, only a name
  *
  * Nothing here returns, logs or renders the CONTENT of a credential. The whole
  * output is booleans plus the NAMES of variables that are unset, which is what
@@ -30,7 +30,7 @@
  * internal network, and an operator staring at "unreachable" needs to see which
  * address the console has been trying.
  *
- * ── Pure, and parameterised on the environment ──────────────────────────────
+ * ── Pure, and parameterised on the environment
  *
  * No `server-only` import and no read of `process.env` at module scope, because
  * this is the function the tests drive. The env is an argument; the server

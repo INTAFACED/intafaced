@@ -453,8 +453,6 @@ export abstract class HyperliquidCore {
     }
   }
 
-  // ── transport ──────────────────────────────────────────────────────────
-
   /**
    * A read. Any failure to get a readable answer is `venue_down`: nothing was changed by a read. `fresh` goes to the venue
    * past an answer kept for its seconds (a read-back after the venue's record lagged), and keeps what it brings.
@@ -683,8 +681,6 @@ export abstract class HyperliquidCore {
   protected user(account: UserVenueAccount): string {
     return (account.subAccount ?? account.owner).toLowerCase();
   }
-
-  // ── markets ────────────────────────────────────────────────────────────
 
   /**
    * The venue's listing. Read again after `MARKETS_TTL_MS`, or sooner when a

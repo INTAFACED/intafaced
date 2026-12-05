@@ -207,8 +207,6 @@ export class AgentOrders {
 
   constructor(private readonly deps: AgentOrdersDeps) {}
 
-  // ── the person binds their own agent key to their agent account (#6) ───────────────────────────────────────────
-
   /**
    * Bind one of the person's own `agent` API keys to one of their open agent accounts. The person's own session only
    * (never an API key: the assistant can't connect itself), with step-up, as every other agent-account write. Identity
@@ -358,8 +356,6 @@ export class AgentOrders {
     return isConfinedAgentKey(this.deps.connections, principal);
   }
 
-  // ── the assistant's order (#7 #10) ─────────────────────────────────────────────────────────────────────────────
-
   /** The connected key's agent account, open, or the typed refusal. */
   private async boundAccount(principal: Principal): Promise<{ keyId: string; account: AgentAccountRecord & { subAccount: string } }> {
     if (!isApiKeyPrincipal(principal) || principal.sub_account) {
@@ -398,8 +394,6 @@ export class AgentOrders {
       );
     }
   }
-
-  // ── the person revokes the assistant (#12) ───────────────────────────────────────────────────────────────────
 
   /**
    * #12: the person revokes their assistant, from their own session (never an API key). In order, each step safe to

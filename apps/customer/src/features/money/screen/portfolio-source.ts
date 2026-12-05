@@ -65,8 +65,6 @@ export type MoneyScope = string;
 /** The unit a total is shown in. The bank values everything in USD first; BTC is the same value at its BTC price. */
 export type MoneyUnit = 'USD' | 'BTC';
 
-// ── the server's answer ──────────────────────────────────────────────────────
-
 export type ServerSummary = ProcedureOutput<typeof BANK_PORTFOLIO_SUMMARY>;
 
 /** Coin amounts and dollar values in the order the screen shows them. */
@@ -169,8 +167,6 @@ export function fromDerived(summary: PortfolioSummary): MoneyView {
     btc: null,
   };
 }
-
-// ── fetching ─────────────────────────────────────────────────────────────────
 
 /** The refusal code a fetcher sets when this bank has no `portfolio.summary`, so the screen can use the fallback. */
 export const SERVER_SUMMARY_MISSING = 'money.server_summary_missing';
@@ -283,8 +279,6 @@ export function pickMoneyView(
   return view.status === 'empty' && server.status === 'error' ? server : view;
 }
 
-// ── Home's view of the same total ────────────────────────────────────────────
-
 /** A holding as Home lists it: no spendable / in-orders split (Home never shows it, and the server summary does not give it). */
 export type HomeHolding = Omit<Holding, 'available' | 'inOrders'>;
 /** What Home reads: the same figures as `PortfolioSummary`, with holdings in the shape either source can fill. */
@@ -333,8 +327,6 @@ export function useHomePortfolio(unit: MoneyUnit = 'USD'): Loadable<HomePortfoli
   );
 }
 
-// ── named accounts ("Spaces" on the server) ──────────────────────────────────
-
 export interface NamedAccount {
   id: string;
   name: string;
@@ -372,8 +364,6 @@ export function useNamedAccounts(): Loadable<NamedAccount[]> {
   const snap = useSource(source);
   return useMemo(() => (snap.status === 'ready' && snap.data.length === 0 ? { status: 'empty' } : snap), [snap]);
 }
-
-// ── free and used, for Pro ───────────────────────────────────────────────────
 
 const BALANCE_INTERVAL = 15_000;
 

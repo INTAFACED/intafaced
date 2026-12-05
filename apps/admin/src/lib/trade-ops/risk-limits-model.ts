@@ -275,8 +275,6 @@ export function limitText(value: string | null): string {
 export const FUTURES_NOTE =
   'The open-interest limit, the per-account share and the dynamic price range are set with the operator limits on a futures market. With either open-interest value blank, every futures open on that market is refused; with the price range blank, new orders keep the usual band. On other markets they are shown as not applying. Auto-deleveraging (ADL) and the insurance fund have no operator controls in this room.';
 
-// ── exact decimal helpers (BigInt, no floats) ────────────────────────────────
-
 const DEC = /^\d+(\.\d+)?$/;
 const INT = /^\d+$/;
 

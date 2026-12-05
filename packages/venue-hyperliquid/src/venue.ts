@@ -680,8 +680,6 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     });
   }
 
-  // ── prepare ────────────────────────────────────────────────────────────
-
   async prepare(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent): Promise<PreparedVenueAction> {
     this.checkAccount(account);
     assertSignerMaySign(account, signer, intent);
@@ -1079,8 +1077,6 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       c: venueClientOrderId(venueId, intent.clientOrderKey),
     };
   }
-
-  // ── submit ─────────────────────────────────────────────────────────────
 
   async submit(prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome> {
     const venueId = this.venue.id;

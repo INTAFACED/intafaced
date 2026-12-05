@@ -335,8 +335,6 @@ export class VenueAutoTopUp {
     }
   }
 
-  // ── the engine ─────────────────────────────────────────────────────────────────────────────────────────────────
-
   /**
    * One pass: every setting that is on, once. A top-up left `sending` by a worker that stopped is sent again under its
    * own key first. Then the position's margin with its result is read from the venue: above the level arms the setting;
@@ -521,8 +519,6 @@ export class VenueAutoTopUp {
     }
     return true;
   }
-
-  // ── the view ────────────────────────────────────────────────────────────────────────────────────────────────────
 
   private async view(
     principal: Principal,

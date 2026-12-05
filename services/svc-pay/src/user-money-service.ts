@@ -329,8 +329,6 @@ export class UserMoneyService {
     this.confirmLater = options.confirmLater === true;
   }
 
-  // ── Deposit ────────────────────────────────────────────────────────────────
-
   /**
    * Credit a user's `available` balance from a rail. THE INBOUND MONEY PATH.
    *
@@ -570,8 +568,6 @@ export class UserMoneyService {
       { isolation: 'read committed', maxAttempts: 5 },
     );
   }
-
-  // ── Withdrawal ─────────────────────────────────────────────────────────────
 
   /**
    * Refuse a fresh rail ask. This service has no injected clock, so the age is
@@ -1777,8 +1773,6 @@ export class UserMoneyService {
     });
   }
 
-  // ── Wallet slice (S38) ─────────────────────────────────────────────────────
-
   private requireWallet(): WalletPay {
     if (!this.wallet) throw new PayError('Wallet rules are not configured', 'pay.wallet_unconfigured');
     return this.wallet;
@@ -1822,8 +1816,6 @@ export class UserMoneyService {
       status: row.status,
     };
   }
-
-  // ── Reads ──────────────────────────────────────────────────────────────────
 
   /** One row with its current attempt's journal outcome, so the customer sees `held`, `dispatching` or `broadcast` (W-withdraw-07). */
   async getWithdrawal(withdrawalId: string): Promise<WithdrawalRecord> {
@@ -1936,8 +1928,6 @@ export class UserMoneyService {
     return (await this.ledger.balance(account)).amount;
   }
 }
-
-// ── helpers ──────────────────────────────────────────────────────────────────
 
 function toDeposit(row: DepositRow): DepositRecord {
   return {

@@ -34,8 +34,6 @@ import type { TradeServiceInternal } from '../trade-service.js';
 import { fillsProveNoFill } from './internal.js';
 import { assertFillsPaid, isCloseWait } from './fill-booking.js';
 
-// ── Holds: the only two things that can happen to one ─────────────────────
-
 /**
  * Unpublished owner schedule is a typed refuse — never listing-row 10/20.
  *

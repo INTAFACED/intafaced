@@ -65,8 +65,6 @@ import type { CopyCursor, CopyFollow } from './follows.js';
 import { builderFeeVenueAccount } from '../builder-fee/builder-fee-store.js';
 import type { VenueCopyFill } from './venue-fee-share.js';
 
-// ── the binding ──────────────────────────────────────────────────────────────────────────────────────────────────
-
 /**
  * The venue's own refusal of a copy close, in its words and under its own code (`trade.venue.<code>`), so the person
  * reads why nothing closed instead of a bare failure. `venue_down` stays a 503: the outcome is to try again.
@@ -162,8 +160,6 @@ export class SqlVenueFollowStore implements VenueFollowStore {
   }
 }
 
-// ── keys ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 /** A leader's venue fill as the copy desk names it: the leader's venue account, the fill's time and the venue's id. */
 export function venueLeaderFillId(owner: string, filledAt: Date, venueFillId: string): string {
   return `venue:${owner.toLowerCase()}:${filledAt.getTime()}:${venueFillId}`;
@@ -189,8 +185,6 @@ function closesOf(rows: readonly StoredVenueAction[], prefix: string): StoredVen
 
 /** Venue statuses after which an order fills no more; typed by the venue's own spelling (`canceled`), so a misspelt one does not compile. */
 const FINAL: ReadonlySet<VenueOrderStatus> = new Set<VenueOrderStatus>(['filled', 'canceled', 'expired', 'rejected']);
-
-// ── the desk ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface VenueCopyDeps {
   readonly venue: () => Promise<UserVenue>;
@@ -295,8 +289,6 @@ export class VenueCopy {
     };
   }
 
-  // ── the leader's fills ─────────────────────────────────────────────────────────────────────────────────────────
-
   /** The leader's own venue accounts: main accounts the leader signed for through our door. */
   private async leaderAccounts(leaderId: string, venue: UserVenue): Promise<UserVenueAccount[]> {
     const signed = await this.deps.actions.ownerSignedAccounts(leaderId, venue.venue.id);
@@ -348,8 +340,6 @@ export class VenueCopy {
     return m ? { paper: false, lotSize: m.lotSize } : null;
   }
 
-  // ── a copy ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
   /** One copy: a limit at the plan's price on the follower's agent sub-account, placed by the agent permission, sent once. */
   async placeMirror(principal: Principal, input: PlaceFollowerOrderInput): Promise<{ orderId: string }> {
     const b = input.followId ? await this.bound(input.followId) : null;
@@ -380,8 +370,6 @@ export class VenueCopy {
     await this.deps.orders.placeOnAccount(principal, b.binding.accountId, key, order);
     return { orderId: key };
   }
-
-  // ── what the venue reports ─────────────────────────────────────────────────────────────────────────────────────
 
   private async keyState(b: Bound, row: StoredVenueAction | null, fills: readonly UserVenueFill[], baseAsset: string): Promise<KeyState> {
     const empty: KeyState = { filled: 0n, feeInBase: 0n, pending: 0n, final: true, order: null };
@@ -705,8 +693,6 @@ export class VenueCopy {
       },
     });
   }
-
-  // ── closes ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
   /** The owner's floor below the venue's best bid, on the market's tick: a close sells at that price or better. */
   private async closePrice(b: Bound, symbol: string): Promise<Amount> {

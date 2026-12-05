@@ -66,8 +66,6 @@ export function contentSecurityPolicy(nonce, options = {}) {
   ].join('; ');
 }
 
-// ── HSTS (Strict-Transport-Security) ────────────────────────────────────────────────────────────────────────────────
-
 /** Two years, the most any current guidance asks for (Mozilla, OWASP). Also the hard ceiling of HSTS_MAX_AGE_SECONDS. */
 export const HSTS_MAX_AGE_LIMIT_SECONDS = 63072000;
 /** One day: the gentle value shipped before the variables existed, and the default when they are unset. */

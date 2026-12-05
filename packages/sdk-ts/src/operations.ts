@@ -9,7 +9,6 @@ export interface PayOperations {
   getBalances(input: PayCallInput): Promise<PayResponse>;
   /** List a merchant’s payment links, newest first */
   getPaymentLinks(input: PayCallInput): Promise<PayPaymentLinkPage>;
-  /** Create a payment link */
   postPaymentLinks(input: PayCallInput): Promise<PayResponse>;
   /** Read one payment link, including its checkout path when stored */
   getPaymentLinksById(input: PayCallInput & { readonly params: { readonly id: string } }): Promise<PayResponse>;
@@ -17,11 +16,9 @@ export interface PayOperations {
   deletePaymentLinksById(input: PayCallInput & { readonly params: { readonly id: string } }): Promise<PayResponse>;
   /** List a merchant’s payments, newest first */
   getPayments(input: PayCallInput): Promise<PayPaymentPage>;
-  /** Create a payment */
   postPayments(input: PayCallInput): Promise<PayResponse>;
   /** Fetch one payment */
   getPaymentsById(input: PayCallInput & { readonly params: { readonly id: string } }): Promise<PayResponse>;
-  /** Authorize a payment */
   postPaymentsByIdAuthorize(input: PayCallInput & { readonly params: { readonly id: string } }): Promise<PayResponse>;
   /** Capture an authorized payment */
   postPaymentsByIdCapture(input: PayCallInput & { readonly params: { readonly id: string } }): Promise<PayResponse>;

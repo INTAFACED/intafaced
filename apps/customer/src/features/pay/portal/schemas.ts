@@ -60,7 +60,6 @@ export { paymentEventSchema };
 
 export type Page<T> = { items: T[]; nextCursor: string | null };
 
-// ---- fields added to payments, settlements and approvals (all optional: an older service simply omits them) -----------
 // Authorities: packages/contracts/src/pay-merchant-reads.ts and merchant-control.ts. Foundation only parses them;
 // the pages decide how to show them.
 export const paymentSchema = basePaymentSchema.extend({
@@ -123,7 +122,6 @@ export type MerchantRecord = NonNullable<z.infer<typeof merchantRecordSchema>>;
 /** The fee INTAFACED has published for new accounts, exactly as the service states it. `local_test` marks a TEST value. */
 export type StarterFee = { bps: number; source: 'local_test' };
 
-// ---- payments, settlements and payouts (W3b) -----------------------------------------------------------
 // `payment.*` and `settlement.*` are the pay service's own reads; both are checked on the server against the signed session.
 export type Payment = z.infer<typeof paymentSchema>;
 export type PaymentEvent = z.infer<typeof paymentEventSchema>;
@@ -131,7 +129,6 @@ export type Settlement = z.infer<typeof settlementSchema>;
 export type SettlementStatus = Settlement['status'];
 export const settlementStatuses = ['pending', 'posted', 'paid_out', 'failed'] as const;
 
-// ---- control room (W1) ----------------------------------------------------------------------------------
 // Authority: packages/contracts/src/merchant-control.ts and svc-pay/src/control/schemas.ts. Every number here comes from
 // an operator; a null section is "not configured" and is shown as such, never as a default.
 export const capKinds = PAY_CAP_KINDS;

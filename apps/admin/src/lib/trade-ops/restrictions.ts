@@ -44,8 +44,6 @@ export const FREEZE_KINDS = [
   },
 ] as const;
 
-// ── What the operator types ─────────────────────────────────────────────────
-
 export function validateUserId(raw: unknown): Validated<string> {
   const v = typeof raw === 'string' ? raw.trim() : '';
   if (!v) return bad('trade_ops.user_id_required', 'Enter the account user id (a UUID).');
@@ -88,8 +86,6 @@ export function validateChange(body: Record<string, unknown>): Validated<Restric
     );
   return { ok: true, value: { userId: user.value, action: body.action, reason, expectedVersion: body.expectedVersion } };
 }
-
-// ── In words ────────────────────────────────────────────────────────────────
 
 export const REFUSAL_WORDS: Record<string, string> = {
   'operator.denied': 'You are not allowed to change this. Your operator access is missing or was revoked.',

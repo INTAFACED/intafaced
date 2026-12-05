@@ -83,7 +83,6 @@ export async function resolveHandle(api: ApiClient, handle: string, signal?: Abo
   return { kind: 'found', userId: result.data.userId, handle: result.data.handle, self: result.data.self };
 }
 
-// ── The payee card (`identity.users.payeeCard`, J-pay-01 #2) ─────────────────────────────────────────────────────
 // Once a handle or pay code has named an account, Send asks who it is: the name on their profile (null when none) and
 // the month they joined (`YYYY-MM`, the member badge). Keyed by the user id that answer carried.
 
@@ -97,7 +96,6 @@ export async function fetchPayeeCard(api: ApiClient, userId: string, signal?: Ab
   return { kind: 'ok', name, memberSince: result.data.memberSince };
 }
 
-// ── Saved recipients (`identity.recipients.list`) ──────────────────────────────────────────────────────────────
 // The people the customer saved to pay again, by handle. Send checks a looked-up handle against them, so a look-alike of
 // someone saved is flagged before anything is sent (J-pay-01 #2).
 
@@ -113,7 +111,6 @@ export async function fetchSavedRecipients(api: ApiClient, signal?: AbortSignal)
   return result.ok ? { kind: 'ok', handles: result.data.map((row) => row.handle) } : { kind: 'failed' };
 }
 
-// ── Signed pay codes (PP-send-request-11) ───────────────────────────────────────────────────────────────────────
 // `identity.qr.mine` signs the caller's own account id; `identity.qr.resolve({ payload })` says who a scanned code pays,
 // by account id, whatever their "find me by handle" switch says. A blank signing key is the owner's setting not yet
 // made: both refuse `identity.qr_key_unset`. A code that does not verify is `identity.qr_invalid`.

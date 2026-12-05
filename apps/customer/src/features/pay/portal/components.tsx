@@ -189,8 +189,6 @@ export function Gate<T>({
   return <>{children(resource.data)}</>;
 }
 
-// ---- W3b -------------------------------------------------------------------------------------------------
-
 /** A figure or setting nobody has configured. It is never a zero and never a default. */
 export function NotConfigured({ children }: { children?: ReactNode }) {
   const { t } = portalCopy.useCopy();

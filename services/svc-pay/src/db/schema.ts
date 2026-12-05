@@ -360,8 +360,6 @@ export const settlements = pay.table(
   ],
 );
 
-// ── USER MONEY IN AND OUT ────────────────────────────────────────────────────
-//
 // Everything above this line is MERCHANT money: a third party pays a merchant,
 // and svc-pay clears and settles it. The two tables below are the other half —
 // a USER's own balance entering and leaving the book.
@@ -775,8 +773,6 @@ export const merchantWebhookDeliveries = pay.table(
     index('merchant_webhook_deliveries_merchant_idx').on(t.merchantId, t.createdAt),
   ],
 );
-
-// ── Subscriptions (SPEC §4) — schema only; runner/charge land later ──────────
 
 export const subscriptionCadenceEnum = pay.enum('subscription_cadence', ['daily', 'weekly', 'monthly']);
 export const mandateStatusEnum = pay.enum('mandate_status', ['active', 'cancelled', 'expired']);

@@ -22,7 +22,7 @@ import {
  * `isEnabled()` with narrowed contexts. No resolution logic is reimplemented
  * here, and no flag is listed here that is not in `FLAG_REGISTRY`.
  *
- * ── The third question, and why this file changed ───────────────────────────
+ * ── The third question, and why this file changed
  *
  * "Is it on?" and "why?" were both answered, and the board was still wrong,
  * because it never asked **"does this state describe the platform?"**.

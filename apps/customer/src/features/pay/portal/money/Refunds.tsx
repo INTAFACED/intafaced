@@ -251,8 +251,6 @@ function Refunds({ portal, merchantId }: { portal: PortalApi; merchantId: string
   );
 }
 
-// ---- detail ---------------------------------------------------------------------------------------------
-
 /** `/pay/refunds/:id`: what went back to the customer, from where, and what happened to it. */
 function RefundDetail({ portal, refundId }: { portal: PortalApi; refundId: string }) {
   const { t } = mc.useCopy();

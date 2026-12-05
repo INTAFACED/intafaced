@@ -87,8 +87,6 @@ const list = (key: string, label: string, extra?: Partial<Column>) => col(key, l
 
 const un = (id: string, label: string, reason: string, need: number | null): Unavailable => ({ id, label, reason, need });
 
-// ─── Bank ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 const bankHealth: ReadSpec = {
   id: 'bank.health',
   title: 'Service health',
@@ -664,8 +662,6 @@ const bankSections: readonly DeskSection[] = [
     ],
   },
 ];
-
-// ─── Personal Pay ────────────────────────────────────────────────────────────────────────────────────────────────
 
 const FORBID_PAY_READ =
   'svc-bank did not accept your founder session for this read (it needs the operator permission admin:read on an interactive sign-in; a long-lived key is refused).';
@@ -1258,8 +1254,6 @@ const paySections: readonly DeskSection[] = [
   },
 ];
 
-// ─── P2P ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 const FORBID_P2P_MOD =
   'svc-p2p did not accept your founder session for this read. Disputes are for moderators: your account must be on P2P_MODERATOR_USER_IDS or hold admin:compliance.';
 const FORBID_P2P_COMPLIANCE = 'svc-p2p did not accept your founder session for this read (it needs admin:compliance).';
@@ -1530,8 +1524,6 @@ const p2pSections: readonly DeskSection[] = [
     links: [],
   },
 ];
-
-// ─── Academy ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const FORBID_ACADEMY_READ = 'svc-academy did not accept your founder session for this read (it needs academy:read).';
 const FORBID_ACADEMY_ADMIN = 'svc-academy did not accept your founder session for this read (it needs admin:read).';
@@ -1893,8 +1885,6 @@ export const ACADEMY_PAGES: readonly DeskPage[] = [
   { id: 'ambassadors', title: 'Ambassadors', href: '/academy-ops/ambassadors' },
   { id: 'grants', title: 'Grants', href: '/academy-ops/grants' },
 ];
-
-// ─── More ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const FORBID_TOKEN_READ =
   'Your console session does not have token read permission: svc-token did not accept your founder session for this read (it needs token:read).';
@@ -2340,8 +2330,6 @@ const moreSections: readonly DeskSection[] = [
     ],
   },
 ];
-
-// ─── Protocol ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const FORBID_PROTOCOL = 'svc-protocol did not accept your founder session for this read. Nothing is shown rather than a guess.';
 const FORBID_INDEXER = 'svc-indexer did not accept your founder session for this read. Nothing is shown rather than a guess.';

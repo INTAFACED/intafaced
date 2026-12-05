@@ -98,7 +98,6 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
     return resultOf(svc, existing);
   }
 
-  // ── 2 · RISK CHECKS, before anything is held ──────────────────────────────
   if (!svc.spotEnabled) throw new TradeError('spot trading is disabled by the operator kill-switch', 'trade.spot_disabled');
   const lifecycleProof = await svc.assertLifecycleAction(market, 'PLACE', 'limit');
   assertTradable(market, { futuresEnabled: svc.futuresEnabled, now: svc.now() });
@@ -163,7 +162,6 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
     throw new TradeError(`buyback run ${clientOrderId} is being placed by another call`, BUYBACK_IN_FLIGHT);
   }
 
-  // ── 3 · THE HOLD: rewards engine → this order's house hold ────────────────
   const holdCall = {
     recipe: 'buybackOrderHold',
     input: { orderId, quoteAsset: hold.assetId, amount: formatAmount(hold.amount) },

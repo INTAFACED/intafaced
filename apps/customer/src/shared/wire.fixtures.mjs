@@ -138,7 +138,6 @@ export const holdings = [
   { asset: 'ETH', usdValue: '1600.05' },
 ];
 
-// --- New-user checklist and activity (tRPC answers: { result: { data } }) --------------------------------------------
 export const trpc = (data) => ({ result: { data } });
 
 /** identity kyc.status */

@@ -70,8 +70,6 @@ export function bars(series: Series, assetCode: string, days: number, todayDay: 
   }));
 }
 
-// ---- onboarding -----------------------------------------------------------------------------------------
-
 export type StepState = 'todo' | 'current' | 'done' | 'waiting';
 
 export type Steps = {
@@ -91,8 +89,6 @@ export const nameProblem = (value: string) => [...value.trim()].length > 120 || 
 
 export const pendingFor = (invitations: readonly Invitation[]) => invitations.length;
 
-// ---- shared --------------------------------------------------------------------------------------------
-
 /** A fresh request id. It is the key that makes a retry safe, so it is never made without randomness: no crypto, no id. */
 export function newRequestId(): string {
   const c = globalThis.crypto;
@@ -109,8 +105,6 @@ export function newRequestId(): string {
 export function shortId(id: string): string {
   return id.length > 13 ? `${id.slice(0, 8)}…` : id;
 }
-
-// ---- payments (P06, P07) -------------------------------------------------------------------------------
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -151,8 +145,6 @@ export const compareAmounts = (a: string, b: string) => {
 };
 
 export const assetsIn = (rows: ReadonlyArray<{ assetId: string }>): string[] => [...new Set(rows.map((r) => r.assetId))].sort();
-
-// ---- payment history -> plain timeline -----------------------------------------------------------------
 
 export const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
 
@@ -233,8 +225,6 @@ export function nameHold(status: string, events: readonly PaymentEvent[]): NameH
 
 export type PayoutState = 'not_ready' | 'unknown' | 'ready' | 'awaiting_approval' | 'approved' | 'rejected' | 'paid_out' | 'failed';
 
-// ---- approvals (P31) -----------------------------------------------------------------------------------
-
 export type Span = { n: number; unit: 'minutes' | 'hours' | 'days' };
 
 /** A length of time in the largest sensible unit. Under a minute reads as zero minutes, which the copy turns into "just now". */
@@ -254,8 +244,6 @@ export function usagePct(used: string, limit: string): number {
   if (u >= l) return 100;
   return Number((u * 1000n) / l) / 10;
 }
-
-// ---- operation pauses (B11) ----------------------------------------------------------------------------
 
 export type ActiveHalt = { scope: HaltScope; level: 'global' | 'merchant' | 'rail'; railId?: string; changedAt: string | null };
 
