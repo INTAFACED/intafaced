@@ -2,7 +2,8 @@
 /**
  * The Convert room on a venue that answered "unavailable" offers Retry (the venue mode's `reload()`). While that
  * reload's status read keeps failing, the room keeps its last status and says it is reconnecting, the shared words
- * every venue room uses, until the read answers or the bounded schedule ends. The venue status replies are TEST stubs.
+ * every venue room uses, for as long as the read keeps failing (1, 2, 4, 8, 15 s, then every 15 s), until it answers.
+ * The venue status replies are TEST stubs.
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -56,7 +57,7 @@ afterEach(() => {
 });
 
 describe('Convert room, Retry while the venue status read keeps failing', () => {
-  it('says it is reconnecting beside the unavailable card through every retry, and stops saying it once the read ends', async () => {
+  it('says it is reconnecting beside the unavailable card through every retry, and keeps saying it while the reads every 15 s keep failing', async () => {
     venueStatus.mockResolvedValueOnce({ ok: true, data: DOWN }).mockResolvedValue(failing);
     act(() => root.render(<Room />));
     await flush();
@@ -77,11 +78,14 @@ describe('Convert room, Retry while the venue status read keeps failing', () => 
       await flush();
       expect(reconnecting()?.textContent).toBe(WORDS);
     }
-    await act(async () => void vi.advanceTimersByTime(15_000));
-    await flush();
-    expect(venueStatus).toHaveBeenCalledTimes(7);
-    expect(reconnecting()).toBeNull();
-    expect(host.querySelector('[data-testid="probe-mode"]')?.textContent).toBe('off');
+    for (const calls of [7, 8, 9]) {
+      await act(async () => void vi.advanceTimersByTime(15_000));
+      await flush();
+      expect(venueStatus).toHaveBeenCalledTimes(calls);
+      expect(host.querySelector('[data-testid="cvt-card"]')?.textContent).toContain(UNAVAILABLE);
+      expect(reconnecting()?.textContent).toBe(WORDS);
+    }
+    expect(host.querySelector('[data-testid="probe-mode"]')).toBeNull();
   });
 
   it('drops the reconnecting words when a retry answers', async () => {

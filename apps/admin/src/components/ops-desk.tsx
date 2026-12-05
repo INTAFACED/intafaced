@@ -136,7 +136,7 @@ export interface ListViewProps {
 }
 
 /** "Export CSV": the rows on screen, nothing more. The note beside it says so, and says when the page was full. */
-export function ExportCsv({ spec, data, asOf }: { spec: ReadSpec; data: Extract<ReadData, { shape: 'list' }>; asOf: string }) {
+function ExportCsv({ spec, data, asOf }: { spec: ReadSpec; data: Extract<ReadData, { shape: 'list' }>; asOf: string }) {
   const [failed, setFailed] = useState(false);
   return (
     <div className="dk-row" data-testid="export-csv">
@@ -155,7 +155,7 @@ export function ExportCsv({ spec, data, asOf }: { spec: ReadSpec; data: Extract<
   );
 }
 
-export function ListView({ spec, data, ctx, openKey, onOpen, asOf }: ListViewProps) {
+function ListView({ spec, data, ctx, openKey, onOpen, asOf }: ListViewProps) {
   if (data.rows.length === 0) {
     return (
       <p className="dk-muted" data-testid="list-empty">
@@ -238,7 +238,7 @@ function RowFragment({ children, open, detail, columns }: { children: ReactNode;
  * exists. The next page is read on request through the console's own server; rows already shown are never repeated, and a refused
  * or failed page keeps what is already on screen and says why.
  */
-export function PagedList({ spec, data, ctx, openKey, onOpen, asOf }: ListViewProps) {
+function PagedList({ spec, data, ctx, openKey, onOpen, asOf }: ListViewProps) {
   const [extra, setExtra] = useState<readonly Row[]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>(data.nextCursor);
   const [busy, setBusy] = useState(false);
@@ -341,7 +341,7 @@ export function ReadBlock({ spec, outcome: raw, ctx, openKey, onOpen, names }: R
   );
 }
 
-export function SectionView({
+function SectionView({
   section,
   view,
   ctx,
