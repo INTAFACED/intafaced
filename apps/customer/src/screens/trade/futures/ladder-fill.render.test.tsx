@@ -6,6 +6,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chooseType, chosenType, ticketField } from './ticket.test-util';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
 import type { ChartLayers } from './VenueFuturesDesk';
@@ -186,6 +187,11 @@ afterEach(() => {
 });
 
 let parts: DeskParts | null = null;
+async function press(b: HTMLButtonElement) {
+  await act(async () => {
+    b.click();
+  });
+}
 function render() {
   root = createRoot(host);
   const mounted = root;
@@ -198,15 +204,9 @@ function render() {
 }
 
 const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
-const field = (label: string) => ticket().querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
 const button = (scope: HTMLElement, text: string) =>
   [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!;
 
-async function press(b: HTMLButtonElement) {
-  await act(async () => {
-    b.click();
-  });
-}
 function type(input: HTMLInputElement, value: string) {
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
   act(() => {
@@ -214,7 +214,6 @@ function type(input: HTMLInputElement, value: string) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
-const typesGroup = () => ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
 
 const toTicket = async (...args: Parameters<ChartLayers['toTicket']>) => {
   await act(async () => {
@@ -230,27 +229,27 @@ describe('a price picked on the perp desk’s book ladder', () => {
     expect(preview).toHaveBeenCalledTimes(1);
     expect(preview.mock.calls[0]![1]).toMatchObject({ symbol: 'BTC-PERP', side: 'buy', type: 'limit', price: '90010', amount: '0.002' });
     expect(review()).not.toBeNull();
-    expect(field('Price').value).toBe('90010');
-    expect(field('Size (BTC)').value).toBe('0.002');
-    expect(button(typesGroup(), 'Limit').getAttribute('aria-pressed')).toBe('true');
+    expect(ticketField('Price').value).toBe('90010');
+    expect(ticketField('Size (BTC)').value).toBe('0.002');
+    expect(chosenType()).toBe('limit');
     expect(run).not.toHaveBeenCalled();
   });
 
   it('fills a limit sell at a picked bid, from a market ticket on the long side, and opens the review; nothing is sent', async () => {
     render();
-    await press(button(typesGroup(), 'Market'));
+    await chooseType('Market');
     await toTicket('sell', { price: '89980', size: '0.005' });
     expect(preview).toHaveBeenCalledTimes(1);
     expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'sell', type: 'limit', price: '89980', amount: '0.005' });
     expect(review()).not.toBeNull();
-    expect(field('Price').value).toBe('89980');
+    expect(ticketField('Price').value).toBe('89980');
     expect(run).not.toHaveBeenCalled();
   });
 
   it('Long and Short with the ladder’s size fill the side and size only: no review, nothing sent', async () => {
     render();
     await toTicket('sell', { size: '0.003' });
-    expect(field('Size (BTC)').value).toBe('0.003');
+    expect(ticketField('Size (BTC)').value).toBe('0.003');
     expect(button(ticket(), 'Review short')).toBeTruthy();
     expect(preview).not.toHaveBeenCalled();
     expect(review()).toBeNull();
@@ -260,29 +259,28 @@ describe('a price picked on the perp desk’s book ladder', () => {
   // into them. The ticket turns to Market at the worst price svc-trade bounds a market sell by; nothing is reviewed or sent.
   it('Short from a limit ticket with a typed price turns the ticket to a market short at its worst price, not the old limit price', async () => {
     render();
-    await press(button(typesGroup(), 'Limit'));
-    type(field('Price'), '61000');
+    await chooseType('Limit');
+    type(ticketField('Price'), '61000');
     await toTicket('sell', { size: '0.003' });
-    expect(button(typesGroup(), 'Market').getAttribute('aria-pressed')).toBe('true');
-    expect(button(typesGroup(), 'Limit').getAttribute('aria-pressed')).toBe('false');
-    expect(field('Price')).toBeNull();
+    expect(chosenType()).toBe('market');
+    expect(ticketField('Price')).toBeNull();
     // 89990 × (1 − 0.005) = 89540.05, up toward the market on the 1 tick: the bound on a market sell.
-    expect(field('Worst price (slippage limit)').value).toBe('89541');
-    expect(field('Size (BTC)').value).toBe('0.003');
+    expect(ticketField('Worst price (slippage limit)').value).toBe('89541');
+    expect(ticketField('Size (BTC)').value).toBe('0.003');
     expect(button(ticket(), 'Review short')).toBeTruthy();
     expect(preview).not.toHaveBeenCalled();
     expect(review()).toBeNull();
     expect(run).not.toHaveBeenCalled();
   });
 
-  it('Long on a contract whose venue takes no market order keeps the limit ticket with its price blank; nothing is sent', async () => {
+  it('Long on a contract whose venue takes no market order keeps the limit ticket at the best ask, not the old limit price; nothing is sent', async () => {
     mockState.markets = [{ ...BTC, orderTypes: ['limit'] }];
     render();
-    type(field('Price'), '61000');
+    type(ticketField('Price'), '61000');
     await toTicket('buy', { size: '0.002' });
-    expect(button(typesGroup(), 'Limit').getAttribute('aria-pressed')).toBe('true');
-    expect(field('Price').value).toBe('');
-    expect(field('Size (BTC)').value).toBe('0.002');
+    expect(chosenType()).toBe('limit');
+    expect(ticketField('Price').value).toBe('90000');
+    expect(ticketField('Size (BTC)').value).toBe('0.002');
     expect(preview).not.toHaveBeenCalled();
     expect(review()).toBeNull();
     expect(run).not.toHaveBeenCalled();
@@ -296,7 +294,7 @@ describe('a price picked on the perp desk’s book ladder', () => {
     expect(said?.textContent).toBe(
       'TEST Venue takes no limit order on BTC-PERP, so the price 90010 picked on the book was not used. Nothing was sent.',
     );
-    expect(field('Size (BTC)').value).toBe('0.002');
+    expect(ticketField('Size (BTC)').value).toBe('0.002');
     expect(button(ticket(), 'Review long')).toBeTruthy();
     expect(preview).not.toHaveBeenCalled();
     expect(review()).toBeNull();
@@ -383,12 +381,12 @@ describe('Long and Short on a second chart’s book, on another market', () => {
   it('Short on ETH-PERP’s book turns the ticket to ETH-PERP, short, at the ladder’s size; nothing is reviewed or sent', async () => {
     mockState.markets = [BTC, ETH];
     render();
-    expect(field('Size (BTC)')).toBeTruthy();
+    expect(ticketField('Size (BTC)')).toBeTruthy();
     await act(async () => {
       layersOn(ETH).toTicket('sell', { size: '0.04' });
     });
-    expect(field('Size (BTC)')).toBeNull();
-    expect(field('Size (ETH)').value).toBe('0.04');
+    expect(ticketField('Size (BTC)')).toBeNull();
+    expect(ticketField('Size (ETH)').value).toBe('0.04');
     expect(button(ticket(), 'Review short')).toBeTruthy();
     expect(preview).not.toHaveBeenCalled();
     expect(review()).toBeNull();
@@ -416,7 +414,7 @@ describe('Long and Short on a second chart’s book, on another market', () => {
     });
     expect(preview).toHaveBeenCalledTimes(1);
     expect(preview.mock.calls[0]![1]).toMatchObject({ symbol: 'ETH-PERP', side: 'buy', type: 'limit', price: '3001', amount: '0.05' });
-    expect(field('Size (ETH)').value).toBe('0.05');
+    expect(ticketField('Size (ETH)').value).toBe('0.05');
     expect(run).not.toHaveBeenCalled();
   });
 });

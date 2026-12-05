@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { betaHides, betaRoomList, betaRooms, setBetaAccess } from './beta-volt';
 import { betaOffFeatureFor, isHiddenPath } from './feature-registry';
 import { tabSpecs } from './menus';
-import { findRoom, rooms, searchRooms } from './navigation';
+import { findRoom, resolveAlias, rooms, searchRooms } from './navigation';
 import betaScreens from './beta-screens.json';
 import betaProofHeld from '../../../../tooling/ci/beta-proof-held.json';
 // @ts-expect-error: a plain .mjs script with no type declarations
@@ -484,5 +484,39 @@ describe('betaHides', () => {
     expect(betaHides('/login', list)).toBe(false);
     expect(betaHides('/register', list)).toBe(false);
     expect(list.some(([route]) => route.startsWith('portal:'))).toBe(false);
+  });
+});
+
+describe('the bare trade addresses (#13421)', () => {
+  it('opens /trade/spot on the desk and /trade/perp on Futures, and the beta shows both', () => {
+    expect(findRoom('/trade/spot')?.screen).toBe('trade/desk');
+    const perp = findRoom('/trade/perp');
+    expect(perp && resolveAlias(perp, '/trade/perp')).toBe('/trade/futures');
+    const list = betaRoomList(betaScreens.rooms, rooms);
+    expect(betaHides('/trade/spot', list)).toBe(false);
+    expect(betaHides('/trade/perp', list)).toBe(false);
+  });
+
+  it('shows a hidden bare address only with its shown `/:param` room on the same screen', () => {
+    expect(betaHides('/trade/spot', betaRoomList([], rooms))).toBe(true);
+    expect(betaHides('/trade/spot', betaRoomList(['/trade/spot/:pair'], rooms))).toBe(false);
+    // A menu's room (/charts) still needs its own step.
+    expect(betaHides('/charts', betaRoomList(['/charts/:symbol'], rooms))).toBe(true);
+    const routes = [
+      { path: '/x', area: 'trade', screen: 'a', hidden: true },
+      { path: '/x/:id', area: 'trade', screen: 'b' },
+      { path: '/y', area: 'trade', screen: 'a', hidden: true },
+      { path: '/y/:id/z', area: 'trade', screen: 'a' },
+      { path: '/w', area: 'trade', screen: 'c' },
+      { path: '/w/:id', area: 'trade', screen: 'c' },
+    ];
+    expect(betaRoomList(['/x/:id', '/y/:id/z', '/w/:id'], routes)).toEqual([
+      ['/x', false],
+      ['/x/:id', true],
+      ['/y', false],
+      ['/y/:id/z', true],
+      ['/w', false],
+      ['/w/:id', true],
+    ]);
   });
 });

@@ -307,6 +307,7 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
           ) : null}
           <Fold title={<Copy k="filters" />}>
             <form
+              className="lt-field-row p2p-toolbar"
               data-testid="pay-filters"
 
               onSubmit={(event) => {
@@ -412,7 +413,7 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
                 {(visible, traders) => (
                   <>
                     {visible.length ? (
-                      <ul aria-label={payCopy.t('p2pOffers')}>
+                      <ul className="p2p-offers" aria-label={payCopy.t('p2pOffers')}>
                         {visible.map((offer) => {
                           const own = isOwnOffer(offer, userId);
                           const record = traders[offer.makerId.toLowerCase()];

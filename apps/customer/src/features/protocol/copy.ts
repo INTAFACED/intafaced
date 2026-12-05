@@ -192,6 +192,7 @@ const en = {
   fundsRejected: 'You cancelled in your wallet. Nothing more was sent.',
   fundsFailed: 'Not sent: {reason}',
   fundsEarlier: 'Already sent before this: {hashes}.',
+  fundsSpent: 'This call has been sent and cannot be sent again. To move more, build a new call.',
   linkTitle: 'Asset link review',
   linkLead:
     "Check whether a token is one of the trading venue's own assets. The review reads the token and the venue contract on chain; nothing is stored or signed.",

@@ -958,7 +958,7 @@
   align-items: flex-end;
 }
 
-.lt-field-row > .lit-field-control {
+.lt-field-row > :is(.lit-field-control, .lt-field) {
   flex: 1 1 16rem;
 }
 
@@ -3590,6 +3590,11 @@ button.lt-tab:focus-visible {
   flex: 1 1 auto;
   min-inline-size: 0;
   text-align: end;
+}
+
+/* A search row's words read from the start: the end alignment above is for amounts. */
+.lt-field-row[role='search'] input {
+  text-align: start;
 }
 
 /* A decimal field's box starts from a readable width, not its full row, so its unit stays beside it; in a column too
