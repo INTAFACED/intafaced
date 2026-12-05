@@ -650,10 +650,29 @@ jobs:
         run: ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
       - name: Install
         run: pnpm install --frozen-lockfile
+      # What this run's shards start (journey-shard.sh profile, the shards' own switch): `launch-journeys` when every shard
+      # runs launch-desk journeys, else `all`. A launch-journeys run builds no svc-fix (no JDK, no Maven, no jar) and seeds
+      # no stack: the seeded stack serves only custody-on shards (`Download the seeded stack`), and it has none
+      # (project-state#4083 item 2). Without a plan every shard plans nothing and fails, so this says `all`.
+      - name: What this run's shards start
+        id: shards-need
+        env:
+          SHARDS: ${{ needs.touch.outputs.shards }}
+        run: |
+          profile=all
+          if [ -n "$SHARDS" ] && [ "$(jq length <<<"$SHARDS")" -gt 0 ]; then
+            profile=launch-journeys
+            while IFS= read -r files; do
+              if [ "$(bash tooling/ci/journey-shard.sh profile "$files")" != launch-journeys ]; then profile=all; break; fi
+            done < <(jq -r '.[]' <<<"$SHARDS")
+          fi
+          echo "the shards start: $profile"
+          echo "profile=$profile" >> "$GITHUB_OUTPUT"
       # svc-fix's pinned JDK and Maven archives, kept between runs: the build fetches them from GitHub's release host,
       # whose 504s failed every journeys run before any test (runs 42561646967 and 42578853059, 9 Nov). Only the archives
       # are kept; ensure-toolchain.mjs checks each one's pinned sha256/sha512 and fetches it again when it does not match.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - if: steps.shards-need.outputs.profile == 'all'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ${{ runner.temp }}/stack-state/java-tools/jdk.tgz
@@ -668,7 +687,18 @@ jobs:
         run: |
           id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates services/svc-fix/pom.xml services/svc-fix/PIN.quickfixj services/svc-fix/src/main | sha256sum | cut -c1-24)
           { echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # A launch-journeys run only reads them: it builds no jar, so a copy it kept would hold none.
+      - if: steps.shards-need.outputs.profile == 'all'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+            services/svc-fix/target/svc-fix-0.0.0.jar
+            services/svc-fix/target/stack-jar-inputs.sha256
+          key: ${{ steps.bins-key.outputs.key }}
+          restore-keys: ${{ steps.bins-key.outputs.prefix }}
+      - if: steps.shards-need.outputs.profile != 'all'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             crates/*/dist
@@ -677,6 +707,8 @@ jobs:
           key: ${{ steps.bins-key.outputs.key }}
           restore-keys: ${{ steps.bins-key.outputs.prefix }}
       - name: Build what the stack starts
+        env:
+          LOCAL_STACK_PROFILE: ${{ steps.shards-need.outputs.profile }}
         run: LOCAL_STACK_STATE="$RUNNER_TEMP/stack-state" node tooling/scripts/local-test-stack.mjs build --no-admin
       # Everything the build wrote: git's ignored paths outside node_modules and turbo's cache (the dist folders), and the
       # stamp. Not the founder console's .next: Next.js writes its preview signing key and server-actions encryption key
@@ -721,7 +753,9 @@ jobs:
         id: seed-want
         env:
           COUNT: ${{ needs.touch.outputs.count }}
+          PROFILE: ${{ steps.shards-need.outputs.profile }}
         run: |
+          if [ "$PROFILE" != all ]; then echo "every shard runs launch-desk journeys, custody off, and seeds its own stack"; exit 0; fi
           if [ "${COUNT:-8}" -ge 4 ]; then echo "want=true" >> "$GITHUB_OUTPUT"; else echo "$COUNT shards: each seeds its own stack"; fi
       # The seeded stack snapshot (project-state#3597): a run off main starts from a stack another run seeded, when
       # nothing the seed is made from has changed (the key: tooling/scripts/local-test-snapshot.mjs, which names the
@@ -741,7 +775,7 @@ jobs:
           { echo "key=$name"; echo "find=$name-none"; echo "prefix=$name-"; echo "save=$name-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"; } >> "$GITHUB_OUTPUT"
       - name: Find a seeded stack snapshot
         id: snap-find
-        if: steps.snap-key.outcome == 'success' && github.ref != 'refs/heads/main'
+        if: steps.snap-key.outcome == 'success' && github.ref != 'refs/heads/main' && steps.shards-need.outputs.profile == 'all'
         continue-on-error: true
         timeout-minutes: 5
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -895,7 +929,10 @@ jobs:
       # default (`on`). The planner never mixes the two in one shard (journey-shards.mjs planByCustody), and this step
       # fails a plan that does. Without a plan, Playwright's own split mixes them, and a launch-desk step that passed
       # there would be proof on a setting launch won't run, so the shard stops red here.
-      # The journeys revert's probes set both switches the same way (journey-shard.sh custody, journeys-revert-probe.sh).
+      # A launch-desk shard also starts only what launch runs (LOCAL_STACK_PROFILE=launch-journeys, journey-shard.sh
+      # profile: the launch desk and its founder console), so no frozen service, and no Java for svc-fix, is started for
+      # it; a frozen shard starts everything (project-state#4083 item 2).
+      # The journeys revert's probes set all three the same way (journey-shard.sh, journeys-revert-probe.sh).
       - name: This shard's custody switch
         env:
           SHARDS: ${{ needs.touch.outputs.shards }}
@@ -908,9 +945,11 @@ jobs:
           files=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
           custody=$(bash tooling/ci/journey-shard.sh custody "$files")
           test_markets=$(bash tooling/ci/journey-shard.sh test-markets "$files")
-          echo "custody $custody, test markets $test_markets (tooling/scripts/launch-custody.mjs)"
+          profile=$(bash tooling/ci/journey-shard.sh profile "$files")
+          echo "custody $custody, test markets $test_markets, profile $profile (tooling/scripts/launch-custody.mjs, local-stack-profile.mjs)"
           echo "LOCAL_STACK_CUSTODY_LAYER=$custody" >> "$GITHUB_ENV"
           echo "LOCAL_STACK_TEST_MARKETS=$test_markets" >> "$GITHUB_ENV"
+          echo "LOCAL_STACK_PROFILE=$profile" >> "$GITHUB_ENV"
 
       # The browser and its system packages come from GitHub's cache, so an outage of Ubuntu's mirror or the browser host
       # does not stop the shard (.github/actions/browser says why and how). Every outside call there is time-boxed and
@@ -946,7 +985,9 @@ jobs:
 
       # The build job's kept JDK and Maven archives, read only: a shard without the run's build builds svc-fix itself and
       # fetched the JDK from the same release host (run 42568666064, 9 Nov: the build and 20 shards failed on its 504s).
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # A launch-desk shard leaves svc-fix off, so it needs no Java at all.
+      - if: env.LOCAL_STACK_PROFILE == 'all'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ${{ runner.temp }}/stack-state/java-tools/jdk.tgz

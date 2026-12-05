@@ -42,8 +42,22 @@ test('launch-desk leaves off what the launch desk does not use and keeps what it
   for (const name of ['nats', 'chain', 'test-venue']) assert.equal(profileOff(name, desk), false, name);
 });
 
+test('launch-journeys is the launch desk and its founder console, nothing else', () => {
+  const journeys = { LOCAL_STACK_PROFILE: 'launch-journeys' };
+  assert.deepEqual(
+    [...PROFILES['launch-journeys']].sort(),
+    [...PROFILES['launch-desk'], 'admin', 'team-tls'].sort(),
+  );
+  for (const name of ['admin', 'team-tls', 'edge', 'trade']) assert.equal(profileOff(name, journeys), false, name);
+  // svc-fix is off, so a launch-desk shard needs no Java (project-state#4083 item 2).
+  for (const name of ['fix', 'matching', 'academy', 'execution', 'dex']) assert.equal(profileOff(name, journeys), true, name);
+});
+
 test('an unknown profile refuses, naming the ones there are', () => {
-  assert.throws(() => stackProfile({ LOCAL_STACK_PROFILE: 'launchdesk' }), /all or one of launch-desk, not "launchdesk"/);
+  assert.throws(
+    () => stackProfile({ LOCAL_STACK_PROFILE: 'launchdesk' }),
+    /all or one of launch-desk, launch-journeys, not "launchdesk"/,
+  );
 });
 
 test("edge is told each off service's route, and only those", () => {

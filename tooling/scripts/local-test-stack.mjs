@@ -1448,7 +1448,8 @@ function ensureRustBinaries(rebuild) {
 function ensureBuilt(rebuild, { admin = true } = {}) {
   const act = activeCustomerDist();
   if (act.error) fail(`customer folder override is unusable: ${act.error}\n  Fix it, or run: pnpm local:stack customer-dist --clear`);
-  ensureFixJar(rebuild);
+  // A profile that leaves svc-fix off (LOCAL_STACK_PROFILE) needs no Java: no JDK, no Maven, no jar.
+  if (!profileOff('fix')) ensureFixJar(rebuild);
   ensureRustBinaries(rebuild);
   const { head, edits, stamp, override, missing, backend } = buildPlan(rebuild, act);
   if (override) say(`  build: customer app is ${act.dir} (override); not building it`);
