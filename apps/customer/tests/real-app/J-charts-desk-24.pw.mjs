@@ -594,12 +594,13 @@ test(`${J} #7 signs in on device B: the layouts saved on device A, each opening 
   test.setTimeout(180_000);
   const s = state();
   expect(s.scannerMarket, '#5 chose a market on the Scanner layout').toBeTruthy();
-  // Device A's layouts, by name, and the market each holds there.
+  // Device A's layouts, by name, and the market each holds there: read from its order panel, which every layout has and
+  // which is always on the desk's one market (the P&L layout has no chart).
   const names = await layoutNames();
   const onA = {};
   for (const name of ['Trade', 'P&L', 'Scanner', 'Options']) {
     await pickLayout(name);
-    onA[name] = await marketOf('perps-chart').inputValue();
+    onA[name] = await marketOf('perps-ticket').inputValue();
   }
   expect(onA.Scanner).toBe(s.scannerMarket);
   await pickLayout('Trade');
@@ -626,7 +627,7 @@ test(`${J} #7 signs in on device B: the layouts saved on device A, each opening 
     await expect.poll(() => layoutNames(b)).toEqual(names);
     for (const name of ['Trade', 'P&L', 'Scanner', 'Options']) {
       await pickLayout(name, b);
-      await expect(marketOf('perps-chart', b), `${name} opens on ${onA[name]}`).toHaveValue(onA[name]);
+      await expect(marketOf('perps-ticket', b), `${name} opens on ${onA[name]}`).toHaveValue(onA[name]);
     }
     await pickLayout('Trade', b);
     await expect.poll(() => boxOf('perps-depth', b), { message: 'the ladder as device A left it' }).toEqual(ladderOnA);
