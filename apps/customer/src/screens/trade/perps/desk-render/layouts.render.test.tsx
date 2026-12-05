@@ -275,6 +275,46 @@ describe("/trade/perps's layouts", () => {
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['BTC-PERP', 'BTC-PERP', 'BTC-PERP']);
   });
 
+  it('each layout has its own address: a tab and Alt+→ change it, Back and Forward follow it, a link opens it, one not held opens the usual layout with a note (#13286)', () => {
+    history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
+    const atAddress = () => <PerpsScreen path={location.pathname} search={location.search} params={{}} />;
+    const layout = () => new URLSearchParams(location.search).get('layout');
+    const historyTo = (path: string) =>
+      act(() => {
+        history.replaceState(null, '', path);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+    render(atAddress());
+    expect(shownTab()).toBe('Trade');
+    expect(layout()).toBeNull();
+    press(host.querySelector('[data-testid="perps-layout-chart-focus"] .tab-main'));
+    expect(shownTab()).toBe('Chart focus');
+    expect(layout()).toBe('chart-focus');
+    expect(new URLSearchParams(location.search).get('symbol')).toBe('BTC-PERP');
+    key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
+    expect(shownTab()).toBe('Two charts');
+    expect(layout()).toBe('two-charts');
+    // Back and Forward: the address alone moves the desk between the layouts it named.
+    historyTo('/trade/perps?symbol=BTC-PERP&layout=chart-focus');
+    expect(shownTab()).toBe('Chart focus');
+    historyTo('/trade/perps?symbol=BTC-PERP&layout=trade');
+    expect(shownTab()).toBe('Trade');
+    historyTo('/trade/perps?symbol=BTC-PERP&layout=two-charts');
+    expect(shownTab()).toBe('Two charts');
+    // A link to a layout opens it; one the person doesn't have opens the usual layout and says so.
+    for (const [address, tab, note] of [
+      ['/trade/perps?layout=scanner', 'Scanner', false],
+      ['/trade/perps?layout=someone-elses', 'Scanner', true],
+    ] as const) {
+      act(() => root!.unmount());
+      history.replaceState(null, '', address);
+      render(atAddress());
+      expect(shownTab()).toBe(tab);
+      expect(host.querySelector('[data-testid="perps-layout-lost"]') !== null).toBe(note);
+      expect(layout()).toBe('scanner');
+    }
+  });
+
   it('opened with no symbol in the address, the desk is on the market its layout was left on; a symbol in the link wins', () => {
     history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
     const atAddress = () => <PerpsScreen path={location.pathname} search={location.search} params={{}} />;

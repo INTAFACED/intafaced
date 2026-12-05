@@ -18,7 +18,7 @@ import { useUnverified } from '../../../features/trade/venue/public-reads';
 import { useRunning } from '../../../shared/running';
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { useSession } from '../../../features/session/session';
-import { useLocation } from '../../../app/location';
+import { navigate, useLocation } from '../../../app/location';
 import { barSlot } from '../../../shared/bar-slots';
 import { useEventListener, useMediaQuery, useWhenSet } from '../../../shared/outside';
 import { useWhenNear } from '../../../shared/when-near';
@@ -46,7 +46,7 @@ import { dropBox, measurePanels, settlePanels } from './desk-settle';
 import { BookColumn, PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from './PerpsChart';
 import { useLeaving } from './leaving';
 import { askedToOpen, usePopover } from './popover';
-import { PLACE_PANEL, useDeskPlace } from './places';
+import { PLACE_PANEL, layoutHref, layoutOf, useDeskPlace } from './places';
 import { PanelKeysProvider } from './panel-keys';
 import { dialogOpen, useSearchKey, useTradingKeys } from './trading-keys';
 import {
@@ -144,7 +144,8 @@ export function PerpsFrame(parts: DeskParts) {
     ),
   );
   const layout = activeLayout(state);
-  const accountAsked = accountSheetAsked(useLocation());
+  const address = useLocation();
+  const accountAsked = accountSheetAsked(address);
   const shown = accountAsked ? withAccountPanel(layout.desk, deskMarket) : layout.desk;
   const place = useDeskPlace();
   const [positionsAsked] = useState(() => place === 'positions');
@@ -154,7 +155,7 @@ export function PerpsFrame(parts: DeskParts) {
     showHolding(
       wanted,
       desk,
-      move,
+      (update) => move(update, 'replace'),
       (held) => {
         const preset = wanted === 'asset' ? 'scanner' : 'pnl';
         const next = createLayout(held, preset, names[preset], markets);
@@ -170,11 +171,28 @@ export function PerpsFrame(parts: DeskParts) {
     setDesk(change.desk);
     if (change.order && change.order.symbol !== parts.market.symbol) parts.choose(change.order.symbol);
   };
-  const move = (update: (held: PerpLayouts) => PerpLayouts) => {
-    const { state: next, order } = moveTo(state, update(state), deskMarket);
+  const move = (update: (held: PerpLayouts) => PerpLayouts, how: 'push' | 'replace' | 'follow' = 'push') => {
+    const left = state.active;
+    const { state: moved, order } = moveTo(state, update(state), deskMarket);
+    const next = how === 'follow' ? showing(moved, deskMarket) : moved;
     setState(next);
-    if (order && parts.perps.some((m) => m.symbol === order.symbol)) parts.choose(order.symbol);
+    if (how === 'follow') return void setLost(false);
+    const shownId = book.view().layouts?.active ?? next.active;
+    const here = () => location.pathname + location.search + location.hash;
+    if (shownId !== left && how === 'push' && layoutOf(here()) === null) navigate(layoutHref(here(), left), true);
+    const chosen = order !== null && parts.perps.some((m) => m.symbol === order.symbol);
+    if (chosen) parts.choose(order.symbol);
+    if (shownId === left) return;
+    setLost(false);
+    navigate(layoutHref(here(), shownId), how === 'replace' || chosen);
   };
+  const [lost, setLost] = useState(false);
+  const asked = layoutOf(address);
+  useWhenSet(asked !== null && asked !== state.active ? asked : null, (id) => {
+    if (state.layouts.some((one) => one.id === id)) return move((held) => switchTo(held, id), 'follow');
+    setLost(!Object.values(drawnAs).includes(id));
+    navigate(layoutHref(location.pathname + location.search + location.hash, state.active), true);
+  });
   const [adding, setAdding] = useState(false);
   const keyed = useRef<Keyed>({ back: null, focusFirst: false, first: null });
   const [gallery, setGallery] = useState(false);
@@ -359,6 +377,11 @@ export function PerpsFrame(parts: DeskParts) {
             : null}
           {parts.alerts}
           {parts.question}
+          {lost ? (
+            <p className="pd-unkept" role="status" data-testid="perps-layout-lost">
+              {t('Layout not found')}
+            </p>
+          ) : null}
           {unkept ? (
             <p className="pd-unkept" role="status" data-testid="perps-layouts-unkept">
               {t('Layouts not kept')}
@@ -673,7 +696,7 @@ function LayoutTabs({
 }: {
   state: PerpLayouts;
   setState: (update: PerpLayouts | ((held: PerpLayouts) => PerpLayouts)) => void;
-  move: (update: (held: PerpLayouts) => PerpLayouts) => void;
+  move: (update: (held: PerpLayouts) => PerpLayouts, how?: 'push' | 'replace') => void;
   adding: boolean;
   setAdding: (open: boolean) => void;
   keyed: React.RefObject<Keyed>;
@@ -822,7 +845,7 @@ function LayoutTabs({
               tone="down"
               onClick={() => {
                 const next = deleteLayout(state, deleting.id);
-                if (typeof next !== 'string') move(() => next);
+                if (typeof next !== 'string') move(() => next, 'replace');
                 setDeleting(null);
               }}
               data-testid="perps-delete-confirm"
