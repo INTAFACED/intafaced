@@ -20,7 +20,7 @@ import { ActionOutcome, Failed } from './support-action-parts';
 
 const SAVE_REASON = 'Saved from the support queue';
 
-export function refusalSentence(refused: QueueRefusal): string {
+function refusalSentence(refused: QueueRefusal): string {
   const code = refused.code ? ` (${refused.code})` : '';
   if (refused.what === 'view') return `svc-support could not open that saved view${code}. The list below is the whole queue.`;
   if (refused.what === 'search') return `svc-support refused that search${code}. The list below is the whole queue.`;
