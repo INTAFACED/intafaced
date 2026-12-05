@@ -16,7 +16,13 @@ import {
   stepValueForKey,
   type DecimalRefusal,
 } from '../../components/input-logic.js';
-import { draftAfterTyping, useDecimalDraft, type DecimalDraft } from '../../components/decimal-draft.js';
+import {
+  draftAfterTyping,
+  finerThanPrecision,
+  keepCaretAfterRefusedKey,
+  useDecimalDraft,
+  type DecimalDraft,
+} from '../../components/decimal-draft.js';
 import { stepDecimal } from '../../components/amount-input-logic.js';
 import { moveFocusByArrow } from './arrow-focus.js';
 import type { DataMarks } from './b2-table.js';
@@ -999,6 +1005,10 @@ function DecimalBox({
         const box = e.currentTarget;
         const raw = box.value;
         const read = readTypedDecimal(raw, { precision });
+        if (finerThanPrecision(read)) {
+          keepCaretAfterRefusedKey(box, raw, draft?.text ?? value);
+          return;
+        }
         const kept = draftAfterTyping(raw, read, { precision });
         setDraft(kept);
         if ('refused' in read) {

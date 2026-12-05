@@ -6,7 +6,7 @@
  */
 import type { ChartInterval } from '../../trade/chart/candles';
 import { isChartInterval } from '../workbench';
-import { PALETTE, STUDIES, studyDef, weightKey, type PaletteToken, type StudyKind } from './catalogue';
+import { PALETTE, STUDIES, STUDY_COLOURS, studyDef, weightKey, type PaletteToken, type StudyKind } from './catalogue';
 import { isRecord } from '@intafaced/contracts/guards';
 
 export interface StudyInstance {
@@ -122,14 +122,24 @@ function nextId(studies: readonly StudyInstance[], kind: StudyKind): string {
   return `${kind}-${n}`;
 }
 
-/** Adds a study with the defaults shown in its fields, or with the settings it was last removed with. */
+/** The colour fewest of the studies have, the first of them in turn; the one wanted when no study has it. */
+function freeColour(studies: readonly StudyInstance[], wanted?: PaletteToken): PaletteToken {
+  const uses = (token: PaletteToken) => studies.filter((s) => s.color === token).length;
+  if (wanted && uses(wanted) === 0) return wanted;
+  return STUDY_COLOURS.reduce((best, token) => (uses(token) < uses(best) ? token : best));
+}
+
+/**
+ * Adds a study with the defaults shown in its fields, or with the settings it was last removed with, in a colour no other
+ * study has while there is one.
+ */
 export function addStudy(store: StudyStore, kind: StudyKind): StudyStore {
   const last = store.remembered[kind];
   const study: StudyInstance = {
     id: nextId(store.studies, kind),
     kind,
     inputs: last ? { ...last.inputs } : defaultInputs(kind),
-    color: last?.color ?? PALETTE[0],
+    color: freeColour(store.studies, last?.color),
     hiddenOn: [],
   };
   return { ...store, studies: [...store.studies, study] };

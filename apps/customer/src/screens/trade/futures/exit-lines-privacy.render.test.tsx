@@ -105,6 +105,7 @@ function draw(hideBalances: boolean) {
           movesInPlace
           breakeven={vi.fn()}
           breakevenBusy={false}
+          breakevenNote={null}
           onChanged={vi.fn()}
         />
       </DeskViewProvider>,
