@@ -2400,6 +2400,29 @@ const PR_READ_STEPS_LIST = ['Require the named journey steps on this exact head'
 
 // ---- One verdict once the inputs finish: the first attempt waits with no check on the head (#1574) -----------------
 
+// project-state#4332: at 00:28 UTC on 5 Dec 2026, 28 of the 34 seals waiting in their job were drafts', each polling its
+// inputs for up to an hour. A draft can't merge; the CI review that `gh pr ready` starts starts its seal (sealedOnReview).
+test('#4332 sealNow: a draft with no verdict on its head waits with no job while the App alone seals; with one, it is re-judged', async () => {
+  const { sealNow, sealedOnReview, REVIEWED } = await import('./journey-seal.mjs');
+  const files = ['services/a.ts'];
+  const headCi = null;
+  assert.equal(
+    sealNow({ files, headCi, going: [], appOnly: true, draft: true }).now,
+    false,
+    'every input finished: still no seal on a draft',
+  );
+  assert.match(sealNow({ files, headCi, going: [], appOnly: true, draft: true }).why, /gh pr ready/);
+  assert.equal(sealNow({ files, headCi, going: ['CI run 1 (in_progress)'], appOnly: true, draft: true }).now, false);
+  // Planted, each seals as before: an edit on a draft with a verdict on its head, a ready one, and any draft while a
+  // pull request's own job could stand in for the seal.
+  assert.equal(sealNow({ files, headCi, going: [], appOnly: true, draft: true, verdict: true }).now, true, 'a verdict to re-judge');
+  assert.equal(sealNow({ files, headCi, going: [], appOnly: true, draft: false }).now, true, 'ready');
+  assert.equal(sealNow({ files, headCi, going: [], appOnly: false, draft: true }).now, true, 'not the App alone');
+  // What starts it later: the CI review's end on the pull request once ready, never while a draft.
+  assert.equal(sealedOnReview(REVIEWED, { draft: false }), true);
+  assert.equal(sealedOnReview(REVIEWED, { draft: true }), false);
+});
+
 test('#1574 sealNow: a first attempt waits only when nothing could stand in for the seal and an input is still going', async () => {
   const { sealNow, CI_JOBS_NAME } = await import('./journey-seal.mjs');
   const newCi = `jobs:\n  merge-seal:\n    name: ${CI_JOBS_NAME}\n`;
