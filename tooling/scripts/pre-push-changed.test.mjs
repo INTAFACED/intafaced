@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +22,8 @@ import {
   renderPattern,
   toolingTestsOf,
 } from './pre-push-changed.mjs';
+// Read off the module, not imported by name, so this file loads on the code before #13254 and its tests fail there by assert.
+import * as prePushChanged from './pre-push-changed.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const readJson = (f) => JSON.parse(readFileSync(join(ROOT, f), 'utf8'));
@@ -162,7 +164,10 @@ test('the parts picked are those that show what the change touches, rarer pieces
 
 // The real hook and the real script on a planted repo, pushing to a local bare remote; prettier planted.
 const BUILDER = Object.fromEntries(Object.entries(process.env).filter(([k]) => !['CI', 'GITHUB_ACTIONS', 'NODE_TEST_CONTEXT'].includes(k)));
-function plant(prettier, { copy = [], base = {}, change = { 'notes.md': '# notes\n' }, branch = 'feat', gh, worktree = false } = {}) {
+function plant(
+  prettier,
+  { copy = [], base = {}, change = { 'notes.md': '# notes\n' }, branch = 'feat', gh, worktree = false, parser = false, bins = {} } = {},
+) {
   const dir = mkdtempSync(join(tmpdir(), 'pre-push-changed-'));
   const work = join(dir, 'work');
   const git = (...a) => execFileSync('git', a, { cwd: work, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -193,6 +198,12 @@ function plant(prettier, { copy = [], base = {}, change = { 'notes.md': '# notes
   mkdirSync(join(work, 'node_modules', '.bin'), { recursive: true });
   writeFileSync(join(work, 'node_modules', '.bin', 'prettier'), `#!/bin/sh\n${prettier}\n`);
   chmodSync(join(work, 'node_modules', '.bin', 'prettier'), 0o755);
+  for (const [f, text] of Object.entries(bins)) {
+    mkdirSync(dirname(join(work, f)), { recursive: true });
+    writeFileSync(join(work, f), `#!/bin/sh\n${text}\n`);
+    chmodSync(join(work, f), 0o755);
+  }
+  if (parser) symlinkSync(realpathSync(join(ROOT, 'node_modules/oxc-parser')), join(work, 'node_modules/oxc-parser'));
   git('checkout', '-q', '-b', branch);
   put(change);
   git('add', '-A');
@@ -206,6 +217,13 @@ function plant(prettier, { copy = [], base = {}, change = { 'notes.md': '# notes
     writeFileSync(join(dir, 'bin', 'gh'), `#!/bin/sh\necho "$*" >> "${join(dir, 'gh-calls')}"\n${gh}\n`);
     chmodSync(join(dir, 'bin', 'gh'), 0o755);
     env.PATH = `${join(dir, 'bin')}:${process.env.PATH}`;
+  }
+  // A planted `pnpm` (the test checks' turbo build), first on the PATH: the packages build from nothing here.
+  if (bins['node_modules/.bin/turbo'] !== undefined) {
+    mkdirSync(join(dir, 'pnpm-bin'));
+    writeFileSync(join(dir, 'pnpm-bin', 'pnpm'), '#!/bin/sh\nexit 0\n');
+    chmodSync(join(dir, 'pnpm-bin', 'pnpm'), 0o755);
+    env.PATH = `${join(dir, 'pnpm-bin')}:${env.PATH ?? process.env.PATH}`;
   }
   const push = () => {
     const r = spawnSync('git', ['push', 'origin', `HEAD:refs/heads/${branch}`], { cwd: work, encoding: 'utf8', env });
@@ -399,6 +417,31 @@ test('a fix/<n> push for a bug issue that only regenerates the journey list goes
   }
 });
 
+test('a fix/<n> push for a bug issue that changes only a comment goes through, saying why; with a changed string it is refused', () => {
+  const base = { 'src/a.tsx': "// JournalRoom\nexport const a = <p>{'a'}</p>;\n" };
+  const push = (text) => {
+    const p = plant('exit 0', {
+      copy: BUG_TEST,
+      branch: 'fix/123',
+      base,
+      change: { 'src/a.tsx': text },
+      gh: issueAnswer(['bug']),
+      parser: true,
+    });
+    try {
+      return p.push();
+    } finally {
+      p.done();
+    }
+  };
+  const green = push("// JournalView\nexport const a = <p>{'a'}</p>;\n");
+  assert.equal(green.code, 0, green.out);
+  assert.match(green.out, /bug test: this push changes only comments/);
+  const red = push("// JournalView\nexport const a = <p>{'b'}</p>;\n");
+  assert.equal(red.code, 1, red.out);
+  assert.match(red.out, /this fix for #123 adds or changes no test file/);
+});
+
 test('a fix/<n> push whose issue is not a bug, or a branch that names no issue, is not held to a test file', () => {
   for (const [branch, gh] of [
     ['fix/123', issueAnswer(['enhancement'])],
@@ -459,5 +502,84 @@ test('a push that changes a tooling file runs its own test, and a red one refuse
     assert.match(r.out, /tooling tests pass/);
   } finally {
     green.done();
+  }
+});
+
+// vitest 4's own reports, as `vitest run` prints them (a 100 ms limit standing in for the 5 s one), each cut to what is read.
+const VITEST_HEAD = ' RUN  v4.1.12 /work/apps/customer\n\n';
+const timedOut = (name) =>
+  ` FAIL  src/app/recorded-calls.test.ts > recorded calls > ${name}\nError: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".\n ❯ src/app/recorded-calls.test.ts:3:3\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n`;
+const found = (name) =>
+  ` FAIL  src/app/recorded-calls.test.ts > recorded calls > ${name}\nAssertionError: expected [ Array(1) ] to deeply equal []\n\n- Expected\n+ Received\n\n- []\n+ [\n+   "src/pay/x.ts names bank spaces.list",\n+ ]\n\n ❯ src/app/recorded-calls.test.ts:4:112\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯\n\n`;
+const report = (failed, passed, blocks) =>
+  `${VITEST_HEAD}⎯⎯⎯⎯⎯⎯⎯ Failed Tests ${failed} ⎯⎯⎯⎯⎯⎯⎯\n\n${blocks.join('')}\n Test Files  1 failed (1)\n      Tests  ${failed} failed${passed ? ` | ${passed} passed` : ''} (${failed + passed})\n   Duration  247ms\n`;
+const NAMES = 'no app source names one by its module and path';
+const VITEST_REPORTS = {
+  timeout: report(1, 1, [timedOut(NAMES)]),
+  twoTimeouts: report(2, 0, [timedOut(NAMES), timedOut('no hand schema')]),
+  found: report(1, 0, [found(NAMES)]),
+  timeoutAndFound: report(2, 0, [timedOut('slow'), found(NAMES)]),
+  // A test that throws vitest's words itself: no hint follows.
+  thrownTimeoutWords: report(1, 0, [
+    ` FAIL  src/app/recorded-calls.test.ts > throws\nError: Test timed out in 5000ms.\n ❯ src/app/recorded-calls.test.ts:2:54\n\n`,
+  ]),
+  hookTimeout: `${VITEST_HEAD}⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/app/recorded-calls.test.ts > recorded calls\nError: Hook timed out in 100ms.\nIf this is a long-running hook, pass a timeout value as the last argument or configure it globally with "hookTimeout".\n\n Test Files  1 failed (1)\n      Tests  1 skipped (1)\n`,
+  loadFailed: `${VITEST_HEAD}⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/app/recorded-calls.test.ts [ src/app/recorded-calls.test.ts ]\nError: Cannot find module '@intafaced/contracts/procedure-registry'\n\n Test Files  1 failed (1)\n      Tests  no tests\n`,
+  timeoutAndUnhandled: `${report(1, 1, [timedOut(NAMES)])}\n⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯\nTypeError: x is not a function\n`,
+  timeoutButMiscounted: report(2, 0, [timedOut(NAMES)]),
+  noReport: 'Error: ENOMEM: not enough memory\n',
+};
+
+test("a test check that failed only by vitest's per-test timeout found nothing; any other failure is a finding (#13254)", () => {
+  const { onlyTimedOut } = prePushChanged;
+  assert.equal(typeof onlyTimedOut, 'function', 'pre-push-changed.mjs reads no vitest report for a timeout alone');
+  assert.equal(onlyTimedOut(VITEST_REPORTS.timeout), true);
+  assert.equal(onlyTimedOut(VITEST_REPORTS.twoTimeouts), true);
+  assert.equal(onlyTimedOut(`\u001b[31m${VITEST_REPORTS.timeout}\u001b[39m`), true);
+  for (const real of [
+    'found',
+    'timeoutAndFound',
+    'thrownTimeoutWords',
+    'hookTimeout',
+    'loadFailed',
+    'timeoutAndUnhandled',
+    'timeoutButMiscounted',
+    'noReport',
+  ])
+    assert.equal(onlyTimedOut(VITEST_REPORTS[real]), false, real);
+  assert.equal(onlyTimedOut(''), false);
+  assert.equal(onlyTimedOut(undefined), false);
+});
+
+test('the recorded-calls check lets a push go when its test only timed out, and still refuses one when it finds a call (#13254)', () => {
+  const plantWith = (report) =>
+    plant('exit 0', {
+      base: { 'apps/customer/src/app/recorded-calls.test.ts': "it('scans', () => {});\n", 'apps/customer/src/x.ts': 'export {};\n' },
+      change: { 'apps/customer/src/x.ts': "export const x = 'a comment-only change';\n" },
+      bins: {
+        'node_modules/.bin/turbo': 'exit 0',
+        'apps/customer/node_modules/.bin/vitest': `cat <<'REPORT'\n${report}REPORT\nexit 1`,
+      },
+    });
+  const late = plantWith(VITEST_REPORTS.timeout);
+  try {
+    const r = late.push();
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /recorded calls TIMEOUT — its only failures were tests past vitest's own time limit/);
+    assert.doesNotMatch(r.out, /recorded calls failed — push refused/);
+    assert.doesNotMatch(r.out, /Fix: make each call named above/);
+  } finally {
+    late.done();
+  }
+  for (const name of ['found', 'timeoutAndFound', 'loadFailed']) {
+    const red = plantWith(VITEST_REPORTS[name]);
+    try {
+      const r = red.push();
+      assert.equal(r.code, 1, `${name}: ${r.out}`);
+      assert.match(r.out, /✖ recorded calls failed — push refused/, name);
+      assert.match(r.out, /Fix: make each call named above with api\.call\(RECORD, input\)/, name);
+    } finally {
+      red.done();
+    }
   }
 });

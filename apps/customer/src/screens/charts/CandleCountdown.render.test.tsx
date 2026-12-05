@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The countdown under the price label: drawn only while the setting and the label are on, placed by the chart's own paint,
+// The countdown under the price label, or in its place with the label off: its own setting, placed by the chart's own paint,
 // and redrawn each second without a call to the chart.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -24,6 +24,7 @@ let calls: number;
 let y: number | null;
 let scaleWidth: number;
 let orders: number[];
+let labelled: boolean;
 let chartHost: CountdownHost;
 
 beforeEach(() => {
@@ -33,6 +34,7 @@ beforeEach(() => {
   y = 100;
   scaleWidth = 64;
   orders = [];
+  labelled = true;
   box = document.createElement('div');
   const stage = document.createElement('div');
   const element = document.createElement('div');
@@ -53,7 +55,7 @@ beforeEach(() => {
       priceScale: () => ({ width: () => scaleWidth }),
       dataByIndex: () => ({ close: 60_000 }),
       priceToCoordinate: (price) => (price === 60_000 ? y : price),
-      options: () => ({ visible: true, lastValueVisible: true }),
+      options: () => ({ visible: true, lastValueVisible: labelled }),
       priceLines: () => orders.map((price) => ({ options: () => ({ price, axisLabelVisible: true }) })),
       getPane: () => ({ paneIndex: () => 0 }),
     },
@@ -78,14 +80,21 @@ const shown = () => box.querySelector<HTMLElement>('[data-testid="candle-countdo
 const paint = () => attached[0]!.paneViews()[0]!.renderer().draw();
 
 describe('the countdown under the price label', () => {
-  it('is off for a person who never chose, and goes with the price label it sits under', () => {
+  it('is off for a person who never chose', () => {
     draw({});
     expect(shown()).toBeNull();
-    draw({ countdown: true, mainPriceLabel: false });
-    expect(shown()).toBeNull();
-    draw({ countdown: true, mainMarkers: false });
-    expect(shown()).toBeNull();
     expect(attached).toHaveLength(0);
+  });
+
+  it('is its own setting: with the price label off it takes the label’s own place, on the last price (#13058)', () => {
+    labelled = false;
+    draw({ countdown: true, mainPriceLabel: false });
+    expect(shown()!.hidden).toBe(false);
+    expect(shown()!.textContent).toBe('04:32');
+    expect(shown()!.style.insetBlockStart).toBe('91.51px');
+    draw({ countdown: true, mainMarkers: false });
+    expect(shown()!.hidden).toBe(false);
+    expect(shown()!.style.insetBlockStart).toBe('91.51px');
   });
 
   it('on, shows the time left under the label, as wide as the price scale, for a candle with no trades too', () => {

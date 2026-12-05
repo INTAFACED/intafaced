@@ -15,13 +15,16 @@
  *   render record       render.compare.tsx, only on the parts the change most likely redraws (at most MAX_PARTS)
  *   tooling tests       each changed tooling test file, each changed tooling/**\/x.mjs's own x.test.mjs and its folder's  the tooling-tests gate
  *   bug test            a fix/<n> push for a `bug` issue that adds or changes no test file (file names only), unless every
- *                       file is a generated list its own check proves (bug-test-base.mjs GENERATED_LISTS)  Bug test on the base
+ *                       file is a generated list its own check proves (bug-test-base.mjs GENERATED_LISTS) or only
+ *                       comments change (its commentOnly)  Bug test on the base
  * The last two are #11485: over 24 hours to 29 Nov, 19 PR runs failed the tooling-tests gate and 8 failed the bug test
  * for want of a test file, each a CI round for what is known here in seconds.
  * The lint ratchet, the wire replay, the journey-file scans and the size count stay in the hook itself. No typecheck and
  * no full test run: the box's CPU is why #9599 took them out, and CI's Typecheck and Tests jobs run them.
  *
- *   exit 0  every check that ran passed, or the checks ran past the limit (TIMEOUT: stopped; CI judges them)
+ *   exit 0  every check that ran passed, or the checks ran past the limit (TIMEOUT: stopped; CI judges them), or a test
+ *           check's only failures were tests past vitest's own per-test limit (TIMEOUT too, #13254: on a loaded box the
+ *           recorded-calls scan ran past 5 s and the push was refused for calls nobody had written)
  *   exit 1  a check failed: its output is printed, then the command that fixes it
  *
  *   node tooling/scripts/pre-push-changed.mjs [--base <commit>] [--limit <seconds>] [--refusals <file>] [--build-after <file>]
@@ -113,6 +116,7 @@ export function plan({ changed, present, formatExts, registries, has, base, need
   const contracts = tests && under(changed, /^packages\/contracts\/src\//);
   const vitest = (id, pkg, file, fix, extra = []) => ({
     id,
+    vitest: true,
     build: pkg,
     cwd: PACKAGE_DIR[pkg],
     cmd: VITEST.concat('run', file, ...extra),
@@ -159,6 +163,7 @@ export function plan({ changed, present, formatExts, registries, has, base, need
     checks.push({
       id: 'render record',
       build: '@intafaced/customer',
+      vitest: true,
       render: true,
       fix: 'pnpm --filter @intafaced/customer render:record, then commit the recordings it changes (they are the change in what people see)',
     });
@@ -199,6 +204,42 @@ export function bugTestRefusal({ issue, changedStatus, isTestPath, kindOf, gener
   const tests = changedStatus.filter((c) => c.status !== 'D' && isTestPath(c.path) && kindOf(c.path, '', {}) !== null);
   if (tests.length) return null;
   return `this fix for #${issue} adds or changes no test file: CI's Bug test on the base fails it with "this fix for #${issue} adds or changes no test file, so nothing shows it catches the bug".`;
+}
+
+const COLOUR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'); // vitest colours its report under FORCE_COLOR
+
+/**
+ * Whether a vitest run failed only because its tests ran past vitest's own per-test limit (`Error: Test timed out in
+ * 5000ms.`), which says the box was busy, not that the check found anything (#13254). Read from vitest's default
+ * report: every test under "Failed Tests N" is one of the N, and the error each prints is that timeout with vitest's
+ * hint under it. Anything else is a real failure: an assertion, a thrown error (even one worded as a timeout), a hook's
+ * timeout, a file that failed to load ("Failed Suites"), an unhandled error, or a report this cannot read.
+ */
+export function onlyTimedOut(out) {
+  const text = String(out ?? '').replace(COLOUR, '');
+  if (/Failed Suites|Unhandled (?:Errors?|Rejection)|Type Errors/.test(text)) return false;
+  const header = /⎯ Failed Tests (\d+) ⎯/.exec(text);
+  if (!header) return false;
+  const summary = /^\s*Tests\s+(\d+) failed\b/m.exec(text);
+  if (!summary || summary[1] !== header[1]) return false;
+  // Each failed test's report: its FAIL line(s) (vitest names every test an error failed together), then the error's
+  // first two lines. vitest's own timeout is its message and then its hint; a test that throws that message has no hint.
+  const reports = [];
+  for (const line of text.slice(header.index + header[0].length).split('\n')) {
+    const last = reports.at(-1);
+    if (/^\s*FAIL\s/.test(line)) {
+      if (last && !last.error.length) last.tests++;
+      else reports.push({ tests: 1, error: [] });
+    } else if (last && last.error.length < 2 && line.trim()) last.error.push(line.trim());
+  }
+  return (
+    reports.length > 0 &&
+    reports.reduce((n, r) => n + r.tests, 0) === Number(header[1]) &&
+    reports.every(
+      ({ error: [message, hint] }) =>
+        /^Error: Test timed out in \d+ms\.?$/.test(message ?? '') && (hint ?? '').startsWith('If this is a long-running test, '),
+    )
+  );
 }
 
 // ── render record: which parts this change most likely redraws ──────────────────────────────────────────────────────
@@ -383,7 +424,7 @@ const ghIssue = (repo) => (n) =>
  * file, for an issue that is a `bug` (or can't be read: CI's Bug test then runs too, bug-test-base.mjs bugOf). No GitHub
  * call when a test is there.
  */
-async function bugCheck({ git, has, changedStatus, branches }) {
+async function bugCheck({ git, has, from, changedStatus, branches }) {
   if (!has('tooling/ci/bug-test-base.mjs')) return null;
   let names = String(branches ?? '')
     .split(/\s+/)
@@ -403,6 +444,10 @@ async function bugCheck({ git, has, changedStatus, branches }) {
     generatedProof: base.generatedProof,
   });
   if (!seen) return null;
+  if (base.commentOnly(from, changedStatus)) {
+    console.log('changed-file checks: bug test: this push changes only comments or blank space, so no test can show it and none is needed');
+    return null;
+  }
   const issue = await base.bugOf(candidates, ghIssue(repoOf(git)), (line) =>
     console.log(`changed-file checks: bug test: ${line} (as CI's Bug test on the base does)`),
   );
@@ -461,7 +506,7 @@ async function main() {
     needsBuild: toolingGate?.NEEDS_BUILD ?? {},
     runsAlone: (f) => Boolean(toolingGate?.runsAlone(readFileSync(join(ROOT, f), 'utf8'))),
   });
-  const bug = await bugCheck({ git, has, changedStatus, branches: flag('--branches') });
+  const bug = await bugCheck({ git, has, from: base, changedStatus, branches: flag('--branches') });
   if (bug) checks.push(bug);
   if (!checks.length) return 0;
 
@@ -509,6 +554,8 @@ async function main() {
       // took a push past 1.4 GB (project-state#3674). The checks that build nothing still run beside them.
       const go = () => run(cmd, { cwd: c.cwd, deadline: c.build ? buildDeadline : deadline, env });
       const r = c.build ? await (tests = tests.then(go, go)) : await go();
+      // A test check whose only failures are vitest's own per-test timeouts found nothing: a timeout, as the limit's is.
+      if (c.vitest && r.verdict === 'fail' && onlyTimedOut(r.out)) Object.assign(r, { verdict: 'timeout', testLimit: true });
       return { c, ...r, took: Math.round((Date.now() - t0) / 1000) };
     }),
   );
@@ -529,7 +576,11 @@ async function main() {
     console.error(`\n    Fix: ${r.c.fix}\n`);
   }
   for (const r of late)
-    console.log(`changed-file checks: ${r.c.id} TIMEOUT after ${limitSeconds}s — stopped; the push goes on and CI judges it`);
+    console.log(
+      r.testLimit
+        ? `changed-file checks: ${r.c.id} TIMEOUT — its only failures were tests past vitest's own time limit (a busy machine), not a finding; the push goes on and CI judges it`
+        : `changed-file checks: ${r.c.id} TIMEOUT after ${limitSeconds}s — stopped; the push goes on and CI judges it`,
+    );
   console.log(`changed-file checks: ${results.map((r) => `${r.c.id} ${r.verdict}${r.took ? ` ${r.took}s` : ''}`).join(', ')} (${took}s)`);
   const refusals = flag('--refusals');
   if (refusals && red.length) writeFileSync(refusals, red.map((r) => `${r.c.name ?? r.c.id}\n`).join(''));

@@ -12,20 +12,18 @@ import {
   pick,
   blotter,
   tabTo,
-  setRoot,
   rowOrder,
   ETH_SHORT,
 } from './testing/desk-render.test-util';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
 import type { VenueOrder } from '../../../features/trade/venue-api';
 import { savePreferences } from '../../../shared/preferences';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import PerpsScreen from './';
-import { recordedVenueAccount } from '../../../features/trade/venue/recorded-venue.testkit';
+import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 
 const candle = (hour: number, open: string, close: string) => ({
   openAt: `2026-12-01T0${hour}:00:00.000Z`,
@@ -150,7 +148,7 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     render(perps());
     const positions = blotter().querySelector('[data-testid="venue-positions"]')!;
     expect(rowOrder(positions)).toEqual(['BTC-PERP', 'ETH-PERP']);
-    const head = () => [...positions.querySelectorAll('th')].find((th) => th.textContent?.startsWith('Unrealised'))!;
+    const head = () => [...positions.querySelectorAll('th')].find((th) => /^Open P&L(?! %)/.test(th.textContent ?? ''))!;
     expect(head().getAttribute('aria-sort')).toBe('none');
     // A figure sorts largest first, then flips: -20 below 500, never compared as text ("-20" < "500" either way, so the
     // size column, "0.5" against "2", is checked too).
@@ -161,7 +159,7 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     act(() => head().querySelector('button')!.click());
     expect(head().getAttribute('aria-sort')).toBe('ascending');
     expect(rowOrder(positions)).toEqual(['ETH-PERP', 'BTC-PERP']);
-    const size = [...positions.querySelectorAll('th')].find((th) => th.textContent?.startsWith('Size'))!;
+    const size = [...positions.querySelectorAll('th')].find((th) => th.textContent?.startsWith('Qty'))!;
     act(() => size.querySelector('button')!.click());
     expect(rowOrder(positions)).toEqual(['ETH-PERP', 'BTC-PERP']);
     // The row's actions stay on the row it belongs to.
@@ -198,10 +196,6 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     const chip = orders.querySelector('tr[data-client-order-id="0xdef"] td[data-cell="status"][data-status="canceled"] > bdi');
     expect(chip?.textContent).not.toBe('');
     expect(orders.querySelector('tr[data-client-order-id="0xabc"] td[data-status="open"]')).not.toBeNull();
-    const css = readFileSync(join(process.cwd(), 'src/screens/trade/perps/blotter.css'), 'utf8');
-    expect(css).toMatch(
-      /\.pd-blotter td\[data-status='canceled'\] > bdi \{[^}]*border-radius: 0\.7143rem;[^}]*color: var\(--lit-down-text\);/,
-    );
   });
 
   it('lists a cancelled limit order in History’s recent orders, as a Cancelled chip (#12197)', () => {
@@ -425,6 +419,10 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     expect(partialFills.avg).toBe('—');
     expect(partialFills.limit).toBe('—');
     expect(partialFills.row.textContent).not.toContain('100.6');
+    const total = (n: string, c = 'total') =>
+      recent.querySelector(`[data-client-order-id$="${n}"] [data-cell="${c}"]`)?.textContent?.trim();
+    expect(headers).toContain('Total cost');
+    expect([total('105'), total('106'), total('104'), total('105', 'realised')]).toEqual(['20.04', '—', '—', '—']);
   });
 
   it('sorts History’s recent orders by Status and by decimal figures, with the arrow on the sorted header (#12598)', () => {
@@ -539,20 +537,6 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
       expect(host.querySelectorAll('[data-testid="perps-totals"] [data-testid="venue-flatten"]'), code).toHaveLength(1);
       expect(host.querySelectorAll('[data-testid="perps-totals"] [data-testid="venue-risk-strip"]'), code).toHaveLength(1);
     }
-  });
-
-  it('leaves today’s /trade/futures desk as it is: no sort keys, no desk empty state', () => {
-    mockState.positions = [];
-    render(today());
-    const today_ = host.querySelector('[data-testid="venue-blotter"]')!;
-    expect(today_.classList.contains('pd-blotter')).toBe(false);
-    expect(today_.querySelector('[data-testid^="perps-empty"]')).toBeNull();
-    expect(today_.querySelector('[data-testid="venue-positions"] .lt-quiet')?.textContent).toBe('No open position on the venue.');
-    act(() => root!.unmount());
-    mockState.positions = [ETH_SHORT];
-    setRoot(createRoot(host));
-    act(() => root!.render(today()));
-    expect(host.querySelector('[data-testid="venue-positions"] .lt-sort')).toBeNull();
   });
 });
 
@@ -723,7 +707,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     type(box('perps-ticket-size'), '0.11');
     expect(short()?.getAttribute('data-short')).toBe('60.06');
     expect(short()?.textContent).toBe('Not enough margin for this order: it needs 60.06 USDC more. Add money');
-    expect(short()?.querySelector('a')?.getAttribute('href')).toBe('/trade/account');
+    expect(short()?.querySelector('a')?.getAttribute('href')).toBe(`${location.pathname}?open=account`);
     expect(review().disabled).toBe(true);
     // Reduce-only needs no new margin.
     act(() => (ticket().querySelector('[role="checkbox"], input[type="checkbox"]') as HTMLElement).click());

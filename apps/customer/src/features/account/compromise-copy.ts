@@ -15,7 +15,7 @@ const messages = {
   working: 'Working…',
   securedTitle: 'Your account is secured',
   securedBody: 'Every sign-in and API key has ended, and the account is frozen. Sign in again to work through your checklist.',
-  refusedPassword: 'That password is not right. Nothing was changed.',
+  refusedPassword: 'That password or passkey is not right. Nothing was changed.',
   refusedDelegated: 'Sign in on this device. An API key or a sub-account cannot do this.',
   caseTitle: 'Your case',
   caseOpened: 'Opened on {date}. {sessions} sign-ins and {keys} API keys were ended.',

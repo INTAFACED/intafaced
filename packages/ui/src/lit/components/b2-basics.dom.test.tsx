@@ -6,7 +6,7 @@ import * as React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DecimalInput, Sheet, Tabs, isRightToLeft, nextTabIndex, readingArrow } from './b2-basics.js';
+import { DecimalInput, Dialog, Sheet, Tabs, isRightToLeft, nextTabIndex, readingArrow } from './b2-basics.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -82,9 +82,14 @@ describe('Tabs on a right-to-left page', () => {
   });
 });
 
-function Amount({ initial = '12.5', precision = 2 }: { initial?: string; precision?: number }) {
+function Amount({ initial = '12.5', precision = 2, label }: { initial?: string; precision?: number; label?: string }) {
   const [value, setValue] = React.useState(initial);
-  return <DecimalInput aria-label="Amount" value={value} onValueChange={setValue} precision={precision} />;
+  return (
+    <>
+      <DecimalInput aria-label="Amount" label={label} value={value} onValueChange={setValue} precision={precision} />
+      <output>{value}</output>
+    </>
+  );
 }
 
 /** Types `text` at the caret as a browser does: the box's text changes, the caret sits after it, an input event fires. */
@@ -100,22 +105,30 @@ async function typeAt(box: HTMLInputElement, at: number, text: string) {
   });
 }
 
-describe('DecimalInput when it refuses a keystroke', () => {
-  it('keeps the text and puts the caret back where the person was typing, not at the end', async () => {
+describe('DecimalInput when it does not take what is typed', () => {
+  it('keeps the text as typed, the caret after it, and holds no value', async () => {
     const page = draw(<Amount />);
     const box = page.querySelector('input')!;
     await typeAt(box, 1, 'a');
-    expect(box.value).toBe('12.5');
-    expect(box.selectionStart).toBe(1);
-    expect(box.selectionEnd).toBe(1);
+    expect(box.value).toBe('1a2.5');
+    expect(box.selectionStart).toBe(2);
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(page.querySelector('output')!.textContent).toBe('');
   });
 
-  it('a second point is refused in place too', async () => {
+  it('a second point is kept as typed too, and taking it out gives the amount back', async () => {
     const page = draw(<Amount initial="1.25" />);
     const box = page.querySelector('input')!;
     await typeAt(box, 2, '.');
+    expect(box.value).toBe('1..25');
+    expect(page.querySelector('output')!.textContent).toBe('');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, '1.25');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     expect(box.value).toBe('1.25');
-    expect(box.selectionStart).toBe(2);
+    expect(box.hasAttribute('aria-invalid')).toBe(false);
+    expect(page.querySelector('output')!.textContent).toBe('1.25');
   });
 
   it('a keystroke it takes moves the caret on by one, where it was typed', async () => {
@@ -124,6 +137,71 @@ describe('DecimalInput when it refuses a keystroke', () => {
     await typeAt(box, 1, '7');
     expect(box.value).toBe('172.5');
     expect(box.selectionStart).toBe(2);
+  });
+});
+
+/** Types `text` one key at a time at the end of the box, as a person does. */
+async function typeKeys(box: HTMLInputElement, text: string) {
+  for (const key of text) await typeAt(box, box.value.length, key);
+}
+
+// Each row is typed key by key into an empty field: a comma is the decimal point and stays as typed, a comma that could
+// group thousands is refused, and text a field can't take stays as typed, refused in words, so the digits after a
+// refused key never join on into a larger order.
+describe('an order ticket field typed key by key is never a different number', () => {
+  const rows: { field: string; precision: number; typed: string; box: string; value: string; says?: string }[] = [
+    { field: 'ETH-PERP size', precision: 4, typed: '0,02', box: '0,02', value: '0.02' },
+    { field: 'ETH-PERP size', precision: 4, typed: '1,5', box: '1,5', value: '1.5' },
+    { field: 'ETH-PERP price', precision: 1, typed: '1500,5', box: '1500,5', value: '1500.5' },
+    { field: 'PURR-USDC amount', precision: 0, typed: '2.5', box: '2.5', value: '', says: 'Whole numbers only' },
+    { field: 'PURR-USDC amount', precision: 0, typed: '10.75', box: '10.75', value: '', says: 'Whole numbers only' },
+    { field: 'PURR-USDC price', precision: 4, typed: '4,5', box: '4,5', value: '4.5' },
+    { field: 'PURR-USDC sell amount', precision: 0, typed: '2.9979', box: '2.9979', value: '', says: 'Whole numbers only' },
+    { field: 'a size', precision: 4, typed: '-3', box: '-3', value: '', says: 'Numbers only' },
+    { field: 'a size', precision: 4, typed: '1e2', box: '1e2', value: '', says: 'Numbers only' },
+    { field: 'a size', precision: 2, typed: '1.234', box: '1.234', value: '', says: 'Up to 2 decimal places' },
+    { field: 'a venue size', precision: 18, typed: '1,000', box: '1,000', value: '', says: 'No thousands separators' },
+    { field: 'a venue price', precision: 18, typed: '2,500', box: '2,500', value: '', says: 'No thousands separators' },
+    { field: 'a venue size', precision: 18, typed: '1,0005', box: '1,0005', value: '1.0005' },
+  ];
+  for (const row of rows) {
+    it(`${row.field}: "${row.typed}" is ${row.value === '' ? 'kept as typed and refused' : row.value}`, async () => {
+      const page = draw(<Amount initial="" precision={row.precision} label="Size" />);
+      const box = page.querySelector('input')!;
+      await typeKeys(box, row.typed);
+      expect(box.value).toBe(row.box);
+      expect(page.querySelector('output')!.textContent).toBe(row.value);
+      if (row.says === undefined) {
+        expect(box.hasAttribute('aria-invalid')).toBe(false);
+        expect(page.querySelector('[role="alert"]')).toBeNull();
+      } else {
+        expect(box.getAttribute('aria-invalid')).toBe('true');
+        const alert = page.querySelector('[role="alert"]')!;
+        expect(alert.textContent).toBe(row.says);
+        expect(box.getAttribute('aria-describedby')).toContain(alert.id);
+      }
+    });
+  }
+
+  it('a value set from outside ends the refused text, and a later empty value never brings it back', async () => {
+    function WithMax() {
+      const [value, setValue] = React.useState('');
+      return (
+        <>
+          <DecimalInput label="Size" value={value} onValueChange={setValue} precision={0} onMax={() => setValue('3')} />
+          <button type="button" id="clear" onClick={() => setValue('')} />
+        </>
+      );
+    }
+    const page = draw(<WithMax />);
+    const box = page.querySelector('input')!;
+    await typeKeys(box, '2.5');
+    expect(box.value).toBe('2.5');
+    await act(async () => page.querySelector<HTMLButtonElement>('.lt-field-key')!.click());
+    expect(box.value).toBe('3');
+    expect(box.hasAttribute('aria-invalid')).toBe(false);
+    await act(async () => page.querySelector<HTMLButtonElement>('#clear')!.click());
+    expect(box.value).toBe('');
   });
 });
 
@@ -162,5 +240,68 @@ describe('Sheet', () => {
       if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
     });
     expect(dialog.open).toBe(false);
+  });
+});
+
+describe('Dialog', () => {
+  function Opener({ menu = false }: { menu?: boolean }) {
+    const [open, setOpen] = React.useState(false);
+    const [item, setItem] = React.useState(menu);
+    const key = React.useRef<HTMLButtonElement>(null);
+    return (
+      <>
+        <button type="button" ref={key} data-testid="key">
+          Settings
+        </button>
+        {item ? (
+          <button
+            type="button"
+            data-testid="item"
+            onClick={() => {
+              setItem(false);
+              setOpen(true);
+            }}
+          >
+            Open
+          </button>
+        ) : menu ? null : (
+          <button type="button" data-testid="opener" onClick={() => setOpen(true)}>
+            Open
+          </button>
+        )}
+        {open ? (
+          <Dialog title="Settings" closeLabel="Close" onClose={() => setOpen(false)} returnTo={menu ? () => key.current : undefined}>
+            <p>Body</p>
+          </Dialog>
+        ) : null}
+      </>
+    );
+  }
+  // The press moves focus as a person's does: onto the key pressed.
+  const press = (el: HTMLElement) =>
+    act(() => {
+      el.focus();
+      el.click();
+    });
+  const closeKey = (box: HTMLElement) => box.querySelector<HTMLButtonElement>('dialog button[aria-label="Close"]')!;
+
+  it('gives focus back to the button that opened it once it closes (#12914)', () => {
+    const box = draw(<Opener />);
+    const opener = box.querySelector<HTMLButtonElement>('[data-testid="opener"]')!;
+    opener.focus();
+    press(opener);
+    expect(box.querySelector('dialog')).not.toBeNull();
+    press(closeKey(box));
+    expect(box.querySelector('dialog')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('gives focus to returnTo when what opened it has gone from the page, as a closed menu item has', () => {
+    const box = draw(<Opener menu />);
+    const item = box.querySelector<HTMLButtonElement>('[data-testid="item"]')!;
+    item.focus();
+    press(item);
+    press(closeKey(box));
+    expect(document.activeElement).toBe(box.querySelector('[data-testid="key"]'));
   });
 });

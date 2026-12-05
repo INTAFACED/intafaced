@@ -55,7 +55,7 @@ export function createSafetyRouter(auth: AuthService, privilegedUserIds: readonl
           const minimum = extraControlsMin();
           // The owner's number is checked before the password, so a blank one never spends a password attempt.
           if (minimum === null) throw new SafetyError('identity.extra_controls_unset');
-          await auth.confirmOwnPassword({ userId: ctx.principal.userId, actor, password: input.password });
+          await auth.confirmOwner({ ...input, userId: ctx.principal.userId, actor });
           const { changed } = await setExtraControls(auth.safetySql, {
             userId: ctx.principal.userId,
             minimum,
@@ -75,7 +75,7 @@ export function createSafetyRouter(auth: AuthService, privilegedUserIds: readonl
       async ({ ctx, input }) => {
         try {
           const actor = own(ctx.principal);
-          await auth.confirmOwnPassword({ userId: ctx.principal.userId, actor, password: input.password });
+          await auth.confirmOwner({ ...input, userId: ctx.principal.userId, actor });
           const { changed } = await clearExtraControls(auth.safetySql, ctx.principal.userId);
           return { ...(await readSafety(auth.safetySql, ctx.principal.userId, extraControlsMin())), changed };
         } catch (err) {

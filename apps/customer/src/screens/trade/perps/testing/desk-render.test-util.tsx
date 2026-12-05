@@ -4,10 +4,19 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, vi } from 'vitest';
-import type { VenueFill, VenueGatedContract, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../../../features/trade/venue-api';
+import type {
+  VenueFeeRates,
+  VenueFill,
+  VenueGatedContract,
+  VenueMarket,
+  VenueOrder,
+  VenuePosition,
+  VenueUp,
+} from '../../../../features/trade/venue-api';
 import type { VenueBalance } from '@intafaced/contracts/trade-venue-door';
 import type { ChartOrderLine } from '../../chart/PriceChart';
 import { VenueFuturesDesk } from '../../futures/VenueFuturesDesk';
+import { flatFrame } from '../../futures/flat-frame.test-util';
 import { savePreferences } from '../../../../shared/preferences';
 import PerpsScreen from '..';
 
@@ -38,6 +47,10 @@ export const mockState: {
   leverage: { symbol: string; leverageBps: number; marginMode: 'isolated' | 'cross' } | null;
   /** The markets read past its age limit: no data, its failure. */
   marketsStale: boolean;
+  /** The markets read not answered yet: no data, no failure. */
+  marketsPending: boolean;
+  /** The positions read: answered; not yet (`loading`); failed with nothing kept; or failed with the last rows kept. */
+  positionsRead: 'ok' | 'loading' | 'failed' | 'failed-kept';
   /** The book (`venue-book:<symbol>`) as of this time; null reads as not answered yet. */
   bookAsOf: string | null;
   /** The options room's contracts and their figures by symbol; null reads them as the room does. */
@@ -46,12 +59,20 @@ export const mockState: {
   contractCandles: Record<string, unknown[]>;
   /** Every read the desk made through `useResource`, by key. */
   resources: string[];
+  /** The account's own perpetual rates (`acct-tier:<venue>:<owner>`), from a recorded run; null reads as not answered. */
+  perpetualRates: VenueFeeRates | null;
+  /** Every call the desk made on the venue's door, by name, and every signed action it ran. */
+  venueCalls: string[];
 } = {
+  perpetualRates: null,
+  venueCalls: [],
   options: null,
   contractCandles: {},
   resources: [],
   leverage: null,
   marketsStale: false,
+  marketsPending: false,
+  positionsRead: 'ok',
   bookAsOf: null,
   best: null,
   reads: [],
@@ -81,6 +102,7 @@ vi.mock('../../../../features/trade/venue/shared-read', async (original) => ({
     const candles = mockState.candles[key.split(':')[1] ?? ''];
     if (key.startsWith('venue-candles:') && candles)
       return { data: { asOf: '2026-12-01T04:00:00.000Z', value: candles }, failure: null, reload: vi.fn() };
+    if (key === 'venue-markets' && mockState.marketsPending) return { data: null, failure: null, reload: vi.fn() };
     if (key === 'venue-markets' && mockState.marketsStale)
       return { data: null, failure: { ok: false, reason: 'unreachable', code: 'trade.venue.read_stale', message: '' }, reload: vi.fn() };
     if (key === 'venue-markets')
@@ -103,6 +125,12 @@ vi.mock('../../../../features/trade/venue/shared-read', async (original) => ({
           value: { symbol: key.slice(5), ...mockState.best },
           slippageCapBps: { known: true, value: '50' },
         },
+        failure: null,
+        reload: vi.fn(),
+      };
+    if (key.startsWith('acct-tier:') && mockState.perpetualRates)
+      return {
+        data: { asOf: '2026-11-24T00:00:00Z', value: { account: { perpetual: mockState.perpetualRates } } },
         failure: null,
         reload: vi.fn(),
       };
@@ -153,24 +181,45 @@ vi.mock('../../../../features/trade/venue/VenueKit', async (original) => {
     VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
     WalletBar: () => <div data-testid="venue-wallet" />,
     useOwner: () => mockState.owner,
+    useTradingAddress: () => mockState.owner,
     useVenueAccount: () => ({
       balances: {
         data: mockState.balances === null ? null : { asOf: '2026-11-24T00:00:00Z', value: mockState.balances },
         failure: null,
         reload: vi.fn(),
       },
-      positions: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.positions }, failure: null, reload: vi.fn() },
+      positions: {
+        data:
+          mockState.positionsRead === 'ok' || mockState.positionsRead === 'failed-kept'
+            ? { asOf: '2026-11-24T00:00:00Z', value: mockState.positions }
+            : null,
+        failure: mockState.positionsRead.startsWith('failed')
+          ? { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST positions down' }
+          : null,
+        reload: vi.fn(),
+      },
       openOrders: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.orders }, failure: null, reload: vi.fn() },
       fills: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.fills }, failure: null, reload: vi.fn() },
       reload: vi.fn(),
     }),
     // A signed action never settles here: the sweep below only opens what each press opens.
-    useVenueActions: () => ({ run: vi.fn(() => new Promise(() => undefined)), resend: vi.fn() }),
+    useVenueActions: () => ({
+      run: vi.fn(() => {
+        mockState.venueCalls.push('run');
+        return new Promise(() => undefined);
+      }),
+      resend: vi.fn(),
+    }),
     // Every venue read and preview answers as a venue that is down: nothing is sent, and each dialog still opens.
     useVenueApi: () =>
       new Proxy(
         {},
-        { get: () => async () => ({ ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' }) },
+        {
+          get: (_venue, name) => async () => {
+            mockState.venueCalls.push(String(name));
+            return { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' };
+          },
+        },
       ),
   };
 });
@@ -240,8 +289,8 @@ vi.mock('../../options/data', async (original) => {
   const real = await original<typeof import('../../options/data')>();
   return {
     ...real,
-    useOptionMarkets: () =>
-      mockState.options ? { status: 'ready', asOf: 1_797_000_000_000, data: mockState.options.markets } : real.useOptionMarkets(),
+    useOptionMarkets: (enabled?: boolean) =>
+      mockState.options ? { status: 'ready', asOf: 1_797_000_000_000, data: mockState.options.markets } : real.useOptionMarkets(enabled),
     useOptionQuotes: (base: string) => mockState.options?.quotes ?? real.useOptionQuotes(base),
   };
 });
@@ -311,9 +360,13 @@ beforeEach(() => {
   mockState.balances = [];
   mockState.best = null;
   mockState.leverage = null;
+  mockState.perpetualRates = null;
   mockState.marketsStale = false;
+  mockState.marketsPending = false;
+  mockState.positionsRead = 'ok';
   mockState.bookAsOf = null;
   mockState.recent = [];
+  mockState.venueCalls = [];
   mockState.fills = [];
   savePreferences({ hideBalances: false, accessibleColours: false });
   // A held long and a resting order, so the positions and orders tabs draw their rows and row actions.
@@ -370,7 +423,8 @@ export function render(node: React.ReactElement) {
   act(() => mounted.render(node));
 }
 
-export const today = () => <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" />;
+/** The futures widgets with no perp desk around them: no desk settings, no account order defaults. */
+export const today = () => <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />;
 
 export const perps = () => <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />;
 

@@ -239,7 +239,7 @@ function QueueRow({ market, order }: { market: FlowMarket; order: Order }) {
           ? t('My queue first')
           : view.ahead.kind === 'one'
             ? t('My queue ahead one', { size: size(view.ahead.size), asset: market.base })
-            : t('My queue ahead', { n: view.ahead.n, size: size(view.ahead.size), asset: market.base })}
+            : t('My queue ahead', { count: view.ahead.n, size: size(view.ahead.size), asset: market.base })}
       </span>
       <span data-testid="of-queue-chance">
         {chance ? t('My queue chance', { pct: fmtPct(chance.ratio, { signed: false }) }) : t('My queue chance unset')}
@@ -249,7 +249,7 @@ function QueueRow({ market, order }: { market: FlowMarket; order: Order }) {
           ? t('My queue basis', {
               traded: size(chance.tradedThrough),
               asset: market.base,
-              seconds: chance.windowSeconds,
+              count: chance.windowSeconds,
               toFill: size(chance.sizeToFill),
             })
           : t('My queue basis unset')}{' '}
@@ -350,7 +350,7 @@ function TimeAndSales({
                   {setting.units === 'base'
                     ? fmtAmount(row.amount, { places: amountPlaces, fixed: true })
                     : fmtAmount(row.value, { places: placesOf(market.tickSize) })}
-                  {row.prints > 1 ? <span className="lt-quiet"> · {t('Tape prints', { n: row.prints })}</span> : null}
+                  {row.prints > 1 ? <span className="lt-quiet"> · {t('Tape prints', { count: row.prints })}</span> : null}
                 </span>
               </div>
             ))}
@@ -595,7 +595,7 @@ export function OrderFlowView<O extends WorkingOrder>({
             >
               {LADDER_STEPS.map((n) => (
                 <option key={n} value={String(n)}>
-                  {n === 1 ? t('Step tick') : t('Step ticks', { n })}
+                  {n === 1 ? t('Step tick') : t('Step ticks', { count: n })}
                 </option>
               ))}
             </select>
