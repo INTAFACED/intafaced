@@ -507,7 +507,7 @@ function Contracts({
   const holdTicket = () => {
     if (ticketRef.current && !ticketRef.current.closest('[data-trading-keys]')) holdInView(ticketRef.current);
   };
-  const breakeven = useBreakeven(owner ?? '', reloadAccount);
+  const breakeven = useBreakeven(owner ?? '', reloadAccount, session.signing);
   const ticketHandle = useRef<TicketHandle | null>(null);
   const pendingTicket = useRef<((h: TicketHandle) => void) | null>(null);
   const takeTicket = useCallback((h: TicketHandle | null) => {

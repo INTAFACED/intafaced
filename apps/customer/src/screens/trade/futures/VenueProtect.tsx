@@ -41,7 +41,7 @@ import {
   type RunAction,
 } from '../../../features/trade/venue/VenueKit';
 import { signWithSessionKey, useConnectWallet, useWallet } from '../../../features/protocol';
-import { whenConnected } from '../../../features/trade/venue/session-signer';
+import { whenConnected, type SessionSigning } from '../../../features/trade/venue/session-signer';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { useBalance, useDeskView } from './desk-view';
 import { venueProtectCopy } from './venue-protect-copy';
@@ -65,8 +65,8 @@ type Field = 'triggerPrice' | 'limitPrice' | 'trailingDistance';
  * refuses), else the owner's wallet. With no session on such a venue it answers the desk's refusal, and nothing is
  * prepared.
  */
-export function useExitSigner(owner: string): () => ExitSigner | { refusal: Refusal } {
-  const exitSigner = useExitSignerChoice(owner);
+export function useExitSigner(owner: string, given?: SessionSigning | null): () => ExitSigner | { refusal: Refusal } {
+  const exitSigner = useExitSignerChoice(owner, given);
   const v = venueCopy.useCopy().t;
   return useCallback(() => {
     const choice = exitSigner();
@@ -81,11 +81,13 @@ export function useExitSigner(owner: string): () => ExitSigner | { refusal: Refu
  * desk's live one signs nothing. An action the door holds as signed already answers its recorded outcome and is never
  * signed again. The desk hears the answer of one with a client order id: an order, which the agent permission is not.
  */
-export function useSignPrepared(owner: string) {
+export function useSignPrepared(owner: string, given?: SessionSigning | null) {
   const venue = useVenueApi();
   const wallet = useWallet();
   const connect = useConnectWallet(wallet.sign);
-  const signing = useDeskSigning();
+  // Not given: the session of the desk this room sits in (DeskSigningContext), as `useExitSigner`.
+  const fromDesk = useDeskSigning();
+  const signing = given === undefined ? fromDesk : given;
   const { events } = useDeskView();
   const v = venueCopy.useCopy().t;
   const sign = useCallback(
