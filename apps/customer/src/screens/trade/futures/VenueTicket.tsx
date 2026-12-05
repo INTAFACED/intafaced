@@ -38,6 +38,7 @@ import { ReviewDialog } from '../../../features/trade/venue/VenueReview';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { slippageLimit, valueOf, valuedAt } from '../desk/venue-desk';
+import { priceStepOf } from '../perps/price-step';
 import { useReveal } from '../../../shared/reveal';
 import { RoutedReview } from './VenueRoutes';
 import { refusalOf, useApproveProtectionAgent, useExitSigner, useSignPrepared } from './VenueProtect';
@@ -497,7 +498,8 @@ export function Ticket({
     }
     if (!typed.trim()) return setProblem(v('Enter price'));
     if (value === null && !onStep(size, market.lotSize)) return setProblem(v('Not a step', { field: v('Amount'), step: market.lotSize }));
-    if (!onStep(typed, market.tickSize)) return setProblem(v('Not a step', { field: v('Price'), step: market.tickSize }));
+    if (!onStep(typed, priceStepOf(market, typed)))
+      return setProblem(v('Not a step', { field: v('Price'), step: priceStepOf(market, typed) }));
 
     const askedPrice = canonicalDecimal(typed);
     const meets = now?.ok ? (side === 'buy' ? now.data.value.ask : now.data.value.bid) : null;
@@ -1031,7 +1033,7 @@ export function Ticket({
           label={type === 'market' ? t('Worst price') : t('Price')}
           value={price}
           precision={OFF_STEP_STILL_REFUSED_PRECISION}
-          tick={market.tickSize}
+          tick={priceStepOf(market, price)}
           min={market.tickSize}
           stepLabels={{ up: t('Price up'), down: t('Price down') }}
           data-testid="perps-ticket-price"
