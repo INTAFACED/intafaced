@@ -110,3 +110,16 @@ describe('a signed-in person keeps the app header on public pages (#10314)', () 
     expect(host.querySelectorAll('main')).toHaveLength(1);
   });
 });
+
+describe('the public Security page', () => {
+  it('opens /security as its own room for a signed-out visitor, not as an unpublished address', async () => {
+    state.signedIn = false;
+    await open('/security');
+    await act(async () => {
+      await vi.waitFor(() => expect(host.querySelector('[data-room="security"]')).not.toBeNull());
+    });
+    expect(host.textContent).toContain('Security');
+    expect(host.textContent).not.toContain('Page unavailable');
+    expect(host.querySelectorAll('main')).toHaveLength(1);
+  });
+});
