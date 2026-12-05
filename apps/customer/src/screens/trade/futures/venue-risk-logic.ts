@@ -39,6 +39,15 @@ export function roomLeft(market: VenueMarket): string | null {
   return formatAmount(room > 0n ? room : 0n);
 }
 
+/**
+ * The ticket's Margin asset choices: the market's settle asset first, then each asset the venue account holds, never
+ * the market's own margin balance under its own name (Hyperliquid's `USDC-PERP`): that balance is what the settle
+ * asset already draws on, so offering it again would offer the same money twice, one of them refused (#13148).
+ */
+export function marginAssetChoices(market: Pick<VenueMarket, 'quoteAsset' | 'marginBalance'>, held: readonly string[]): string[] {
+  return [...new Set([market.quoteAsset, ...held.filter((asset) => asset !== market.marginBalance)])];
+}
+
 /** The assets the venue takes as margin on the market, or null where it publishes no list. */
 export function takenAssets(market: VenueMarket): string[] | null {
   return market.collateral?.known ? market.collateral.value.map((c) => c.asset) : null;
