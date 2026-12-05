@@ -33,6 +33,7 @@ import {
   type ConvertQuote,
 } from '../../../features/trade/venue-convert-api';
 import type { VenueMode } from '../../../features/trade/use-venue-mode';
+import { VenueReconnecting } from '../../../features/trade/venue-loading';
 import {
   BalancesPanel,
   TestMark,
@@ -141,6 +142,7 @@ export function VenueConvertRoom({
     return (
       <div data-testid="cvt-card" className="lt-stack" data-mode="venue">
         <KitState kind="error" title={t('Venue unavailable')} onRetry={mode.reload} retryLabel={ct('Retry')} />
+        <VenueReconnecting mode={mode} />
       </div>
     );
   return (
