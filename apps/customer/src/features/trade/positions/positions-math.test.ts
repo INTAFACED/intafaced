@@ -120,7 +120,8 @@ describe('preLiquidationStop', () => {
     // A short's 65090.9090… goes down to 65090, never past the level.
     const short = position({ side: 'short', markPrice: '59990', unrealisedPnl: '0.3' });
     expect(preLiquidationStop(short, '33', '0.1')).toEqual({ ok: true, trigger: '65090' });
-    // A cheap market keeps its finer tick places within the 5 figures: 1.23456… on a 0.0001 tick goes up to 1.2346.
+    // A cheap market: 8.6 ÷ 0.3 = 28.666…; 1.5 + (28.666… − 300) ÷ 1000 = 1.228666…. Its 0.00001 tick allows 1.22867,
+    // 5 significant figures allow only 4 places: up to 1.2287.
     const cheap = position({
       size: '1000',
       entryPrice: '1.5',
@@ -128,8 +129,7 @@ describe('preLiquidationStop', () => {
       margin: '300',
       maintenanceMargin: { known: true, value: '8.6' },
     });
-    const at = preLiquidationStop(cheap, '20', '0.0001');
-    expect(at.ok && onVenuePriceRule(at.trigger, '0.0001', 'down')).toBe(at.ok && at.trigger);
+    expect(preLiquidationStop(cheap, '30', '0.00001')).toEqual({ ok: true, trigger: '1.2287' });
   });
   it('refuses a level outside (0, 100), an unpublished maintenance, and a ratio already past the level', () => {
     for (const level of ['0', '100', '120', '-5', 'abc', ''])
