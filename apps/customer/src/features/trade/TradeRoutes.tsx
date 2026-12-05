@@ -84,7 +84,7 @@ export function TradeRoutes({ path }: { path: string }) {
   }
   return <TradeModeRoutes path={path} />;
 }
-const PerpsDesk = screens['trade/perps'];
+const PerpsDesk = screens['trade/futures'];
 
 /**
  * The desk, on its Orders place, while venue trading is on for a signed-in person. Signed out with it on, the orders
