@@ -103,14 +103,32 @@ export function hits(changed, models, named) {
 /** A code file a COVERS file names by its extension; `check.sh` and the `.tla` files are its own folder's. */
 const CODE_FILE = /\.(?:ts|tsx|mts|mjs|js|rs|sql|sh|tla)$/;
 const ROOTED = /^(?:services|packages|crates|apps|tooling)\//;
-const IDENT = /^[A-Za-z_][A-Za-z0-9_]*(?:\(\))?$/;
+const NAME = /^[A-Za-z_]\w*(?:(?:\.|::)[A-Za-z_]\w*)*$/;
+/** A dotted span that is a file of another kind (`OneHold.cfg`, `Cargo.toml`): neither a code path nor a code name. */
+const OTHER_FILE = /\.(?:cfg|toml|json|md|ya?ml|txt|lock)$/;
 
-/** The backticked spans of Markdown, line by line, fences left out. */
-const spans = (text) =>
-  text
-    .split('\n')
-    .filter((l) => !/^\s*```/.test(l))
-    .flatMap((l) => [...l.matchAll(/`([^`]+)`/g)].map((m) => m[1]));
+/** The backticked spans of Markdown, line by line, fenced blocks left out. */
+function spans(text) {
+  const out = [];
+  let fenced = false;
+  for (const l of text.split('\n')) {
+    if (/^\s*```/.test(l)) fenced = !fenced;
+    else if (!fenced) for (const m of l.matchAll(/`([^`]+)`/g)) out.push(m[1]);
+  }
+  return out;
+}
+
+/**
+ * The code names a backticked span gives: a call's arguments are dropped (`with_lock(d.store, ...)` is `with_lock`,
+ * `held_bank(...).move_` is `held_bank` and `move_`), then each part of a `.` or `::` chain is a name. Prose, SQL and
+ * other files give none.
+ */
+function namesOf(span) {
+  let s = span;
+  for (let prev = ''; prev !== s;) [prev, s] = [s, s.replace(/\([^()]*\)/g, '')];
+  if (!NAME.test(s) || OTHER_FILE.test(s)) return [];
+  return s.split(/\.|::/);
+}
 
 /**
  * Where a backticked span points, or null when it is no path: a path from the repo root (under services/, packages/,
@@ -120,8 +138,9 @@ const spans = (text) =>
  */
 function pathOf(span, dir) {
   if (/\s/.test(span)) return null;
-  if (ROOTED.test(span)) return span.replace(/[.]+$/, '').replace(/\/$/, '');
-  if (CODE_FILE.test(span)) return `${dir}/${span}`;
+  const p = span.replace(/(?::\d+(?:-\d+)?|#L\d+(?:-L?\d+)?)$/, '');
+  if (ROOTED.test(p)) return p.replace(/[.]+$/, '').replace(/\/$/, '');
+  if (CODE_FILE.test(p)) return `${dir}/${p}`;
   return null;
 }
 
@@ -137,6 +156,12 @@ export function gonePaths(root, models, files) {
   for (const m of models) {
     for (const { cover, text } of coverTexts(root, m, files)) {
       const seen = new Set();
+      // A path from the root written outside backticks counts as much (project-state#2962).
+      for (const p of new Set((text.match(NAMED_PATH) ?? []).map((x) => x.replace(/[.]+$/, '')))) {
+        seen.add(p);
+        if (!exists(files, p))
+          errors.push(`${m.dir}/${cover} names ${p}, which is gone: the model no longer covers it; fix ${cover} or the model`);
+      }
       for (const span of spans(text)) {
         const p = pathOf(span, m.dir);
         if (!p || seen.has(p)) continue;
@@ -203,28 +228,35 @@ export function goneNames(root, models, files) {
         spans(cell)
           .map((s) => pathOf(s, m.dir))
           .filter(Boolean);
-      const header = named(cells(rows[0])[1] ?? '');
-      for (const row of rows.slice(1)) {
-        const cell = cells(row)[1] ?? '';
-        const all = [...new Set([...named(cell), ...header])];
+      const namesIn = (cell) => [
+        ...new Set(
+          spans(cell)
+            .filter((s) => !pathOf(s, m.dir))
+            .flatMap(namesOf),
+        ),
+      ];
+      const head = cells(rows[0]);
+      const header = named(head[1] ?? '');
+      // The header's own names (`drive` in "Code (`cash_out.rs`, `drive`)") are checked against the header's files.
+      const body = [
+        [`${head[0].trim()} (the header)`, head[1] ?? '', true],
+        ...rows.slice(1).map((r) => [cells(r)[0].trim(), cells(r)[1] ?? '', false]),
+      ];
+      for (const [label, cell, isHeader] of body) {
+        const all = [...new Set([...named(cell), ...(isHeader ? [] : header)])];
         const where = all.filter((p) => exists(files, p));
-        const names = spans(cell)
-          .filter((s) => !pathOf(s, m.dir))
-          .map((s) => s.replace(/\(\)$/, ''))
-          .flatMap((s) => (IDENT.test(s) ? [s] : /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+$/.test(s) ? [s.split('.').at(-1)] : []));
+        const names = namesIn(cell);
         if (!names.length) continue;
         if (all.length && !where.length) continue; // every file it names is gone: gonePaths says so
         if (!where.length) {
-          errors.push(
-            `${m.dir}/${cover}: the row "${cells(row)[0].trim()}" names ${names.map((n) => `\`${n}\``).join(', ')} and no file to find them in`,
-          );
+          errors.push(`${m.dir}/${cover}: the row "${label}" names ${names.map((n) => `\`${n}\``).join(', ')} and no file to find them in`);
           continue;
         }
-        const body = where.map(read).join('\n');
+        const code = where.map(read).join('\n');
         for (const n of names)
-          if (!new RegExp(`(?<![A-Za-z0-9_])${n}(?![A-Za-z0-9_])`).test(body))
+          if (!new RegExp(`(?<![A-Za-z0-9_])${n}(?![A-Za-z0-9_])`).test(code))
             errors.push(
-              `${m.dir}/${cover}: the row "${cells(row)[0].trim()}" names \`${n}\`, which ${where.join(', ')} no longer has: fix ${cover} from the code, or the model`,
+              `${m.dir}/${cover}: the row "${label}" names \`${n}\`, which ${where.join(', ')} no longer has: fix ${cover} from the code, or the model`,
             );
       }
     }

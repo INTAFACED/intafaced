@@ -49,10 +49,12 @@ Not covered: OCO parents (`finalizeOcoWhenNoLegLive`, `services/svc-trade/src/sp
 
 Against the code at commit `4ebebd61dd` (intafaced #8563, on `main` at `c0d0e611ee`), 16 Nov 2026.
 
-**Out of date since** (read against `a5d7dad289`, 5 Dec 2026; each is stricter than the model, so no rule can break through it, but the model no longer describes the whole close-and-settle path):
+**Out of date since** (read against `a5d7dad289`, 5 Dec 2026; the model is not yet changed for either):
 
-- #12402: `finalize` also refuses while a written fill is not booked on the ledger (`assertFillsPaid`, `services/svc-trade/src/spot/trade-service/fill-booking.ts`), a guard `FinGuard` lacks; `retryHeldCloses` is a closer `Closers` lacks; `sweepUnbookedFills` replays `settleFillEvent` after the redelivery budget `R` runs out.
-- #12468: an amend that lowers the quantity releases part of the hold under `order.release:<id>:<v>`, a release path the model lacks and "Not covered" did not name. CI's Model check reruns `check.sh` on every change to svc-trade or a file the table names, and its plan fails when a file or name in the table above is gone (`tooling/ci/model-check.mjs`); whoever changes what a covered step does updates the model and this line.
+- #12402, stricter than the model: `finalize` also refuses while a written fill is not booked on the ledger (`assertFillsPaid`, `services/svc-trade/src/spot/trade-service/fill-booking.ts`), a guard `FinGuard` lacks; `retryHeldCloses` retries `finalize` from the stored `engine_left_qty`, as `CC` does; `sweepUnbookedFills` replays `settleFillEvent` after the redelivery budget `R` runs out, and the model's `SettlePost` has no transient ledger refusal to retry. A pass still holds for the paths the model has.
+- Amend, not proven: an amend that lowers the quantity releases part of the hold while the order is open, under `order.release:<id>:<v>` (`applyNativeAmendHold`, `services/svc-trade/src/spot/trade-service/order-change.ts`; hardened in #12468), without `assertFillsPaid`. It is a second release path the model lacks and "Not covered" did not name, so a pass says nothing about NoReleaseOfOwed or Conservation for an order that was amended.
+
+CI's Model check reruns `check.sh` on every change to svc-trade or a file the table names, and its plan fails when a file or name in the table above is gone (`tooling/ci/model-check.mjs`); whoever changes what a covered step does updates the model and this line.
 
 ## Extending it
 

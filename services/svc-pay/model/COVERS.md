@@ -70,7 +70,10 @@ Against the #8828 fix on `fix/ps-3050`, 18 Nov 2026 (`check.sh`, TLC 1.7.4, Java
 **Out of date since** (read against `a5d7dad289`, 5 Dec 2026; the model is not yet changed for either):
 
 - #10183: `queryPayout` reads the receipt of a journalled hash and answers `reverted` (`final` at the rail's depth), and `reconcileDispatchedPayout` then gives the held money back. The model's `Answer` reads any journalled hash as `sent` and has no `reverted` branch, and its NeverPaidTwice counts a broadcast as sent: modelled as coded, that rule would fail, so the rule has to say "value moved" before this path is covered.
-- #12895: with no signer (custody off) the send closes the key first, and signed bytes from before the switch throw instead of being resent, so `PRetry`'s resend no longer holds there: the hold waits until a signer is back. CI's Model check reruns `check.sh` on every change to svc-pay or a file the table names, and its plan fails when a file or name in the table above is gone (`tooling/ci/model-check.mjs`); whoever changes what a covered step does updates the model and this line.
+- #12895: with no signer (custody off) the send closes the key first, and signed bytes from before the switch throw instead of being resent, so `PRetry`'s resend no longer holds there: the hold waits until a signer is back.
+- Also for that pass: below `minConfirmations` a mined, unreverted send already answers `sent`, and a hash with no receipt yet answers `unknown`, where the model reads any journalled hash as `sent`.
+
+CI's Model check reruns `check.sh` on every change to svc-pay or a file the table names, and its plan fails when a file or name in the table above is gone (`tooling/ci/model-check.mjs`); whoever changes what a covered step does updates the model and this line.
 
 ## Changing it
 
