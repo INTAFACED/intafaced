@@ -477,6 +477,11 @@ export const withdrawals = pay.table(
      */
     dispatchJournaled: boolean('dispatch_journaled'),
     /**
+     * When `withdraw` last asked the ledger for this row's hold (stamped and committed before each ask). A cancel of a
+     * `pending` row with no hold on the ledger waits `POST_IN_FLIGHT_BOUND_SECONDS` from here before deciding. NULL: never asked.
+     */
+    holdAttemptedAt: tstz('hold_attempted_at'),
+    /**
      * A send out of the platform (J-wallet-05 #6, issue #6517): the network it goes on, the fee quote the person accepted and
      * that quote's fee, which rides the hold, the settle and every reverse of this withdrawal. All NULL on a send inside the
      * platform and on rows from before; all set on a quoted send (`withdrawals_quoted_send_ck`).
