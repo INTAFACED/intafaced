@@ -29,6 +29,7 @@ import {
   BRIDGE_ATTESTER_URL,
   BRIDGE_TOKEN,
   chainRecordPath,
+  PQ_RELAY_URL,
   RELAY_URL,
   SECOND_CHAIN_ID,
   SECOND_GATE_URL,
@@ -197,6 +198,9 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
       // LOCAL TEST only: the TEST chain's P2P escrow (seed-test-chain.ts ensureP2pEscrow), so a contract-escrow P2P order
       // (J-p2p-21) opens a real SovereignEscrow deal. Production stays blank and refuses protocol.escrow_not_deployed.
       ...(chain?.p2pEscrow ? { PROTOCOL_P2P_ESCROW_ADDRESS: chain.p2pEscrow } : {}),
+      // LOCAL TEST only, labelled in the same file: the post-quantum account (J-wallet-27), its factory on the TEST chain and
+      // the TEST relayer. Blank in production and on a stack opened on a public name, whose `sign.` host serves no page yet.
+      ...(chain?.pqFactory && !PUBLIC_ORIGIN ? { PROTOCOL_PQ_FACTORY_ADDRESS: chain.pqFactory, PROTOCOL_PQ_RELAY_URL: PQ_RELAY_URL } : {}),
       // LOCAL TEST only: the TEST chain's lending market (seed-test-chain.ts ensureLendingParts), so a wallet's lending
       // position is read from a real IsolatedLendingMarket. Production stays blank and refuses protocol.lending_market_unset.
       ...(() => {

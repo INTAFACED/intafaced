@@ -2,6 +2,7 @@ import { abs, add, compare, div, max, mul, parseAmount, sub, ZERO, type Amount }
 import {
   VenueRefusalError,
   type AsOf,
+  type LiquidationPrice,
   type MaybeKnown,
   type PlaceUserOrderIntent,
   type UserVenueAccount,
@@ -135,6 +136,15 @@ const HL_CANDLE_INTERVALS: ReadonlySet<VenueCandleInterval> = new Set([
 function mainDexOpenInterest(m: HlMarket, openInterests: ReadonlyMap<string, Amount>): UserVenueMarket['openInterest'] {
   const size = m.kind === 'perpetual' && m.dex === null ? openInterests.get(m.coin) : undefined;
   return size === undefined ? { known: false } : { known: true, value: { size, capSize: null } };
+}
+
+/**
+ * A position's `liquidationPx` as the venue reports it: `null` is the venue saying the account's money covers the position
+ * at this size, so none; a field it leaves out is not known.
+ */
+function venueLiquidationPx(px: Json | undefined): LiquidationPrice {
+  if (typeof px === 'string') return { known: true, value: parseAmount(px) };
+  return px === null ? { known: false, none: true } : { known: false };
 }
 
 function firstChargeAfter(nowMs: number, publishedMs: number, intervalMs: number): Date {
@@ -710,7 +720,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     account: UserVenueAccount,
     m: HlMarket,
     read: { intent: PlaceUserOrderIntent; state: { [key: string]: Json }; isolatedX: number | null; cost: Amount; fees: Amount },
-  ): Promise<MaybeKnown<Amount>> {
+  ): Promise<LiquidationPrice> {
     const { intent } = read;
     const held = heldPosition(read.state, m.coin);
     if (!m.marginTiers || !held) return { known: false };
@@ -1113,7 +1123,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           marginMode: leverage.type === 'isolated' ? 'isolated' : 'cross',
           margin: amt(p.marginUsed, 'marginUsed'),
           leverageBps: int(leverage.value, 'leverage value') * BPS_PER_X,
-          liquidationPrice: typeof p.liquidationPx === 'string' ? { known: true, value: parseAmount(p.liquidationPx) } : { known: false },
+          liquidationPrice: venueLiquidationPx(p.liquidationPx),
         });
       }
     list.sort((a, b) => a.symbol.localeCompare(b.symbol));
@@ -1275,7 +1285,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           removable: toUsdInt(max(ZERO, sub(margin, minimumMargin)), 'floor'),
           free: amt(state.withdrawable, 'withdrawable'),
           asset: PERP_COLLATERAL_ASSET,
-          liquidationPrice: typeof p.liquidationPx === 'string' ? { known: true, value: parseAmount(p.liquidationPx) } : { known: false },
+          liquidationPrice: venueLiquidationPx(p.liquidationPx),
           rule: `margin may be taken out only while what stays is at least the larger of the position's initial margin (its value at the mark over its ${leverageX}x leverage) and 10% of its value`,
         },
         typeof state.time === 'number' ? state.time : undefined,
