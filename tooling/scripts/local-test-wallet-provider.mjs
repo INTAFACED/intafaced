@@ -31,9 +31,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { STACK_PORTS, stackUrl } from './local-test-facts.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const TEST_WALLET_PROVIDER_LABEL = 'TEST wallet provider';
+const TEST_WALLET_PROVIDER_LABEL = 'TEST wallet provider';
 /** How long a client challenge can be answered. */
-export const CHALLENGE_TTL_MS = 5 * 60 * 1000;
+const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const ACTIONS = new Set(['sign', 'signtyped', 'sendtx', 'export', 'recovery']);
 /** The chain reads the page may make through the provider's connection: none of them signs or sends. */
 const RPC_READS = new Set([
@@ -67,7 +67,7 @@ const sha256 = (data) => createHash('sha256').update(data).digest();
 const isB64url = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max && /^[A-Za-z0-9_-]+$/.test(v);
 
 /** What the challenge commits to: the action and its exact payload, so an assertion for one thing never does another. */
-export const payloadHash = (action, payload) => b64url(sha256(JSON.stringify([action, payload ?? null])));
+const payloadHash = (action, payload) => b64url(sha256(JSON.stringify([action, payload ?? null])));
 
 /**
  * The provider's state and rules, with no HTTP. `origins` are the page origins a passkey assertion may come from; the

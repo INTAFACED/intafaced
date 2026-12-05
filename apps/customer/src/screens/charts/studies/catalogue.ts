@@ -3,7 +3,6 @@
  * in the settings fields. A default is a value shown in a field the person can change; it is never a hidden constant. A
  * field the person empties stays empty, and the study refuses until it is filled (see compute.ts).
  */
-import { SOURCES } from './math';
 
 export type StudyKind =
   | 'sma'
@@ -25,7 +24,7 @@ export type StudyKind =
   | 'funding'
   | 'on-chain';
 
-export const CATEGORIES = [
+const CATEGORIES = [
   'trend',
   'oscillators',
   'volume',
@@ -274,8 +273,6 @@ export const COLOUR_NAMES = {
 
 /** The custom property a colour token is read from. */
 export const colourVar = (token: string): string => `--${token.startsWith('link-') ? 'lit' : 'if'}-${token}`;
-
-export const SOURCE_NAMES: readonly string[] = SOURCES;
 
 /** The dialog's search: a study matches when the search text is in its name, its short name or one of its words. */
 export function searchStudies(query: string): StudyDef[] {

@@ -42,7 +42,7 @@ export function destinationsFrom(corridors: readonly Corridor[]): Destination[] 
 
 /** Which of the three extra fields the service has asked for, read from its refusal codes. */
 export type ComplianceField = 'purpose' | 'sourceOfFunds' | 'reference';
-export const COMPLIANCE_CODES: Readonly<Record<string, ComplianceField>> = {
+const COMPLIANCE_CODES: Readonly<Record<string, ComplianceField>> = {
   'bank.send_purpose_required': 'purpose',
   'bank.source_of_funds_required': 'sourceOfFunds',
   'bank.reference_too_long': 'reference',
@@ -135,7 +135,7 @@ export function lockLeft(deadline: number, now: number): string | null {
 }
 
 /** True for a plain decimal above zero: the only amounts this form sends. */
-export const isPositiveAmount = (text: string): boolean => /^\d+(\.\d{1,18})?$/.test(text) && /[1-9]/.test(text);
+const isPositiveAmount = (text: string): boolean => /^\d+(\.\d{1,18})?$/.test(text) && /[1-9]/.test(text);
 
 /** Business key of saving a recipient: the same account in the same country is the same recipient. */
 export const recipientKey = (userId: string, country: string, account: string): string =>
@@ -165,9 +165,6 @@ export function amountProblem(text: string, corridor: Corridor | null): 'empty' 
   if (corridor?.maxAmount && compareAmounts(text, corridor.maxAmount) > 0) return 'aboveMaximum';
   return null;
 }
-
-/** The three fields as the service asked for them, kept apart from fields it has not asked for. */
-export const COMPLIANCE_FIELDS: readonly ComplianceField[] = ['purpose', 'sourceOfFunds', 'reference'];
 
 /** Why a chosen file cannot be sent, judged only by the limits the service published; null means it may be sent. */
 export function proofProblem(

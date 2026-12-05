@@ -35,14 +35,14 @@ const stateOf = (): Record<string, unknown> => {
   return state && typeof state === 'object' ? (state as Record<string, unknown>) : {};
 };
 
-export function readDeskSearch(userId: string | null): string {
+function readDeskSearch(userId: string | null): string {
   const carried = new URL(location.href).searchParams.get('q');
   if (carried !== null) return clip(carried);
   const kept = stateOf()[SEARCH_KEY] as { userId?: unknown; q?: unknown } | undefined;
   return kept && kept.userId === userId && typeof kept.q === 'string' ? clip(kept.q) : '';
 }
 
-export function keepDeskSearch(userId: string | null, q: string) {
+function keepDeskSearch(userId: string | null, q: string) {
   const url = new URL(location.href);
   const kept = stateOf()[SEARCH_KEY] as { userId?: unknown; q?: unknown } | undefined;
   if (!url.searchParams.has('q') && (kept ? kept.userId === userId && kept.q === q : q === '')) return;
