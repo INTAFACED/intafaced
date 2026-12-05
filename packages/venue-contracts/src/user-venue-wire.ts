@@ -118,6 +118,7 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   // UserVenueVault, UserVenueVaultTransfer (J-derivatives-31): a vault's value, and what a vault transfer credited
   'vaultValue',
   'creditedAmount',
+  'accountFee',
   'leaderShare',
   // UserVenueLockSplit, UserVenueValidator, UserVenueStakingTier and VenueStakingDiscount (J-cex-spot-21)
   'delegated',
