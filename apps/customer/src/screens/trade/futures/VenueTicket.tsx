@@ -522,7 +522,7 @@ export function Ticket({
       size = sizeOf(sized);
       if (!sized.ok) {
         setProblemCode(`trade.risk_size.${sized.reason}`);
-        return setProblem(riskSizeText(t, sized, market, side));
+        return setProblem(riskRefusal(sized, side));
       }
     }
     if (value === null && !onStep(size, market.lotSize)) return setProblem(v('Not a step', { field: v('Amount'), step: market.lotSize }));
