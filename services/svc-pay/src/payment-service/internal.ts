@@ -192,8 +192,6 @@ export function legacyUserPayoutPlan(
   };
 }
 
-// ── helpers ──────────────────────────────────────────────────────────────────
-
 /**
  * Write a payment row and its `created` event.
  *

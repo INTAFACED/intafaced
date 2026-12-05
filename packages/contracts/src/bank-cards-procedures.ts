@@ -39,7 +39,7 @@ export const cardControlsOutput = z.object({
 /**
  * CARDS (§8.1) — the LEDGER half only.
  *
- * ── WHAT IS DELIBERATELY NOT HERE ──────────────────────────────────────────
+ * ── WHAT IS DELIBERATELY NOT HERE
  *
  * There is no user-callable `authorize`, `capture` or `reverse`. Those three
  * are the ISSUER speaking, not the user, and they are in `ops` behind
@@ -53,7 +53,7 @@ export const cardControlsOutput = z.object({
  * `socket.live-issuer`, a card-scheme sponsor and an issuing BIN, and is a
  * contract rather than code.
  *
- * ── EVERY SURFACE SAYS WHAT IT IS ──────────────────────────────────────────
+ * ── EVERY SURFACE SAYS WHAT IT IS
  *
  * `simulated` is on the card output and it is not optional. A screen rendering
  * a card from this router cannot accidentally present it as a real one, and a

@@ -211,8 +211,6 @@ export class WithdrawalApprovalService {
     this.now = deps.now ?? (() => new Date());
   }
 
-  // ── policy ────────────────────────────────────────────────────────────────
-
   async setPolicy(actor: string, input: SetPolicyInput): Promise<PolicyView> {
     const [row] = await this.deps.sql<PolicyRow[]>`
       INSERT INTO pay.withdrawal_approval_policy_events
@@ -268,8 +266,6 @@ export class WithdrawalApprovalService {
       });
     }
   }
-
-  // ── submit ────────────────────────────────────────────────────────────────
 
   async propose(userId: string, input: ProposeInput): Promise<RequestView> {
     const amount = parseAmount(input.amount);
@@ -349,8 +345,6 @@ export class WithdrawalApprovalService {
     return this.view(userId, (await this.byId(this.deps.sql, request.id))!);
   }
 
-  // ── decide ────────────────────────────────────────────────────────────────
-
   async approve(approverId: string, requestId: string): Promise<RequestView> {
     const request = await this.load(requestId);
     await this.assertMayDecide(approverId, request);
@@ -419,8 +413,6 @@ export class WithdrawalApprovalService {
     return this.view(userId, (await this.byId(this.deps.sql, requestId))!);
   }
 
-  // ── reads ─────────────────────────────────────────────────────────────────
-
   /** The initiator, or an eligible approver of the request's team. Anyone else reads the same as no request. */
   async get(viewerId: string, requestId: string): Promise<RequestView> {
     const request = await this.byId(this.deps.sql, requestId);
@@ -456,8 +448,6 @@ export class WithdrawalApprovalService {
        ORDER BY created_at DESC, id DESC LIMIT ${limit}`;
     return Promise.all(rows.map((r) => this.view(viewerId, r)));
   }
-
-  // ── sweep ─────────────────────────────────────────────────────────────────
 
   /**
    * One pass of the due work, safe to repeat: expire pending requests past their time, finish any release a crash left
@@ -515,8 +505,6 @@ export class WithdrawalApprovalService {
     }
     return result;
   }
-
-  // ── internals ─────────────────────────────────────────────────────────────
 
   /**
    * Run the frozen terms. An unknown ledger or rail outcome leaves the request `approved` so the same terms run again under
