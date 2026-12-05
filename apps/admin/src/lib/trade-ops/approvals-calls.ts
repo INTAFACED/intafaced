@@ -54,7 +54,6 @@ export async function readRestrictionHistory(ctx: TradeCtx, userId: string, limi
   );
 }
 
-
 /**
  * The hash identity stores for a restriction proposal and an approver must repeat. Same canonical function the
  * merchant controls use (`founderChangeHash`): sorted keys, fixed collation, so the machine never changes it.

@@ -87,7 +87,6 @@ const BAD_NAME = /[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028\u202
 
 export const nameProblem = (value: string) => [...value.trim()].length > 120 || BAD_NAME.test(value.trim());
 
-
 /** A fresh request id. It is the key that makes a retry safe, so it is never made without randomness: no crypto, no id. */
 export function newRequestId(): string {
   const c = globalThis.crypto;
@@ -142,7 +141,6 @@ export const compareAmounts = (a: string, b: string) => {
   const y = parseAmount(b);
   return x === y ? 0 : x < y ? -1 : 1;
 };
-
 
 export const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
 
