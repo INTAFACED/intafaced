@@ -39,7 +39,7 @@ export function legIssues(leg: Leg): LegIssues {
   return issues;
 }
 
-export function legsReady(legs: readonly Leg[]): boolean {
+function legsReady(legs: readonly Leg[]): boolean {
   return legs.length > 0 && legs.every((leg) => Object.keys(legIssues(leg)).length === 0);
 }
 

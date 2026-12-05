@@ -77,7 +77,7 @@ export function auditRowsFromApprovalLog(log: readonly ApprovalLogEntry[]): Audi
 }
 
 export type TimeWindow = 'all' | '1h' | '24h' | '7d';
-export const WINDOW_MS: Record<Exclude<TimeWindow, 'all'>, number> = { '1h': 3_600_000, '24h': 86_400_000, '7d': 604_800_000 };
+const WINDOW_MS: Record<Exclude<TimeWindow, 'all'>, number> = { '1h': 3_600_000, '24h': 86_400_000, '7d': 604_800_000 };
 export const WINDOW_LABEL: Record<TimeWindow, string> = { all: 'Any time', '1h': 'Last hour', '24h': 'Last 24 hours', '7d': 'Last 7 days' };
 
 export interface AuditFilter {

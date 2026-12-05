@@ -23,6 +23,7 @@ import { alertSymbolOf as symbolOf, isOpenPriceAlert } from '../../charts/alerts
 import { deskAlertsCopy } from './alerts-copy';
 import { conditionOf, firingsOf, useDeskAlerts, useDeskTriggers } from './desk-alerts-read';
 import { CloseKey, OverlayIcon } from './overlay-parts';
+import { useLeaving, type Leaving } from './leaving';
 import { usePopover } from './popover';
 import { isPrice, stepPrice } from './price-step';
 import './alerts.css';
@@ -31,7 +32,7 @@ import './alerts.css';
  * What the alert dialog is doing: adding an alert (on the market of the chart that opened it, else the desk's, unless the
  * person names another) or editing one.
  */
-export type AlertDialogState = { mode: 'create'; symbol?: string } | { mode: 'edit'; alert: PriceAlert };
+export type AlertDialogState = { mode: 'create'; symbol?: string; price?: string } | { mode: 'edit'; alert: PriceAlert };
 
 /**
  * The perp desk's alerts: the panel the top bar's bell opens (the alerts that fired, the person's open ones, their empty state and Add alert)
@@ -65,7 +66,8 @@ export function DeskAlerts({
     hub.current?.focus({ preventScroll: true });
   };
   const { id, key } = usePopover(panel || dialog !== null, dialog ? closeDialog : closePanel, '[data-testid="perps-alerts-bell"]');
-  if (!panel && !dialog) return null;
+  const leave = useLeaving(panel || null);
+  if (!leave.shown && !dialog) return null;
   return (
     <div
       id={id}
@@ -82,20 +84,21 @@ export function DeskAlerts({
           userId={userId}
           market={market}
           perps={perps}
-          panel={panel}
+          panel={leave.shown !== null}
+          leave={leave}
           dialog={dialog}
           setDialog={setDialog}
           closeDialog={closeDialog}
           hub={hub}
         />
       ) : (
-        <SignedOut />
+        <SignedOut leave={leave} />
       )}
     </div>
   );
 }
 
-function SignedOut() {
+function SignedOut({ leave }: { leave: Leaving }) {
   const { t } = deskAlertsCopy.useCopy();
   const here = typeof location === 'undefined' ? '/trade/perps' : location.pathname + location.search;
   return (
@@ -104,7 +107,8 @@ function SignedOut() {
       role="dialog"
       aria-label={t('Alerts')}
       data-testid="perps-alerts"
-      ref={focusOnOpen}
+      ref={leave.leaving ? leave.ref : focusOnOpen}
+      {...leave.marks}
       tabIndex={-1}
     >
       <HubHead />
@@ -125,6 +129,7 @@ function SignedIn({
   market,
   perps,
   panel,
+  leave,
   dialog,
   setDialog,
   closeDialog,
@@ -135,6 +140,8 @@ function SignedIn({
   market: VenueMarket;
   perps: readonly VenueMarket[];
   panel: boolean;
+  /** The panel's way out: while it leaves it stays drawn, inert, until its motion has played. */
+  leave: Leaving;
   dialog: AlertDialogState | null;
   setDialog: (next: AlertDialogState | null) => void;
   closeDialog: () => void;
@@ -152,18 +159,20 @@ function SignedIn({
   if (tab === null && list.data && (triggers.data || triggers.failure)) {
     setTab(firingsOf(list.data.items, triggers.data?.items ?? []).length > 0 ? 'activity' : 'manage');
   }
+  const { leaving, ref: going } = leave;
   const hubRef = useCallback(
     (el: HTMLElement | null) => {
       hub.current = el;
-      focusOnOpen(el);
+      if (leaving) going(el);
+      else focusOnOpen(el);
     },
-    [hub],
+    [hub, leaving, going],
   );
   return (
     <>
       {dialog ? (
         <AlertDialog
-          key={dialog.mode === 'edit' ? dialog.alert.id : `create:${dialog.symbol ?? market.symbol}`}
+          key={dialog.mode === 'edit' ? dialog.alert.id : `create:${dialog.symbol ?? market.symbol}:${dialog.price ?? ''}`}
           api={api}
           userId={userId}
           market={market}
@@ -182,6 +191,7 @@ function SignedIn({
       {panel ? (
         <AlertsPanel
           hubRef={hubRef}
+          marks={leave.marks}
           api={api}
           list={resource}
           reload={list.reload}
@@ -222,6 +232,7 @@ function HubHead({ add }: { add?: () => void }) {
  */
 function AlertsPanel({
   hubRef,
+  marks,
   api,
   list,
   reload,
@@ -234,6 +245,7 @@ function AlertsPanel({
   edit,
 }: {
   hubRef: (el: HTMLElement | null) => void;
+  marks: Leaving['marks'];
   api: ApiClient;
   list: ListResource;
   reload: () => void;
@@ -272,6 +284,7 @@ function AlertsPanel({
       aria-label={t('Alerts')}
       data-testid="perps-alerts"
       ref={hubRef}
+      {...marks}
       tabIndex={-1}
     >
       <HubHead add={list.status === 'ready' ? add : undefined} />
@@ -416,7 +429,9 @@ function AlertDialog({
     const mark = listed(name)?.mark;
     return mark?.known ? mark.value : null;
   };
-  const [price, setPrice] = useState(editing ? editing.targetPrice : (markOf(start) ?? ''));
+  const [price, setPrice] = useState(
+    editing ? editing.targetPrice : ((state.mode === 'create' ? state.price : undefined) ?? markOf(start) ?? ''),
+  );
   const [targetSetByPerson, setTargetSetByPerson] = useState(editing !== null);
   const changePrice = (next: string) => {
     setTargetSetByPerson(true);

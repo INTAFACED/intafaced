@@ -467,11 +467,14 @@ test(`${J} #3 waits for every leg to finish: "All clear" only after the venue's 
     .or(blotter.getByRole('button', { name: 'Positions', exact: true }))
     .first()
     .click();
-  // Capture the step picture while "All clear" and its read-back time are on screen, before opening the rooms.
+  // Capture the step picture while "All clear" and its read-back time are on screen, before opening the rooms: the verdict
+  // line sits under the legs in the account panel's own scroll, so it is brought into view first.
+  await verdict.scrollIntoViewIfNeeded();
   await stepPicture();
 
-  // The positions room (/trade/positions), read from the venue: empty, with its venue timestamp and no alert.
-  await page.goto('/trade/positions');
+  // The positions room (/trade/positions, now the desk's Positions panel, its All venues tab), read from the venue: empty,
+  // with its venue timestamp and no alert.
+  await page.goto('/trade/futures?open=positions');
   const posWallet = page.getByTestId('venue-wallet-address');
   await connectWhenAsked(page, posWallet);
   await expect(posWallet).toHaveText(owner);

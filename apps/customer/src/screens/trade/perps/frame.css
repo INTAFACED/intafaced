@@ -61,11 +61,7 @@
 :where(.rd) .topbar-place {
   display: contents;
 }
-:where(.rd) .topbar-icon:hover,
-:where(.rd) .topbar-icon[aria-expanded='true'],
-:where(.rd) .chrome-btn:hover,
-:where(.rd) .plus-btn:hover,
-:where(.rd) .tab-glyph:hover {
+:where(.rd) .topbar-icon[aria-expanded='true'] {
   color: var(--text);
 }
 /* Add panel: its words on a computer, its icon on a phone. */

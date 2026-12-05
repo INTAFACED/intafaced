@@ -5,10 +5,6 @@
     "apps/customer/src/screens/trade/futures/index.tsx": 3
   },
   "garden/no-raw-control": {
-    "apps/customer/src/app/AccountMenu.tsx": 4,
-    "apps/customer/src/app/SessionNotice.tsx": 1,
-    "apps/customer/src/app/TopBar.tsx": 1,
-    "apps/customer/src/app/TopSearch.tsx": 1,
     "apps/customer/src/features/account/AccountAppeals.tsx": 1,
     "apps/customer/src/features/account/ApiKeyCreate.tsx": 2,
     "apps/customer/src/features/account/Authenticator.tsx": 1,
@@ -149,7 +145,7 @@
     "apps/customer/src/features/trade/orders/FuturesOrdersRoom.tsx": 2,
     "apps/customer/src/features/trade/orders/OrderHistoryRoom.tsx": 1,
     "apps/customer/src/features/trade/orders/VenueOrders.tsx": 1,
-    "apps/customer/src/features/trade/positions/PositionsRoom.tsx": 7,
+    "apps/customer/src/features/trade/positions/AllVenuesPositions.tsx": 7,
     "apps/customer/src/features/trade/PriceAlerts.tsx": 2,
     "apps/customer/src/features/trade/TradeRoutes.tsx": 1,
     "apps/customer/src/features/trade/TradingTools.tsx": 7,

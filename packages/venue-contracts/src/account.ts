@@ -92,6 +92,26 @@ export type VenueOrderStatus =
   /** Sent, not yet acknowledged. May or may not exist at the venue. */
   'pending' | 'open' | 'partially_filled' | 'filled' | 'canceled' | 'rejected' | 'expired';
 
+/**
+ * Whether each venue order status is final: the venue will fill or cancel nothing more of it. The one list of the venue's
+ * final statuses, spelled as the venue spells them (`canceled`); a status added to `VenueOrderStatus` fails to compile
+ * here until it is given a value.
+ */
+export const VENUE_ORDER_FINAL = {
+  pending: false,
+  open: false,
+  partially_filled: false,
+  filled: true,
+  canceled: true,
+  rejected: true,
+  expired: true,
+} as const satisfies Record<VenueOrderStatus, boolean>;
+
+/** A status read off the wire as a string, checked against the venue's own spellings: any other spelling is not one. */
+export function isVenueOrderStatus(status: string): status is VenueOrderStatus {
+  return Object.hasOwn(VENUE_ORDER_FINAL, status);
+}
+
 export type VenueOrderType = 'limit' | 'market';
 
 export interface VenueOrder {

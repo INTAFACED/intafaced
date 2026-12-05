@@ -1,6 +1,6 @@
-import { node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
+import { LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../tests/demo-world/index.mjs';
 
 useDemoNode();
@@ -41,12 +41,13 @@ for (const [width, height, place] of [
       return route.fulfill({ status: answer.status, json: { ...answer.json, value } });
     });
     await page.goto('/trade/perps');
-    await connectDemoWallet(page, { signedIn: true });
+    await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
-    // Chart focus has the ticket in the window; Trade has it below, so an order opens it over the desk.
-    if (place === 'docked') await page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true }).click();
-    else await page.getByTestId('perps-chart-long').click();
+    // Chart focus has the ticket in the window; Options has it below, so an order opens it over the desk.
+    const layout = place === 'docked' ? 'Chart focus' : 'Options';
+    await page.getByTestId('perps-layouts').getByRole('button', { name: layout, exact: true }).click();
+    if (place !== 'docked') await page.getByTestId('perps-chart-long').click();
     await expect(page.getByTestId('perps-floating-ticket')).toHaveCount(place === 'docked' ? 0 : 1);
     const ticket = page.getByTestId('perps-ticket');
     await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();

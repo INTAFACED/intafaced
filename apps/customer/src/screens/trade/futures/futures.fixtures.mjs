@@ -5,7 +5,7 @@
 // end to end. The real local service lists no futures market, which is why this exists (tasks/TRFUT-BACKEND-NEEDS.md #1).
 import { markets as spotMarkets, candles, scaled, plain } from '../desk/desk.fixtures.mjs';
 
-export const SYMBOL = 'BTC/USDT:USDT';
+const SYMBOL = 'BTC/USDT:USDT';
 const SCALE = 10n ** 18n;
 const mul = (a, b) => (a * b) / SCALE;
 const div = (a, b) => (a * SCALE) / b;
@@ -13,7 +13,7 @@ const MARK = '65000';
 const LEVERAGE_CAP = '20';
 const MAINT_RATE = '0.005';
 
-export const futuresMarket = () => ({
+const futuresMarket = () => ({
   id: SYMBOL,
   symbol: SYMBOL,
   base: 'BTC',
@@ -55,7 +55,7 @@ export const futuresMarket = () => ({
 });
 
 /** One wire position. Money fields are exact decimal strings. */
-export function wirePosition({
+function wirePosition({
   id,
   side = 'long',
   size = '0.1',

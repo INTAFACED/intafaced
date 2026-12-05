@@ -5,7 +5,7 @@ import { Button, Field, TextArea } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import type { Refusal, RoomState } from '@intafaced/ui/lit/templates';
 import { APPEAL_TEXT_MAX, type Appeal } from '@intafaced/contracts/identity-appeals';
-import { useSession } from '../session';
+import { OwnerPasskey, useSession, type PasskeyAssertion } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { appealSignedOutCopy } from './appeal-signed-out-copy';
 import { IDENTITY_ACCOUNT_APPEAL_SUBMIT_SIGNED_OUT } from '@intafaced/contracts/identity-account-appeal-procedures';
@@ -24,7 +24,7 @@ const APPEAL_REFUSALS = new Set([
 
 /**
  * /appeal : a staff-frozen person's appeal (I-account-lifecycle-12, J-identity-11 #5), on the flow template. They cannot
- * sign in, so the form takes the sign-in name and password, which identity checks exactly as sign-in does (a wrong one is
+ * sign in, so the form takes the sign-in name and the password or a passkey, which identity checks exactly as sign-in does (a wrong one is
  * the sign-in refusal), and files an appeal of the freeze. Nothing here signs in or lifts anything; staff decide and the
  * person is mailed the decision. The password is never kept by the page after it is sent. A refusal is the template's.
  */
@@ -38,24 +38,34 @@ export function AppealSignedOut() {
   // One key per appeal being written: a retry after a lost answer is the same appeal.
   const requestKey = useRef<string>(crypto.randomUUID());
   const mounted = useMounted();
+  const formRef = useRef<HTMLFormElement | null>(null);
 
-  async function send(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy) return;
-    const form = new FormData(event.currentTarget);
+  function written() {
+    const form = new FormData(formRef.current ?? undefined);
     const identifier = String(form.get('appeal-identifier') ?? '').trim();
-    const password = String(form.get('appeal-password') ?? '');
     const text = String(form.get('appeal-text') ?? '').trim();
-    if (!identifier || !password || !text) return setMissing(true);
+    return identifier && text ? { identifier, text } : null;
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const password = String(new FormData(event.currentTarget).get('appeal-password') ?? '');
+    if (!password) return setMissing(true);
+    void send({ password });
+  }
+
+  async function send(proof: { password: string } | { passkey: PasskeyAssertion }) {
+    if (busy) return;
+    const appeal = written();
+    if (!appeal) return setMissing(true);
     setMissing(false);
     setBusy(true);
     setFailed(null);
-    const passwordField = event.currentTarget.elements.namedItem('appeal-password');
+    const passwordField = formRef.current?.elements.namedItem('appeal-password');
     if (passwordField instanceof HTMLInputElement) passwordField.value = '';
     const answer = await api.call(IDENTITY_ACCOUNT_APPEAL_SUBMIT_SIGNED_OUT, {
-      identifier,
-      password,
-      text,
+      ...appeal,
+      ...proof,
       clientRequestId: requestKey.current,
     });
     if (!mounted.current) return;
@@ -95,7 +105,7 @@ export function AppealSignedOut() {
             </a>
           </div>
         ) : (
-          <form className="lt-stack" onSubmit={(e) => void send(e)} data-testid="appeal-signed-out__form" noValidate>
+          <form className="lt-stack" ref={formRef} onSubmit={submit} data-testid="appeal-signed-out__form" noValidate>
             <p>{t('intro')}</p>
             <Field id="appeal-identifier" name="appeal-identifier" label={t('identifier')} autoComplete="username" />
             <Field
@@ -117,6 +127,15 @@ export function AppealSignedOut() {
             <Button tone="primary" type="submit" disabled={busy}>
               {busy ? t('sending') : t('send')}
             </Button>
+            <OwnerPasskey
+              disabled={busy}
+              identifier={() => {
+                const appeal = written();
+                setMissing(!appeal);
+                return appeal?.identifier ?? null;
+              }}
+              onAnswer={(passkey) => void send({ passkey })}
+            />
           </form>
         )
       }
