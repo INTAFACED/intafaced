@@ -11,7 +11,10 @@ import {
   type UserVenueOrder,
   type UserVenueOrderRecord,
   type UserVenuePosition,
+  type PreparedVenueAction,
   type VenueCandle,
+  type VenueIntent,
+  type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import {
   candlesCover,
@@ -24,6 +27,7 @@ import {
   type JournalVenue,
 } from './trade-journal.js';
 import { InMemoryTradeJournalStore } from './trade-journal-store.js';
+import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 
 const at = (hhmmss: string) => new Date(`2026-11-20T${hhmmss}.000Z`);
 
@@ -681,33 +685,30 @@ describe('trade journal: the read and its own record', () => {
  * And a short of 1 @ 100, stop 105 moved to 110, the 10:02 high 106 reaching 105, bought back @ 97: net 2.8. Stopped −5.2.
  */
 describe('trade journal: the "keeping my rules" line (J-portfolio-19)', () => {
-  const trip = (side: 'long' | 'short', exit: string) =>
-    roundTrips(
-      [
-        fill({
-          fillId: 'r1',
-          venueClientOrderId: '0xentry',
-          symbol: 'SOL-PERP',
-          side: side === 'long' ? 'buy' : 'sell',
-          price: a('100'),
-          amount: a('1'),
-          venueFee: a('0.1'),
-          filledAt: at('10:00:10'),
-        }),
-        fill({
-          fillId: 'r2',
-          symbol: 'SOL-PERP',
-          side: side === 'long' ? 'sell' : 'buy',
-          price: a(exit),
-          amount: a('1'),
-          venueFee: a('0.1'),
-          // The venue's realised result on the close: (exit − 100) × 1, the other way on a short.
-          realisedPnl: side === 'long' ? sub(a(exit), a('100')) : sub(a('100'), a(exit)),
-          filledAt: at('10:03:10'),
-        }),
-      ],
-      new Map(),
-    )[0]!;
+  const tripFills = (side: 'long' | 'short', exit: string): UserVenueFill[] => [
+    fill({
+      fillId: 'r1',
+      venueClientOrderId: '0xentry',
+      symbol: 'SOL-PERP',
+      side: side === 'long' ? 'buy' : 'sell',
+      price: a('100'),
+      amount: a('1'),
+      venueFee: a('0.1'),
+      filledAt: at('10:00:10'),
+    }),
+    fill({
+      fillId: 'r2',
+      symbol: 'SOL-PERP',
+      side: side === 'long' ? 'sell' : 'buy',
+      price: a(exit),
+      amount: a('1'),
+      venueFee: a('0.1'),
+      // The venue's realised result on the close: (exit − 100) × 1, the other way on a short.
+      realisedPnl: side === 'long' ? sub(a(exit), a('100')) : sub(a('100'), a(exit)),
+      filledAt: at('10:03:10'),
+    }),
+  ];
+  const trip = (side: 'long' | 'short', exit: string) => roundTrips(tripFills(side, exit), new Map())[0]!;
   // The closing minute's candle is the close's own print, so the candles hold every fill.
   const candles = (low: string, high: string, exit: string) => [
     candle('10:00', '99', '101'),
@@ -726,6 +727,84 @@ describe('trade journal: the "keeping my rules" line (J-portfolio-19)', () => {
     const t = trip(side, exit);
     return journalTrade(t, plannedLevels(t, orders), { candles: c, funding: [], warned }).rules;
   };
+
+  it('a stop widened in place (the venue reports only where it stands now) and then hit is capped at the stop it was placed with (#13683)', async () => {
+    const owner = '0x1111111111111111111111111111111111111111';
+    const venueId = 'test-venue';
+    const account = { venueId, owner, subAccount: null };
+    const doorActions = new InMemoryPreparedActionStore();
+    const took: VenueSubmitOutcome = { definite: true, accepted: true, venueRef: null, order: null, asOf: at('10:00:00') };
+    const act = async (key: string, intent: VenueIntent, when: Date, outcome: VenueSubmitOutcome, cloid: string | null = null) => {
+      const prepared = partial<PreparedVenueAction>({ venueId, account, intent, venueClientOrderId: cloid, builderFee: null });
+      await doorActions.insertOnce('user-1', key, prepared, when);
+      await doorActions.signOnce('user-1', key, { digest: '0x', signature: '0x', signedBy: owner } as never, when);
+      await doorActions.recordOutcome('user-1', key, outcome);
+    };
+    // Placed at 95 with the entry, then moved in place to 90 (a widened stop); a later move the venue refused counts nothing.
+    await act(
+      'order:sl',
+      {
+        kind: 'place_order',
+        symbol: 'SOL-PERP',
+        side: 'sell',
+        type: 'market',
+        amount: a('1'),
+        price: a('80'),
+        timeInForce: 'IOC',
+        reduceOnly: true,
+        clientOrderKey: 'sl',
+        builderFee: null,
+        trigger: { price: a('95'), source: 'mark', role: 'stop_loss' },
+      } as VenueIntent,
+      at('10:00:10'),
+      took,
+      '0xstop',
+    );
+    const move = (to: string): VenueIntent => ({
+      kind: 'move_trigger',
+      symbol: 'SOL-PERP',
+      venueClientOrderId: '0xSTOP',
+      triggerPrice: a(to),
+      price: a(to),
+    });
+    await act(`trigger-move:${owner}:0xstop:90`, move('90'), at('10:01:00'), took);
+    await act(`trigger-move:${owner}:0xstop:85`, move('85'), at('10:01:30'), {
+      definite: true,
+      accepted: false,
+      refusal: { venueId, code: 'venue_rejected', detail: 'TEST refusal' } as never,
+      asOf: at('10:01:30'),
+    });
+
+    // The venue's history holds one stop order, at its trigger now (90), placed when it was first placed. The price fell
+    // through the first stop (95) to 92 and the trade closed there: minus 1R (5) less fees (0.2).
+    const inPlace = trigger('SOL-PERP', 'sell', 'stop_loss', '90', at('10:00:10'), '0xentry');
+    const stopOrder = { ...inPlace, order: { ...inPlace.order, venueClientOrderId: '0xstop' } };
+    const asOf = at('10:10:00');
+    const v = partial<JournalVenue>({
+      venue: partial<UserVenueDescriptor>({ id: venueId, displayName: 'TEST venue', proofLevel: 'simulator' }),
+      markets: async () => ({ venueId, asOf, value: [partial<UserVenueMarket>({ symbol: 'SOL-PERP', kind: 'perpetual' })] }),
+      fills: async () => ({ venueId, asOf, value: tripFills('long', '92') }),
+      positions: async () => ({ venueId, asOf, value: [] }),
+      orderHistory: async () => ({ venueId, asOf, value: [stopOrder] }),
+      fundingPayments: async () => ({ venueId, asOf, value: [] }),
+      candles: async () => ({ venueId, asOf, value: candles('92', '100', '92') }),
+    });
+    const deps = {
+      venue: async () => v,
+      account: async () => account,
+      ownWallets: async () => [account],
+      store: new InMemoryTradeJournalStore(),
+      now: () => asOf,
+      doorActions,
+    };
+    const j = tradeJournalSchema.parse(await readTradeJournal(deps, { owner, since: at('09:00:00').toISOString(), limit: 10 }, 'user-1'));
+    expect(j.trades).toHaveLength(1);
+    const t = j.trades[0]!;
+    expect(t.plannedStop).toBe('95');
+    expect(t.rules).toEqual({ verdict: 'capped', netPnl: '-5.2', oneR: '5', widenedStop: '90', dailyLoss: null });
+    expect(j.totals.rulesNetPnl).toBe('-5.2');
+    expect(t.netPnl).toBe('-8.2');
+  });
 
   it('a widened stop that lost more than 1R is capped at its first stop: minus 1R less its fees', () => {
     const r = rules('long', '92', candles('92', '100', '92'), stops('long', '95', '90'));

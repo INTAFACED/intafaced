@@ -1234,6 +1234,7 @@ export const appRouter = createTradeRouter(
         now: () => new Date(),
         // The warnings the daily loss limit gave, for the "keeping my rules" line (J-portfolio-19 #4).
         warned: (key) => dailyLossStore.warned(key),
+        doorActions: userVenueStore,
       }
     : null,
   venueDailyLoss,
