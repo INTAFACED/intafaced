@@ -74,15 +74,13 @@ export const ACADEMY_TEST_RECEIVER = '0x7e57ac4d00000000000000000000000000000007
  */
 export const ACADEMY_REFUND_SIGNER_URL = `http://${HOST}:${CHAIN_PORTS.relay}/academy-refund`;
 /** SmartAccount.executeWithSession's selector: the one call a session key can make, and the only call this signer sends. */
-export const EXECUTE_WITH_SESSION_SELECTOR = '0xbd210fed';
-/** The TEST pay-in partner's delivery (svc-bank's BANK_PAYIN_SIM_DELIVER_URL on the stack). */
-export const PAYIN_DELIVER_URL = `http://${HOST}:${CHAIN_PORTS.relay}/payin-deliver`;
+const EXECUTE_WITH_SESSION_SELECTOR = '0xbd210fed';
 /** The TEST pay-in partner's own address on this anvil: impersonated, it sends each delivery. */
-export const PAYIN_PARTNER = '0x0000000000000000000000000000000000ba1d01';
+const PAYIN_PARTNER = '0x0000000000000000000000000000000000ba1d01';
 /** The TEST chain's TEST USD (services/svc-protocol/scripts/seed-test-chain.ts TEST_TOKENS.USD): the USDC it delivers. */
 const PAYIN_TOKENS = { USDC: { address: '0x000000000000000000000000000000000000d011', decimals: 6 } };
 /** FeeTokenRelay.swap's selector: the one call the TEST relayer sends. */
-export const RELAY_SWAP_SELECTOR = '0xff292559';
+const RELAY_SWAP_SELECTOR = '0xff292559';
 /**
  * A second LOCAL TEST network (chain id 31337, "Local test chain"), so the explorer's search has two networks to look a
  * hash up on (J-dex-protocol-09 #10). Nothing is seeded on it; it has its own gate, which a journey may shut alone.
