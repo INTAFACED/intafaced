@@ -116,7 +116,7 @@ const REFUSAL_WORDS: Record<string, PlainKey> = {
 };
 const TRADE_CODES: ReadonlySet<string> = new Set([...NAVIGATOR_TRADE_REFUSALS, 'rail.crypto']);
 /** True for a refusal the Navigator's trade rule gives, which this room words itself. */
-export const isNavigatorTradeRefusal = (failure: Extract<ApiResult<unknown>, { ok: false }>) =>
+const isNavigatorTradeRefusal = (failure: Extract<ApiResult<unknown>, { ok: false }>) =>
   TRADE_CODES.has(failure.message) || (failure.code !== undefined && TRADE_CODES.has(failure.code));
 
 /** A trade ask refused by name, before anything was signed. Above the cap, it names the cap the person signed. */

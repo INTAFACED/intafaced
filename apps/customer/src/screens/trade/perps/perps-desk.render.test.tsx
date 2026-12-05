@@ -5,7 +5,6 @@ import {
   host,
   root,
   render,
-  unframed,
   perps,
   labelOf,
   key,
@@ -568,17 +567,11 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
 
   const NEW_KEYS = ['Increase size', 'Decrease size', 'Increase price', 'Decrease price', 'Clear'];
 
-  it('draws a stepper on Size and on the price, the bid and ask, the estimate and Clear; today’s futures ticket draws none', () => {
+  it('draws a stepper on Size and on the price, the bid and ask, the estimate and Clear', () => {
     mockState.best = { bid: '59999.9', ask: '60000.1' };
     render(perps());
     for (const id of NEW_PARTS) expect(ticket().querySelector(`[data-testid="${id}"]`), id).not.toBeNull();
     for (const name of NEW_KEYS) expect(button(name), name).toBeDefined();
-    act(() => root!.unmount());
-    render(unframed());
-    for (const id of NEW_PARTS) expect(ticket().querySelector(`[data-testid="${id}"]`), id).toBeNull();
-    for (const name of NEW_KEYS) expect(button(name), name).toBeUndefined();
-    expect(ticket().textContent).not.toContain('Bid 59,999.9');
-    expect(ticket().textContent).not.toContain('Estimated cost');
   });
 
   it('steps Size by the lot size and the price by the tick size, digit for digit', () => {

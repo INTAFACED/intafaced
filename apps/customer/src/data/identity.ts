@@ -22,13 +22,11 @@ import {
 import { IDENTITY_RECIPIENTS_LIST } from '@intafaced/contracts/identity-recipients-procedures';
 import type { ApiClient, ApiResult } from '../shared/api';
 
-export { HANDLE_LOOKUP_RATE_LIMITED };
-
 /** A screen shows a handle only when there is one: an empty one reads as an unverified answer, never as a blank name. */
 export const handleNamed = (reply: object): boolean => !('handle' in reply) || reply.handle !== '';
 
 /** Same rule as sign-up: 3 to 32 letters, numbers or underscores. */
-export const HANDLE_PATTERN = /^[a-zA-Z0-9_]{3,32}$/;
+const HANDLE_PATTERN = /^[a-zA-Z0-9_]{3,32}$/;
 
 export type MeOutcome =
   | { kind: 'ok'; userId: string; handle: string; emailVerified?: boolean }
@@ -51,7 +49,7 @@ export function cleanHandle(raw: string): string | null {
 }
 
 /** 404 and 501 on a procedure mean the server is older than the client, not that the request was bad. */
-export function procedureMissing(result: Extract<ApiResult<unknown>, { ok: false }>): boolean {
+function procedureMissing(result: Extract<ApiResult<unknown>, { ok: false }>): boolean {
   return result.reason === 'not_mounted' || result.reason === 'not_supported' || result.status === 404 || result.status === 501;
 }
 
@@ -121,8 +119,8 @@ export async function fetchSavedRecipients(api: ApiClient, signal?: AbortSignal)
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const PAY_QR_KEY_UNSET = 'identity.qr_key_unset';
-export const PAY_QR_INVALID = 'identity.qr_invalid';
-export const PAY_QR_PAYEE_UNAVAILABLE = 'identity.qr_payee_unavailable';
+const PAY_QR_INVALID = 'identity.qr_invalid';
+const PAY_QR_PAYEE_UNAVAILABLE = 'identity.qr_payee_unavailable';
 
 export type PayQrOutcome = { kind: 'ok'; payload: string } | { kind: 'unset' } | { kind: 'failed' };
 

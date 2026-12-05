@@ -11,6 +11,7 @@ import {
   type UserVenueMarket,
   type UserVenueOrder,
   type VenueSubmitOutcome,
+  VENUE_ORDER_FINAL,
 } from '@intafaced/venue-contracts';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertPlaceEligible } from '../spot/place-eligibility.js';
@@ -232,7 +233,6 @@ export interface SpotConditionalsDeps {
 
 const DECIMAL_RE = /^\d+(\.\d+)?$/;
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-const FINAL: ReadonlySet<string> = new Set(['filled', 'canceled', 'rejected', 'expired']);
 /**
  * How long a new OCO's take profit belongs to the request that created it: the engine's pass leaves it alone that long,
  * so the two never send the same key at once, and finishes it after, when that request stopped short (a crash).
@@ -609,7 +609,7 @@ export class VenueSpotConditionals {
       }
       if (row.status === 'fired' && row.kind === 'stop_limit') {
         const sent = await this.orderOf(row, spotKeys.fire(row));
-        if (sent?.state === 'accepted' && sent.order && !FINAL.has(sent.order.status)) {
+        if (sent?.state === 'accepted' && sent.order && !VENUE_ORDER_FINAL[sent.order.status]) {
           const done = await this.cancelOnVenue(row, spotKeys.fire(row));
           if (!done) pending.push(row.id);
         }
@@ -866,12 +866,13 @@ export class VenueSpotConditionals {
     // A fired stop-limit whose limit order still rests on the venue: that order is cancelled there, releasing its lock.
     if (row.status === 'fired' && row.kind === 'stop_limit') {
       const sent = await this.orderOf(row, spotKeys.fire(row));
-      if (sent?.state === 'accepted' && sent.order && !FINAL.has(sent.order.status)) await this.cancelOnVenue(row, spotKeys.fire(row));
+      if (sent?.state === 'accepted' && sent.order && !VENUE_ORDER_FINAL[sent.order.status])
+        await this.cancelOnVenue(row, spotKeys.fire(row));
       return this.view(row, new Map());
     }
     if (row.status === 'failed' && (row.kind === 'oco' || row.kind === 'bracket')) {
       const tp = await this.orderOf(row, this.exitKey(row));
-      if (tp?.state === 'accepted' && tp.order && !FINAL.has(tp.order.status)) {
+      if (tp?.state === 'accepted' && tp.order && !VENUE_ORDER_FINAL[tp.order.status]) {
         await this.cancelOnVenue(row, this.exitKey(row));
         return this.view(row, new Map());
       }
@@ -973,7 +974,7 @@ export class VenueSpotConditionals {
   private async takeProfitEnded(row: SpotConditional): Promise<boolean> {
     const tp = await this.orderOf(row, this.exitKey(row));
     const order = tp?.state === 'accepted' ? tp.order : null;
-    if (!order || !FINAL.has(order.status)) return false;
+    if (!order || !VENUE_ORDER_FINAL[order.status]) return false;
     const at = this.deps.now();
     if (order.status === 'filled') await this.deps.store.move(row.id, 'open', 'filled', at, { firedAt: at });
     else await this.deps.store.move(row.id, 'open', 'cancelled', at, { cancelReason: 'take_profit_ended' });
@@ -995,7 +996,7 @@ export class VenueSpotConditionals {
       return;
     }
     const order = entry?.state === 'accepted' ? entry.order : null;
-    if (order && FINAL.has(order.status)) {
+    if (order && VENUE_ORDER_FINAL[order.status]) {
       if (order.status === 'filled') await this.deps.store.move(row.id, 'entry', 'filled', at, { firedAt: at });
       else await this.deps.store.move(row.id, 'entry', 'cancelled', at, { cancelReason: 'ended_on_venue' });
       return;
@@ -1017,7 +1018,7 @@ export class VenueSpotConditionals {
       return;
     }
     const order = entry.order;
-    if (!order || !FINAL.has(order.status)) return; // a resting entry waits
+    if (!order || !VENUE_ORDER_FINAL[order.status]) return; // a resting entry waits
     const received = await this.received(row, order);
     if (received === ZERO) {
       await this.deps.store.move(row.id, 'entry', 'cancelled', at, { cancelReason: 'entry_filled_nothing' });
@@ -1078,7 +1079,7 @@ export class VenueSpotConditionals {
     const keys = [this.exitKey(row), spotKeys.leg(row, 'entry')];
     for (const key of keys) {
       const read = await this.orderOf(row, key);
-      if (!read || read.state !== 'accepted' || !read.order || FINAL.has(read.order.status)) {
+      if (!read || read.state !== 'accepted' || !read.order || VENUE_ORDER_FINAL[read.order.status]) {
         if (read && (read.state === 'unknown' || (read.state === 'accepted' && !read.order))) return; // not settled yet
         continue;
       }
@@ -1109,7 +1110,7 @@ export class VenueSpotConditionals {
     if (row.kind === 'oco' || row.kind === 'bracket') {
       const tpKey = this.exitKey(row);
       const tp = await this.orderOf(row, tpKey);
-      if (tp?.state === 'accepted' && tp.order && !FINAL.has(tp.order.status)) {
+      if (tp?.state === 'accepted' && tp.order && !VENUE_ORDER_FINAL[tp.order.status]) {
         const refusal = await this.ownFinalRefusal(row, exitSide, row.exitQuantity ?? row.quantity);
         if (refusal !== null) return this.settle(row, null, `${refusal}; the take profit was left resting`);
         if (!(await this.cancelOnVenue(row, tpKey))) return;
@@ -1173,7 +1174,7 @@ export class VenueSpotConditionals {
   private async settle(row: SpotConditional, order: UserVenueOrder | null, refusal: string | null): Promise<void> {
     const at = this.deps.now();
     // A stop-limit's limit order that rests is sent; a market order that filled nothing failed.
-    if (order && (order.filled !== ZERO || (order.type === 'limit' && !FINAL.has(order.status)) || order.status === 'filled')) {
+    if (order && (order.filled !== ZERO || (order.type === 'limit' && !VENUE_ORDER_FINAL[order.status]) || order.status === 'filled')) {
       await this.deps.store.move(row.id, 'firing', 'fired', at, { firedAt: at });
       return;
     }
@@ -1403,7 +1404,7 @@ export class VenueSpotConditionals {
 /** A venue order's state as a leg reads it: a final order that filled part of itself reads partly filled. */
 function legStatusOf(order: UserVenueOrder): SpotLegStatus {
   if (order.status === 'filled') return 'filled';
-  if (FINAL.has(order.status)) return order.filled !== ZERO ? 'partially_filled' : 'cancelled';
+  if (VENUE_ORDER_FINAL[order.status]) return order.filled !== ZERO ? 'partially_filled' : 'cancelled';
   return order.filled !== ZERO ? 'partially_filled' : 'open';
 }
 
