@@ -53,6 +53,11 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
     useVenueApi: () => ({ ...venueApi({ rest: rest as ApiClient['rest'] } as ApiClient), bestPrices }),
   };
 });
+// The positions table's last-price column reads the venue's tickers, a read with no part in a close: still loading here.
+vi.mock('../../../data', async (original) => ({
+  ...(await original<typeof import('../../../data')>()),
+  useVenueTickers: () => ({ status: 'loading' }),
+}));
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
 vi.mock('../../../features/session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
