@@ -63,6 +63,7 @@ export type ArtifactName =
   | 'LendingSameTxRoundTrip'
   | 'ReenteringBorrowToken'
   | 'PasskeyOwner'
+  | 'PqAccountFactory'
   | 'P256'
   | 'EntryPointGetUserOpHash'
   | 'SovereignNft'

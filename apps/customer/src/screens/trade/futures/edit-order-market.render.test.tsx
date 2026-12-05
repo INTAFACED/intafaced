@@ -89,6 +89,7 @@ describe("an order is edited on its own contract's tick and lot while the desk s
           onBreakeven={() => {}}
           breakevenBusy={false}
           breakevenNote={() => null}
+          desk={{ onTrade: () => {} }}
           only="orders"
         />,
       ),

@@ -401,6 +401,62 @@ function historyArgs(query: Record<string, string | undefined>): Record<string, 
   return filters;
 }
 
+/**
+ * The whole seconds a refused call waits for, when the door refused it only because the venue's request limit holds its
+ * reads (`trade.venue.venue_down` with `retryAfterSeconds`): a wait with a known end, nothing sent. Null for anything else.
+ */
+export function heldReadSeconds(answer: ApiResult<unknown>): number | null {
+  if (answer.ok || answer.code !== 'trade.venue.venue_down') return null;
+  const s = answer.retryAfterSeconds;
+  return typeof s === 'number' && Number.isInteger(s) && s > 0 ? s : null;
+}
+
+/** How long, in all, one preview waits through held reads before it answers with the hold: five minutes. */
+export const PREVIEW_HOLD_WAIT_MAX_MS = 300_000;
+
+/** What a preview does while the venue's request limit holds its reads: told each wait, and stopped by `signal`. */
+export type HoldWait = {
+  /** Told the whole seconds of each wait as it starts, and null once an answer that is not a hold has come. */
+  readonly onWait?: (seconds: number | null) => void;
+  readonly signal?: AbortSignal;
+};
+
+/** Resolves after `ms`, or at once when `signal` is aborted (the shared `sleep` cannot be stopped). */
+function pauseUnlessStopped(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) return resolve();
+    const timer = setTimeout(done, ms);
+    function done() {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', done);
+      resolve();
+    }
+    signal?.addEventListener('abort', done, { once: true });
+  });
+}
+
+/**
+ * One call asked again by itself each time the venue's request limit holds its reads, after the hold the door names,
+ * until it answers otherwise, `signal` stops it, or `PREVIEW_HOLD_WAIT_MAX_MS` has passed. Only for a call that a
+ * held read leaves undone and that is asked again under the same business key: a preview, a prepare (stored under its
+ * `actionKey`), and a protection create (svc-trade reads every market, position and agent before it stores anything,
+ * and stores once per `clientOrderId`). A hold is never a reason to send a submit twice.
+ */
+export async function throughHeldReads<T>(call: () => Promise<ApiResult<T>>, wait: HoldWait = {}): Promise<ApiResult<T>> {
+  let answer = await call();
+  let waitedMs = 0;
+  for (let seconds = heldReadSeconds(answer); seconds !== null; seconds = heldReadSeconds(answer)) {
+    if (wait.signal?.aborted || waitedMs + seconds * 1000 > PREVIEW_HOLD_WAIT_MAX_MS) return answer;
+    wait.onWait?.(seconds);
+    await pauseUnlessStopped(seconds * 1000, wait.signal);
+    if (wait.signal?.aborted) return answer;
+    waitedMs += seconds * 1000;
+    answer = await call();
+  }
+  wait.onWait?.(null);
+  return answer;
+}
+
 export function venueApi(api: ApiClient) {
   const read = <T>(path: string, schema: z.ZodType<T>, query: Record<string, string | undefined>, signal?: AbortSignal) =>
     api.rest(`/venue${path}`, schema, { query, signal });
@@ -453,8 +509,8 @@ export function venueApi(api: ApiClient) {
       read('/book', venueBookReadSchema, { symbol, depth: String(depth) }, signal),
     trades: (symbol: string, limit: number, signal?: AbortSignal) =>
       read('/trades', venueTradesReadSchema, { symbol, limit: String(limit) }, signal),
-    candles: (symbol: string, interval: string, limit: number, signal?: AbortSignal) =>
-      read('/candles', venueCandlesReadSchema, { symbol, interval, limit: String(limit) }, signal),
+    candles: (symbol: string, interval: string, limit: number, signal?: AbortSignal, before?: string) =>
+      read('/candles', venueCandlesReadSchema, { symbol, interval, limit: String(limit), before }, signal),
     gatedList: (signal?: AbortSignal) => read('/gated-list', asOf(z.array(venueGatedContractSchema)), {}, signal),
     balances: (owner: string, signal?: AbortSignal, subAccount?: string, venueId?: string) =>
       ownRead('balances', '/balances', asOf(z.array(venueBalanceSchema)), { owner, subAccount, venueId }, signal),
@@ -587,7 +643,8 @@ export function venueApi(api: ApiClient) {
       ownRead('orderByClientId', '/orders/by-client-id', asOf(venueOrderSchema.nullable()), { owner, clientOrderId, venueId }, signal),
     withdrawal: (owner: string, nonce: string, signal?: AbortSignal) =>
       api.rest(`/venue/withdrawals/${encodeURIComponent(nonce)}`, asOf(venueWithdrawalSchema.nullable()), { query: { owner }, signal }),
-    preview: (owner: string, intent: OrderIntent) => write('/preview', asOf(venuePreviewSchema), { owner, intent }),
+    preview: (owner: string, intent: OrderIntent, wait?: HoldWait) =>
+      throughHeldReads(() => write('/preview', asOf(venuePreviewSchema), { owner, intent }), wait),
     prepare: (input: {
       owner: string;
       /** One of the person's own sub-accounts under `owner`, which the wallet signs for as its owner; omitted is the main account. */
@@ -602,17 +659,19 @@ export function venueApi(api: ApiClient) {
       retryRefused?: boolean;
       instant?: boolean;
     }) =>
-      write('/prepare', preparedAnswerSchema, {
-        ...(input.venueId ? { venueId: input.venueId } : {}),
-        ...(input.subAccount ? { subAccount: input.subAccount } : {}),
-        owner: input.owner,
-        signer: input.signer ?? { role: 'owner', address: input.owner },
-        intent: input.intent,
-        actionKey: input.actionKey ?? null,
-        stepUpApprovalId: input.stepUpApprovalId ?? null,
-        ...(input.retryRefused ? { retryRefused: true } : {}),
-        ...(input.instant ? { instant: true } : {}),
-      }),
+      throughHeldReads(() =>
+        write('/prepare', preparedAnswerSchema, {
+          ...(input.venueId ? { venueId: input.venueId } : {}),
+          ...(input.subAccount ? { subAccount: input.subAccount } : {}),
+          owner: input.owner,
+          signer: input.signer ?? { role: 'owner', address: input.owner },
+          intent: input.intent,
+          actionKey: input.actionKey ?? null,
+          stepUpApprovalId: input.stepUpApprovalId ?? null,
+          ...(input.retryRefused ? { retryRefused: true } : {}),
+          ...(input.instant ? { instant: true } : {}),
+        }),
+      ),
     submit: async (actionKey: string, signature: { digest: string; signature: string; signedBy: string }) => {
       const answer = await write('/submit', submitAnswerSchema, { actionKey, signature });
       // The person's own action changed their fills, balances and positions: the next read from this browser is fresh.
@@ -622,7 +681,8 @@ export function venueApi(api: ApiClient) {
     /** The person's protections: the venue's trigger orders our door sent and our engine's stops (J-derivatives-03). */
     protections: (owner: string, signal?: AbortSignal) => read('/protections', protectionListSchema, { owner }, signal),
     entryExits: (owner: string, signal?: AbortSignal) => api.call(ENTRY_EXITS_LIST, { owner }, { signal }),
-    createProtection: (input: ProtectionRequest) => write('/protections', protectionCreatedSchema, input),
+    createProtection: (input: ProtectionRequest, wait?: HoldWait) =>
+      throughHeldReads(() => write('/protections', protectionCreatedSchema, input), wait),
     cancelProtection: (id: string) => api.rest(`/venue/protections/${encodeURIComponent(id)}`, protectionViewSchema, { method: 'DELETE' }),
     protectionAgent: (owner: string, signal?: AbortSignal) => read('/protection-agent', protectionAgentSchema, { owner }, signal),
     prepareProtectionAgent: (owner: string) => write('/protection-agent/prepare', preparedAnswerSchema, { owner }),
