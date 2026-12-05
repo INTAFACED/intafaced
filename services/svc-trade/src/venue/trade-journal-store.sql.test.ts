@@ -178,7 +178,7 @@ describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', (
     const t0 = new Date('2026-11-28T12:10:00Z');
     const t1 = new Date('2026-11-28T12:20:00Z');
     const since = new Date('2026-11-28T12:00:00Z');
-    // Kept paired wrongly: a phantom on fills p1 and p2, and a trade keyed p3 missing its fill p5. Kept rightly: a trade
+    // Kept paired wrongly: a phantom on fills p1 and p2, and a trade keyed p3 holding a fill it does not own. Kept rightly: a trade
     // closed by the flipping fill x, which the read below starts after its opening fill a1.
     const phantom = { ...trade('p1', '2026-11-28T12:01:00.000Z', true), fillIds: ['p1', 'p2'] };
     const wrong = { ...trade('p3', '2026-11-28T12:03:00.000Z', true), fillIds: ['p3', 'p4'] };
@@ -187,9 +187,9 @@ describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', (
     await store.keep(BOOK, [phantom, wrong, other, closedByFlip], t0);
     await store.keep(OTHER, [phantom], t0);
     await store.keepReplays(BOOK, [{ tradeId: 'p1', complete: true, interval: '1m', bars: [], stops: [] }], t0);
-    // The right pairing: one trade on p0 to p2, p3 with p4 and p5, and the trade the flip x opened.
+    // The right pairing: one trade on p0 to p2, p3 with p5, and the trade the flip x opened.
     const right = { ...trade('p0', '2026-11-28T12:02:00.000Z', true), fillIds: ['p0', 'p1', 'p2'] };
-    const fixed = { ...wrong, fillIds: ['p3', 'p4', 'p5'] };
+    const fixed = { ...wrong, fillIds: ['p3', 'p5'] };
     const openedByFlip = { ...trade('x', '2026-11-28T12:06:00.000Z', true), fillIds: ['x', 'b2'] };
     await store.keep(BOOK, [right, fixed, openedByFlip], t1);
     expect(await store.list(BOOK, since, 10)).toEqual([

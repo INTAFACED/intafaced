@@ -57,9 +57,10 @@ export interface TradeJournalStore {
   /**
    * Keep each trade once, keyed by its first fill. A trade kept with its candles or its funding missing is replaced when
    * `trades` holds it complete (`journalTradeComplete`); a complete one is never changed while its fills stay the same.
-   * A kept trade whose every fill is in `trades` but which is not one of them, fill for fill, was paired wrongly when it
-   * was kept: it is replaced by the one in `trades` (same first fill) or dropped, with its replay. A kept trade with a fill
-   * `trades` do not hold is left alone (`supersededBy`).
+   * A kept trade that one of `trades` starts at its first fill but differs from fill for fill, or whose every fill is in
+   * `trades` with none of them it fill for fill, was paired wrongly when it was kept: it is replaced by the one in `trades`
+   * (same first fill) or dropped, with its replay. Any other kept trade with a fill `trades` do not hold is left alone
+   * (`supersededBy`).
    */
   keep(book: JournalBook, trades: readonly JournalTradeFigures[], at: Date): Promise<void>;
   /** The kept trades closed at or after `since`, newest closed first, at most `limit`. */
@@ -73,8 +74,9 @@ export interface TradeJournalStore {
 const sameFills = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
 
 /**
- * The kept trades `trades` show were paired wrongly: every fill of each is in `trades`, yet no one of `trades` is it
- * fill for fill. A kept trade with a fill `trades` do not hold is left alone: a flipping fill is named in both trades it
+ * The kept trades `trades` show were paired wrongly: one of `trades` starts at its first fill but differs fill for fill,
+ * or every fill of it is in `trades`, yet no one of `trades` is it fill for fill. Any other kept trade with a fill
+ * `trades` do not hold is left alone: a flipping fill is named in both trades it
  * splits between, so the trade it closed, opened before this read, shares only that fill with the one it opened.
  */
 function supersededBy(
@@ -85,6 +87,8 @@ function supersededBy(
   for (const t of trades) for (const id of t.fillIds) owner.set(id, [...(owner.get(id) ?? []), t]);
   return kept
     .filter((k) => {
+      const same = trades.find((t) => t.tradeId === k.tradeId);
+      if (same) return !sameFills(same.fillIds, k.fillIds);
       if (!k.fillIds.every((id) => owner.has(id))) return false;
       const now = k.fillIds.flatMap((id) => owner.get(id) ?? []);
       return !now.some((t) => t.tradeId === k.tradeId && sameFills(t.fillIds, k.fillIds));
