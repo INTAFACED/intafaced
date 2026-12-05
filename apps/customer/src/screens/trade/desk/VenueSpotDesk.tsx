@@ -31,7 +31,7 @@ import { DEFAULT_DOM, isDomSetting, type DomSetting } from './order-flow';
 import { flowCopy } from './order-flow-copy';
 import { useInstantPlacement } from './instant';
 import { VenueOrderFlow } from './VenueOrderFlow';
-import { flowMarketOf } from './venue-flow';
+import { flowMarketOf, shownMarketAt } from './venue-flow';
 import { spotVenueCopy } from './venue-copy';
 import { VenueMarketPanel } from './VenueMarketData';
 import { VenueChartOrders } from './VenueChartOrders';
@@ -193,9 +193,12 @@ export function VenueSpotDesk({
   const instant = useInstantPlacement();
   // The amount a ladder click or a chart Buy or Sell puts on the ticket.
   const [clickAmount, setClickAmount] = useState('');
-  const flowMarket = useMemo(() => flowMarketOf(market), [market]);
   const bestBid = best.data?.value.bid ?? null;
   const bestAsk = best.data?.value.ask ?? null;
+  // Prices on the chart, its Buy and Sell keys and the DOM at the step the venue takes at today's price (#13866).
+  const shownStep = shownMarketAt(market, bestBid ?? bestAsk).tickSize;
+  const shown = useMemo(() => ({ ...market, tickSize: shownStep }), [market, shownStep]);
+  const flowMarket = useMemo(() => flowMarketOf(shown), [shown]);
   const reference = useMemo(() => (best.data ? { bestBid, bestAsk } : null), [best.data !== null, bestBid, bestAsk]); // eslint-disable-line react-hooks/exhaustive-deps -- a new read with the same prices keeps the same reference, so the chart group does not redraw
   /**
    * A draft from the DOM or the chart on one side's ticket: a limit at its price or a market order at the protection's
@@ -285,7 +288,7 @@ export function VenueSpotDesk({
   const chartColumn = (
     <div data-testid="venue-centre" className="lt-stack">
       <VenueMarketPanel
-        market={market}
+        market={shown}
         onPickPrice={onPickPrice}
         test={status.test}
         venueName={status.venue.displayName}
@@ -335,7 +338,7 @@ export function VenueSpotDesk({
       />
       {dom.open ? (
         <VenueOrderFlow
-          market={market}
+          market={shown}
           test={status.test}
           openOrders={account.openOrders.data?.value ?? null}
           zone={timeZone}
