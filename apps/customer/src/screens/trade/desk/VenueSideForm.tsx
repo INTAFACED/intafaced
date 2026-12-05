@@ -46,6 +46,7 @@ import {
   previewMoved,
   refusedAtHeldWorst,
   ticketProblem,
+  valuedAt,
   type DeskTif,
   type TicketFields,
   type VenueOrderType,
@@ -116,6 +117,7 @@ export function VenueSideForm({
   account,
   worst,
   bid,
+  ask,
   sizeUnit,
   capSet,
   run,
@@ -141,6 +143,8 @@ export function VenueSideForm({
   account: VenueAccount;
   worst: string | null;
   bid: string | null;
+  /** The best ask: a buy above it is worth what it fills at there, which the venue's smallest order judges. */
+  ask: string | null;
   sizeUnit: 'base' | 'quote';
   capSet: boolean;
   run: ReturnType<typeof useVenueActions>['run'];
@@ -216,15 +220,23 @@ export function VenueSideForm({
     kind === 'limit' ? at.trim() || null : worstNow && sizingPrice(kind, side, worstNow, bid);
   const sizedAt = sizingAt(type, price, worst);
   const boughtAt = (at: string | null) =>
-    unit === 'quote' ? sizeFromValue({ value, price: at, lot: market.lotSize, minNotional: market.minOrderNotional ?? null }) : null;
+    unit === 'quote'
+      ? sizeFromValue({
+          value,
+          price: at,
+          lot: market.lotSize,
+          minNotional: market.minOrderNotional ?? null,
+          worthAt: valuedAt(side, at, ask),
+        })
+      : null;
   const bought = boughtAt(sizedAt);
   const sizedAmount = bought ? (bought.ok ? bought.size : '') : amount;
   const fields: TicketFields = { side, type, price, amount: sizedAmount, tif: venueTifOf(tif) };
-  const issue = ticketProblem(fields, market, worst, capSet);
+  const issue = ticketProblem(fields, market, worst, capSet, ask);
   const ownIdBad = ownClientIdProblem(ownId);
   // A market order's worst price is held with its key (HeldDraft.hold): the intent sent under one key never changes.
   const held = draft && issue === null && !ownIdBad ? draft.hold(fields, worst, ownId) : null;
-  const intent = held ? intentOf(fields, market, held.worst, held.key, capSet) : null;
+  const intent = held ? intentOf(fields, market, held.worst, held.key, capSet, ask) : null;
   const shownWorst = type === 'market' ? (intent?.price ?? worst) : null;
   const signature = intent ? `${draftSignature(fields)}|${intent.price}|${intent.clientOrderKey}` : null;
 
@@ -323,9 +335,9 @@ export function VenueSideForm({
     // A good-till-date order is never placed at once: its expiry and our engine's cancel are reviewed first.
     if (kind === 'limit' && tif === 'GTD' && expireAt === null) return;
     if (cancelOnly || sessionClosed) return;
-    if (!draft || !owner || access !== 'verified' || waiting || ticketProblem(f, market, worstNow, capSet) !== null) return;
+    if (!draft || !owner || access !== 'verified' || waiting || ticketProblem(f, market, worstNow, capSet, ask) !== null) return;
     const hold = draft.hold(f, worstNow);
-    const order = intentOf(f, market, hold.worst, hold.key, capSet);
+    const order = intentOf(f, market, hold.worst, hold.key, capSet, ask);
     if (!order) return;
     void (instant && kind === 'limit' && tif !== 'GTD' ? sendNow(order) : reviewOf(order));
   };
@@ -352,9 +364,9 @@ export function VenueSideForm({
       setResult(null);
       setProblem(null);
       const f: TicketFields = { side, type: 'market', price: '', amount: all, tif: venueTifOf(tif) };
-      if (!draft || !owner || access !== 'verified' || ticketProblem(f, market, worstNow, capSet) !== null) return;
+      if (!draft || !owner || access !== 'verified' || ticketProblem(f, market, worstNow, capSet, ask) !== null) return;
       const hold = draft.hold(f, worstNow);
-      const sell = intentOf(f, market, hold.worst, hold.key, capSet);
+      const sell = intentOf(f, market, hold.worst, hold.key, capSet, ask);
       if (sell) void reviewOf(sell);
     },
   }));
