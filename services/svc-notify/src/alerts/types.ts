@@ -93,7 +93,6 @@ export type AlertDirection = 'above' | 'below';
 export type AlertStatus = 'active' | 'fired' | 'cancelled' | 'expired' | 'stopped';
 
 export type AlertStopReason = 'burst';
-export const ALERT_STOP_REASONS = ['burst'] as const satisfies readonly AlertStopReason[];
 
 /** A source other than the mark: one field of the ticker, read on its own. */
 export type AlertPriceSide = Exclude<AlertPriceSource, 'mark'>;
