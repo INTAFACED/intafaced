@@ -1428,6 +1428,17 @@ async function route(
                 throw new VenueWireError("zone is 'higher_risk' or null");
               })();
       const zoneOrderCap = 'zoneOrderCap' in body ? cap('zoneOrderCap') : null;
+      const SPOT_TIF = ['GTC', 'IOC', 'ALO'] as const;
+      const offered = (one: unknown): one is (typeof SPOT_TIF)[number] => SPOT_TIF.some((name) => name === one);
+      const named: unknown = body.timeInForce;
+      const timeInForce =
+        named === undefined || named === null
+          ? [...SPOT_TIF]
+          : Array.isArray(named) && named.length > 0 && named.every(offered) && new Set(named).size === named.length
+            ? SPOT_TIF.filter((name) => named.includes(name))
+            : (() => {
+                throw new VenueWireError('timeInForce is a list of GTC, IOC and ALO, each at most once, or null');
+              })();
       const assetClass: 'crypto' | 'equity' | null =
         body.assetClass === undefined || body.assetClass === null
           ? null
@@ -1461,7 +1472,7 @@ async function route(
         baseAsset: asset('baseAsset'),
         quoteAsset: asset('quoteAsset'),
         orderTypes: ['limit', 'market'],
-        timeInForce: ['GTC', 'IOC', 'ALO'],
+        timeInForce,
         marginModes: [],
         maxLeverageBps: null,
         tickSize: step('tickSize', parseAmount('0.1')),
