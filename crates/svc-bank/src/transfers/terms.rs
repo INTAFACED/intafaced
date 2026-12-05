@@ -24,7 +24,9 @@ pub const STALE_RESERVATION_MS: i64 = 15 * 60 * 1000;
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
-const FEE_UNWIRED: &str = "bank.personal_transfer_fee_unwired";
+pub(crate) const FEE_UNWIRED: &str = "bank.personal_transfer_fee_unwired";
+/// Nothing is published for this asset.
+pub(crate) const TERMS_UNSET: &str = "bank.personal_transfer_terms_unset";
 
 fn amount(s: &str) -> Result<Amount, Refusal> {
     parse_amount(s).map_err(Refusal::Other)
@@ -33,7 +35,7 @@ fn amount(s: &str) -> Result<Amount, Refusal> {
 /// `termsUnset`.
 pub fn terms_unset(asset_id: &str) -> Refusal {
     refuse(
-        "bank.personal_transfer_terms_unset",
+        TERMS_UNSET,
         format!(
             "No per-transfer limit, daily limit, or fee is published for {asset_id} (bank.personal_transfer_terms_unset)"
         ),
@@ -75,7 +77,8 @@ pub fn terms_row(c: &mut impl GenericClient, asset_id: &str) -> Result<Option<Te
 }
 
 /// `spentToday`: posted since `start`, plus what is reserved since `reserved_since` (a send passes `start`; a quote
-/// passes the stale cutoff, so it does not count a reservation the next send would release).
+/// passes the stale cutoff, so it does not count a reservation the next send would release), plus every standing-order
+/// run to another person settled since `start`: a scheduled payment to someone else spends the same daily limit.
 pub fn spent_today(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -86,12 +89,19 @@ pub fn spent_today(
     let rows = c
         .query(
             &format!(
-                "SELECT COALESCE(SUM(amount), 0)::text AS spent
-                   FROM bank.personal_transfers
-                  WHERE from_user_id = $1 AND asset_id = $2 AND created_at >= {}
-                    AND (status = 'posted' OR (status = 'reserved' AND created_at >= {}))",
-                at("$3"),
-                at("$4")
+                "SELECT COALESCE(SUM(amount), 0)::text AS spent FROM (
+                   SELECT amount FROM bank.personal_transfers
+                    WHERE from_user_id = $1 AND asset_id = $2 AND created_at >= {start}
+                      AND (status = 'posted' OR (status = 'reserved' AND created_at >= {reserved}))
+                   UNION ALL
+                   SELECT e.amount FROM bank.transfer_executions e
+                     JOIN bank.scheduled_transfers s ON s.id = e.schedule_id
+                     JOIN bank.spaces t ON t.id = s.to_space_id
+                    WHERE s.user_id = $1 AND s.asset_id = $2 AND t.user_id <> s.user_id
+                      AND e.status = 'settled' AND e.settled_at >= {start}
+                 ) spent",
+                start = at("$3"),
+                reserved = at("$4")
             ),
             &[&user_id, &asset_id, &start.0, &reserved_since.0],
         )
