@@ -854,7 +854,7 @@ const ORDER_SORT: DeskColumnKeys<VenueOrder> = {
  * An order's kind in words. A trigger order is named by its trigger, its state and the price it is judged on, never by
  * the order the venue sends when it fires (a stop-loss rests as a market sell whose price is only its worst fill).
  */
-function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: VenueOrder, hidden: boolean): string {
+export function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: VenueOrder, hidden: boolean): string {
   return o.trigger
     ? t(`trigger_${o.trigger.state}`, {
         kind: word(t, 'type', o.trigger.role),

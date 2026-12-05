@@ -1,6 +1,8 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode, type Ref } from 'react';
 import { Button, Select } from '@intafaced/ui/lit';
 import { ScrollTable, Waiting } from '../../more';
+import { useFocusOn } from '../../../shared/focus-on';
+import { useReveal } from '../../../shared/reveal';
 import { TabList, usePolled } from '../../protocol';
 import { closeWorstPrice } from '../../../screens/trade/futures/VenueBlotter';
 import { compareDecimal } from '../../../data/decimal';
@@ -232,29 +234,37 @@ function PositionCells({ row, market }: { row: Row; market: Listed }) {
   const p = row.position;
   return (
     <>
-      <td data-cell="venue">{row.venue.name}</td>
-      <td data-cell="product">{t(`product_${market === null ? 'reading' : market === 'unread' ? 'unread' : productOf(market)}`)}</td>
-      <td data-cell="market">{p.symbol}</td>
-      <td data-cell="side">{t(`side_${p.side}`)}</td>
-      <td className="lt-mono" data-cell="size">
+      <td className="lt-nowrap" data-cell="venue">
+        {row.venue.name}
+      </td>
+      <td className="lt-nowrap" data-cell="product">
+        {t(`product_${market === null ? 'reading' : market === 'unread' ? 'unread' : productOf(market)}`)}
+      </td>
+      <td className="lt-nowrap" data-cell="market">
+        {p.symbol}
+      </td>
+      <td className="lt-nowrap" data-cell="side">
+        {t(`side_${p.side}`)}
+      </td>
+      <td className="lt-mono lt-nowrap" data-cell="size">
         {p.size}
       </td>
-      <td className="lt-mono" data-cell="entry">
+      <td className="lt-mono lt-nowrap" data-cell="entry">
         {p.entryPrice}
       </td>
-      <td className="lt-mono" data-cell="mark">
+      <td className="lt-mono lt-nowrap" data-cell="mark">
         {p.markPrice}
       </td>
-      <td className="lt-mono" data-cell="notional">
+      <td className="lt-mono lt-nowrap" data-cell="notional">
         {notional(p)}
       </td>
-      <td className="lt-mono" data-cell="margin">
+      <td className="lt-mono lt-nowrap" data-cell="margin">
         {p.margin}
       </td>
-      <td className="lt-mono" data-cell="unrealised">
+      <td className="lt-mono lt-nowrap" data-cell="unrealised">
         {p.unrealisedPnl}
       </td>
-      <td className="lt-mono" data-cell="leverage">
+      <td className="lt-mono lt-nowrap" data-cell="leverage">
         {t('leverageCell', { times: String(leverageTimes(p.leverageBps)), mode: t(`mode_${p.marginMode}`) })}
       </td>
     </>
@@ -287,13 +297,13 @@ function TotalRow({ rows, extra = 0 }: { rows: readonly VenuePosition[]; extra?:
       <th scope="row" colSpan={7}>
         {t('totalRow', { count: String(total.count) })}
       </th>
-      <td className="lt-mono" data-cell="notional">
+      <td className="lt-mono lt-nowrap" data-cell="notional">
         {total.notional}
       </td>
-      <td className="lt-mono" data-cell="margin">
+      <td className="lt-mono lt-nowrap" data-cell="margin">
         {total.margin}
       </td>
-      <td className="lt-mono" data-cell="unrealised">
+      <td className="lt-mono lt-nowrap" data-cell="unrealised">
         {total.unrealisedPnl}
       </td>
       <td colSpan={1 + extra} />
@@ -361,7 +371,7 @@ function AllPositions({
           {rows.map((row) => (
             <tr key={rowKey(row)} data-venue={row.venue.id} data-symbol={row.position.symbol}>
               <PositionCells row={row} market={marketOf(row.venue.id, row.position.symbol)} />
-              <td>
+              <td data-cell="actions">
                 <Button tone="secondary" onClick={() => setOpen({ kind: 'detail', key: rowKey(row) })}>
                   {t('details')}
                 </Button>{' '}
@@ -451,9 +461,12 @@ function Detail({ row, fills, onClose }: { row: Row; fills: VenueFill[]; onClose
   const fees = openingFees(p, fills);
   const ratio = marginRatio(p);
   const pnl = pnlFormula(p);
+  const bringIntoView = useFocusOn<HTMLHeadingElement>(rowKey(row));
   return (
     <section className="lt-stack" aria-label={t('detailTitle', { symbol: p.symbol, venue: row.venue.name })} data-testid="position-detail">
-      <h3>{t('detailTitle', { symbol: p.symbol, venue: row.venue.name })}</h3>
+      <h3 ref={bringIntoView} tabIndex={-1}>
+        {t('detailTitle', { symbol: p.symbol, venue: row.venue.name })}
+      </h3>
       <dl>
         <dt>{t('detailEntry')}</dt>
         <dd className="lt-mono" data-line="entry">
@@ -537,6 +550,7 @@ function Leverage({
   const [result, setResult] = useState<ActionResult | null>(null);
   const draft = useRef<{ bps: number; id: string } | null>(null);
   const words = { symbol: p.symbol, venue: row.venue.name };
+  const bringIntoView = useFocusOn<HTMLInputElement>(rowKey(row), { block: 'center' });
 
   async function check() {
     setProblem(null);
@@ -574,6 +588,7 @@ function Leverage({
       <label className="lt-field">
         <span>{t('levInput')}</span>
         <input
+          ref={bringIntoView}
           inputMode="numeric"
           aria-label={t('levInput')}
           value={times}
@@ -728,6 +743,11 @@ function IsolatedMargin({
   const [after, setAfter] = useState<VenueIsolatedMargin | null>(null);
   const draft = useRef<{ direction: 'add' | 'remove'; amount: string; id: string } | null>(null);
   const now = read.data && 'value' in read.data ? read.data : null;
+  const bringIntoView = useFocusOn<HTMLInputElement>(rowKey(row), { block: 'center' });
+  const revealAfter = useReveal<HTMLParagraphElement>(
+    after ? `${after.margin}:${after.liquidationPrice.known ? after.liquidationPrice.value : ''}` : '',
+    { onMount: true, block: 'center' },
+  );
 
   async function change(direction: 'add' | 'remove') {
     setProblem(null);
@@ -802,6 +822,7 @@ function IsolatedMargin({
           <label className="lt-field">
             <span>{t('marginAmount', { asset: now.value.asset })}</span>
             <input
+              ref={bringIntoView}
               inputMode="decimal"
               aria-label={t('marginAmount', { asset: now.value.asset })}
               value={amount}
@@ -822,7 +843,7 @@ function IsolatedMargin({
         </p>
       ) : null}
       <OutcomeLine result={result} owner={owner} venueId={row.venue.id} />
-      {after ? <MarginAfter after={after} venueName={row.venue.name} /> : null}
+      {after ? <MarginAfter ref={revealAfter} after={after} venueName={row.venue.name} /> : null}
       {now ? <AutoTopUpPanel owner={owner} symbol={p.symbol} venueName={row.venue.name} /> : null}
       {now ? <RiskAlertsPanel owner={owner} symbol={p.symbol} venueName={row.venue.name} /> : null}
       <Button tone="secondary" onClick={onClose}>
@@ -836,11 +857,11 @@ function IsolatedMargin({
  * The margin and liquidation price the venue reads back after a margin change, the liquidation price in `Known`'s words:
  * "none at this size" where the account's money covers the position, "not known" where the venue gives none.
  */
-export function MarginAfter({ after, venueName }: { after: VenueIsolatedMargin; venueName: string }) {
+export function MarginAfter({ after, venueName, ref }: { after: VenueIsolatedMargin; venueName: string; ref?: Ref<HTMLParagraphElement> }) {
   const { t } = positionsCopy.useCopy();
   const { t: tv } = venueCopy.useCopy();
   return (
-    <p data-testid="position-margin-after">
+    <p ref={ref} data-testid="position-margin-after">
       {t('marginAfter', { venue: venueName, margin: after.margin, liquidation: knownText(tv, after.liquidationPrice) })}
     </p>
   );

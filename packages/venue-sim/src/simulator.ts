@@ -1797,23 +1797,25 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
   /**
    * The newest `limit` candles of `symbol`'s prints on `interval`, oldest first; an interval with no print is not sent.
-   * When `since` is given, only buckets opening at or after `since` are returned.
+   * When `since` is given, only buckets opening at or after `since` are returned; with `openBefore`, only those before it.
    * TEST: only the prints the simulator keeps (`PRINTS_KEPT`) are counted.
    */
   async candles(
     symbol: string,
     interval: VenueCandleInterval,
-    query: number | { readonly limit: number; readonly since?: Date },
+    query: number | { readonly limit: number; readonly since?: Date; readonly openBefore?: Date },
   ): Promise<AsOf<readonly VenueCandle[]>> {
     this.up();
     const market = this.market(symbol);
     const stepMs = VENUE_CANDLE_INTERVALS[interval] * 1000;
     const limit = typeof query === 'number' ? query : query.limit;
     const sinceMs = typeof query === 'number' ? undefined : query.since?.getTime();
+    const beforeMs = typeof query === 'number' ? undefined : query.openBefore?.getTime();
     const out: VenueCandle[] = [];
     for (const p of this.prints.get(market.symbol) ?? []) {
       const openMs = Math.floor(p.tradedAt.getTime() / stepMs) * stepMs;
       if (sinceMs !== undefined && openMs < sinceMs) continue;
+      if (beforeMs !== undefined && openMs >= beforeMs) continue;
       if (!this.kept('candles', market.symbol, p.tradedAt)) continue;
       const last = out[out.length - 1];
       if (last && last.openAt.getTime() === openMs)
