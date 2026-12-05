@@ -225,8 +225,6 @@ registerInternalBuyback(app, {
   installRawBody: false,
 });
 
-// ── Optional emissions auto-tick ─────────────────────────────────────────────
-
 let minting = false;
 
 async function emissionsTick(): Promise<void> {

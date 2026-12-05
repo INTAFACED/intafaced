@@ -168,7 +168,6 @@ export async function installMock(page, { room, now, optionsPolicy = 'paper', sc
     return route.fulfill(result);
   };
 
-  // ---------- REST: /api/v1/** ----------
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
     const target = new URL(request.url());
@@ -213,13 +212,11 @@ export async function installMock(page, { room, now, optionsPolicy = 'paper', sc
     return send(route, result);
   });
 
-  // ---------- tRPC: /api/execution/trpc/execution.spine ----------
   await page.route('**/api/execution/trpc/execution.spine', async (route) => {
     calls.push({ kind: 'trpc', method: route.request().method(), name: 'execution.spine' });
     return send(route, trpcOk(TEST_SPINE));
   });
 
-  // ---------- tRPC: /api/trade/trpc/<proc> ----------
   const quoteWith = (id, over) => {
     const next = { ...state.quotes.get(id), ...over };
     state.quotes.set(id, next);

@@ -327,6 +327,12 @@ const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
 
+export function utcCalendarDaysUntil(day: string, nowMs: number): number | null {
+  const at = Date.parse(`${day.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(at) || Number.isNaN(nowMs)) return null;
+  return Math.round((at - Math.floor(nowMs / DAY) * DAY) / DAY);
+}
+
 /** Time left to an expiry as "3d 4h", "5h 10m", "12m", or null once it has passed or the date is unreadable. Not a money value. */
 export function timeLeft(expiryIso: string | null | undefined, nowMs: number): string | null {
   if (!expiryIso) return null;

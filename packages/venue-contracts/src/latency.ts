@@ -6,9 +6,7 @@
  * header gives: `MarketDataAdapter` is declared here, and an adapter cannot
  * offer its own grade through an interface that has no word for one.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHAT IS MEASURED, EXACTLY — AND WHAT IS NOT
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `LatencyMeasurement` is a closed union on purpose. "Latency" is different
  * numbers that differ by orders of magnitude, and a grade that does not say
@@ -48,9 +46,7 @@
  *     venue degrading, and the grade would then argue for routing away from a
  *     venue that did nothing wrong.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * `grade: null` — AN UNGRADED ADAPTER IS NOT A BAD ADAPTER
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `docs/adr/2026-08-04-predict-quant-connect-law.md` (D-S-18, Accepted) states
  * the rule this file exists to make representable:

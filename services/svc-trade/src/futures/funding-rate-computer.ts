@@ -8,7 +8,7 @@
  * where a premium sample is `(mark - index) / index`, taken at the owner cadence. Samples are sorted by premium,
  * the owner's trim ratio is cut from EACH tail, and the rest is averaged.
  *
- * ── What this file refuses to do ────────────────────────────────────────────
+ * ── What this file refuses to do
  *
  *  - A blank owner number is not zero. Base component, cap, cadence, trim ratio and minimum samples are read from
  *    `trade.funding_params`; any blank one refuses the period with `trade.funding_rate_unset`, the refusal is
@@ -19,7 +19,7 @@
  *  - A closed (published) period is immutable. Computing it again returns the stored rate, whatever the samples or
  *    parameters have become since.
  *
- * ── How the rate reaches the funding tick ────────────────────────────────────
+ * ── How the rate reaches the funding tick
  *
  * A published rate is handed to `deps.publish`, the same `FundingRateEntry` seam the internal publish route uses
  * (`funding-rate-source.ts`). `runFundingTick` reads it through its `FundingRateSource` and keeps freezing the first
@@ -53,8 +53,6 @@ export const FUNDING_PERIOD_OPEN = 'trade.funding_period_open';
  * reusing a settled period id).
  */
 export const FUNDING_WINDOW_OVERLAPS = 'trade.funding_window_overlaps';
-
-// ── Pure math ────────────────────────────────────────────────────────────────
 
 export interface PremiumSample {
   readonly mark: Amount;
@@ -90,14 +88,11 @@ export function trimmedMeanPremium(premiums: readonly Amount[], trimRatioBps: nu
   return { premium, trimmedPerTail: k, kept: kept.length, dropped: [...sorted.slice(0, k), ...sorted.slice(n - k)] };
 }
 
-/** Clamp to `[-cap, +cap]`. */
 export function clampToCap(raw: Amount, cap: Amount): { rate: Amount; clamped: boolean } {
   if (raw > cap) return { rate: cap, clamped: true };
   if (raw < -cap) return { rate: -cap, clamped: true };
   return { rate: raw, clamped: false };
 }
-
-// ── Stores ───────────────────────────────────────────────────────────────────
 
 export interface FundingSampleRow {
   readonly sampledAt: Date;
@@ -277,8 +272,6 @@ export function sqlFundingRatePeriodStore(sql: Sql): FundingRatePeriodStore {
   };
 }
 
-// ── Index health ─────────────────────────────────────────────────────────────
-
 /**
  * What the computer needs to know about the index at close:
  *  - green: usable.
@@ -350,8 +343,6 @@ export function indexHealthFromProvider(provider: IndexProvider): IndexHealthPor
   };
 }
 
-// ── Sampler ──────────────────────────────────────────────────────────────────
-
 export interface TakeSampleDeps {
   params: (marketId: string) => Promise<FundingParamsVersion>;
   marks: Pick<MarkSource, 'markPrice'>;
@@ -399,8 +390,6 @@ export async function takeFundingSample(deps: TakeSampleDeps, marketId: string, 
   await deps.samples.record(marketId, { sampledAt, mark, index, gapReason });
   return { status: 'recorded', sampledAt: sampledAt.toISOString(), gap: gapReason !== null, gapReason };
 }
-
-// ── Period computer ──────────────────────────────────────────────────────────
 
 export interface ComputePeriodDeps {
   params: (marketId: string) => Promise<FundingParamsVersion>;
@@ -617,8 +606,6 @@ export async function computeFundingPeriod(
   deps.publish(entryFor(finalRate));
   return { status: 'published', periodId, rate: finalRate, clamped: record.clamped, replayed: false, record };
 }
-
-// ── Window placement (scheduled job) ─────────────────────────────────────────
 
 /**
  * The latest period that has closed by `at`, from the owner's period length and anchor.
