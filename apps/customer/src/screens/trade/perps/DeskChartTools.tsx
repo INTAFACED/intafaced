@@ -27,6 +27,7 @@ import { perpsChartCopy } from './chart-copy';
 import { comparisonsOf, drawingsOf, withComparisons, withDrawings, withDrawingSnap, withStudies } from './desk-chart-record';
 import { keptSettings, useDeskSettingsRecord } from './desk-settings';
 import { useDeskStudies } from './desk-studies';
+import { useLeaving } from './leaving';
 import { RdMark } from './redesign/icons';
 
 /** The perp desk's chart parts: the workbench's studies, drawings and templates, on candles (charts-desk-embed-feed-ops-018). */
@@ -150,8 +151,10 @@ export function DeskChartTools({
     if (panel?.contains(pressed) && (open?.id === 'drawings' || pressed.closest('.chart-tools'))) return;
     onClose(false);
   });
+  const last = useLeaving(open);
   const fly = (menu: DeskChartMenu, label: string, look: string) => {
     const shown = open?.id === menu;
+    const leaving = last.leaving && last.shown?.id === menu;
     return {
       id: `${idPrefix}-${menu}`,
       className: `lo-panel lo-menu ${look}`,
@@ -159,8 +162,9 @@ export function DeskChartTools({
       'aria-label': shown ? label : undefined,
       'data-testid': `perps-fly-${menu}`,
       tabIndex: -1,
-      hidden: !shown,
-      style: shown ? open.at : undefined,
+      hidden: !shown && !leaving,
+      style: shown ? open.at : leaving ? last.shown?.at : undefined,
+      ...(leaving ? { ref: last.ref, ...last.marks } : {}),
     };
   };
   const head = (title: string, words: string, mark: 'folder' | 'share', on: boolean, press: () => void) => (
@@ -197,6 +201,7 @@ export function DeskChartTools({
                 workbench={STUDIES_AT}
                 account={studies}
                 fresh={EMPTY_STORE}
+                leftOut={PERP_DESK.studiesLeftOut}
                 menu={{
                   managing,
                   rows: (studies, add) => (
@@ -204,6 +209,11 @@ export function DeskChartTools({
                       {studies.map((study) => (
                         <Button key={study.id} tone="bare" className="lo-fly-row lo-fly-row--plain" onClick={study.open}>
                           <span className="lo-fly-label">{study.name}</span>
+                          {study.note ? (
+                            <span className="lt-muted" role="status" data-testid="perps-study-note">
+                              {study.note}
+                            </span>
+                          ) : null}
                         </Button>
                       ))}
                       <Button tone="bare" className="lo-fly-row" data-action="add-indicator" onClick={add}>

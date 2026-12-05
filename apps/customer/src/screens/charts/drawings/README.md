@@ -5,7 +5,9 @@ The drawing tools of the chart workbench. Everything lives in this folder; the w
 ## Wiring into WorkbenchChart
 
 ```tsx
-import { useDrawings, DrawingToolbar, ObjectTree } from './drawings';
+import { useDrawings } from './drawings/useDrawings';
+import { DrawingToolbar } from './drawings/DrawingToolbar';
+import { ObjectTree } from './drawings/ObjectTree';
 // `host` is the ChartHost from WorkbenchChart (null until the chart is ready); `candles` is the chart's own bar array, oldest first.
 const drawings = useDrawings(host, candles, {
   userId,

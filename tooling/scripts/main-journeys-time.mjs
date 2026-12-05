@@ -17,14 +17,9 @@ import { runJobsSync } from '../ci/run-jobs.mjs';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
-export const WORKFLOW = 'real-app-journeys.yml';
+const WORKFLOW = 'real-app-journeys.yml';
 /** A shard's steps that boot the stack, by the start of their names in real-app-journeys.yml. */
-export const BOOT_STEPS = [
-  'Start the local test stack',
-  'Open the TEST markets',
-  'Load the TEST content',
-  'Wait for the first BTC/USDT trade',
-];
+const BOOT_STEPS = ['Start the local test stack', 'Open the TEST markets', 'Load the TEST content', 'Wait for the first BTC/USDT trade'];
 
 const minutes = (a, b) => (Date.parse(b) - Date.parse(a)) / 60_000;
 

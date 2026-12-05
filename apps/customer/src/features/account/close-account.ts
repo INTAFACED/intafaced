@@ -18,7 +18,7 @@ const closureView = z.object({
 export type ClosureView = z.infer<typeof closureView>;
 export const closureStatus = z.object({ closure: closureView.nullable() });
 
-export const CLOSE_SCOPE = 'identity.step_up.close_account';
+const CLOSE_SCOPE = 'identity.step_up.close_account';
 
 /** The body of `stepUp.begin` for closing or cancelling: the three fields the service re-hashes, the request id as target. */
 export function closeStepUp(intent: 'request' | 'cancel', clientRequestId: string): StepUpBegin {

@@ -39,6 +39,7 @@ import {
   IDENTITY_AUTH_SIGN_UP_CONFIRM,
 } from '@intafaced/contracts/identity-auth-procedures';
 import { callAs } from '../../shared/api';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -401,11 +402,7 @@ export function SignUp() {
           {problem ? (
             <div id={problemId} className="lt-refusal" role="alert">
               <p className="lt-refusal-body">{problem}</p>
-              {refusal?.code && refusal.code !== 'codeMissing' && (
-                <small className="lt-ref" lang="zxx">
-                  {refusal.code}
-                </small>
-              )}
+              {refusal?.code && refusal.code !== 'codeMissing' && <RefusalReference code={refusal.code} />}
               {/* A channel that cannot send is never swapped for another by itself: the person picks the other one. Email is
                   offered when phone fails; phone is not offered when email fails, since this build connects no text-message
                   provider, but its choice above stays open. */}

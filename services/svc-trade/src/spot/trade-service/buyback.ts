@@ -32,6 +32,7 @@ import {
 import { MM_MATCHING_ACCOUNT_ID } from '../../mm/fill-account.js';
 import { type EngineSubmitRequest } from '../matching-client.js';
 import { TradeError, type OrderRecord } from '../types.js';
+import { ORDER_FINAL, spotOrderMove, startSpotOrder } from '../order-status.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 
 export interface BuybackIocBuyInput {
@@ -53,8 +54,6 @@ export interface BuybackIocBuyResult {
   /** Quote the fills took from the hold. */
   readonly spent: Amount;
 }
-
-const TERMINAL = new Set<OrderRecord['status']>(['filled', 'cancelled', 'rejected', 'expired']);
 
 async function resultOf(svc: TradeServiceInternal, order: OrderRecord): Promise<BuybackIocBuyResult> {
   const rows = await svc.sql<Array<{ spent: string }>>`
@@ -92,7 +91,7 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
     if (existing.side !== 'buy' || existing.tif !== 'IOC' || existing.qty !== input.qty || existing.price !== input.price) {
       throw new TradeError(`buyback run ${clientOrderId} was already placed with another command`, BUYBACK_CONFLICT);
     }
-    if (!TERMINAL.has(existing.status)) {
+    if (!ORDER_FINAL[existing.status]) {
       throw new TradeError(`buyback run ${clientOrderId} is still settling (${existing.status})`, BUYBACK_IN_FLIGHT);
     }
     return resultOf(svc, existing);
@@ -150,7 +149,7 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
       hold_asset, hold_amount, fee_discount_bps, fee_tier, tier_volume, seeded, lifecycle_proof, engine_request, session_id, api_key_id
     ) VALUES (
       ${orderId}, ${HOUSE_BUYBACK_USER_UUID}, ${market.id}, ${clientOrderId}, 'buy', 'limit',
-      ${formatAmount(input.price)}::numeric, ${formatAmount(input.qty)}::numeric, 'pending', 'IOC',
+      ${formatAmount(input.price)}::numeric, ${formatAmount(input.qty)}::numeric, ${startSpotOrder('live')}, 'IOC',
       ${hold.assetId}, ${formatAmount(hold.amount)}::numeric, ${0}, ${REGULAR_FEE_TIER}, ${false}, ${false},
       ${JSON.stringify(lifecycleProof)}::text::jsonb, ${JSON.stringify(request)}::text::jsonb, ${attribution.sessionId}, ${attribution.apiKeyId}
     )
@@ -179,7 +178,7 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
     // Unknown: a timeout or pre-key door refusal can land after an earlier attempt booked. Move to `hold_unknown`
     // so the default hold-unknown sweep resolves `order.hold.buyback:<id>` after the in-flight bound.
     await svc.sql`
-      UPDATE trade.orders SET status = 'hold_unknown', updated_at = now()
+      UPDATE trade.orders SET status = ${spotOrderMove('hold_reply_lost', ['pending'])}, updated_at = now()
        WHERE id = ${orderId} AND status = 'pending'
     `;
     const read = await svc.readHoldByKey({ id: orderId, userId: HOUSE_BUYBACK_USER_UUID });
@@ -206,7 +205,7 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
   if (heldNow !== hold.amount) {
     const marked = await svc.sql`
       UPDATE trade.orders
-         SET status = 'recovery_required',
+         SET status = ${spotOrderMove('hold_mismatch', ['pending', 'hold_unknown'])},
              recovery_reason = 'RECONCILIATION_REQUIRED',
              reconciliation_key = ${`trade.order.reconcile:${orderId}:RECONCILIATION_REQUIRED`},
              updated_at = now()
@@ -216,7 +215,7 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
     `;
     if (marked.length === 0) {
       const current = await svc.findOrder(orderId);
-      if (current && TERMINAL.has(current.status)) return resultOf(svc, current);
+      if (current && ORDER_FINAL[current.status]) return resultOf(svc, current);
       throw new TradeError(`buyback run ${clientOrderId} is still settling (${current?.status ?? 'gone'})`, BUYBACK_IN_FLIGHT);
     }
     throw new TradeError(

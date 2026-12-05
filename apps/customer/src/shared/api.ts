@@ -27,7 +27,7 @@ export type ApiResult<T> =
       code?: string;
       status?: number;
       requestId?: string;
-      /** Only on `auth.too_many_attempts`: whole seconds until a retry can help, as the service sent it. */
+      /** Whole seconds until a retry can help, as the service sent it (`auth.too_many_attempts`, a busy venue's 503). */
       retryAfterSeconds?: number;
       /** Only on sign-in's `auth.account_frozen`, sent after the password verified: which state the account is in. */
       accountState?: 'frozen' | 'closed';
@@ -198,6 +198,7 @@ export function createApiClient(
         const message = error?.message ?? data?.message;
         // The service's own reference for this request, when it sends one (error body or `x-request-id`). Never made up.
         const requestId = error?.data?.requestId ?? response.headers.get('x-request-id') ?? undefined;
+        const retryAfterSeconds = error?.data?.retryAfterSeconds ?? data?.retryAfterSeconds;
         let reason: RefusalReason = 'error';
         if (response.status === 401) {
           reason = 'unauthorized';
@@ -226,7 +227,7 @@ export function createApiClient(
               : { ok: false as const, reason, message, status: response.status }),
           ...(code ? { code } : {}),
           ...(requestId ? { requestId } : {}),
-          ...(error?.data?.retryAfterSeconds ? { retryAfterSeconds: error.data.retryAfterSeconds } : {}),
+          ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
           ...(code === 'auth.account_frozen' && error?.data?.accountState ? { accountState: error.data.accountState } : {}),
           ...(error?.data?.p2pLimit ? { p2pLimit: error.data.p2pLimit } : {}),
           ...(code === 'auth.device_authorisation_required' && error?.data?.deviceAuthorisation
@@ -344,8 +345,4 @@ export async function callAs<R extends AppProcedure, T>(
   const result = await api.call(record, input, { ...opts, accept: parsesAs(schema) });
   if (!result.ok) return result;
   return { ok: true, data: schema.parse(result.data) };
-}
-
-export function unavailable<T = never>(message: string): ApiResult<T> {
-  return { ok: false, reason: 'not_supported', message };
 }

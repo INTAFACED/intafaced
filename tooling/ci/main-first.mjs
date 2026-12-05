@@ -153,6 +153,24 @@ export async function toRelease(runs, jobsOf, now = Date.now()) {
   return out;
 }
 
+/** Runs per page of the release's read, GitHub's most. */
+export const RELEASE_PAGE = 100;
+/**
+ * Every WORKFLOW run created within RELEASE_WINDOW_MS of `now`, read page by page (`page(n)` answers one page of the
+ * workflow's runs list), so toRelease sees every branch's newest run in its window. The release read one page of 100
+ * before: on 5 Dec 2026, 119 runs were created between 07:08 and 08:55 UTC, so main's 08:55 release (run 47495998364)
+ * never saw runs 47492541252 (#13496) and 47492364554 (#13611), both deferred at 07:14, and their seals failed closed
+ * at 09:44 UTC, still waiting (project-state#2548). GitHub's list ends at 1000 runs per filter, which stops it too.
+ */
+export async function windowRuns(page, now = Date.now()) {
+  const out = [];
+  for (let n = 1; n <= 1000 / RELEASE_PAGE; n++) {
+    const got = (await page(n))?.workflow_runs ?? [];
+    out.push(...got);
+    if (got.length < RELEASE_PAGE || got.some((r) => now - Date.parse(r?.created_at) > RELEASE_WINDOW_MS)) break;
+  }
+  return out;
+}
 /** Why a pull request's pick can't be trusted: GitHub answers one read (`ask()`, a Response) that the hourly budget is spent. */
 export async function budgetSpent(ask) {
   return isBudgetResponse(await ask()) ? "GitHub's hourly API budget is spent, so what this pull request touches couldn't be read" : null;
@@ -202,8 +220,15 @@ async function main() {
   if (!REPO) return console.log('::notice::main-first has no REPO; going on');
   const jobsOf = (id) => runJobs(`/actions/runs/${id}/jobs?filter=latest`, (p) => get(REPO, p, GH_TOKEN));
   if (process.argv.includes('--release')) {
-    const list = await get(REPO, `/actions/workflows/${WORKFLOW}/runs?per_page=100`, GH_TOKEN);
-    const ids = await toRelease(list?.workflow_runs, jobsOf);
+    const since = new Date(Date.now() - RELEASE_WINDOW_MS).toISOString();
+    const runs = await windowRuns((n) =>
+      get(
+        REPO,
+        `/actions/workflows/${WORKFLOW}/runs?per_page=${RELEASE_PAGE}&page=${n}&created=${encodeURIComponent(`>=${since}`)}`,
+        GH_TOKEN,
+      ),
+    );
+    const ids = await toRelease(runs, jobsOf);
     for (const id of ids) console.log(`re-run deferred run ${id}: HTTP ${await api(REPO, `/actions/runs/${id}/rerun`, GH_TOKEN, 'POST')}`);
     return console.log(`${ids.length} deferred run(s) let go`);
   }
