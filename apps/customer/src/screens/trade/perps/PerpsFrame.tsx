@@ -46,6 +46,7 @@ import { useLayoutsDesk } from './layouts-book';
 import { dropBox, measurePanels, settlePanels } from './desk-settle';
 import { BookColumn, PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from './PerpsChart';
 import { useLeaving } from './leaving';
+import { newChartId, type ChartOwn } from './desk-chart-record';
 import { askedToOpen, usePopover } from './popover';
 import { PLACE_PANEL, useDeskPlace } from './places';
 import { PanelKeysProvider } from './panel-keys';
@@ -285,6 +286,7 @@ export function PerpsFrame(parts: DeskParts) {
     openAlert: (symbol: string, price?: string) => setAlertDialog({ mode: 'create', symbol, price }),
     ordersAt: ordersPlace ? path : null,
     orderShown: ordersPlace?.order ?? null,
+    liveCharts: () => liveChartIds(state),
   };
   return (
     <RoomFrame
@@ -995,7 +997,17 @@ type PanelProps = {
   ordersAt: string | null;
   /** The venue order whose side sheet the address opens over the Orders panel. */
   orderShown: string | null;
+  /** Every chart id a layout still names, so a full record of charts' own settings drops only the ones nobody uses. */
+  liveCharts: () => ReadonlySet<string>;
 };
+
+/** The chart ids the person's layouts name (each chart panel's `settings.chartId`). */
+function liveChartIds(state: PerpLayouts): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const layout of state.layouts)
+    for (const panel of layout.desk.panels) if (typeof panel.settings.chartId === 'string') ids.add(panel.settings.chartId);
+  return ids;
+}
 
 /** A panel held by its name: the panel it is over, and where on it it would land. */
 type Drag = { id: string; over: { id: string; to: Place; box: { x: number; y: number; w: number; h: number } } | null };
@@ -1130,6 +1142,7 @@ function LayoutPanel({
   openAlert,
   ordersAt,
   orderShown,
+  liveCharts,
   panel,
 }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
@@ -1151,6 +1164,26 @@ function LayoutPanel({
       setDesk(withSettings(desk, panel.id, settingsOfView(next)));
     },
   ];
+  // The chart's own id: none until it first keeps an indicator, a comparison or a drawing of its own, then made once and
+  // written into this panel's settings, so it follows the layout to every device. Two writes before the layout redraws
+  // take the same id.
+  const pendingChart = useRef<string | null>(null);
+  const keptChart = typeof panel.settings.chartId === 'string' ? panel.settings.chartId : null;
+  if (keptChart !== null) pendingChart.current = null;
+  const chartId = keptChart ?? pendingChart.current;
+  const live = () => new Set([...liveCharts(), ...(chartId === null ? [] : [chartId])]);
+  const own: ChartOwn = {
+    id: chartId,
+    claim: () => {
+      if (chartId !== null) return { id: chartId, live: live() };
+      const made = (pendingChart.current ??= newChartId(panel.id, Date.now()));
+      updateDesk((now) => {
+        const held = now.panels.find((one) => one.id === panel.id);
+        return held && typeof held.settings.chartId !== 'string' ? withSettings(now, panel.id, { chartId: made }) : now;
+      });
+      return { id: made, live: new Set([...live(), made]) };
+    },
+  };
   const [bar, setBar] = useState<HTMLElement | null>(null);
   const [keys, setKeys] = useState<HTMLElement | null>(null);
   const placeName = usePanelName(desk, panel);
@@ -1256,6 +1289,7 @@ function LayoutPanel({
           {(layers) => (
             <PerpsChart
               view={chartView}
+              own={own}
               market={shown}
               test={parts.status.test}
               venueId={parts.status.venue.id}

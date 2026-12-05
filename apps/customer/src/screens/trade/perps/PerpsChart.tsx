@@ -59,6 +59,7 @@ import { ChartSearch } from './ChartSearch';
 import { RdIcon, RdTriangle } from './redesign/icons';
 import { under } from './redesign/place';
 import { DeskChartTools, MENU_WIDTH_REM, PERP_DESK, type DeskChartMenu } from './DeskChartTools';
+import type { ChartOwn } from './desk-chart-record';
 import { useDeskChartSwitches } from './desk-chart-switches';
 import { OLDER_PAGE, useOlderCandles } from './older-candles';
 import { DeskChartAlerts } from './DeskChartAlerts';
@@ -183,6 +184,7 @@ export function PerpsChart({
   testId = 'perps-chart',
   bookStartsOpen = true,
   view: heldView,
+  own,
 }: {
   market: VenueMarket;
   test: boolean;
@@ -205,6 +207,8 @@ export function PerpsChart({
    * picked keeps the interval the panel already has. Absent, the chart holds its own.
    */
   view?: ChartViewState;
+  /** The chart's own indicators, comparisons and drawings (a layout panel's); absent, the desk's shared ones, as before. */
+  own?: ChartOwn;
 }) {
   const p = perpsCopy.useCopy().t;
   const { t } = perpsChartCopy.useCopy();
@@ -558,6 +562,7 @@ export function PerpsChart({
               interval={chartInterval}
               open={menu}
               onClose={closeMenu}
+              own={own}
             />
             {layers.orders?.(chart !== null && chart.length > 0 ? host : null)}
             <DeskChartAlerts host={chart !== null && chart.length > 0 ? host : null} market={market} levels={switches.alertLevels} />
