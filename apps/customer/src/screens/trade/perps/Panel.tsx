@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { Search } from 'lucide-react';
-import { Menu, SearchField, type MenuItemSpec } from '@intafaced/ui/lit';
+import { Menu, PortalContainer, SearchField, type MenuItemSpec } from '@intafaced/ui/lit';
+import { TableViewsProvider, type TableViews } from '../../../features/trade/venue/table-view';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
@@ -35,14 +36,15 @@ export function usePanelItems(head: PanelHead): MenuItemSpec[] {
 }
 
 /**
- * One panel in the redesign's chrome: a thin row with its link group's square, the market it follows behind a search key,
- * its own keys and a ⋮ menu, then its title; its body scrolls. The row drags the panel.
+ * One panel in the redesign's chrome: a thin row with its link group's square and the market it follows behind a search
+ * key, each in a cell of its own closed by a divider, then its own keys and a ⋮ menu, then its title; its body scrolls. The row drags the panel.
  */
 export function Panel({
   name,
   head,
   testId,
   type,
+  views,
   title,
   mark,
   account = false,
@@ -55,6 +57,8 @@ export function Panel({
   testId: string;
   /** The layout's panel type (`chart`, `watchlist` ...), for the styles every panel of a type shares. */
   type?: string;
+  /** Where the panel's tables keep how the person arranged them; absent, the panel has none. */
+  views?: TableViews;
   /** The title under the row; absent, the panel's body brings its own. */
   title?: string;
   /** The TEST mark of what the panel lists, on the title's line. */
@@ -91,14 +95,20 @@ export function Panel({
         }}
       >
         {account ? null : (
-          <span
-            className="color-chip"
-            role="img"
-            aria-label={head.link?.label ?? t('Link group', { symbol, n: 1 })}
-            data-group={head.link?.group ?? '1'}
-          />
+          <span className="pd-head-cell pd-head-link">
+            <span
+              className="color-chip"
+              role="img"
+              aria-label={head.link?.label ?? t('Link group', { symbol, n: 1 })}
+              data-group={head.link?.group ?? '1'}
+            />
+          </span>
         )}
-        {account || type === 'watchlist' || type === 'scanner' ? null : <MarketSearch head={head} />}
+        {account || type === 'watchlist' || type === 'scanner' ? null : (
+          <span className="pd-head-cell pd-head-search">
+            <MarketSearch head={head} />
+          </span>
+        )}
         {figures}
         <span className="chrome-actions">
           {tools}
@@ -118,7 +128,15 @@ export function Panel({
           {title} {mark}
         </h2>
       ) : null}
-      <div className="pd-panel-body">{children}</div>
+      <div className="pd-panel-body">
+        {views ? (
+          <TableViewsProvider value={views}>
+            <PortalContainer container={head.layer}>{children}</PortalContainer>
+          </TableViewsProvider>
+        ) : (
+          children
+        )}
+      </div>
     </section>
   );
 }

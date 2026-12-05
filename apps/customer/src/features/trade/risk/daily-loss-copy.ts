@@ -1,18 +1,11 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The daily loss limit (J-derivatives-35): the Risk rules room, the desk's line and the review's confirm. Figures, assets
+// The daily loss limit (J-derivatives-35): its page in the desk's settings, the desk's line and the review's confirm. Figures, assets
 // and times enter through parameters; nothing here is a number or a sample.
 const en = {
-  title: 'Risk rules',
-  lead: 'Rules you set for your own venue account. Each one is off until you turn it on.',
   explain:
     'A rule that makes trading stricter applies at once. One that loosens it (a higher limit, warning instead of stopping, turning it off) waits 24 hours, so a bad day cannot talk you out of it. Closing a position, moving a stop or target and cancelling an order are never held.',
-  signedOutTitle: 'Sign in to set your risk rules',
-  signedOutBody: 'Risk rules belong to your account.',
-  signIn: 'Sign in',
   checking: 'Checking the venue',
-  noVenueTitle: 'Risk rules count your own venue account',
-  noVenueBody: 'No venue is connected for your account, so there is no account to count a daily loss on.',
   unread:
     'Your daily loss limit could not be read just now, so whether it is on is not known here. Every order is still checked against it.',
   connect: 'Connect your wallet to see and set your daily loss limit.',
@@ -49,7 +42,7 @@ const en = {
   savedWaits: 'Saved. It loosens your limit, so it waits 24 hours, until {time}.',
   saveFailed: 'Not saved: {detail}',
   limitInvalid: 'Write the limit as a number above zero, like 100 or 250.5.',
-  openRules: 'Risk rules',
+  openRules: 'Change the limit',
 
   deskAdvisory:
     'Daily loss limit reached: you have lost {loss} {asset} today, reaching your limit of {limit} {asset}. New opening orders ask you to confirm first.',
