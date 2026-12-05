@@ -206,6 +206,46 @@ describe('createLiveMarket', () => {
     expect(m15.seen).toEqual([{ ch: 'candles', candle: { t: 900_000, o: '1', h: '2', l: '0.5', c: '1.5', v: '10' }, at: 7 }]);
   });
 
+  it("a market's venue trades are live on trades.live or a print, each print told newest first, and down at unavailable", () => {
+    const live = createLiveMarket(() => 'ws://test/ws/stream', { open, now: () => 9 });
+    const tape = watcher();
+    live.watch({ ch: 'trades', market: 'BTC-PERP' }, tape.watcher);
+    const s = sockets[0]!;
+    s.onopen?.({});
+    expect(s.sent[0]).toMatchObject({ op: 'subscribe', channels: [{ ch: 'trades', market: 'BTC-PERP' }] });
+    s.ackAll();
+    // The ack alone says nothing: a quiet market and a dead push look the same until svc-ws says which.
+    expect(tape.seen).toEqual([]);
+    const trade = {
+      type: 'trade',
+      marketId: 'BTC-PERP',
+      sequence: 1,
+      price: '60100',
+      quantity: '0.3',
+      ts: '2026-12-05T10:00:00.000Z',
+      kind: 'unknown',
+    };
+    // Our own engine's print carries no trade id: not the venue's tape.
+    s.frame({ ch: 'trades', market: 'BTC-PERP', data: trade });
+    s.frame({ ch: 'trades', market: 'BTC-PERP', data: { ...trade, tradeId: '77', price: 60100 } });
+    expect(tape.seen).toEqual([]);
+    s.frame({ ch: 'trades', market: 'BTC-PERP', data: { type: 'status', code: 'trades.live', marketId: 'BTC-PERP' } });
+    expect(tape.seen).toEqual([{ ch: 'trades', prints: [], at: 9 }]);
+    s.frame({ ch: 'trades', market: 'BTC-PERP', data: { ...trade, tradeId: '77', side: 'sell' } });
+    expect(tape.seen.at(-1)).toEqual({
+      ch: 'trades',
+      prints: [{ tradeId: '77', price: '60100', amount: '0.3', takerSide: 'sell', tradedAt: '2026-12-05T10:00:00.000Z' }],
+      at: 9,
+    });
+    // A panel that joins hears at once that the tape is live, with no prints of its own.
+    const late = watcher();
+    live.watch({ ch: 'trades', market: 'BTC-PERP' }, late.watcher);
+    expect(late.seen).toEqual([{ ch: 'trades', prints: [], at: 9 }]);
+    s.frame({ ch: 'trades', market: 'BTC-PERP', data: { type: 'status', code: 'trades.unavailable', marketId: 'BTC-PERP' } });
+    expect(tape.downs()).toBe(1);
+    expect(late.downs()).toBe(1);
+  });
+
   it('the last panel to leave unsubscribes, and the socket closes once nobody has watched for the linger', () => {
     const live = createLiveMarket(() => 'ws://test/ws/stream', { open, lingerMs: 5_000 });
     const a = watcher();

@@ -109,13 +109,13 @@ export function drawingsFrom(
 export const styleFrom = (template: ChartTemplate): { mode: ChartStyle; scheme: ColourScheme } | null =>
   isChartStyle(template.style) && isColourScheme(template.scheme) ? { mode: template.style, scheme: template.scheme } : null;
 
-/** A chart's studies as kept on this device under `key` (the studies bar writes them on every change), else `fresh`. */
-export function readStudies(key: string, fresh: StudyStore = FRESH_STORE): StudyStore {
+/** A chart's studies as kept on this device under `key` (the studies bar writes them on every change), else a new workbench's. */
+export function readStudies(key: string): StudyStore {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
-    return isStudyStore(stored) ? currentKeys(stored) : fresh;
+    return isStudyStore(stored) ? currentKeys(stored) : FRESH_STORE;
   } catch {
-    return fresh;
+    return FRESH_STORE;
   }
 }
 

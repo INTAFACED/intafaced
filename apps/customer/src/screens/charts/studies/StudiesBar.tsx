@@ -68,8 +68,8 @@ export interface StudiesBarProps {
   treeSlot?: HTMLElement | null;
   /** Kept with the account instead of on this device (the perp desk): the studies as it holds them, and a change to them. */
   account?: AccountStudies;
-  /** What a chart nobody has studied yet starts with; absent, Volume. */
-  fresh?: StudyStore;
+  /** How this chart reads the studies kept on this device (a function that never changes); absent, as they are kept. */
+  read?: (store: StudyStore) => StudyStore;
   /** The indicators this chart does not offer (`ChartFeatureset.studiesLeftOut`): not in the dialog, and a kept one draws nothing. */
   leftOut?: readonly StudyKind[];
   /**
@@ -330,6 +330,8 @@ function StudyRow({
   );
 }
 
+const asKept = (store: StudyStore): StudyStore => store;
+
 export function StudiesBar({
   host,
   market,
@@ -341,19 +343,19 @@ export function StudiesBar({
   group,
   treeSlot = null,
   account,
-  fresh = FRESH_STORE,
+  read = asKept,
   menu,
   leftOut,
 }: StudiesBarProps) {
   const words = useWords();
   const { t, word } = words;
   const { userId } = useSession();
-  const [deviceStore, setDeviceStore] = useDeviceSetting<StudyStore>(storeKey(userId, workbench), fresh, isStudyStore);
-  const deviceCurrent = useMemo(() => currentKeys(deviceStore), [deviceStore]);
+  const [deviceStore, setDeviceStore] = useDeviceSetting<StudyStore>(storeKey(userId, workbench), FRESH_STORE, isStudyStore);
+  const deviceCurrent = useMemo(() => read(currentKeys(deviceStore)), [read, deviceStore]);
   const store = account?.store ?? deviceCurrent;
   const changeDevice = useCallback(
-    (update: (now: StudyStore) => StudyStore) => setDeviceStore((now) => update(currentKeys(now))),
-    [setDeviceStore],
+    (update: (now: StudyStore) => StudyStore) => setDeviceStore((now) => update(read(currentKeys(now)))),
+    [read, setDeviceStore],
   );
   const setStore = account?.change ?? changeDevice;
   const [adding, setAdding] = useState(false);
