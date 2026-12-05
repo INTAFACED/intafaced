@@ -1027,6 +1027,10 @@
   margin: 0;
 }
 .pd fieldset:is(.lo-field) {
+  /* The box its screen-reader-only legend (`lit-sr`, absolute) is placed in: inside the page's own scroll area. Without
+     it the legend under the chart type's colour choice was placed past the dialog's foot, so scrolling a control into
+     view on a phone scrolled the dialog itself and cut its head (intafaced issue 13831). */
+  position: relative;
   min-inline-size: 0;
   padding: 0;
   border: 0;
