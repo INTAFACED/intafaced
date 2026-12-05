@@ -7,7 +7,7 @@ useDemoNode();
 // The desk's trading keys pressed as a person presses them, in a real browser, where component tests with simulated
 // events cannot see them fail: B and S open a market order's review, Shift+B and Shift+S
 // a limit order's at the ask and the bid, Shift+Q puts the cursor in the size field, and F held for the Flatten hold's
-// 0.65 s sends the flatten once. None of the review keys sends an order; F let go early sends nothing; typed in a field
+// 0.65 s sends the flatten once, for the desk's market alone. None of the review keys sends an order; F let go early sends nothing; typed in a field
 // or with a dialog open, the keys do nothing. Controls are found by their names: the desk's layout still moves.
 
 /** The market the desk opens on, with no panel pointed at: the one every key acts on here. */
@@ -21,6 +21,11 @@ const HELD = demoAnswer('http://demo/api/v1/venue/positions?owner=0x', 'GET', nu
   (p) => p.symbol === MARKET,
 );
 /** Longer than the Flatten hold (0.65 s, VenueFlatten.tsx), and the early let-go well short of it. */
+/** The demo world's positions on other markets, which F leaves alone. */
+const OTHERS_HELD = demoAnswer('http://demo/api/v1/venue/positions?owner=0x', 'GET', null, {
+  signedIn: true,
+  now: DEMO_NOW,
+}).json.value.filter((p) => p.symbol !== MARKET);
 const FULL_HOLD_MS = 1_000;
 const EARLY_MS = 300;
 
@@ -156,20 +161,10 @@ test('desk at 1440x900: F let go before the hold ends sends nothing', async ({ p
   expect(asked.sent).toEqual([]);
 });
 
-// TEST: the account holds its position and open orders on the desk's market alone, so the flatten has one market to
-// close whichever panel F belongs to; which panel's market F acts on is the desk's render tests' to prove.
-async function holdOnlyTheDeskMarket(page) {
-  await page.route(/\/api\/v1\/venue\/(positions|orders\/open)(\?|$)/, (route) => {
-    const r = route.request();
-    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
-    if (!answer) return route.fallback();
-    return route.fulfill({ status: answer.status, json: { ...answer.json, value: answer.json.value.filter((x) => x.symbol === MARKET) } });
-  });
-}
-
-test('desk at 1440x900: F held for the whole hold sends the flatten once, for the desk’s market', async ({ page }) => {
+test('desk at 1440x900: F held for the whole hold sends the flatten once, for the desk’s market alone', async ({ page }) => {
   expect(HELD, `the demo world holds a position on ${MARKET}`).toBeTruthy();
-  const { asked, flatten } = await open(page, () => holdOnlyTheDeskMarket(page));
+  expect(OTHERS_HELD.length, 'the demo world holds a position on another market too').toBeGreaterThan(0);
+  const { asked, flatten } = await open(page);
   await leaveFields(page);
   await stopTime(page);
   await page.keyboard.down('f');
