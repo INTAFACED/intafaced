@@ -179,4 +179,21 @@ describe('the trading account’s move whose answer was lost', () => {
     expect(q('mode-move-result')?.dataset.accepted).toBe('true');
     expect(run).toHaveBeenCalledTimes(1);
   });
+
+  it('sent again after the venue accepted, reads the first answer back and says nothing more moved', async () => {
+    run.mockResolvedValueOnce(accepted).mockResolvedValueOnce({ ...accepted, reused: true });
+    await panel();
+    await settle();
+    await enter('1');
+    await act(async () => q('mode-move-review')!.click());
+    await act(async () => q('mode-move-sign')!.click());
+    await settle();
+    expect(q('mode-move-again')?.textContent).toBe('Send this move again');
+    await act(async () => q('mode-move-again')!.click());
+    await settle();
+    expect(resend).not.toHaveBeenCalled();
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(keyOf(run.mock.calls[1]!)).toBe(keyOf(run.mock.calls[0]!));
+    expect(q('mode-move-again-same')?.textContent).toBe('Already sent: nothing more moved. This is the first move’s result.');
+  });
 });

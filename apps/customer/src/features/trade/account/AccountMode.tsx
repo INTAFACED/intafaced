@@ -357,7 +357,10 @@ function MoveForm({
     const s = { direction: move.direction, amount: move.amount, key: move.key };
     setStage({ at: 'sending', ...s });
     const before = again && stage.at === 'done' ? stage.before : await figures();
-    const result = await (again ? resend : run)(moveIntent(s), venue.id ? { venueId: venue.id } : {});
+    const result = await (again && stage.at === 'done' && stage.result.kind !== 'outcome' ? resend : run)(
+      moveIntent(s),
+      venue.id ? { venueId: venue.id } : {},
+    );
     const after = again && stage.at === 'done' && stage.result.kind === 'outcome' ? stage.after : await figures();
     setStage({ at: 'done', ...s, result, before, after, again });
     onMoved();
