@@ -868,8 +868,13 @@ test(`${J} #8 a TEST sell on the venue fills it: price, size, the venue's fee, n
     .locator('[role=tab]', { hasText: /^Open orders$/ })
     .first()
     .click();
-  // The order the desk placed stays listed as the venue reads it: Filled, all of it, nothing locked, nothing to cancel.
-  const orderRow = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${venueBuy.clientOrderId}"]`);
+  // Open orders lists it no more; Trade history lists the order the desk placed as the venue reads it: Filled, all
+  // of it, nothing locked, nothing to cancel.
+  await expect(page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${venueBuy.clientOrderId}"]`)).toHaveCount(0, {
+    timeout: 15_000,
+  });
+  await page.getByRole('tab', { name: 'Trade history', exact: true }).click();
+  const orderRow = page.getByTestId('venue-finished-orders').locator(`tr[data-client-order-id="${venueBuy.clientOrderId}"]`);
   await expect(orderRow.locator('[data-cell="status"]')).toHaveText('Filled', { timeout: 15_000 });
   await expect.poll(async () => shownUnits(await orderRow.locator('[data-cell="filled"]').innerText())).toBe(toUnits(VENUE_BUY));
   await expect.poll(async () => shownUnits(await orderRow.locator('[data-cell="locked"]').innerText())).toBe(0n);
@@ -990,10 +995,11 @@ test(`${J} #10 rests a limit away from the market, cancels it, cancels it again:
     accepted: true,
     order: { status: 'canceled' },
   });
-  // Cancels it again on the desk, as the person does: the cancelled order stays listed as Cancelled, with Cancel again.
+  // Cancels it again on the desk, as the person does: Trade history lists the cancelled order, Cancelled, with Cancel again.
   // The repeat is the same action under the same business key: the desk shows the venue's first answer, the wallet is
   // not asked, nothing new is sent to the venue, and the venue's own state after it is unchanged.
-  const listedRow = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${order.venueClientOrderId}"]`);
+  await page.getByRole('tab', { name: 'Trade history', exact: true }).click();
+  const listedRow = page.getByTestId('venue-finished-orders').locator(`tr[data-client-order-id="${order.venueClientOrderId}"]`);
   await expect(listedRow.locator('[data-cell="status"]')).toHaveText('Cancelled', { timeout: 15_000 });
   const preparedBefore = prepared.length;
   const submitsBefore = submits.length;

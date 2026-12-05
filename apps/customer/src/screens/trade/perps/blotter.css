@@ -210,8 +210,8 @@
 
 /* A panel narrower than a position's one line (93rem) wraps its figures into columns of at least 5.5rem, the header the
    same way above them, so every figure and its header shows whole without a sideways scroll, and none is cut mid-number.
-   The market takes two columns, so its name never breaks; the keys (three) and the close control (two) follow the figures,
-   on their last line where it has room. */
+   The market takes two columns, so its name never breaks; the keys and the close control (its last two columns) share the
+   line under the figures. */
 @container room (min-width: 600px) {
   @container blotter (width < 93rem) {
     .pd-blotter [data-testid='venue-positions'] .lt-table,
@@ -245,12 +245,19 @@
       overflow-wrap: normal;
       line-height: 1.25;
     }
+    /* A two-line heading's words stand a little over its 30px sort key, so the heading lines keep 4px apart and those
+       words never reach the heading under them ("Avg price" over "Liquidation price", issue 13839). */
+    .pd-blotter [data-testid='venue-positions'] .lt-table thead tr {
+      row-gap: 0.2857rem;
+    }
     .pd-blotter [data-testid='venue-positions'] .lt-table tr > :first-child {
       grid-column: span 2;
       overflow-wrap: normal;
     }
+    /* The keys (three on every open position) start a line of their own under the figures, the close control at its
+       end, so they sit on one line beside it instead of wrapping into a second one (issue 13839). */
     .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='keys'] {
-      grid-column: span 3;
+      grid-column: 1 / -3;
       white-space: normal;
     }
     .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='keys'] > bdi {
@@ -281,6 +288,12 @@
   }
   .pd-blotter .lt-table-scroll .lt-table thead th:first-child .lt-sort {
     padding-inline-start: 0.5714rem;
+  }
+  /* A wrapped position's line of keys starts where its market's name does. */
+  @container blotter (width < 93rem) {
+    .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td[data-cell='keys'] {
+      padding-inline-start: calc(1.1429rem - 1px);
+    }
   }
   /* With the table's settings key in the header's start corner, the first header keeps the redesign's start: its words,
      16px + 8px in, already clear the 1.375rem key, so the kit's wider room for the key is not needed here. */
@@ -417,37 +430,5 @@
     .pd-blotter .lt-table-scroll .lt-table tbody td {
       font-size: 0.8571rem;
     }
-  }
-}
-
-/* A phone, or a narrow window: each key of the order ticket and the positions takes a press 44px tall (3.1429rem at the
-   desk's 14px root) at the size it is drawn, in an unseen box that tall over it (issue 13112; the ticket's rows are
-   spaced for it in ticket.css). A disclosure's key is the kit's, already that tall, its ::after its + mark. A position's
-   keys that fold onto a second line sit 44px apart, centre to centre (each is 2rem tall), so their boxes never meet. */
-.pd {
-  --pd-touch: 3.1429rem;
-}
-@container room (max-width: 1023px) {
-  .pd
-    :is([data-testid='perps-ticket'], .pd-blotter, .lo-ticket-top)
-    :is(button, [role='tab'], [role='radio']):not(.lt-disclosure-head > button) {
-    position: relative;
-  }
-  .pd
-    :is([data-testid='perps-ticket'], .pd-blotter, .lo-ticket-top)
-    :is(button, [role='tab'], [role='radio']):not(.lt-disclosure-head > button)::after {
-    content: '';
-    position: absolute;
-    inset-inline: 0;
-    inset-block: min(0rem, calc((100% - var(--pd-touch)) / 2));
-  }
-  .pd-blotter td[data-cell='actions'] > bdi {
-    row-gap: calc(var(--pd-touch) - 2rem);
-  }
-}
-/* A phone: the table's settings key has a row of its own, as tall as its press, so the table's scroll box cuts none of it. */
-@container room (max-width: 599px) {
-  .pd-blotter .lt-table-tools {
-    min-block-size: var(--pd-touch);
   }
 }

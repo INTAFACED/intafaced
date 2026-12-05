@@ -13,10 +13,10 @@ import type { UserVenue, UserVenueSubAccountReads } from './user-venue.js';
 type Calls = UserVenue & UserVenueSubAccountReads;
 type Fn = (...args: never[]) => unknown;
 
-/** The name of every call the HTTP client reads with: each method of `UserVenue` and its sub-account reads, less `submit` and `watchBook` (a push, not a read: http-user-venue.ts). */
+/** The name of every call the HTTP client reads with: each method of `UserVenue` and its sub-account reads, less `submit`, `watchBook` and `watchTrades` (pushes, not reads: http-user-venue.ts). */
 export type UserVenueReadName = Exclude<
   { [K in keyof Calls]-?: NonNullable<Calls[K]> extends Fn ? K : never }[keyof Calls],
-  'submit' | 'watchBook'
+  'submit' | 'watchBook' | 'watchTrades'
 >;
 
 /** One argument name for each of the method's parameters. */
