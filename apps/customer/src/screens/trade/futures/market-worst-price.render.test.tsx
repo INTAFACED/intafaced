@@ -207,6 +207,23 @@ describe('the futures ticket never sends a worst price left over from a limit or
     expect(host.querySelector('[data-testid="venue-review"]')).toBeNull();
   });
 
+  it('refuses a market buy worth just under the venue’s smallest order at the best ask, though it is worth it at its worst price, and sends nothing (#13002)', async () => {
+    mockState.markets = [{ ...BTC, lotSize: '0.000001', minOrderNotional: '10' }];
+    render();
+    await press(button(typesGroup(), 'Market'));
+    // 0.000111 BTC is 9.99 USDC at the 90,000 ask; at the 90,450 worst price it would be 10.03995.
+    type(field('Size (BTC)'), '0.000111');
+    expect(field('Worst price (slippage limit)').value).toBe('90450');
+    expect(ticket().querySelector('[data-testid="venue-ticket-below-minimum"]')?.textContent).toBe(
+      'Under the venue’s smallest order: 0.000112 BTC, which is 10.08 USDC at this price.',
+    );
+    await press(button(ticket(), 'Review long'));
+    const refusal = ticket().querySelector('[role="alert"][data-code="trade.below_min_notional"]');
+    expect(refusal?.textContent).toContain('Under the venue’s smallest order: 0.000112 BTC, which is 10.08 USDC at this price.');
+    expect(preview).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="venue-review"]')).toBeNull();
+  });
+
   it('names the worst price the market order goes at in its review, beside the slippage cap', async () => {
     render();
     await press(button(typesGroup(), 'Market'));

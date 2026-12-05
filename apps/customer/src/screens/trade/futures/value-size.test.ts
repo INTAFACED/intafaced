@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sizeBelowMinimum, sizeFromValue, sizingPrice } from './value-size';
+import { minimumPrice, sizeBelowMinimum, sizeFromValue, sizingPrice } from './value-size';
 
 const at = (value: string, price: string | null = '90000', minNotional: string | null = null) =>
   sizeFromValue({ value, price, lot: '0.001', minNotional });
@@ -60,5 +60,44 @@ describe('a size typed in the base asset, or carried from the book', () => {
     expect(small('')).toBeNull();
     expect(small('0.00001', null)).toBeNull();
     expect(sizeBelowMinimum({ size: '0.00001', price: null, lot: '0.00001', minNotional: '10' })).toBeNull();
+  });
+});
+
+describe('a market order’s worth against the venue’s smallest order, at the price it would fill at (#13002)', () => {
+  const book = { bid: '89990', ask: '90000' };
+
+  it('is the best ask for a market buy and the best bid for a market sell, never the worst price', () => {
+    expect(minimumPrice('market', 'buy', '90450', book)).toBe('90000');
+    expect(minimumPrice('market', 'sell', '89541', book)).toBe('89990');
+  });
+
+  it('is the order’s own price for a limit order, and for a market order with no best price on its side', () => {
+    expect(minimumPrice('limit', 'buy', '91000', book)).toBe('91000');
+    expect(minimumPrice('limit', 'sell', '88000', book)).toBe('88000');
+    expect(minimumPrice('market', 'buy', '90450', { bid: '89990', ask: null })).toBe('90450');
+    expect(minimumPrice('market', 'sell', '89541', { bid: null, ask: '90000' })).toBe('89541');
+  });
+
+  it('refuses a market buy just under the minimum at the ask, though it is worth the minimum at its worst price', () => {
+    // 0.000111 BTC is 9.99 USDC at the 90,000 ask, under 10; at the 90,450 worst price it would be 10.03995.
+    const minAt = minimumPrice('market', 'buy', '90450', book);
+    expect(sizeBelowMinimum({ size: '0.000111', price: minAt, lot: '0.000001', minNotional: '10' })).toEqual({
+      ok: false,
+      reason: 'below_minimum',
+      minSize: '0.000112',
+      minValue: '10.08',
+    });
+    expect(sizeBelowMinimum({ size: '0.000112', price: minAt, lot: '0.000001', minNotional: '10' })).toBeNull();
+  });
+
+  it('sizes a value at the worst price, so it never spends more, and checks the minimum at the ask', () => {
+    // 10.04 at the 90,450 worst price rounds down to 0.000111 BTC: 9.99 USDC at the ask, under 10.
+    const below = sizeFromValue({ value: '10.04', price: '90450', lot: '0.000001', minNotional: '10', minAt: '90000' });
+    // The smallest order worth 10 at the ask is 0.000112 BTC; a value of 10.1304 at the worst price sizes to it.
+    expect(below).toEqual({ ok: false, reason: 'below_minimum', minSize: '0.000112', minValue: '10.1304' });
+    expect(sizeFromValue({ value: '10.1304', price: '90450', lot: '0.000001', minNotional: '10', minAt: '90000' })).toEqual({
+      ok: true,
+      size: '0.000112',
+    });
   });
 });
