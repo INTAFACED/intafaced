@@ -2012,6 +2012,13 @@ export interface VenueBookListener {
   readonly onRefusal: (refusal: VenueRefusal) => void;
 }
 
+/** What a `watchTrades` caller hears: the market's newest prints now (none is an empty list), then each new one. */
+export interface VenueTradesListener {
+  /** New prints, oldest first, each told once per watch. */
+  readonly onTrades: (prints: readonly VenuePrint[]) => void;
+  readonly onRefusal: (refusal: VenueRefusal) => void;
+}
+
 export interface VenueBook {
   readonly symbol: string;
   readonly bids: readonly VenueBookLevel[];
@@ -2462,6 +2469,13 @@ export interface UserVenue {
    * it out, and the desk then shows the tape refused by name.
    */
   trades?(symbol: string, limit: number): Promise<AsOf<readonly VenuePrint[]>>;
+
+  /**
+   * The same prints pushed as they happen: `listener` hears the newest now (oldest first, an empty list when none is
+   * held), then each new print once, until the returned stop is called. A refusal while watching is told to `onRefusal`
+   * and the watch keeps going; the next prints heard mean it is back. A venue with no push leaves this out.
+   */
+  watchTrades?(symbol: string, listener: VenueTradesListener): () => void;
 
   /**
    * The newest `limit` candles of `symbol`'s own prints on `interval`, oldest first, no account (J-cex-spot-01 #5: the
