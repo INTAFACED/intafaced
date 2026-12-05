@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { mockState, host, render, perps, blotter, tabTo } from '../testing/desk-render.test-util';
+import { act } from 'react';
 import { describe, expect, it } from 'vitest';
+import { HIDDEN_MASK } from '@intafaced/ui/lit';
+import { savePreferences } from '../../../../shared/preferences';
 import type { VenueOrder } from '../../../../features/trade/venue-api';
 
 // A resting stop loss and take profit rest on the venue as market sells; Recent orders and History name each
@@ -76,5 +79,22 @@ describe('Recent orders and History name a stop loss and a take profit by their 
     tabTo('History');
     const history = blotter().querySelector('[data-testid="venue-recent-orders"]')!;
     for (const [id, words] of Object.entries(expected)) expect(typeOf(history, id), id).toBe(words);
+  });
+
+  it('with balances hidden, names the stop loss but masks where it triggers', () => {
+    mockState.recent = [
+      row({
+        venueClientOrderId: '0x51',
+        status: 'open',
+        price: '1309.5',
+        trigger: trigger('stop_loss', '1455', 'waiting'),
+        origin: 'stop',
+      }),
+    ];
+    mockState.orders = [];
+    render(perps());
+    act(() => savePreferences({ hideBalances: true }));
+    const recent = host.querySelector('[data-testid="perps-recent-orders"]')!;
+    expect(typeOf(recent, '0x51')).toBe(`Stop loss: armed, triggers at ${HIDDEN_MASK} on the mark price`);
   });
 });
