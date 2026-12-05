@@ -42,7 +42,7 @@ type Move =
   | { stage: 'protect'; order: Order; price: string; distance: string; limit: string }
   | { stage: 'review'; order: Order; price: string; draft: Draft; preview: Preview };
 
-export const ORDER_ENTRY_REFUSED = 'trade.chart.order_entry_refused' as const;
+const ORDER_ENTRY_REFUSED = 'trade.chart.order_entry_refused' as const;
 
 export interface ChartTradingProps {
   host: ChartHost | null;

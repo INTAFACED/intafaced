@@ -8,7 +8,7 @@ export type CrmSort = { key: CrmSortKey; direction: CrmSortDirection };
 /** The server already returns newest first, so this is also "no re-ordering". */
 export const DEFAULT_CRM_SORT: CrmSort = { key: 'received', direction: 'desc' };
 /** The direction a column starts in when first chosen: newest, soonest, largest, A to Z. */
-export const FIRST_DIRECTION: Record<CrmSortKey, CrmSortDirection> = { received: 'desc', due: 'asc', amount: 'desc', name: 'asc' };
+const FIRST_DIRECTION: Record<CrmSortKey, CrmSortDirection> = { received: 'desc', due: 'asc', amount: 'desc', name: 'asc' };
 
 /** A click on a header: a new column starts in its natural direction, the same column flips. */
 export function nextSort(current: CrmSort, key: CrmSortKey): CrmSort {
@@ -67,7 +67,7 @@ export function formatIndicativeAmount(value: { amount: string; currency: string
 }
 
 /** Longest amount text the list's amount column holds without clipping; longer ones show in compact form. */
-export const AMOUNT_CELL_MAX_CHARS = 11;
+const AMOUNT_CELL_MAX_CHARS = 11;
 
 /**
  * What the list's amount cell shows. `text` is the full value ("€12,500,000") unless that would clip the column, then the

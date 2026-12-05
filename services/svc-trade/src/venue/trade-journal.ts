@@ -97,6 +97,11 @@ const sign = (a: Amount): -1 | 0 | 1 => compare(a, ZERO);
  * before the first fill: a trade already open then, and one still open after the last fill, is not closed here and is
  * left out. A fill that crosses zero closes one trade and opens the next; its amount and fees split by size, and the
  * venue's realised result stays with the closing part.
+ *
+ * A fill that names the position before it (`positionBefore`, the venue's own) is believed over `startPosition` and
+ * over what the fills before it added up to: where they differ (a position read taken at another moment than the fills,
+ * or a fill the read left out), the market is set to the venue's position, and a trade then in progress is dropped
+ * rather than paired across the gap; it is recorded again from the next time the market is flat .
  */
 export function roundTrips(fills: readonly UserVenueFill[], startPosition: ReadonlyMap<string, Amount>): RoundTrip[] {
   const ordered = [...fills].sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime());
@@ -107,6 +112,11 @@ export function roundTrips(fills: readonly UserVenueFill[], startPosition: Reado
     let s = state.get(f.symbol);
     // A market already open at the start is followed but not recorded until it is flat.
     if (!s) state.set(f.symbol, (s = { position: start, largest: ZERO, parts: isZero(start) ? [] : null }));
+    if (f.positionBefore !== undefined && compare(f.positionBefore, s.position) !== 0) {
+      s.position = f.positionBefore;
+      s.largest = abs(f.positionBefore);
+      s.parts = isZero(f.positionBefore) ? [] : null;
+    }
     const part = (
       { amount, venueFee, builderFee }: { amount: Amount; venueFee: Amount; builderFee: Amount },
       { opening, split }: { opening: boolean; split: boolean },
@@ -185,8 +195,9 @@ export function roundTo(a: Amount, places: number): Amount {
 
 /**
  * The stop and target the trade opened with: the first stop-loss and take-profit trigger orders on its market that close
- * it, attached to the order of its first fill, else placed before its second fill. `laterStops` are the stop-loss
- * trigger prices placed after that stop and before the close: where the person moved it (J-portfolio-19).
+ * it, attached to its entry order (the order of its first fill), else placed before another order's first fill.
+ * `laterStops` are the stop-loss trigger prices placed after that stop and before the close: where the person moved it
+ * (J-portfolio-19).
  */
 export function plannedLevels(
   trip: RoundTrip,
@@ -294,16 +305,20 @@ function levelOrders(trip: RoundTrip, orders: readonly UserVenueOrderRecord[], r
     .sort((a, b) => a.placedAt.getTime() - b.placedAt.getTime());
 }
 
-/** The one the trade opened with: attached to the order of its first fill, else placed before its second fill. */
+/**
+ * The one the trade opened with: attached to its entry order, else placed before the first fill of another order. The
+ * venue may fill the entry order in several pieces, at one time or over minutes: none of them ends the search.
+ * An entry sent without a client order id is told apart by time alone: its pieces filled at once share the first's.
+ */
 function firstLevel(
   trip: RoundTrip,
   orders: readonly UserVenueOrderRecord[],
   role: 'stop_loss' | 'take_profit',
 ): UserVenueOrderRecord | null {
-  const [firstPart, secondPart] = trip.parts;
-  const entryOrder = firstPart?.venueClientOrderId ?? null;
+  const entryOrder = trip.parts[0]?.venueClientOrderId ?? null;
   const openedAt = trip.openedAt.getTime();
-  const before = secondPart ? secondPart.filledAt.getTime() : trip.closedAt.getTime();
+  const nextOrder = trip.parts.find((p) => p.filledAt.getTime() > openedAt && (entryOrder === null || p.venueClientOrderId !== entryOrder));
+  const before = (nextOrder?.filledAt ?? trip.closedAt).getTime();
   const list = levelOrders(trip, orders, role);
   const attached = entryOrder ? list.find((r) => r.order.parentClientOrderId === entryOrder) : undefined;
   const atOpen = list.find((r) => r.placedAt.getTime() >= openedAt && r.placedAt.getTime() < before);
