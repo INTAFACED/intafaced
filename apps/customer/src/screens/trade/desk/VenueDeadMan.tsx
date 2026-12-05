@@ -165,6 +165,11 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
               ) : null}
             </fieldset>
           )}
+          {offered?.firesPerDay !== undefined ? (
+            <p className="lt-note" data-testid="venue-dead-man-fires-per-day">
+              {t('Dead man fires per day', { venue: status.venue.displayName, count: offered.firesPerDay })}
+            </p>
+          ) : null}
           {armed && !shown ? (
             <p className="lt-note" role="status">
               {t('Dead man armed', { time: clockSeconds(cancelsAt, timeZone) })}

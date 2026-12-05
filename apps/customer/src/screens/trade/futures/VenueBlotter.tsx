@@ -4,7 +4,6 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { Sheet, Table, TextField, type Column, type SortState } from '@intafaced/ui/lit/templates';
-import { uiCopy } from '../../../shared/ui-copy';
 import { fmtPct, fmtPrice, useVenueTickers } from '../../../data';
 import { openResultRatio, orderTotal, positionValue } from './position-figures';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
@@ -59,7 +58,8 @@ import { slippageLimit } from '../desk/venue-desk';
 import { VenueCancelMany, VenueEditOrder } from '../desk/VenueOrderChanges';
 import { VenueDeadMan } from '../desk/VenueDeadMan';
 import { spotVenueCopy } from '../desk/venue-copy';
-import { ProtectDialog, ReverseDialog } from './VenueProtect';
+import { LostStopWarning, ProtectDialog, ReverseDialog } from './VenueProtect';
+import { lostStop } from './lost-stop';
 import { venueProtectCopy } from './venue-protect-copy';
 import { VenueCalculator } from './VenueCalculator';
 import { BreakevenAnswer } from './BreakevenAnswer';
@@ -257,7 +257,6 @@ export function Blotter({
         <PositionsTable
           positions={positions}
           failure={account.positions.failure}
-          market={market}
           perps={perps}
           owner={owner}
           run={run}
@@ -266,6 +265,7 @@ export function Blotter({
           ordersPerAction={status.ordersPerAction ?? 1}
           closeSlippageBps={status.closeSlippageBps ?? null}
           onDone={account.reload}
+          fills={account.fills.data?.value ?? null}
           onBreakeven={onBreakeven}
           breakevenBusy={breakevenBusy}
           breakevenNote={breakevenNote}
@@ -277,7 +277,6 @@ export function Blotter({
             orders={onMarket(account.openOrders.data, narrowed?.symbol)}
             test={status.test}
             hidden={hideBalances}
-            cancelled={[]}
             tagOf={tagOf}
             onEdit={setEditing}
             desk={empty('orders', narrowed ? t('No orders on market', { asset: narrowed.asset }) : v('No open orders'))}
@@ -352,7 +351,6 @@ export function Blotter({
 function PositionsTable({
   positions,
   failure,
-  market,
   perps,
   owner,
   run,
@@ -361,6 +359,7 @@ function PositionsTable({
   ordersPerAction,
   closeSlippageBps,
   onDone,
+  fills,
   onBreakeven,
   breakevenBusy,
   breakevenNote,
@@ -369,7 +368,6 @@ function PositionsTable({
   positions: AsOf<VenuePosition[]> | null;
   /** The positions read's last failure: with no rows it is said in place of "no positions"; with rows, beside them. */
   failure: { message: string; code?: string } | null;
-  market: VenueMarket;
   perps: readonly VenueMarket[];
   owner: string;
   run: RunAction;
@@ -380,6 +378,8 @@ function PositionsTable({
   /** The owner's close tolerance (status `closeSlippageBps`): null is blank, and svc-trade refuses every close. */
   closeSlippageBps: number | null;
   onDone: () => void;
+  /** The account's fills: when each open position began, so a stop it lost is told from an earlier one's. */
+  fills: readonly VenueFill[] | null;
   onBreakeven: (symbol: string) => void;
   breakevenBusy: boolean;
   breakevenNote: (symbol: string) => BreakevenNote | null;
@@ -392,15 +392,19 @@ function PositionsTable({
   const p = venueProtectCopy.useCopy().t;
   const x = exitLinesCopy.useCopy().t;
   const rows = positions?.value ?? [];
+  const venue = useVenueApi();
+  const exits = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
+  const lostOf = (row: VenuePosition) => lostStop(row, exits.data?.protections ?? [], fills);
   // The open dialog, with the position as it was when it was opened: it stays open when the position closes.
   const [open, setOpen] = useState<{ kind: 'protect' | 'reverse'; position: VenuePosition } | null>(null);
   const liveOf = (symbol: string) => rows.find((r) => r.symbol === symbol && parseAmount(r.size) > 0n) ?? null;
-  const dialogMarket = open && open.position.symbol === market.symbol ? market : null;
+  const marketOf = (symbol: string) => perps.find((m) => m.symbol === symbol) ?? null;
+  const dialogMarket = open ? marketOf(open.position.symbol) : null;
   const sorting = useDeskTable('positions', rows, POSITION_SORT, true, OPENING_SORT);
   const closeOf = (row: VenuePosition) => (
     <CloseControl
       position={row}
-      market={perps.find((m) => m.symbol === row.symbol) ?? null}
+      market={marketOf(row.symbol)}
       owner={owner}
       run={run}
       closeSlippageBps={closeSlippageBps}
@@ -417,32 +421,44 @@ function PositionsTable({
       >
         {x('Breakeven')}
       </Button>{' '}
-      {row.symbol === market.symbol ? (
-        <>
-          <Button
-            tone="secondary"
-            aria-label={p('Protect button', { symbol: row.symbol })}
-            onClick={() => setOpen({ kind: 'protect', position: row })}
-          >
-            {p('Protect key')}
-          </Button>{' '}
-          <Button
-            tone="secondary"
-            aria-label={p('Reverse button', { symbol: row.symbol })}
-            onClick={() => setOpen({ kind: 'reverse', position: row })}
-          >
-            {p('Reverse key')}
-          </Button>
-        </>
-      ) : null}
+      <Button
+        tone="secondary"
+        disabled={marketOf(row.symbol) === null}
+        aria-label={p('Protect button', { symbol: row.symbol })}
+        onClick={() => setOpen({ kind: 'protect', position: row })}
+      >
+        {p('Protect key')}
+      </Button>{' '}
+      <Button
+        tone="secondary"
+        disabled={marketOf(row.symbol) === null}
+        aria-label={p('Reverse button', { symbol: row.symbol })}
+        onClick={() => setOpen({ kind: 'reverse', position: row })}
+      >
+        {p('Reverse key')}
+      </Button>
       <BreakevenAnswer note={breakevenNote(row.symbol)} />
     </>
   );
-  const tickOf = (symbol: string) => perps.find((m) => m.symbol === symbol)?.tickSize ?? null;
+  const tickOf = (symbol: string) => marketOf(symbol)?.tickSize ?? null;
   const money = (value: string | null) => shown(fmtPrice(value, '0.01'));
   const pct = (ratio: string | null) => shown(fmtPct(ratio));
   const deskColumns: Column<VenuePosition>[] = [
-    { key: 'market', label: v('Market'), cell: (row) => row.symbol },
+    {
+      key: 'market',
+      label: v('Market'),
+      cell: (row) => {
+        const lost = lostOf(row);
+        return lost ? (
+          <span className="lt-stack-tight">
+            {row.symbol}
+            <LostStopWarning stop={lost} testId="position-lost-stop" />
+          </span>
+        ) : (
+          row.symbol
+        );
+      },
+    },
     { key: 'side', label: v('Side'), cell: (row) => word(v, 'side', row.side), cellMarks: (row) => ({ 'data-side': row.side }) },
     {
       key: 'size',
@@ -544,6 +560,7 @@ function PositionsTable({
           venueName={venueName}
           run={run}
           onClose={() => setOpen(null)}
+          fills={fills}
         />
       ) : null}
       {open && dialogMarket && open.kind === 'reverse' ? (
@@ -619,7 +636,6 @@ function CloseControl({
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
   const v = venueCopy.useCopy().t;
-  const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   const venue = useVenueApi();
   const [percent, setPercent] = useState('40');
   const part = closePart(percent);
@@ -725,13 +741,7 @@ function CloseControl({
         </p>
       ) : null}
       {review ? (
-        <Sheet
-          open
-          title={t('Close review title', { symbol: review.intent.symbol })}
-          onClose={() => setReview(null)}
-          closeLabel={ui('closeDialog')}
-          closeLang={uiLanguage('closeDialog')}
-        >
+        <Sheet open title={t('Close review title', { symbol: review.intent.symbol })} onClose={() => setReview(null)} closeButton={false}>
           <div className="lt-stack" data-testid="venue-close-review">
             <dl className="lt-kv">
               <div>
