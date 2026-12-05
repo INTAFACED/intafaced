@@ -68,6 +68,13 @@ describe('SearchField and CardRow', () => {
       '<div class="lit-field-control"><label for="s" class="lt-sr">Search markets</label><div data-part="box"><span data-part="before" aria-hidden="true">⌕</span><input placeholder="Search by coin or name" id="s" type="text"/></div></div>',
     );
   });
+  it('a key given as after sits inside the box, after the text', async () => {
+    const { SearchField } = await import('./search-field.js');
+    const out = html(<SearchField id="s" label="Search markets" after={<button type="button">Clear</button>} />);
+    expect(out).toBe(
+      '<div class="lit-field-control"><label for="s" class="lt-sr">Search markets</label><div data-part="box"><input id="s" type="text"/><button type="button">Clear</button></div></div>',
+    );
+  });
   it('cards share the row at their least width', async () => {
     const { CardRow } = await import('./card-row.js');
     const out = html(<CardRow as="section" min="18rem" data-testid="cards" />);

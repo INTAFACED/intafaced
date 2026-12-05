@@ -276,7 +276,7 @@ export function DepositDialog({ route, test, onClose }: { route: DepositRoute | 
     if (wallet.chainId !== null && wallet.chainId !== route.chainId)
       return setNote({ good: false, text: t('Deposit wrong network', { chainId: String(route.chainId) }) });
     const transfer = depositTransfer(route, amount, places);
-    if (!transfer) return setNote({ good: false, text: t('Deposit amount bad', { asset, places: String(places) }) });
+    if (!transfer) return setNote({ good: false, text: t('Deposit amount bad', { asset, count: String(places) }) });
     setBusy(true);
     const sent = await wallet.sign({ kind: 'transaction', to: transfer.to, data: transfer.data });
     setBusy(false);
@@ -381,7 +381,7 @@ export function WithdrawDialog({
     if (places === null) return;
     const next = withdrawStep(amount, null, places);
     if (next.step === 'refuse' || !canonical)
-      return setProblem(amount.trim() === '' ? t('Withdraw amount bad') : t('Withdraw places bad', { asset, places: String(places) }));
+      return setProblem(amount.trim() === '' ? t('Withdraw amount bad') : t('Withdraw places bad', { asset, count: String(places) }));
     setStepUp(true);
   }
 

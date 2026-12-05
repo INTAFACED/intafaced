@@ -34,15 +34,19 @@ import {
   type ReplaceUserOrderIntent,
   type CancelUserOrdersIntent,
   type ScheduleCancelIntent,
+  type SignedScheduledCancels,
+  signedScheduledCancelsOf,
   type AgentCapPending,
   type PendingAgentOrder,
   venueClientOrderId,
   ordersTakenTogether,
   cancelsTakenTogether,
   tradesSignedByOf,
+  withdrawalChainOf,
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
+  type UserVenueDescriptor,
   type UserVenueOrder,
   type UserVenueDepositRoute,
   type UserVenueWithdrawalTerms,
@@ -326,6 +330,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_together_owner_only'
   | 'trade.venue_order_not_resting'
   | 'trade.venue_order_amount_raise'
+  | 'trade.venue_order_price_change'
   | 'trade.replace_not_offered'
   | 'trade.venue_order_is_trigger'
   // J-derivatives-04 #6: a whole-position take profit and stop loss rest, and another whole close was asked for.
@@ -468,6 +473,19 @@ function refusedApproval(row: StoredVenueAction): boolean {
 const refusedOrder = refusedApproval;
 /** A retried order's later tries are stored under `<its key>:retry:<n>` (`retryOrderKey`). */
 const ORDER_RETRY_INFIX = ':retry:';
+/**
+ * A cancel that was signed and is not known to have been taken: its answer was lost, or the venue refused it.
+ * A cancel is safe to send twice (the second finds the order gone), so the next press is a new try under its own key,
+ * never the stuck one replayed: a lost answer must never leave a stop the person can no longer move or cancel.
+ */
+const cancelNotTaken = (row: StoredVenueAction): boolean =>
+  row.signature !== null && !(row.lastOutcome?.definite === true && row.lastOutcome.accepted);
+/**
+ * A press by the person, not one of our own senders (an agent account, a live run, Convert, the protection engine), which
+ * prepare and submit a cancel under the key they chose and read its stored answer themselves.
+ */
+const personPresses = (caller: DoorCaller): boolean =>
+  !caller.agentAccount && !caller.liveRun && !caller.convert && !caller.protectionEngine;
 
 /** The key a fixed agent's approval was first prepared under: a retry's `:<n>` taken off (`fixedAgentApprovalKey`). */
 const approvalBase = (key: string) => key.replace(/:\d+$/, '');
@@ -1003,6 +1021,15 @@ function assertTogetherIntent(intent: PlaceUserOrdersIntent, signer: { role?: un
   }
 }
 
+/**
+ * How many orders the desk may sign together on `venue` (status `ordersPerAction`). Only the owner's wallet signs orders
+ * together (`assertTogetherIntent`), so on a venue whose orders a trading session's key signs (Hyperliquid), the desk
+ * signs each order on its own, whatever the venue takes in one action: it never offers what this door would refuse.
+ */
+function deskOrdersTogether(venue: UserVenueDescriptor): number {
+  return tradesSignedByOf(venue) === 'session_key' ? 1 : ordersTakenTogether(venue);
+}
+
 const CLIENT_ID_RE = /^\S{1,128}$/;
 
 /**
@@ -1170,8 +1197,8 @@ export class UserVenueDoor {
       enabled: true,
       available: true,
       venue: { id: venue.venue.id, displayName: venue.venue.displayName, proofLevel: venue.venue.proofLevel },
-      // How many orders the venue takes in one signed action (J-derivatives-03 #9): above 1, a reverse is signed once.
-      ordersPerAction: ordersTakenTogether(venue.venue),
+      // How many orders the desk may sign together (J-derivatives-03 #9): 1 where a session key signs (`deskOrdersTogether`).
+      ordersPerAction: deskOrdersTogether(venue.venue),
       // How the venue changes and cancels resting orders (J-cex-spot-05): in place or by cancel-and-replace signed once,
       // and how many it cancels in one signed action (0: one cancel per signature).
       amendsInPlace: venue.venue.amendsInPlace === true,
@@ -1181,6 +1208,7 @@ export class UserVenueDoor {
       cancelsPerAction: cancelsTakenTogether(venue.venue),
       // Who signs the venue's orders, cancels and changes: the owner's wallet, or a trading session's key it approved once.
       tradesSignedBy: tradesSignedByOf(venue.venue),
+      withdrawalChainId: withdrawalChainOf(venue.venue),
       // The venue's own scheduled cancel (J-cex-spot-07), with the owner's published timeouts (null: blank); null where the
       // venue offers none.
       scheduledCancel: venue.venue.scheduledCancel
@@ -1261,6 +1289,26 @@ export class UserVenueDoor {
           (r.prepared.account.subAccount ?? null) === (account.subAccount ?? null),
       )
       .map((r) => r.prepared.nonce);
+  }
+
+  /**
+   * The scheduled cancels this person signed for `account` through this door, and the venue's answers, from the store
+   * (J-cex-spot-07): what a venue that publishes no read of its schedule answers the read from, so a restart or a
+   * second instance reads the same schedule.
+   */
+  async signedScheduledCancels(principal: Principal, account: UserVenueAccount): Promise<SignedScheduledCancels> {
+    const rows = await this.deps.store.signedScheduledCancels(principal.userId, {
+      venueId: account.venueId,
+      owner: account.owner,
+      subAccount: account.subAccount ?? null,
+    });
+    return signedScheduledCancelsOf(
+      rows.flatMap((r) =>
+        r.prepared.intent.kind === 'schedule_cancel'
+          ? [{ preparedAt: r.createdAt, intent: r.prepared.intent, outcome: r.lastOutcome }]
+          : [],
+      ),
+    );
   }
 
   async account(owner: string, subAccount?: string | null): Promise<UserVenueAccount> {
@@ -2213,8 +2261,8 @@ export class UserVenueDoor {
 
   /**
    * A change never raises an order's amount (J-cex-spot-05 #3): the amount left after it is at most what rests on the
-   * venue now, read from the venue's own record, and the side is the resting order's. Refused before the wallet is
-   * asked, so the order and its lock are untouched.
+   * venue now, read from the venue's own record, and the side is the resting order's. An amend also keeps the
+   * resting price: only a replacement gets every new-order check. Refused before the wallet is asked, so the order and its lock are untouched.
    */
   private async assertNoRaise(
     venue: UserVenue,
@@ -2241,6 +2289,13 @@ export class UserVenueDoor {
       throw new UserVenueDoorError(
         `raising an order's amount is refused: ${formatAmount(resting.remaining)} rests and ${formatAmount(amount)} was asked; place a new order for more. This order and its lock are untouched`,
         'trade.venue_order_amount_raise',
+        409,
+      );
+    }
+    if (intent.kind === 'amend_order' && intent.price !== resting.price) {
+      throw new UserVenueDoorError(
+        `an order's price is not changed in place: ${formatAmount(resting.price)} rests and ${formatAmount(intent.price)} was asked; cancel and replace the order. This order and its lock are untouched`,
+        'trade.venue_order_price_change',
         409,
       );
     }
@@ -2496,8 +2551,10 @@ export class UserVenueDoor {
     if (intent.kind === 'move_trigger') assertMoveTriggerIntent(intent);
     const key =
       req.retryRefused === true && intent.kind === 'place_order'
-        ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey))
-        : this.businessKey(intent, req.actionKey);
+        ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), refusedOrder)
+        : (intent.kind === 'cancel_order' || intent.kind === 'cancel_orders') && personPresses(caller)
+          ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), cancelNotTaken)
+          : this.businessKey(intent, req.actionKey);
     const deadlineAt = parseRequestDeadline(req.requestDeadline);
     // J-cex-spot-04 #7: a fresh action whose request deadline has passed is refused before any step-up, venue call or
     // hold. A replay of an already-stored key is waived so retries still see their stored action.
@@ -2810,9 +2867,10 @@ export class UserVenueDoor {
    * approval: its own key the first time; the latest try's key while that try is unsent, unanswered or taken, so an order
    * the venue took or may have taken is never sent again; and `<key>:retry:<n>` once the venue definitely refused the
    * latest try, which placed nothing. Every try keeps the order's client order key, so the venue sees the same client
-   * order id each time (J-derivatives-33 #5), and each try's own row answers its own stored outcome.
+   * order id each time (J-derivatives-33 #5), and each try's own row answers its own stored outcome. A cancel takes a new
+   * try once the latest is signed and not known to be taken (`cancelNotTaken`): it names the same order each time.
    */
-  private async retryOrderKey(principal: Principal, base: string): Promise<string> {
+  private async retryOrderKey(principal: Principal, base: string, next: (latest: StoredVenueAction) => boolean): Promise<string> {
     const prefix = `${base}${ORDER_RETRY_INFIX}`;
     const first = await this.deps.store.find(principal.userId, base);
     if (first === null) return base;
@@ -2821,7 +2879,7 @@ export class UserVenueDoor {
       Number.isInteger(n(r.businessKey)),
     );
     const latest = tries.reduce((a, r) => (n(r.businessKey) > n(a.businessKey) ? r : a));
-    return refusedOrder(latest) ? `${prefix}${n(latest.businessKey) + 1}` : latest.businessKey;
+    return next(latest) ? `${prefix}${n(latest.businessKey) + 1}` : latest.businessKey;
   }
 
   /** Every stored action of this person under keys starting `prefix`: what a revoke reads the assistant's orders by (#12). */

@@ -131,7 +131,6 @@
     "/support/guest/verify",
     "/token",
     "/trade",
-    "/trade/account",
     "/trade/bots",
     "/trade/buy",
     "/trade/calendar",

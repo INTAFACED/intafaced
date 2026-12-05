@@ -55,8 +55,12 @@ export function word(t: T, prefix: string, value: string): string {
 /** The order statuses after which the venue does nothing more with an order. */
 export const SETTLED_STATUSES: readonly string[] = ['filled', 'canceled', 'rejected', 'expired'];
 
-/** The words for one action's result. An order's outcome names its status on the venue. */
-export function outcomeText(t: T, result: ActionResult): string {
+/**
+ * The words for one action's result. An order's outcome names its status on the venue. `approval` marks the result of
+ * the builder fee approval asked on an order's review: its answer names the approval and says the order is not sent
+ * (it waits for its own Confirm), never "The venue accepted it."; `confirm` is the order's own button, named when given.
+ */
+export function outcomeText(t: T, result: ActionResult, approval?: { confirm?: string }): string {
   switch (result.kind) {
     case 'rejected':
       return t('Outcome rejected wallet');
@@ -65,7 +69,7 @@ export function outcomeText(t: T, result: ActionResult): string {
     case 'wallet_failed':
       return t('Outcome wallet failed', { message: result.message });
     case 'unknown':
-      return t('Outcome unknown');
+      return t(result.cancel ? 'Outcome unknown cancel' : 'Outcome unknown');
     case 'refused':
       // The same client order id with a changed order (J-cex-spot-02 #5): refused at prepare, so nothing was signed.
       if (result.code === 'idempotency.conflict') return t('Outcome id conflict');
@@ -76,6 +80,11 @@ export function outcomeText(t: T, result: ActionResult): string {
         : t('Outcome refused', { detail: result.message });
     case 'outcome': {
       const o = result.outcome;
+      if (approval) {
+        if (!o.accepted) return t('Outcome fee refused', { detail: o.refusal.detail });
+        const main = approval.confirm ? t('Outcome fee approved', { confirm: approval.confirm }) : t('Outcome fee approved plain');
+        return result.reused ? `${main} ${t('Outcome reused')}` : main;
+      }
       if (!o.accepted) return t('Outcome refused', { detail: o.refusal.detail });
       const status = o.order?.status;
       const main =

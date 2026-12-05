@@ -27,7 +27,7 @@ export const STATUS_LABEL: Readonly<Record<ComplianceCaseStatus, string>> = {
 export const TYPE_LABEL: Readonly<Record<ComplianceCase['type'], string>> = { alert: 'Alert', monitoring: 'Monitoring' };
 
 /** What each typed refusal means to an operator. No raw code is shown without a sentence. */
-export const REFUSAL_WORDS: Readonly<Record<string, string>> = {
+const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   'compliance.inbox_forbidden':
     'Not allowed: you are not a member of this inbox (ask its owner for access), or this session has no second factor for a change.',
   'compliance.inbox_not_found': 'No inbox has this id.',

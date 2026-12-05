@@ -1,5 +1,5 @@
 // volt-room: /coin/:asset
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useWhenSet } from '../../../shared/outside';
 import { MonitorTemplate, RoomBar, Skeleton } from '@intafaced/ui/lit/templates';
 import type { RoomState } from '@intafaced/ui/lit/templates';
@@ -12,21 +12,25 @@ import {
   BuyCard,
   coinHref,
   dec,
+  everyMarket,
+  isHiddenPath,
   KitState,
   LinkButton,
   navigate,
   PAR_ASSETS,
   refusalCopy,
   useFavorites,
-  useMarkets,
+  useMarketCatalogue,
   usePortfolio,
   usePreferences,
   useSession,
   type Loadable,
   type MarketRow,
   type PortfolioSummary,
+  type TickerRow,
 } from './deps';
-import { isUnpricedMarket, pickQuote } from './coin-math';
+import { coinMarkets, pickMarket } from './coin-math';
+import { CoinPrices, useVenueTickerStates, VenueChartScope } from './coin-prices';
 import { QuotePicker } from './QuotePicker';
 import { useTickerStates } from './use-ticker-states';
 import { KeyStats, holdingOf } from './KeyStats';
@@ -37,8 +41,6 @@ import { RecurringBuyButton } from '../../../screens/trade/copybots/RecurringBuy
 import './coin-room.css';
 
 const ASSET = /^[A-Z0-9]{2,12}$/;
-/** The two coins every price is read against, in the order a price is looked up (UI-SPEC 1.2). */
-const QUOTES = ['USDT', 'USDC'] as const;
 const READY: RoomState = { kind: 'ready' };
 
 /**
@@ -48,7 +50,8 @@ const READY: RoomState = { kind: 'ready' };
  */
 export default function CoinScreen({ params }: ScreenProps) {
   const asset = (params.asset ?? '').trim().toUpperCase();
-  const markets = useMarkets({ includeClosed: true });
+  const catalogue = useMarketCatalogue();
+  const markets = everyMarket(catalogue);
   const portfolio = usePortfolio();
 
   const listed = markets.status === 'ready' && markets.data.some((m) => m.base === asset || m.quote === asset);
@@ -71,7 +74,16 @@ export default function CoinScreen({ params }: ScreenProps) {
   if (!settled || (markets.status === 'empty' && portfolio.status === 'loading')) return <PageSkeleton asset={asset} />;
   return (
     <div data-testid="if-coin" className="coin-room" data-lit-empty="inline">
-      <CoinPage key={asset} asset={asset} markets={markets.status === 'ready' ? markets.data : []} portfolio={portfolio} />
+      <CoinPrices venue={catalogue.source === 'venue' ? catalogue.tickers : null}>
+        <CoinPage
+          key={asset}
+          asset={asset}
+          spot={catalogue.markets.status === 'ready' ? catalogue.markets.data : []}
+          perpetuals={catalogue.perpetuals.status === 'ready' ? catalogue.perpetuals.data : []}
+          venue={catalogue.source === 'venue'}
+          portfolio={portfolio}
+        />
+      </CoinPrices>
     </div>
   );
 }
@@ -123,7 +135,20 @@ function PageSkeleton({ asset }: { asset: string }) {
   );
 }
 
-function CoinPage({ asset, markets, portfolio }: { asset: string; markets: MarketRow[]; portfolio: Loadable<PortfolioSummary> }) {
+function CoinPage({
+  asset,
+  spot,
+  perpetuals,
+  venue,
+  portfolio,
+}: {
+  asset: string;
+  spot: MarketRow[];
+  perpetuals: MarketRow[];
+  /** True while the venue door is on here: its prices, its candles, and its desks for a Trade button. */
+  venue: boolean;
+  portfolio: Loadable<PortfolioSummary>;
+}) {
   const copy = coinCopy.useCopy();
   const { t } = copy;
   const { layoutMode } = usePreferences();
@@ -133,17 +158,25 @@ function CoinPage({ asset, markets, portfolio }: { asset: string; markets: Marke
 
   // The coin's markets: a coin that is a dollar itself (USDT, USDC) has none; other coins price against USDT, then USDC.
   const stable = PAR_ASSETS.has(asset);
-  const open = stable ? [] : markets.filter((m) => m.orderable && m.base === asset);
-  const quotes = QUOTES.filter((q) => open.some((m) => m.quote === q));
+  const coin = useMemo(() => coinMarkets(asset, stable, spot, perpetuals), [asset, stable, spot, perpetuals]);
+  const quotes = coin.spot.map((m) => m.quote);
   const [chosen, setChosen] = useState<string | null>(null);
   // Which of the coin's markets can be priced: a listed market with no open book answers "no market" on its ticker. The
   // page prices against the first quote that can be; with none, it keeps the "no market" card and still offers the quotes.
-  const states = useTickerStates(quotes.map((q) => open.find((m) => m.quote === q)!.symbol));
-  const priced: string[] = quotes.filter(
-    (q) => !isUnpricedMarket(states[open.find((m) => m.quote === q)!.symbol] ?? { status: 'loading' }),
-  );
-  const quote = pickQuote(quotes, priced, chosen);
-  const market = priced.length && quote ? (open.find((m) => m.quote === quote) ?? null) : null;
+  const symbols = [...coin.spot, ...(coin.perpetual ? [coin.perpetual] : [])].map((m) => m.symbol);
+  const venueStates = useVenueTickerStates(symbols);
+  const ownStates: Readonly<Record<string, Loadable<TickerRow>>> = useTickerStates(venueStates ? [] : symbols);
+  const { market, priced, quote } = pickMarket(coin, venueStates ?? ownStates, chosen);
+  const perpetual = market !== null && market === coin.perpetual;
+  const pair = market ? (perpetual ? market.symbol : `${market.base}/${market.quote}`) : null;
+  const tradeHref = market
+    ? perpetual
+      ? isHiddenPath('/trade/futures')
+        ? null
+        : `/trade/futures/${encodeURIComponent(market.symbol)}`
+      : coinHref(asset, 'pro', market.symbol)
+    : null;
+  const buyCard = market !== null && layoutMode !== 'pro' && !perpetual && !venue;
 
   const holding = holdingOf(portfolio, asset);
   const holds = holding !== null && holding !== 'unknown' && (dec(holding.total) ?? 0n) > 0n ? holding : null;
@@ -162,9 +195,9 @@ function CoinPage({ asset, markets, portfolio }: { asset: string; markets: Marke
         />
       }
       roomAction={
-        market ? (
+        pair ? (
           <span className="lt-hint" data-testid="pair">
-            {market.base}/{market.quote}
+            {pair}
           </span>
         ) : undefined
       }
@@ -173,16 +206,19 @@ function CoinPage({ asset, markets, portfolio }: { asset: string; markets: Marke
       chart={
         stable ? (
           <DollarCard asset={asset} />
-        ) : market && quote ? (
-          <PriceCard
-            key={market.symbol}
-            asset={asset}
-            symbol={market.symbol}
-            tickSize={market.tickSize}
-            quotes={priced}
-            quote={quote}
-            onQuote={setChosen}
-          />
+        ) : market ? (
+          <ChartScope venue={venue}>
+            <PriceCard
+              key={market.symbol}
+              asset={asset}
+              symbol={market.symbol}
+              tickSize={market.tickSize}
+              quotes={perpetual ? [] : priced}
+              quote={perpetual ? market.quote : (quote ?? market.quote)}
+              onQuote={setChosen}
+              perpetual={perpetual}
+            />
+          </ChartScope>
         ) : (
           <section data-testid="coin-nomarket" className="lt-stack">
             {!stable && !priced.length && quotes.length > 1 && quote ? (
@@ -208,10 +244,10 @@ function CoinPage({ asset, markets, portfolio }: { asset: string; markets: Marke
       }
       related={
         <div className="lt-stack">
-          {market && layoutMode !== 'pro' ? <BuyCard key={asset} initialAsset={asset} compact lockAsset /> : null}
-          {market && layoutMode === 'pro' ? (
-            <LinkButton href={coinHref(asset, 'pro', market.symbol)} tone="primary" data-testid="trade-button">
-              {t('Trade {pair}', { pair: `${market.base}/${market.quote}` })}
+          {buyCard ? <BuyCard key={asset} initialAsset={asset} compact lockAsset /> : null}
+          {market && !buyCard && tradeHref && pair ? (
+            <LinkButton href={tradeHref} tone="primary" data-testid="trade-button">
+              {t('Trade {pair}', { pair })}
             </LinkButton>
           ) : null}
           {/* A recurring buy of a basket, this coin first, on the person's own venue account (J-copy-bots-otc-16). */}
@@ -223,6 +259,11 @@ function CoinPage({ asset, markets, portfolio }: { asset: string; markets: Marke
       }
     />
   );
+}
+
+/** The price card's chart reads the venue's candles while the venue door is on, our own book's otherwise. */
+function ChartScope({ venue, children }: { venue: boolean; children: React.ReactNode }) {
+  return venue ? <VenueChartScope>{children}</VenueChartScope> : <>{children}</>;
 }
 
 /** USDT and USDC: counted at one dollar, with no chart, no range pills and no buy card (UI-SPEC 5.5). */

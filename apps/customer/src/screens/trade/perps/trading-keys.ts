@@ -26,17 +26,24 @@ export function useSettingsKey(open: () => void): void {
   });
 }
 
+/** Ctrl or ⌘ with K, the search key the app's main menu names ("Search markets, Ctrl K"); not with Option or Shift. */
+const isSearchChord = (e: KeyEvent & Pick<KeyboardEvent, 'key'>) =>
+  (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k';
+
 /**
- * The desk's Search key: / alone puts focus in its market search, the chart's where the layout shows one (its list
- * opens), else the first panel's on screen. It listens first (capture), so on the desk it is the desk's search the key
- * opens, not the app bar's that listens on the same window. Typed inside a field it is a slash; with a dialog open, or none on the desk, it does nothing.
+ * The desk's Search key: / alone, or Ctrl or ⌘ with K, puts focus in its market search, the chart's where the
+ * layout shows one (its list opens), else the first panel's on screen. It listens first (capture), so on the desk it is
+ * the desk's search the key opens, not the app bar's that listens on the same window (and is drawn only inside the
+ * closed main menu here). Typed inside a field / is a slash, while Ctrl or ⌘ K still moves to the search; with a dialog
+ * open, or none on the desk, it does nothing.
  */
 export function useSearchKey(room: RefObject<HTMLElement | null>): void {
   useEventListener<KeyboardEvent>(
     typeof window === 'undefined' ? null : window,
     'keydown',
     (e) => {
-      if (e.key !== '/' || keysOff(e, document)) return;
+      const chord = isSearchChord(e);
+      if (chord ? e.defaultPrevented || e.repeat || dialogOpen(e.target, document) : e.key !== '/' || keysOff(e, document)) return;
       const shown = (selector: string) =>
         [...(room.current?.querySelectorAll<HTMLInputElement>(selector) ?? [])].find((el) => el.getClientRects().length > 0);
       const field = shown('input.chart-symbol') ?? shown('.pd-panel-search input');
@@ -103,7 +110,8 @@ const DIALOG = 'dialog[open], [role="dialog"]:not([data-trading-keys]), [role="a
 const isShownDialog = (el: Element) =>
   !(el.tagName === 'DIALOG' && !el.hasAttribute('open')) && el.closest('[hidden], [aria-hidden="true"], [inert]') === null;
 
-const dialogOpen = (target: EventTarget | null, doc: Document | null) => {
+/** Whether a dialog is open over the desk (the floating ticket aside): the desk's own keys, the layouts' too, wait for it. */
+export const dialogOpen = (target: EventTarget | null, doc: Document | null) => {
   const hit = typeof Element !== 'undefined' && target instanceof Element ? target.closest(DIALOG) : null;
   if (hit !== null && isShownDialog(hit)) return true;
   if (doc === null) return false;

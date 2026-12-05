@@ -90,7 +90,7 @@ export function readEffectiveFees(ctx: TradeCtx): Promise<Outcome<EffectiveFees>
 
 // ── Market lifecycle (authoritative status) ─────────────────────────────────
 
-export const LIFECYCLE_STATES = [
+const LIFECYCLE_STATES = [
   'DRAFT',
   'REVIEW',
   'APPROVED',

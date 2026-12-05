@@ -13,11 +13,17 @@ function refusalWords(code: string): RefusalWords {
   return 'notSaved';
 }
 
-/** The account's saved screens, the one open, and saving `current` under a name. */
-export function useScreenSaves(current: () => Omit<SavedScreen, 'id' | 'name'>) {
+/**
+ * The account's saved screens, the one open, and saving `current` under a name. `kept.openId` is the screen open at the
+ * start; `kept.opened` hears each screen a save opens, so a panel can keep it.
+ */
+export function useScreenSaves(
+  current: () => Omit<SavedScreen, 'id' | 'name'>,
+  kept?: { openId?: string | null; opened?: (id: string) => void },
+) {
   const { t } = screenerCopy.useCopy();
   const screens = useSavedScreens();
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(kept?.openId ?? null);
   const [name, setName] = useState('');
   const [replacing, setReplacing] = useState<SavedScreen | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -27,11 +33,13 @@ export function useScreenSaves(current: () => Omit<SavedScreen, 'id' | 'name'>) 
     const outcome = await screens.commit((held) => withScreen(held ?? [], record));
     if (outcome.ok) {
       setOpenId(record.id);
+      kept?.opened?.(record.id);
       setNotice(t(done, { name: record.name }));
     } else setNotice(t(refusalWords(outcome.code)));
   };
   return {
     screens,
+    openId,
     openScreen: screens.value.find((item) => item.id === openId) ?? null,
     name,
     setName,

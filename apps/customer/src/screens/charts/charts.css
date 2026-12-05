@@ -246,7 +246,7 @@
     cursor: pointer;
   }
   .cw-templates-btn[aria-expanded='true'] {
-    border-color: var(--if-accent);
+    border-color: var(--lit-accent);
   }
   .cw-templates {
     display: grid;

@@ -14,6 +14,8 @@ export const assetCopy = defineCopy('trade.perps.asset', {
   Summary: 'Summary',
   Volatility: 'Volatility',
   Contract: 'Contract',
+  'Whos trading': 'Who’s trading',
+  'Whos reading': 'Reading the venue’s public trades…',
   Day: '24h',
   Year: '52W',
   Low: 'L',

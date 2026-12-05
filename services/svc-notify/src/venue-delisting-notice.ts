@@ -10,13 +10,13 @@ import type { NotifyService } from './notify-service.js';
  * redelivery writes no second row. The venue id stays in the key only: customer copy names no partner or venue.
  */
 
-export const VENUE_DELISTING_SUBJECT = 'intafaced.trade.venue_delisting.created';
-export const VENUE_DELISTING_KIND = 'trade.venue_delisting';
-export const VENUE_DELISTING_KEYS = {
+const VENUE_DELISTING_SUBJECT = 'intafaced.trade.venue_delisting.created';
+const VENUE_DELISTING_KIND = 'trade.venue_delisting';
+const VENUE_DELISTING_KEYS = {
   title: 'notify.trade.venue_delisting.title',
   body: 'notify.trade.venue_delisting.body',
 } as const;
-export const VENUE_DELISTING_COPY_UNSET = 'notify.venue_delisting_copy_unset' as const;
+const VENUE_DELISTING_COPY_UNSET = 'notify.venue_delisting_copy_unset' as const;
 
 /** The copy keys are not in the catalog: nothing is written, and the event is redelivered. */
 export class VenueDelistingCopyUnsetError extends Error {

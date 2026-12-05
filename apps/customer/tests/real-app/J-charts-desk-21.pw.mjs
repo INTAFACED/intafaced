@@ -411,7 +411,7 @@ test(`${J} #4 sends /positions and /pnl: the same positions and today's P&L as t
   if (!s.linkedAt) throw new Error(`${J} #1 linked no chat`);
   const { chat, owner } = s;
   const venue = await venueNow();
-  await openVenueRoom(page, { ...s, account: s.who }, '/trade/positions');
+  await openVenueRoom(page, { ...s, account: s.who }, '/trade/futures?open=positions');
   const row = page.getByTestId('positions-all').locator(`tr[data-venue="${venue.id}"][data-symbol="${PERP}"]`);
   await expect(row).toBeVisible({ timeout: 30_000 });
   const cell = async (name) => (await row.locator(`[data-cell="${name}"]`).innerText()).replace(/,/g, '').trim();

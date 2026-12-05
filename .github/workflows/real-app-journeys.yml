@@ -1092,7 +1092,10 @@ jobs:
       # flaky step's service-side cause goes with the runner (#8044: svc-ledger did not answer, and nothing kept why).
       # A step that failed and passed on its retry counts as `flaky`, not `unexpected`, so both print (#9235: two
       # J-cex-spot-16 sign-ins waited over 5 s on identity, and no log was kept). 200 lines covered about a minute of
-      # identity, too little to reach a failure minutes before the shard ended (#8299), so each log keeps 2000.
+      # identity, too little to reach a failure minutes before the shard ended (#8299), so each log keeps 2000. Even 2000
+      # began 15 and 6 minutes after two early flaky steps (#13083), so each log first prints its lines from a minute
+      # before to a minute after every failed attempt, timed from the shard's own report (tooling/ci/stack-log-window.mjs).
+      # It prints to this job's output, which masks secrets; no log goes into an artifact, which would not.
       - name: Stack logs on failure
         if: always()
         env:
@@ -1101,10 +1104,13 @@ jobs:
           if [ "$JOB_STATUS" = success ] && ! jq -e '((.stats.unexpected // 0) + (.stats.flaky // 0)) > 0' "$JOURNEY_REPORT" >/dev/null 2>&1; then
             exit 0
           fi
-          for f in "$LOCAL_STACK_STATE"/logs/*.log; do
-            [ -f "$f" ] || continue
-            echo "::group::$f"; tail -2000 "$f" || true; echo "::endgroup::"
-          done
+          node tooling/ci/stack-log-window.mjs "$JOURNEY_REPORT" "$LOCAL_STACK_STATE/logs" || {
+            echo "::warning::stack-log-window.mjs failed; printing each log's last 2000 lines"
+            for f in "$LOCAL_STACK_STATE"/logs/*.log; do
+              [ -f "$f" ] || continue
+              echo "::group::$f"; tail -2000 "$f" || true; echo "::endgroup::"
+            done
+          }
 
       - name: Stop the stack
         if: always()
@@ -1118,7 +1124,7 @@ jobs:
     needs: [touch, journeys]
     if: always()
     runs-on: ubuntu-24.04
-    timeout-minutes: 80 # healthy run: a few minutes; the shard download may wait up to 65 for a spent API budget to reset
+    timeout-minutes: 100 # healthy run: a few minutes; the shard download may take up to 20 and the verdict wait up to 61 for a spent API budget to reset
     env:
       JOURNEYS_TARGET: ${{ needs.touch.outputs.target }}
       NOTHING: ${{ needs.touch.outputs.mode == 'none' }}
@@ -1158,18 +1164,23 @@ jobs:
         if: env.NOTHING != 'true'
         run: pnpm install --frozen-lockfile
 
+      # This run's shard artifacts, each into shards/<artifact name>, the newest of a re-run's two, through the runner's
+      # artifact service, which spends no API call (#13396: the REST download spent one call per shard, 62 on a 60-shard run,
+      # from the hourly budget every merge seal needs). Any failure fails this step, and the merge below is skipped; a run
+      # whose shards uploaded nothing downloads nothing, and the steps below name the missing shards.
+      - name: Download the shards
+        if: env.NOTHING != 'true'
+        timeout-minutes: 20
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: real-app-journeys-shard-*
+          path: ${{ runner.temp }}/shards
       - name: Merge the shards
         if: env.NOTHING != 'true'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SHARD_COUNT: ${{ needs.touch.outputs.count || 8 }}
-          WAIT_BUDGET_MINUTES: 65 # the job's timeout-minutes less the time the later steps need
-        # A spent API budget is waited out until its reset, never swallowed: run 4084 (12 Nov 2026) hit "API rate limit
-        # exceeded for installation" here, saved a report with no report.json, and every pull request's verdict failed on
-        # it. Any other refusal fails this step by name (tooling/ci/shard-download.mjs). It prints the token's budget.
         run: |
           mkdir -p "$RUNNER_TEMP/shards" "$RUNNER_TEMP/blobs" "$RUNNER_TEMP/journeys"
-          node tooling/ci/shard-download.mjs "$RUNNER_TEMP/shards"
           # One folder per shard artifact; the blob keeps its own name, prefixed so two shards never collide.
           for d in "$RUNNER_TEMP"/shards/real-app-journeys-shard-*; do
             [ -d "$d" ] || continue
@@ -1236,10 +1247,14 @@ jobs:
         if: always() && env.NOTHING != 'true'
         continue-on-error: true
         run: pnpm turbo run build --filter=@intafaced/contracts --filter=@intafaced/i18n
+      # A spent hourly API budget is waited out once (tooling/ci/api-budget.mjs), never read as an unreadable list: on main
+      # runs 18408 and 18441 (4 and 5 Dec 2026) it failed at once, so each wrote an incomplete set-aside list and
+      # project-state's count of proven steps read missing until a later run finished (project-state row d99).
       - name: Verdict against the list of steps not built yet
         if: always() && env.NOTHING != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          API_BUDGET_WAIT_MIN: 61
         run: node tooling/ci/journey-verdict.mjs --report "$RUNNER_TEMP/journeys/report.json" --fetch --set-aside-out "$RUNNER_TEMP/journeys/set-aside.json" --history-out "$RUNNER_TEMP/journeys/pass-history.json"
       # The steps whose screens no link path reaches from the front page or Home on the hosted beta's build
       # (tooling/ci/menu-reach.mjs, from the crawl menu-reach.pw.mjs records), kept beside the report for the count. It
@@ -1390,7 +1405,7 @@ jobs:
     needs: [touch, release, early-break, release-after-dispatch, build, journeys, scoreboard, drop, stop, carry-wait]
     if: ${{ !cancelled() && github.ref != 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 6 # healthy run: seconds; waiting out a seal that is already running takes up to 4 minutes
+    timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset
     permissions:
       contents: read
       actions: write # start or re-run merge-seal.yml's seal on this head through the Actions API
@@ -1403,6 +1418,7 @@ jobs:
           path: .base # every other checkout here is the head's; this one is the default branch's script alone
       - name: Start the seal
         env:
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}

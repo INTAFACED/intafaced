@@ -1,6 +1,6 @@
 /**
  * The locked-out second-factor reset (I-signin-sessions-12 (c); J-identity-05 #2, #3). A person who lost the
- * authenticator app and every recovery code proves the password (the caller does that, on the sign-in lockout), then a
+ * authenticator app and every recovery code proves the password or a passkey (the caller does that, as at sign-in), then a
  * six-digit code mailed to the account's proved address, then waits the owner's IDENTITY_MFA_RESET_WAIT_SECONDS.
  *
  * - The wait starts when the code is confirmed. `completes_at` is fixed on the database clock (`clock_timestamp()`, after
@@ -15,7 +15,7 @@
  * - It is tied to the authenticator app it was started for: an app turned off or set up again after the wait began ends
  *   the reset (`expired`), never removes the new app.
  * - The customer security lock refuses a start and holds a waiting reset: nothing completes while the lock holds.
- * - Once the wait has passed, the next password sign-in completes it (`completeDue`): a compare-and-swap from `waiting`
+ * - Once the wait has passed, the next password or passkey sign-in completes it (`completeDue`): a compare-and-swap from `waiting`
  *   to `completed` at or after `completes_at` on the database clock, and in the same transaction the authenticator app
  *   and its recovery codes are removed and every session ends. A crash leaves either all of it or none of it.
  *
@@ -204,7 +204,7 @@ async function settle<T>(deps: MfaResetDeps, work: Promise<T>): Promise<T> {
 }
 
 /**
- * Step 1, for an account whose password the caller has just verified: mail a code to the proved address. A reset that
+ * Step 1, for an account whose password or passkey the caller has just verified: mail a code to the proved address. A reset that
  * already waits answers as it stands (no new code, no new notice). A code still open is replaced, at most the owner's
  * wrong-try count of codes per code lifetime.
  */
@@ -387,9 +387,9 @@ export async function stopMfaResetByProof(deps: MfaResetDeps, userId: string): P
 }
 
 /**
- * At a password sign-in: complete the account's reset if its wait has passed, in one transaction with the removal of the
+ * At a password or passkey sign-in: complete the account's reset if its wait has passed, in one transaction with the removal of the
  * authenticator app and its recovery codes and the end of every session. Answers whether it completed. Called only after
- * the password verified and the account is active.
+ * the password or passkey verified and the account is active.
  */
 export async function completeDueMfaReset(deps: MfaResetDeps, userId: string): Promise<boolean> {
   // A read first, so a sign-in with nothing waiting takes no row lock. The transaction below is the authority.

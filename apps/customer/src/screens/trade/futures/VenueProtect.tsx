@@ -2,7 +2,8 @@ import { useCallback, useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../shared/ui-copy';
-import { parseAmount } from '../../../shared/money';
+import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
+import { useResource } from '../../../shared/resource';
 import { useReveal } from '../../../shared/reveal';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
@@ -20,8 +21,11 @@ import {
   type VenueLegOutcome,
   type VenueMarket,
   type VenuePosition,
+  type VenuePreview,
 } from '../../../features/trade/venue-api';
 import {
+  AsOfLine,
+  Known,
   SESSION_KEY_GONE,
   SESSION_NEEDED,
   VENUE_POLL_MS,
@@ -38,9 +42,18 @@ import {
 import { signWithSessionKey, useConnectWallet, useWallet } from '../../../features/protocol';
 import { whenConnected } from '../../../features/trade/venue/session-signer';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
-import { useDeskView } from './desk-view';
+import { useBalance, useDeskView } from './desk-view';
 import { venueProtectCopy } from './venue-protect-copy';
-import { PROTECTION_FIELDS, canonical, closingSide, coverage, protectionClientId, sizeToClose, whereItRests } from './venue-protect-logic';
+import {
+  PROTECTION_FIELDS,
+  canonical,
+  closingSide,
+  coverage,
+  exitWrongSide,
+  protectionClientId,
+  sizeToClose,
+  whereItRests,
+} from './venue-protect-logic';
 
 type PT = ReturnType<typeof venueProtectCopy.useCopy>['t'];
 type Field = 'triggerPrice' | 'limitPrice' | 'trailingDistance';
@@ -246,6 +259,24 @@ export function ProtectDialog({
    * position has no stop, as with the breakeven stop (svc-trade protections.ts `breakeven`); a failed second step says so.
    * Both are reduce-only, so a daily loss limit never holds them.
    */
+  async function refusalOnMarkNow(p: ProtectionView, trigger: string): Promise<Refusal | null> {
+    const held = { kind: kindWords(t, p.kind).toLowerCase(), from: canonical(p.triggerPrice ?? '') };
+    if (p.triggerSource !== 'mark')
+      return { message: t('Move unjudged', { source: sourceWords(t, p.triggerSource), ...held }), code: null };
+    const read = await venue.markets();
+    if (!read.ok) return { message: t('Move mark unread', { detail: read.message, ...held }), code: read.code ?? null };
+    const mark = read.data.value.find((m) => m.symbol === p.symbol)?.mark;
+    if (!mark?.known) return { message: t('Move unjudged', { source: sourceWords(t, 'mark'), ...held }), code: null };
+    const leg = p.kind === 'take_profit' ? 'take_profit' : 'stop_loss';
+    const entry = p.side === 'sell' ? 'buy' : 'sell';
+    if (!exitWrongSide(entry, leg, trigger, mark.value)) return null;
+    const above = (leg === 'take_profit') === (entry === 'buy');
+    return {
+      message: t(above ? 'Move wrong side above' : 'Move wrong side below', { mark: canonical(mark.value), ...held }),
+      code: 'trade.protection_wrong_side',
+    };
+  }
+
   async function move(p: ProtectionView, trigger: string): Promise<{ moved: true } | { refusal: Refusal }> {
     if (busy.current) return { refusal: { message: t('Move busy'), code: null } };
     if (!positive(trigger)) return { refusal: { message: t('Field invalid', { field: t('Trigger price') }), code: null } };
@@ -255,6 +286,8 @@ export function ProtectDialog({
     busy.current = true;
     setSending(true);
     try {
+      const crossed = await refusalOnMarkNow(p, canonical(trigger));
+      if (crossed) return { refusal: crossed };
       const cancelled = await run({ kind: 'cancel_order', symbol: p.symbol, clientOrderKey: p.actionKey });
       const notCancelled = refusalOf(cancelled, (r) => outcomeText(v, r));
       if (notCancelled) return { refusal: notCancelled };
@@ -600,6 +633,10 @@ function AgentPermission({ owner }: { owner: string }) {
  * (`together`), both go in one signed action the person signs once (`place_orders`), and the venue answers each; where it
  * takes one order per signature, the person signs the close, then the open, and the open follows only a close filled
  * whole. The key is held while the dialog is open: a second press is the same reverse.
+ *
+ * Before it can be signed it shows what it costs, each order from svc-trade's own preview of it. The venue previews an
+ * order against the position held now, so the new position's margin and liquidation price are those of both orders as
+ * one: the close and the open in a single order of twice the size, or not known when that size is past a limit.
  */
 export function ReverseDialog({
   snapshot,
@@ -627,6 +664,8 @@ export function ReverseDialog({
 }) {
   const { t } = venueProtectCopy.useCopy();
   const v = venueCopy.useCopy().t;
+  const venue = useVenueApi();
+  const shown = useBalance();
   const reverseKey = useRef(keys.reverse(owner, draftId()));
   const pressed = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -634,27 +673,39 @@ export function ReverseDialog({
   const opposite = snapshot.side === 'long' ? 'short' : 'long';
   const size = canonical(snapshot.size);
 
-  async function reverse() {
+  const order = (part: 'close' | 'open' | 'both', price: string): OrderIntent => ({
+    kind: 'place_order',
+    symbol: snapshot.symbol,
+    side: closingSide(snapshot.side),
+    type: market.orderTypes.includes('market') ? 'market' : 'limit',
+    amount: part === 'both' ? formatAmount(parseAmount(size) * 2n) : size,
+    price,
+    timeInForce: 'IOC',
+    reduceOnly: part === 'close',
+    clientOrderKey: `${reverseKey.current}:${part}`,
+    builderFee: null,
+  });
+  const { resource: cost, reload } = useResource(async () => {
+    const price = worstPrice(snapshot);
+    const [close, open, both] = await Promise.all(
+      (['close', 'open', 'both'] as const).map((part) => venue.preview(owner, order(part, price))),
+    );
+    if (!close!.ok) return close!;
+    if (!open!.ok) return open!;
+    const position = both!.ok ? both!.data.value.perpetual : null;
+    return { ok: true as const, data: { price, asOf: open!.data.asOf, close: close!.data.value, open: open!.data.value, position } };
+  }, reverseKey.current);
+
+  async function reverse(price: string) {
     if (pressed.current) return;
     pressed.current = true;
     setProblem(null);
-    const side = closingSide(snapshot.side);
-    const type = market.orderTypes.includes('market') ? 'market' : 'limit';
-    const price = worstPrice(snapshot);
-    const order = (part: 'close' | 'open', reduceOnly: boolean): OrderIntent => ({
-      kind: 'place_order',
-      symbol: snapshot.symbol,
-      side,
-      type,
-      amount: size,
-      price,
-      timeInForce: 'IOC',
-      reduceOnly,
-      clientOrderKey: `${reverseKey.current}:${part}`,
-      builderFee: null,
-    });
     if (together) {
-      const sent = await run({ kind: 'place_orders', actionKey: reverseKey.current, orders: [order('close', true), order('open', false)] });
+      const sent = await run({
+        kind: 'place_orders',
+        actionKey: reverseKey.current,
+        orders: [order('close', price), order('open', price)],
+      });
       onDone();
       if (!(sent.kind === 'outcome' && sent.outcome.accepted)) {
         pressed.current = sent.kind === 'outcome' || sent.kind === 'unknown';
@@ -671,7 +722,7 @@ export function ReverseDialog({
       if (!openLeg?.accepted) return setProblem(t('Reverse open failed', { outcome: outcomeText(v, legResult(openLeg)) }));
       return setOpened(true);
     }
-    const closed = await run(order('close', true));
+    const closed = await run(order('close', price));
     // The open follows only a close the venue filled whole: a part close and a whole open would not be a reverse.
     const closedWhole = closed.kind === 'outcome' && closed.outcome.accepted && canonical(closed.outcome.order?.filled ?? '0') === size;
     if (!closedWhole) {
@@ -679,7 +730,7 @@ export function ReverseDialog({
       onDone();
       return setProblem(t('Reverse close failed', { outcome: outcomeText(v, closed) }));
     }
-    const open = await run(order('open', false));
+    const open = await run(order('open', price));
     onDone();
     if (!(open.kind === 'outcome' && open.outcome.accepted)) {
       pressed.current = open.kind === 'outcome' || open.kind === 'unknown';
@@ -687,6 +738,22 @@ export function ReverseDialog({
     }
     setOpened(true);
   }
+
+  const fee = (value: VenuePreview['venueFee']) =>
+    value.known ? `${shown(displayAmount(value.value.amount))} ${value.value.asset}` : v('Not known');
+  const quoted = (value: VenuePosition['liquidationPrice'] | undefined) => (
+    <Known value={value ?? { known: false }} render={(a) => `${shown(displayAmount(a))} ${market.quoteAsset}`} />
+  );
+  const lines = (c: Extract<typeof cost, { status: 'ready' }>['data']) =>
+    [
+      ['worst-price', t('Reverse worst'), `${displayAmount(c.price)} ${market.quoteAsset}`],
+      ['close-venue-fee', t('Reverse close venue fee'), fee(c.close.venueFee)],
+      ['close-builder-fee', t('Reverse close builder fee'), fee(c.close.builderFee)],
+      ['open-venue-fee', t('Reverse open venue fee'), fee(c.open.venueFee)],
+      ['open-builder-fee', t('Reverse open builder fee'), fee(c.open.builderFee)],
+      ['margin', t('Reverse margin', { side: sideWords(t, opposite) }), quoted(c.position?.initialMargin)],
+      ['liquidation', t('Reverse liquidation', { side: sideWords(t, opposite) }), quoted(c.position?.liquidationPrice)],
+    ] as const;
 
   const now = opened && live && live.side === opposite ? live : null;
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
@@ -701,9 +768,37 @@ export function ReverseDialog({
       <div className="lt-stack" data-testid="reverse-dialog">
         <p>{t('Reverse plan', { size, base: market.baseAsset, side: sideWords(t, snapshot.side), opposite: sideWords(t, opposite) })}</p>
         <p className="lt-quiet">{t(together ? 'Reverse note together' : 'Reverse note')}</p>
-        <Button tone="primary" onClick={() => void reverse()}>
-          {t('Reverse sign')}
-        </Button>
+        {cost.status === 'ready' ? (
+          <>
+            <dl className="lt-kv" data-testid="reverse-cost">
+              {lines(cost.data).map(([line, label, value]) => (
+                <div key={line}>
+                  <dt>{label}</dt>
+                  <dd className="lt-num" data-line={line}>
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <AsOfLine asOf={cost.data.asOf} />
+            <Button tone="primary" onClick={() => void reverse(cost.data.price)}>
+              {t('Reverse sign')}
+            </Button>
+          </>
+        ) : cost.status === 'failed' ? (
+          <>
+            <RefusalAlert
+              refusal={{ message: t('Reverse cost refused', { detail: cost.failure.message }), code: cost.failure.code ?? null }}
+            />
+            <Button tone="secondary" onClick={reload}>
+              {t('Reverse cost again')}
+            </Button>
+          </>
+        ) : (
+          <p className="lt-quiet" role="status">
+            {t('Reverse cost loading')}
+          </p>
+        )}
         {problem ? (
           <p className="lt-callout lt-callout-bad" role="alert">
             {problem}
