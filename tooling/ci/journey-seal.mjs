@@ -48,7 +48,8 @@
  * and the map's always-run list, and the journeys that use a stack file it changes (theo-01 part 2); a change the map
  * can't narrow (shared setup, a script, the workflow, a path no rule places) or a pick past PR_MAX_FILES runs the
  * bounded set (its changed and named journeys, the always-run list and the CANARY). Each must be run on its exact head
- * and clean by the journeys verdict (judgeTouchedRun); a pull request touching nothing a journeys run executes or reads
+ * and clean by the journeys verdict on its own report against the default branch's proven list (judgeTouchedRun;
+ * journey-verdict.mjs judgeOwn, project-state #4385); a pull request touching nothing a journeys run executes or reads
  * needs no run. Main's full run after the merge judges the rest and a red main is reverted (OWNER 249 (3): "a PR runs
  * only the journeys it touches, the full suite runs on main after a merge"). (Until 20 Nov 2026 shared setup and every
  * path the map couldn't narrow needed a clean full run here: 174 of 233 merged pull requests in 48 hours, about 1,400
@@ -82,6 +83,8 @@ import {
   fetchInputs,
   isMainRun,
   judge,
+  judgeOwn,
+  provenAt,
   manifestsAt,
   moneyRule,
   NO_LANE,
@@ -1044,7 +1047,15 @@ export function makeIo(repo, token) {
 const BASE_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 let base = null;
 // `memo`: each GET fetchInputs makes is made once per seal step, for every run it judges (journey-verdict.mjs fetchInputs).
-const baseInputs = () => (base ??= { ...rootInputs(BASE_ROOT), onMain: journeyFilesAt(BASE_ROOT), reports: new Map(), memo: new Map() });
+// `proven`: the default branch's proven list (journey-verdict.mjs PROVEN_PATH), never the pull request's own copy.
+const baseInputs = () =>
+  (base ??= {
+    ...rootInputs(BASE_ROOT),
+    proven: provenAt(BASE_ROOT),
+    onMain: journeyFilesAt(BASE_ROOT),
+    reports: new Map(),
+    memo: new Map(),
+  });
 
 /**
  * The journey files a checkout holds (`apps/customer/tests/real-app/*.pw.mjs`), as a set of names, or null when the
@@ -1071,6 +1082,29 @@ export function fullVerdict({ repo, report, run, inputs, read = fetchInputs, hea
     !isMainRun(run, repo) &&
     isBetaPull({ headRef: run?.head_branch, headRepo: run?.head_repository?.full_name, repo });
   const offBeta = betaPull ? betaLane({ beta: report?.beta, guard: inputs.guard, modules: inputs.owners, orders: inputs.orders }) : NO_LANE;
+  // A run off main (a pull request head's) is judged on its own report against the default branch's proven list
+  // (journey-verdict.mjs judgeOwn, project-state #4385): main's pass history and the baseline's named run are not read.
+  // It is judged on the journeys it ran; the touched-journeys check (judgeTouchedRun) holds it to the files it had to run.
+  // Main's own runs (mainReference, for reds a head inherited) keep the full verdict below.
+  if (!isMainRun(run, repo)) {
+    // Only the regression issues a failing step's baseline entry names (judge()'s money rules read them), never main's runs.
+    const failingRegression = (baseline?.steps ?? []).some((e) => e?.state === 'regression' && report?.states?.[e.step] === 'failed');
+    const got = failingRegression ? read({ repo, baseline, thisRun: run, reports, memo, log: () => {}, issuesOnly: true }) : null;
+    const v = judgeOwn({
+      newest: report,
+      proven: inputs.proven,
+      money,
+      baseline,
+      target: new Set(report?.ran ?? []),
+      listed: Object.keys(headMoney ?? money),
+      offBeta,
+      headMoney,
+      headBaseline,
+      issues: got?.issues ?? {},
+    });
+    const problems = (got?.problems ?? []).map((why) => ({ step: '(input)', why }));
+    return { red: [...problems, ...v.red], failing: v.failing, missing: [], lastPass: {}, moneyByHead: v.moneyByHead, offBeta: v.offBeta };
+  }
   const got = read({ repo, baseline, thisRun: run, reports, memo, log: () => {} });
   const red = got.problems.map((why) => ({ step: '(input)', why }));
   if (!got.named) return { red, failing: 0, missing: [] };
@@ -1632,7 +1666,10 @@ export async function mainReference({ repo, mainRuns, contains, reportOf, verdic
  * (new on this head) stops it as before. Returns { blocking, passed, notes }.
  */
 /** Whether main's reference run is red on this step with the same verdict line (run numbers aside). */
-const sameOnMain = (main, x) => x.step !== '(input)' && main.red.has(x.step) && reasonOf(main.red.get(x.step)) === reasonOf(x.why);
+// A red from a head's own-run verdict (journey-verdict.mjs judgeOwn, `own`) words its reason its own way, so it matches
+// main's red on the same step whatever main's line says.
+const sameOnMain = (main, x) =>
+  x.step !== '(input)' && main.red.has(x.step) && (x.own === true || reasonOf(main.red.get(x.step)) === reasonOf(x.why));
 
 /**
  * What kind of red a seal is, for its title (project-state OWNER 289; `10-D-one-verdict.md` item 8: "a builder can tell
