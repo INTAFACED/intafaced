@@ -121,7 +121,7 @@ describe('the perp desk’s settings menu', () => {
       ['Jump to layout', 'Option or Alt 1–8'],
       ['New layout', 'Option or Alt N'],
       ['Switch panel', 'Shift ↑ ↓ ← →'],
-      ['Search', '/'],
+      ['Search', '/ Ctrl or ⌘ K'],
       ['Open Settings', ','],
       ['Open or close these shortcuts', 'Ctrl or ⌘ /'],
       ['Close a menu or dialog', 'Esc'],
@@ -547,7 +547,7 @@ describe('the settings dialog’s Chart pages', () => {
     pick('candleBody');
     pick('candleBorder');
     pick('candleWick');
-    expect(held.chart).toMatchObject({ candleBody: false, candleBorder: true, candleWick: false });
+    expect(held.chart).toMatchObject({ candleBody: false, candleBorder: false, candleWick: false });
     held = { chart: { ...held.chart, gridLines: false } };
     draw();
     expect(testId<HTMLFieldSetElement>('perps-settings-chart-gridMode')!.disabled).toBe(true);
@@ -564,7 +564,8 @@ describe('the settings dialog’s Chart pages', () => {
     expect(box('studyLastLine').disabled).toBe(true);
     act(() => sw('studyMarkers').click());
     draw();
-    expect(box('studyLastLabel').checked, 'the switch alone draws the label').toBe(true);
+    expect(box('studyLastLabel').checked, 'the switch alone draws no label: it starts off, as in the redesign (#13058)').toBe(false);
+    expect(box('compareName').checked, 'a compared market starts without its name on the label (#13058)').toBe(false);
     pick('studyLastLine');
     expect(held.chart).toMatchObject({ studyMarkers: true, studyLastLine: true });
     expect(sw('countdown').getAttribute('aria-checked')).toBe('false');
@@ -573,7 +574,7 @@ describe('the settings dialog’s Chart pages', () => {
     act(() => sw('mainMarkers').click());
     draw();
     expect(held.chart?.mainMarkers).toBe(false);
-    expect(sw('countdown').disabled).toBe(true);
+    expect(sw('countdown').disabled, 'the countdown is its own setting (#13058)').toBe(false);
     expect(box('mainPriceLine').disabled).toBe(true);
   });
 
@@ -592,7 +593,7 @@ describe('the settings dialog’s Chart pages', () => {
     expect(held.chart).toMatchObject({ stackLabels: false, openPositions: false, openOrders: false });
     draw();
     expect(box('orderKinds-market').disabled).toBe(true);
-    expect(testId<HTMLFieldSetElement>('perps-settings-chart-pnlUnit')!.disabled).toBe(true);
+    expect(testId<HTMLFieldSetElement>('perps-settings-chart-pnlUnit')!.disabled, 'always selectable (#13058)').toBe(false);
     act(() => testId('perps-settings-chart-trading-reset')!.click());
     expect(held.chart).toEqual({ gridLines: false });
   });
