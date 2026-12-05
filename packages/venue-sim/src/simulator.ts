@@ -830,6 +830,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
    * The venue's own scheduled cancels that reached their time: every open order of each such account is cancelled once
    * and its lock released, whatever placed it, and the schedule is cleared. Run on every call to the venue and on the
    * server's own timer, so it fires when nobody is talking to the venue. Returns how many orders it cancelled.
+   * The schedule is taken off before any cancel: each cancel moves the book, and a book push reads it mid-loop (a call to
+   * the venue, which runs this sweep again), which must find nothing left to fire.
    */
   runScheduledCancels(): number {
     const now = this.clock();
@@ -837,6 +839,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     for (const state of this.accounts.values()) {
       const at = state.scheduled.cancelsAt;
       if (at === null || at.getTime() > now.getTime()) continue;
+      state.scheduled = { cancelsAt: null, lastFired: state.scheduled.lastFired };
       let canceled = 0;
       for (const order of state.orders.values()) {
         if (!isLive(order)) continue;
@@ -1621,8 +1624,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return true;
   }
 
-  // ── UserVenue: market reads ────────────────────────────────────────────
-
   async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
     this.up();
     const state = account ? this.account(account) : null;
@@ -2056,8 +2057,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       perpetual,
     });
   }
-
-  // ── UserVenue: signed actions ──────────────────────────────────────────
 
   async prepare(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent): Promise<PreparedVenueAction> {
     return this.prepareAction({ account, signer, intent }, 'signed');
@@ -2635,8 +2634,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     }
     return outcome;
   }
-
-  // ── UserVenue: account reads ───────────────────────────────────────────
 
   async balances(account: UserVenueAccount): Promise<AsOf<readonly UserVenueBalance[]>> {
     this.up();
@@ -3672,8 +3669,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     }
   }
 
-  // ── liquidation and its aftermath (J-derivatives-07) ─────────────────────────────────────────────────────────────
-
   /** The position's liquidation state on `symbol` and the venue's rules for it. A market it liquidates nothing on refuses. */
   async liquidationStatus(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueLiquidationStatus>> {
     this.up();
@@ -3799,8 +3794,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return this.asOf([...this.account(account).agents.values()]);
   }
 
-  // ── UserVenueSubAccountReads ───────────────────────────────────────────
-
   async subAccounts(account: UserVenueAccount): Promise<AsOf<readonly UserVenueSubAccount[]>> {
     this.up();
     this.mainOnly(account);
@@ -3864,8 +3857,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private mainOnly(account: UserVenueAccount): void {
     if (account.subAccount !== null) refuse(this.venue.id, 'not_offered', 'sub-accounts and transfers are read on the main account');
   }
-
-  // ── internals ──────────────────────────────────────────────────────────
 
   /** A balance below zero is money the venue made up: fail loudly, never report it. */
   private assertNoNegativeBalance(): void {

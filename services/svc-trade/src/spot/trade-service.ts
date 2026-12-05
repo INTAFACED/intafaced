@@ -997,8 +997,6 @@ export class TradeService {
     return this.executeAdmittedOrder(original.payload as Record<string, unknown>);
   }
 
-  // ── Listings (operator surface) ────────────────────────────────────────────
-
   /**
    * List a market. Operator-only; there is no user-facing path to this.
    *
@@ -1032,8 +1030,6 @@ export class TradeService {
     const rows = await loadListedMarketRows(this.sql, capped, this.futuresTestSeed);
     return rows.map(toMarket);
   }
-
-  // ── Convert — firm RFQ (M27). Book is the source, not the trade. ───────────
 
   /**
    * Firm quote. Observes the book as source, stores exact in/out + expiry.
@@ -1196,8 +1192,6 @@ export class TradeService {
     return convert.buildConvertQuote(this.internal, userId, input);
   }
 
-  // ── The order flow (§5.2) ──────────────────────────────────────────────────
-
   async placeOrder(principal: Principal, input: PlaceOrderInput): Promise<OrderRecord> {
     return orderPlace.placeOrder(this.internal, principal, input);
   }
@@ -1331,8 +1325,6 @@ export class TradeService {
     return orderChange.massCancelOrders(this.internal, principal, marketId);
   }
 
-  // ── Applying what the engine said ─────────────────────────────────────────
-
   protected async applySubmitResult(market: Market, orderId: string, result: EngineSubmitResult): Promise<void> {
     return fillFlow.applySubmitResult(this.internal, market, orderId, result);
   }
@@ -1439,8 +1431,6 @@ export class TradeService {
   }): Promise<void> {
     return fillFlow.notifyAffiliatePayout(this.internal, input);
   }
-
-  // ── Holds: the only two things that can happen to one ─────────────────────
 
   private async assertOwnerFeeSchedulePublished(market: Pick<Market, 'kind' | 'symbol'>, at?: Date, tierId?: string): Promise<void> {
     return holds.assertOwnerFeeSchedulePublished(this.internal, market, at, tierId);
@@ -1601,8 +1591,6 @@ export class TradeService {
     return holds.finalizeIfComplete(this.internal, orderId);
   }
 
-  // ── Events ────────────────────────────────────────────────────────────────
-
   private async publishXp(order: OrderRecord, status: OrderStatus): Promise<void> {
     return events.publishXp(this.internal, order, status);
   }
@@ -1657,8 +1645,6 @@ export class TradeService {
   async releaseOnCancelEvent(orderId: string, remainingQty: string, reason?: string): Promise<void> {
     return events.releaseOnCancelEvent(this.internal, orderId, remainingQty, reason);
   }
-
-  // ── Reads ─────────────────────────────────────────────────────────────────
 
   async getOrder(principal: Principal, orderId: string): Promise<OrderRecord> {
     return reads.getOrder(this.internal, principal, orderId);
@@ -1860,8 +1846,6 @@ export class TradeService {
     return reads.candles(this.internal, marketId, timeframe, limit, sinceMs);
   }
 
-  // ── Algo TWAP (D-S-04) — schedule emits children; parent holds no value ─────
-
   /**
    * Create a TWAP schedule. Refuses when market not listed/tradable/open.
    * Does not post to the ledger. Children place through `placeOrder` on tick.
@@ -1979,8 +1963,6 @@ export class TradeService {
   private installAlgoPlaceGrant(record: TwapParentRecord): void {
     return twap.installAlgoPlaceGrant(this.internal, record);
   }
-
-  // ── Internals ─────────────────────────────────────────────────────────────
 
   private async requireMarket(input: { symbol?: string; marketId?: string }): Promise<Market> {
     const market = input.marketId ? await this.marketById(input.marketId) : input.symbol ? await this.marketBySymbol(input.symbol) : null;

@@ -51,8 +51,6 @@ const nonNegativeDecimalString = decimal.refine(nonNegativeDecimal, 'must be a n
 export const timestampMs = z.number().int().nonnegative();
 export const isoDatetime = z.string().datetime({ offset: true });
 
-// ── Markets ──────────────────────────────────────────────────────────────────
-
 export const marketTypeSchema = z.enum(['spot', 'swap', 'future', 'option']);
 
 /**
@@ -242,8 +240,6 @@ export const marketSchema = z.object({
 });
 export type Market = z.infer<typeof marketSchema>;
 
-// ── Ticker ───────────────────────────────────────────────────────────────────
-
 export const tickerSchema = z.object({
   symbol: z.string(),
   timestamp: timestampMs,
@@ -267,8 +263,6 @@ export const tickerSchema = z.object({
 });
 export type Ticker = z.infer<typeof tickerSchema>;
 
-// ── Order book ───────────────────────────────────────────────────────────────
-
 /** [price, amount] — CCXT's level shape. */
 export const orderBookLevelSchema = z.tuple([decimal, decimal]);
 
@@ -284,8 +278,6 @@ export const orderBookSchema = z.object({
   nonce: z.number().int().nonnegative(),
 });
 export type OrderBook = z.infer<typeof orderBookSchema>;
-
-// ── OHLCV ────────────────────────────────────────────────────────────────────
 
 /** [timestamp, open, high, low, close, volume] */
 export const ohlcvSchema = z.tuple([timestampMs, decimal, decimal, decimal, decimal, decimal]);
@@ -313,8 +305,6 @@ export const TIMEFRAME_MS: Readonly<Record<Timeframe, number>> = {
   '1M': 2_592_000_000,
 };
 
-// ── Trades ───────────────────────────────────────────────────────────────────
-
 export const tradeSchema = z.object({
   id: z.string(),
   order: z.string().nullable(),
@@ -339,8 +329,6 @@ export const tradeSchema = z.object({
   serverTime: timestampMs.optional(),
 });
 export type Trade = z.infer<typeof tradeSchema>;
-
-// ── Orders ───────────────────────────────────────────────────────────────────
 
 export const orderTypeSchema = z.enum(['market', 'limit', 'stop', 'stop_limit', 'take_profit']);
 export { orderSideSchema, timeInForceSchema };
@@ -512,8 +500,6 @@ export const createOrderRequestSchema = z
   });
 export type CreateOrderRequest = z.infer<typeof createOrderRequestSchema>;
 
-// ── Balances ─────────────────────────────────────────────────────────────────
-
 /**
  * CCXT balance shape. Maps directly onto ledger account kinds (§4.2):
  *   free  → `available`
@@ -538,8 +524,6 @@ export const balancesSchema = z.object({
   balances: z.record(z.string(), balanceEntrySchema),
 });
 export type Balances = z.infer<typeof balancesSchema>;
-
-// ── Positions (derivatives) ──────────────────────────────────────────────────
 
 export const positionSchema = z.object({
   id: z.string().nullable(),
@@ -616,8 +600,6 @@ export const tradingFeeSchema = z.object({
   version: z.string().optional(),
 });
 export type TradingFee = z.infer<typeof tradingFeeSchema>;
-
-// ── Errors ───────────────────────────────────────────────────────────────────
 
 /**
  * CCXT's error taxonomy. Integrators branch on these names, so the mapping is

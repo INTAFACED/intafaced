@@ -353,8 +353,6 @@ export interface TargetStore {
   remove(userId: string, channel: ChannelId): Promise<boolean>;
 }
 
-// ── memory ───────────────────────────────────────────────────────────────────
-
 function deliveryKey(notificationId: string, channel: ChannelId): string {
   return `${notificationId}\0${channel}`;
 }
@@ -704,8 +702,6 @@ function stripSecrets(row: ChannelTarget & { verifyTokenHash: string | null; ver
     updatedAt: row.updatedAt,
   };
 }
-
-// ── postgres ─────────────────────────────────────────────────────────────────
 
 type DeliveryPgRow = {
   id: string;

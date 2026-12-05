@@ -4,7 +4,6 @@
  * Title residual: "VPN/Tor detection if titled is either real signal or explicit
  * residual — no fake certainty."
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHY THIS FILE EXISTS
  *
  * Sanctions screening already refuses to let "nobody supplied a list" look like
@@ -20,7 +19,6 @@
  *   `dark`    → a partner is claimed configured, but no signal arrived
  *               (timeout, error, empty body). Fail-closed when required.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT THIS FILE DELIBERATELY DOES NOT CONTAIN
  *
  * A screening partner name, API key, or proprietary list. Those are Class X
@@ -28,7 +26,6 @@
  * invent a product dependency the repo has not purchased. The MECHANISM is
  * engineering; the PARTNER is an operator decision with secrets outside git.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * ENV SHAPE
  *
  *   INTAFACED_NETWORK_SIGNAL_CONFIGURED

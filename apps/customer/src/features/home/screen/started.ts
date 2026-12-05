@@ -127,8 +127,6 @@ export function progress(steps: readonly Step[]): Progress {
   };
 }
 
-// --- Putting the list away ---------------------------------------------------------------------------------------
-
 export const dismissKey = (userId: string): string => `intafaced.customer.home.started.v1:${userId}`;
 
 /** Per-person, per-browser convenience; a blocked or empty storage simply means "not dismissed". */

@@ -145,9 +145,7 @@ export async function createTestDb(options: TestDbOptions): Promise<TestDb> {
 }
 
 /**
- * ─────────────────────────────────────────────────────────────────────────────
  * PER-RUN DATABASE — isolation for services whose SQL is schema-qualified
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * `createTestDb` above isolates by SCHEMA. That only works when the service's
  * SQL is search_path-relative, because the generated schema has a name nobody
@@ -431,9 +429,7 @@ export async function createTestDatabase(options: TestDatabaseOptions): Promise<
 }
 
 /**
- * ─────────────────────────────────────────────────────────────────────────────
  * SWEEPERS — the leak is bounded, not eliminated
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * Both helpers drop their object in `drop()`. A process killed between create
  * and drop — Ctrl-C, an OOM, a crashed vitest worker — leaves it behind, and

@@ -198,8 +198,6 @@ async function publishSmokeLifecycleAuthority(contracts, marketId) {
   log(`SEED lifecycle authority (local-test: smoke data) for ${SYMBOL}`);
 }
 
-// ── Opening the market in svc-matching: the REAL two-person path ─────────────
-//
 // svc-trade refuses PLACE with trade.matching_market_missing until svc-matching
 // lists the market, and matching lists it only after `POST /markets/:id/open`
 // consumes an identity action approval: one person proposes, a DIFFERENT person

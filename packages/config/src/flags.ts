@@ -47,7 +47,7 @@ export const DROP_NAMES: Readonly<Record<Drop, string>> = {
 /**
  * WHAT ACTUALLY REFUSES WHEN THIS FLAG IS OFF.
  *
- * ── Why this field exists ───────────────────────────────────────────────────
+ * ── Why this field exists
  *
  * `isEnabled()` answers a question about the REGISTRY. For most of this file's
  * life the admin console read that answer and rendered it as a question about
@@ -142,7 +142,7 @@ function def(key: string, module: ModuleId, drop: Drop | null, description: stri
  * §11 LAUNCH-SEQUENCE MAPPING — the table, as code.
  *
  * Read the `enforcement` column as the answer to "if I turn this off, what
- * stops?". `NOT_ENFORCED` means: nothing. That is not a TODO list — several of
+ * stops?". `NOT_ENFORCED` means: nothing. That is not a to-do list — several of
  * these describe capabilities that do not exist yet, and a plan entry for
  * unbuilt work is honest. What was dishonest was rendering all of them
  * identically to the ones that bite.
@@ -296,8 +296,6 @@ export const FLAG_KEYS = FLAG_REGISTRY.map((f) => f.key);
 export type FlagKey = (typeof FLAG_REGISTRY)[number]['key'];
 
 const BY_KEY = new Map(FLAG_REGISTRY.map((f) => [f.key, f]));
-
-// ── Enforcement: what a flag's state is worth ───────────────────────────────
 
 /**
  * What refuses when `key` is off.

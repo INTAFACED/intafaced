@@ -310,8 +310,6 @@ app.get('/ready', async () => ({
   // `GET /admin/status` (admin:write + MFA).
 }));
 
-// ── Operator control plane (§14.6) ─────────────────────────────────
-//
 // Both live in `control-plane.ts` rather than inline here, so the end-to-end
 // test drives THE SAME code this process serves. A kill-switch verified only
 // through a test-only copy of the rule is not verified.
