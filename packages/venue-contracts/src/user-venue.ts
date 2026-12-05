@@ -2476,13 +2476,14 @@ export interface UserVenue {
   /**
    * The newest `limit` candles of `symbol`'s own prints on `interval`, oldest first, no account (J-cex-spot-01 #5: the
    * desk's chart; J-charts-desk-01: the chart workbench). When `since` is given, only candles whose bucket starts at or
-   * after `since` are returned (at most the newest `limit` of those). Refuses `unknown_market` for a symbol it does not
+   * after `since` are returned (at most the newest `limit` of those). When `openBefore` is given, only candles that open before
+   * it: a chart dragged back reads its older candles a page at a time, and an empty answer is the venue's end. Refuses `unknown_market` for a symbol it does not
    * list. Optional, as `trades`.
    */
   candles?(
     symbol: string,
     interval: VenueCandleInterval,
-    query: number | { readonly limit: number; readonly since?: Date },
+    query: number | { readonly limit: number; readonly since?: Date; readonly openBefore?: Date },
   ): Promise<AsOf<readonly VenueCandle[]>>;
 
   // ── signed actions ─────────────────────────────────────────────────────
