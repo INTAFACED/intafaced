@@ -21,7 +21,8 @@ import {
 } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { AsOfLine, Known, OutcomeLine, TestMark } from '../venue/volt/VoltVenue';
-import { keepsDraft, useTradingAddress, useVenueApi, type ActionResult, type RunAction } from '../venue/VenueKit';
+import { keepsDraft, knownText, useTradingAddress, useVenueApi, type ActionResult, type RunAction } from '../venue/VenueKit';
+import { venueCopy } from '../venue/venue-copy';
 import {
   breakEven,
   leverageBpsOfTimes,
@@ -821,21 +822,27 @@ function IsolatedMargin({
         </p>
       ) : null}
       <OutcomeLine result={result} owner={owner} venueId={row.venue.id} />
-      {after ? (
-        <p data-testid="position-margin-after">
-          {t('marginAfter', {
-            venue: row.venue.name,
-            margin: after.margin,
-            liquidation: after.liquidationPrice.known ? after.liquidationPrice.value : '—',
-          })}
-        </p>
-      ) : null}
+      {after ? <MarginAfter after={after} venueName={row.venue.name} /> : null}
       {now ? <AutoTopUpPanel owner={owner} symbol={p.symbol} venueName={row.venue.name} /> : null}
       {now ? <RiskAlertsPanel owner={owner} symbol={p.symbol} venueName={row.venue.name} /> : null}
       <Button tone="secondary" onClick={onClose}>
         {t('close')}
       </Button>
     </section>
+  );
+}
+
+/**
+ * The margin and liquidation price the venue reads back after a margin change, the liquidation price in `Known`'s words:
+ * "none at this size" where the account's money covers the position, "not known" where the venue gives none.
+ */
+export function MarginAfter({ after, venueName }: { after: VenueIsolatedMargin; venueName: string }) {
+  const { t } = positionsCopy.useCopy();
+  const { t: tv } = venueCopy.useCopy();
+  return (
+    <p data-testid="position-margin-after">
+      {t('marginAfter', { venue: venueName, margin: after.margin, liquidation: knownText(tv, after.liquidationPrice) })}
+    </p>
   );
 }
 

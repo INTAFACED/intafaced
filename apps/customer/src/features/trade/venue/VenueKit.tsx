@@ -27,13 +27,13 @@ import type { VenueMode } from '../use-venue-mode';
 import { venueCopy } from './venue-copy';
 import { feeShown } from './fee-rates';
 import { READ_STALE, VENUE_POLL_MS } from './poll';
-import { useAsOfText, useVenueApi, word } from './venue-words';
+import { unknownText, useAsOfText, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
 import { useDeskView } from '../../../screens/trade/futures/desk-view';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
 export { VENUE_POLL_MS, fillTotal, readAllVenueOrders };
-export { SETTLED_STATUSES, outcomeText, useAsOfText, useVenueApi, word } from './venue-words';
+export { SETTLED_STATUSES, knownText, outcomeText, unknownText, useAsOfText, useVenueApi, word } from './venue-words';
 export { OutcomeLine, ReadBack } from './volt/VoltVenue';
 
 /** The TEST label every venue figure carries while the venue is a TEST one. */
@@ -60,7 +60,7 @@ export function Known({
 }) {
   const { t } = venueCopy.useCopy();
   if (value.known) return <>{render(value.value)}</>;
-  return <>{'none' in value && value.none ? t('Liquidation none') : t('Not known')}</>;
+  return <>{unknownText(t, value)}</>;
 }
 
 /**
