@@ -271,6 +271,7 @@ test(`${J} #3 removes the order panel, then adds it back from the gallery: the r
 test(`${J} #4 picks the P&L layout and the month range: the account's value over the month, the open position with its P&L and the closed trades; a value the venue did not send reads as missing, never zero`, async ({
   stepPicture,
 }) => {
+  test.setTimeout(180_000);
   const s = state();
   await pickLayout('P&L');
   await connectWhenAsked(page, page.getByTestId('venue-wallet-address'));
@@ -283,6 +284,24 @@ test(`${J} #4 picks the P&L layout and the month range: the account's value over
   expect(history.accountValue.known).toBe(true);
   expect(history.accountValue.value.length).toBeGreaterThan(1);
   await expect(pnl.getByRole('img', { name: 'Account value over One month', exact: true })).toBeVisible();
+  // Each drawn point is the venue's: the chart's keys read every point in turn (Home, then the right arrow), each its
+  // time and its value at two places, matched one for one against the venue's series.
+  const line = pnl.locator('figure').filter({ has: page.getByRole('img', { name: 'Account value over One month', exact: true }) });
+  const plot = line.getByRole('group', { name: 'Use the arrow keys to read each point', exact: true });
+  const readout = line.getByRole('status');
+  const series = (await venueRecord(s.owner, '/account-history', { range: 'month' })).value.accountValue.value;
+  await plot.focus();
+  for (const [i, point] of series.entries()) {
+    await plot.press(i === 0 ? 'Home' : 'ArrowRight');
+    await expect
+      .poll(async () => Date.parse(await readout.getAttribute('data-at')), { message: `month point ${i}` })
+      .toBe(Date.parse(point.at));
+    await expect(readout, `month point ${i}`).toHaveText(new RegExp(`^${twoPlaces(point.value).replace(/[.]/g, '\\.')} USDC at `));
+  }
+  // The venue's last point is the line's last.
+  const lastAt = await readout.getAttribute('data-at');
+  await plot.press('End');
+  await expect(readout).toHaveAttribute('data-at', lastAt);
   await expect
     .poll(async () => {
       const equity = (await venueRecord(s.owner, '/account-summary')).value.equity;
@@ -390,6 +409,14 @@ test(`${J} #5 picks the Scanner layout, presses Biggest gainers and chooses a ro
   expect(order.slice(0, withFigure.length), 'biggest rise first').toEqual(withFigure);
   expect(new Set(order.slice(withFigure.length)), 'the markets with no figure last').toEqual(new Set(without));
   for (const symbol of without) await expect(rows.and(page.locator(`[data-symbol="${symbol}"]`))).toContainText('—');
+  // Each riser's shown 24 h figure is the venue's own change, as a percent at two places.
+  const shownChange = await scanner.getByTestId('perps-scan').evaluate((table, symbols) => {
+    const at = [...table.querySelectorAll('thead th')].findIndex((th) => th.textContent?.trim().startsWith('24h'));
+    return symbols.map((symbol) => table.querySelector(`tbody tr[data-symbol="${symbol}"]`)?.children[at]?.textContent ?? '');
+  }, withFigure);
+  withFigure.forEach((symbol, i) =>
+    expect(Math.abs(number(shownChange[i]) - Number(read[symbol].changePct) * 100), `${symbol}'s 24 h figure`).toBeLessThan(0.006),
+  );
 
   // A row chosen: the biggest riser. The chart and the order panel move to it.
   const chosen = withFigure[0];
