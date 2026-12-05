@@ -76,3 +76,33 @@ test('desk at 1710x985: the chart order strip is drawn over the plot as the rede
   expect(m.fold[0], at).toBeCloseTo(24, 0);
   expect(m.fold[1], at).toBeCloseTo(24, 0);
 });
+
+// A phone: the strip stands in its own rows above the plot, so its wrapped readout covers neither the plot, nor the Volume
+// word and its key, nor the price axis.
+test('desk at 390x844: the chart order strip stands above the plot, its readout clear of the Volume word', async ({ page }) => {
+  await openDesk(page, 390, 844);
+  const chart = page.getByTestId('perps-chart');
+  await expect(chart.getByTestId('pc-host')).toBeVisible();
+  await expect(chart.getByTestId('perps-chart-volume')).toBeVisible();
+  await expect(chart.getByTestId('pc-legend')).toBeVisible();
+
+  if (process.env.PERPS_FIT_SHOTS) await chart.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/chart-strip-390.png` });
+
+  const m = await chart.evaluate((root) => {
+    const box = (id) => root.querySelector(`[data-testid="${id}"]`).getBoundingClientRect();
+    const legend = box('pc-legend');
+    const strip = root.querySelector('.order-bar').getBoundingClientRect();
+    return {
+      position: getComputedStyle(root.querySelector('.order-bar')).position,
+      legendBottom: legend.bottom,
+      stripBottom: strip.bottom,
+      plotTop: box('pc-host').top,
+      volumeTop: box('perps-chart-volume').top,
+    };
+  });
+  const at = JSON.stringify(m);
+  expect(m.position, at).toBe('static');
+  expect(m.legendBottom, at).toBeLessThanOrEqual(m.stripBottom + 0.5);
+  expect(m.stripBottom, at).toBeLessThanOrEqual(m.plotTop + 0.5);
+  expect(m.legendBottom, at).toBeLessThanOrEqual(m.volumeTop);
+});
