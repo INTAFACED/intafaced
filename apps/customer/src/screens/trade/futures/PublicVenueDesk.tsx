@@ -7,6 +7,7 @@ import { displayAmount } from '../../../shared/money';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
 import { CHART_INTERVALS } from '../chart/candles';
 import { ChartSourceContext, type ChartSource } from '../chart/chart-source';
+import { venueMarketNamed } from '../desk/market';
 import { EmptyBook, EmptyChart, EmptyContract, EmptyTicket } from './EmptyDesk';
 import { ContractCandles } from './FuturesChart';
 import { ModeStrip } from './ModeStrip';
@@ -23,7 +24,7 @@ export function PublicVenueDesk({ states, requested }: { states: VenueMarketStat
   const { t } = deskCopy.useCopy();
   const venue = states.value.venue.displayName;
   const perps = states.value.markets.filter((m) => m.kind === 'perpetual');
-  const market = perps.find((m) => m.symbol === requested) ?? perps[0] ?? null;
+  const market = venueMarketNamed(perps, requested) ?? perps[0] ?? null;
   const source = useMemo<ChartSource>(
     () => ({
       kind: 'venue',
