@@ -1726,6 +1726,15 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       trigger: { price: a('1517.6'), role: 'stop_loss', state: 'triggered' },
     });
     expect(history[0]!.placedAt).toEqual(new Date(NOW - 5000));
+    // Listed oldest first, the time placed is still the earliest entry's.
+    const triggered = { ...waiting, timestamp: NOW - 1000 };
+    fake.info.historicalOrders = () => [
+      { order: waiting, status: 'open', statusTimestamp: NOW - 5000 },
+      { order: triggered, status: 'triggered', statusTimestamp: NOW },
+      { order: fired, status: 'filled', statusTimestamp: NOW },
+    ];
+    const oldestFirst = (await venueWith(fake).orderHistory(account)).value;
+    expect(oldestFirst[0]!.placedAt).toEqual(new Date(NOW - 5000));
   });
 
   it("#11070: a resting stop reads back with its trigger, as the venue's own open-order record states it", async () => {

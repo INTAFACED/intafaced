@@ -1337,7 +1337,7 @@ export function mapOrderStatus(venueStatus: string): VenueOrderStatus {
  *
  * A stop that fired loses its trigger on its last entry: the venue writes `isTrigger: false`, `triggerPx: "0.0"` and the
  * time it fired as `timestamp`. Its trigger and the time it was placed are taken
- * from its earlier entry, so it still reads as the stop the person placed.
+ * from its earliest entry that still carries the trigger, in whatever order the venue lists them, so it still reads as the stop the person placed.
  */
 function latestEntryPerOrder(raw: readonly Json[]): { [key: string]: Json }[] {
   const entries = raw.map((entry) => obj(entry, 'historical order'));
@@ -1353,7 +1353,9 @@ function latestEntryPerOrder(raw: readonly Json[]): { [key: string]: Json }[] {
     const key = keyOf(e);
     if (key === null) continue;
     const order = obj(e.order, 'historical order.order');
-    if (order.isTrigger === true) triggers.set(key, order);
+    const was = triggers.get(key);
+    if (order.isTrigger === true && (!was || int(order.timestamp, 'order timestamp') < int(was.timestamp, 'order timestamp')))
+      triggers.set(key, order);
     const kept = best.get(key);
     if (!kept || at(e) > at(kept) || (at(e) === at(kept) && isOpen(kept) && !isOpen(e))) best.set(key, e);
   }
