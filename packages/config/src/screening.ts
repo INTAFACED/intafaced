@@ -6,7 +6,6 @@ import { hasLocalTestMarker } from './app-env.js';
  *   "Sanctions-screening on the hosted front-end per applicable law; the
  *    contracts themselves are permissionless infrastructure."
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHY THIS FILE EXISTS
  *
  * `checkAccess` has always been able to refuse a region. Nothing has ever told
@@ -25,7 +24,6 @@ import { hasLocalTestMarker } from './app-env.js';
  * and `assertScreeningConfigured` (jurisdiction.ts) refuses to let a
  * production-like process boot in the first state.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THIS FILE IS ONE AUTHORITY. THE JURISDICTION MATRIX IS A DIFFERENT ONE.
  *
  * A `ScreeningList` is COUNSEL-SUPPLIED CONTENT: who may not be served, for
@@ -50,7 +48,6 @@ import { hasLocalTestMarker } from './app-env.js';
  * REFUSES in both directions: the region stays blocked, and the boot guard stays
  * unsatisfied.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE SANCTIONED LIST ROWS — the owner's launch default, UNSIGNED until he signs
  *
  * The owner decided the contents (project-state OWNER 258 (1)): "use
@@ -79,7 +76,6 @@ import { hasLocalTestMarker } from './app-env.js';
  * or the operator supplies the env list, and an agent never writes a signature. These rows are screening content,
  * never business blocks: nothing here is built from `JURISDICTION_MATRIX`.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE CONFIGURED SHAPE — one variable, three answers
  *
  *   INTAFACED_SANCTIONS_REGIONS
@@ -508,7 +504,6 @@ export function parseScreeningList(raw: string | undefined, source?: string): Sc
 
   const attribution = source?.trim() ?? '';
 
-  // ── "reviewed, and deliberately empty" ───────────────────────────────────
   // A recorded decision. It satisfies the boot guard, which is precisely why it
   // must cost something: without attribution it is indistinguishable from
   // somebody typing four letters to make a startup failure go away, and that is

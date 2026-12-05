@@ -58,7 +58,5 @@ export const controlConfigureResultSchema = z
   .strict();
 export type ControlConfigureResult = z.infer<typeof controlConfigureResultSchema>;
 
-// ── merchant-facing extras ──────────────────────────────────────────────────
-
 export { payoutApprovalSchema };
 export { tierDefinitionSchema };

@@ -133,19 +133,15 @@ export async function routeChartMarkets(page) {
 }
 
 /**
- * The demo wallet connected from the desk. A phone shows one part of the desk at a time, and the connect key is the order
- * ticket's one step, so the Order part is shown for it, then the part the desk opens on again.
+ * The demo wallet connected from the desk once its bar is drawn. On a phone connectDemoWallet opens the Order part for the
+ * ticket's connect key, then shows again the part the desk landed on.
  */
 export async function connectDeskWallet(page) {
   await page
     .getByTestId('perps-bar')
     .waitFor({ timeout: 10_000 })
     .catch(() => {});
-  const order = page.getByTestId('perps-phone-tabs').getByRole('button', { name: 'Order', exact: true });
-  const phone = await order.isVisible().catch(() => false);
-  if (phone) await order.click();
   await connectDemoWallet(page, { signedIn: true });
-  if (phone) await showPart(page, 'Chart');
 }
 
 /** The desk on the demo world at a window size, its wallet connected and its panels drawn. */

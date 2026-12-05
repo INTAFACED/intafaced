@@ -148,8 +148,6 @@ export function screenWallet(list: WalletSanctionsList | null, address: string):
     );
 }
 
-// ── Store ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 export interface VenueConnectionRecord {
   readonly userId: string;
   readonly chainId: number;
@@ -222,8 +220,6 @@ export class MemoryVenueConnectionStore implements VenueConnectionStore {
     return true;
   }
 }
-
-// ── Challenge ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface VenueConnectionDeps {
   /** Read per call: the chain the service is configured for. */
