@@ -29,7 +29,7 @@ export type ChartPage = 'chart-display' | 'chart-price' | 'chart-data' | 'chart-
 
 type Copy = ReturnType<typeof perpsSettingsCopy.useCopy>['t'];
 /** Every word without a value to fill in. */
-type Key = Exclude<Parameters<Copy>[0], 'Not saved' | 'Colour of up' | 'Colour of down' | 'Colour grid' | 'Colour taken'>;
+type Key = Exclude<Parameters<Copy>[0], 'Not saved' | 'Key flatten' | 'Colour of up' | 'Colour of down' | 'Colour grid' | 'Colour taken'>;
 type Write = () => Promise<{ ok: true } | { ok: false; code: string }>;
 type Chart = ReturnType<typeof useDeskChartSwitches>;
 type LookPatch = Parameters<Chart['setLook']>[0];

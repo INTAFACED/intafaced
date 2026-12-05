@@ -75,7 +75,7 @@ import {
   type UnpublishedAlertKind,
 } from './types.js';
 
-export const NOTIFY_PRICE_UNSET = 'notify.price_unset' as const;
+const NOTIFY_PRICE_UNSET = 'notify.price_unset' as const;
 
 /** Price alert target unpublished. Blank is not a number. */
 export class NotifyPriceUnsetError extends Error {
@@ -90,7 +90,7 @@ export class NotifyPriceUnsetError extends Error {
 }
 
 /** Caller-supplied target. Blank stays blank — never invent a price. */
-export function assertRealAlertPrice(targetPrice: string | null | undefined): string {
+function assertRealAlertPrice(targetPrice: string | null | undefined): string {
   if (typeof targetPrice !== 'string' || targetPrice.trim() === '') {
     throw new NotifyPriceUnsetError();
   }
@@ -123,11 +123,11 @@ export function assertNotifyAlertsListLimit(limit: number | null | undefined): n
   return Math.min(100, n);
 }
 
-export const NOTIFY_ALERT_EXPIRY_MAX_UNSET = 'notify.alert_expiry_max_unset' as const;
-export const NOTIFY_ALERT_TEXT_LIMIT_UNSET = 'notify.alert_text_limit_unset' as const;
-export const NOTIFY_ALERT_CONDITIONS_LIMIT_UNSET = 'notify.alert_conditions_limit_unset' as const;
-export const NOTIFY_ALERT_QUOTA_UNSET = 'notify.alert_quota_unset' as const;
-export const NOTIFY_ALERT_FREQUENCY_UNSET = 'notify.alert_frequency_unset' as const;
+const NOTIFY_ALERT_EXPIRY_MAX_UNSET = 'notify.alert_expiry_max_unset' as const;
+const NOTIFY_ALERT_TEXT_LIMIT_UNSET = 'notify.alert_text_limit_unset' as const;
+const NOTIFY_ALERT_CONDITIONS_LIMIT_UNSET = 'notify.alert_conditions_limit_unset' as const;
+const NOTIFY_ALERT_QUOTA_UNSET = 'notify.alert_quota_unset' as const;
+const NOTIFY_ALERT_FREQUENCY_UNSET = 'notify.alert_frequency_unset' as const;
 
 /** Owner settings an alert's expiry and text depend on. Blank (null) is never replaced by a default: the create refuses. */
 export type AlertLimits = {
@@ -200,7 +200,7 @@ export class AlertLimitError extends Error {
 }
 
 const DAY_MS = 86_400_000;
-export const ALERT_PLACEHOLDERS = ['market', 'price', 'condition', 'time'] as const;
+const ALERT_PLACEHOLDERS = ['market', 'price', 'condition', 'time'] as const;
 const CONDITION_WORDS: Record<AlertCondition, string> = {
   crossing: 'crossing',
   crossing_up: 'crossing up',
@@ -439,7 +439,7 @@ export type AlertTriggerDelivery = {
 };
 
 /** The out-of-app channels a create or edit stores: those offered for alerts, each once. Anything else is refused by name. */
-export function assertAlertChannels(channels: readonly string[] | null | undefined): readonly AlertOutChannel[] | null {
+function assertAlertChannels(channels: readonly string[] | null | undefined): readonly AlertOutChannel[] | null {
   if (channels === undefined || channels === null) return null;
   for (const c of channels) {
     if (!(ALERT_OUT_CHANNELS as readonly string[]).includes(c)) throw new AlertValidationError('alert.channel_invalid', `channel=${c}`);
