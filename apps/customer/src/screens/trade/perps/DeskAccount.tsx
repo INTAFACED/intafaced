@@ -73,9 +73,10 @@ export function AccountSheet({ status, owner }: { status: VenueUp; owner: string
 }
 
 /**
- * The desk's account panel, the redesign's: the venue account's equity large, today's change, `figures` (the desk's risk
- * totals and the flatten hold, seen with nothing scrolled), its value over a range, then the overview (what it can still
- * use). Every figure is the venue's own; one it doesn't publish says so. Privacy mode masks every figure; the line keeps its shape.
+ * The desk's account panel, the redesign's: the venue account's equity large (a refused read says why in its place, under the
+ * next-step key), today's change, `figures` (the desk's risk totals and the flatten hold, seen with nothing scrolled), its
+ * value over a range, then the overview (what it can still use). Every figure is the venue's own; one it doesn't publish
+ * says so. Privacy mode masks every figure; the line keeps its shape.
  */
 export function AccountInfo({
   status,
@@ -174,12 +175,15 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
     : [];
   return (
     <>
-      <p className="account-balance lt-num">
-        <span className="lt-sr">{t('Equity')} </span>
-        <span data-testid="perps-account-equity">
-          {equity ? `${shown(displayAmount(equity.equity, 2))} ${perpUnit(equity.asset)}` : '—'}
-        </span>
-      </p>
+      <ReadProblem failure={summary.failure} venueName={status.venue.displayName} />
+      {equity || !summary.failure ? (
+        <p className="account-balance lt-num">
+          <span className="lt-sr">{t('Equity')} </span>
+          <span data-testid="perps-account-equity">
+            {equity ? `${shown(displayAmount(equity.equity, 2))} ${perpUnit(equity.asset)}` : '—'}
+          </span>
+        </p>
+      ) : null}
       {today === null ? (
         <p className="account-change" data-testid="perps-account-today">
           <span className="muted">
@@ -202,7 +206,6 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
         </p>
       )}
       <div className="account-risk">{figures}</div>
-      <ReadProblem failure={summary.failure} venueName={status.venue.displayName} />
       <ReadProblem failure={ranged.failure?.code === NOT_OFFERED ? null : ranged.failure} venueName={status.venue.displayName} />
       <div className="account-line">
         <TimeLine
