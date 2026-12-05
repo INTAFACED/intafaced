@@ -154,6 +154,8 @@ async function setPrivacy(page, on) {
   const item = page.getByRole('menuitemcheckbox', { name: 'Privacy mode' });
   await expect(item).toHaveAttribute('aria-checked', on ? 'false' : 'true');
   await item.click();
+  await expect(item).toHaveAttribute('aria-checked', on ? 'true' : 'false');
+  await page.keyboard.press('Escape');
   await expect(item).toHaveCount(0);
 }
 
