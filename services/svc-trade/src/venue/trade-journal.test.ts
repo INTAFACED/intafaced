@@ -794,6 +794,60 @@ describe('trade journal: the read and its own record', () => {
     expect(after.totals.count).toBe(after.trades.length);
   });
 
+  it('a trade closed by a flipping fill stays kept when a later read starts after its opening fill', async () => {
+    const store = new InMemoryTradeJournalStore();
+    const asOf = at('05:20:00');
+    const flat = { venueId: 'hl-test', asOf, value: [] };
+    // ETH long 1 (buy at 05:00), a sell of 3 at 05:05 closes it and opens a short 2, a buy of 2 at 05:10 closes that.
+    const all = sequence(
+      fill({ fillId: 'l1', symbol: 'ETH-PERP', side: 'buy', price: a('2000'), amount: a('1'), filledAt: at('05:00:00') }),
+      fill({
+        fillId: 'x',
+        symbol: 'ETH-PERP',
+        side: 'sell',
+        price: a('2010'),
+        amount: a('3'),
+        realisedPnl: a('10'),
+        filledAt: at('05:05:00'),
+      }),
+      fill({
+        fillId: 'k2',
+        symbol: 'ETH-PERP',
+        side: 'buy',
+        price: a('2005'),
+        amount: a('2'),
+        realisedPnl: a('10'),
+        filledAt: at('05:10:00'),
+      }),
+    );
+    const read = (since: string) =>
+      readTradeJournal(
+        deps(
+          venue({
+            fills: async (_account, from) => ({ venueId: 'hl-test', asOf, value: all.filter((f) => f.filledAt >= from) }),
+            positions: async () => flat,
+            candles: async () => flat,
+          }),
+          store,
+        ),
+        { ...input, since },
+        'user-1',
+      );
+    const whole = (await read('2026-11-20T04:00:00.000Z')).trades.map((t) => [t.tradeId, t.side, t.fillIds]);
+    expect(whole).toEqual([
+      ['x', 'short', ['x', 'k2']],
+      ['l1', 'long', ['l1', 'x']],
+    ]);
+    // Read from after the long's opening fill: the flip is the short's opening fill alone in this read, and the long it
+    // closed still lists whole, from the record.
+    const later = await read('2026-11-20T05:01:00.000Z');
+    expect(later.trades.map((t) => [t.tradeId, t.side, t.fillIds, t.source])).toEqual([
+      ['x', 'short', ['x', 'k2'], 'venue'],
+      ['l1', 'long', ['l1', 'x'], 'record'],
+    ]);
+    expect((await read('2026-11-20T04:00:00.000Z')).trades.map((t) => [t.tradeId, t.side, t.fillIds])).toEqual(whole);
+  });
+
   it('limit keeps the newest closed trades', async () => {
     const j = await readTradeJournal(deps(venue()), { ...input, limit: 1 }, 'user-1');
     expect(j.trades.map((t) => t.symbol)).toEqual(['ETH-PERP']);
