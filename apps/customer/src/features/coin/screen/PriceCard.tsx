@@ -36,7 +36,7 @@ const RANGE_LABEL = {
   All: 'Range All',
 } as const satisfies Record<RangeSpec['id'], Parameters<Copy>[0]>;
 const RANGE_SUFFIX = {
-  '1D': 'Past day',
+  '1D': 'Past dya',
   '1W': 'Past week',
   '1M': 'Past month',
   '6M': 'Past six months',
