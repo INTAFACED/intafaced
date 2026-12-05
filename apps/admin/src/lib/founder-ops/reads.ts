@@ -48,7 +48,7 @@ export function loadRecentMerchants(ctx: PayCallContext, query: Query | undefine
 export const PAYOUT_STATUSES = ['pending', 'posted', 'paid_out', 'failed'] as const;
 export const DISPUTE_STATUSES = ['open', 'contested', 'accepted', 'won', 'lost'] as const;
 
-export function payoutListInput(query: Query | undefined): FounderPayoutListInput {
+function payoutListInput(query: Query | undefined): FounderPayoutListInput {
   const cursor = one(query, 'cursor');
   const status = one(query, 'status');
   return {
@@ -62,7 +62,7 @@ export function loadPayoutList(ctx: PayCallContext, query: Query | undefined) {
   return payRecordCall(ctx, PAY_FOUNDER_ADMIN_PAYOUTS_LIST, payoutListInput(query));
 }
 
-export function disputeListInput(query: Query | undefined): FounderDisputeListInput {
+function disputeListInput(query: Query | undefined): FounderDisputeListInput {
   const cursor = one(query, 'cursor');
   const status = one(query, 'status');
   const deadline = one(query, 'deadline');
@@ -83,7 +83,7 @@ export function loadLiveSummary(ctx: PayCallContext) {
 }
 
 /** The caller picks the cutoff (there is no default N) and the window; "all projected days" sends no window at all. */
-export function riskInput(window: RiskWindowKey): FounderRiskSummaryInput {
+function riskInput(window: RiskWindowKey): FounderRiskSummaryInput {
   const preset = RISK_WINDOWS.find((w) => w.key === window)?.preset ?? null;
   return { topN: RISK_TOP_N, ...(preset ? { window: { kind: 'preset' as const, preset } } : {}) };
 }

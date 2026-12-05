@@ -1689,6 +1689,54 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     ]);
   });
 
+  it('#13555: a stop that fired keeps its trigger price and the time it was placed, as its earlier entries state them', async () => {
+    const fake = fakeVenue();
+    // One order's three entries as the venue's test network answers them: the last one carries no trigger.
+    const common = { coin: 'ETH', side: 'A', oid: 21, origSz: '0.5', reduceOnly: true, orderType: 'Stop Market' };
+    const waiting = {
+      ...common,
+      limitPx: '1510',
+      sz: '0.5',
+      timestamp: NOW - 5000,
+      triggerCondition: 'Price below 1517.6',
+      isTrigger: true,
+      triggerPx: '1517.6',
+      tif: null,
+    };
+    const fired = {
+      ...common,
+      limitPx: '1365.8',
+      sz: '0.0',
+      timestamp: NOW,
+      triggerCondition: 'Triggered',
+      isTrigger: false,
+      triggerPx: '0.0',
+      tif: 'Gtc',
+    };
+    fake.info.historicalOrders = () => [
+      { order: fired, status: 'filled', statusTimestamp: NOW },
+      { order: waiting, status: 'triggered', statusTimestamp: NOW },
+      { order: waiting, status: 'open', statusTimestamp: NOW - 5000 },
+    ];
+    const history = (await venueWith(fake).orderHistory(account)).value;
+    expect(history).toHaveLength(1);
+    expect(history[0]!.order).toMatchObject({
+      status: 'filled',
+      origin: 'stop',
+      trigger: { price: a('1517.6'), role: 'stop_loss', state: 'triggered' },
+    });
+    expect(history[0]!.placedAt).toEqual(new Date(NOW - 5000));
+    // Listed oldest first, the time placed is still the earliest entry's.
+    const triggered = { ...waiting, timestamp: NOW - 1000 };
+    fake.info.historicalOrders = () => [
+      { order: waiting, status: 'open', statusTimestamp: NOW - 5000 },
+      { order: triggered, status: 'triggered', statusTimestamp: NOW },
+      { order: fired, status: 'filled', statusTimestamp: NOW },
+    ];
+    const oldestFirst = (await venueWith(fake).orderHistory(account)).value;
+    expect(oldestFirst[0]!.placedAt).toEqual(new Date(NOW - 5000));
+  });
+
   it("#11070: a resting stop reads back with its trigger, as the venue's own open-order record states it", async () => {
     const fake = fakeVenue();
     const common = { coin: 'ETH', side: 'A', sz: '0.5', origSz: '0.5', tif: null, reduceOnly: true, isTrigger: true };
@@ -1763,6 +1811,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
         side: 'B',
         time: NOW,
         dir: 'Open Long',
+        startPosition: '-0.0',
         closedPnl: '0.0',
         oid: 2,
         crossed: true,
@@ -1779,6 +1828,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
         side: 'A',
         time: NOW + 1,
         dir: 'Close Long',
+        startPosition: '0.5',
         closedPnl: '50.0',
         oid: 3,
         crossed: false,
@@ -1792,6 +1842,8 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       [`${NOW}:ETH:9001`, 'taker', a('0.35'), a('0.05'), null, '0xaa'],
       [`${NOW + 1}:ETH:9002`, 'maker', a('0.1'), ZERO, a('50'), null],
     ]);
+    // The venue's signed position before each fill, which the trade journal pairs from.
+    expect(fills.map((f) => f.positionBefore)).toEqual([ZERO, a('0.5')]);
   });
 
   it('funding payments: each userFunding period as the venue booked it, its side from the signed size, no mark (#12905)', async () => {

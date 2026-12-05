@@ -16,13 +16,7 @@ import {
   stepValueForKey,
   type DecimalRefusal,
 } from '../../components/input-logic.js';
-import {
-  draftAfterTyping,
-  finerThanPrecision,
-  keepCaretAfterRefusedKey,
-  useDecimalDraft,
-  type DecimalDraft,
-} from '../../components/decimal-draft.js';
+import { draftAfterTyping, keepCaretAfterRefusedKey, useDecimalDraft, type DecimalDraft } from '../../components/decimal-draft.js';
 import { stepDecimal } from '../../components/amount-input-logic.js';
 import { moveFocusByArrow } from './arrow-focus.js';
 import type { DataMarks } from './b2-table.js';
@@ -861,10 +855,12 @@ export function DecimalInput({
   onBbo,
   bboLabel = 'BBO',
   refusalWords = decimalRefusalWords,
-  ...props
+  figure,
+  ...given
 }: DecimalBoxProps & {
   /** Draws the field around the box, this its label. */
   label?: string;
+  figure?: boolean;
   hint?: string;
   error?: string;
   /** The unit after the value ("USDT"). */
@@ -880,7 +876,8 @@ export function DecimalInput({
   refusalWords?: (refused: DecimalRefusal, precision: number) => string;
 }) {
   const auto = React.useId();
-  const { draft, setDraft } = useDecimalDraft(props.value);
+  const props = figure ? { ...given, readOnly: true, tabIndex: -1 } : given;
+  const { draft, setDraft, refusesKey } = useDecimalDraft(props.value);
   const refusal = draft?.refused ? refusalWords(draft.refused, props.precision) : undefined;
   if (label === undefined)
     return (
@@ -888,6 +885,7 @@ export function DecimalInput({
         {...props}
         draft={draft}
         setDraft={setDraft}
+        refusesKey={refusesKey}
         aria-invalid={refusal ? true : props['aria-invalid']}
         title={refusal ?? props.title}
       />
@@ -904,13 +902,14 @@ export function DecimalInput({
     if (next !== value) onValueChange(next);
   };
   return (
-    <div className="lt-field" data-unit={unit ? '' : undefined}>
+    <div className="lt-field" data-unit={unit ? '' : undefined} data-figure={figure ? '' : undefined}>
       <label htmlFor={id}>{label}</label>
       <div className="lt-field-row lt-field-row-decimal">
         <DecimalBox
           {...props}
           draft={draft}
           setDraft={setDraft}
+          refusesKey={refusesKey}
           id={id}
           dir="ltr"
           aria-invalid={shownError ? true : props['aria-invalid']}
@@ -974,8 +973,13 @@ function DecimalBox({
   onKeyDown,
   draft,
   setDraft,
+  refusesKey,
   ...rest
-}: DecimalBoxProps & { draft: DecimalDraft | null; setDraft: (draft: DecimalDraft | null) => void }) {
+}: DecimalBoxProps & {
+  draft: DecimalDraft | null;
+  setDraft: (draft: DecimalDraft | null) => void;
+  refusesKey: ReturnType<typeof useDecimalDraft>['refusesKey'];
+}) {
   const ref = React.useRef<HTMLInputElement>(null);
   const caret = React.useRef<number | null>(null);
   // After a cleaned keystroke the value changes and the box draws again: put the caret back where the person typed.
@@ -1005,8 +1009,9 @@ function DecimalBox({
         const box = e.currentTarget;
         const raw = box.value;
         const read = readTypedDecimal(raw, { precision });
-        if (finerThanPrecision(read)) {
-          keepCaretAfterRefusedKey(box, raw, draft?.text ?? value);
+        const shown = draft?.text ?? value;
+        if (refusesKey({ read, raw, shown, caret: box.selectionStart ?? raw.length })) {
+          keepCaretAfterRefusedKey(box, raw, shown);
           return;
         }
         const kept = draftAfterTyping(raw, read, { precision });

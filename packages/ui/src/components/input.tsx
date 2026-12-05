@@ -26,7 +26,7 @@ import {
   stepValueForKey,
   type DecimalRefusal,
 } from './input-logic.js';
-import { draftAfterTyping, finerThanPrecision, keepCaretAfterRefusedKey, useDecimalDraft } from './decimal-draft.js';
+import { draftAfterTyping, keepCaretAfterRefusedKey, useDecimalDraft } from './decimal-draft.js';
 
 type NativeInputProps = Omit<
   React.ComponentProps<'input'>,
@@ -115,7 +115,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
     'aria-describedby': describedByProp,
   } = props;
   const isDecimal = props.kind === 'decimal';
-  const { draft, setDraft } = useDecimalDraft(props.kind === 'decimal' ? props.value : '');
+  const { draft, setDraft, refusesKey } = useDecimalDraft(props.kind === 'decimal' ? props.value : '');
   const refusal =
     draft?.refused && props.kind === 'decimal' ? (props.refusalWords ?? decimalRefusalWords)(draft.refused, props.precision) : undefined;
   const refusalId = React.useId();
@@ -184,8 +184,9 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
         const raw = e.currentTarget.value;
         const caret = e.currentTarget.selectionStart ?? raw.length;
         const read = readTypedDecimal(raw, opts);
-        if (finerThanPrecision(read)) {
-          keepCaretAfterRefusedKey(e.currentTarget, raw, draft?.text ?? displayDecimal(value, decimalSeparator));
+        const before = draft?.text ?? displayDecimal(value, decimalSeparator);
+        if (refusesKey({ read, raw, shown: before, caret })) {
+          keepCaretAfterRefusedKey(e.currentTarget, raw, before);
           return;
         }
         const kept = draftAfterTyping(raw, read, opts);

@@ -2,9 +2,6 @@ import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
 import { subaccount } from '@intafaced/contracts/customer-account-subaccount-guards';
 import { subaccountRecord } from './subaccount-guards-stored';
-export { subaccountRecord } from './subaccount-guards-stored';
-export { subaccountInstant, subaccount } from '@intafaced/contracts/customer-account-subaccount-guards';
-
 export type Subaccount = z.infer<typeof subaccount>;
 export const KIND_KEYS: Readonly<Record<Subaccount['kind'], string>> = {
   standard: 'kindStandard',

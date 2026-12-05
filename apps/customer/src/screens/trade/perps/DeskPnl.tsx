@@ -14,7 +14,8 @@ import { journalCopy } from '../../../features/trade/journal/journal-copy';
 import { useLocation } from '../../../app/location';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueUp } from '../../../features/trade/venue-api';
-import { ReadProblem, TestMark, VENUE_POLL_MS } from '../../../features/trade/venue/VenueKit';
+import { ReadProblem, TestMark } from '../../../features/trade/venue/VenueKit';
+import { JOURNAL_POLL_MS } from '../../../features/trade/venue/poll';
 import { useDeskTable, type DeskColumnKeys } from '../../../features/trade/venue/table-view';
 import { displayAmount } from '../../../shared/money';
 import { useBalance, useDeskView } from '../futures/desk-view';
@@ -207,7 +208,7 @@ function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; 
       return api.call(TRADE_JOURNAL_CLOSED_TRADES, { owner, since, limit: TRADE_JOURNAL_MAX_TRADES }, { signal });
     },
     `perps-closed-trades:${owner}`,
-    VENUE_POLL_MS,
+    JOURNAL_POLL_MS,
   );
   const journal = read.data;
   const sorting = useDeskTable('closed-trades', journal?.trades ?? NO_TRADES, TRADE_SORT, true);
