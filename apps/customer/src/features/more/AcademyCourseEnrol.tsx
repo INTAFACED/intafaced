@@ -38,7 +38,7 @@ const CLOSED_KEYS = {
 } as const satisfies Record<AcademyEnrolmentClosedReason, string>;
 const TRACK_KEYS = { audit: 'trackAudit', certificate: 'trackCertificate' } as const satisfies Record<AcademyEnrolmentTrack, string>;
 
-export const closedReasonText = (t: T, reason: AcademyEnrolmentClosedReason) => t(CLOSED_KEYS[reason]);
+const closedReasonText = (t: T, reason: AcademyEnrolmentClosedReason) => t(CLOSED_KEYS[reason]);
 
 /**
  * Enrol now on the course page (AC-enrolment-01), signed in. The terms come from the service: tracks with their closed

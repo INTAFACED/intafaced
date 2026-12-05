@@ -184,7 +184,7 @@ const ipsLine = (k: ApiKey, t: T): string =>
   k.ipAllowlist.length === 0 ? t('protIpsNone') : k.ipAllowlist.length === 1 ? t('protIpsOne') : t('protIps', { n: k.ipAllowlist.length });
 
 /** The saved signing and allowed-address state of one key, as shown on its row. */
-export function KeyProtection({ apiKey }: { apiKey: ApiKey }) {
+function KeyProtection({ apiKey }: { apiKey: ApiKey }) {
   const { t } = c.useCopy();
   if (apiKey.revoked) return <span className="lt-hint">{t('protRevoked')}</span>;
   return (

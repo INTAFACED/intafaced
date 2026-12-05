@@ -60,7 +60,7 @@ async function accountOf(ctx: FounderCallContext, term: string): Promise<{ userI
 }
 
 /** One per line, trimmed, blank lines left out. */
-export const linesOf = (text: unknown) =>
+const linesOf = (text: unknown) =>
   typeof text === 'string'
     ? text
         .split(/\r?\n/)

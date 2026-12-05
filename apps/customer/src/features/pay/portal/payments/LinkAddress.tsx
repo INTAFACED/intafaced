@@ -3,10 +3,10 @@ import { CopyReference } from '../volt/parts';
 import { paymentsCopy as c } from './copy';
 
 /** Only ordinary web addresses are ever made clickable. */
-export const isWebAddress = (value: string) => /^https?:\/\//i.test(value);
+const isWebAddress = (value: string) => /^https?:\/\//i.test(value);
 
 /** A QR code for a checkout address: dark on white in every theme, because that is what a scanner needs. */
-export function AddressQr({ value }: { value: string }) {
+function AddressQr({ value }: { value: string }) {
   const { t } = c.useCopy();
   return <QrCode value={value} label={t('lk_qrLabel')} failed={t('lk_qrFailed')} size="sm" />;
 }

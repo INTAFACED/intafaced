@@ -228,3 +228,9 @@
     padding-inline-end: calc((var(--pd-touch) - 1.75rem) / 2);
   }
 }
+/* Large text on a phone, where a field's words stand over its control: the control's row is as tall as a press. */
+@container room (max-width: 25rem) {
+  .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) {
+    grid-template-rows: auto minmax(var(--pd-touch), auto);
+  }
+}
