@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { boxOf, openDesk, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { boxOf, openDesk, showPart, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -81,4 +81,16 @@ test('desk at 1710x985: the top bar and panel-head keys take the redesign measur
     });
     expect([seen['background-color'], seen['background-image']]).not.toEqual([rest['background-color'], rest['background-image']]);
   }
+});
+
+// On a phone the market search key, no longer one of the head's `.chrome-btn` keys, still takes the head's press width,
+// as the keys beside it do (touch.css, issues 13112 and 13376).
+test('desk at 390x844: the market search key in a panel head is as wide as a press, as the keys beside it (#13767)', async ({ page }) => {
+  await openDesk(page, 390, 844);
+  await showPart(page, 'Markets');
+  const search = page.getByTestId('perps-market-search-open');
+  await expect(search).toBeVisible();
+  const menu = page.getByTestId('perps-watchlist').locator('xpath=ancestor::section[1]').locator('.chrome-btn').last();
+  expect(Math.round((await boxOf(search)).width)).toBe(44);
+  expect(Math.round((await boxOf(menu)).width)).toBe(44);
 });
