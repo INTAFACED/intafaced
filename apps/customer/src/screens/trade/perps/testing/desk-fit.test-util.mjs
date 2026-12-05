@@ -217,3 +217,83 @@ export function useDemoNode() {
     await node?.close();
   });
 }
+
+/** The demo world's signed-in person, as its session answer names them. */
+export const DEMO_USER = '00000000-0000-4000-8000-000000000001';
+
+/**
+ * The person's price alerts kept as svc-notify keeps them, in memory for one test: what the desk saves, edits and deletes
+ * is what the next read (a reload's included) lists. `fire` marks one fired at a mark and logs its firing, as the service
+ * does when the price reaches it. `writes` are the changes sent, in order.
+ */
+export async function routeDeskAlerts(page) {
+  const store = { items: [], triggers: [], writes: [] };
+  let made = 0;
+  const reply = (route, data) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: { data } }) });
+  const evaluation = { markSource: 'live', canFire: true, code: null };
+  store.fire = (id, markPrice, firedAt) => {
+    const row = store.items.find((one) => one.id === id);
+    Object.assign(row, { status: 'fired', firedAt, fireCount: 1, lastFiredAt: firedAt, updatedAt: firedAt });
+    store.triggers.unshift({
+      seq: 1,
+      alertId: id,
+      marketId: row.market.symbol,
+      condition: row.condition,
+      targetPrice: row.targetPrice,
+      markPrice,
+      firedAt,
+      notificationId: null,
+      deliveries: [],
+      webhook: null,
+    });
+  };
+  await page.route(/\/api\/notify\/trpc\/notify\.(alerts|alertTriggers|createAlert|updateAlert|deleteAlert)(\?|$)/, (route) => {
+    const proc = new URL(route.request().url()).pathname.split('/').pop();
+    if (proc === 'notify.alerts') return reply(route, { items: store.items, evaluation });
+    if (proc === 'notify.alertTriggers') return reply(route, { retentionDays: 30, items: store.triggers });
+    const body = route.request().postDataJSON();
+    store.writes.push({ proc, body });
+    const at = new Date(DEMO_NOW).toISOString();
+    if (proc === 'notify.createAlert') {
+      made += 1;
+      const row = {
+        id: `00000000-0000-4000-8000-${String(made).padStart(12, '0')}`,
+        userId: DEMO_USER,
+        marketId: body.market.symbol,
+        market: body.market,
+        kind: body.kind,
+        direction: body.direction,
+        condition: body.condition,
+        targetPrice: body.targetPrice,
+        status: 'active',
+        firedAt: null,
+        createdAt: at,
+        updatedAt: at,
+        // What the service answers for a field the desk does not set.
+        name: null,
+        message: null,
+        expiresAt: null,
+        extras: [],
+        frequency: 'once',
+        source: 'mark',
+        fireCount: 0,
+        lastFiredAt: null,
+        stopReason: null,
+        channels: null,
+        webhookUrl: null,
+      };
+      store.items.unshift(row);
+      return reply(route, { alert: row, evaluation });
+    }
+    const row = store.items.find((one) => one.id === body.id);
+    if (proc === 'notify.updateAlert') {
+      const { id: _, ...edit } = body;
+      Object.assign(row, edit, { updatedAt: at });
+      return reply(route, { alert: row });
+    }
+    store.items = store.items.filter((one) => one.id !== body.id);
+    return reply(route, { deleted: Boolean(row) });
+  });
+  return store;
+}
