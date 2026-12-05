@@ -27,6 +27,11 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Sound loading': 'Loading',
   'Sound trading': 'Trading',
   'Privacy mode': 'Privacy mode',
+  'Single keys': 'Single-key shortcuts',
+  'Single keys note':
+    'B, S, F, Shift+Q, comma and slash act on one press anywhere on the desk. Off, they do nothing, so speech input or a stray press can’t open an order review or start the flatten hold. Kept with your account.',
+  'Single keys off':
+    'Single-key shortcuts are off: B, S, F, Shift+Q, comma and slash do nothing. The keys with Ctrl, ⌘ or Option, the arrows and Esc still work.',
   'Privacy mode note':
     'Balances, margin, profit or loss, sizes, and entry and order prices on the desk are hidden, and your lines leave the chart.',
   Reset: 'Reset',
@@ -39,7 +44,7 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Unit quote': 'Dollars (quote currency)',
   'Not chosen': 'The market’s own',
   'Orders note':
-    'Time in force applies to limit orders: a market order is always immediate or cancel. A choice the market does not offer falls back to the market’s own. The perpetual ticket starts with its amount in the unit chosen here and can switch it.',
+    'Time in force applies to limit orders: a market order is always immediate or cancel. A choice the market does not offer falls back to the market’s own. Each ticket starts with its amount in the unit chosen here and can switch it.',
   'Signed out': 'Kept on this device. Sign in to keep order defaults with your account.',
   Loading: 'Reading your settings…',
   'Read failed': 'Your settings could not be read.',
@@ -101,7 +106,8 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Price label': 'Price label',
   'Name on label': 'Name beside the price label',
   Countdown: 'Countdown to the next candle',
-  'Countdown note': 'The time left until the current candle closes, under the main market’s price label.',
+  'Countdown note':
+    'The time left until the current candle closes, under the main market’s price label, or in its place with the label off.',
   'Last value line': 'Last value line',
   'Last value label': 'Last value label',
   'Show open orders': 'Show open orders',
@@ -156,7 +162,7 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Key buy limit': 'Buy limit at the ask',
   'Key sell limit': 'Sell limit at the bid',
   'Key size': 'Edit the size',
-  'Key flatten': 'Hold to flatten everything, as the Flatten button',
+  'Key flatten': 'Hold to close and cancel open on {symbol}: the chart, ladder or asset panel in use, else the desk’s market',
   'Section layout': 'Layout',
   'Layout note': 'Anywhere on the desk, outside a text field.',
   'Key cycle layout': 'Switch layout',

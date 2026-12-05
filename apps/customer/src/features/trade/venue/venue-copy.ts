@@ -6,6 +6,7 @@ export const venueCopy = defineCopy('trade.venue', {
   TEST: 'TEST',
   'Venue TEST note': 'Every figure here is a TEST figure from a TEST venue.',
   'Not known': 'not known',
+  'Liquidation none': 'none at this size: your account’s money covers it',
   'As of': 'As of {time}',
   Venue: 'Venue',
   'Trading mode': 'Trading mode',
@@ -14,6 +15,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Fee bps': '{bps} bps',
   'Fee line spot': 'Fees on {symbol}: maker {maker}, taker {taker} (the venue’s); our builder fee on a sell: {builder}; a buy carries none',
   'Builder fee blank spot': 'not published, so no sell can be placed',
+  Reconnecting: 'Reconnecting to the trading service. This opens when it answers.',
 
   // Wallet
   'Your wallet': 'Your wallet',
@@ -70,8 +72,8 @@ export const venueCopy = defineCopy('trade.venue', {
   'Cancel again': 'Cancel again',
   'No open orders': 'No open orders on the venue.',
   'No fills': 'No fills on the venue.',
-  'Order of fills': '{type} order · {count} fills',
-  'Order of fills no type': 'One order · {count} fills',
+  'Order of fills': { one: '{type} order · {count} fill', other: '{type} order · {count} fills' },
+  'Order of fills no type': { one: 'One order · {count} fill', other: 'One order · {count} fills' },
   'Average price': 'Average price',
   status_open: 'Open',
   status_partially_filled: 'Partly filled',
@@ -143,6 +145,8 @@ export const venueCopy = defineCopy('trade.venue', {
   'Outcome id conflict':
     'Refused before your wallet was asked: this client order id was already used for a different order. That order is untouched; nothing was signed or sent.',
   'Outcome unknown': 'Not known: the venue gave no definite answer. It is being read back by its client id; nothing is sent again.',
+  'Outcome unknown cancel':
+    'Not known: the venue gave no definite answer to the cancel. Press again to send a new cancel; a cancel sent twice finds the order gone.',
   'Outcome rejected wallet': 'You cancelled in your wallet. Nothing was signed or sent.',
   'Outcome wallet failed': '{message}',
   'Outcome step up': 'Refused before your wallet was asked: {detail}',

@@ -23,6 +23,7 @@ import {
   positionModesOf,
   ordersTakenTogether,
   type AsOf,
+  type LiquidationPrice,
   type MaybeKnown,
   type VenueBuilderAccountMode,
   type VenueBuilderTotals,
@@ -1796,23 +1797,25 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
   /**
    * The newest `limit` candles of `symbol`'s prints on `interval`, oldest first; an interval with no print is not sent.
-   * When `since` is given, only buckets opening at or after `since` are returned.
+   * When `since` is given, only buckets opening at or after `since` are returned; with `openBefore`, only those before it.
    * TEST: only the prints the simulator keeps (`PRINTS_KEPT`) are counted.
    */
   async candles(
     symbol: string,
     interval: VenueCandleInterval,
-    query: number | { readonly limit: number; readonly since?: Date },
+    query: number | { readonly limit: number; readonly since?: Date; readonly openBefore?: Date },
   ): Promise<AsOf<readonly VenueCandle[]>> {
     this.up();
     const market = this.market(symbol);
     const stepMs = VENUE_CANDLE_INTERVALS[interval] * 1000;
     const limit = typeof query === 'number' ? query : query.limit;
     const sinceMs = typeof query === 'number' ? undefined : query.since?.getTime();
+    const beforeMs = typeof query === 'number' ? undefined : query.openBefore?.getTime();
     const out: VenueCandle[] = [];
     for (const p of this.prints.get(market.symbol) ?? []) {
       const openMs = Math.floor(p.tradedAt.getTime() / stepMs) * stepMs;
       if (sinceMs !== undefined && openMs < sinceMs) continue;
+      if (beforeMs !== undefined && openMs >= beforeMs) continue;
       if (!this.kept('candles', market.symbol, p.tradedAt)) continue;
       const last = out[out.length - 1];
       if (last && last.openAt.getTime() === openMs)
@@ -5456,12 +5459,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         return refused('venue_rejected', 'reduce-only order would open or grow a position');
       if (compare(intent.amount, held.size) > 0) return refused('venue_rejected', 'reduce-only order is larger than the position');
     }
-    const now = this.sourcePrice(market.symbol, trigger.source);
+    const unfilledEntry = parent?.order.filled === ZERO ? parent.order : null;
+    const now = unfilledEntry ? unfilledEntry.price : this.sourcePrice(market.symbol, trigger.source);
     if (now !== null && crossed(intent.side, trigger, now)) {
       const want = (trigger.role === 'take_profit') === (intent.side === 'sell') ? 'above' : 'below';
       return refused(
         'venue_rejected',
-        `a ${trigger.role === 'take_profit' ? 'take profit' : 'stop loss'} on this side must trigger ${want} the ${trigger.source} price ${formatAmount(now)}: this one would fire at once`,
+        `a ${trigger.role === 'take_profit' ? 'take profit' : 'stop loss'} on this side must trigger ${want} the ${unfilledEntry ? "entry's limit" : trigger.source} price ${formatAmount(now)}: this one would fire at once`,
       );
     }
     const { lockAsset, lockPerUnit } = this.orderLock(market, intent, setting, builderFee, state);
@@ -5779,7 +5783,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
    * isolated-margin formula, not any real venue's; a real venue's adapter
    * reports the venue's figure.
    */
-  private liquidationPrice(market: SimMarketConfig, p: PositionState): MaybeKnown<Amount> {
+  private liquidationPrice(market: SimMarketConfig, p: PositionState): LiquidationPrice {
     // A cross position has no liquidation price of its own: the account's cross equity is judged (`crossMarginOf`).
     if (p.marginMode === 'cross') return { known: false };
     const notional = mul(p.entryPrice, p.size);
@@ -5788,7 +5792,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     const maintenance = mul(notional, rate);
     const cushion = div(sub(p.margin, maintenance), p.size, 'floor');
     const price = p.side === 'long' ? sub(p.entryPrice, cushion) : add(p.entryPrice, cushion);
-    return { known: true, value: max(ZERO, price) };
+    return price > ZERO ? { known: true, value: price } : { known: false, none: true };
   }
 
   /** The venue's liquidation rules on `symbol`; a market it liquidates nothing on refuses `not_offered`. */

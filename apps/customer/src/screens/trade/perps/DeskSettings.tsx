@@ -44,8 +44,19 @@ type Page = 'display' | 'orders' | 'daily-loss' | ChartPage;
  * connected, so the desk's own Connect stays in reach until then; closed there, the address becomes the desk's own, so
  * a reload doesn't open it again.
  */
-/** `container`: the desk's own layer, so the menu keeps the desk's palette. `owner`: the connected wallet, or null. */
-export function DeskSettingsKey({ container, owner = null }: { container?: React.RefObject<HTMLElement | null>; owner?: string | null }) {
+/**
+ * `container`: the desk's own layer, so the menu keeps the desk's palette. `owner`: the connected wallet, or null.
+ * `keyMarket`: the market the trading keys act on now, which the shortcuts sheet names.
+ */
+export function DeskSettingsKey({
+  container,
+  owner = null,
+  keyMarket,
+}: {
+  container?: React.RefObject<HTMLElement | null>;
+  owner?: string | null;
+  keyMarket: string;
+}) {
   const record = useDeskSettingsRecord();
   const { t } = perpsSettingsCopy.useCopy();
   const { hideBalances } = usePreferences();
@@ -106,7 +117,7 @@ export function DeskSettingsKey({ container, owner = null }: { container?: React
         ]}
       />
       {open ? <SettingsDialog page={open} setPage={setOpen} onClose={close} record={record} owner={owner} returnTo={keyBack} /> : null}
-      {shortcuts ? <ShortcutsDialog onClose={() => setShortcuts(false)} returnTo={keyBack} /> : null}
+      {shortcuts ? <ShortcutsDialog keyMarket={keyMarket} onClose={() => setShortcuts(false)} returnTo={keyBack} /> : null}
     </>
   );
 }
@@ -216,7 +227,7 @@ function DailyLossPage({ owner }: { owner: string | null }) {
   );
 }
 
-/** Display: the theme (dark only in the beta), accessible colours, the sounds and privacy mode, all in the account's view record. */
+/** Display: the theme (dark only in the beta), accessible colours, privacy mode, the desk's single keys and the sounds, all in the account's view record. */
 function DisplayPage() {
   const { t } = perpsSettingsCopy.useCopy();
   const view = usePreferences();
@@ -248,6 +259,13 @@ function DisplayPage() {
         onChange={(next) => savePreferences({ hideBalances: next })}
         testId="perps-settings-privacy"
       />
+      <SwitchRow
+        label={t('Single keys')}
+        help={t('Single keys note')}
+        checked={view.deskKeys}
+        onChange={(next) => savePreferences({ deskKeys: next })}
+        testId="perps-settings-desk-keys"
+      />
       <div className="lo-stack-gap" />
       <div role="group" aria-label={t('Sounds')}>
         <div className="lo-section-title">{t('Sounds')}</div>
@@ -270,7 +288,9 @@ function DisplayPage() {
       </div>
       <ResetKey
         testId="perps-settings-display-reset"
-        onClick={() => savePreferences({ accessibleColours: false, hideBalances: false, soundLoading: false, soundTrading: false })}
+        onClick={() =>
+          savePreferences({ accessibleColours: false, hideBalances: false, soundLoading: false, soundTrading: false, deskKeys: true })
+        }
       >
         {t('Reset')}
       </ResetKey>
@@ -285,8 +305,8 @@ const KINDS: readonly DeskMarketKind[] = [...DESK_MARKET_KINDS].sort((a, b) => N
 
 /**
  * Orders: one block per market kind the venue trades, each with its default time in force and amount type, then options
- * with theirs. The tickets on this desk, the spot desk's and the options room's start from them. Only the perpetual ticket
- * takes its size in dollars. Signed out, they are kept on this device.
+ * with theirs. The tickets on this desk, the spot desk's and the options room's start from them.
+ * Signed out, they are kept on this device.
  */
 function OrdersPage({ record }: { record: DeskSettingsRecord }) {
   const { t } = perpsSettingsCopy.useCopy();
@@ -339,12 +359,11 @@ function OrdersPage({ record }: { record: DeskSettingsRecord }) {
               <div className="lo-order-label">{t('Amount type')}</div>
               <OverlaySelect
                 label={`${t('Amount type')}, ${name}`}
-                value={kind === 'perpetual' && value.orders?.perpetual?.sizeUnit === 'quote' ? 'quote' : 'base'}
+                value={value.orders?.[kind]?.sizeUnit === 'quote' ? 'quote' : 'base'}
                 options={[
                   { value: 'base', label: t('Unit base') },
-                  ...(kind === 'perpetual' ? [{ value: 'quote', label: t('Unit quote') }] : []),
+                  { value: 'quote', label: t('Unit quote') },
                 ]}
-                disabled={kind !== 'perpetual'}
                 testId={`perps-settings-unit-${kind}`}
                 onChange={(next) => void write((v) => withOrderDefault(v, kind, { sizeUnit: next === 'quote' ? 'quote' : 'base' }))}
               />

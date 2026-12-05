@@ -39,6 +39,9 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   kind_take_profit: 'take profit',
   judged_mark: 'mark price',
   judged_last: 'last traded price',
-  'Breakeven not finished':
-    'The venue had not finished moving your stop after {calls} tries. Read your open orders: the stop it holds is the one that counts.',
+  'Breakeven not finished': {
+    one: 'The venue had not finished moving your stop after {count} try. Read your open orders: the stop it holds is the one that counts.',
+    other:
+      'The venue had not finished moving your stop after {count} tries. Read your open orders: the stop it holds is the one that counts.',
+  },
 });

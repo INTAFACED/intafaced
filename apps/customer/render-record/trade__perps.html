@@ -49,7 +49,7 @@
 </nav>
 <div data-testid="tb-right" class="tb-right">
 <nav class="web3-switch max-[1280px]:hidden" aria-label="Switch between the Exchange and Web3">
-<a href="/trade/perps" aria-current="page">Exchange</a>
+<a href="/trade/futures" aria-current="page">Exchange</a>
 <a href="/dex">Web3</a>
 </nav>
 <div class="tb-search ">
@@ -77,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -89,19 +89,179 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div data-screen="perps" data-palette="lime-a" data-lit-segmented="fold" data-lit-react="layer" data-lit-down="dark" class="pd">
-<div class="lt-room" data-template="desk" data-state="refused" data-mode="pro">
+<div data-screen="futures">
+<div class="lt-room" data-template="desk" data-state="ready" data-mode="pro">
 <header class="lt-title-row">
 <div>
-<h1 class="lt-title">Perpetuals</h1>
+<h1 class="lt-title">Futures desk</h1>
 </div>
 </header>
+<div class="lt-room-section">
+<nav class="lt-tabs" aria-label="Trading rooms" data-region="section-tabs">
+<a href="/trade/spot/BTC-USDT" class="lt-tab">Spot</a>
+<a href="/trade/margin" class="lt-tab">Margin</a>
+<a href="/trade/futures" class="lt-tab" aria-current="page">Futures</a>
+<a href="/trade/options" class="lt-tab">Options</a>
+<a href="/trade/copy" class="lt-tab">Copy</a>
+<a href="/trade/bots" class="lt-tab">Bots</a>
+<a href="/trade/convert" class="lt-tab">Convert</a>
+<a href="/execution" class="lt-tab">Execution</a>
+<a href="/otc" class="lt-tab">Quote desk</a>
+</nav>
+</div>
 <div class="lt-body">
-<div class="lt-grid lt-grid-reading">
-<section class="lt-region" data-region="ticket" data-holds-state="" aria-label="Order">
-<div class="lt-refusal" data-refusal="refused">
-<p class="lt-refusal-title">Perpetuals trade on your own venue account</p>
-<p class="lt-refusal-body">The venue is not switched on for your account here, so there is nothing to trade on this desk.</p>
+<div class="lt-desk" data-desk="pro">
+<section class="lt-region" data-region="instrument" aria-label="Price">
+<section data-testid="futures-empty-desk" aria-label="Contract" class="lt-row">
+<div class="lt-select">
+<button type="button" role="combobox" class="lt-select-button" aria-label="Choose a contract" aria-haspopup="listbox" aria-expanded="false" aria-controls="_r_3_-list" disabled="">
+<span>No contract</span>
+<span class="lt-select-mark" aria-hidden="true">
+</span>
+</button>
+</div>
+<span class="lt-note">No futures contract is listed</span>
+</section>
+</section>
+<section class="lt-region" data-region="chart" aria-label="Chart">
+<section aria-label="Chart" class="lt-panel">
+<p class="lt-strong">Chart</p>
+<p class="lt-note">No futures contract is listed</p>
+</section>
+</section>
+<section class="lt-region" data-region="book" aria-label="Order book">
+<section aria-label="Order book" class="lt-panel">
+<h2 class="lt-panel-title">Order book</h2>
+<div class="lt-stack-tight lt-tight lt-note">
+<span class="lt-cols-2">
+<span>Price</span>
+<span class="lt-end">Size</span>
+</span>
+<span class="lt-cols-2" aria-hidden="true">
+<span>—</span>
+<span class="lt-end">—</span>
+</span>
+<span class="lt-cols-2" aria-hidden="true">
+<span>—</span>
+<span class="lt-end">—</span>
+</span>
+<span class="lt-cols-2" aria-hidden="true">
+<span>—</span>
+<span class="lt-end">—</span>
+</span>
+<span class="lt-cols-2" aria-hidden="true">
+<span>—</span>
+<span class="lt-end">—</span>
+</span>
+<span class="lt-cols-2" aria-hidden="true">
+<span>—</span>
+<span class="lt-end">—</span>
+</span>
+<span class="lt-cols-2" aria-hidden="true">
+<span>—</span>
+<span class="lt-end">—</span>
+</span>
+</div>
+<p class="lt-note">No futures contract is listed</p>
+</section>
+</section>
+<section class="lt-region" data-region="ticket" aria-label="Order">
+<aside aria-label="Ticket" class="lt-panel">
+<div class="lt-cols-2">
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Long</button>
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Short</button>
+</div>
+<div class="lt-field">
+<label for="_r_4_">Size</label>
+<div class="lt-field-row lt-field-row-decimal">
+<input disabled="" id="_r_4_" dir="ltr" aria-describedby="_r_4_-hint" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
+</div>
+<small id="_r_4_-hint">No futures contract is listed</small>
+</div>
+<div class="lt-field" data-unit="">
+<label for="_r_5_">Leverage</label>
+<div class="lt-field-row lt-field-row-decimal">
+<input disabled="" id="_r_5_" dir="ltr" aria-describedby="_r_5_-hint" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
+<span class="lt-field-unit">x</span>
+</div>
+<small id="_r_5_-hint">No futures contract is listed</small>
+</div>
+<div class="lt-field">
+<label for="_r_6_">Take profit</label>
+<div class="lt-field-row lt-field-row-decimal">
+<input disabled="" id="_r_6_" dir="ltr" aria-describedby="_r_6_-hint" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
+</div>
+<small id="_r_6_-hint">No futures contract is listed</small>
+</div>
+<div class="lt-field">
+<label for="_r_7_">Stop loss</label>
+<div class="lt-field-row lt-field-row-decimal">
+<input disabled="" id="_r_7_" dir="ltr" aria-describedby="_r_7_-hint" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
+</div>
+<small id="_r_7_-hint">No futures contract is listed</small>
+</div>
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Open position</button>
+<p class="lt-note">No futures contract is listed</p>
+</aside>
+</section>
+<section class="lt-region" data-region="orders" aria-label="Orders and positions">
+<div class="lt-stack">
+<div class="lt-tabs" role="tablist" aria-label="Positions, orders, history, funding and risk events">
+<button type="button" role="tab" id="futures-desk-tab-positions" aria-controls="futures-desk-panel-positions" aria-selected="true" tabindex="0" class="lt-tab">Positions</button>
+<button type="button" role="tab" id="futures-desk-tab-orders" aria-controls="futures-desk-panel-orders" aria-selected="false" tabindex="-1" class="lt-tab">Orders</button>
+<button type="button" role="tab" id="futures-desk-tab-history" aria-controls="futures-desk-panel-history" aria-selected="false" tabindex="-1" class="lt-tab">History</button>
+<button type="button" role="tab" id="futures-desk-tab-funding" aria-controls="futures-desk-panel-funding" aria-selected="false" tabindex="-1" class="lt-tab">Funding</button>
+<button type="button" role="tab" id="futures-desk-tab-adl" aria-controls="futures-desk-panel-adl" aria-selected="false" tabindex="-1" class="lt-tab">ADL and liquidations</button>
+<button type="button" role="tab" id="futures-desk-tab-calls" aria-controls="futures-desk-panel-calls" aria-selected="false" tabindex="-1" class="lt-tab">Margin calls</button>
+<button type="button" role="tab" id="futures-desk-tab-tiers" aria-controls="futures-desk-panel-tiers" aria-selected="false" tabindex="-1" class="lt-tab">Margin tiers</button>
+<button type="button" role="tab" id="futures-desk-tab-calculator" aria-controls="futures-desk-panel-calculator" aria-selected="false" tabindex="-1" class="lt-tab">Calculator</button>
+<button type="button" role="tab" id="futures-desk-tab-collateral" aria-controls="futures-desk-panel-collateral" aria-selected="false" tabindex="-1" class="lt-tab">Collateral</button>
+</div>
+<div class="lt-tab-panel" role="tabpanel" id="futures-desk-panel-positions" aria-labelledby="futures-desk-tab-positions">
+<section aria-label="Open futures positions" class="lt-stack">
+<div class="lt-row lt-row-between">
+<span class="lt-chip" role="status" data-freshness="unknown">
+<span class="lt-chip-mark" aria-hidden="true">
+</span>
+<span>
+<span data-part="word">Not read</span>
+</span>
+</span>
+<div class="lt-row">
+<span class="lt-note">Close all is off: No position to close.</span>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Refresh</button>
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="down" data-tone="down" data-size="sm">Close all</button>
+</div>
+</div>
+<table class="lt-table lt-table-dense" data-mode="pro" role="grid">
+<caption class="lt-sr">Open futures positions</caption>
+<thead>
+<tr>
+<th scope="col" data-align="start">Contract</th>
+<th scope="col" data-align="end">Size</th>
+<th scope="col" data-align="end">Entry</th>
+<th scope="col" data-align="end">Mark</th>
+<th scope="col" data-align="end">Unrealised PnL</th>
+<th scope="col" data-align="end">Margin</th>
+<th scope="col" data-align="end">Margin ratio</th>
+<th scope="col" data-align="end">Liquidation price</th>
+<th scope="col" data-align="start">State</th>
+<th scope="col" data-align="start">Actions</th>
+</tr>
+</thead>
+<tbody>
+<tr data-empty="">
+<td colspan="10">
+<div data-slot="state-block" data-kind="error" role="alert" class="lt-state">
+<p class="lt-state-title">Couldn’t load positions</p>
+<button type="button" class="lit-button" data-tone="secondary" data-size="md">Try again</button>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</section>
+</div>
 </div>
 </section>
 </div>

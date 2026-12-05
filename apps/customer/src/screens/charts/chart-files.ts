@@ -25,14 +25,22 @@ export function barsCsv(bars: readonly Candle[], symbol: string, interval: Chart
 }
 
 /**
- * The bars in the visible logical range, clamped to the bars there are. A bar counts when its centre is in view: an edge
+ * The bars in the visible logical range. A bar counts when its centre is in view: an edge
  * bar half off screen is left out, as the chart draws it.
  */
-export function visibleBars(bars: readonly Candle[], range: { from: number; to: number } | null): readonly Candle[] {
+export function visibleBars(
+  bars: readonly Candle[],
+  range: { from: number; to: number } | null,
+  /** The bar's number on the chart's scale (`barNumber`). */
+  numberOf: (bar: Candle) => number | null,
+): readonly Candle[] {
   if (!range) return bars;
-  const from = Math.max(0, Math.round(range.from));
-  const to = Math.min(bars.length - 1, Math.round(range.to));
-  return to < from ? [] : bars.slice(from, to + 1);
+  const from = Math.round(range.from);
+  const to = Math.round(range.to);
+  return bars.filter((bar) => {
+    const at = numberOf(bar);
+    return at !== null && at >= from && at <= to;
+  });
 }
 
 /** The internal link to this chart: market, interval and style only. */

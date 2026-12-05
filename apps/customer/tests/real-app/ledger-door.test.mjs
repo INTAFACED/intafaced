@@ -1,37 +1,38 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ledgerDoor } from './ledger-door.mjs';
 
-const LIFE_MS = 300_000;
-const signIns = vi.hoisted(() => ({ count: 0 }));
-vi.mock('./journey.mjs', async () => ({ expect: (await import('vitest')).expect }));
-vi.mock('../../../../tooling/scripts/local-test-gates.mjs', () => ({
-  makeContext: async () => ({ url: () => 'http://ledger.test' }),
-  approverSessions: async () => {
-    signIns.count += 1;
-    return { a: { treasuryToken: async () => String(Date.now() + LIFE_MS) } };
-  },
-}));
+// intafaced#13562: J-derivatives-26 #6 read the ledger door with the token minted for the file's first read, minutes
+// after it had expired (401 token.expired). Each read now sends a token minted for it; the sign-in is opened once.
+describe('ledgerDoor', () => {
+  afterEach(() => vi.unstubAllGlobals());
 
-const { ledgerRead } = await import('./ledger-door.mjs');
-
-describe('ledgerRead', () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ now: Date.parse('2026-12-04T12:00:00Z') });
-    vi.stubGlobal('fetch', async (_url, { headers }) => {
-      const expires = Number(headers.authorization.slice('Bearer '.length));
-      return Date.now() < expires
-        ? new Response('{"found":true}', { status: 200 })
-        : new Response('{"message":"Access token expired","code":"token.expired"}', { status: 401 });
-    });
+  it('signs in once and sends a freshly minted token on every read', async () => {
+    const sent = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url, init) => {
+        sent.push([url, init.headers.authorization]);
+        return new Response('{"ok":true}', { status: 200 });
+      }),
+    );
+    let minted = 0;
+    const open = vi.fn(async () => ({ url: 'http://ledger.test', token: async () => `t${++minted}` }));
+    const read = ledgerDoor(open);
+    expect(await read('/operator/trace?businessKey=a')).toEqual({ ok: true });
+    expect(await read('/operator/trace?businessKey=b')).toEqual({ ok: true });
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(sent).toEqual([
+      ['http://ledger.test/operator/trace?businessKey=a', 'Bearer t1'],
+      ['http://ledger.test/operator/trace?businessKey=b', 'Bearer t2'],
+    ]);
   });
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
 
-  it('still reads after the first token has run out, on the one sign-in', async () => {
-    await expect(ledgerRead('/operator/stats')).resolves.toEqual({ found: true });
-    vi.setSystemTime(Date.now() + LIFE_MS + 1);
-    await expect(ledgerRead('/operator/stats')).resolves.toEqual({ found: true });
-    expect(signIns.count).toBe(1);
+  it('a refusal still fails the read, with what the door said', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{"code":"token.expired"}', { status: 401 })),
+    );
+    const read = ledgerDoor(async () => ({ url: 'http://ledger.test', token: async () => 't' }));
+    await expect(read('/x')).rejects.toThrow(/token\.expired/);
   });
 });

@@ -32,7 +32,7 @@ import { bpsToPercent, percentOf, type ProjectedVenueTier } from './venue-risk-l
 import { VenueTierConfirm } from './VenueTierConfirm';
 import { useChecklistHold } from './PreTradeChecklist';
 import type { Checklist } from './pre-trade-checklist';
-import { DailyLossConfirm, DailyLossRefused } from '../../../features/trade/risk/DailyLossParts';
+import { DailyLossConfirm, DailyLossRefused, dailyLossRefusal } from '../../../features/trade/risk/DailyLossParts';
 import { advisoryReached, type CountedDailyLoss } from '../../../features/trade/risk/daily-loss-source';
 
 export interface SplitReviewData {
@@ -126,14 +126,14 @@ export function VenueSplitReview({
   const side = data.orders[0]!.side;
   const type = data.orders[0]!.type;
   const needsLossConfirm = !data.orders[0]!.reduceOnly && advisoryReached(dailyLoss) !== null;
-  const lossRefused = result?.kind === 'refused' && result.code === 'trade.daily_loss_limit_reached';
+  const lossRefused = result?.kind === 'refused' ? dailyLossRefusal(result.code) : null;
   const sideWord = side === 'buy' ? f('Long').toLowerCase() : f('Short').toLowerCase();
   const confirmLabel = side === 'buy' ? f('Open long') : f('Open short');
 
   return (
     <Sheet
       open
-      title={t('Split review title', { parts: String(data.orders.length), side: sideWord })}
+      title={t('Split review title', { count: String(data.orders.length), side: sideWord })}
       onClose={onClose}
       closeLabel={ui('closeDialog')}
       closeLang={uiLanguage('closeDialog')}
@@ -145,7 +145,7 @@ export function VenueSplitReview({
             <dt>{t('Split review row')}</dt>
             <dd data-line="split">
               {t('Split review value', {
-                parts: String(data.orders.length),
+                count: String(data.orders.length),
                 venue: status.venue.displayName,
                 sizes: data.orders.map((o) => `${o.amount} ${market.baseAsset}`).join(', '),
               })}
@@ -269,7 +269,7 @@ export function VenueSplitReview({
           {v('Close review')}
         </Button>
         <OutcomeLine result={result} owner={owner} />
-        {lossRefused ? <DailyLossRefused view={dailyLoss} /> : null}
+        {lossRefused ? <DailyLossRefused view={dailyLoss} code={lossRefused} /> : null}
       </div>
     </Sheet>
   );

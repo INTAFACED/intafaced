@@ -1,6 +1,6 @@
-import { routeDeskSettings, node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { routeDeskSettings, node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
+import { LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 
@@ -18,7 +18,7 @@ test('desk at 1440x900: two trend lines are dragged in a row with the tool picke
   });
   await routeDeskSettings(page);
   await page.goto('/trade/perps');
-  await connectDemoWallet(page, { signedIn: true });
+  await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
   const chart = page.getByTestId('perps-chart');
@@ -43,10 +43,13 @@ test('desk at 1440x900: two trend lines are dragged in a row with the tool picke
   };
   await mouseDrag(at(0.15, 0.3), at(0.3, 0.45));
   await expect(tools.locator('[data-drawing-id][data-kind="trend"]')).toHaveCount(1);
+  // The list shows a drawing before the chart paints it on its next frame: its lines are read once they are drawn.
+  await expect.poll(async () => (await lines()).length).toBe(1);
   const [first] = await lines();
   await mouseDrag(at(0.35, 0.6), at(0.5, 0.4));
   await expect(tools.locator('[data-drawing-id][data-kind="trend"]')).toHaveCount(2);
   await expect(trend).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(async () => (await lines()).length).toBe(2);
   // Each line runs from the press to the release, to the nearest bar, and the second drag moved nothing.
   const drawn = await lines();
   expect(drawn[0]).toEqual(first);

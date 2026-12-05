@@ -49,14 +49,16 @@ export interface StoredReplay extends KeptReplay {
  * Whether a trade is kept for good: worked with its candles and with its funding known. A trade kept with either missing
  * (a venue that answered no funding history) is incomplete, and replaced once a later read has both.
  */
-function journalTradeComplete(trade: JournalTradeFigures): boolean {
+export function journalTradeComplete(trade: JournalTradeFigures): boolean {
   return trade.excursion.complete && trade.funding !== null;
 }
 
 export interface TradeJournalStore {
   /**
    * Keep each trade once, keyed by its first fill. A trade kept with its candles or its funding missing is replaced when
-   * `trades` holds it complete (`journalTradeComplete`); a complete one is never changed.
+   * `trades` holds it complete (`journalTradeComplete`); a complete one is never changed while its fills stay the same.
+   * A kept trade that shares a fill with one of `trades` but is not it, fill for fill, was paired wrongly when it was
+   * kept: it is replaced by the one in `trades` (same first fill) or dropped, with its replay.
    */
   keep(book: JournalBook, trades: readonly JournalTradeFigures[], at: Date): Promise<void>;
   /** The kept trades closed at or after `since`, newest closed first, at most `limit`. */
@@ -67,6 +69,27 @@ export interface TradeJournalStore {
   replayOf(book: JournalBook, tradeId: string): Promise<StoredReplay | null>;
 }
 
+export const sameFills = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
+
+/**
+ * The kept trades `trades` show were paired wrongly: each shares a fill with one of `trades` without being it fill for
+ * fill. A fill belongs to one closed trade (a flipping fill to the two it splits between, each named in both), so a kept
+ * trade overlapping a newly worked one under another pairing is the wrong one.
+ */
+function supersededBy(
+  trades: readonly Pick<JournalTradeFigures, 'tradeId' | 'fillIds'>[],
+  kept: readonly Pick<JournalTradeFigures, 'tradeId' | 'fillIds'>[],
+): string[] {
+  const owner = new Map<string, Pick<JournalTradeFigures, 'tradeId' | 'fillIds'>[]>();
+  for (const t of trades) for (const id of t.fillIds) owner.set(id, [...(owner.get(id) ?? []), t]);
+  return kept
+    .filter((k) => {
+      const now = k.fillIds.flatMap((id) => owner.get(id) ?? []);
+      return now.length > 0 && !now.some((t) => t.tradeId === k.tradeId && sameFills(t.fillIds, k.fillIds));
+    })
+    .map((k) => k.tradeId);
+}
+
 const bookId = (b: JournalBook) => `${b.venueId}\n${b.owner}\n${b.subAccount ?? ''}`;
 
 export class InMemoryTradeJournalStore implements TradeJournalStore {
@@ -74,6 +97,13 @@ export class InMemoryTradeJournalStore implements TradeJournalStore {
   async keep(book: JournalBook, trades: readonly JournalTradeFigures[], at: Date) {
     const rows = this.rows.get(bookId(book)) ?? new Map<string, StoredJournalTrade>();
     this.rows.set(bookId(book), rows);
+    for (const id of supersededBy(
+      trades,
+      [...rows.values()].map((r) => r.trade),
+    )) {
+      rows.delete(id);
+      this.replays.get(bookId(book))?.delete(id);
+    }
     for (const trade of trades) {
       const was = rows.get(trade.tradeId);
       if (!was || (!journalTradeComplete(was.trade) && journalTradeComplete(trade))) rows.set(trade.tradeId, { trade, storedAt: at });
@@ -113,6 +143,31 @@ export class SqlTradeJournalStore implements TradeJournalStore {
   constructor(private readonly sql: Sql) {}
 
   async keep(book: JournalBook, trades: readonly JournalTradeFigures[], at: Date) {
+    const fills = [...new Set(trades.flatMap((t) => t.fillIds))];
+    if (fills.length > 0) {
+      const overlapping = z
+        .object({ trade: journalTradeFiguresSchema.pick({ tradeId: true, fillIds: true }) })
+        .array()
+        .parse(
+          await this.sql`
+          SELECT trade FROM trade.user_venue_journal_trades
+          WHERE venue_id = ${book.venueId} AND owner = ${book.owner} AND sub_account = ${book.subAccount ?? ''}
+            AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(trade->'fillIds') f WHERE f = ANY(${fills}))`,
+        );
+      const gone = supersededBy(
+        trades,
+        overlapping.map((r) => r.trade),
+      );
+      if (gone.length > 0)
+        await this.sql.begin(async (tx) => {
+          await tx`
+            DELETE FROM trade.user_venue_journal_replays
+            WHERE venue_id = ${book.venueId} AND owner = ${book.owner} AND sub_account = ${book.subAccount ?? ''} AND trade_id = ANY(${gone})`;
+          await tx`
+            DELETE FROM trade.user_venue_journal_trades
+            WHERE venue_id = ${book.venueId} AND owner = ${book.owner} AND sub_account = ${book.subAccount ?? ''} AND trade_id = ANY(${gone})`;
+        });
+    }
     for (const t of trades)
       await this.sql`
         INSERT INTO trade.user_venue_journal_trades

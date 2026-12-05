@@ -191,6 +191,18 @@ export const MATCHED_ORDER_STATUSES = [
   'submit_unknown',
 ] as const;
 export type MatchedOrderStatus = (typeof MATCHED_ORDER_STATUSES)[number];
+/** Whether each matched order status is final: the engine fills nothing more of it (`refused` after the hold, too). */
+export const MATCHED_ORDER_FINAL = {
+  pending: false,
+  held: false,
+  submitting: false,
+  open: false,
+  filled: true,
+  cancelled: true,
+  rejected: true,
+  refused: true,
+  submit_unknown: false,
+} as const satisfies Record<MatchedOrderStatus, boolean>;
 
 /**
  * Who placed a futures order (migration 20261106005604): the trader, one of their fired conditional orders, a
