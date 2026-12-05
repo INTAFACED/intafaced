@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { DepositTerms, DepositsOnTheirWay, WithdrawalView, depositStatusText, readFailedState } from './VenueWalletRoom';
+import { DepositTerms, DepositsOnTheirWay, WithdrawalView, depositOutcome, depositStatusText, readFailedState } from './VenueWalletRoom';
 import { venueRefusal } from './connect-wallet';
 import {
   canonicalAmount,
@@ -232,6 +232,25 @@ describe('the venue deposit terms and list (J-dex-protocol-05 #1, #2)', () => {
     expect(depositStatusText(row({}), t)).toBe('Confirming 1 of 3');
     expect(depositStatusText(row({ status: 'credited', confirmations: 3 }), t)).toBe('Credited by the venue');
     expect(depositStatusText(row({ status: 'not_credited', reason: 'below_minimum' }), t)).toBe('Below the minimum: not credited');
+  });
+
+  // A deposit is credited only when the venue's own record of THIS transfer says so, never because the free
+  // balance rose (a cancelled order's lock, a fill or an earlier deposit landing moves it too).
+  it('a deposit is credited from the venue’s record of its own hash, never from another row or the balance', () => {
+    const mine = `0x${'b'.repeat(64)}`;
+    const other = row({ txHash: `0x${'c'.repeat(64)}`, status: 'credited', confirmations: 3 });
+    expect(depositOutcome([], mine)).toBeNull();
+    expect(depositOutcome([other], mine)).toBeNull();
+    expect(depositOutcome([other, row({ txHash: mine })], mine)).toBeNull();
+    expect(
+      depositOutcome([other, row({ txHash: mine, status: 'credited', confirmations: 3 })], mine.toUpperCase().replace('0X', '0x')),
+    ).toEqual({
+      status: 'credited',
+    });
+    expect(depositOutcome([row({ txHash: mine, status: 'not_credited', reason: 'below_minimum' })], mine)).toEqual({
+      status: 'not_credited',
+      belowMinimum: true,
+    });
   });
 
   it('a network with no explorer shows the hash alone; one with an explorer links the transaction', () => {
