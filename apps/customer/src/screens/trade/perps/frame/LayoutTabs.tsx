@@ -4,6 +4,7 @@ import { Dialog } from '@intafaced/ui/lit/templates';
 import { useSession } from '../../../../features/session/session';
 import { perpsCopy } from '../copy';
 import { DeskIcon, type DeskIconName } from '../desk-icons';
+import { useLeaving } from '../leaving';
 import { usePopover } from '../popover';
 import {
   deleteLayout,
@@ -79,6 +80,7 @@ export function LayoutTabs({
     if (back === document.body || !back.isConnected) (document.activeElement as HTMLElement | null)?.blur();
     else back.focus();
   });
+  const presetsLeave = useLeaving(adding || null);
   return (
     <div className="pd-layouts">
       <nav className="workspace-tabs lt-scroll-row" aria-label={t('Layouts')} data-testid="perps-layouts">
@@ -137,8 +139,16 @@ export function LayoutTabs({
         >
           <DeskIcon name="plus" />
         </Button>
-        {adding ? (
-          <div id={popover} className="lo-panel lo-menu lo-presets" role="dialog" aria-label={t('New layout')} data-testid="perps-presets">
+        {presetsLeave.shown ? (
+          <div
+            id={popover}
+            className="lo-panel lo-menu lo-presets"
+            role="dialog"
+            aria-label={t('New layout')}
+            data-testid="perps-presets"
+            ref={presetsLeave.ref}
+            {...presetsLeave.marks}
+          >
             <Button
               ref={(el) => {
                 keyed.current.first = el;
