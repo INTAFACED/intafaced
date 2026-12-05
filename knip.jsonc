@@ -104,6 +104,9 @@
         "src/features/home/screen/harness/pro.tsx",
         "src/features/more/browser-harness.mjs",
         "src/screens/trade/copybots/gen-copy.mjs",
+        // Run by hand against a dev server (P2P_COPY_BASE_URL): a money test of the pay checkout and P2P offer pages'
+        // not-found copy and that Try again sends no payment mutation; kept under the test rule (project-state d76).
+        "tests/p2p-checkout-copy.node-browser.mjs",
       ],
       "project": ["**/*.{ts,tsx,mjs,js,cjs}"],
     },
