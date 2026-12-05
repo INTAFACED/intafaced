@@ -244,12 +244,8 @@ export function SpotDeskFrame({
     market,
     perps: markets.filter((m) => m.kind === 'spot'),
     choose: (symbol) => navigate(`/trade/spot/${symbol}`),
-    header: (
-      <>
-        <VenueHeader status={status} title={t('Spot on venue', { symbol: market.symbol })} feeLine={feeLine} />
-        <VenueDeskTicker market={market} timeZone={timeZone} />
-      </>
-    ),
+    header: <VenueHeader status={status} title={t('Spot on venue', { symbol: market.symbol })} feeLine={feeLine} />,
+    ticker: <VenueDeskTicker market={market} timeZone={timeZone} />,
     alerts: (
       <>
         <ActionLimitWarning venueName={status.venue.displayName} />
