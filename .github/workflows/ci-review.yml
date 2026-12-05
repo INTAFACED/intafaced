@@ -395,8 +395,9 @@ jobs:
     needs: review
     if: ${{ !cancelled() && needs.review.result != 'skipped' }}
     runs-on: ubuntu-24.04
-    # Up to 50 minutes waiting for the journeys run's pictures (step-pictures.mjs), then the read itself.
-    timeout-minutes: 75
+    # Up to 50 minutes waiting for the journeys run's pictures (step-pictures.mjs), held up to 61 more for a spent API
+    # budget's reset (project-state#4453), then the read itself.
+    timeout-minutes: 135
     environment: ci-review
     # The proof reader's model (project-state OWNER 282: proof readers run on Opus) at medium; switching it is this one line.
     env:
