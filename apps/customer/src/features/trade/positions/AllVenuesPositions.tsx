@@ -737,9 +737,7 @@ function IsolatedMargin({
   const bringIntoView = useFocusOn<HTMLInputElement>(rowKey(row), { block: 'center' });
   const revealAfter = useReveal<HTMLParagraphElement>(
     after ? `${after.margin}:${after.liquidationPrice.known ? after.liquidationPrice.value : ''}` : '',
-    {
-      onMount: true,
-    },
+    { onMount: true, block: 'center' },
   );
 
   async function change(direction: 'add' | 'remove') {
