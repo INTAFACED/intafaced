@@ -2011,7 +2011,6 @@
     { "kind": "testid", "name": "mode-move-amount", "from": ["apps/customer/tests/real-app/J-derivatives-29.pw.mjs"] },
     { "kind": "testid", "name": "mode-move-direction", "from": ["apps/customer/tests/real-app/J-derivatives-29.pw.mjs"] },
     { "kind": "testid", "name": "mode-move-refused", "from": ["apps/customer/tests/real-app/J-derivatives-29.pw.mjs"] },
-    { "kind": "testid", "name": "mode-move-result", "from": ["apps/customer/tests/real-app/J-derivatives-29.pw.mjs"] },
     { "kind": "testid", "name": "mode-move-review", "from": ["apps/customer/tests/real-app/J-derivatives-29.pw.mjs"] },
     { "kind": "testid", "name": "mode-move-sign", "from": ["apps/customer/tests/real-app/J-derivatives-29.pw.mjs"] },
     { "kind": "testid", "name": "mode-one-balance", "from": ["apps/customer/tests/real-app/J-derivatives-29.pw.mjs"] },

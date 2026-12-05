@@ -365,7 +365,7 @@ test(`${J} move form: a move of 1 USDC from perps to spot, signed in the trading
   const asked = signatures(wallet);
   await move.getByTestId('mode-move-sign').click();
   await continueInWallet(page);
-  const result = move.getByTestId('mode-move-result');
+  const result = move.locator('[data-accepted]');
   await expect(result).toHaveAttribute('data-accepted', 'true', { timeout: 20_000 });
   await expect(move.getByTestId('mode-move-sign')).toHaveCount(0);
   // One signature, one prepare, one submit: one venue transfer of exactly 1 USDC from perps to spot.
