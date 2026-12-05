@@ -29,7 +29,7 @@ function linkKeyFrom(hash: string): Hex | null {
 }
 
 /** What the link key signs to pay `to`: keccak(abi.encode(escrow, chainId, id, to)), as a personal message. */
-export function claimHash(escrow: string, chainId: number, id: string, to: string): Hex {
+function claimHash(escrow: string, chainId: number, id: string, to: string): Hex {
   return keccak256(
     encodeAbiParameters(
       [{ type: 'address' }, { type: 'uint256' }, { type: 'address' }, { type: 'address' }],

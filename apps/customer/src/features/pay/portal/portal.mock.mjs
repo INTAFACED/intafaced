@@ -24,10 +24,9 @@ export { USER_ID, TEST_TOTP_CODE };
  * The scopes an owner session carries. Identity today grants an owner `pay:read`, `pay:write` and `pay:onboard` and never
  * `pay:refund` or `pay:payout` (svc-identity `scopesForNewAccessToken`): they come only from "Confirm it's you"
  * (`auth.stepUpPay`, answered by `mock/stepup.mjs` with the TEST code `TEST_TOTP_CODE`), and the token that carries them is
- * held apart from the session. `OWNER_SCOPES_WITH_MONEY` is kept for a test that wants a session already carrying them.
+ * held apart from the session.
  */
 export const OWNER_SCOPES = ['pay:read', 'pay:write', 'pay:onboard'];
-export const OWNER_SCOPES_WITH_MONEY = [...OWNER_SCOPES, 'pay:refund', 'pay:payout'];
 /** An access token shaped like identity's (header.payload.signature) whose payload carries `scopes`. The signature is not real: the portal only reads the claim to decide which controls to draw. */
 export function accessTokenFor(scopes = OWNER_SCOPES) {
   const part = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');

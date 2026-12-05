@@ -22,7 +22,7 @@ export type StrangerRule = ReceiveRule['strangers'];
 
 export type ReceivedHold = z.infer<typeof receivedHoldSchema>;
 
-export const RECEIVED_HOLD_CODES = [
+const RECEIVED_HOLD_CODES = [
   'bank.stranger_hold_period_unset',
   'bank.received_hold_not_found',
   'bank.received_hold_not_ready',
