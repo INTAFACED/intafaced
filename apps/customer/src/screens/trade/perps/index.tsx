@@ -4,8 +4,9 @@ import { useSession } from '../../../features/session/session';
 import { useVenueMode, type VenueMode } from '../../../features/trade/use-venue-mode';
 import { VenueReconnecting } from '../../../features/trade/venue-loading';
 import { VenueFuturesDesk } from '../futures/VenueFuturesDesk';
-import { DeskShell } from './DeskShell';
+// The frame first, so the shell's touch.css comes after every sheet the frame loads and its phone press areas win.
 import { PerpsFrame } from './PerpsFrame';
+import { DeskShell } from './DeskShell';
 import { perpsCopy } from './copy';
 
 /**

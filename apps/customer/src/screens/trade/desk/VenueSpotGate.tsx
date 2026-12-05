@@ -13,8 +13,9 @@ import { deskCopy } from './copy';
 import { KYC_REQUIRED } from './venue-access';
 import { VenueSpotDesk } from './VenueSpotDesk';
 import { VenueVerifyDesk } from './VenueVerifyDesk';
-import { DeskShell } from '../perps/DeskShell';
+// The frame first, so the shell's touch.css comes after every sheet the frame loads and its phone press areas win.
 import { PerpsFrame } from '../perps/PerpsFrame';
+import { DeskShell } from '../perps/DeskShell';
 
 /** The desk's own symbol form ("BTC-USDC"), whichever way the address writes it. */
 const venueSymbolOf = (pair: string) => pair.replace(/[/_]/g, '-').toUpperCase();

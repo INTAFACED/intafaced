@@ -714,6 +714,11 @@
     border-block-start: 1px solid var(--lit-grid-line);
     overflow: visible;
   }
+  /* The book is drawn whole here, so its foot stays under it: in a panel that scrolls (the spot desk's), a sticky foot
+     would float at the panel's edge over the keys above it. */
+  .chart-panel:has(> .pdc-below) .pdc-book-foot {
+    position: static;
+  }
   /* The drawing menu docks under the plot, so it covers none of it. */
   .chart-panel .lo-root {
     position: static;
