@@ -184,17 +184,22 @@ export const AGENT_ACCOUNT_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set<V
   'sub_account_transfer',
 ]);
 
-/**
- * A perpetual's ticker row from the venue's published prices: its mark, its index, its price 24 hours ago and the move
- * since then (mark minus that price, and that over it as a ratio). It has no last print, high, low, bid or ask here.
- */
 /** A figure the venue published, as text; null where it published none. */
 const published = (value: Amount | undefined): string | null => (value === undefined ? null : formatAmount(value));
 
+/** The price 24 hours ago and the move since: `price` minus it, and that over it as a ratio; null where either is unknown. */
+function dayMove(price: Amount | undefined, open: Amount | undefined): Pick<VenueTickerRow, 'open' | 'change' | 'changePct'> {
+  const change = price === undefined || open === undefined ? undefined : sub(price, open);
+  const changePct = change === undefined || open === undefined || open === ZERO ? undefined : div(change, open);
+  return { open: published(open), change: published(change), changePct: published(changePct) };
+}
+
+/**
+ * A perpetual's ticker row from the venue's published prices: its mark, its index, its price 24 hours ago and the mark's
+ * move since then. It has no last print, high, low, bid or ask here.
+ */
 function perpetualTicker(p: VenuePerpetualPrice): VenueTickerRow {
   const fmt = published;
-  const change = p.openPrice === undefined ? undefined : sub(p.markPrice, p.openPrice);
-  const changePct = change === undefined || p.openPrice === undefined || p.openPrice === ZERO ? undefined : div(change, p.openPrice);
   return {
     symbol: p.symbol,
     last: null,
@@ -207,9 +212,7 @@ function perpetualTicker(p: VenuePerpetualPrice): VenueTickerRow {
     spread: null,
     mark: formatAmount(p.markPrice),
     index: fmt(p.indexPrice),
-    open: fmt(p.openPrice),
-    change: fmt(change),
-    changePct: fmt(changePct),
+    ...dayMove(p.markPrice, p.openPrice),
   };
 }
 
@@ -1896,11 +1899,12 @@ export class UserVenueDoor {
   /** The deepest history one candle read answers on the chart workbench (matches HISTORY_DEPTH). */
   static readonly CHART_CANDLE_DEPTH = 720;
 
-  async marketCandles(read: { symbol: string; interval: VenueCandleInterval; limit: number; since?: Date }) {
+  async marketCandles(read: { symbol: string; interval: VenueCandleInterval; limit: number; since?: Date; openBefore?: Date }) {
     const venue = await this.listedVenue(read.symbol);
     if (!venue.candles)
       throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no candles' });
-    const query = read.since ? { limit: read.limit, since: read.since } : read.limit;
+    const { limit, since, openBefore } = read;
+    const query = since || openBefore ? { limit, ...(since ? { since } : {}), ...(openBefore ? { openBefore } : {}) } : limit;
     return { ...(await venue.candles(read.symbol, read.interval, query)), test: isTestVenue(venue.venue) };
   }
 
@@ -1932,7 +1936,7 @@ export class UserVenueDoor {
   }
 
   /** Public chart candles (J-charts-desk-01): the venue's own candles on a listed market, signed in or signed out. */
-  async chartCandles(read: { symbol: string; interval: VenueCandleInterval; limit: number; since?: Date }) {
+  async chartCandles(read: { symbol: string; interval: VenueCandleInterval; limit: number; since?: Date; openBefore?: Date }) {
     const { symbol } = await this.resolveListedSymbol(read.symbol);
     return { ...(await this.marketCandles({ ...read, symbol })), depth: UserVenueDoor.CHART_CANDLE_DEPTH };
   }
@@ -2038,6 +2042,7 @@ export class UserVenueDoor {
           bid: bid === null ? null : formatAmount(bid),
           ask: ask === null ? null : formatAmount(ask),
           spread: spread === null ? null : formatAmount(spread),
+          ...dayMove(last ?? undefined, day?.openPrice),
         };
       }),
     );
