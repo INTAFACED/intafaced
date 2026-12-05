@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { HyperliquidTestnetUserVenue } from '@intafaced/venue-hyperliquid';
 import type { VenueIntent, VenueMarket, VenueOrder, VenueUp } from '../../../features/trade/venue-api';
 import type { ActionResult, RunAction } from '../../../features/trade/venue/VenueKit';
-import { recordedVenueAccount } from '../../../features/trade/venue/recorded-venue.testkit';
+import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import { VenueEditOrder } from './VenueOrderChanges';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

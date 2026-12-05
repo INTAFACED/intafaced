@@ -3,6 +3,7 @@ import {
   VenueRefusalError,
   type AsOf,
   type MaybeKnown,
+  type PlaceUserOrderIntent,
   type UserVenueAccount,
   type UserVenueAccountMode,
   type VenueAccountMode,
@@ -21,7 +22,9 @@ import {
   type UserVenueOrder,
   type UserVenueOrderRecord,
   type UserVenuePosition,
+  type UserVenueScheduledCancel,
   type UserVenueWithdrawal,
+  type SignedScheduledCancels,
   VENUE_CANDLE_INTERVALS,
   type VenueBestPrices,
   type VenuePerpetualPrice,
@@ -32,6 +35,7 @@ import {
   type VenueCandle,
   type VenueCandleInterval,
   type VenuePrint,
+  type VenueFundingRow,
   type VenueFeeStatus,
   type VenueFeeTier,
   type VenueOrderStatus,
@@ -55,9 +59,11 @@ import {
   type HlBook,
   type HlBookLevel,
   type HlMarket,
+  HOUR_MS,
   type HyperliquidTestnetOptions,
   type Json,
 } from './core.js';
+import { heldPosition, liquidationAfterFill } from './margin.js';
 import {
   BUILDER_FEE_CAP_BPS,
   DEFAULT_MAX_OPEN_ORDERS,
@@ -66,10 +72,25 @@ import {
   unreadMarketTerms,
   type ReadMarketTerms,
 } from './market-terms.js';
-import { rateToBps, tenthsToBps, toUsdInt, unit, MAX_PRICE_SIG_FIGS, PERP_MAX_DECIMALS, SPOT_MAX_DECIMALS } from './wire.js';
+import {
+  markOfPosition,
+  rateToBps,
+  tenthsToBps,
+  toUsdInt,
+  unit,
+  MAX_PRICE_SIG_FIGS,
+  PERP_MAX_DECIMALS,
+  SPOT_MAX_DECIMALS,
+} from './wire.js';
 
 /** The share of an isolated position's value its margin never goes below by a removal: "0.1 * total_position_value". */
 const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
+
+/**
+ * How long after a scheduled cancel's time the venue's order history is read for what it cancelled: the venue fires in
+ * its next block after the time, and its history follows its own answer by a moment.
+ */
+const SCHEDULED_CANCEL_SETTLE_MS = 5_000;
 
 /** The venue's `userAbstraction` answers, as our account modes. */
 /** The `portfolio` read's perp-account series for each range. */
@@ -110,6 +131,11 @@ const HL_CANDLE_INTERVALS: ReadonlySet<VenueCandleInterval> = new Set([
 function mainDexOpenInterest(m: HlMarket, openInterests: ReadonlyMap<string, Amount>): UserVenueMarket['openInterest'] {
   const size = m.kind === 'perpetual' && m.dex === null ? openInterests.get(m.coin) : undefined;
   return size === undefined ? { known: false } : { known: true, value: { size, capSize: null } };
+}
+
+function firstChargeAfter(nowMs: number, publishedMs: number, intervalMs: number): Date {
+  const chargesSincePublished = Math.max(0, Math.floor((nowMs - publishedMs) / intervalMs) + 1);
+  return new Date(publishedMs + chargesSincePublished * intervalMs);
 }
 
 /** The zero address: every account with no volume of its own shares its fee schedule. */
@@ -165,6 +191,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         mark: known(m.kind === 'perpetual' ? marks.get(m.coin) : undefined),
         funding: known(m.kind === 'perpetual' ? fundings.get(m.coin) : undefined),
         openInterest: mainDexOpenInterest(m, openInterests),
+        marginTiers: known(m.marginTiers ?? undefined),
       };
       // What this adapter does not read from the venue: `market-terms.ts`, never here. Who listed a HIP-3 market is read
       // with the listing: the DEX's own name for itself (`perpDexs` fullName).
@@ -231,9 +258,11 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         const f = Array.isArray(own) && own[1] && typeof own[1] === 'object' && !Array.isArray(own[1]) ? own[1] : null;
         if (!f || typeof f.fundingRate !== 'string' || typeof f.nextFundingTime !== 'number' || typeof f.fundingIntervalHours !== 'number')
           continue;
+        if (f.fundingIntervalHours <= 0) continue;
         const rate = this.figure(() => amt(f.fundingRate, 'fundingRate'), `funding for ${row[0]}`);
         if (rate === undefined) continue;
-        fundings.set(row[0], { rate, intervalSeconds: f.fundingIntervalHours * 3600, nextFundingAt: new Date(f.nextFundingTime) });
+        const nextFundingAt = firstChargeAfter(this.clock().getTime(), f.nextFundingTime, f.fundingIntervalHours * HOUR_MS);
+        fundings.set(row[0], { rate, intervalSeconds: f.fundingIntervalHours * 3600, nextFundingAt });
       }
     }
     return { marks, fundings, openInterests };
@@ -401,8 +430,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
 
   /**
    * `UserVenue.perpetualPrices`: every listed perpetual's mark, oracle, previous-day price and 24h volumes from
-   * `metaAndAssetCtxs`, one read per DEX (the same answer `positions` reads its marks from, so the two share it). The
-   * contexts are indexed by that answer's own universe; a coin we do not list, or a context with no mark, is left out.
+   * `metaAndAssetCtxs`, one read per DEX. The contexts are indexed by that answer's own universe; a coin we do not list, or
+   * a context with no mark, is left out.
    */
   async perpetualPrices(): Promise<AsOf<readonly VenuePerpetualPrice[]>> {
     const { byCoin } = await this.loadMarkets();
@@ -483,6 +512,31 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   /**
+   * `UserVenue.fundingHistory`: the funding the venue published on the perpetual `symbol` at each settled interval since
+   * `since` (`fundingHistory`), oldest first: `fundingRate` the period's signed rate, `premium` the period's premium as it
+   * published it. One page: the venue answers at most `FUNDING_PAGE_CAP` rows from `since`, so a window wider than that
+   * (some 20 days of hourly rows) ends early, never filled with rows of ours. `not_offered` for a spot market (it pays no funding),
+   * `unknown_market` for a symbol it does not list.
+   */
+  async fundingHistory(symbol: string, since: Date): Promise<AsOf<readonly VenueFundingRow[]>> {
+    const m = await this.market(symbol);
+    if (m.kind !== 'perpetual') throw refusal(this.venue.id, 'not_offered', `${symbol} is not a perpetual: it pays no funding`);
+    const sinceMs = since.getTime();
+    const rows = arr(await this.info({ type: 'fundingHistory', coin: m.coin, startTime: sinceMs }), 'fundingHistory').flatMap((raw) => {
+      const r = obj(raw, 'fundingHistory[]');
+      const at = int(r.time, 'funding time');
+      if (at < sinceMs) return [];
+      return {
+        fundingAt: new Date(at),
+        rate: amt(r.fundingRate, 'fundingRate'),
+        premium: typeof r.premium === 'string' ? amt(r.premium, 'premium') : null,
+      };
+    });
+    rows.sort((x, y) => x.fundingAt.getTime() - y.fundingAt.getTime());
+    return this.asOf(rows);
+  }
+
+  /**
    * `UserVenue.candles`: the venue's own candles on `symbol` (`candleSnapshot`), oldest first, the newest `limit` of them
    * (from `since` when given). An interval the venue does not publish (6h) is refused `not_offered`; `unknown_market`
    * for a symbol it does not list.
@@ -541,10 +595,18 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    */
   async accountMode(account: UserVenueAccount): Promise<AsOf<UserVenueAccountMode>> {
     const user = this.user(account);
-    const [reported, both] = await Promise.all([this.info({ type: 'userAbstraction', user }), this.spotAndPerps(user)]);
-    const mode = typeof reported === 'string' ? (ABSTRACTION_MODE[reported] ?? null) : null;
+    const [mode, both] = await Promise.all([this.reportedMode(account), this.spotAndPerps(user)]);
     const standard = mode === 'standard';
     return this.asOf({ mode, spot: standard ? both.spot : null, perps: standard ? both.perps : null, actions: null }, both.time);
+  }
+
+  /**
+   * The account's mode alone, as the venue's `userAbstraction` reports it; `null` for an answer we don't know. `fresh`
+   * goes past a kept answer to the venue: a switch is read back this way before it is called done.
+   */
+  protected async reportedMode(account: UserVenueAccount, { fresh = false }: { fresh?: boolean } = {}): Promise<VenueAccountMode | null> {
+    const reported = await this.info({ type: 'userAbstraction', user: this.user(account) }, { fresh });
+    return typeof reported === 'string' ? (ABSTRACTION_MODE[reported] ?? null) : null;
   }
 
   /** The account's spot balances, and its perp account's USDC (named `USDC`; none while it holds nothing). */
@@ -593,9 +655,55 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         usedMargin: amt(summary.totalMarginUsed, 'totalMarginUsed'),
         maintenanceMargin: maintenance,
         marginRatio: compare(equity, ZERO) > 0 ? { known: true, value: div(maintenance, equity, 'ceil') } : { known: false },
+        crossAvailable: await this.crossAvailable(account, p),
       },
       typeof p.time === 'number' ? p.time : undefined,
     );
+  }
+
+  /**
+   * What the account's cross positions can lose before the venue liquidates them, beside `state`, the `clearinghouseState`
+   * they are in: their cross value less their maintenance requirement in standard mode; in a unified account, where spot
+   * USDC backs them, the venue's own figure for it (`tokenToAvailableAfterMaintenance`, USDC is token 0). Not known in
+   * portfolio margin, or when a read fails: it never holds up what it is shown beside.
+   */
+  protected async crossAvailable(account: UserVenueAccount, state: { [key: string]: Json }): Promise<MaybeKnown<Amount>> {
+    try {
+      const mode = await this.reportedMode(account);
+      if (mode === 'standard' && state.crossMarginSummary !== undefined) {
+        const value = amt(obj(state.crossMarginSummary, 'crossMarginSummary').accountValue, 'cross accountValue');
+        return { known: true, value: sub(value, amt(state.crossMaintenanceMarginUsed, 'crossMaintenanceMarginUsed')) };
+      }
+      if (mode === 'unified') {
+        const spot = obj(await this.info({ type: 'spotClearinghouseState', user: this.user(account) }), 'spotClearinghouseState');
+        const rows = Array.isArray(spot.tokenToAvailableAfterMaintenance) ? spot.tokenToAvailableAfterMaintenance : [];
+        const usdc = rows.find((row) => Array.isArray(row) && row[0] === 0);
+        if (Array.isArray(usdc)) return { known: true, value: amt(usdc[1], 'USDC available after maintenance') };
+      }
+    } catch (error) {
+      this.warn(`venue account: cross margin left not known: ${messageOf(error)}`);
+    }
+    return { known: false };
+  }
+
+  /** The liquidation price once the order has filled, or not known where the venue's answers lack a figure it rests on. */
+  protected async liquidationAfter(
+    account: UserVenueAccount,
+    m: HlMarket,
+    read: { intent: PlaceUserOrderIntent; state: { [key: string]: Json }; isolatedX: number | null; cost: Amount; fees: Amount },
+  ): Promise<MaybeKnown<Amount>> {
+    const { intent } = read;
+    const held = heldPosition(read.state, m.coin);
+    if (!m.marginTiers || !held) return { known: false };
+    const available: MaybeKnown<Amount> = read.isolatedX === null ? await this.crossAvailable(account, read.state) : { known: false };
+    if (read.isolatedX === null && !available.known) return { known: false };
+    return liquidationAfterFill({
+      tiers: m.marginTiers,
+      held,
+      order: { side: intent.side, amount: intent.amount, cost: read.cost, fees: read.fees, reduceOnly: intent.reduceOnly },
+      margin: available.known ? { mode: 'cross', available: available.value } : { mode: 'isolated', leverageX: read.isolatedX ?? 1 },
+      priceStep: unit(PERP_MAX_DECIMALS - m.szDecimals),
+    });
   }
 
   /**
@@ -743,6 +851,69 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     }
     list.sort((a, b) => b.placedAt.getTime() - a.placedAt.getTime());
     return this.asOf(list);
+  }
+
+  /**
+   * The account's scheduled cancel (J-cex-spot-07). Hyperliquid publishes no read of the schedule it holds, so the time
+   * is the one in the last scheduled cancel the venue accepted, from `signed`: svc-trade's own record of the ones signed
+   * through its door, which outlives this process. Without that record, or while a signed change has no known
+   * answer, the schedule is not known, and the read refuses in words rather than guess. Once a time has passed, the
+   * venue's order history says what it cancelled then: the orders it lists as `scheduledCancel` from that time on (one
+   * `historicalOrders` read per time that came, kept).
+   */
+  async scheduledCancel(account: UserVenueAccount, signed?: SignedScheduledCancels): Promise<AsOf<UserVenueScheduledCancel>> {
+    this.checkAccount(account);
+    if (!signed)
+      throw refusal(
+        this.venue.id,
+        'venue_down',
+        'the venue publishes no read of the schedule it holds, and no record of the scheduled cancels signed for this account was given: it is not known',
+      );
+    if (signed.unanswered)
+      throw refusal(
+        this.venue.id,
+        'venue_down',
+        "the venue's answer to the last scheduled cancel signed here is not known, and it publishes no read of the schedule: it is known again once one is answered",
+      );
+    const now = this.clock().getTime();
+    const came = (at: Date) => now >= at.getTime() + SCHEDULED_CANCEL_SETTLE_MS;
+    const accepted = signed.accepted;
+    const last = accepted.at(-1)?.cancelsAt ?? null;
+    const stoodWhenItCame = accepted.flatMap((c, i) => {
+      const at = c.cancelsAt;
+      const next = accepted[i + 1];
+      return at !== null && came(at) && (!next || next.preparedAt.getTime() > at.getTime()) ? [at.getTime()] : [];
+    });
+    return this.asOf({
+      cancelsAt: last !== null && !came(last) ? last : null,
+      lastFired: await this.lastFiring(account, stoodWhenItCame),
+    });
+  }
+
+  /**
+   * The last firing among the times `due` (oldest first): the orders the venue's history lists as `scheduledCancel` from
+   * the latest time it fired at to the next time; read once per latest time, none read when no time is due.
+   */
+  private async lastFiring(account: UserVenueAccount, due: readonly number[]): Promise<UserVenueScheduledCancel['lastFired']> {
+    const latest = due.at(-1);
+    if (latest === undefined) return null;
+    const key = this.user(account);
+    const kept = this.scheduledCancelFirings.get(key);
+    if (kept && kept.due === latest) return kept.lastFired;
+    const raw = arr(await this.info({ type: 'historicalOrders', user: key }), 'historical orders');
+    const fired = latestEntryPerOrder(raw).flatMap((e) =>
+      e.status === 'scheduledCancel' && typeof e.statusTimestamp === 'number' ? [e.statusTimestamp] : [],
+    );
+    const windows = due.map((from, i) => ({ from, until: due[i + 1] ?? Number.POSITIVE_INFINITY })).reverse();
+    let lastFired: UserVenueScheduledCancel['lastFired'] = null;
+    for (const { from, until } of windows) {
+      const then = fired.filter((t) => t >= from && t < until);
+      if (then.length === 0) continue;
+      lastFired = { firedAt: new Date(Math.max(...then)), canceled: then.length };
+      break;
+    }
+    this.scheduledCancelFirings.set(key, { due: latest, lastFired });
+    return lastFired;
   }
 
   /** `fresh`: past a kept answer, to the venue (`info`). */
@@ -893,45 +1064,31 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return this.asOf(list);
   }
 
+  /**
+   * Every open perpetual position, each row from one `clearinghouseState` answer: its mark is the one its
+   * `positionValue` and `unrealizedPnl` were worked out at (`markOfPosition`), so the result shown is the result at the
+   * mark shown. A mark read apart (`metaAndAssetCtxs`) is of another moment.
+   */
   async positions(account: UserVenueAccount): Promise<AsOf<readonly UserVenuePosition[]>> {
     const user = this.user(account);
-    const dexes = await this.perDex(async (dex) => {
-      const [state, ctxs] = await Promise.all([
-        this.info({ type: 'clearinghouseState', user, ...dex }),
-        this.info({ type: 'metaAndAssetCtxs', ...dex }),
-      ]);
-      // The mark comes from the same answer's own universe: its contexts are indexed by that list, not by a cached one.
-      const both = arr(ctxs, 'metaAndAssetCtxs');
-      const universe = arr(obj(both[0], 'metaAndAssetCtxs meta').universe, 'metaAndAssetCtxs universe');
-      const assetCtxs = arr(both[1], 'asset contexts');
-      const marks = new Map<string, Json>();
-      universe.forEach((u, i) => {
-        const ctx = assetCtxs[i];
-        if (ctx) marks.set(str(obj(u, 'universe entry').name, 'universe name'), ctx);
-      });
-      return { s: obj(state, 'clearinghouseState'), marks };
-    });
-    const markOf = (marks: Map<string, Json>, coin: string): Amount | null => {
-      const ctx = marks.get(coin);
-      return ctx ? amt(obj(ctx, 'asset ctx').markPx, 'markPx') : null;
-    };
-    const time = dexes[0]?.s.time;
+    const dexes = await this.perDex(async (dex) =>
+      obj(await this.info({ type: 'clearinghouseState', user, ...dex }), 'clearinghouseState'),
+    );
+    const time = dexes[0]?.time;
     const list: UserVenuePosition[] = [];
-    for (const { s: dexState, marks } of dexes)
+    for (const dexState of dexes)
       for (const ap of arr(dexState.assetPositions, 'assetPositions')) {
         const p = obj(obj(ap, 'assetPosition').position, 'position');
         const coin = str(p.coin, 'position coin');
         const szi = amt(p.szi, 'szi');
         if (szi === ZERO) continue;
         const leverage = obj(p.leverage, 'position leverage');
-        const mark = markOf(marks, coin);
-        if (mark === null) throw refusal(this.venue.id, 'venue_rejected', `no mark price reported for ${coin}`);
         list.push({
           symbol: await this.symbolOfCoin(coin),
           side: compare(szi, ZERO) > 0 ? 'long' : 'short',
           size: abs(szi),
           entryPrice: amt(p.entryPx, 'entryPx'),
-          markPrice: mark,
+          markPrice: markOfPosition(amt(p.positionValue, 'positionValue'), abs(szi)),
           unrealisedPnl: amt(p.unrealizedPnl, 'unrealizedPnl'),
           marginMode: leverage.type === 'isolated' ? 'isolated' : 'cross',
           margin: amt(p.marginUsed, 'marginUsed'),

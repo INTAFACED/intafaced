@@ -54,6 +54,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { judgeRunsFor, leftToJudge } from './judged-paths.mjs';
 import { githubFetch } from './github-fetch.mjs';
+import { budgetLine, isBudgetResponse, titleFor } from './api-budget.mjs';
 
 const TEST_FILE = /(?:\.(?:test|spec)\.(?:[cm]?[jt]sx?)$|\.pw\.mjs$|\/__tests__\/)/;
 const BROWSER_TEST = /\.pw\.mjs$/;
@@ -243,7 +244,8 @@ export async function earlierFailures({ repo, headRepo = repo, branch, headSha }
 /**
  * A REST reader on GITHUB_TOKEN. Any answer that is not ok throws with its exact status. githubFetch has already asked a
  * server error (5xx) again (github-fetch.mjs SERVER_ERROR_WAITS_MS), so one passing outage on one of dozens of reads
- * does not fail the guard; a refusal or a limit (any 4xx, 403 and 429 included) is never asked again.
+ * does not fail the guard, and has waited for a spent hourly budget's reset where the step allows it
+ * (API_BUDGET_WAIT_MIN); one still spent says "judge down" (api-budget.mjs). Any other refusal is never asked again.
  */
 export function restReader(token, { fetchImpl = githubFetch } = {}) {
   const get = async (path) => {
@@ -251,7 +253,8 @@ export function restReader(token, { fetchImpl = githubFetch } = {}) {
       headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
     });
     if (res.ok) return res;
-    throw new Error(`GitHub ${res.status} ${res.statusText} on ${path}`);
+    const spent = isBudgetResponse(res) ? `; ${budgetLine(res.headers.get('x-ratelimit-reset'))}` : '';
+    throw new Error(`GitHub ${res.status} ${res.statusText} on ${path}${spent}`);
   };
   return { api: async (p) => (await get(p)).json(), text: async (p) => (await get(p)).text() };
 }
@@ -361,7 +364,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   const annotate = (list) => {
     if (!process.env.GITHUB_ACTIONS) return;
     for (const p of list.slice(0, 10))
-      console.log(`::error file=${esc(p.path).replace(/:/g, '%3A').replace(/,/g, '%2C')},title=Test-diff guard::${esc(p.why)}`);
+      console.log(
+        `::error file=${esc(p.path).replace(/:/g, '%3A').replace(/,/g, '%2C')},title=${titleFor(p.why, 'Test-diff guard')}::${esc(p.why)}`,
+      );
   };
   const declared = DECLARED.test(body);
   // GitHub keeps 10 annotations per step: the test findings the Test-change line does not cover come first.

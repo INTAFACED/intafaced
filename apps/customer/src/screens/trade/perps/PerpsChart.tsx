@@ -1,6 +1,6 @@
 import { useContext, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { Minus, Plus, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronUp, Minus, Plus, ZoomIn, ZoomOut } from 'lucide-react';
 import type { DeskPanel } from '@intafaced/contracts/desk-layouts-preferences';
 import { BookLadder, Button, HIDDEN_MASK, Menu, StateBlock, TradeTape, moveFocusByArrow, type MenuItemSpec } from '@intafaced/ui/lit';
 import { DecimalInput, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
@@ -10,6 +10,7 @@ import { usePreferences } from '../../../shared/preferences';
 import { useUnverified } from '../../../features/trade/venue/public-reads';
 import { useFreshAsOf, useFreshStep, useVenueRead } from '../../../features/trade/venue/shared-read';
 import { useDeviceSetting } from '../../../features/trade/hooks';
+import { useEventListener } from '../../../shared/outside';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import type { ChartHost } from '../../charts/chart-host';
@@ -18,13 +19,15 @@ import { describeFeatureset } from '../../charts/featureset';
 import { useVenueChartMarkets } from '../../charts/venue-charts';
 import { ChartLookContext, chartColourToken, highLowOf, snapOf } from '../../charts/chart-look';
 import { CandleCountdown } from '../../charts/CandleCountdown';
+import { PriceBell } from '../../charts/PriceBell';
 import { useReadClock } from '../../charts/candle-countdown';
 import { useCrosshairSnap } from '../../../shared/crosshair-snap';
 import type { ChartOrderLine } from '../chart/PriceChart';
 import { ChartSourceContext, type ChartSource } from '../chart/chart-source';
 import type { DeskMarket } from '../desk/market';
 import { isChartInterval } from '../desk/chart-setting';
-import { CHART_INTERVALS, type ChartInterval } from '../chart/candles';
+import { CHART_INTERVALS, MORE_INTERVALS, type ChartInterval } from '../chart/candles';
+import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import { PriceChart } from '../chart/PriceChart';
 import { stepOf } from '../chart/chart-data';
 import {
@@ -55,12 +58,33 @@ import { DeskChartTools, MENU_WIDTH_REM, PERP_DESK, type DeskChartMenu } from '.
 import { useDeskChartSwitches } from './desk-chart-switches';
 import { DeskChartAlerts } from './DeskChartAlerts';
 import { ChartSession } from './ChartSession';
+import { useOptionOrderLines } from './option-lines';
 import './redesign/shell.css';
 import './redesign/chart-menus.css';
 import './chart.css';
 
 const NO_MARKETS: readonly DeskMarket[] = [];
 const NO_BARS: readonly never[] = [];
+
+/**
+ * The candles to draw: the read's own, or, while a new range or interval is read with nothing in it yet, the last ones drawn
+ * on this market with the interval and view they were drawn at, marked `reading`, so the plot never goes empty in between.
+ * A refused read keeps nothing, and another market's candles are never kept.
+ */
+function useKeptCandles<B extends readonly unknown[]>(
+  read: B | null,
+  refused: boolean,
+  interval: ChartInterval,
+  key: string,
+  symbol: string,
+) {
+  const last = useRef<{ bars: B; interval: ChartInterval; key: string; symbol: string } | null>(null);
+  if (read !== null) last.current = { bars: read, interval, key, symbol };
+  const kept = last.current;
+  if (read === null && !refused && kept !== null && kept.symbol === symbol && kept.bars.length > 0)
+    return { reading: true, chart: kept.bars, interval: kept.interval, key: kept.key };
+  return { reading: false, chart: read, interval, key };
+}
 
 /** The perp market as the chart workbench's parts name it: the venue's chart listing when it has one, else its own. */
 function deskMarketOf(market: VenueMarket, listed: readonly DeskMarket[]): DeskMarket {
@@ -83,6 +107,8 @@ function deskMarketOf(market: VenueMarket, listed: readonly DeskMarket[]): DeskM
 export interface ChartView {
   range: ChartRange | null;
   picked: ChartInterval;
+  /** False once the person folds the volume away; absent, it shows. */
+  volume?: boolean;
 }
 export type ChartViewState = readonly [ChartView, (next: ChartView) => void];
 const FIRST_VIEW: ChartView = { range: null, picked: '5m' };
@@ -94,6 +120,7 @@ const isChartView = (value: unknown): value is ChartView =>
   typeof value === 'object' &&
   value !== null &&
   isChartInterval((value as Partial<ChartView>).picked) &&
+  [undefined, true, false].includes((value as Partial<ChartView>).volume) &&
   ((value as Partial<ChartView>).range === null || (CHART_RANGES as readonly unknown[]).includes((value as Partial<ChartView>).range));
 
 /**
@@ -105,11 +132,19 @@ export function useChartView(place: string): ChartViewState {
 }
 
 /** A chart's view as its layout keeps it, in its panel's settings. */
-export const settingsOfView = ({ range, picked }: ChartView): DeskPanel['settings'] => ({ interval: picked, range });
+export const settingsOfView = ({ range, picked, volume }: ChartView): DeskPanel['settings'] => ({
+  interval: picked,
+  range,
+  ...(volume === false ? { volume: false } : {}),
+});
 
 /** The view a layout keeps for a chart panel, or null when it names none. */
 export function viewOfSettings(settings: DeskPanel['settings']): ChartView | null {
-  const view: unknown = { range: settings.range ?? null, picked: settings.interval };
+  const view: unknown = {
+    range: settings.range ?? null,
+    picked: settings.interval,
+    ...(settings.volume === false ? { volume: false } : {}),
+  };
   return isChartView(view) ? view : null;
 }
 
@@ -138,6 +173,7 @@ export function PerpsChart({
   layers,
   head,
   alertItems = [],
+  onAlertAt,
   name,
   testId = 'perps-chart',
   bookStartsOpen = true,
@@ -152,6 +188,8 @@ export function PerpsChart({
   head: PanelHead;
   /** The frame's own items in the panel's menu (a price alert on this market). */
   alertItems?: readonly MenuItemSpec[];
+  /** Opens the alert form at a price: the bell on the last price's label. Without it the chart draws no bell. */
+  onAlertAt?: (price: string) => void;
   /** The panel's name, when the layout has two charts ("Chart 2"); absent, "Chart". */
   name?: string;
   testId?: string;
@@ -168,7 +206,7 @@ export function PerpsChart({
   const venue = useVenueApi();
   const { timeZone } = usePreferences();
   const ownView = useChartView(testId);
-  const [{ range, picked }, setView] = heldView ?? ownView;
+  const [{ range, picked, volume = true }, setView] = heldView ?? ownView;
   const [bookPicked, setBookOpen] = useState<boolean | null>(null);
   const bookOpen = bookPicked ?? bookStartsOpen;
   const bookId = useId();
@@ -185,6 +223,7 @@ export function PerpsChart({
     setMenu(null);
     if (refocus) key?.focus();
   };
+  const [autoScale, setAutoScale] = useAutoScale(host);
   const chartMarkets = useVenueChartMarkets();
   const venueFallbackSource = useMemo<ChartSource>(
     () => ({
@@ -208,10 +247,17 @@ export function PerpsChart({
   const clockOffsetMs = useReadClock(candles.data?.asOf ?? null);
   const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
   const candleNow = useFreshStep(candles.data, stepOf(interval));
-  const chart = useMemo(
+  const read = useMemo(
     () => (candles.data && candleNow !== null ? venueChartCandles(candles.data.value, interval, candleNow, limit) : null),
     [candles.data, candleNow, interval, limit],
   );
+  const readKey = `${symbol}:${interval}:${limit}:${range ?? ''}`;
+  const {
+    reading,
+    chart,
+    interval: chartInterval,
+    key: chartKey,
+  } = useKeptCandles(read, candles.failure !== null, interval, readKey, symbol);
   const labels = useMemo(
     () => ({
       buy: t('Side buy'),
@@ -250,7 +296,8 @@ export function PerpsChart({
   );
   const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? [], look, ft);
   const { hideBalances } = useDeskView();
-  const accountLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
+  const optionLines = useOptionOrderLines(market.baseAsset, look.optionOrders);
+  const accountLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines, ...optionLines];
   const chartLines = [...accountLines, ...extremeLines];
   const last = tape.data?.value[0];
   const tickerRead = useVenueTickers();
@@ -301,13 +348,17 @@ export function PerpsChart({
   return (
     <section className="rd chart-panel pd-panel" aria-label={name ?? p('Chart')} data-testid={testId} data-type="chart">
       <header className="chart-header pd-panel-head">
-        <span
-          className="pd-link color-chip"
-          role="img"
-          aria-label={head.link?.label ?? p('Link group', { symbol, n: 1 })}
-          data-group={head.link?.group ?? '1'}
-        />
-        <ChartSearch head={head} />
+        <span className="pd-head-cell pd-head-link">
+          <span
+            className="pd-link color-chip"
+            role="img"
+            aria-label={head.link?.label ?? p('Link group', { symbol, n: 1 })}
+            data-group={head.link?.group ?? '1'}
+          />
+        </span>
+        <span className="pd-head-cell pd-head-search">
+          <ChartSearch head={head} />
+        </span>
         <span className="chart-price" aria-label={t('Last price')} data-testid="perps-chart-last" data-trade-id={last?.tradeId}>
           {lastPrice ? displayAmount(lastPrice) : t('No print')}
         </span>
@@ -389,7 +440,7 @@ export function PerpsChart({
               <div className="ohlc" ref={setReadout} />
             </div>
             <ReadProblem failure={candles.failure ?? (unverified ? null : tape.failure)} venueName={venueName} />
-            <div className="chart-body">
+            <div className="chart-body" aria-busy={reading || undefined}>
               {chart === null && candles.failure ? (
                 <StateBlock kind="empty" title={t('No chart from venue', { venue: venueName })} body={candles.failure.message} />
               ) : chart === null ? (
@@ -403,8 +454,8 @@ export function PerpsChart({
                   candles={chart}
                   mode={look.mode}
                   colourToken={chartColourToken(look)}
-                  interval={interval}
-                  resetKey={`${symbol}:${interval}:${limit}:${range ?? ''}`}
+                  interval={chartInterval}
+                  resetKey={chartKey}
                   tickSize={market.tickSize}
                   orderLines={chartLines}
                   fills={[]}
@@ -414,11 +465,43 @@ export function PerpsChart({
                   symbol={symbol}
                   view={switches}
                   legendAt={readout}
+                  showVolume={volume}
                   bare
                   opensOn={range ? undefined : OPENS_ON}
                 />
               )}
-              <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={interval} offsetMs={clockOffsetMs} />
+              {chart !== null && chart.length > 0 ? (
+                <div className="volume-line" data-testid="perps-chart-volume">
+                  <span>{t('Volume')}</span>
+                  <Button
+                    tone="bare"
+                    className="volume-fold"
+                    aria-expanded={volume}
+                    aria-label={volume ? t('Hide volume') : t('Show volume')}
+                    title={volume ? t('Hide volume') : t('Show volume')}
+                    data-testid="perps-chart-volume-fold"
+                    onClick={() => setView({ range, picked, volume: !volume })}
+                  >
+                    <ChevronUp size={12} aria-hidden className="icon" />
+                  </Button>
+                </div>
+              ) : null}
+              {reading ? (
+                <p className="lt-note chart-reading" role="status">
+                  {t('Reading the venue')}
+                </p>
+              ) : null}
+              <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} />
+              {hideBalances || optionLines.length === 0 ? null : (
+                <ul className="sr-only" aria-label={t('Option order lines')} data-testid="chart-option-lines">
+                  {optionLines.map((line, n) => (
+                    <li key={n} data-testid="chart-option-line" data-price={line.price}>
+                      {t('Option order line', { contract: line.title ?? '', price: displayAmount(line.price) })}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {onAlertAt ? <PriceBell host={host} bars={chart ?? NO_BARS} onAlert={onAlertAt} /> : null}
             </div>
             <DeskChartTools
               idPrefix={menuId}
@@ -427,7 +510,7 @@ export function PerpsChart({
               bars={chart ?? NO_BARS}
               market={deskMarketOf(market, compareMarkets)}
               markets={compareMarkets}
-              interval={interval}
+              interval={chartInterval}
               open={menu}
               onClose={closeMenu}
             />
@@ -448,11 +531,35 @@ export function PerpsChart({
                     className={id === range ? 'tf is-active' : 'tf'}
                     aria-label={`${id}, ${t(`Range ${id}`)}`}
                     aria-pressed={id === range}
-                    onClick={() => setView({ range: id, picked })}
+                    onClick={() => setView({ range: id, picked, volume })}
                   >
                     {id}
                   </Button>
                 ))}
+              </div>
+              <div className="range-menu">
+                <Menu
+                  align="start"
+                  label={
+                    <>
+                      {range ?? t('Range')}
+                      <RdIcon name="interval" size={12} />
+                    </>
+                  }
+                  triggerLabel={range ? t('Range menu', { range: t(`Range ${range}`) }) : t('Range menu none')}
+                  testId="perps-chart-range-menu"
+                  tone="bare"
+                  className="interval-btn"
+                  look={{ list: 'cc-interval-menu', item: 'cc-interval-option' }}
+                  container={menus}
+                  items={CHART_RANGES.map((id) => ({
+                    key: id,
+                    label: `${id}, ${t(`Range ${id}`)}`,
+                    chosen: id === range,
+                    testId: `perps-chart-range-${id}`,
+                    onSelect: () => setView({ range: id, picked, volume }),
+                  }))}
+                />
               </div>
               <a
                 className="position-pill"
@@ -479,12 +586,12 @@ export function PerpsChart({
                   className="interval-btn"
                   look={{ list: 'cc-interval-menu', item: 'cc-interval-option' }}
                   container={menus}
-                  items={CHART_INTERVALS.map((id) => ({
+                  items={menuIntervals(source.kind === 'venue' ? source.intervals : CHART_INTERVALS).map((id) => ({
                     key: id,
-                    label: intervalLabel(id),
+                    label: t(`Interval ${id}`),
                     chosen: id === interval,
                     testId: `perps-chart-interval-${id}`,
-                    onSelect: () => setView({ range: null, picked: id }),
+                    onSelect: () => setView({ range: null, picked: id, volume }),
                   }))}
                 />
               </div>
@@ -497,8 +604,12 @@ export function PerpsChart({
                 className="autoscale"
                 title={t('Auto-scale name')}
                 disabled={host === null}
+                aria-pressed={autoScale}
                 data-testid="perps-chart-autoscale"
-                onClick={() => host?.chart.applyOptions({ rightPriceScale: { autoScale: true } })}
+                onClick={() => {
+                  host?.chart.applyOptions({ rightPriceScale: { autoScale: true } });
+                  setAutoScale(true);
+                }}
               >
                 <RdIcon name="lock" size={14} /> <span>{t('Auto-scale')}</span>
               </Button>
@@ -509,6 +620,31 @@ export function PerpsChart({
       </ChartSourceContext.Provider>
     </section>
   );
+}
+
+const autoScaleOf = (host: ChartHost | null) => (host ? host.chart.priceScale('right').options().autoScale !== false : true);
+
+/**
+ * Whether the price axis fits itself to the candles in view: on at first, off once the person drags or scrolls the axis
+ * (the library turns it off itself), read again after each press, drag or scroll anywhere, and on again from the switch.
+ */
+function useAutoScale(host: ChartHost | null): [boolean, (on: boolean) => void] {
+  const [held, setHeld] = useState({ host, on: autoScaleOf(host) });
+  if (held.host !== host) setHeld({ host, on: autoScaleOf(host) });
+  const read = () => {
+    const on = autoScaleOf(host);
+    if (on !== held.on) setHeld({ host, on });
+  };
+  const win = typeof window === 'undefined' ? null : window;
+  useEventListener(win, 'pointerup', read);
+  useEventListener(host?.element ?? null, 'wheel', read, { passive: true });
+  useEventListener(host?.element ?? null, 'dblclick', read);
+  return [held.host === host ? held.on : autoScaleOf(host), (on) => setHeld({ host, on })];
+}
+
+/** The intervals the chart's menu offers: the venue's own, shortest first, the short six and the longer ones together. */
+function menuIntervals(served: readonly string[]): ChartInterval[] {
+  return [...CHART_INTERVALS, ...MORE_INTERVALS].filter((id) => served.includes(id)).sort((a, b) => TIMEFRAME_MS[a] - TIMEFRAME_MS[b]);
 }
 
 const decimalsOf = (step: string) => step.split('.')[1]?.length ?? 0;
@@ -792,7 +928,8 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: ChartLayers 
         </div>
       </dl>
       <p className="pdc-orders lt-num" data-testid="perps-book-orders">
-        {layers.position ? null : t('No position')} {t('Open orders', { count: String(layers.openOrders) })}
+        {layers.position ? null : layers.positionUnread ? t('Position not read') : t('No position')}{' '}
+        {t('Open orders', { count: String(layers.openOrders) })}
       </p>
     </div>
   );

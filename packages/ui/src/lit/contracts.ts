@@ -233,7 +233,7 @@ export interface Refusal {
   /** The typed code, shown small. */
   reference?: string;
   /** One next step, when there is one ("Try again" for unreachable). */
-  action?: { label: string; href: string };
+  action?: { label: string; href: string; onPress?: () => void };
 }
 
 /** Jurisdictions a legal slot can serve. Which ones the product serves is an open owner question. */

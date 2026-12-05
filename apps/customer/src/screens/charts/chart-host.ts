@@ -59,6 +59,8 @@ export interface ChartApi {
     fitContent(): void;
     timeToCoordinate(time: number): number | null;
     coordinateToTime(x: number): number | null;
+    /** The bar number a time sits at on the chart's shared scale, which counts from the earliest bar of any series on it. */
+    timeToIndex(time: number, findNearest?: boolean): number | null;
     coordinateToLogical(x: number): number | null;
     logicalToCoordinate(logical: number): number | null;
     getVisibleLogicalRange(): { from: number; to: number } | null;
@@ -82,9 +84,15 @@ export interface ChartApi {
   unsubscribeClick(handler: (param: { time?: number; point?: { x: number; y: number }; logical?: number }) => void): void;
   applyOptions(options: Record<string, unknown>): void;
   options(): Record<string, unknown>;
+  /** A price scale by its side: whether it fits itself to the bars in view (the library turns that off on an axis drag). */
+  priceScale(id: 'left' | 'right'): { options(): { autoScale?: boolean } };
   takeScreenshot(): HTMLCanvasElement;
   remove(): void;
 }
+
+/** A bar's number on the chart's shared scale: with a comparison on, never its place among the main market's bars. */
+export const barNumber = (chart: { timeScale(): Pick<ReturnType<ChartApi['timeScale']>, 'timeToIndex'> }, bar: Candle) =>
+  chart.timeScale().timeToIndex(Math.floor(bar.t / 1000));
 
 export interface ChartHost {
   lib: ChartLib;
