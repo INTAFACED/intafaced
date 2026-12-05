@@ -25,11 +25,10 @@ import { SCALE, formatAmount, parseAmount, type Amount } from '@intafaced/ledger
 import type { Sql } from 'postgres';
 import { FuturesError, type RiskStopFigures } from './position-service.js';
 import type { ConditionalOrderView } from './conditional-orders/service.js';
-import { RISK_STOP_CLIENT_PREFIX } from './conditional-orders/validate.js';
+import { CONDITIONAL_FINAL, RISK_STOP_CLIENT_PREFIX } from './conditional-orders/validate.js';
 
 const ONE = SCALE;
 /** A close order in one of these states will not change again. */
-const CLOSE_FINAL = new Set(['filled', 'failed', 'cancelled']);
 const HUNDRED = 100n;
 
 export const RISK_STOP_INVALID = 'trade.risk_stop_invalid';
@@ -235,7 +234,7 @@ export function createRiskStopService(deps: RiskStopDeps) {
     if (figures.status !== 'open') throw new FuturesError('position is not open', 'trade.position_not_open', 409);
     if (existing?.status === 'fired') {
       const close = existing.close_client_order_id ? await deps.closeOrder(userId, existing.close_client_order_id) : null;
-      if (!close || !CLOSE_FINAL.has(close.status)) {
+      if (!close || !CONDITIONAL_FINAL[close.status]) {
         throw new FuturesError('the stop is closing this position now', RISK_STOP_CLOSING, 409);
       }
     }
@@ -371,7 +370,7 @@ export function createRiskStopService(deps: RiskStopDeps) {
               UPDATE trade.futures_risk_stops SET status = 'cleared', level = NULL, updated_at = now()
               WHERE position_id = ${row.position_id} AND status = 'fired' AND generation = ${row.generation}
             `;
-          } else if (close && CLOSE_FINAL.has(close.status)) {
+          } else if (close && CONDITIONAL_FINAL[close.status]) {
             await sql`
               UPDATE trade.futures_risk_stops SET status = 'done', updated_at = now()
               WHERE position_id = ${row.position_id} AND status = 'fired' AND generation = ${row.generation}

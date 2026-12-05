@@ -239,11 +239,11 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
   },
   {
     path: '/trade/perps',
-    title: 'Perpetuals',
-    description: 'Perpetual futures on your own venue account',
+    title: 'Futures',
+    description: 'Perpetual and dated contracts',
     door: 'Trade',
     area: 'trade',
-    screen: 'trade/perps',
+    alias: '/trade/futures',
     hidden: true,
   },
   {

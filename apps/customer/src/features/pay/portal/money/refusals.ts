@@ -61,11 +61,7 @@ registerRefusals(
 );
 
 /** The codes that mean conversion is switched off for this account (the service starts with it off). */
-export const CONVERSION_OFF = [
-  'pay.conversion_venue_unconfigured',
-  'pay.conversion_unavailable',
-  'pay.conversion_slippage_unconfigured',
-] as const;
+const CONVERSION_OFF = ['pay.conversion_venue_unconfigured', 'pay.conversion_unavailable', 'pay.conversion_slippage_unconfigured'] as const;
 registerNotLive(Object.fromEntries(CONVERSION_OFF.map((code) => [code, () => reason('reasonService')])));
 
 export function isConversionOff(result: Extract<ApiResult<unknown>, { ok: false }>): boolean {
