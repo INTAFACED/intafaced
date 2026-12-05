@@ -432,6 +432,15 @@
   gap: 0.25rem;
   align-items: center;
 }
+/* The book's limit key (the redesign strip's Buy limit and its price), after Short on a row of its own across the column,
+   so Long, the size and Short keep their row at any width. */
+.pdc-sides .pdc-limit {
+  grid-column: 1 / -1;
+}
+.pdc-limit-price {
+  margin-inline-start: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
 /* The ladder's order size between Long and Short, on their row: minus, the size, plus. */
 .pdc-size {
   display: grid;
