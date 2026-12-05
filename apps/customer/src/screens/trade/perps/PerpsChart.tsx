@@ -5,6 +5,7 @@ import type { DeskPanel } from '@intafaced/contracts/desk-layouts-preferences';
 import { BookLadder, Button, HIDDEN_MASK, Menu, StateBlock, TradeTape, moveFocusByArrow, type MenuItemSpec } from '@intafaced/ui/lit';
 import { DecimalInput, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
+import { chartValue } from '../../../shared/chart-value';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
 import { useUnverified } from '../../../features/trade/venue/public-reads';
@@ -20,6 +21,7 @@ import { useVenueChartMarkets } from '../../charts/venue-charts';
 import { ChartLookContext, chartColourToken, highLowOf, snapOf } from '../../charts/chart-look';
 import { CandleCountdown } from '../../charts/CandleCountdown';
 import { PriceBell } from '../../charts/PriceBell';
+import { useLatestLabel } from '../../charts/latest-label';
 import { useReadClock } from '../../charts/candle-countdown';
 import { useCrosshairSnap } from '../../../shared/crosshair-snap';
 import type { ChartOrderLine } from '../chart/PriceChart';
@@ -29,7 +31,7 @@ import { isChartInterval } from '../desk/chart-setting';
 import { CHART_INTERVALS, MORE_INTERVALS, type ChartInterval } from '../chart/candles';
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import { PriceChart } from '../chart/PriceChart';
-import { stepOf } from '../chart/chart-data';
+import { priceFormat, stepOf } from '../chart/chart-data';
 import {
   BOOK_DEPTH,
   CANDLE_LIMIT,
@@ -45,6 +47,7 @@ import { direction, fmtPct, useVenueTickers, venuePrices } from '../../../data';
 import type { ChartLayers } from '../futures/VenueFuturesDesk';
 import { useDeskView } from '../futures/desk-view';
 import { engineProtectionLines } from '../futures/chart-lines';
+import { smallestSize } from '../futures/value-size';
 import { futuresVenueCopy } from '../futures/venue-copy';
 import { BOOK_ZOOM, CHART_RANGES, rangeRead, type ChartRange } from './chart-ranges';
 import { perpsChartCopy } from './chart-copy';
@@ -56,6 +59,7 @@ import { RdIcon, RdTriangle } from './redesign/icons';
 import { under } from './redesign/place';
 import { DeskChartTools, MENU_WIDTH_REM, PERP_DESK, type DeskChartMenu } from './DeskChartTools';
 import { useDeskChartSwitches } from './desk-chart-switches';
+import { OLDER_PAGE, useOlderCandles } from './older-candles';
 import { DeskChartAlerts } from './DeskChartAlerts';
 import { ChartSession } from './ChartSession';
 import { useOptionOrderLines } from './option-lines';
@@ -204,7 +208,7 @@ export function PerpsChart({
   const p = perpsCopy.useCopy().t;
   const { t } = perpsChartCopy.useCopy();
   const venue = useVenueApi();
-  const { timeZone } = usePreferences();
+  const { timeZone, language } = usePreferences();
   const ownView = useChartView(testId);
   const [{ range, picked, volume = true }, setView] = heldView ?? ownView;
   const [bookPicked, setBookOpen] = useState<boolean | null>(null);
@@ -254,10 +258,18 @@ export function PerpsChart({
   const readKey = `${symbol}:${interval}:${limit}:${range ?? ''}`;
   const {
     reading,
-    chart,
+    chart: recent,
     interval: chartInterval,
     key: chartKey,
   } = useKeptCandles(read, candles.failure !== null, interval, readKey, symbol);
+  const older = useOlderCandles({
+    host,
+    recent,
+    chartKey,
+    interval: chartInterval,
+    read: (before) => venue.candles(symbol, chartInterval, OLDER_PAGE, undefined, before),
+  });
+  const chart = older.bars;
   const labels = useMemo(
     () => ({
       buy: t('Side buy'),
@@ -297,12 +309,20 @@ export function PerpsChart({
   const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? [], look, ft);
   const { hideBalances } = useDeskView();
   const optionLines = useOptionOrderLines(market.baseAsset, look.optionOrders);
+  const ownLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
   const accountLines = [...layers.lines, ...layers.orderLines, ...engineLines, ...optionLines];
   const chartLines = [...accountLines, ...extremeLines];
   const last = tape.data?.value[0];
   const tickerRead = useVenueTickers();
   const tickers = useMemo(() => venuePrices(tickerRead), [tickerRead]);
   const latest = chart?.[chart.length - 1];
+  const latestText = latest ? priceFormat(market.tickSize, language).formatter(chartValue(latest.c)) : '';
+  useLatestLabel(host, {
+    price: latest?.c,
+    text: look.mainName ? `${symbol} ${latestText}` : latestText,
+    shown: look.mainMarkers && look.mainPriceLabel,
+    behind: older.behind,
+  });
   const lastPrice = last?.price ?? (unverified ? latest?.c : undefined);
   const ticker = tickers.status === 'ready' ? tickers.data[symbol] : undefined;
   const dayDiff = ticker?.change24h ?? null;
@@ -470,6 +490,8 @@ export function PerpsChart({
                   showVolume={volume}
                   bare
                   opensOn={range ? undefined : OPENS_ON}
+                  behind={older.behind}
+                  stopsAtFirst={older.state === 'ended'}
                 />
               )}
               {chart !== null && chart.length > 0 ? (
@@ -492,8 +514,23 @@ export function PerpsChart({
                 <p className="lt-note chart-reading" role="status">
                   {t('Reading the venue')}
                 </p>
+              ) : older.atStart && older.state !== 'idle' ? (
+                <p className="older-note" role="status" data-testid="perps-chart-older" data-state={older.state}>
+                  {t(`Older ${older.state}`)}
+                </p>
               ) : null}
-              <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} />
+              {older.behind ? null : (
+                <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} />
+              )}
+              {ownLines.length === 0 ? null : (
+                <ul className="sr-only" aria-label={t('Account lines')} data-testid="chart-account-lines">
+                  {ownLines.map((line, n) => (
+                    <li key={n} data-testid="chart-account-line" data-price={line.price} data-tone={line.tone ?? line.side}>
+                      {t('Account line', { title: line.title ?? '', price: displayAmount(line.price) })}
+                    </li>
+                  ))}
+                </ul>
+              )}
               {hideBalances || optionLines.length === 0 ? null : (
                 <ul className="sr-only" aria-label={t('Option order lines')} data-testid="chart-option-lines">
                   {optionLines.map((line, n) => (
@@ -677,21 +714,24 @@ export function BookColumn({
   const [tab, setTab] = useState<'book' | 'tape'>(only ?? 'book');
   const [zoom, setZoom] = useState(BOOK_ZOOM.length - 1);
   const symbol = market.symbol;
-  const [size, setSize] = useState(market.lotSize);
+  const [ownSize, setSize] = useState<string | null>(null);
   const [sizeFor, setSizeFor] = useState(symbol);
   if (sizeFor !== symbol) {
     setSizeFor(symbol);
-    setSize(market.lotSize);
+    setSize(null);
   }
+  const book = useVenueRead((signal) => venue.book(symbol, BOOK_DEPTH, signal), `venue-book:${symbol}`, VENUE_POLL_MS);
+  const smallestAt = (price: string | null) => smallestSize(price, market.lotSize, market.minOrderNotional ?? null);
+  const size = ownSize ?? smallestAt(book.data?.value.bids[0]?.price ?? (market.mark.known ? market.mark.value : null));
   const lot = parseAmount(market.lotSize);
   const stepSize = (direction: 1 | -1) => {
     const now = /^\d+(\.\d+)?$/.test(size.trim()) ? parseAmount(size.trim()) : 0n;
     const next = now + BigInt(direction) * lot;
     setSize(formatAmount(next < lot ? lot : next));
   };
-  const pick = (price: string, side: 'ask' | 'bid') => layers.toTicket(side === 'ask' ? 'buy' : 'sell', { price, size });
+  const pick = (price: string, side: 'ask' | 'bid') =>
+    side === 'ask' ? layers.toTicket('buy', { price, size }) : layers.toTicket('sell', { price, size: ownSize ?? smallestAt(price) });
   const unverified = useUnverified();
-  const book = useVenueRead((signal) => venue.book(symbol, BOOK_DEPTH, signal), `venue-book:${symbol}`, VENUE_POLL_MS);
   const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
   const bookAt = useFreshAsOf(book.data);
   const levels = BOOK_ZOOM[zoom]!;

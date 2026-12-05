@@ -32,7 +32,7 @@ import {
 import { MM_MATCHING_ACCOUNT_ID } from '../../mm/fill-account.js';
 import { type EngineSubmitRequest } from '../matching-client.js';
 import { TradeError, type OrderRecord } from '../types.js';
-import { spotOrderMove, startSpotOrder } from '../order-status.js';
+import { ORDER_FINAL, spotOrderMove, startSpotOrder } from '../order-status.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 
 export interface BuybackIocBuyInput {
@@ -54,8 +54,6 @@ export interface BuybackIocBuyResult {
   /** Quote the fills took from the hold. */
   readonly spent: Amount;
 }
-
-const TERMINAL = new Set<OrderRecord['status']>(['filled', 'cancelled', 'rejected', 'expired']);
 
 async function resultOf(svc: TradeServiceInternal, order: OrderRecord): Promise<BuybackIocBuyResult> {
   const rows = await svc.sql<Array<{ spent: string }>>`
@@ -93,7 +91,7 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
     if (existing.side !== 'buy' || existing.tif !== 'IOC' || existing.qty !== input.qty || existing.price !== input.price) {
       throw new TradeError(`buyback run ${clientOrderId} was already placed with another command`, BUYBACK_CONFLICT);
     }
-    if (!TERMINAL.has(existing.status)) {
+    if (!ORDER_FINAL[existing.status]) {
       throw new TradeError(`buyback run ${clientOrderId} is still settling (${existing.status})`, BUYBACK_IN_FLIGHT);
     }
     return resultOf(svc, existing);
@@ -217,7 +215,7 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
     `;
     if (marked.length === 0) {
       const current = await svc.findOrder(orderId);
-      if (current && TERMINAL.has(current.status)) return resultOf(svc, current);
+      if (current && ORDER_FINAL[current.status]) return resultOf(svc, current);
       throw new TradeError(`buyback run ${clientOrderId} is still settling (${current?.status ?? 'gone'})`, BUYBACK_IN_FLIGHT);
     }
     throw new TradeError(

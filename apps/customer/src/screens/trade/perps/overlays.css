@@ -63,8 +63,23 @@
     transform: none;
   }
 }
+/* ... and leave the same way: each stays drawn, marked data-leaving, until this has played (leaving.ts). */
+:where(.pd) [data-leaving] {
+  animation: lo-leave var(--if-dur-100) var(--if-ease-medium) forwards;
+  pointer-events: none;
+}
+@keyframes lo-leave {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--if-enter-drop)));
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  :where(.pd) .lo-menu {
+  :where(.pd) :is(.lo-menu, [data-leaving]) {
     animation: none;
   }
 }
