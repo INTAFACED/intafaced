@@ -332,7 +332,7 @@ export function Blotter({
             <VenueEditOrder
               key={editing.venueClientOrderId ?? ''}
               order={editing}
-              market={editing.symbol === market.symbol ? market : null}
+              market={perps.find((m) => m.symbol === editing.symbol) ?? null}
               status={status}
               owner={owner}
               run={run}
