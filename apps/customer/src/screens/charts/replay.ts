@@ -12,7 +12,7 @@ import type { Candle } from '../../data/types';
 export const REPLAY_SPEEDS = [1, 2, 4, 10] as const;
 export type ReplaySpeed = (typeof REPLAY_SPEEDS)[number];
 /** One bar per second at 1x. */
-export const REPLAY_STEP_MS = 1000;
+const REPLAY_STEP_MS = 1000;
 
 export interface Replay {
   /** The bars as they were when replay started. Frozen: the cut and the total never move under the person. */

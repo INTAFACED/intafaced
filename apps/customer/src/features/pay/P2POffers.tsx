@@ -45,7 +45,7 @@ function deviceOriginals(userId: string | null): { ids: string[]; failed: boolea
     return { ids: [], failed: true };
   }
 }
-export const offerMethods = (offer: Offer) =>
+const offerMethods = (offer: Offer) =>
   offer.methods.flatMap((method) =>
     typeof method === 'string'
       ? [method]
