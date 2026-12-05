@@ -20,14 +20,21 @@ describe('Money draws on the desk kit only', () => {
     expect(screen).not.toContain(`import './money.css';`);
   });
 
-  it("puts Activity's filters on one toolbar row and P&L's date key on the fields' line", () => {
+  it("lays Activity's filters out as the desk's toolbar and P&L's date key on the fields' line", () => {
     const css = read('./money-desk.css');
-    expect(css).toMatch(/\.money-filters \{\s*flex-wrap: nowrap;/);
+    expect(css).toMatch(/\.money-filters \{\s*flex-wrap: wrap;/);
     expect(css).toMatch(/\.money-tax-effect > button \{\s*align-self: flex-start;/);
     expect(css).toMatch(/\.money-range \{\s*align-items: flex-end;/);
     expect(read('./Activity.tsx')).toContain('className="lt-toolbar money-filters"');
     expect(read('./TaxEffects.tsx')).toContain('className="lt-stack money-tax-effect"');
     expect(read('./pnl/time-line.tsx')).toContain('className="lt-actions money-range"');
+  });
+
+  it('never shrinks an Activity filter below the width of its chosen value (CI review, 2af11012)', () => {
+    const css = read('./money-desk.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).not.toMatch(/\.money-filters \{[^}]*nowrap/);
+    expect(css).not.toMatch(/\.money-filters > \* \{[^}]*flex: \d+ [1-9]/);
+    expect(css).toMatch(/\.money-filters > \* \{\s*flex: 1 0 auto;/);
   });
 
   it('never caps a column of the Assets page, so Movers shows whole when scrolled to (J-portfolio-01 #7)', () => {

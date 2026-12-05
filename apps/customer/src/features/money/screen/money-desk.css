@@ -3,19 +3,16 @@
  * rows, heads, controls and faces are the kit's own parts; this sheet only places them. Unlayered, as the kit's sheets are.
  */
 
-/* Activity: the filters are one toolbar row, as the desk's tables have, each control the kit's height; a window too
-   narrow for them all scrolls the row sideways instead of wrapping it. */
+/* Activity: the filters are the desk's toolbar, each control the kit's height. No control shrinks below the width its
+   chosen value needs ("Newest first", "All accounts", a pasted address all read whole); a window too narrow for them all
+   wraps the row rather than clip a value. */
 @media (min-width: 64em) {
   :root .money-filters {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     align-items: flex-end;
-    overflow-x: auto;
-    padding: 0.25rem;
-    margin: -0.25rem;
-    scrollbar-width: thin;
   }
   :root .money-filters > * {
-    flex: 1 1 0;
+    flex: 1 0 auto;
     min-inline-size: 7rem;
   }
   :root .money-filters > :first-child {
