@@ -265,8 +265,9 @@ export function LayoutPanel({
   );
 }
 
-/** The panels whose name is drawn as their title; the others' bodies open with a heading of their own. */
-const TITLED: readonly string[] = ['orders', 'order-entry', 'depth', 'tape', 'pnl', 'closed-trades', 'option-payoff'];
+/** The panels whose name is drawn as their title; the others' bodies open with a heading of their own, or none, as the
+    ladder's opens on its P&L lines under its head (the redesign's ladder, S18). */
+const TITLED: readonly string[] = ['orders', 'order-entry', 'tape', 'pnl', 'closed-trades', 'option-payoff'];
 
 const SIDES = [
   ['start', 'Move to start'],
