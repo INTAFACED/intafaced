@@ -763,6 +763,7 @@ function useOwnRates(perps: VenueMarket[], owner: string | null, venueId: string
     (signal) => (needed && owner ? venue.feeTier(owner, signal, venueId) : Promise.resolve(null)),
     needed ? `acct-tier:${venueId}:${owner}` : 'acct-tier:off',
     FEE_TIER_POLL_MS,
+    undefined,
     FEE_TIER_RETRY_MS,
   );
   const own = needed ? (tier.data?.value.account?.perpetual ?? null) : null;

@@ -1,7 +1,5 @@
 // volt-room: /trade/orders
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Loading, Page } from '../../../shared/ui';
-import { useVenueMode } from '../use-venue-mode';
 import { Button, EmptyState, DateInput } from '@intafaced/ui/lit';
 import { navigate } from '../../../app/location';
 import { useDataEnv } from '../../../data/hooks';
@@ -15,7 +13,6 @@ import { appendPage, NO_PARAMS, PAGE_SIZES, readParams, toQuery, writeParams, ty
 import { ordersCopy } from './orders-copy';
 import { ProductSwitch } from './FuturesOrdersRoom';
 import { AssistantOrders } from './AssistantOrders';
-import { VenueOrdersRoom } from './VenueOrders';
 import { OrdersRoomFrame, Pick, SignedOut, WaitingRows } from './orders-parts';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -36,23 +33,6 @@ const FILTER_CODES: Record<string, 'filter' | 'from' | 'to' | 'range' | 'cursor'
   'trade.invalid_until': 'to',
   'trade.invalid_cursor': 'cursor',
 };
-
-/**
- * `/trade/orders`, the one orders page the menus open (Trade > Orders, More > Order history): with venue trading
- * on, the person's venue orders, open and past, with their assistant's; otherwise the spot order history below.
- */
-export function OrdersRoom({ path }: { path: string }) {
-  const { t } = ordersCopy.useCopy();
-  const mode = useVenueMode();
-  if (mode.mode === 'checking')
-    return (
-      <Page eyebrow={t('eyebrow')} title={t('historyTitle')}>
-        <Loading label={t('loading')} />
-      </Page>
-    );
-  if (mode.mode === 'on') return <VenueOrdersRoom path={path} assistant={<AssistantOrders t={t} revision={0} />} />;
-  return <OrderHistoryRoom path={path} />;
-}
 
 /** The spot half's address: `?product=spot` once the plain address may open the venue half. */
 function spotAddress(path: string, query: string): string {
