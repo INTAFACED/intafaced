@@ -145,11 +145,21 @@ export async function testVenueInfoAt(base) {
   return { id: body.venue.id, displayName: body.venue.displayName, base };
 }
 
+/**
+ * A journey prices its orders from its own `/best-prices` read, so on Hyperliquid that read is marked as the journey's
+ * (packages/venue-hyperliquid/src/journey-read.ts, `JOURNEY_READ_HEADER`): recorded live as the answer it got, and
+ * answered so again in a replay, not with the last book its epoch recorded. The simulator ignores the mark.
+ */
+const JOURNEY_READS = new Set(['/best-prices']);
+
 /** One call to either TEST venue by its base URL. */
 export async function testVenueAt(base, path, body) {
   const res = await venueFetch(`${base}${path}`, {
     method: body === undefined ? 'GET' : 'POST',
-    headers: body === undefined ? {} : { 'content-type': 'application/json' },
+    headers: {
+      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      ...(JOURNEY_READS.has(path) ? { 'x-hl-journey-read': '1' } : {}),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return { status: res.status, body: await res.json() };

@@ -61,7 +61,7 @@ function MiningStatusRoom({ status }: { status: Status }) {
             <Copy k="unavailableBody" />
           </p>
         </div>
-        <a className="button button--primary mining-room-support" href="/support">
+        <a className="lt-button lt-button-primary mining-room-support" href="/support">
           <Copy k="support" />
         </a>
         <section>

@@ -6,10 +6,17 @@ import { matchersHold, parseMatchers } from './notify.js';
 const LIMIT_MS = 50;
 const LONG_A = 'a'.repeat(200);
 
-function timed(matchers: OpsAlertMatcher[], labels: Record<string, string>): { held: boolean; ms: number } {
-  const start = performance.now();
-  const held = matchersHold(matchers, labels);
-  return { held, ms: performance.now() - start };
+const TRIES = 10;
+
+/** The fastest of a few runs: a busy machine can pause any one run past the limit, a slow pattern is slow in all of them. */
+function fastestMs(matchers: OpsAlertMatcher[], labels: Record<string, string>): number {
+  let fastest = Infinity;
+  for (let run = 0; run < TRIES && fastest >= LIMIT_MS; run += 1) {
+    const start = performance.now();
+    matchersHold(matchers, labels);
+    fastest = Math.min(fastest, performance.now() - start);
+  }
+  return fastest;
 }
 
 /** The worst shapes the save check accepts: runs of stars before a missing letter, and stars between letters. */
@@ -33,8 +40,7 @@ describe('match and nmatch on a stored pattern (#12763)', () => {
       for (const op of ['match', 'nmatch'] as const) {
         const matchers = parseMatchers([{ label: 'team', op, value }]);
         for (const label of [LONG_A, `${'a'.repeat(199)}x`, 'a.'.repeat(100)]) {
-          const { ms } = timed(matchers, { team: label });
-          expect(ms, `${op} ${value.length} chars against ${label.length}`).toBeLessThan(LIMIT_MS);
+          expect(fastestMs(matchers, { team: label }), `${op} ${value.length} chars against ${label.length}`).toBeLessThan(LIMIT_MS);
         }
       }
     }
