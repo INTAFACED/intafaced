@@ -58,6 +58,8 @@ import {
   type VenueBook,
   type AsOf,
   type VenueBookListener,
+  type VenuePrint,
+  type VenueTradesListener,
   type VenueSignature,
   type VenueSigner,
   type VenueSubmitOutcome,
@@ -308,6 +310,17 @@ interface BookWatch {
   last: { readonly book: AsOf<VenueBook> } | { readonly refusal: VenueRefusal } | null;
 }
 
+/** One venue trades watch and everyone reading it (`watchPublicTrades`): the newest prints heard, oldest first. */
+interface TradesWatch {
+  stop: () => void;
+  readonly listeners: Set<VenueTradesListener>;
+  held: readonly VenuePrint[] | null;
+  refusal: VenueRefusal | null;
+}
+
+/** How many of a market's newest prints a trades watch holds, for a reader who joins it later. */
+const TRADES_WATCH_HELD = 30;
+
 export type UserVenueDoorCode =
   | 'trade.instant_cap_unset'
   | 'trade.instant_cap_invalid'
@@ -317,6 +330,7 @@ export type UserVenueDoorCode =
   | 'trade.user_venue_off'
   /** The venue sends its book only when read, so no reader can be pushed it. Not `not_offered`: it has a book. */
   | 'trade.venue_book_not_pushed'
+  | 'trade.venue_trades_not_pushed'
   | 'trade.paid_signatures_spent'
   | 'trade.paid_signature_ceiling_unset'
   | 'trade.paid_signatures_unavailable'
@@ -2026,6 +2040,63 @@ export class UserVenueDoor {
       held.listeners.delete(own);
       if (held.listeners.size > 0 || this.bookWatches.get(key) !== held) return;
       this.bookWatches.delete(key);
+      held.stop();
+    };
+  }
+
+  /** One venue trades watch per market, shared by every stream reader of it. */
+  private readonly tradeWatches = new Map<string, TradesWatch>();
+
+  /**
+   * The venue's public prints on a listed market pushed as they happen: the newest held now (at most
+   * `TRADES_WATCH_HELD`, oldest first), then each new print, with no reader polling. Refuses before anything is heard as
+   * `publicBook` does: an unlisted market, `not_offered` for a venue with no prints, 501 for one that sends them only when
+   * read. Every reader of one market shares one watch on the venue; it stops when the last one leaves.
+   */
+  async watchPublicTrades(
+    rawSymbol: string,
+    listener: { readonly onTrades: (prints: readonly VenuePrint[], test: boolean) => void; readonly onRefusal: (r: VenueRefusal) => void },
+  ): Promise<() => void> {
+    const { venue, symbol } = await this.resolveListedSymbol(rawSymbol);
+    if (!venue.trades)
+      throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no trade prints' });
+    if (!venue.watchTrades)
+      throw new UserVenueDoorError(
+        `${venue.venue.displayName} publishes its trades only when read, not as they happen`,
+        'trade.venue_trades_not_pushed',
+        501,
+      );
+    const test = isTestVenue(venue.venue);
+    const own: VenueTradesListener = { onTrades: (prints) => listener.onTrades(prints, test), onRefusal: listener.onRefusal };
+    const key = `${venue.venue.id}:${symbol}`;
+    let watch = this.tradeWatches.get(key);
+    if (!watch) {
+      const fresh: TradesWatch = { stop: () => {}, listeners: new Set(), held: null, refusal: null };
+      this.tradeWatches.set(key, fresh);
+      fresh.stop = venue.watchTrades(symbol, {
+        onTrades: (prints) => {
+          const known = new Set((fresh.held ?? []).map((p) => p.tradeId));
+          const added = prints.filter((p) => !known.has(p.tradeId));
+          fresh.held = [...(fresh.held ?? []), ...added].slice(-TRADES_WATCH_HELD);
+          const wasRefused = fresh.refusal !== null;
+          fresh.refusal = null;
+          if (added.length === 0 && !wasRefused && prints.length > 0) return;
+          for (const l of fresh.listeners) l.onTrades(added);
+        },
+        onRefusal: (refusal) => {
+          fresh.refusal = refusal;
+          for (const l of fresh.listeners) l.onRefusal(refusal);
+        },
+      });
+      watch = fresh;
+    } else if (watch.refusal) own.onRefusal(watch.refusal);
+    else if (watch.held) own.onTrades(watch.held);
+    watch.listeners.add(own);
+    const held = watch;
+    return () => {
+      held.listeners.delete(own);
+      if (held.listeners.size > 0 || this.tradeWatches.get(key) !== held) return;
+      this.tradeWatches.delete(key);
       held.stop();
     };
   }
