@@ -1,7 +1,8 @@
 import { useId, useImperativeHandle, useState, type Ref } from 'react';
 import { Field, Segmented } from '@intafaced/ui/lit';
 import { KeyValue } from '@intafaced/ui/lit/templates';
-import { useVenueBest } from '../../../features/trade/venue/live-reads';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { displayAmount } from '../../../shared/money';
 import { ticketSummary } from './ticket-summary';
@@ -33,7 +34,8 @@ export function TicketPreview({
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const p = ticketPreviewCopy.useCopy().t;
-  const best = useVenueBest(market.symbol);
+  const venue = useVenueApi();
+  const best = useVenueRead((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
   const [size, setSize] = useState('');
   const [leverage, setLeverage] = useState('');
   const [limit, setLimit] = useState<string | null>(null);

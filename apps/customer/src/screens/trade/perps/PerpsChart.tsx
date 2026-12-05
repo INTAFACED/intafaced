@@ -10,7 +10,6 @@ import { displayAmount, formatAmount, parseAmount } from '../../../shared/money'
 import { usePreferences } from '../../../shared/preferences';
 import { useUnverified } from '../../../features/trade/venue/public-reads';
 import { useFreshAsOf, useFreshStep, useVenueRead } from '../../../features/trade/venue/shared-read';
-import { liveCandles, useVenueBook } from '../../../features/trade/venue/live-reads';
 import { useDeviceSetting } from '../../../features/trade/hooks';
 import { useEventListener } from '../../../shared/outside';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
@@ -248,12 +247,7 @@ export function PerpsChart({
   const { interval, limit } = range ? rangeRead(range, Date.now()) : { interval: picked, limit: CANDLE_LIMIT };
   const candleKey = `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
   const unverified = useUnverified();
-  const candles = useVenueRead(
-    (signal) => venue.candles(symbol, interval, limit, signal),
-    candleKey,
-    VENUE_POLL_MS,
-    liveCandles(symbol, interval, limit),
-  );
+  const candles = useVenueRead((signal) => venue.candles(symbol, interval, limit, signal), candleKey, VENUE_POLL_MS);
   const clockOffsetMs = useReadClock(candles.data?.asOf ?? null);
   const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
   const candleNow = useFreshStep(candles.data, stepOf(interval));
@@ -726,7 +720,7 @@ export function BookColumn({
     setSizeFor(symbol);
     setSize(null);
   }
-  const book = useVenueBook(symbol, BOOK_DEPTH);
+  const book = useVenueRead((signal) => venue.book(symbol, BOOK_DEPTH, signal), `venue-book:${symbol}`, VENUE_POLL_MS);
   const smallestAt = (price: string | null) => smallestSize(price, market.lotSize, market.minOrderNotional ?? null);
   const size = ownSize ?? smallestAt(book.data?.value.bids[0]?.price ?? (market.mark.known ? market.mark.value : null));
   const lot = parseAmount(market.lotSize);

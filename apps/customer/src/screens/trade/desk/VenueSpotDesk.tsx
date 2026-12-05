@@ -4,16 +4,18 @@ import './exchange-desk.css';
 import './venue-widgets.css';
 import { usePreferences } from '../../../shared/preferences';
 import { maintenanceOf } from '../../../shared/market-maintenance';
-import { useVenueBest } from '../../../features/trade/venue/live-reads';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import { draftId, keys, type OrderIntent, type VenueMarket, type VenueOrder, type VenueUp } from '../../../features/trade/venue-api';
 import {
   ReadProblem,
+  VENUE_POLL_MS,
   VenueHeader,
   heldKeys,
   heldTags,
   useOwner,
   useVenueAccount,
   useVenueActions,
+  useVenueApi,
   word,
   type ActionResult,
 } from '../../../features/trade/venue/VenueKit';
@@ -78,6 +80,7 @@ export function VenueSpotDesk({
   const v = venueCopy.useCopy().t;
   const d = deskCopy.useCopy().t;
   const owner = useOwner();
+  const venue = useVenueApi();
   const account = useVenueAccount(owner);
   const { run, resend, keptSignature } = useVenueActions(owner);
   const access = useTradeAccess();
@@ -116,7 +119,7 @@ export function VenueSpotDesk({
   const [settledKeys, setSettledKeys] = useState<string[]>([]);
   const tags = useMemo(() => (owner ? heldTags(owner) : null), [owner]);
   const tagOf = (clientOrderId: string) => tags?.get(clientOrderId);
-  const best = useVenueBest(market.symbol);
+  const best = useVenueRead((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
   const cancelled = useCancelledOrders(owner, [
     ...cancelledKeys,
     ...cancelledElsewhere.map((clientOrderId) => ({ key: '', clientOrderId })),

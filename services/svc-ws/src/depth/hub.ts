@@ -458,8 +458,7 @@ export class DepthHub {
    *
    * The cached list is refreshed lazily on a miss, at most once per refresh
    * window, so a market listed a moment ago works without waiting for the timer
-   * and a flood of junk ids costs at most one upstream call per window. Only a miss that stays a miss spends the
-   * window: a refresh that found the market asked for leaves it, so two markets listed in one window are both served.
+   * and a flood of junk ids costs at most one upstream call per window.
    *
    * Miss-refresh is gated on `#missRefreshAt`, not on the last successful list
    * load: a timer-driven or first-connect refresh must not block a miss for a
@@ -498,9 +497,7 @@ export class DepthHub {
       this.#missRefreshAt = 0;
       throw err;
     }
-    const found = this.#knownMarkets.has(marketId);
-    if (found) this.#missRefreshAt = 0;
-    return found;
+    return this.#knownMarkets.has(marketId);
   }
 
   async refreshMarkets(): Promise<void> {

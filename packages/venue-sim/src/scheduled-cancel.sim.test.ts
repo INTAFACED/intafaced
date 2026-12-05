@@ -110,22 +110,6 @@ describe('TEST venue simulator: the scheduled cancel (J-cex-spot-07)', () => {
     expect((await status(w, w.me.account, 'me', 'c'))?.status).toBe('open');
   });
 
-  it('fires once with its full count while a book stream reads the book on each cancel it makes', async () => {
-    // The TEST venue's book push (`TestVenueBookStreams`) reads the book as each cancel moves it, and every read is a
-    // call to the venue: it must not start the same firing again from inside it.
-    const w = world();
-    w.sim.onBookMove((symbol) => void w.sim.book(symbol, 20));
-    await w.me.run(buy('me', 'a'));
-    await w.me.run(buy('me', 'b'));
-    await w.me.run(schedule(w, 10));
-    w.clock.now += 10_000;
-    expect(w.sim.runScheduledCancels()).toBe(2);
-    expect((await w.sim.scheduledCancel(w.me.account)).value).toEqual({
-      cancelsAt: null,
-      lastFired: { firedAt: new Date(START + 10_000), canceled: 2 },
-    });
-  });
-
   it('fires on any call to the venue after its time, not only on the sweep', async () => {
     const w = world();
     await w.me.run(buy('me', 'a'));

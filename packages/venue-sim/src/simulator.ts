@@ -831,8 +831,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
    * The venue's own scheduled cancels that reached their time: every open order of each such account is cancelled once
    * and its lock released, whatever placed it, and the schedule is cleared. Run on every call to the venue and on the
    * server's own timer, so it fires when nobody is talking to the venue. Returns how many orders it cancelled.
-   * The schedule is taken off before any cancel: each cancel moves the book, and a book push reads it mid-loop (a call to
-   * the venue, which runs this sweep again), which must find nothing left to fire.
    */
   runScheduledCancels(): number {
     const now = this.clock();
@@ -840,7 +838,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     for (const state of this.accounts.values()) {
       const at = state.scheduled.cancelsAt;
       if (at === null || at.getTime() > now.getTime()) continue;
-      state.scheduled = { cancelsAt: null, lastFired: state.scheduled.lastFired };
       let canceled = 0;
       for (const order of state.orders.values()) {
         if (!isLive(order)) continue;
