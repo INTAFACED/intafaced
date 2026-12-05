@@ -16,7 +16,9 @@ const venue = vi.hoisted(() => ({
   afterSend: { free: '100', row: null as null | 'confirming' | 'credited' },
 }));
 
-vi.mock('@intafaced/contracts/sleep', () => ({ sleep: () => new Promise<void>((resolve) => setTimeout(resolve, 0)) }));
+/** The room's waits between reads: each is let go by the test, one round at a time. */
+const waits = vi.hoisted(() => ({ pending: [] as (() => void)[] }));
+vi.mock('@intafaced/contracts/sleep', () => ({ sleep: () => new Promise<void>((resolve) => waits.pending.push(resolve)) }));
 vi.mock('../../session', async (original) => ({
   ...(await original<typeof import('../../session')>()),
   useSession: () => ({ userId: '00000000-0000-4000-8000-000000000009', api: {} }),
@@ -128,6 +130,7 @@ beforeEach(() => {
   venue.row = null;
   venue.balanceReads = 0;
   venue.afterSend = { free: '100', row: null };
+  waits.pending = [];
   host = document.createElement('div');
   document.body.append(host);
 });
@@ -137,6 +140,15 @@ afterEach(() => {
   host.remove();
   document.body.innerHTML = '';
 });
+
+/** Lets the room's next wait end, and returns once it has read the venue's balance again. */
+async function round() {
+  await vi.waitFor(() => expect(waits.pending.length).toBeGreaterThan(0));
+  const reads = venue.balanceReads;
+  await act(async () => waits.pending.shift()!());
+  await vi.waitFor(() => expect(venue.balanceReads).toBeGreaterThan(reads));
+  await act(async () => {});
+}
 
 const note = () => host.querySelector('[data-testid="venue-deposit"]')?.textContent ?? null;
 const button = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === name)!;
@@ -160,18 +172,21 @@ describe('the room calls a deposit credited only from the venue’s record of it
     // An order of 100 cancelled meanwhile: free reads 200, well over 100 + 25, while the deposit is still confirming.
     venue.afterSend = { free: '200', row: 'confirming' };
     await depositTwentyFive();
-    const reads = venue.balanceReads;
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(note()).toBe('Your wallet sent 25 TEST USDC to the venue. Waiting for the venue to credit it.');
-    expect(venue.balanceReads).toBeGreaterThan(reads + 1);
+    const waiting = 'Your wallet sent 25 TEST USDC to the venue. Waiting for the venue to credit it.';
+    await round();
+    expect(note()).toBe(waiting);
+    await round();
+    expect(note()).toBe(waiting);
 
     venue.row = 'credited';
+    await round();
     await vi.waitFor(() => expect(note()).toBe('The venue credited 25 TEST USDC.'));
   });
 
   it('the venue’s record saying credited is credited, though the free balance fell (an order locked money meanwhile)', async () => {
     venue.afterSend = { free: '50', row: 'credited' };
     await depositTwentyFive();
+    await round();
     await vi.waitFor(() => expect(note()).toBe('The venue credited 25 TEST USDC.'));
   });
 });
