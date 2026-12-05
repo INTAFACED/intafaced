@@ -47,7 +47,7 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
       note: 'Widgets note',
       keys: [
         { what: 'Key switch panel', ways: [['Shift', '↑'], ['↓'], ['←'], ['→']] },
-        { what: 'Key search', ways: [['/']] },
+        { what: 'Key search', ways: [['/'], [MOD, 'K']] },
       ],
     },
     {
