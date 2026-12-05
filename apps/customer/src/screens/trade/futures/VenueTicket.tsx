@@ -7,6 +7,7 @@ import { useLocation } from '../../../app/location';
 import { accountSheetHref } from '../perps/account-sheet-address';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { useVenueBest } from '../../../features/trade/venue/live-reads';
 import {
   canonicalDecimal,
   draftId,
@@ -151,7 +152,7 @@ export function Ticket({
   const exitSigner = useExitSigner(owner);
   const approveAgent = useApproveProtectionAgent(owner);
   const entryExits = useEntryExits(owner);
-  const best = useVenueRead((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
+  const best = useVenueBest(market.symbol);
   const leverageSet = useVenueRead(
     (signal) => venue.leverage(owner, market.symbol, signal),
     `lev:${owner}:${market.symbol}`,
