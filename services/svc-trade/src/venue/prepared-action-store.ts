@@ -624,12 +624,10 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     builderFeeBases: Readonly<Record<string, Amount>> | null = null,
   ) {
     const json = encodeVenueWire(prepared) as Parameters<Sql['json']>[0];
-    const bases = builderFeeBases
-      ? this.sql.json(Object.fromEntries(Object.entries(builderFeeBases).map(([k, v]) => [k, formatAmount(v)])))
-      : null;
+    const bases = builderFeeBases ? Object.fromEntries(Object.entries(builderFeeBases).map(([k, v]) => [k, formatAmount(v)])) : null;
     await this.sql`
       INSERT INTO trade.user_venue_actions (user_id, business_key, venue_id, kind, prepared, digest, created_at, builder_fee_bases)
-      VALUES (${userId}, ${businessKey}, ${prepared.venueId}, ${prepared.intent.kind}, ${this.sql.json(json)}::jsonb, ${prepared.digest}, ${at}, ${bases}::jsonb)
+      VALUES (${userId}, ${businessKey}, ${prepared.venueId}, ${prepared.intent.kind}, ${this.sql.json(json)}::jsonb, ${prepared.digest}, ${at}, ${bases && this.sql.json(bases)}::jsonb)
       ON CONFLICT (user_id, business_key) DO NOTHING`;
     const stored = await this.find(userId, businessKey);
     if (!stored) throw new Error(`the prepared venue action under ${businessKey} was not stored`);
