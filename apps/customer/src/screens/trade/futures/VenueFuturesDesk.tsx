@@ -563,6 +563,12 @@ function Contracts({
     holdTicket();
     ticketRef.current?.querySelector<HTMLElement>('input:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true });
   };
+  /** The session panel above the ticket, in view, with its Start focused when the session's state is read. */
+  const toSessionPanel = () => {
+    const panel = ticketRef.current?.querySelector<HTMLElement>('[data-testid="venue-session"]');
+    panel?.scrollIntoView?.({ block: 'nearest' });
+    panel?.querySelector<HTMLElement>('[data-testid="venue-session-start"]')?.focus({ preventScroll: true });
+  };
   const riskRow: AccountRowBase = {
     status,
     perps,
@@ -646,6 +652,7 @@ function Contracts({
           side={side}
           setSide={setSide}
           disabled={needsSession}
+          toSession={toSessionPanel}
           handle={takeTicket}
         />
       ) : null}

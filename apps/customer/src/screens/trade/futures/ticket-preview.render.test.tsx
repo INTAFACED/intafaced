@@ -331,6 +331,13 @@ describe('the futures order form before any wallet or session', () => {
     expect(session!.compareDocumentPosition(ticket!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const review = [...ticket!.querySelectorAll('button')].find((b) => b.textContent === 'Review long');
     expect(review?.disabled).toBe(true);
+    // The ticket says why beside it, and its key brings the session panel into view.
+    const waits = ticket!.querySelector('[data-testid="venue-ticket-waits-session"]');
+    expect(waits?.textContent).toBe('Review opens once your trading session has started. Start trading session');
+    const scrolled = vi.fn();
+    (session as HTMLElement).scrollIntoView = scrolled;
+    act(() => waits!.querySelector('button')!.click());
+    expect(scrolled).toHaveBeenCalledTimes(1);
   });
 
   it('with no account the venue names no rate of its own: the fee waits for review, never a guessed one', () => {

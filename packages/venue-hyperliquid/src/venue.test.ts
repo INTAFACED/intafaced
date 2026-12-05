@@ -1550,6 +1550,14 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     }
   });
 
+  it("balances: an empty perp account is listed at zero, the venue's answer, so its margin never reads as unread (#13861)", async () => {
+    const fake = fakeVenue();
+    fake.info.clearinghouseState = () => ({ marginSummary: { accountValue: '0.0' }, withdrawable: '0.0', assetPositions: [], time: NOW });
+    fake.info.spotClearinghouseState = () => ({ balances: [] });
+    const b = await venueWith(fake).balances(account);
+    expect(b.value).toEqual([{ asset: PERP_COLLATERAL_ASSET, free: a('0'), locked: a('0'), total: a('0') }]);
+  });
+
   it('accountSummary: the perp account value, the margin its positions hold and the cross maintenance, as the venue reports them', async () => {
     const fake = fakeVenue();
     fake.info.clearinghouseState = () => ({

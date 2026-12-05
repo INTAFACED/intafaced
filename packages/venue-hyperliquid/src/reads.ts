@@ -677,7 +677,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return typeof reported === 'string' ? (ABSTRACTION_MODE[reported] ?? null) : null;
   }
 
-  /** The account's spot balances, and its perp account's USDC (named `USDC`; none while it holds nothing). */
+  /** The account's spot balances, and its perp account's USDC (named `USDC`; listed at zero while it holds nothing). */
   private async spotAndPerps(user: string): Promise<{ spot: UserVenueBalance[]; perps: UserVenueBalance[]; time: number | undefined }> {
     const [perp, spotState] = await Promise.all([
       this.info({ type: 'clearinghouseState', user }),
@@ -695,11 +695,11 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       spot.push({ asset: str(bal.coin, 'spot coin'), free: sub(total, hold), locked: hold, total });
     }
     spot.sort((a, b) => a.asset.localeCompare(b.asset));
-    const perps: UserVenueBalance[] = [];
-    if (accountValue !== ZERO || withdrawable !== ZERO) {
-      // The venue reports the perp account's value and what can be withdrawn; what is held is the difference.
-      perps.push({ asset: PERP_QUOTE, free: withdrawable, locked: sub(accountValue, withdrawable), total: accountValue });
-    }
+    // The venue reports the perp account's value and what can be withdrawn; what is held is the difference. An empty
+    // account is the venue's answer of zero, listed as one, so a ticket reading its margin never takes it for unread.
+    const perps: UserVenueBalance[] = [
+      { asset: PERP_QUOTE, free: withdrawable, locked: sub(accountValue, withdrawable), total: accountValue },
+    ];
     return { spot, perps, time: typeof p.time === 'number' ? p.time : undefined };
   }
 
