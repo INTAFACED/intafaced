@@ -108,6 +108,9 @@ describe("/trade/perps's layouts", () => {
     const dialog = host.querySelector<HTMLElement>('[data-testid="perps-rename"]')!;
     expect(dialog.closest('[data-palette="lime-a"]')).not.toBeNull();
     const input = dialog.querySelector<HTMLInputElement>('input')!;
+    // It opens on the name, its text selected, so what the person types replaces it (intafaced#13359).
+    expect(document.activeElement).toBe(input);
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 'New layout'.length]);
     typeInto(input, 'two CHARTS');
     act(() => dialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(dialog.textContent).toContain('Another layout has this name.');

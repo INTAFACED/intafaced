@@ -505,6 +505,8 @@ const dialogOpeners = new WeakMap<HTMLDialogElement, HTMLElement | null>();
  * on Escape or its Close button by calling `onClose`; once it is gone, focus goes back to `returnTo` when given (the
  * key of a menu whose item opened it), else to what had it when it opened. Built on the native <dialog> element, named by
  * its title. `alert` marks a confirmation that interrupts (send money, delete): it is announced as an alert dialog.
+ * An element inside marked `data-autofocus` takes the focus when it opens, its text selected when it is a field;
+ * otherwise the browser gives it to the first key, the Close button.
  */
 export function Dialog({
   title,
@@ -539,6 +541,9 @@ export function Dialog({
       // A host without modal dialogs (an older engine, a test DOM) still shows it, in the flow.
       if (typeof d.showModal === 'function') d.showModal();
       else d.setAttribute('open', '');
+      const first = d.querySelector<HTMLElement>('[data-autofocus]');
+      first?.focus();
+      if (first instanceof HTMLInputElement || first instanceof HTMLTextAreaElement) first.select();
     }
     return () => {
       const stillShown = d.isConnected;
@@ -855,10 +860,12 @@ export function DecimalInput({
   onBbo,
   bboLabel = 'BBO',
   refusalWords = decimalRefusalWords,
-  ...props
+  figure,
+  ...given
 }: DecimalBoxProps & {
   /** Draws the field around the box, this its label. */
   label?: string;
+  figure?: boolean;
   hint?: string;
   error?: string;
   /** The unit after the value ("USDT"). */
@@ -874,6 +881,7 @@ export function DecimalInput({
   refusalWords?: (refused: DecimalRefusal, precision: number) => string;
 }) {
   const auto = React.useId();
+  const props = figure ? { ...given, readOnly: true, tabIndex: -1 } : given;
   const { draft, setDraft, refusesKey } = useDecimalDraft(props.value);
   const refusal = draft?.refused ? refusalWords(draft.refused, props.precision) : undefined;
   if (label === undefined)
@@ -899,7 +907,7 @@ export function DecimalInput({
     if (next !== value) onValueChange(next);
   };
   return (
-    <div className="lt-field" data-unit={unit ? '' : undefined}>
+    <div className="lt-field" data-unit={unit ? '' : undefined} data-figure={figure ? '' : undefined}>
       <label htmlFor={id}>{label}</label>
       <div className="lt-field-row lt-field-row-decimal">
         <DecimalBox

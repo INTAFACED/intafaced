@@ -9,7 +9,8 @@ import { seedTestVenue, startTestVenueServer, type TestVenueSimulator } from '@i
 import { HttpUserVenue } from '../venue/http-user-venue.js';
 import { InMemoryPreparedActionStore } from '../venue/prepared-action-store.js';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
-import { UserVenueDoor } from '../venue/user-venue-door.js';
+import { UserVenueDoor, UserVenueDoorError } from '../venue/user-venue-door.js';
+import { MemoryWalletConnectionGate } from '../venue/wallet-connection.testkit.js';
 import { MemoryVenueListingStore } from '../venue/venue-listing-store.js';
 import { StoreVenueRoutingGate } from '../venue/venue-listing.js';
 import { CARD_FUNDING_OFF, RecurringBuys, RecurringError, convertOrderKey, recurringAgentKey, slotOrderKey } from './recurring-buys.js';
@@ -75,6 +76,7 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
   let freeze: MemoryFreezeRead;
   let wallet: PrivateKeyAccount;
   let owner: string;
+  let connection: MemoryWalletConnectionGate;
   let SYMS: string[] = [];
   const maker = key('maker');
 
@@ -156,6 +158,9 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     wallet = key(`wallet ${id('w')}`);
     owner = wallet.address.toLowerCase();
     sim.deposit(account(owner), 'USDC', a('100'), `chain:recurring:${id('d')}`);
+    // The person's wallet is connected to the account; a test lets it expire.
+    connection = new MemoryWalletConnectionGate();
+    connection.connect(USER, owner);
     door = new UserVenueDoor({
       connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }),
       appEnv: 'test',
@@ -167,6 +172,7 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
       slippageCapBps: 500,
       closeSlippageBps: 1000,
       spreadLimitBps: 5000,
+      walletConnection: connection,
       now: () => new Date(),
     } as never);
     store = new InMemoryRecurringStore();
@@ -295,6 +301,45 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     expect((await create({ clientRequestId: made.clientRequestId })).ruleId).toBe(made.ruleId);
     await recurring.tickAll();
     expect((await recurring.get(person, made.ruleId)).slots).toHaveLength(1);
+  });
+
+  it('a rule waiting for its permission still opens while the wallet connection has expired; asking to sign needs the connection (#12887)', async () => {
+    await approveBuilder();
+    const made = await create();
+    expect(made.status).toBe('signing');
+    connection.expired.add(`${USER}:${owner}`);
+    // The read answers the rule as it is, with no permission to sign until the wallet connects again.
+    const read = await recurring.get(person, made.ruleId);
+    expect([read.ruleId, read.status, read.next]).toEqual([made.ruleId, 'signing', null]);
+    // Asking for the permission is refused as starting a rule is, so the room asks for the connection first.
+    const refusal = await recurring.get(person, made.ruleId, { prepare: true }).then(
+      () => null,
+      (err: unknown) => err,
+    );
+    expect(refusal).toBeInstanceOf(UserVenueDoorError);
+    expect((refusal as UserVenueDoorError).code).toBe('trade.wallet_connection_expired');
+    // Connected again, the same permission is asked for and, signed, the rule starts.
+    connection.connect(USER, owner);
+    const fresh = await recurring.get(person, made.ruleId, { prepare: true });
+    expect(fresh.next?.actionKey).toBe(made.next?.actionKey);
+    expect((await sign(fresh)).status).toBe('active');
+  });
+
+  it('a change saved while the permission is due for renewal and the connection has expired answers the rule (#12887)', async () => {
+    await approveBuilder();
+    const made = await sign(await create());
+    expect(made.status).toBe('active');
+    // Into the renewal window, with the wallet's connection expired.
+    clock = new Date(Date.parse(made.venue.validUntil!) - 13 * DAY);
+    connection.expired.add(`${USER}:${owner}`);
+    const updated = await recurring.update(person, { ruleId: made.ruleId, amount: '20', maxInvestment: '' });
+    expect([updated.amount, updated.venue.needsRenewal, updated.next]).toEqual(['20', true, null]);
+    expect((await recurring.get(person, made.ruleId)).amount).toBe('20');
+    const refusal = await recurring.get(person, made.ruleId, { prepare: true }).then(
+      () => null,
+      (err: unknown) => err,
+    );
+    expect((refusal as UserVenueDoorError).code).toBe('trade.wallet_connection_expired');
   });
 
   it('changes the amount from 10 to 20: the next slot buys 20, the earlier one keeps 10', async () => {

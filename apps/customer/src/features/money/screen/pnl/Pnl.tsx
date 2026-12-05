@@ -1144,7 +1144,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
   }
 
   return (
-    <div data-testid="if-money">
+    <div data-testid="if-money" className="money-pnl">
       <MonitorTemplate
         title={t('Profit and loss')}
         state={{ kind: 'ready' }}

@@ -123,7 +123,7 @@ function paneAt(boxes: readonly PaneBox[], y: number): PaneBox {
 }
 
 /** The magnet's sensitivity in pixels: a UI default, shown in the panel. Blank (null) turns the magnet off. */
-export const MAGNET_SENSITIVITY_DEFAULT = 8;
+const MAGNET_SENSITIVITY_DEFAULT = 8;
 /** Distance in pixels a brush stroke samples its next point at. */
 const BRUSH_STEP_PX = 3;
 /** A press that travels more than this many pixels is a pan or a drag, never a click. */

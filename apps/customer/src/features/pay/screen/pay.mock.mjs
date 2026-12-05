@@ -42,8 +42,8 @@ const space = (id, assetId, balance, over = {}) => ({
   ...over,
 });
 
-export const startingBalances = () => ({ USDT: '1000.5', ETH: '0.25', BTC: '0' });
-export const spacesFor = (balances) => [
+const startingBalances = () => ({ USDT: '1000.5', ETH: '0.25', BTC: '0' });
+const spacesFor = (balances) => [
   space(SPACE.usdt, 'USDT', balances.USDT),
   space(SPACE.eth, 'ETH', balances.ETH),
   space(SPACE.btc, 'BTC', balances.BTC),
