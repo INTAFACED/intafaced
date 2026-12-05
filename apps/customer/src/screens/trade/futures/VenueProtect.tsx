@@ -322,6 +322,7 @@ export function ProtectDialog({
           triggerSource: p.triggerSource,
           triggerPrice: canonical(trigger),
           clientOrderId,
+          ...(p.venueClientOrderId ? { replaces: p.venueClientOrderId } : {}),
           signer: chosen.signer,
         }),
       );

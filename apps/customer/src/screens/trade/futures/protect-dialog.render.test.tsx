@@ -492,7 +492,13 @@ describe('ProtectDialog moving a stop places the new one before cancelling the o
     await flush();
 
     expect(order).toEqual(['place', 'cancel']);
-    expect(createProtection.mock.calls[0]?.[0]).toMatchObject({ kind: 'stop_loss', triggerPrice: '2400', quantity: '0.3', side: 'sell' });
+    expect(createProtection.mock.calls[0]?.[0]).toMatchObject({
+      kind: 'stop_loss',
+      triggerPrice: '2400',
+      quantity: '0.3',
+      side: 'sell',
+      replaces: '0x01',
+    });
     expect(run).toHaveBeenCalledWith({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: 'protection:stop-2300' });
     expect(host.querySelector('[data-testid="protection-refusal"]')).toBeNull();
   });
