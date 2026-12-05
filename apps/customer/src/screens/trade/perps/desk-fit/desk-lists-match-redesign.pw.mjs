@@ -19,7 +19,7 @@ useDemoNode();
 async function openDesk(page, width, height, { wallet = true } = {}) {
   await page.setViewportSize({ width, height });
   await prepareDemoPage(page, { signedIn: true, ...(wallet ? { node: node.url } : {}), refusal: REFUSAL });
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   if (wallet) await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 }
