@@ -102,7 +102,6 @@ export function SpacesRoom({ open, search }: { open: (spec: ActionSpec) => void;
                       {rows.length ? (
                         <Table
                           caption={copyText('rooms.your.spaces')}
-                          dense
                           rows={rows}
                           rowKey={(space) => space.id}
                           rowMarks={(space) => ({ 'data-testid': 'money-space', 'data-space': space.id })}
@@ -134,7 +133,7 @@ export function SpacesRoom({ open, search }: { open: (spec: ActionSpec) => void;
                               align: 'end',
                               cell: (space) => (
                                 <div className="lt-lines">
-                                  <span className="lt-mono lt-nowrap">
+                                  <span className="lt-mono">
                                     {space.goalTarget === null ? <spaceCopy.Copy k="noGoal" /> : funds(space.goalTarget, space.assetId)}
                                   </span>
                                   <GoalProgress balance={space.balance} target={space.goalTarget} assetId={space.assetId} />
@@ -146,7 +145,7 @@ export function SpacesRoom({ open, search }: { open: (spec: ActionSpec) => void;
                               label: copyText('rooms.bank.lock'),
                               cell: (space) => (
                                 <div className="lt-lines">
-                                  <span className="lt-mono lt-nowrap">{date(space.lockedUntil)}</span>
+                                  <span className="lt-mono">{date(space.lockedUntil)}</span>
                                   <dl className="lt-kv">
                                     <EarlyUnlock space={space} />
                                   </dl>
