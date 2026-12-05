@@ -14,6 +14,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { BOX_HISTORY_KEEP_MS, BOX_WEIGHT_BUDGET, type VenueLane } from './budget.js';
 import type { FetchLike, HyperliquidNonceSource, HyperliquidTestnetOptions, VenueWeightMinute } from './core.js';
+import { isJourneyRead, JOURNEY_READ_HEADER, journeyRead } from './journey-read.js';
 import { HL_TESTNET_API_URL } from './signing.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
 
@@ -222,8 +223,10 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
     const lane: VenueLane = req.headers[VENUE_LANE_HEADER] === 'person' ? 'person' : 'background';
     req.on('end', () => {
       const path = url.pathname;
+      const answer = () =>
+        answerUserVenue(venue, info, { method: req.method ?? 'GET', path, rawBody: Buffer.concat(chunks).toString('utf8') });
       lanes.run(lane, () =>
-        answerUserVenue(venue, info, { method: req.method ?? 'GET', path, rawBody: Buffer.concat(chunks).toString('utf8') })
+        (req.headers[JOURNEY_READ_HEADER] === '1' ? journeyRead.run(true, answer) : answer())
           .then(([status, payload]) => {
             res.writeHead(status, { 'content-type': 'application/json' });
             res.end(userVenueAnswerJson(payload));
@@ -298,6 +301,7 @@ export async function startHyperliquidVenueServer(
     ...(opts.nonceSource ? { nonceSource: opts.nonceSource } : {}),
     ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
     ...(opts.perpDexs ? { perpDexs: opts.perpDexs } : {}),
+    ownRead: isJourneyRead,
   });
   // The venue names no deposit route: a deposit to it is a bridge transfer on Arbitrum Sepolia, which this adapter
   // does not read yet (`depositRoutes` is not offered), so the app shows none rather than a guessed address.
