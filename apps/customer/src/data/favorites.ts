@@ -17,8 +17,8 @@ import { useSession } from '../features/session/session';
 import { callAs, type ApiClient } from '../shared/api';
 import { useEventListener } from '../shared/outside';
 
-export const FAVORITES_KEY_PREFIX = 'trade-favorites:';
-export const GUEST = 'guest';
+const FAVORITES_KEY_PREFIX = 'trade-favorites:';
+const GUEST = 'guest';
 
 export function favoritesKey(userId: string | null | undefined): string {
   return `${FAVORITES_KEY_PREFIX}${userId ?? GUEST}`;

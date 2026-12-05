@@ -9,7 +9,7 @@ import type { RuleCondition, RuleGroup, RuleNode } from '@intafaced/contracts/ca
 export type Place = readonly number[];
 
 /** A new condition: the account type, which every account has. The founder changes it before trying the rule. */
-export const NEW_CONDITION: RuleCondition = { kind: 'condition', field: 'accountType', is: 'individual' };
+const NEW_CONDITION: RuleCondition = { kind: 'condition', field: 'accountType', is: 'individual' };
 
 export const emptyRule = (): RuleGroup => ({ kind: 'group', op: 'and', parts: [] });
 

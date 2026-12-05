@@ -9,7 +9,7 @@
  * Identity has no list or read-back for approvals, so the desk can only act on an approval BY ID, and keeps a
  * log of what this browser tab did (sessionStorage, this session only) so the operator can see their own actions.
  */
-import { isUuid, isVersion, type Validated } from './restrictions';
+import { isUuid, type Validated } from './restrictions';
 
 export const RESTRICTION_ACTION_TYPE = 'account.trading_restriction';
 export const RESTRICTION_TARGET_SERVICE = 'svc-trade';
@@ -20,11 +20,11 @@ const bad = (code: string, message: string): { ok: false; code: string; message:
 const HASH = /^sha256:[a-f0-9]{64}$/;
 export const isPayloadHash = (v: unknown): v is string => typeof v === 'string' && HASH.test(v);
 /** Approval ids are opaque strings (1..128). */
-export const isApprovalId = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.trim().length <= 128;
+const isApprovalId = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.trim().length <= 128;
 
 // ── Plain words for the service's own refusal codes ─────────────────────────
 
-export const APPROVAL_CODE_WORDS: Record<string, string> = {
+const APPROVAL_CODE_WORDS: Record<string, string> = {
   'action_approval.same_person': 'The person who proposed this cannot approve or reject it. A different signed-in operator must do it.',
   'action_approval.payload_mismatch':
     'The hash you reviewed is not the hash of the change that was proposed. Nothing was approved. Get the exact change from the proposer.',
@@ -102,8 +102,6 @@ export function validateApply(body: Record<string, unknown>): Validated<{ approv
   if (!isUuid(body.requestId)) return bad('trade_ops.request_id_invalid', 'The request id must be a UUID.');
   return { ok: true, value: { approvalId: (body.approvalId as string).trim(), requestId: body.requestId } };
 }
-export { isVersion };
-
 // ── This session's own actions (kept in the tab, never sent anywhere) ───────
 
 export interface ApprovalLogEntry {

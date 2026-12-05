@@ -12,7 +12,7 @@ import type { DeskSpec } from './types';
 export const COMMON_SECTION_IDS = ['overview', 'items', 'failures', 'limits', 'halt', 'approvals', 'audit', 'exports'] as const;
 export type CommonSectionId = (typeof COMMON_SECTION_IDS)[number];
 
-export const COMMON_SECTION_TITLES: Readonly<Record<CommonSectionId, string>> = {
+const COMMON_SECTION_TITLES: Readonly<Record<CommonSectionId, string>> = {
   overview: 'Overview',
   items: 'Items',
   failures: 'Failures',
