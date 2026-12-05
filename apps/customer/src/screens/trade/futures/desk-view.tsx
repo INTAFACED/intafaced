@@ -47,3 +47,15 @@ export function limitTimeInForce(chosen: DeskOrderDefaults | undefined, offered:
   const pick = chosen?.timeInForce;
   return pick !== undefined && offered.includes(pick) ? pick : (offered[0] ?? 'GTC');
 }
+
+/**
+ * The time in force a limit on the ticket's market starts on, and so the price Shift+B and the book's Long limit key
+ * use: the one chosen on the ticket for itself when the market offers it, else the saved default (limitTimeInForce).
+ */
+export function ticketTimeInForce(
+  chosen: VenueTimeInForce | null,
+  defaults: DeskOrderDefaults | undefined,
+  offered: readonly VenueTimeInForce[],
+): VenueTimeInForce {
+  return chosen !== null && offered.includes(chosen) ? chosen : limitTimeInForce(defaults, offered);
+}

@@ -1,6 +1,6 @@
 /** The futures desk's venue ticket: direction, type, size (typed or from risk), leverage, exits, the pre-trade checklist and Review. */
 import { useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
-import { limitTimeInForce, useBalance, useDeskView } from './desk-view';
+import { ticketTimeInForce, useBalance, useDeskView } from './desk-view';
 import { DecimalInput, Disclosure, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
 import { Button, Checkbox, Field, Segmented, Select, Switch, useToastIfAny } from '@intafaced/ui/lit';
 import { useLocation } from '../../../app/location';
@@ -111,6 +111,8 @@ export function Ticket({
   side,
   setSide,
   disabled,
+  chosenTif,
+  chooseTif,
   handle,
 }: {
   status: VenueUp;
@@ -122,6 +124,12 @@ export function Ticket({
   side: 'buy' | 'sell';
   setSide: (s: 'buy' | 'sell') => void;
   disabled: boolean;
+  /**
+   * The time in force chosen on the ticket for this market, or null for the saved default. The desk keeps it, so the
+   * book's Long limit key reads the same one Shift+B does.
+   */
+  chosenTif: VenueTimeInForce | null;
+  chooseTif: (tif: VenueTimeInForce) => void;
   handle?: Ref<TicketHandle>;
 }) {
   const { t } = futuresVenueCopy.useCopy();
@@ -131,9 +139,7 @@ export function Ticket({
   const tellRefused = (code: string | undefined, message: string) =>
     view.events?.answered({ kind: 'refused', code, message, beforeWallet: true });
   const here = useLocation();
-  const [chosenTif, setChosenTif] = useState<VenueTimeInForce | null>(null);
-  const limitTif =
-    chosenTif !== null && market.timeInForce.includes(chosenTif) ? chosenTif : limitTimeInForce(view.orders, market.timeInForce);
+  const limitTif = ticketTimeInForce(chosenTif, view.orders, market.timeInForce);
   const [routed, setRouted] = useState<{ intent: OrderIntent; route: RoutePreview; worth: string | null } | null>(null);
   const [type, setType] = useState<'limit' | 'market'>(
     market.orderTypes.includes('limit') || !market.orderTypes.includes('market') ? 'limit' : 'market',
@@ -1068,7 +1074,7 @@ export function Ticket({
               value={limitTif}
               options={market.timeInForce.map((x) => ({ value: x, label: t(`tif_${x}`) }))}
               onChange={(next) => {
-                setChosenTif(next as VenueTimeInForce);
+                chooseTif(next as VenueTimeInForce);
                 clearChecks();
               }}
             />
