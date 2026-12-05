@@ -310,11 +310,11 @@ describe('the asset the room moves is the venue’s own (#13164)', () => {
       ],
     },
   };
-  const client = (down: string | null = null) =>
-    ({
-      rest: async (path: string, schema: { parse: (v: unknown) => unknown }) =>
-        path === down ? { ok: false, reason: 'unreachable', message: 'down' } : { ok: true, data: schema.parse(answers[path]) },
-    }) as unknown as ApiClient;
+  const client = (down: string | null = null) => {
+    const rest: ApiClient['rest'] = async (path, schema) =>
+      path === down ? { ok: false, reason: 'unreachable', message: 'down' } : { ok: true, data: schema.parse(answers[path]) };
+    return { rest } as ApiClient;
+  };
 
   it('the figure is the free balance of the asset the venue withdraws, never spot USDC', async () => {
     const account = createVenueAccountApi(client());
