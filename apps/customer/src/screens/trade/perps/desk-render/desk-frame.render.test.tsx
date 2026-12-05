@@ -4,7 +4,7 @@ import {
   host,
   root,
   render,
-  today,
+  unframed,
   perps,
   type Entry,
   textOf,
@@ -33,9 +33,10 @@ describe('/trade/perps, the new perp desk', () => {
     expect(keys()).not.toContain('Make a wallet to trade');
   });
 
-  it('shows on its default preset every name of the selector contract that today’s venue desk shows, none in a hidden tab', () => {
-    render(today());
-    const shownToday = entries.filter((e) => found(host, e));
+  // The widgets laid out flat show every name they draw; the frame must not leave one in a hidden tab or out of reach.
+  it('shows on its default preset every name of the selector contract that its widgets draw unframed, none in a hidden tab', () => {
+    render(unframed());
+    const drawn = entries.filter((e) => found(host, e));
     act(() => root!.unmount());
     setRoot(null);
     // A window wide enough for the book beside the chart.
@@ -43,23 +44,23 @@ describe('/trade/perps, the new perp desk', () => {
       (media) => ({ matches: true, media, addEventListener() {}, removeEventListener() {} }) as never,
     );
     render(perps());
-    // The desk's ticket opens on Limit, as the redesign does; today's opens on Market, so its worst price is one press away.
-    const shownOnLimit = shownToday.filter((e) => found(host, e));
+    // The desk's ticket opens on Limit, as the redesign does, so a Market name such as the worst price is one press away.
+    const shownOnLimit = drawn.filter((e) => found(host, e));
     press(host.querySelector('[data-testid="venue-order-types"] [role="combobox"]'));
     press([...host.querySelectorAll('[data-testid="venue-order-types"] [role="option"]')].find((o) => o.textContent === 'Market'));
     // The fields the desk keeps behind its one More order options key are one press away.
     press([...host.querySelectorAll('[data-testid="venue-ticket"] button')].find((b) => b.textContent === 'More order options'));
-    // Today's resting types not offered are buttons; the desk lists them, refused, in its one Order type list.
+    // Resting types not offered are listed, refused, in the desk's one Order type list.
     press(host.querySelector('[data-testid="venue-order-types"] [role="combobox"]'));
     const listed = [...host.querySelectorAll('[data-testid="venue-order-types"] [role="option"][aria-disabled="true"]')].map(
       (o) => o.textContent ?? '',
     );
-    const missing = shownToday
+    const missing = drawn
       .filter((e) => !found(host, e) && !shownOnLimit.includes(e) && !listed.some((o) => e.name && o.startsWith(`${e.name}:`)))
       .map((e) => `${e.kind} ${e.role ?? ''} ${e.name ?? ''}`.trim());
     expect(missing).toEqual([]);
     // Not vacuous: the desk's own widgets carry a good share of the contract's names.
-    expect(shownToday.length).toBeGreaterThan(40);
+    expect(drawn.length).toBeGreaterThan(40);
   });
 
   it('docks the account over the markets, the chart over the positions and the ticket over the recent orders, with resizable borders', () => {
