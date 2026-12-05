@@ -2477,7 +2477,7 @@ export const needsJourneys = (pull, files) => namesSteps(pull?.title ?? '') || j
  * `files` are the change's paths; `headCi` the text of ci.yml at the head (null when it has none); `going` what
  * inputsGoing returns; `appOnly` what sealApp says of the default branch's ruleset (false unless read so). Pure.
  */
-export function sealNow({ files, headCi, going, verdict = false, appOnly = false }) {
+export function sealNow({ files, headCi, going, verdict = false, appOnly = false, draft = false }) {
   const gh = (files ?? []).filter((f) => f.startsWith('.github/'));
   if (gh.length && !appOnly)
     return {
@@ -2486,6 +2486,12 @@ export function sealNow({ files, headCi, going, verdict = false, appOnly = false
     };
   if (!appOnly && !String(headCi ?? '').includes(`name: ${CI_JOBS_NAME}`))
     return { now: true, why: "the head's ci.yml still names its seal job `CI merge seal` on a pull request" };
+  // A draft with no verdict on its head, while the ruleset takes the seal from its App alone: it can't merge, so nothing
+  // is judged until `gh pr ready` starts the CI review, whose Start the seal starts this run (sealedOnReview). Sealed now,
+  // it waited in its job polling its inputs for up to an hour (waitStep): 28 of the 34 seals waiting at 00:28 UTC on
+  // 5 Dec 2026 were drafts' (INTAFACED/project-state#4332). A draft with a verdict on its head is re-judged as before.
+  if (draft && appOnly && !verdict)
+    return { now: false, why: "a draft, which can't merge: `gh pr ready` starts the CI review, whose end starts the seal" };
   if (!going.length) return { now: true, why: 'every input on this head has finished' };
   // A verdict already on the head (an edit, a reopen): judge again at once, so the old verdict never stands while an
   // input is re-running (CI review on e1ba6699: an edit naming a red step must never merge on the earlier green).
@@ -2947,12 +2953,14 @@ async function sealNowStep({ repo, token }) {
   }
   // The changed paths just read are the ones readGoing would read again (intafaced#13349).
   const going = await readGoing({ get, repo, sha: HEAD_SHA, pulls: [pull], filesOf: async () => files });
+  const draft = pull?.draft === true;
   const v = sealNow({
     files,
     headCi,
     going,
     appOnly,
-    verdict: going.length ? (await readVerdicts({ get, repo, sha: HEAD_SHA, want: 'any' })).any : false,
+    draft,
+    verdict: going.length || (draft && appOnly) ? (await readVerdicts({ get, repo, sha: HEAD_SHA, want: 'any' })).any : false,
   });
   console.log(`${v.now ? 'seals now' : 'waits'}: ${v.why}`);
   if (GITHUB_OUTPUT) writeFileSync(GITHUB_OUTPUT, `now=${v.now}\n`, { flag: 'a' });

@@ -64,8 +64,20 @@ export const protocolVenueWalletConnectionSchema = z.object({
   /** Always false: the connection stores an address, never a key that can move the wallet's funds. */
   holdsKey: z.literal(false),
 });
+/**
+ * The wallet the account made (svc-protocol's embedded wallet record), with svc-protocol's own verdict on it: the answer
+ * `venueWallet.check` gives before a signed action on it, so the page and the server never disagree. `live` with or
+ * without a signed connection; `disconnected` once the person disconnected it (a revoked row refuses every signed action
+ * until it signs again); `blocked` while the wallet sanctions list would refuse it (listed, or the list is blank).
+ */
+export const protocolVenueWalletMadeSchema = z.object({
+  address: z.string(),
+  status: z.enum(['live', 'disconnected', 'blocked']),
+});
 export const protocolVenueWalletStatusOutputSchema = z.object({
   connections: z.array(protocolVenueWalletConnectionSchema),
+  /** Null when the account made no wallet, or when no verdict was read (an older reply): only `connections` decide then. */
+  made: protocolVenueWalletMadeSchema.nullable().default(null),
 });
 export const protocolVenueWalletAddressInputSchema = z.object({ address });
 export const protocolVenueWalletDisconnectedOutputSchema = z.object({ address: z.string(), disconnected: z.literal(true) });
@@ -101,3 +113,4 @@ export const protocolVenueWalletScreenOutputSchema = z.object({
 });
 
 export type ProtocolVenueWalletConnection = z.infer<typeof protocolVenueWalletConnectionSchema>;
+export type ProtocolVenueWalletMade = z.infer<typeof protocolVenueWalletMadeSchema>;
