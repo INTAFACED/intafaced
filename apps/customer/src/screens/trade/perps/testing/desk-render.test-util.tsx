@@ -420,9 +420,7 @@ afterEach(() => {
     root = null;
     act(() => mounted.unmount());
   }
-  host.remove();
   document.body.innerHTML = '';
-  // A layout switched puts it in the address: each test starts on a bare one.
   history.replaceState(null, '', '/');
 });
 
