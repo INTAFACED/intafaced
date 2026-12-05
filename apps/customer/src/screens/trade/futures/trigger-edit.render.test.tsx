@@ -111,7 +111,6 @@ describe('a stop-loss resting on the venue', () => {
         <OrdersTable
           orders={{ venueId: 'test', value: [stop], asOf: '2026-12-02T00:00:00.000Z' }}
           test
-          cancelled={[]}
           onCancel={() => {}}
           onEdit={() => {}}
         />,

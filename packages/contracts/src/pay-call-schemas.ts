@@ -165,7 +165,7 @@ export const RAIL_CAPABILITIES = [
  *   absent  — nothing is behind this rail at all. Every call refuses. The rail is
  *             registered so the core can name it and say why it cannot be used.
  *
- * ── WHY THERE ARE THREE, AND WHY THERE USED TO BE TWO ────────────────────────
+ * ── WHY THERE ARE THREE, AND WHY THERE USED TO BE TWO
  *
  * `ChainPosture` in `chain-port.ts` has had three values from the start, and its
  * comment says why: *"a sandbox succeeds and an absent chain must refuse."*
@@ -179,7 +179,7 @@ export const RAIL_CAPABILITIES = [
  * requires the distinction: *"Make `RailMode` carry `absent` distinctly, or state
  * in the type why it may not."* This is it carrying it.
  *
- * ── WHAT THE COLLAPSE ACTUALLY COST, CONCRETELY ──────────────────────────────
+ * ── WHAT THE COLLAPSE ACTUALLY COST, CONCRETELY
  *
  * It was not only a reporting blur. `defaultChainFor` gives `staging`/`prod` an
  * `UnconfiguredChain` when nothing is configured — that is the DESIGNED
@@ -195,7 +195,7 @@ export const RAIL_CAPABILITIES = [
  * crypto call refuses by name with `chain.not_configured`, and the override stays
  * unset and meaningful.
  *
- * ── THE PROPERTY THAT MUST SURVIVE EVERY FUTURE EDIT ─────────────────────────
+ * ── THE PROPERTY THAT MUST SURVIVE EVERY FUTURE EDIT
  *
  * SANDBOX IS NEVER REPORTABLE AS LIVE, BY ANY COLLAPSE, AT ANY LAYER. Widening
  * this type does not touch that: `isLive` is `mode === 'live'` and nothing else,
@@ -275,7 +275,7 @@ export const PERMISSION_AREAS = [
 /**
  * THE PAYFAC SURFACE (§6.1) — sub-merchant trees and the permissions over them.
  *
- * ══ AUTHORIZATION IS ENFORCED HERE, NOT DOCUMENTED HERE ══════════════════════
+ * ══ AUTHORIZATION IS ENFORCED HERE, NOT DOCUMENTED HERE
  *
  * Every procedure below does the same three things in the same order, and none
  * of them is optional:
@@ -298,7 +298,7 @@ export const PERMISSION_AREAS = [
  * entirely. The scope says what kind of caller this is; the tree says what they
  * can reach; and only the principal decides which node they are.
  *
- * ══ WHY ITS OWN ROUTER FILE ══════════════════════════════════════════════════
+ * ══ WHY ITS OWN ROUTER FILE
  *
  * Merged into the pay router with `mergeRouters` in `index.ts`, the same way
  * `merchant-state-router.ts` is, so there is still one wire surface and the edge

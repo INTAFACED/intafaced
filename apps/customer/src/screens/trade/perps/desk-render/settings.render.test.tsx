@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, deskState, host, root, render, today, perps } from '../testing/desk-render.test-util';
+import { mockState, deskState, host, root, render, perps } from '../testing/desk-render.test-util';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act } from 'react';
@@ -12,16 +12,14 @@ describe('/trade/perps, its settings on the desk', () => {
   const cell = (name: string) =>
     host.querySelector(`[data-testid="venue-blotter"] [data-symbol="BTC-PERP"] [data-cell="${name}"]`)?.textContent;
 
-  // The desk chooses from its Order type list; today's desk keeps a button per type.
+  // The desk chooses from its one Order type list.
   const limit = () => {
     const types = host.querySelector('[data-testid="venue-ticket"] [data-testid="venue-order-types"]')!;
-    const list = types.querySelector<HTMLButtonElement>('[role="combobox"]');
-    if (!list) return act(() => [...types.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Limit')!.click());
-    act(() => list.click());
+    act(() => types.querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
     act(() => [...types.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === 'Limit')!.click());
   };
 
-  it('privacy mode masks the positions’ profit or loss and margin on this desk, and nothing on today’s futures desk', () => {
+  it('privacy mode masks the positions’ profit or loss and margin on this desk', () => {
     render(perps());
     expect(cell('unrealised')).not.toBe(HIDDEN_MASK);
     expect(cell('margin')).not.toBe(HIDDEN_MASK);
@@ -33,13 +31,10 @@ describe('/trade/perps, its settings on the desk', () => {
     expect(cell('entry')).toBe(HIDDEN_MASK);
     expect(cell('liquidation')).toBe(HIDDEN_MASK);
     expect(cell('mark')).toBe('60000');
-    act(() => root!.unmount());
-    render(today());
-    expect(cell('unrealised')).not.toBe(HIDDEN_MASK);
   });
 
   // The Order column's venue balances and the ladder's account day P&L are balances and profit or loss too.
-  it('privacy mode masks the venue balances and the account’s day and open P&L on this desk, and nothing on today’s desk', async () => {
+  it('privacy mode masks the venue balances and the account’s day and open P&L on this desk', async () => {
     // The venue's own answer: J-derivatives-03's account holds 50 spot USDC before its first order.
     mockState.balances = (await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 2 })).balances;
     render(perps());
@@ -59,12 +54,9 @@ describe('/trade/perps, its settings on the desk', () => {
     expect(open()).toBe(HIDDEN_MASK);
     // Not a balance: the asset stays named.
     expect(host.querySelector('[data-testid="venue-balances"] [data-asset="USDC"]')?.textContent).toContain('USDC');
-    act(() => root!.unmount());
-    render(today());
-    expect(host.querySelector('[data-testid="venue-balances"] [data-asset="USDC"] [data-cell="free"]')?.textContent).toBe('50');
   });
 
-  it('a limit order takes the account’s perpetual time in force when the market offers it, and says so; today’s desk is unchanged', () => {
+  it('a limit order takes the account’s perpetual time in force when the market offers it, and says so', () => {
     deskState.value = { orders: { perpetual: { timeInForce: 'IOC' } } };
     render(perps());
     limit();
@@ -77,10 +69,6 @@ describe('/trade/perps, its settings on the desk', () => {
     render(perps());
     limit();
     expect(host.querySelector('[data-testid="venue-ticket-tif"]')?.getAttribute('data-value')).toBe('GTC');
-    act(() => root!.unmount());
-    render(today());
-    limit();
-    expect(host.querySelector('[data-testid="venue-ticket-tif"]')).toBeNull();
   });
 
   // The ticket's time-in-force row is a choice for this order, of only what the venue offers; the default stays.

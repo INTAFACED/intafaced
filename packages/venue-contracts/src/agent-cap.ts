@@ -18,9 +18,7 @@ import {
 /**
  * THE AGENT CAP — the most an agent key may commit, checked before it signs.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHY THE CAP IS OURS, AND WHY IT BINDS
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * A venue agent key (Hyperliquid `approveAgent`) can trade the account it was
  * approved for and nothing else: it can never withdraw or approve (the venue's
@@ -66,9 +64,7 @@ import {
  * never drops a signed order that can still land or be resent.
  */
 
-// ════════════════════════════════════════════════════════════════════════════
 // THE CAP
-// ════════════════════════════════════════════════════════════════════════════
 
 export interface AgentCap {
   /** The agent's own venue sub-account under the person's wallet. The only account the agent key may trade. */
@@ -171,9 +167,7 @@ export function assertAgentFundingWithinCap(cap: AgentCap, movedIn: Amount, move
   }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // THE ORDER CHECK — pure, on the venue's record and what we signed
-// ════════════════════════════════════════════════════════════════════════════
 
 /** The venue's record the order check reads, each as the venue reported it. */
 export interface AgentCapSnapshot {
@@ -337,7 +331,6 @@ export function checkAgentOrderWithinCap(
     return div(mul(o.notional, BPS_OF_1X, 'ceil'), parseAmount(String(leverageOf(o.symbol))), 'ceil');
   };
 
-  // ── what this action commits ───────────────────────────────────────────
   let commitment = ZERO;
   let replaced: UserVenueOrder | null = null;
   if (intent.kind === 'amend_order') {
@@ -368,7 +361,6 @@ export function checkAgentOrderWithinCap(
   }
   if (!levCut && compare(commitment, ZERO) === 0) return NOTHING;
 
-  // ── what is in use ─────────────────────────────────────────────────────
   // This action's own key: what it already holds (its resting order, and every earlier signature under it not
   // yet settled) is set apart, because whichever lands, the key holds at most the largest of them and this one.
   const self = prepared.venueClientOrderId ?? replaced?.venueClientOrderId ?? null;
@@ -438,9 +430,7 @@ export function checkAgentOrderWithinCap(
   return { commitment, inUse, room };
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // THE DRAIN BOUNDS — the owner's limits on any one agent order
-// ════════════════════════════════════════════════════════════════════════════
 
 /**
  * The owner's bounds on every agent order, on top of the person's cap. The cap bounds how much the assistant can put at
@@ -538,9 +528,7 @@ export function checkAgentOrderWithinBounds(
   }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // THE SIGNER — the only way the agent key signs
-// ════════════════════════════════════════════════════════════════════════════
 
 /** The account's leverage read, as the venue records it (`null` when none is set). */
 export interface AgentCapLeverageRead {

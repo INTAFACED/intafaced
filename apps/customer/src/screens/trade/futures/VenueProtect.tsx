@@ -21,9 +21,11 @@ import {
   type ProtectionView,
   type VenueLegOutcome,
   type VenueMarket,
+  type VenueFill,
   type VenuePosition,
   type VenuePreview,
 } from '../../../features/trade/venue-api';
+import { lostStop } from './lost-stop';
 import {
   AsOfLine,
   Known,
@@ -174,6 +176,7 @@ export function ProtectDialog({
   venueName,
   run,
   onClose,
+  fills = null,
 }: {
   market: VenueMarket;
   /** The venue's position now; null once it is gone. */
@@ -184,6 +187,8 @@ export function ProtectDialog({
   venueName: string;
   run: RunAction;
   onClose: () => void;
+  /** The account's fills, to tell when the open position began (lost-stop.ts); null or absent: no lost stop is claimed. */
+  fills?: readonly VenueFill[] | null;
 }) {
   const { t } = venueProtectCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -214,6 +219,7 @@ export function ProtectDialog({
   const quantityValue = sizeToClose(typedQuantity, size);
   const covers = size && quantityValue.trim() ? coverage(quantityValue, size) : null;
   const mine = (list.data?.protections ?? []).filter((p) => p.symbol === market.symbol);
+  const lost = position ? lostStop(position, mine, fills) : null;
 
   async function arm() {
     if (busy.current) return;
@@ -404,6 +410,7 @@ export function ProtectDialog({
         ) : null}
         <section className="lt-stack" aria-label={t('Listed title')} data-testid="protection-list">
           <h3 className="lt-panel-title">{t('Listed title')}</h3>
+          {lost ? <LostStopWarning stop={lost} testId="protection-lost-stop" /> : null}
           {list.failure ? (
             <p className="lt-callout lt-callout-bad">{list.failure.message}</p>
           ) : mine.length === 0 ? (
@@ -849,5 +856,16 @@ export function ReverseDialog({
         ) : null}
       </div>
     </Sheet>
+  );
+}
+
+/** A position that had a stop and has none now: said on its row and in its Exit orders. */
+export function LostStopWarning({ stop, testId }: { stop: ProtectionView; testId: string }) {
+  const { t } = venueProtectCopy.useCopy();
+  const price = stop.currentTrigger ?? stop.triggerPrice;
+  return (
+    <p className="lt-callout lt-callout-bad" role="alert" data-testid={testId} data-protection={stop.id}>
+      {price === null ? t('Lost stop no price') : t('Lost stop', { price: displayAmount(price) })}
+    </p>
   );
 }

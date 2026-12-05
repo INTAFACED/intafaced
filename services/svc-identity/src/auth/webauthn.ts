@@ -97,8 +97,6 @@ const CHALLENGE_BYTES = 32;
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
 const TIMEOUT_MS = 60_000;
 
-// ── base64url ────────────────────────────────────────────────────────────────
-
 export function b64urlEncode(buf: Uint8Array | Buffer): string {
   return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
@@ -108,8 +106,6 @@ export function b64urlDecode(input: string): Buffer {
   const pad = padded.length % 4 === 0 ? '' : '='.repeat(4 - (padded.length % 4));
   return Buffer.from(padded + pad, 'base64');
 }
-
-// ── challenge store ──────────────────────────────────────────────────────────
 
 export type ChallengeKind = 'registration' | 'authentication' | 'step-up' | 'second-step' | 'owner-proof';
 
@@ -229,8 +225,6 @@ export class SqlChallengeStore implements ChallengeStorePort {
 
 export { DEFAULT_TTL_MS as CHALLENGE_DEFAULT_TTL_MS };
 
-// ── options ──────────────────────────────────────────────────────────────────
-
 export function generateChallenge(): string {
   return b64urlEncode(randomBytes(CHALLENGE_BYTES));
 }
@@ -312,8 +306,6 @@ export function createAuthenticationOptions(
     userVerification: 'required',
   };
 }
-
-// ── verification ─────────────────────────────────────────────────────────────
 
 export class WebAuthnError extends Error {
   constructor(
@@ -602,8 +594,6 @@ export async function verifyAuthenticationResponse(
 
   return { newCounter: parsed.counter };
 }
-
-// ── test/authenticator helpers (also used by the service tests) ──────────────
 
 /** Build a COSE_Key for an ES256 P-256 public JWK. */
 export function coseKeyFromJwk(jwk: { x: string; y: string }): Buffer {

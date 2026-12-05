@@ -154,6 +154,8 @@ export interface ProtectionView {
   readonly agentPermission: { readonly agentAddress: string } | null;
   readonly clientOrderId: string;
   readonly actionKey: string | null;
+  /** When our record of it was stored: the order before it was signed, or the engine stop when armed; `null` if unread. */
+  readonly placedAt: string | null;
 }
 
 export type ProtectionCreated =
@@ -1304,6 +1306,7 @@ function engineView(row: EngineProtection, order: UserVenueOrder | null): Protec
     agentPermission: { agentAddress: row.agentAddress },
     clientOrderId: row.clientKey,
     actionKey: null,
+    placedAt: row.createdAt.toISOString(),
   };
 }
 
@@ -1349,5 +1352,6 @@ function venueView(o: VenueOrderByKey): ProtectionView | null {
     agentPermission: null,
     clientOrderId: m[2]!,
     actionKey: o.actionKey,
+    placedAt: o.placedAt?.toISOString() ?? null,
   };
 }

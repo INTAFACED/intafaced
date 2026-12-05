@@ -19,6 +19,7 @@ import {
   ipLines,
   presetScopes,
   readDeveloperKeys,
+  readHasPasskey,
   readKeyScopes,
   readKeySubaccounts,
   type Factor,
@@ -45,20 +46,32 @@ const PRESET_SUMMARY: Record<Preset, ApiKeysPlainKey> = {
 };
 
 /** `subaccounts` null: they could not be read, so the form makes a key for this account only and says so. */
-type Ready = { keys: ApiKeyList['keys']; cap: ApiKeyList['cap']; scopes: ApiKeyScopeEntry[]; subaccounts: Subaccount[] | null };
+type Ready = {
+  keys: ApiKeyList['keys'];
+  cap: ApiKeyList['cap'];
+  scopes: ApiKeyScopeEntry[];
+  subaccounts: Subaccount[] | null;
+  passkey: boolean | null;
+};
 
 async function readForm(api: ReturnType<typeof useSession>['api'], signal: AbortSignal): Promise<ApiResult<Ready>> {
-  const [keys, scopes, subaccounts] = await Promise.all([
+  const [keys, scopes, subaccounts, passkey] = await Promise.all([
     readDeveloperKeys(api, signal),
     readKeyScopes(api, signal),
     readKeySubaccounts(api, signal),
+    readHasPasskey(api, signal),
   ]);
   if (!keys.ok) return keys;
   if (!scopes.ok) return scopes;
   // Choosing a sub-account is optional: a failed read leaves the form open for a key of this account.
   return {
     ok: true,
-    data: { ...keys.data, scopes: scopes.data.scopes, subaccounts: subaccounts.ok ? subaccounts.data : null },
+    data: {
+      ...keys.data,
+      scopes: scopes.data.scopes,
+      subaccounts: subaccounts.ok ? subaccounts.data : null,
+      passkey: passkey.ok ? passkey.data : null,
+    },
   };
 }
 
@@ -192,7 +205,7 @@ export function ApiKeyCreate() {
       </div>
     );
 
-  const { keys, cap, scopes, subaccounts } = resource.data;
+  const { keys, cap, scopes, subaccounts, passkey } = resource.data;
   const capped = capRefusal(cap);
   const cappedBy = capped ? 'api-key-capped' : undefined;
   // A key for an organisation (DV-console-01): opened from that organisation's area on the key page. The form says so,
@@ -268,6 +281,14 @@ export function ApiKeyCreate() {
             {capped && (
               <p id={cappedBy} role="status">
                 {t(capped)}
+              </p>
+            )}
+            {passkey === false && (
+              <p role="status" data-testid="api-keys__needs-passkey">
+                {t('needsPasskey')}{' '}
+                <a className="lt-link" href="/uc/safe">
+                  {t('needsPasskeyLink')}
+                </a>
               </p>
             )}
             <Field label={t('name')} hint={t('nameHint')} name="name" autoComplete="off" maxLength={64} />

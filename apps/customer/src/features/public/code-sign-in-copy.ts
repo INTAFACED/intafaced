@@ -25,6 +25,14 @@ const messages = {
   'auth.too_many_attempts': 'Too many tries. Try again in {minutes} min.',
   'auth.mfa_required': 'The code is right. This account also needs its authenticator code: enter it and sign in again.',
   'auth.mfa_invalid': 'That authenticator code did not work, or it was already used. Wait for the next one.',
+  needPasskey: 'The code is right. Now confirm with one of your passkeys.',
+  needCodeOrPasskey:
+    'The code is right. This account also needs its second step: enter its authenticator code, or confirm with one of your passkeys.',
+  usePasskey: 'Use your passkey',
+  passkeyStopped: 'The passkey did not answer. Try again, or sign in with the code again.',
+  'auth.webauthn_invalid':
+    'That passkey is not one this account signs in with. Sign in with the code again, then use one of your own passkeys.',
+  'auth.second_step_expired': 'This sign-in step timed out. Sign in with the code again.',
   'auth.account_frozen':
     'This account is frozen. Sign-in and money actions are paused. Only support can lift a freeze, so contact them to ask why.',
   closed: 'This account is closed. A closed account cannot be reopened. Contact support if you have a question about it.',
