@@ -39,7 +39,10 @@ vi.mock('../../../features/protocol/wallet/use-polled', () => ({
     reload: () => undefined,
   }),
 }));
-const rest = vi.hoisted(() => ({ fn: (() => undefined) as unknown as (...args: unknown[]) => Promise<unknown> }));
+const rest = vi.hoisted(() => {
+  const fn: (...args: unknown[]) => Promise<unknown> = async () => undefined;
+  return { fn };
+});
 vi.mock('../../../features/session/session', () => ({
   useSession: () => ({ userId: 'u-test', api: { rest: (...args: unknown[]) => rest.fn(...args) } }),
 }));

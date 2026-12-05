@@ -181,7 +181,8 @@ describe('the review is cancelled while Confirm asks the venue again', () => {
       release();
       await gate;
     });
-    await new Promise((r) => setTimeout(r, 20));
+    // Every step Confirm would take after the preview (signing, then the send) runs on promises: let them all settle.
+    for (let turn = 0; turn < 10; turn += 1) await act(async () => undefined);
     expect(run).not.toHaveBeenCalled();
   });
 });
