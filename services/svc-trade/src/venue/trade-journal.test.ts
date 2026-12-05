@@ -368,6 +368,57 @@ describe('trade journal: every figure of a closed trade, against the hand-worked
     expect(plannedLevels(trip, [trigger('BTC-PERP', 'sell', 'stop_loss', '100', at('10:03:00'), null)]).stop).toBeNull();
   });
 
+  it('an entry the venue filled in pieces keeps the stop and target placed after it; one placed after the next order is not its own', () => {
+    // A market short of 3 filled at once in three pieces, as Hyperliquid reports them (one time, one client order id), and
+    // a limit short of 3 whose pieces came minutes apart. Both bought back by another order at 10:05:20.
+    const short = (entryId: string | null, times: readonly string[]) =>
+      roundTrips(
+        [
+          ...times.map((t, i) =>
+            fill({
+              fillId: `p${i}`,
+              venueClientOrderId: entryId,
+              symbol: 'BTC-PERP',
+              side: 'sell',
+              price: a('100'),
+              amount: a('1'),
+              filledAt: at(t),
+            }),
+          ),
+          fill({
+            fillId: 'px',
+            venueClientOrderId: 'c-exit',
+            symbol: 'BTC-PERP',
+            side: 'buy',
+            price: a('98'),
+            amount: a('3'),
+            realisedPnl: a('6'),
+            filledAt: at('10:05:20'),
+          }),
+        ],
+        new Map(),
+      )[0]!;
+    const orders = [
+      trigger('BTC-PERP', 'buy', 'stop_loss', '104', at('10:00:33'), null),
+      trigger('BTC-PERP', 'buy', 'take_profit', '90', at('10:00:34'), null),
+    ];
+    const atOnce = ['10:00:30', '10:00:30', '10:00:30'];
+    for (const trip of [
+      short('c-entry', atOnce),
+      // An order sent without a client order id (from another app): its pieces share their time.
+      short(null, atOnce),
+      short('c-entry', ['10:00:30', '10:00:31', '10:02:00']),
+    ]) {
+      const levels = plannedLevels(trip, orders);
+      expect(levels).toEqual({ stop: a('104'), target: a('90'), laterStops: [] });
+      // 1R = |100 − 104| × 3 = 12; R = 6 / 12.
+      const t = journalTrade(trip, levels, { candles: [], funding: [] });
+      expect([t.plannedStop, t.risk, t.rMultiple, t.rMissing]).toEqual(['104', '12', '0.5', null]);
+    }
+    const late = [trigger('BTC-PERP', 'buy', 'stop_loss', '104', at('10:05:21'), null)];
+    expect(plannedLevels(short('c-entry', atOnce), late).stop).toBeNull();
+  });
+
   it('candles missing are "incomplete": no MAE or MFE in place of a figure, never 0', () => {
     const trip = roundTrips(btcFills, new Map())[0]!;
     // The venue no longer holds the 10:00 minute; or its 10:05 candle does not hold the exit fill's price.
