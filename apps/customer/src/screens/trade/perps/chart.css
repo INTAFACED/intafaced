@@ -578,7 +578,7 @@
   }
   /* The plot's height and the readout's two lines are held while the candles are read, so nothing below them jumps. */
   .pdc-main > .chart-body {
-    min-block-size: 20.5rem;
+    min-block-size: 18rem;
   }
   .order-bar > .ohlc:empty {
     min-block-size: 3rem;

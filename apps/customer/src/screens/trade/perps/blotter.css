@@ -415,35 +415,3 @@
     }
   }
 }
-
-/* A phone, or a narrow window: each key of the order ticket and the positions takes a press 44px tall (3.1429rem at the
-   desk's 14px root) at the size it is drawn, in an unseen box that tall over it (issue 13112; the ticket's rows are
-   spaced for it in ticket.css). A disclosure's key is the kit's, already that tall, its ::after its + mark. A position's
-   keys that fold onto a second line sit 44px apart, centre to centre (each is 2rem tall), so their boxes never meet. */
-.pd {
-  --pd-touch: 3.1429rem;
-}
-@container room (max-width: 1023px) {
-  .pd
-    :is([data-testid='perps-ticket'], .pd-blotter, .lo-ticket-top)
-    :is(button, [role='tab'], [role='radio']):not(.lt-disclosure-head > button) {
-    position: relative;
-  }
-  .pd
-    :is([data-testid='perps-ticket'], .pd-blotter, .lo-ticket-top)
-    :is(button, [role='tab'], [role='radio']):not(.lt-disclosure-head > button)::after {
-    content: '';
-    position: absolute;
-    inset-inline: 0;
-    inset-block: min(0rem, calc((100% - var(--pd-touch)) / 2));
-  }
-  .pd-blotter td[data-cell='actions'] > bdi {
-    row-gap: calc(var(--pd-touch) - 2rem);
-  }
-}
-/* A phone: the table's settings key has a row of its own, as tall as its press, so the table's scroll box cuts none of it. */
-@container room (max-width: 599px) {
-  .pd-blotter .lt-table-tools {
-    min-block-size: var(--pd-touch);
-  }
-}
