@@ -1005,8 +1005,9 @@ function DecimalBox({
         const box = e.currentTarget;
         const raw = box.value;
         const read = readTypedDecimal(raw, { precision });
-        if (finerThanPrecision(read)) {
-          keepCaretAfterRefusedKey(box, raw, draft?.text ?? value);
+        const shown = draft?.text ?? value;
+        if (finerThanPrecision(read, raw, shown)) {
+          keepCaretAfterRefusedKey(box, raw, shown);
           return;
         }
         const kept = draftAfterTyping(raw, read, { precision });

@@ -141,6 +141,21 @@ describe('DecimalInput when it does not take what is typed', () => {
     expect(page.querySelector('output')!.textContent).toBe('12.55');
   });
 
+  it('a deletion is never refused, even when what is left has more decimals than it takes', async () => {
+    const page = draw(<Amount initial="" precision={2} />);
+    const box = page.querySelector('input')!;
+    await typeKeys(box, '1,000');
+    expect(box.value).toBe('1,000');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, ',000');
+      box.setSelectionRange(0, 0);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(box.value).toBe(',000');
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(page.querySelector('output')!.textContent).toBe('');
+  });
+
   it('a keystroke it takes moves the caret on by one, where it was typed', async () => {
     const page = draw(<Amount />);
     const box = page.querySelector('input')!;

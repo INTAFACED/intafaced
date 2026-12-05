@@ -30,10 +30,11 @@ export function draftAfterTyping(raw: string, read: TypedDecimal, opts: DecimalO
 /**
  * Digits finer than the field's precision cannot be typed (J-cex-spot-04 #3: "finer digits cannot be typed"): the
  * keystroke that adds one ("20.15" where the tick is 0.1) is refused and the box keeps exactly what it showed, so it
- * never stands for a different number. Every later digit typed after it is finer still, so none joins on.
+ * never stands for a different number. Every later digit typed after it is finer still, so none joins on. Only a
+ * keystroke that adds text is refused: a deletion is never undone, so a refused draft can always be emptied.
  */
-export function finerThanPrecision(read: TypedDecimal): boolean {
-  return 'refused' in read && read.refused === 'decimals';
+export function finerThanPrecision(read: TypedDecimal, raw: string, shown: string): boolean {
+  return 'refused' in read && read.refused === 'decimals' && raw.length > shown.length;
 }
 
 /** Puts the caret back where the person typed once React has drawn the refused keystroke's box back to `shown`. */

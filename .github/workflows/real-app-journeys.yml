@@ -1124,7 +1124,7 @@ jobs:
     needs: [touch, journeys]
     if: always()
     runs-on: ubuntu-24.04
-    timeout-minutes: 80 # healthy run: a few minutes; the shard download may wait up to 65 for a spent API budget to reset
+    timeout-minutes: 100 # healthy run: a few minutes; the shard download may take up to 20 and the verdict wait up to 61 for a spent API budget to reset
     env:
       JOURNEYS_TARGET: ${{ needs.touch.outputs.target }}
       NOTHING: ${{ needs.touch.outputs.mode == 'none' }}
@@ -1247,10 +1247,14 @@ jobs:
         if: always() && env.NOTHING != 'true'
         continue-on-error: true
         run: pnpm turbo run build --filter=@intafaced/contracts --filter=@intafaced/i18n
+      # A spent hourly API budget is waited out once (tooling/ci/api-budget.mjs), never read as an unreadable list: on main
+      # runs 18408 and 18441 (4 and 5 Dec 2026) it failed at once, so each wrote an incomplete set-aside list and
+      # project-state's count of proven steps read missing until a later run finished (project-state row d99).
       - name: Verdict against the list of steps not built yet
         if: always() && env.NOTHING != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          API_BUDGET_WAIT_MIN: 61
         run: node tooling/ci/journey-verdict.mjs --report "$RUNNER_TEMP/journeys/report.json" --fetch --set-aside-out "$RUNNER_TEMP/journeys/set-aside.json" --history-out "$RUNNER_TEMP/journeys/pass-history.json"
       # The steps whose screens no link path reaches from the front page or Home on the hosted beta's build
       # (tooling/ci/menu-reach.mjs, from the crawl menu-reach.pw.mjs records), kept beside the report for the count. It
