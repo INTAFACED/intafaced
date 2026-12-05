@@ -133,6 +133,41 @@ test("each test check runs its package's own vitest from that package, with no p
   });
 });
 
+test("a push that changes a file the futures selector list is built from runs that list's own test; any other push doesn't", async () => {
+  const { changesTheList } = await import('../../apps/customer/scripts/futures-selectors-reads.mjs');
+  const planned = (changed) =>
+    plan({ changed, present: changed, formatExts: [], registries: [], has: all, changesFuturesList: changesTheList }).find(
+      (c) => c.id === 'futures selectors',
+    );
+  for (const f of [
+    'apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs',
+    'apps/customer/tests/real-app/futures-desk.mjs',
+    'apps/customer/tests/real-app/venue-hl.mjs',
+    'apps/customer/scripts/futures-selectors.json',
+  ]) {
+    const c = planned([f]);
+    assert.ok(c, f);
+    assert.deepEqual(
+      [c.cwd, ...c.cmd.slice(0, 3)],
+      ['apps/customer', 'node_modules/.bin/vitest', 'run', 'scripts/futures-selectors.test.mjs'],
+    );
+    assert.match(c.fix, /^node apps\/customer\/scripts\/futures-selectors\.mjs --write/);
+  }
+  for (const f of [
+    'apps/customer/tests/real-app/J-bank-31.pw.mjs',
+    'apps/customer/src/a.tsx',
+    'apps/customer/tests/real-app/sub/venue.mjs',
+  ])
+    assert.equal(planned([f]), undefined, f);
+  // Without the predicate (a repo without the list) nothing is planned.
+  assert.equal(
+    plan({ changed: ['apps/customer/tests/real-app/futures-desk.mjs'], present: [], formatExts: [], registries: [], has: all }).find(
+      (c) => c.id === 'futures selectors',
+    ),
+    undefined,
+  );
+});
+
 test('a recording names its part as render.compare names it', () => {
   assert.equal(partOfFile('root.html'), '/');
   assert.equal(partOfFile('trade__spot__BTC-USDT.html'), '/trade/spot/BTC-USDT');

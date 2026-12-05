@@ -10,7 +10,7 @@
  *   format              prettier --check on the changed files                      `pnpm format:check`
  *   dead-code           knip on the workspaces the push changes (dead-code.mjs --changed)  the dead-code gate (Doctrine gates)
  *   procedure registry  each package's procedure-registry.mjs --check              procedure-registry.test.ts
- *   recorded calls, ui tokens, ops-desk catalog: the one test file, after the turbo-cached build its
+ *   recorded calls, ui tokens, ops-desk catalog, futures selectors: the one test file, after the turbo-cached build its
  *                       package's tests need                                       the Tests job
  *   render record       render.compare.tsx, only on the parts the change most likely redraws (at most MAX_PARTS)
  *   tooling tests       each changed tooling test file, each changed tooling/**\/x.mjs's own x.test.mjs and its folder's  the tooling-tests gate
@@ -126,6 +126,7 @@ export function plan({
   workspaces = [],
   siblings = () => [],
   jobs = null,
+  changesFuturesList = () => false,
 }) {
   const checks = [];
   const fmt = new RegExp(`\\.(?:${formatExts.join('|')})$`);
@@ -204,6 +205,18 @@ export function plan({
         '@intafaced/admin',
         'src/lib/ops-desk/catalog.test.ts',
         "point each read named above at a query its service's router has, or add the query",
+      ),
+    );
+  // The futures desk's selector contract: its checked-in list is built from the futures journeys and their helpers
+  // (apps/customer/scripts/futures-selectors-reads.mjs), so a push of one of them alone can leave it stale. Its test
+  // builds the list as CI does (the tester walk's entries kept from the list), so it can't refuse what CI passes.
+  if (tests && changed.some(changesFuturesList) && has('apps/customer/scripts/futures-selectors.test.mjs'))
+    checks.push(
+      vitest(
+        'futures selectors',
+        '@intafaced/customer',
+        'scripts/futures-selectors.test.mjs',
+        'node apps/customer/scripts/futures-selectors.mjs --write, then commit the list it writes',
       ),
     );
   if ((customer || ui) && has('apps/customer/src/app/render-record/render.compare.tsx'))
@@ -600,6 +613,9 @@ async function main() {
       }
     },
     jobs: localJobs(),
+    changesFuturesList: has('apps/customer/scripts/futures-selectors-reads.mjs')
+      ? (await import('../../apps/customer/scripts/futures-selectors-reads.mjs')).changesTheList
+      : undefined,
   });
   const bug = await bugCheck({ git, has, from: base, changedStatus, branches: flag('--branches') });
   if (bug) checks.push(bug);
