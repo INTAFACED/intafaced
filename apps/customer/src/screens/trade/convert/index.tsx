@@ -19,6 +19,7 @@ import { TradingHoldReason } from '../../../features/account/TradingHoldReason';
 import { useSession } from '../../../features/session/session';
 import { createToolApi } from '../../../features/trade/tool-api';
 import { useVenueMode } from '../../../features/trade/use-venue-mode';
+import { VenueReconnecting } from '../../../features/trade/venue-loading';
 import { shownCode } from '../../../shared/reference';
 import { AssetPicker, type PickerItem } from '../buy/AssetPicker';
 import { usePendingNote } from '../buy/order-flow';
@@ -113,6 +114,7 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
   else if (venue.mode === 'checking')
     card = (
       <div data-testid="cvt-card--skeleton" className="lt-stack" aria-busy="true">
+        <VenueReconnecting mode={venue} />
         <Skeleton shape="form" count={4} />
       </div>
     );
