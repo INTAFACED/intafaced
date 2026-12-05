@@ -8,6 +8,8 @@
 //! `bank.transfer.sched:<scheduleId>:<occurrence>`; both come from the same (schedule, occurrence) pair, and the
 //! occurrence from the order's start and cadence alone (`calendar`).
 
+use std::cell::Cell;
+
 use postgres::{GenericClient, Row, Transaction};
 use service_kit::edge::Principal;
 use service_kit::json::Json;
@@ -855,25 +857,33 @@ fn drive(d: &Deps<'_>, s: &Schedule, max_catch_up: i64) -> Result<Vec<Outcome>, 
     Ok(outcomes)
 }
 
-fn exec_rows(
-    tx: &mut Transaction<'_>,
-    s: &Schedule,
-    n: i32,
-) -> Result<Option<(String, String, Amount)>, Refusal> {
+/// An occurrence's claim as it stands, locked.
+struct ExecRow {
+    id: String,
+    status: String,
+    amount: Amount,
+    /// `Some(in_flight)` once a post was attempted: `true` while that post may still land.
+    attempt: Option<bool>,
+}
+
+fn exec_rows(tx: &mut Transaction<'_>, s: &Schedule, n: i32) -> Result<Option<ExecRow>, Refusal> {
     let rows = tx
         .query(
-            "SELECT id::text, status::text, amount::text FROM bank.transfer_executions \
+            "SELECT id::text, status::text, amount::text, post_attempted_at IS NOT NULL, \
+                    COALESCE(post_attempted_at > now() - make_interval(secs => $3::int8), false) \
+               FROM bank.transfer_executions \
              WHERE schedule_id = $1::text::uuid AND occurrence = $2 FOR UPDATE",
-            &[&s.id, &n],
+            &[&s.id, &n, &super::holds::POST_IN_FLIGHT_BOUND_SECONDS],
         )
         .map_err(|e| pg(&e))?;
     rows.first()
         .map(|r| {
-            Ok((
-                r.get::<_, String>(0),
-                r.get::<_, String>(1),
-                parse_amount(&r.get::<_, String>(2)).map_err(Refusal::Other)?,
-            ))
+            Ok(ExecRow {
+                id: r.get::<_, String>(0),
+                status: r.get::<_, String>(1),
+                amount: parse_amount(&r.get::<_, String>(2)).map_err(Refusal::Other)?,
+                attempt: r.get::<_, bool>(3).then(|| r.get::<_, bool>(4)),
+            })
         })
         .transpose()
 }
@@ -905,23 +915,29 @@ fn mark_rejected(tx: &mut Transaction<'_>, exec: &str, code: &str) -> Result<Out
 
 /// What a run to another person is refused with as a one-off send would be: the occurrence is consumed as rejected with
 /// that code (never retried every pass), unless an earlier attempt already moved the money.
-const RUN_REFUSALS: [&str; 7] = [
+const RUN_REFUSALS: [&str; 8] = [
     "bank.capability_inactive",
     "bank.capability_required",
     "bank.kyc_gates_unset",
+    "bank.extra_controls_pending",
     "bank.personal_transfer_limit_exceeded",
     "bank.personal_transfer_daily_limit_exceeded",
     super::terms::TERMS_UNSET,
     super::terms::FEE_UNWIRED,
 ];
 
-/// `fireOccurrence`: claim occurrence `n` under the order's row lock (a locked row is another pass: `busy`), then settle
-/// it. A locked or archived space, or a person who may not send or receive, consumes the occurrence as rejected, unless
-/// an earlier attempt already moved the money, which is recovered as settled.
+/// `fireOccurrence`: claim occurrence `n` under the order's row lock (a locked row is another pass: `busy`), check it,
+/// commit the attempt, then post it. A locked or archived space, or a person who may not send or receive, consumes the
+/// occurrence as rejected, unless an earlier attempt already moved the money, which is recovered as settled.
+///
+/// The attempt (`post_attempted_at`) is committed before the post: it is the run's counted reservation against the
+/// sender's daily limit, so a rollback after the ledger commits never leaves a payment uncounted, and while it is
+/// younger than the in-flight bound an absent ledger key proves nothing, so the occurrence stays pending rather than
+/// being refused (project-state#4442).
 fn fire(d: &Deps<'_>, s: &Schedule, n: i64) -> Result<Outcome, Refusal> {
     let now = d.now;
     let occ = i32::try_from(n).map_err(|e| Refusal::Other(e.to_string()))?;
-    in_tx(d.store, |tx| {
+    let claim = in_tx(d.store, |tx| {
         let live = tx
             .query(
                 "SELECT status::text, amount::text FROM bank.scheduled_transfers WHERE id = $1::text::uuid \
@@ -930,10 +946,10 @@ fn fire(d: &Deps<'_>, s: &Schedule, n: i64) -> Result<Outcome, Refusal> {
             )
             .map_err(|e| pg(&e))?;
         let Some(live) = live.first() else {
-            return Ok(Outcome::Busy);
+            return Ok(Claim::Done(Outcome::Busy));
         };
         let active = live.get::<_, String>(0) == "active";
-        let (exec, claim_amount) = if active {
+        let (exec, claim_amount, created, attempt) = if active {
             let amount = parse_amount(&live.get::<_, String>(1)).map_err(Refusal::Other)?;
             let claimed = tx
                 .query(
@@ -944,18 +960,33 @@ fn fire(d: &Deps<'_>, s: &Schedule, n: i64) -> Result<Outcome, Refusal> {
                 )
                 .map_err(|e| pg(&e))?;
             match claimed.first() {
-                Some(r) => (r.get::<_, String>(0), amount),
+                Some(r) => (r.get::<_, String>(0), amount, true, None),
                 None => match exec_rows(tx, s, occ)? {
-                    Some((id, status, a)) if status == "pending" => (id, a),
-                    _ => return Ok(Outcome::AlreadyFired),
+                    Some(e) if e.status == "pending" => (e.id, e.amount, false, e.attempt),
+                    _ => return Ok(Claim::Done(Outcome::AlreadyFired)),
                 },
             }
         } else {
             match exec_rows(tx, s, occ)? {
-                Some((id, status, a)) if status == "pending" => (id, a),
-                _ => return Ok(Outcome::Stopped),
+                Some(e) if e.status == "pending" => (e.id, e.amount, false, e.attempt),
+                _ => return Ok(Claim::Done(Outcome::Stopped)),
             }
         };
+        // An earlier attempt: settled if its post landed; while it may still land, the occurrence waits; past the
+        // bound with nothing under its key it is dead, and its reservation goes before this attempt is checked.
+        if let Some(in_flight) = attempt {
+            if let Some(o) = recover_landed(d, tx, s, n, &exec, claim_amount)? {
+                return Ok(Claim::Done(o));
+            }
+            if in_flight {
+                return Ok(Claim::Done(Outcome::Busy));
+            }
+            tx.execute(
+                "UPDATE bank.transfer_executions SET post_attempted_at = NULL WHERE id = $1::text::uuid",
+                &[&exec],
+            )
+            .map_err(|e| pg(&e))?;
+        }
         let sides = (|| -> Result<(Space, Space), Refusal> {
             let from = resolve_for_debit(tx, &s.from_space_id, now)?;
             let to = resolve_for_credit(d, tx, &s.to_space_id, Some(&from.user_id), None)?;
@@ -978,6 +1009,31 @@ fn fire(d: &Deps<'_>, s: &Schedule, n: i64) -> Result<Outcome, Refusal> {
                     claim_amount,
                     now,
                 )?;
+                // The sender's own extra checks: a run above their allowance is refused as a one-off send is.
+                super::safety::assert_extras_allow(
+                    d.w.extras.as_ref(),
+                    &from.user_id,
+                    &to.user_id,
+                    &from.asset_id,
+                    claim_amount,
+                )?;
+                // A recipient who holds payments from strangers for their answer: a one-off send waits in its hold, but a
+                // run has no send row a hold can wait on, so it pays nothing in. Money the partner bank holds is never
+                // held, as for a one-off send.
+                if d.custody.bank_for(&from.user_id).is_none()
+                    && super::holds::holds_from(
+                        tx,
+                        super::holds::hold_days(d),
+                        &from.user_id,
+                        &to.user_id,
+                    )?
+                {
+                    return Err(crate::partner::refuse(
+                        "bank.recipient_cannot_receive",
+                        "This person holds payments from people they have never paid until they answer, and a standing \
+                         order's run cannot wait for that answer: nothing was sent. Send them a one-off payment instead.",
+                    ));
+                }
             }
             Ok((from, to))
         })();
@@ -992,36 +1048,115 @@ fn fire(d: &Deps<'_>, s: &Schedule, n: i64) -> Result<Outcome, Refusal> {
                         | "bank.sender_cannot_send"
                 ) || RUN_REFUSALS.contains(&e.row.code) =>
             {
-                let key = bank_transfer_key("sched", &s.id, n);
-                if let Some(p) = d.custody.bank_for(&s.user_id) {
-                    if let Some(prior) = p.move_by_key(&key) {
-                        let from_acc = space::get(tx, &s.from_space_id)?.partner_account();
-                        let to_acc = space::get(tx, &s.to_space_id)?.partner_account();
-                        if prior.from != from_acc
-                            || prior.to != to_acc
-                            || prior.amount != claim_amount
-                        {
-                            return Err(booked_conflict(&s.id));
-                        }
-                        return mark_settled(tx, &exec, &Made::Partner(prior));
-                    }
-                } else if let Some(prior) = d.ledger.tx_by_key(&key).map_err(Refusal::Other)? {
-                    return mark_settled(tx, &exec, &Made::Ledger(prior.id));
+                if let Some(o) = recover_landed(d, tx, s, n, &exec, claim_amount)? {
+                    return Ok(Claim::Done(o));
                 }
-                return mark_rejected(tx, &exec, e.row.code);
+                return mark_rejected(tx, &exec, e.row.code).map(Claim::Done);
             }
             Err(e) => return Err(e),
         };
-        let order = Schedule {
+        tx.execute(
+            "UPDATE bank.transfer_executions SET post_attempted_at = now() WHERE id = $1::text::uuid",
+            &[&exec],
+        )
+        .map_err(|e| pg(&e))?;
+        Ok(Claim::Go(Box::new(Attempt {
+            exec,
+            created,
             amount: claim_amount,
-            ..s.clone()
-        };
-        settle(d, tx, &exec, &order, &from, &to, n)
-    })
+            from,
+            to,
+        })))
+    })?;
+    let Attempt {
+        exec,
+        created,
+        amount,
+        from,
+        to,
+    } = match claim {
+        Claim::Done(o) => return Ok(o),
+        Claim::Go(a) => *a,
+    };
+    let order = Schedule {
+        amount,
+        ..s.clone()
+    };
+    let unposted = Cell::new(false);
+    let settled = in_tx(d.store, |tx| {
+        let still = tx
+            .query(
+                "SELECT status::text FROM bank.transfer_executions WHERE id = $1::text::uuid FOR UPDATE",
+                &[&exec],
+            )
+            .map_err(|e| pg(&e))?;
+        if still.first().map(|r| r.get::<_, String>(0)).as_deref() != Some("pending") {
+            return Ok(Outcome::AlreadyFired);
+        }
+        settle(d, tx, &exec, &order, &from, &to, n, &unposted)
+    });
+    if settled.is_err() && unposted.get() {
+        // The ledger proved this attempt posted nothing: the claim goes back to how this pass found it.
+        with(d.store, |c| {
+            let undo = if created {
+                "DELETE FROM bank.transfer_executions WHERE id = $1::text::uuid AND status = 'pending'"
+            } else {
+                "UPDATE bank.transfer_executions SET post_attempted_at = NULL \
+                 WHERE id = $1::text::uuid AND status = 'pending'"
+            };
+            c.execute(undo, &[&exec]).map_err(|e| pg(&e))?;
+            Ok(())
+        })?;
+    }
+    settled
+}
+
+/// What the claim's transaction decided: an outcome already, or an attempt committed and ready to post.
+enum Claim {
+    Done(Outcome),
+    Go(Box<Attempt>),
+}
+
+/// A committed attempt: the claim, whether this pass made it, and what it moves between.
+struct Attempt {
+    exec: String,
+    created: bool,
+    amount: Amount,
+    from: Space,
+    to: Space,
+}
+
+/// An earlier attempt's movement under the occurrence's key, recovered as settled; `None` when nothing is there.
+fn recover_landed(
+    d: &Deps<'_>,
+    tx: &mut Transaction<'_>,
+    s: &Schedule,
+    n: i64,
+    exec: &str,
+    amount: Amount,
+) -> Result<Option<Outcome>, Refusal> {
+    let key = bank_transfer_key("sched", &s.id, n);
+    if let Some(p) = d.custody.bank_for(&s.user_id) {
+        if let Some(prior) = p.move_by_key(&key) {
+            let from_acc = space::get(tx, &s.from_space_id)?.partner_account();
+            let to_acc = space::get(tx, &s.to_space_id)?.partner_account();
+            if prior.from != from_acc || prior.to != to_acc || prior.amount != amount {
+                return Err(booked_conflict(&s.id));
+            }
+            return mark_settled(tx, exec, &Made::Partner(prior)).map(Some);
+        }
+    } else if let Some(prior) = d.ledger.tx_by_key(&key).map_err(Refusal::Other)? {
+        return mark_settled(tx, exec, &Made::Ledger(prior.id)).map(Some);
+    }
+    Ok(None)
 }
 
 /// `settle`: post the occurrence. Too little money is an ordinary outcome, recorded and consumed (a bills pot with the
 /// fallback on is topped up from the main account first and tried once more); any other failure rolls the claim back.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the occurrence's parts and the flag a proven-unposted failure raises"
+)]
 fn settle(
     d: &Deps<'_>,
     tx: &mut Transaction<'_>,
@@ -1030,7 +1165,12 @@ fn settle(
     from: &Space,
     to: &Space,
     n: i64,
+    unposted: &Cell<bool>,
 ) -> Result<Outcome, Refusal> {
+    let failed = |f: &PostFailure| {
+        unposted.set(f.proves_not_committed());
+        ledger_fail(f)
+    };
     let partner = d.custody.bank_for(&from.user_id);
     let to_partner = d.custody.bank_for(&to.user_id);
     if partner.is_some() || to_partner.is_some() {
@@ -1064,13 +1204,13 @@ fn settle(
                 Err(f) if f.insufficient() => {
                     return mark_rejected(tx, exec, moves::LEDGER_INSUFFICIENT);
                 }
-                Err(f) => return Err(ledger_fail(&f)),
+                Err(f) => return Err(failed(&f)),
             }
         }
         Err(f) if f.code() == Some(super::NO_PARTNER_BANK) => {
             return mark_rejected(tx, exec, super::NO_PARTNER_BANK);
         }
-        Err(f) => return Err(ledger_fail(&f)),
+        Err(f) => return Err(failed(&f)),
     };
     mark_settled(tx, exec, &Made::Ledger(posted.id))
 }

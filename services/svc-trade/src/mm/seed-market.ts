@@ -330,8 +330,6 @@ export function summarizeSeedMarket(result: SeedMarketResult): string {
   return `seed ok mid=${result.mid} resting=${resting}/${result.placements.length}`;
 }
 
-// ── Cancel / reseed lifecycle ────────────────────────────────────────────────
-
 export interface CancelSeedSpec {
   marketId: string;
   baseAsset: string;

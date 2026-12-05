@@ -23,7 +23,7 @@ import { VenueExecutionRefused } from './venue.js';
  *     while doing nothing reports fills that never happened. Whoever wires
  *     execution later has to delete a throw to do it, and that is the point.
  *
- * ── Health, and what "latency grading" actually measures ────────────────────
+ * ── Health, and what "latency grading" actually measures
  *
  * §27 asks for adapters "continuously scored — round-trip, book staleness,
  * reject rates". What is scored here is round-trip and staleness of OUR LAST

@@ -127,8 +127,6 @@ export class BankTransferSandboxAdapter implements RailAdapter {
     return { ok: true };
   }
 
-  // ── Test controls ──────────────────────────────────────────────────────────
-
   /** The next rail call fails, once. */
   failNext(code = 'bank.unavailable', reason = 'Simulated bank failure'): void {
     this.forcedFailure = { code, reason };
@@ -159,8 +157,6 @@ export class BankTransferSandboxAdapter implements RailAdapter {
     this.transfers.set(event.railRef, list);
     return true;
   }
-
-  // ── The interface ──────────────────────────────────────────────────────────
 
   /**
    * Before anything has arrived: `pending`, with the reference the payer quotes. Once the transfers to that reference
@@ -304,8 +300,6 @@ export class BankTransferSandboxAdapter implements RailAdapter {
     const timestamp = Math.floor(at.getTime() / 1000).toString();
     return { headers: { 'x-bank-signature': signPayload(this.options.secret, timestamp, body), 'x-bank-timestamp': timestamp }, body };
   }
-
-  // ── internals ──────────────────────────────────────────────────────────────
 
   private transfersIn(ref: string, assetId: string): InboundTransfer[] {
     return (this.transfers.get(ref) ?? []).filter((t) => t.assetId === assetId);
