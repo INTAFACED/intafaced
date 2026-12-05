@@ -65,6 +65,18 @@ describe('rows', () => {
     expect(rowOf('PURR-USDC', LISTING).kind).toBe('spot');
   });
 
+  it('prices a spot pair, which has no mark, at its last price, with its 24h move (#13386)', () => {
+    const read = { symbol: 'PURR-USDC', last: '4.5795', change24h: '0.0453', changePct24h: '0.00999' } as TickerRow;
+    expect(rowOf('PURR-USDC', [market('PURR-USDC', 'spot')], { 'PURR-USDC': read })).toMatchObject({
+      price: '4.5795',
+      mark: '4.5795',
+      dayChange: '0.0453',
+      dayChangePct: '0.00999',
+    });
+    // A market with a mark keeps it.
+    expect(rowOf('BTC-PERP', LISTING, { 'BTC-PERP': { ...read, symbol: 'BTC-PERP' } }).mark).toBe('97000.5');
+  });
+
   it('keeps a saved symbol the venue no longer lists, unlisted, with no figure', () => {
     expect(rowOf('BTC/USDT', LISTING)).toMatchObject({ kind: 'unlisted', market: null, price: null, mark: null, symbol: 'BTC/USDT' });
   });
