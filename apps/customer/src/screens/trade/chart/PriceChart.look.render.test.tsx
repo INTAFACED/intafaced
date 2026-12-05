@@ -54,6 +54,7 @@ function fakeSeries(kind: unknown): Series & Record<string, unknown> {
     applyOptions: (o: Record<string, unknown>) => void s.applied.push(o),
     createPriceLine: (o: Record<string, unknown>) => (s.lines.push(o), o),
     removePriceLine: (o: Record<string, unknown>) => void s.lines.splice(s.lines.indexOf(o), 1),
+    attachPrimitive: () => undefined,
   };
   series.push(s);
   return s;
@@ -172,7 +173,7 @@ describe('the desk chart draws the account’s chart look', () => {
     expect(chartMade.timeScale?.borderVisible).toBe(false);
   });
 
-  it('with the default look, draws as before: a free crosshair, both gridlines, zoom at the pointer, the price line and label', async () => {
+  it('with the default look: a free crosshair, both gridlines, zoom at the pointer, the price line and label, candles with their border (#13058)', async () => {
     await draw(DEFAULT_CHART_LOOK);
     expect(lastChart()).toMatchObject({
       crosshair: { mode: 0 },
@@ -185,7 +186,7 @@ describe('the desk chart draws the account’s chart look', () => {
       title: '',
       upColor: UP,
       downColor: DOWN,
-      borderVisible: false,
+      borderVisible: true,
       borderUpColor: UP,
       borderDownColor: DOWN,
       wickVisible: true,
@@ -216,7 +217,7 @@ describe('the desk chart draws the account’s chart look', () => {
     ['no price label', { mainPriceLabel: false }, { priceLineVisible: true, lastValueVisible: false }],
     ['the name beside the label', { mainName: true }, { title: 'BTC-PERP' }],
     ['no candle body', { candleBody: false }, { upColor: 'transparent', downColor: 'transparent' }],
-    ['the candle border', { candleBorder: true }, { borderVisible: true, borderUpColor: UP, borderDownColor: DOWN }],
+    ['no candle border', { candleBorder: false }, { borderVisible: false, borderUpColor: UP, borderDownColor: DOWN }],
     ['no wicks', { candleWick: false }, { wickVisible: false }],
   ] as const)('%s reaches the main series in place', async (_name, patch, expected) => {
     await draw(DEFAULT_CHART_LOOK);

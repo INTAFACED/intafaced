@@ -12,7 +12,7 @@ export { vipApplicationsSchema } from '@intafaced/contracts/customer-public-vip-
 export type VipApplications = z.infer<typeof vipApplicationsSchema>;
 export type VipApplication = z.infer<typeof applicationSchema>;
 
-export const VIP_APPLICATIONS = '/vip/applications';
+const VIP_APPLICATIONS = '/vip/applications';
 
 export const vipApplicationsFetcher =
   (api: ApiClient): Fetcher<VipApplications> =>
@@ -41,7 +41,7 @@ export async function vipRequestId(bytes: Uint8Array, fileName: string, note: st
 }
 
 /** The type a browser names a file by; one it cannot name is sent as unknown, and the service refuses it by name. */
-export const fileType = (file: { type: string }): string => file.type.trim() || 'application/octet-stream';
+const fileType = (file: { type: string }): string => file.type.trim() || 'application/octet-stream';
 
 export async function sendVipApplication(
   api: ApiClient,

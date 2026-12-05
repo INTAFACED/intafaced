@@ -12,21 +12,22 @@ import { useContext, useEffect, useRef } from 'react';
 import { ChartLookContext, studySeriesLook } from '../chart-look';
 import type { ChartHost, ChartSeries } from '../chart-host';
 import { priceFormat } from '../../trade/chart/chart-data';
+import { colourVar } from './catalogue';
 import type { SeriesOut } from './compute';
 import { NO_PANES, type PaneLayout } from './model';
 import { boxColours } from '../../../shared/box-colours';
 
-/** The colour a token resolves to in the chart's box (the `--if-*` custom properties). Empty when the token is not set. */
-export function colorOf(box: Element, token: string): string {
+/** The colour a token resolves to in the chart's box (`colourVar`). Empty when the token is not set. */
+function colorOf(box: Element, token: string): string {
   try {
-    return boxColours(box)(`--if-${token}`);
+    return boxColours(box)(colourVar(token));
   } catch {
     return '';
   }
 }
 
 /** The study group a series belongs to: the part of its key before the first colon (a study id has no colon). */
-export const groupOf = (series: SeriesOut): string => series.key.split(':')[0]!;
+const groupOf = (series: SeriesOut): string => series.key.split(':')[0]!;
 
 /**
  * What one drawn layout holds: the host it is on, the layout's signature, its series in order, its indicator panes and

@@ -110,6 +110,29 @@ export async function routeDeskSettings(page, namespace = 'trade.desk.settings',
 }
 
 /**
+ * The venue's public chart reads, which the demo world leaves unanswered: the markets a chart may show or compare (the
+ * demo world's perpetuals, marked TEST) and each one's candles, the venue's own as the demo world records them.
+ */
+export async function routeChartMarkets(page) {
+  await page.route(/\/api\/v1\/venue\/chart-markets(\?|$)/, (route) => {
+    const listed = demoAnswer(route.request().url().replace('chart-markets', 'markets'), 'GET', null, { signedIn: true, now: DEMO_NOW });
+    if (!listed || listed.status !== 200) return route.fallback();
+    const value = listed.json.value.map(({ symbol, kind, baseAsset, quoteAsset, tickSize, lotSize, status }) => {
+      return { symbol, kind, baseAsset, quoteAsset, tickSize, lotSize, status };
+    });
+    const intervals = ['1m', '5m', '15m', '1h', '4h', '1d'];
+    return route.fulfill({
+      json: { venueId: listed.json.venueId, asOf: new Date(DEMO_NOW).toISOString(), venueName: 'TEST venue', test: true, intervals, value },
+    });
+  });
+  await page.route(/\/api\/v1\/venue\/chart-candles\?/, (route) => {
+    const answer = demoAnswer(route.request().url().replace('chart-candles', 'candles'), 'GET', null, { signedIn: true, now: DEMO_NOW });
+    if (!answer) return route.fallback();
+    return route.fulfill({ status: answer.status, json: { ...answer.json, depth: 720 } });
+  });
+}
+
+/**
  * The demo wallet connected from the desk. A phone shows one part of the desk at a time, and the connect key is the order
  * ticket's one step, so the Order part is shown for it, then the part the desk opens on again.
  */

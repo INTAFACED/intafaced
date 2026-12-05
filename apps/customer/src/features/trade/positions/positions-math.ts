@@ -1,3 +1,4 @@
+import { onVenuePriceRule } from '@intafaced/contracts/venue-price';
 import { SCALE, add, dec, ratio, str, sub, times, toFixedString, ZERO, type Scaled } from '../../../data/decimal';
 import type { VenueFill, VenueMarket, VenuePosition } from '../venue-api';
 
@@ -34,7 +35,7 @@ export function totalsOf(rows: readonly VenuePosition[]): PositionTotals {
 /**
  * The fees the position paid opening, from the venue's own fills on its market (venue fee and our builder fee): walked
  * oldest first since the position was last flat. A part close keeps the remaining size's share of them; a full close
- * starts again from nothing.
+ * starts again from nothing; a fill that turns the position over keeps only the share of its fees that opened the new side.
  */
 export function openingFees(p: VenuePosition, fills: readonly VenueFill[]): string {
   const mine = fills
@@ -52,9 +53,14 @@ export function openingFees(p: VenuePosition, fills: readonly VenueFill[]): stri
       continue;
     }
     const left = sub(size, amount);
-    if (left <= ZERO) {
+    if (left === ZERO) {
       size = ZERO;
       fees = ZERO;
+      continue;
+    }
+    if (left < ZERO) {
+      size = sub(ZERO, left);
+      fees = ratio(times(paid, size), amount) ?? ZERO;
       continue;
     }
     fees = ratio(times(fees, left), size) ?? ZERO;
@@ -119,26 +125,30 @@ export type StopAt =
  * venue's maintenance margin over the position's margin and its unrealised result, reaches `levelPercent`. The venue's
  * maintenance requirement is taken as it reports it now; the margin moves with the mark by the size times the move from
  * the entry (a long gains as the mark rises, a short as it falls), so the ratio is the level where
- * margin + size × (mark − entry) = maintenance ÷ level (for a short, entry − mark). The mark is rounded to the venue's
- * tick toward the price now, so the close order fires at the level or just before it, never after. `level` when the
- * percent is not above 0 and below 100 (at 100% the venue liquidates); `unpublished` when the venue publishes no
- * maintenance margin; `crossed` when the ratio already stands at the level, so the stop would fire at once.
+ * margin + size × (mark − entry) = maintenance ÷ level (for a short, entry − mark). The mark is put on the venue's
+ * price rule (`onVenuePriceRule`: its tick and 5 significant figures) toward the price now, so the close order fires at
+ * the level or just before it, never after, and the venue never refuses a price nobody typed. `level` when the percent
+ * is not above 0 and below 100 (at 100% the venue liquidates); `unpublished` when the venue publishes no maintenance
+ * margin or no tick; `crossed` when the ratio already stands at the level, so the stop would fire at once.
  */
 export function preLiquidationStop(p: VenuePosition, levelPercent: string, tickSize: string): StopAt {
   const level = dec(levelPercent.trim());
   if (level === null || level <= ZERO || level >= 100n * SCALE) return { ok: false, why: 'level' };
   if (!p.maintenanceMargin?.known) return { ok: false, why: 'unpublished' };
   const size = num(p.size);
-  const tick = num(tickSize);
-  if (size <= ZERO || tick <= ZERO) return { ok: false, why: 'unpublished' };
+  if (size <= ZERO || num(tickSize) <= ZERO) return { ok: false, why: 'unpublished' };
   // The margin with its unrealised result at which the ratio is the level: maintenance ÷ (level ÷ 100).
   const equityAt = ratio(times(num(p.maintenanceMargin.value), 100n * SCALE), level) ?? ZERO;
   const move = ratio(sub(equityAt, num(p.margin)), size) ?? ZERO;
   const exact = p.side === 'long' ? add(num(p.entryPrice), move) : sub(num(p.entryPrice), move);
-  // Toward the price now: up for a long's stop below the mark, down for a short's above it.
-  const whole = exact / tick;
-  const steps = p.side === 'long' && whole * tick < exact ? whole + 1n : whole;
-  const trigger = steps * tick;
+  if (exact <= ZERO) return { ok: false, why: 'crossed' };
+  let rounded: string;
+  try {
+    rounded = onVenuePriceRule(str(exact), tickSize.trim(), p.side === 'long' ? 'up' : 'down');
+  } catch {
+    return { ok: false, why: 'unpublished' };
+  }
+  const trigger = num(rounded);
   const mark = num(p.markPrice);
   if (trigger <= ZERO || (p.side === 'long' ? trigger >= mark : trigger <= mark)) return { ok: false, why: 'crossed' };
   return { ok: true, trigger: str(trigger) };

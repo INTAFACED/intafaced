@@ -16,7 +16,7 @@ export const NOTIFY_MOUNTED_DOORS = ['list', 'deliveries', 'operatorDeliveries',
 
 export type NotifyMountedDoor = (typeof NOTIFY_MOUNTED_DOORS)[number];
 
-export const NOTIFY_HONEST_GAPS = [
+const NOTIFY_HONEST_GAPS = [
   'gap.class_x_credentials',
   'gap.no_provider_invent',
   'gap.accepted_is_not_delivered',
@@ -34,7 +34,7 @@ export function notifyDoorsInRouterSource(): readonly NotifyMountedDoor[] {
   return NOTIFY_MOUNTED_DOORS.filter((door) => new RegExp(`\\b${door}\\s*:`).test(block));
 }
 
-export function notifyHealthDoorMounted(): boolean {
+function notifyHealthDoorMounted(): boolean {
   const here = dirname(fileURLToPath(import.meta.url));
   const src = readFileSync(join(here, 'router.ts'), 'utf8');
   return /\bhealth:\s*(?:publicProcedure|mountRecord\()/.test(src);

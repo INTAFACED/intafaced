@@ -582,7 +582,7 @@ test(`${J} #6 cancels a batch by ids, then the selected, then spot only, then al
   const perpBefore = await venueOrder(owner, s.orders.p);
   await page.getByRole('button', { name: 'Cancel all: spot only' }).click();
   await expect(ask).toContainText('Cancel every open spot order?');
-  await expect(ask).toContainText('1 open spot orders are cancelled in one request you sign once. Other products’ orders stay.');
+  await expect(ask).toContainText('1 open spot order is cancelled in one request you sign once. Other products’ orders stay.');
   asked = signatures(wallet);
   await ask.getByRole('button', { name: 'Cancel 1 order', exact: true }).click();
   await continueInWallet(page);

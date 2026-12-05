@@ -34,11 +34,20 @@ test('desk at 390x844: one Long and Short shows on each part of the desk, and ea
     await showPart(page, part);
     await expect.poll(pairs, part).toEqual(['venue-phone-bar']);
     await expect(page.getByTestId('venue-phone-bar')).toBeInViewport({ ratio: 1 });
+    // Over the app's dock, never on it (issue 13481), each key half the bar.
+    const bar = await page.getByTestId('venue-phone-bar').boundingBox();
+    const dock = await page.locator('.mobile-doors').boundingBox();
+    expect(bar.y + bar.height, part).toBeLessThanOrEqual(dock.y);
+    const long = await page.getByTestId('venue-phone-bar').getByRole('button', { name: 'Long', exact: true }).boundingBox();
+    expect(long.width, part).toBeGreaterThan(bar.width * 0.45);
   }
   await bringsTicket(page.getByTestId('venue-phone-bar').getByRole('button', { name: 'Short', exact: true }), 'Short');
 
   await showPart(page, 'Chart');
   await page.getByTestId('venue-book-tape-toggle').click();
   await expect.poll(pairs).toEqual(['perps-book-long', 'perps-book-short']);
+  // The book's limit key fits beside them without pushing Long or Short out of view.
+  for (const id of ['perps-book-long', 'perps-book-short', 'perps-book-long-limit'])
+    await expect(page.getByTestId(id), id).toBeInViewport();
   await bringsTicket(page.getByTestId('perps-book-long'), 'Long');
 });

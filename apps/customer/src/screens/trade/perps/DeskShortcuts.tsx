@@ -1,22 +1,27 @@
 /**
- * The desk's keyboard shortcuts, in groups: the keys that work today, each where it works. The trading keys and
+ * The desk's keyboard shortcuts, in groups: the keys that work today, each where it works, under the switch that turns
+ * the desk's single keys off (the account's `deskKeys`, also in Settings → Display). The trading keys and
  * the Settings key are `trading-keys.ts`. Opened from the settings
  * menu and from the top bar's Hotkeys entry; its groups are a rail down its start, the chosen group's keys beside it. The full chart's view keys are `chart-keys.ts`; the drawing keys are the
  * drawing tools' own (`charts/drawings/useDrawings.ts`).
  */
-import { Fragment, useState, type KeyboardEvent } from 'react';
+import { Fragment, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { Dialog, isRightToLeft, nextTabIndex, readingArrow } from '@intafaced/ui/lit/templates';
+import { Dialog } from '@intafaced/ui/lit/templates';
+import { tabKeys } from '../../../shared/tab-keys';
+import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { perpsSettingsCopy } from './settings-copy';
+import { SwitchRow } from './overlay-parts';
 
 type Copy = ReturnType<typeof perpsSettingsCopy.useCopy>['t'];
 /** Every word without a value to fill in. */
-type Key = Exclude<Parameters<Copy>[0], 'Not saved' | 'Colour of up' | 'Colour of down' | 'Colour grid' | 'Colour taken'>;
+type Key = Exclude<Parameters<Copy>[0], 'Not saved' | 'Key flatten' | 'Colour of up' | 'Colour of down' | 'Colour grid' | 'Colour taken'>;
 type Tab = 'general' | 'trading' | 'chart';
 
 /** One shortcut: its words, and the ways to press it (each a list of keys pressed together). */
 interface Shortcut {
-  what: Key;
+  /** Its words; the flatten key's name the market it acts on. */
+  what: Key | 'Key flatten';
   ways: readonly (readonly string[])[];
 }
 interface Group {
@@ -47,7 +52,7 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
       note: 'Widgets note',
       keys: [
         { what: 'Key switch panel', ways: [['Shift', '↑'], ['↓'], ['←'], ['→']] },
-        { what: 'Key search', ways: [['/']] },
+        { what: 'Key search', ways: [['/'], [MOD, 'K']] },
       ],
     },
     {
@@ -108,20 +113,24 @@ const TABS: readonly { id: Tab; label: Key }[] = [
   { id: 'chart', label: 'Tab chart' },
 ];
 
-export function ShortcutsDialog({ onClose, returnTo }: { onClose: () => void; returnTo?: () => HTMLElement | null }) {
+/**
+ * `keyMarket`: the market the trading keys act on now (the chart, ladder or asset panel in use, else the desk's).
+ * `returnTo`: where focus goes back to when the sheet closes.
+ */
+const TAB_IDS = TABS.map((item) => item.id);
+
+export function ShortcutsDialog({
+  keyMarket,
+  onClose,
+  returnTo,
+}: {
+  keyMarket: string;
+  onClose: () => void;
+  returnTo?: () => HTMLElement | null;
+}) {
   const { t } = perpsSettingsCopy.useCopy();
   const [tab, setTab] = useState<Tab>('general');
-  const moveTab = (event: KeyboardEvent<HTMLElement>) => {
-    const deskShortcut = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
-    if (deskShortcut) return;
-    const list = event.currentTarget;
-    const at = TABS.findIndex((item) => item.id === tab);
-    const next = nextTabIndex(at, readingArrow(event.key, isRightToLeft(list)), TABS.length);
-    if (next === null) return;
-    event.preventDefault();
-    setTab(TABS[next]!.id);
-    list.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
-  };
+  const { deskKeys } = usePreferences();
   return (
     <Dialog
       title={t('Shortcuts title')}
@@ -131,8 +140,20 @@ export function ShortcutsDialog({ onClose, returnTo }: { onClose: () => void; re
       returnTo={returnTo}
       data-testid="perps-shortcuts"
     >
+      <SwitchRow
+        label={t('Single keys')}
+        help={t('Single keys note')}
+        checked={deskKeys}
+        onChange={(next) => savePreferences({ deskKeys: next })}
+        testId="perps-shortcuts-desk-keys"
+      />
+      {deskKeys ? null : (
+        <p className="lo-disclosure" role="status" data-testid="perps-shortcuts-keys-off">
+          {t('Single keys off')}
+        </p>
+      )}
       <div className="lo-shortcuts-body">
-        <div className="lo-tabs" role="tablist" aria-label={t('Shortcut groups')} onKeyDown={moveTab}>
+        <div className="lo-tabs" role="tablist" aria-label={t('Shortcut groups')} onKeyDown={tabKeys(TAB_IDS, tab, setTab)}>
           {TABS.map((item) => (
             <Button
               key={item.id}
@@ -155,7 +176,7 @@ export function ShortcutsDialog({ onClose, returnTo }: { onClose: () => void; re
               <dl>
                 {group.keys.map((key) => (
                   <div key={key.what} className="lo-kb-row">
-                    <dt className="lo-kb-label">{t(key.what)}</dt>
+                    <dt className="lo-kb-label">{key.what === 'Key flatten' ? t('Key flatten', { symbol: keyMarket }) : t(key.what)}</dt>
                     <dd className="lo-keys">
                       {key.ways.map((way, index) => (
                         <Fragment key={way.join('+')}>

@@ -93,7 +93,7 @@ const ACTION_COPY: Record<FollowAction, { button: string; title: string; effect:
 const newFlattenKey = () => `flatten-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** `showFailure` is off while Edit limits is open: that form shows the shared guard's refusal itself, once. */
-export function FollowActions({
+function FollowActions({
   follow,
   api,
   guard,
