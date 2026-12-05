@@ -499,6 +499,11 @@
 .pdc-book[data-only='book'] {
   padding-block-start: 0.5714rem;
 }
+/* The ladder panel's body has no block padding for the foot to sit in, so it holds at the body's own edge: its zoom keys and
+   Flatten stay whole when the book overflows. */
+.pdc-book[data-only='book'] .pdc-book-foot {
+  inset-block-end: 0;
+}
 .pdc-book[data-only='book'] .pdc-pnl {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
