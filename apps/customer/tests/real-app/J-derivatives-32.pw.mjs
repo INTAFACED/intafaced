@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { api, journeyState, stepState, toUnits, fromUnits } from './stack.mjs';
+import { api, journeyState, restartService, stepState, toUnits, fromUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
@@ -32,7 +32,9 @@ import {
 // size and opening fees the venue reports, its taker fee, and our published TEST builder fee), never typed. The steps
 // run #1, #2, #3, #4, #6, #5, #7: #6's mark below breakeven must come before #5 moves the stop to breakeven, or the
 // stop there would fire. Prices on the chart are found from the chart itself: the overlay names the prices at its price
-// pane's top and bottom edges.
+// pane's top and bottom edges. Last, #3 and #4 run again where the venue moves no stop or target in place, as Hyperliquid's
+// does: the TEST venue declares none (/test/switches movesTriggersInPlace) and svc-trade restarts to read
+// it afresh; after them it moves in place again.
 const J = 'J-derivatives-32';
 const LONG = 'XEXA-PERP';
 const SHORT = 'XEXB-PERP';
@@ -58,8 +60,8 @@ test.beforeAll(async ({ browser }) => {
 });
 test.afterAll(async () => {
   await page?.context().close();
-  const s = run.read();
-  if (s.walletKey) await testVenue('/test/account-switches', { owner: ownerOf(s), refuseTriggerMoves: null }).catch(() => undefined);
+  // The TEST venue moves stops and targets in place again; the next file's restart of svc-trade reads it afresh.
+  await testVenue('/test/switches', { movesTriggersInPlace: true }).catch(() => undefined);
   for (const symbol of [LONG, SHORT]) await testVenue('/test/set-mark', { symbol, price: MARK }).catch(() => undefined);
 });
 
@@ -556,4 +558,110 @@ test(`${J} #7 switches the chart to the short and drags a new stop out from its 
   await expect(strip().getByTestId('venue-risk-no-stop')).toHaveCount(0);
   expect(await ledgerView(s.account)).toEqual(s.ledger);
   await stepPicture(page);
+});
+
+// ── #3 and #4 where the venue moves no stop or target in place ──
+
+/** The TEST venue declares no move in place, svc-trade reads it afresh, and the desk opens on the long again. */
+async function onVenueThatMovesNone(s) {
+  const switched = await testVenue('/test/switches', { movesTriggersInPlace: false });
+  expect(switched.body.movesTriggersInPlace).toBe(false);
+  await restartService('trade', { LOCAL_STACK_USER_VENUE: 'on' });
+  const status = doorOk(await (await api(s.account)).get('/api/v1/venue/status'));
+  expect(status.movesTriggersInPlace).toBe(false);
+  // A fresh page after the restart: a page's TEST wallet is installed once.
+  const old = page;
+  page = await (
+    await old
+      .context()
+      .browser()
+      .newContext({ viewport: { width: 1600, height: 2200 } })
+  ).newPage();
+  await old.context().close();
+  wallet = await openVenueDesk(page, s.account, DESK, s.walletKey);
+  await expect(page.getByTestId('venue-contract-strip').getByRole('heading')).toContainText(LONG, { timeout: 20_000 });
+}
+
+test(`${J} #3 lets go of the target line on a venue that moves no stop or target in place: the venue holds one take-profit at the new price, never two and never none, and the line and the top strip show the new figures`, async ({
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const s = state();
+  const owner = ownerOf(s);
+  await onVenueThatMovesNone(s);
+  const [before] = await exitsOf(owner, LONG, 'take_profit');
+  expect(sameDecimal(before.trigger.price, s.dragged)).toBe(true);
+  // The lines drag here too: no note sends the person to the exit orders instead.
+  await expect(page.getByTestId('exit-lines-fixed')).toHaveCount(0);
+  const writes = doorWrites();
+  const asked = signatures();
+  const letGo = await holdAt('target', '115.5');
+  const to = await line('target').getAttribute('data-price');
+  await letGo();
+  // The new take profit placed first, then the old one cancelled: each signed by the person.
+  await continueInWallet(page);
+  await continueInWallet(page);
+  await expect(note()).toHaveText(`The venue holds your target at ${to}.`, { timeout: 30_000 });
+  const targets = await until(
+    () => exitsOf(owner, LONG, 'take_profit'),
+    (list) => list.length === 1 && sameDecimal(list[0].trigger.price, to),
+    'the venue holds one take profit, at the new price',
+  );
+  expect(targets[0].venueClientOrderId).not.toBe(before.venueClientOrderId);
+  expect(targets[0]).toMatchObject({ side: 'sell', reduceOnly: true, trigger: { source: before.trigger.source } });
+  expect(sameDecimal(targets[0].remaining, before.remaining)).toBe(true);
+  // The old one was cancelled, never filled.
+  const old = (await venueRecord(owner, '/order-by-client-id', { venueClientOrderId: before.venueClientOrderId })).value;
+  expect(old?.status).toBe('canceled');
+  // Two asks of our door and two sends: the new order, then the cancel; two signatures.
+  expect(writes.filter((w) => w === 'protections/move')).toHaveLength(2);
+  expect(writes.filter((w) => w === 'submit')).toHaveLength(2);
+  expect(signatures()).toBe(asked + 2);
+  const basis = await basisOf(s, LONG);
+  await expect(line('target')).toHaveAttribute('data-held', targets[0].trigger.price, { timeout: 15_000 });
+  await expect(line('target')).toHaveAttribute('data-net', fromUnits(netAt(basis, to)));
+  await expect(strip().getByTestId('venue-risk-targets')).toHaveAttribute('data-value', fromUnits(netAt(basis, to)));
+  expect(await ledgerView(s.account)).toEqual(s.ledger);
+  await stepPicture(page);
+});
+
+test(`${J} #4 drags the stop line closer and lets go while the venue refuses the move, on a venue that moves no stop or target in place: the venue's reason in words, the line back at the price the venue still holds, the strip unchanged, and the stop never shown at the refused price`, async ({
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const s = state();
+  const owner = ownerOf(s);
+  if ((await testVenue('/test/switches', {})).body.movesTriggersInPlace !== false) await onVenueThatMovesNone(s);
+  const [held] = await exitsOf(owner, LONG, 'stop_loss');
+  const switched = await testVenue('/test/account-switches', { owner, refuseTriggerMoves: REFUSAL });
+  expect(switched.status, JSON.stringify(switched.body)).toBe(200);
+  try {
+    const stripBefore = await strip().innerText();
+    const writes = doorWrites();
+    const letGo = await holdAt('stop', '101.5');
+    const refusedAt = await line('stop').getAttribute('data-price');
+    expect(sameDecimal(refusedAt, held.trigger.price)).toBe(false);
+    await letGo();
+    // The new stop is asked for first, and the venue refuses it: the old one is never cancelled.
+    await continueInWallet(page);
+    await expect(note()).toHaveText(`The venue refused the move: ${REFUSAL} Your order stays where the venue holds it.`, {
+      timeout: 20_000,
+    });
+    expect(writes.filter((w) => w === 'submit')).toHaveLength(1);
+    const stops = await exitsOf(owner, LONG, 'stop_loss');
+    expect(stops).toHaveLength(1);
+    expect(stops[0].venueClientOrderId).toBe(held.venueClientOrderId);
+    expect(sameDecimal(stops[0].trigger.price, held.trigger.price)).toBe(true);
+    await expect(line('stop')).toHaveAttribute('data-held', stops[0].trigger.price);
+    await expect(line('stop')).toHaveAttribute('data-price', stops[0].trigger.price);
+    await expect(line('stop')).toHaveAttribute('data-dragging', 'false');
+    await expect(line('stop')).not.toContainText(refusedAt);
+    await expect.poll(() => strip().innerText()).toBe(stripBefore);
+    expect(await ledgerView(s.account)).toEqual(s.ledger);
+    await stepPicture(page);
+  } finally {
+    await testVenue('/test/account-switches', { owner, refuseTriggerMoves: null });
+    await testVenue('/test/switches', { movesTriggersInPlace: true });
+    await restartService('trade', { LOCAL_STACK_USER_VENUE: 'on' });
+  }
 });
