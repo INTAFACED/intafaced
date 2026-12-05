@@ -334,6 +334,8 @@ export function PerpsFrame(parts: DeskParts) {
           <DeskAlerts
             market={parts.market}
             perps={parts.perps}
+            listing={parts.listing}
+            venue={parts.status.venue.displayName}
             panel={alertsOpen}
             closePanel={() => setAlertsOpen(false)}
             dialog={alertDialog}

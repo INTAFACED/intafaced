@@ -73,6 +73,7 @@ export const deskMarketsCopy = defineCopy('trade.perps.markets', {
   'Clear search': 'Clear search',
   Close: 'Close',
   'Open market': 'Open {symbol}',
+  'Choose market': 'Choose {symbol}',
   'Open spot': 'Open {symbol} on its spot desk',
   'Open perp': 'Open {symbol} on its futures desk',
   'Add symbol': 'Add {symbol} to {list}',
