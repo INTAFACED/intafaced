@@ -3,7 +3,7 @@
 // in reading order, round from the last to the first. It presses nothing, does nothing with Alt, Ctrl or ⌘ held, and
 // nothing while the person types in a field.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { panelKey } from './PerpsFrame';
+import { panelKey } from './frame/frame-keys';
 
 let room: HTMLDivElement;
 const pressed = vi.fn();

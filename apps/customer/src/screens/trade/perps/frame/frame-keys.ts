@@ -1,0 +1,56 @@
+import { dialogOpen } from '../trading-keys';
+import { cycle, jump, type PerpLayouts } from '../layouts';
+
+/**
+ * The layout keys (S08): Option or Alt with ← and → for the previous and next layout, 1 to 8 to jump to one, N for a
+ * new one. Not while the person is typing in a field, nor while a dialog is open over the desk: an order review open
+ * would otherwise lose its place as the layout moved the order panel under it, and with it its modality.
+ */
+export function layoutKey(
+  e: KeyboardEvent,
+  move: (update: (held: PerpLayouts) => PerpLayouts) => void,
+  setAdding: (open: boolean) => void,
+) {
+  if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || typing(e.target) || dialogOpen(e.target, document)) return;
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    e.preventDefault();
+    move((held) => cycle(held, e.key === 'ArrowRight' ? 1 : -1));
+    return;
+  }
+  const digit = /^Digit([1-8])$/.exec(e.code);
+  if (digit) {
+    e.preventDefault();
+    move((held) => jump(held, Number(digit[1])));
+    return;
+  }
+  if (e.code === 'KeyN') {
+    e.preventDefault();
+    setAdding(true);
+  }
+}
+
+/**
+ * The widget keys (S08): Shift with an arrow moves the focus to the next panel on the desk (↓ or →) or the one before
+ * (↑ or ←), in reading order, round from the last to the first. It only moves the focus and presses nothing; not with
+ * Alt, Ctrl or ⌘ held, nor while the person is typing in a field.
+ */
+export function panelKey(e: KeyboardEvent, room: HTMLElement | null) {
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+  if (!step || !e.shiftKey || e.altKey || e.metaKey || e.ctrlKey || typing(e.target) || !room) return;
+  const panels = [...room.querySelectorAll<HTMLElement>('[data-panel]')]
+    .map((el) => ({ el, at: el.getBoundingClientRect() }))
+    .sort((a, b) => a.at.top - b.at.top || a.at.left - b.at.left)
+    .map(({ el }) => el);
+  if (panels.length === 0) return;
+  e.preventDefault();
+  const now = panels.findIndex((el) => el.contains(document.activeElement));
+  const next = panels[now === -1 ? (step > 0 ? 0 : panels.length - 1) : (now + step + panels.length) % panels.length]!;
+  const inside = next.querySelector<HTMLElement>(FOCUSABLE);
+  if (inside) return inside.focus();
+  next.tabIndex = -1;
+  next.focus();
+}
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
+
+const typing = (target: EventTarget | null) =>
+  target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
