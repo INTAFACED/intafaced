@@ -5,9 +5,10 @@
  * menu and from the top bar's Hotkeys entry; its groups are a rail down its start, the chosen group's keys beside it. The full chart's view keys are `chart-keys.ts`; the drawing keys are the
  * drawing tools' own (`charts/drawings/useDrawings.ts`).
  */
-import { Fragment, useState, type KeyboardEvent } from 'react';
+import { Fragment, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { Dialog, isRightToLeft, nextTabIndex, readingArrow } from '@intafaced/ui/lit/templates';
+import { Dialog } from '@intafaced/ui/lit/templates';
+import { tabKeys } from '../../../shared/tab-keys';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { perpsSettingsCopy } from './settings-copy';
 import { SwitchRow } from './overlay-parts';
@@ -116,6 +117,8 @@ const TABS: readonly { id: Tab; label: Key }[] = [
  * `keyMarket`: the market the trading keys act on now (the chart, ladder or asset panel in use, else the desk's).
  * `returnTo`: where focus goes back to when the sheet closes.
  */
+const TAB_IDS = TABS.map((item) => item.id);
+
 export function ShortcutsDialog({
   keyMarket,
   onClose,
@@ -128,17 +131,6 @@ export function ShortcutsDialog({
   const { t } = perpsSettingsCopy.useCopy();
   const [tab, setTab] = useState<Tab>('general');
   const { deskKeys } = usePreferences();
-  const moveTab = (event: KeyboardEvent<HTMLElement>) => {
-    const deskShortcut = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
-    if (deskShortcut) return;
-    const list = event.currentTarget;
-    const at = TABS.findIndex((item) => item.id === tab);
-    const next = nextTabIndex(at, readingArrow(event.key, isRightToLeft(list)), TABS.length);
-    if (next === null) return;
-    event.preventDefault();
-    setTab(TABS[next]!.id);
-    list.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
-  };
   return (
     <Dialog
       title={t('Shortcuts title')}
@@ -161,7 +153,7 @@ export function ShortcutsDialog({
         </p>
       )}
       <div className="lo-shortcuts-body">
-        <div className="lo-tabs" role="tablist" aria-label={t('Shortcut groups')} onKeyDown={moveTab}>
+        <div className="lo-tabs" role="tablist" aria-label={t('Shortcut groups')} onKeyDown={tabKeys(TAB_IDS, tab, setTab)}>
           {TABS.map((item) => (
             <Button
               key={item.id}
