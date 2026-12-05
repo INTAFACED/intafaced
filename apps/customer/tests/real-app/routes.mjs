@@ -17,6 +17,9 @@ const QUANT_TABS = [
   '/quant/data',
 ];
 
+/** The wallet's home, its embedded wallet, Send and the venue wallet. */
+const WALLET_PAGES = ['/wallet', '/wallet/embedded', '/wallet/send', '/wallet/venue'];
+
 /**
  * Every route the app's navigation and menus name, plus rooms they reach only by a parameter or from another room's tab bar. The look gate
  * (tooling/ci/look-gate) opens this list, so it judges every room.
@@ -30,5 +33,7 @@ export function sweepRoutes() {
   const named = [...text.matchAll(/'(\/[a-z0-9/-]*)'/g)].map((m) => m[1]).filter((r) => r !== '//');
   // `/pay/onboarding` is built from a slug array in `src/app/rooms/pay.ts` (`/pay/${slug}`), so the literal matcher
   // above misses it; listed here so the look gate photographs and holds a baseline for the first setup step.
-  return [...new Set([...named, '/trade/spot/BTC-USDT', '/coin/BTC', '/pay/onboarding', ...QUANT_TABS])].sort();
+  // The wallet's pages take their addresses from one map (`WALLET_SECTIONS` in src/features/protocol/routes.ts) and the
+  // room table builds them from it, so no literal names them; listed here so the gate shoots the wallet.
+  return [...new Set([...named, '/trade/spot/BTC-USDT', '/coin/BTC', '/pay/onboarding', ...WALLET_PAGES, ...QUANT_TABS])].sort();
 }
