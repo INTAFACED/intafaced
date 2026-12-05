@@ -2,7 +2,7 @@
 import type { Order } from './deps';
 import { dec } from './trade-math';
 
-export const MAX_ORDER_ROWS = 20;
+const MAX_ORDER_ROWS = 20;
 
 export type OrderStatusWord = 'open' | 'partly' | 'filled' | 'cancelled' | 'rejected' | 'expired' | 'checking';
 
