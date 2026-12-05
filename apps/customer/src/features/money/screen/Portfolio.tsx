@@ -197,7 +197,7 @@ function Headline({ view, hidden, copy }: { view: MoneyView; hidden: boolean; co
 // ── the coin table ───────────────────────────────────────────────────────────
 
 /** Under one dollar counts as a small balance. Unpriced coins are never small: their worth is unknown. */
-export function isSmall(row: MoneyRow): boolean {
+function isSmall(row: MoneyRow): boolean {
   const value = dec(row.usdValue);
   return value !== null && value < SCALE;
 }

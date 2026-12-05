@@ -37,7 +37,7 @@ import { formatAsOf, formatWhen } from '@/lib/as-of';
  * the founder who pressed it; there is no release from here, so it takes a second click.
  */
 
-export function QueueMetricsView({ read }: { read: QueueRead }) {
+function QueueMetricsView({ read }: { read: QueueRead }) {
   const m = queueMetrics(read);
   return (
     <div className="dk-stack" data-testid="queue-metrics">

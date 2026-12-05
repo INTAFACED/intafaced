@@ -13,7 +13,7 @@ import { STATUS_COMPONENTS } from './board.js';
 
 /** Published rows read to build the feed. Older rows fall outside it. */
 export const STATUS_FEED_ROWS_MAX = 500;
-export const STATUS_FEED_DAYS_MAX = 90;
+const STATUS_FEED_DAYS_MAX = 90;
 
 export type ComponentState = 'unknown' | 'maintenance' | 'degraded' | 'partial_outage' | 'major_outage';
 

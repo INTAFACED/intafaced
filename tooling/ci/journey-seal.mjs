@@ -48,7 +48,8 @@
  * and the map's always-run list, and the journeys that use a stack file it changes (theo-01 part 2); a change the map
  * can't narrow (shared setup, a script, the workflow, a path no rule places) or a pick past PR_MAX_FILES runs the
  * bounded set (its changed and named journeys, the always-run list and the CANARY). Each must be run on its exact head
- * and clean by the journeys verdict (judgeTouchedRun); a pull request touching nothing a journeys run executes or reads
+ * and clean by the journeys verdict on its own report against the default branch's proven list (judgeTouchedRun;
+ * journey-verdict.mjs judgeOwn, project-state #4385); a pull request touching nothing a journeys run executes or reads
  * needs no run. Main's full run after the merge judges the rest and a red main is reverted (OWNER 249 (3): "a PR runs
  * only the journeys it touches, the full suite runs on main after a merge"). (Until 20 Nov 2026 shared setup and every
  * path the map couldn't narrow needed a clean full run here: 174 of 233 merged pull requests in 48 hours, about 1,400
@@ -70,7 +71,7 @@
  * CI sets GH_TOKEN; run by hand, it reads through the logged-in gh (github-fetch.mjs).
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -82,6 +83,8 @@ import {
   fetchInputs,
   isMainRun,
   judge,
+  judgeOwn,
+  provenAt,
   manifestsAt,
   moneyRule,
   NO_LANE,
@@ -234,6 +237,27 @@ export function linesOutsideCode(body) {
   }
   return out;
 }
+
+/**
+ * The body lines the seal can read (intafaced#13595): exemption-like lines (exemptions), the lines revertOf, `- Failing:`
+ * (readAutoRevertScope) and redRunOf read, and the fence and comment lines that decide which lines count as code
+ * (linesOutsideCode). An edit that keeps these, in order, keeps the title and keeps the base can't change the seal's
+ * verdict, so its seal run does nothing (sealNowStep). A new read of the body adds the lines it reads here. Pure.
+ */
+const SEAL_LINE = /^(?:Reverts |- Failing: |- Red run: )|```|~~~|<!--|-->/;
+export const sealLines = (body) =>
+  String(body ?? '')
+    .replace(/\r/g, '')
+    .split('\n')
+    .filter((l) => LOOKS_EXEMPT.test(l) || SEAL_LINE.test(l))
+    .join('\n');
+
+/** A pull_request_target `edited` event that changes nothing the seal reads (sealLines): no base, no title. Pure. */
+export const editSealsNothing = (event) =>
+  event?.action === 'edited' &&
+  !event.changes?.base &&
+  !event.changes?.title &&
+  sealLines(event.changes?.body ? event.changes.body.from : event.pull_request?.body) === sealLines(event.pull_request?.body);
 
 /**
  * The steps a body exempts, and the exemption-like lines it can't accept: { steps: Set, problems: [line] }. One fence
@@ -1023,7 +1047,15 @@ export function makeIo(repo, token) {
 const BASE_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 let base = null;
 // `memo`: each GET fetchInputs makes is made once per seal step, for every run it judges (journey-verdict.mjs fetchInputs).
-const baseInputs = () => (base ??= { ...rootInputs(BASE_ROOT), onMain: journeyFilesAt(BASE_ROOT), reports: new Map(), memo: new Map() });
+// `proven`: the default branch's proven list (journey-verdict.mjs PROVEN_PATH), never the pull request's own copy.
+const baseInputs = () =>
+  (base ??= {
+    ...rootInputs(BASE_ROOT),
+    proven: provenAt(BASE_ROOT),
+    onMain: journeyFilesAt(BASE_ROOT),
+    reports: new Map(),
+    memo: new Map(),
+  });
 
 /**
  * The journey files a checkout holds (`apps/customer/tests/real-app/*.pw.mjs`), as a set of names, or null when the
@@ -1050,6 +1082,29 @@ export function fullVerdict({ repo, report, run, inputs, read = fetchInputs, hea
     !isMainRun(run, repo) &&
     isBetaPull({ headRef: run?.head_branch, headRepo: run?.head_repository?.full_name, repo });
   const offBeta = betaPull ? betaLane({ beta: report?.beta, guard: inputs.guard, modules: inputs.owners, orders: inputs.orders }) : NO_LANE;
+  // A run off main (a pull request head's) is judged on its own report against the default branch's proven list
+  // (journey-verdict.mjs judgeOwn, project-state #4385): main's pass history and the baseline's named run are not read.
+  // It is judged on the journeys it ran; the touched-journeys check (judgeTouchedRun) holds it to the files it had to run.
+  // Main's own runs (mainReference, for reds a head inherited) keep the full verdict below.
+  if (!isMainRun(run, repo)) {
+    // Only the regression issues a failing step's baseline entry names (judge()'s money rules read them), never main's runs.
+    const failingRegression = (baseline?.steps ?? []).some((e) => e?.state === 'regression' && report?.states?.[e.step] === 'failed');
+    const got = failingRegression ? read({ repo, baseline, thisRun: run, reports, memo, log: () => {}, issuesOnly: true }) : null;
+    const v = judgeOwn({
+      newest: report,
+      proven: inputs.proven,
+      money,
+      baseline,
+      target: new Set(report?.ran ?? []),
+      listed: Object.keys(headMoney ?? money),
+      offBeta,
+      headMoney,
+      headBaseline,
+      issues: got?.issues ?? {},
+    });
+    const problems = (got?.problems ?? []).map((why) => ({ step: '(input)', why }));
+    return { red: [...problems, ...v.red], failing: v.failing, missing: [], lastPass: {}, moneyByHead: v.moneyByHead, offBeta: v.offBeta };
+  }
   const got = read({ repo, baseline, thisRun: run, reports, memo, log: () => {} });
   const red = got.problems.map((why) => ({ step: '(input)', why }));
   if (!got.named) return { red, failing: 0, missing: [] };
@@ -1611,7 +1666,15 @@ export async function mainReference({ repo, mainRuns, contains, reportOf, verdic
  * (new on this head) stops it as before. Returns { blocking, passed, notes }.
  */
 /** Whether main's reference run is red on this step with the same verdict line (run numbers aside). */
-const sameOnMain = (main, x) => x.step !== '(input)' && main.red.has(x.step) && reasonOf(main.red.get(x.step)) === reasonOf(x.why);
+/** The kind of red a full verdict's line names: a step that passed and is skipped or missing now, else a failure. */
+export const kindOfLine = (why) => /, (skipped|missing) now\b/.exec(String(why))?.[1] ?? 'failed';
+// A red from a head's own-run verdict (journey-verdict.mjs judgeOwn, `own`) words its reason its own way, so it matches
+// main's red on the same step and of the same kind (failed, skipped or missing), whatever else main's line says: a step
+// the head skips or loses is never main's failure.
+const sameOnMain = (main, x) =>
+  x.step !== '(input)' &&
+  main.red.has(x.step) &&
+  (x.own === true ? x.kind === kindOfLine(main.red.get(x.step)) : reasonOf(main.red.get(x.step)) === reasonOf(x.why));
 
 /**
  * What kind of red a seal is, for its title (project-state OWNER 289; `10-D-one-verdict.md` item 8: "a builder can tell
@@ -2850,6 +2913,21 @@ async function sealNowStep({ repo, token }) {
   const { HEAD_SHA, PR_NUMBER, GITHUB_OUTPUT } = process.env;
   if (!SHA40.test(HEAD_SHA ?? '') || !/^\d+$/.test(PR_NUMBER ?? '')) throw new Error('--seal-now needs HEAD_SHA and PR_NUMBER');
   const get = (path) => api(path, token);
+  // A title-and-base-keeping edit of body lines the seal never reads (most are a builder's handover): the verdict on the
+  // head stands, as it would had nothing been edited. 128 of 424 seal runs, about 2,500 API calls an hour, from
+  // 18:42 to 00:42 UTC on 4 Dec 2026 (intafaced#13595). Only while the App alone gives the seal: otherwise GitHub reads
+  // this run, the newest, as the seal.
+  if (editSealsNothing(JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH || '/dev/null', 'utf8') || 'null'))) {
+    let appOnly = false;
+    try {
+      appOnly = sealApp(await get(`/repos/${repo}/rules/branches/main`));
+    } catch {}
+    if (appOnly) {
+      console.log('waits: this edit changes no title, base or body line the seal reads, so the verdict on the head stands');
+      if (GITHUB_OUTPUT) writeFileSync(GITHUB_OUTPUT, 'now=false\n', { flag: 'a' });
+      return;
+    }
+  }
   const pull = await get(`/repos/${repo}/pulls/${PR_NUMBER}`);
   const files = await pullFiles(get, repo, Number(PR_NUMBER));
   let headCi = null;

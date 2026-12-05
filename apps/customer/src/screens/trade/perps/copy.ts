@@ -83,6 +83,7 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Remove panel': 'Remove panel',
   'Remove panel kept': 'Remove panel (your positions and orders stay while there is no order panel)',
   'Drag panel': 'Drag to move this panel',
+  'Dismiss notice': 'Dismiss',
   'Move to start': 'Move left',
   'Move to end': 'Move right',
   'Move up': 'Move up',

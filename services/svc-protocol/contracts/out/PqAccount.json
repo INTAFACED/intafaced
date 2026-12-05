@@ -1,0 +1,97 @@
+{
+  "_generated": "pnpm --filter @intafaced/svc-protocol contracts:build — do not edit by hand",
+  "contractName": "PqAccount",
+  "sourceName": "pq/PqAccount.sol",
+  "suite": "pq-account",
+  "solcVersion": "0.8.28",
+  "evmVersion": "paris",
+  "optimizer": {
+    "enabled": true,
+    "runs": 200
+  },
+  "sourceHash": "0xc17fed798088e755e86e015f31ebe3cbf9d4c2c429678d3d585a573f16c255f5",
+  "abi": [
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "owner_",
+          "type": "address"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "mainKey_",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "backupKey_",
+          "type": "bytes32"
+        }
+      ],
+      "stateMutability": "nonpayable",
+      "type": "constructor"
+    },
+    {
+      "inputs": [],
+      "name": "backupKey",
+      "outputs": [
+        {
+          "internalType": "bytes32",
+          "name": "",
+          "type": "bytes32"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "mainKey",
+      "outputs": [
+        {
+          "internalType": "bytes32",
+          "name": "",
+          "type": "bytes32"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "owner",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    }
+  ],
+  "bytecode": "0x60e060405234801561001057600080fd5b506040516101ca3803806101ca83398101604081905261002f91610048565b6001600160a01b0390921660805260a05260c05261008b565b60008060006060848603121561005d57600080fd5b83516001600160a01b038116811461007457600080fd5b602085015160409095015190969495509392505050565b60805160a05160c0516101136100b7600039600060450152600060bb01526000607e01526101136000f3fe6080604052348015600f57600080fd5b5060043610603c5760003560e01c80637d7294781460415780638da5cb5b14607a578063bb62e0d71460b7575b600080fd5b60677f000000000000000000000000000000000000000000000000000000000000000081565b6040519081526020015b60405180910390f35b60a07f000000000000000000000000000000000000000000000000000000000000000081565b6040516001600160a01b0390911681526020016071565b60677f00000000000000000000000000000000000000000000000000000000000000008156fea264697066735822122072adfab2c68b778bf9e538b1fb8550edffc9a7394ef81d0def66d9e30bc6bc9264736f6c634300081c0033",
+  "deployedBytecode": "0x6080604052348015600f57600080fd5b5060043610603c5760003560e01c80637d7294781460415780638da5cb5b14607a578063bb62e0d71460b7575b600080fd5b60677f000000000000000000000000000000000000000000000000000000000000000081565b6040519081526020015b60405180910390f35b60a07f000000000000000000000000000000000000000000000000000000000000000081565b6040516001600160a01b0390911681526020016071565b60677f00000000000000000000000000000000000000000000000000000000000000008156fea264697066735822122072adfab2c68b778bf9e538b1fb8550edffc9a7394ef81d0def66d9e30bc6bc9264736f6c634300081c0033",
+  "immutableReferences": {
+    "5": [
+      {
+        "length": 32,
+        "start": 126
+      }
+    ],
+    "8": [
+      {
+        "length": 32,
+        "start": 187
+      }
+    ],
+    "11": [
+      {
+        "length": 32,
+        "start": 69
+      }
+    ]
+  }
+}

@@ -54,6 +54,7 @@ function fakeSeries(kind: unknown): Series & Record<string, unknown> {
     applyOptions: (o: Record<string, unknown>) => void s.applied.push(o),
     createPriceLine: (o: Record<string, unknown>) => (s.lines.push(o), o),
     removePriceLine: (o: Record<string, unknown>) => void s.lines.splice(s.lines.indexOf(o), 1),
+    attachPrimitive: () => undefined,
   };
   series.push(s);
   return s;
