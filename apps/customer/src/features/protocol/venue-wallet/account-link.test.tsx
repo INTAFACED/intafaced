@@ -25,6 +25,14 @@ describe('a browser wallet and the account (the grant needs the account’s reco
     expect(accountLinkOf([conn({ status: 'blocked' })], ADDRESS, NOW)).toBe('blocked');
   });
 
+  it('the wallet the account made is the account’s own: live with no signed connection, as svc-protocol’s check treats it (#12908)', () => {
+    expect(accountLinkOf([], ADDRESS, NOW, ADDRESS.toUpperCase().replace('0X', '0x'))).toBe('live');
+    expect(accountLinkOf([conn({ status: 'expired' })], ADDRESS, NOW, ADDRESS)).toBe('live');
+    // A blocked wallet stays blocked; another made wallet does not connect this one.
+    expect(accountLinkOf([conn({ status: 'blocked' })], ADDRESS, NOW, ADDRESS)).toBe('blocked');
+    expect(accountLinkOf([], ADDRESS, NOW, '0x' + 'cd'.repeat(20))).toBe('none');
+  });
+
   it('a wallet connected in the browser only is told to connect it to the account, with the one link to do it', () => {
     const html = renderToStaticMarkup(<AccountLinkNote link="none" href="/wallet/venue" t={t} />);
     expect(html).toContain('Connected in this browser only');

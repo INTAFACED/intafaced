@@ -12,6 +12,8 @@ import { futuresVenueCopy } from './venue-copy';
 import { venueSelfTrade } from '../desk/venue-desk';
 import { useApi } from '../../../features/session';
 import { readRateCosts } from '../../../features/developers';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { useResource } from '../../../shared/resource';
 import { intervalText } from './venue-funding-logic';
 import { percentOf } from './VenueTicket';
@@ -122,10 +124,12 @@ function OrderRate() {
       </dd>
     );
   const window =
-    limit.windowMs % 1000 === 0 ? t('window_seconds', { n: String(limit.windowMs / 1000) }) : t('window_ms', { n: String(limit.windowMs) });
+    limit.windowMs % 1000 === 0
+      ? t('window_seconds', { count: String(limit.windowMs / 1000) })
+      : t('window_ms', { count: String(limit.windowMs) });
   return (
     <dd data-testid="venue-order-rate" data-state="edge" data-max={limit.max} data-window-ms={limit.windowMs}>
-      {t('rate_edge', { max: String(limit.max), window })}
+      {t('rate_edge', { count: String(limit.max), window })}
     </dd>
   );
 }
@@ -300,6 +304,7 @@ function SessionUnknown({ symbol, venueName }: { symbol: string; venueName: stri
  * off-hours mode, band, leverage, reopen time and refusal rule, each in its words or "not published by this venue".
  */
 function SessionRules({ session, symbol, venueName }: { session: VenueSession; symbol: string; venueName: string }) {
+  const { timeZone } = usePreferences();
   const { t } = futuresVenueCopy.useCopy();
   const text = (value: MaybeKnown<string>) => (value.known ? value.value : t('Not published'));
   const closed = session.state !== 'open';
@@ -339,7 +344,7 @@ function SessionRules({ session, symbol, venueName }: { session: VenueSession; s
             ) : session.reopensAt === null ? (
               t('Not published')
             ) : (
-              <time dateTime={session.reopensAt}>{session.reopensAt}</time>
+              <time dateTime={session.reopensAt}>{stamp(session.reopensAt, timeZone)}</time>
             )}
           </dd>
         </div>
@@ -365,8 +370,8 @@ function TickSize({ market }: { market: VenueMarket }) {
   return (
     <>
       {step === null || mark === null
-        ? t('Tick size figures', { tick: market.tickSize, figures: String(figures) })
-        : t('Tick size figures at mark', { tick: market.tickSize, figures: String(figures), step, mark: displayAmount(mark) })}
+        ? t('Tick size figures', { tick: market.tickSize, count: String(figures) })
+        : t('Tick size figures at mark', { tick: market.tickSize, count: String(figures), step, mark: displayAmount(mark) })}
     </>
   );
 }

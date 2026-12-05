@@ -14,6 +14,7 @@
     "garden/entry-only-reexports",
     "garden/no-raw-stream",
     "garden/no-bank-list",
+    "garden/no-box-own-read",
     "garden/no-old-kit",
     "garden/no-own-market-read",
     "garden/no-read-only-use-owner",

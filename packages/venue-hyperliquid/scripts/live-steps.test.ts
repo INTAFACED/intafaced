@@ -194,6 +194,7 @@ class FakeVenue {
               coin,
               szi: fmt(p.szi),
               entryPx: fmt(p.entry),
+              positionValue: fmt(mul(abs(p.szi), MARK)),
               unrealizedPnl: fmt(mul(sub(MARK, p.entry), p.szi)),
               marginUsed: fmt(div(mul(abs(p.szi), p.entry), a(String(this.levOf(u!, coin).value)), 'ceil')),
               leverage: this.levOf(u!, coin),

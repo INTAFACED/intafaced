@@ -2,7 +2,9 @@
 import { Fragment, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { limitTimeInForce, useBalance, useDeskView } from './desk-view';
 import { DecimalInput, Disclosure, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
-import { Button, Checkbox, Field, Segmented, Select, Switch } from '@intafaced/ui/lit';
+import { Button, Checkbox, Field, Segmented, Select, Switch, useToastIfAny } from '@intafaced/ui/lit';
+import { useLocation } from '../../../app/location';
+import { accountSheetHref } from '../perps/account-sheet-address';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
@@ -35,7 +37,7 @@ import {
 import { ReviewDialog } from '../../../features/trade/venue/VenueReview';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
-import { slippageLimit, valueOf } from '../desk/venue-desk';
+import { slippageLimit, valueOf, valuedAt } from '../desk/venue-desk';
 import { useReveal } from '../../../shared/reveal';
 import { RoutedReview } from './VenueRoutes';
 import { refusalOf, useApproveProtectionAgent, useExitSigner, useSignPrepared } from './VenueProtect';
@@ -50,11 +52,11 @@ import { ChecklistSettings, ChecklistTicks } from './PreTradeChecklist';
 import { deviceStore, firstUnticked, holdsOrder, readChecklist, type Checklist } from './pre-trade-checklist';
 import { VenueSplitReview, type SplitReviewData } from './VenueSplitReview';
 import { VenueTierConfirm } from './VenueTierConfirm';
-import { DailyLossConfirm, DeskDailyLoss, DailyLossRefused } from '../../../features/trade/risk/DailyLossParts';
+import { DailyLossConfirm, DeskDailyLoss, DailyLossRefused, dailyLossRefusal } from '../../../features/trade/risk/DailyLossParts';
 import { advisoryReached, counted, useDailyLoss } from '../../../features/trade/risk/daily-loss-source';
 import { venueRiskCopy } from './venue-risk-copy';
 import { bpsToPercent, clampToBand, planSplitOrders, projectedVenueTier, roomLeft, takenAssets } from './venue-risk-logic';
-import { canonical, exitSource, exitWrongSide, protectionClientId } from './venue-protect-logic';
+import { canonical, exitSource, exitWrongSide, limitRests, protectionClientId } from './venue-protect-logic';
 import type { RoutePreview } from '../../../features/trade/venue-api';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 
@@ -117,6 +119,7 @@ export function Ticket({
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const view = useDeskView();
+  const here = useLocation();
   const [chosenTif, setChosenTif] = useState<VenueTimeInForce | null>(null);
   const limitTif =
     chosenTif !== null && market.timeInForce.includes(chosenTif) ? chosenTif : limitTimeInForce(view.orders, market.timeInForce);
@@ -197,6 +200,12 @@ export function Ticket({
   } | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [last, setLast] = useState<ActionResult | null>(null);
+  const [ring, setRing] = useState<'buy' | 'sell' | null>(null);
+  const notices = useToastIfAny();
+  const answered = (answer: ActionResult) => {
+    setLast(answer);
+    notices?.add({ title: outcomeText(v, answer) });
+  };
   const counter = useRef(0);
   const sending = useRef(false);
   const keysHeld = useMemo(() => heldKeys(owner), [owner]);
@@ -255,7 +264,13 @@ export function Ticket({
   const deskTicket = view.perpDeskTicketBeforeCutover === true;
   const value = deskTicket && unit === 'quote' && !fromRisk ? typedValue : null;
   const bought =
-    value === null ? null : sizeOfValue(value, entry === null ? null : sizingPrice(type, side, entry, best.data?.value.bid ?? null));
+    value === null
+      ? null
+      : sizeOfValue(
+          value,
+          entry === null ? null : sizingPrice(type, side, entry, best.data?.value.bid ?? null),
+          best.data?.value.ask ?? null,
+        );
   const size = bought ? (bought.ok ? bought.size : '') : sizeOf(sized);
   const sizeId = useId();
   // Desk A's ticket summary: what this order would be, before the venue's own review; an unknown figure waits for it.
@@ -279,6 +294,7 @@ export function Ticket({
       : sizeBelowMinimum({
           size,
           price: sizingPrice(type, side, entry, best.data?.value.bid ?? null),
+          worthAt: valuedAt(side, sizingPrice(type, side, entry, best.data?.value.bid ?? null), best.data?.value.ask ?? null),
           lot: market.lotSize,
           minNotional: market.minOrderNotional ?? null,
         });
@@ -286,7 +302,9 @@ export function Ticket({
   const marginPlusOpeningFee = summary?.margin != null && summary.fee !== null ? sumDecimals([summary.margin, summary.fee]) : null;
   const balances = account.balances.data?.value ?? null;
   const backing = marginAsset === market.quoteAsset ? (market.marginBalance ?? null) : marginAsset;
-  const free = balances === null || backing === null ? null : (balances.find((b) => b.asset === backing)?.free ?? null);
+  const marginAssetTaken = (takenAssets(market) ?? [market.quoteAsset]).includes(marginAsset);
+  const free =
+    !marginAssetTaken || balances === null || backing === null ? null : (balances.find((b) => b.asset === backing)?.free ?? null);
   const bestNow = best.data?.value ?? null;
   const short = marginShortfall({
     cost: marginPlusOpeningFee,
@@ -350,9 +368,15 @@ export function Ticket({
   }
   const offer = splitOffer && splitOffer.request === request.current ? splitOffer : null;
 
-  function sizeOfValue(typed: string, at: string | null): ValueSize {
+  function sizeOfValue(typed: string, at: string | null, ask: string | null): ValueSize {
     const openingOrderMinimum = market.minOrderNotional ?? null;
-    return sizeFromValue({ value: typed, price: at, lot: market.lotSize, minNotional: reduceOnly ? null : openingOrderMinimum });
+    return sizeFromValue({
+      value: typed,
+      price: at,
+      lot: market.lotSize,
+      minNotional: reduceOnly ? null : openingOrderMinimum,
+      worthAt: valuedAt(side, at, ask),
+    });
   }
 
   function clearChecks() {
@@ -465,18 +489,6 @@ export function Ticket({
         ['take_profit', takeProfit],
       ] as const
     ).filter(([, value]) => value.trim() !== '');
-    const markRead = !reduceOnly && exits.length > 0 && exitSource(market.triggerSources) === 'mark' ? await venue.markets() : null;
-    if (ticketChangedSincePress()) return;
-    const markNow = markRead?.ok ? markRead.data.value.find((m) => m.symbol === market.symbol)?.mark : undefined;
-    const exitMark = markNow?.known ? markNow.value : null;
-    for (const [leg, value] of exits) {
-      if (exitMark === null) break;
-      const wrong = exitWrongSide(side, leg, value.trim(), exitMark);
-      if (wrong) {
-        setProblemCode('trade.protection_wrong_side');
-        return setProblem(t(`exit_wrong_side_${side}_${leg}`, { price: displayAmount(exitMark), asset: market.quoteAsset }));
-      }
-    }
     if (!(value ?? size).trim()) return setProblem(v('Enter amount'));
     // A blank worst price goes at the bound, from this fresh read when the poll has not answered; the review names it.
     // A market order's worst price on the wrong side of the best price it meets cannot fill: refused before it is sent.
@@ -530,8 +542,29 @@ export function Ticket({
       }
     }
 
+    if (!reduceOnly && exits.length > 0) {
+      const [markRead, bookRead] = await Promise.all([
+        exitSource(market.triggerSources) === 'mark' ? venue.markets() : null,
+        type === 'limit' && limitTif === 'GTC' ? venue.bestPrices(market.symbol) : null,
+      ]);
+      if (ticketChangedSincePress()) return;
+      const markNow = markRead?.ok ? markRead.data.value.find((m) => m.symbol === market.symbol)?.mark : undefined;
+      const mark = markNow?.known ? markNow.value : null;
+      const crosses = bookRead?.ok ? (side === 'buy' ? bookRead.data.value.ask : bookRead.data.value.bid) : mark;
+      const rests = type === 'limit' && limitRests(side, limitTif, effectivePrice, crosses);
+      const against = rests ? effectivePrice : mark;
+      const wrong = against === null ? undefined : exits.find(([leg, at]) => exitWrongSide(side, leg, at.trim(), against));
+      if (wrong && against !== null) {
+        setProblemCode('trade.protection_wrong_side');
+        return setProblem(
+          t(`exit_wrong_${rests ? 'entry' : 'side'}_${side}_${wrong[0]}`, { price: displayAmount(against), asset: market.quoteAsset }),
+        );
+      }
+    }
+
     const sizedAt = sizingPrice(type, side, effectivePrice, now?.ok ? now.data.value.bid : (best.data?.value.bid ?? null));
-    const boughtNow = value === null ? null : sizeOfValue(value, sizedAt);
+    const askNow = now?.ok ? now.data.value.ask : (best.data?.value.ask ?? null);
+    const boughtNow = value === null ? null : sizeOfValue(value, sizedAt, askNow);
     if (boughtNow && !boughtNow.ok) {
       if (boughtNow.reason !== 'below_minimum') return setProblem(v(boughtNow.reason === 'no_value' ? 'Enter amount' : 'Enter price'));
       setProblemCode('trade.below_min_notional');
@@ -541,7 +574,13 @@ export function Ticket({
     const smallNow =
       boughtNow || sized || reduceOnly
         ? null
-        : sizeBelowMinimum({ size: askedSize, price: sizedAt, lot: market.lotSize, minNotional: market.minOrderNotional ?? null });
+        : sizeBelowMinimum({
+            size: askedSize,
+            price: sizedAt,
+            worthAt: valuedAt(side, sizedAt, askNow),
+            lot: market.lotSize,
+            minNotional: market.minOrderNotional ?? null,
+          });
     if (smallNow) {
       setProblemCode('trade.below_min_notional');
       return setProblem(`${belowMinimumText(t, smallNow, market)} ${t('Nothing sent')}`);
@@ -555,10 +594,10 @@ export function Ticket({
         setProblem(r('Order above cap unsplit', { venue: status.venue.displayName, cap: split.capLabel }));
       } else if (!reduceOnly && exits.length > 0) {
         setProblemCode('trade.venue.order_above_venue_max');
-        setProblem(r('Split exits refused', { venue: status.venue.displayName, cap: split.capLabel, parts: String(split.parts.length) }));
+        setProblem(r('Split exits refused', { venue: status.venue.displayName, cap: split.capLabel, count: String(split.parts.length) }));
       } else {
         setProblemCode('trade.venue.order_above_venue_max');
-        setProblem(r('Order above cap', { venue: status.venue.displayName, cap: split.capLabel, parts: String(split.parts.length) }));
+        setProblem(r('Order above cap', { venue: status.venue.displayName, cap: split.capLabel, count: String(split.parts.length) }));
         setSplitOffer({
           parts: split.parts,
           capLabel: split.capLabel,
@@ -632,7 +671,11 @@ export function Ticket({
     if (splitOffer.parts.length > most) {
       setProblemCode('trade.venue.not_offered');
       return setProblem(
-        r('Split too many', { parts: String(splitOffer.parts.length), venue: status.venue.displayName, max: String(most) }),
+        r('Split too many', {
+          parts: r('Split order count', { count: splitOffer.parts.length }),
+          venue: status.venue.displayName,
+          max: r('Split order count', { count: most }),
+        }),
       );
     }
     const actionKey = keys.split(owner, market.symbol, draftId(Date.now(), counter.current++));
@@ -681,7 +724,7 @@ export function Ticket({
     );
     sending.current = false;
     setSplitResult(answer);
-    setLast(answer);
+    answered(answer);
     account.reload();
     if (answer.kind === 'outcome' && answer.outcome.accepted) {
       const legs = (answer.outcome.legs ?? []).map((leg, i) => {
@@ -711,11 +754,12 @@ export function Ticket({
     setChecklistWait(waits);
     if (waits !== null) return;
     sending.current = true;
+    setRing(review.intent.side);
     const answer = await run(review.intent);
     sending.current = false;
     hold(answer, review.intent);
     setResult(answer);
-    setLast(answer);
+    answered(answer);
     account.reload();
     // The next opening order starts unticked.
     setTicked(new Set());
@@ -804,7 +848,7 @@ export function Ticket({
   const needsLossConfirm = review !== null && !review.intent.reduceOnly && advisoryReached(dailyLoss) !== null;
   const showsChecklist = review !== null && holdsOrder(checklist, review.intent);
   const riskRefused = problemCode?.startsWith('trade.risk_size.') === true;
-  const lossRefused = result?.kind === 'refused' && result.code === 'trade.daily_loss_limit_reached';
+  const lossRefused = result?.kind === 'refused' ? dailyLossRefusal(result.code) : null;
   const Fields = deskTicket ? TicketFields : Fragment;
   const riskFields = (
     <>
@@ -986,7 +1030,7 @@ export function Ticket({
         {short !== null ? (
           <p className="lt-note lt-note-bad" role="alert" data-testid="venue-margin-short" data-short={short}>
             {t('Margin short', { short: balance(`${displayAmount(centsUp(short), 2)} ${marginAsset}`) })}{' '}
-            <a className="lt-link" href="/trade/account">
+            <a className="lt-link" href={accountSheetHref(here, true)}>
               {t('Add money')}
             </a>
           </p>
@@ -1224,20 +1268,20 @@ export function Ticket({
           <p>
             {r('Split body', {
               cap: offer.capLabel,
-              parts: String(offer.parts.length),
+              count: String(offer.parts.length),
               sizes: offer.parts.map((x) => `${x} ${market.baseAsset}`).join(', '),
               price: offer.price,
               quote: market.quoteAsset,
             })}
           </p>
           <Button tone="primary" disabled={bandRefusal !== null} onClick={() => void openSplitReview()}>
-            {r('Split button', { parts: String(offer.parts.length) })}
+            {r('Split button', { count: String(offer.parts.length) })}
           </Button>
         </section>
       ) : null}
       {splitPlaced ? (
         <div role="status" data-testid="venue-split-placed" className="lt-callout lt-stack-tight">
-          <h3 className="lt-strong">{r('Split placed heading', { parts: String(splitPlaced.count) })}</h3>
+          <h3 className="lt-strong">{r('Split placed heading', { count: String(splitPlaced.count) })}</h3>
           <ul>
             {splitPlaced.legs.map((leg, i) => (
               <li key={`${i}:${leg.size}:${leg.price}`}>
@@ -1288,7 +1332,7 @@ export function Ticket({
           checklist={checklist}
           onSent={(answer) => {
             hold(answer, routed.intent);
-            setLast(answer);
+            answered(answer);
             account.reload();
           }}
           onClose={() => setRouted(null)}
@@ -1336,10 +1380,13 @@ export function Ticket({
             </>
           }
           result={result}
+          ring={ring}
+          onRingEnd={() => setRing(null)}
           onConfirm={() => void confirm()}
           onClose={() => {
             setReview(null);
             setResult(null);
+            setRing(null);
             setAttached(null);
             setTierAccepted(false);
             setLossAccepted(false);
@@ -1348,7 +1395,7 @@ export function Ticket({
           }}
           after={
             <>
-              {lossRefused ? <DailyLossRefused view={dailyLoss} /> : null}
+              {lossRefused ? <DailyLossRefused view={dailyLoss} code={lossRefused} /> : null}
               {attached ? <AttachedLine attached={attached} /> : null}
               {review.plan && (attached?.state === 'done' || attached?.state === 'linked') && attached.set.includes('stop_loss') ? (
                 <p className="lt-note" data-testid="venue-planned-stop" data-stop={review.plan.stop}>

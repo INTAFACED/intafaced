@@ -6,7 +6,7 @@ import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import { savePreferences } from '../../../../shared/preferences';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
-import { recordedVenueAccount } from '../../../../features/trade/venue/recorded-venue.testkit';
+import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 
 describe('/trade/perps, its settings on the desk', () => {
   const cell = (name: string) =>

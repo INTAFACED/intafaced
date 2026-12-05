@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useBalance, useDeskView } from './desk-view';
 import { Segmented } from '@intafaced/ui/lit';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueFeeRates, VenueMarket, VenueOtherFee, VenuePublicFees, VenueUp } from '../../../features/trade/venue-api';
 import { ReadProblem, TestMark, useVenueApi } from '../../../features/trade/venue/VenueKit';
@@ -411,6 +413,7 @@ function BillsPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
 }
 
 function BillRow({ b, t }: { b: VenueBill; t: T }) {
+  const { timeZone } = usePreferences();
   const shown = useBalance();
   const { hideBalances } = useDeskView();
   return (
@@ -422,7 +425,7 @@ function BillRow({ b, t }: { b: VenueBill; t: T }) {
       data-liquidation={b.kind === 'liquidation' ? b.liquidationId : undefined}
     >
       <td data-cell="time">
-        <time dateTime={b.at}>{b.at}</time>
+        <time dateTime={b.at}>{stamp(b.at, timeZone)}</time>
       </td>
       <td data-cell="type">{t(`bill_${b.kind}`)}</td>
       <td data-cell="market">{b.symbol}</td>

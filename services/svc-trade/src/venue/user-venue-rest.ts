@@ -229,11 +229,15 @@ export function venueRefusalReply(reply: FastifyReply, err: unknown) {
   const notSent = refusedBeforeSending(err) ? { sent: false as const } : {};
   if (err instanceof VenueRefusalError) {
     const down = err.refusal.code === 'venue_down';
+    const said = err.refusal.retryAfterSeconds;
+    const wait = down && typeof said === 'number' && Number.isInteger(said) && said > 0 ? said : null;
+    if (wait !== null) reply.header('retry-after', String(wait));
     return reply.code(down ? 503 : 422).send({
       code: down ? 'ExchangeNotAvailable' : 'InvalidOrder',
       message: err.refusal.detail,
       intafacedCode: `trade.venue.${err.refusal.code}`,
       refusal: err.refusal,
+      ...(wait !== null ? { retryAfterSeconds: wait } : {}),
       ...notSent,
     });
   }
@@ -539,6 +543,12 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     );
   });
 
+  const timeIn = (raw: string | undefined, name: string): Date | undefined => {
+    if (raw === undefined || raw === '') return undefined;
+    const at = new Date(raw);
+    if (Number.isNaN(at.getTime())) throw new VenueWireError(`${name} must be an ISO time`);
+    return at;
+  };
   const isCandleInterval = (raw: string): raw is VenueCandleInterval => Object.hasOwn(VENUE_CANDLE_INTERVALS, raw);
   // J-algo-dev-04 #2: the venue's candles on the spot market we list on an asset, public market data as the margin rules
   // are; no account and no sign-in. A paper run prices from them.
@@ -565,7 +575,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
   app.get<{ Querystring: Query }>('/api/v1/venue/chart-markets', publicRead, async (req, reply) => {
     return answer(reply, async (d) => d.chartMarkets(), req.query.venueId);
   });
-  app.get<{ Querystring: Query & { symbol?: string; interval?: string; limit?: string; since?: string } }>(
+  app.get<{ Querystring: Query & { symbol?: string; interval?: string; limit?: string; since?: string; before?: string } }>(
     '/api/v1/venue/chart-candles',
     publicRead,
     async (req, reply) => {
@@ -574,17 +584,12 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         async (d) => {
           const interval = req.query.interval ?? '';
           if (!isCandleInterval(interval)) throw new VenueWireError(`interval is one of ${Object.keys(VENUE_CANDLE_INTERVALS).join(', ')}`);
-          const sinceRaw = req.query.since;
-          let since: Date | undefined;
-          if (sinceRaw !== undefined && sinceRaw !== '') {
-            since = new Date(sinceRaw);
-            if (Number.isNaN(since.getTime())) throw new VenueWireError('since must be an ISO time');
-          }
           return d.chartCandles({
             symbol: symbolOf(req.query.symbol),
             interval,
             limit: whole(req.query.limit, 'limit', UserVenueDoor.CHART_CANDLE_DEPTH, 240),
-            since,
+            since: timeIn(req.query.since, 'since'),
+            openBefore: timeIn(req.query.before, 'before'),
           });
         },
         req.query.venueId,
@@ -832,7 +837,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       throw new VenueWireError('symbol is the venue market, as BTC-USDC');
     return raw;
   };
-  type MarketQuery = Query & { depth?: string; limit?: string; interval?: string; since?: string };
+  type MarketQuery = Query & { depth?: string; limit?: string; interval?: string; since?: string; before?: string };
   app.get<{ Querystring: MarketQuery }>('/api/v1/venue/book', privateRead, async (req, reply) => {
     if (!(await admit(req, reply, 'trade:read'))) return;
     return answer(reply, async (d) => d.marketBook(symbolOf(req.query.symbol), whole(req.query.depth, 'depth', 50, 20)));
@@ -847,17 +852,12 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       const interval = req.query.interval ?? '';
       if (!Object.hasOwn(VENUE_CANDLE_INTERVALS, interval))
         throw new VenueWireError(`interval is one of ${Object.keys(VENUE_CANDLE_INTERVALS).join(', ')}`);
-      const sinceRaw = req.query.since;
-      let since: Date | undefined;
-      if (sinceRaw !== undefined && sinceRaw !== '') {
-        since = new Date(sinceRaw);
-        if (Number.isNaN(since.getTime())) throw new VenueWireError('since must be an ISO time');
-      }
       return d.marketCandles({
         symbol: symbolOf(req.query.symbol),
         interval: interval as VenueCandleInterval,
         limit: whole(req.query.limit, 'limit', UserVenueDoor.CHART_CANDLE_DEPTH, 240),
-        since,
+        since: timeIn(req.query.since, 'since'),
+        openBefore: timeIn(req.query.before, 'before'),
       });
     });
   });
@@ -1126,7 +1126,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       return venue.fundingPayments(a, since);
     },
     // J-cex-spot-07: the venue's own scheduled cancel for this account; a venue that offers none refuses not_offered.
-    '/api/v1/venue/scheduled-cancel': async (d, _q, { account: a }) => {
+    '/api/v1/venue/scheduled-cancel': async (d, _q, { account: a, principal: p }) => {
       const venue = await d.venue();
       if (!venue.venue.scheduledCancel || !venue.scheduledCancel)
         throw new VenueRefusalError({
@@ -1134,7 +1134,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           code: 'not_offered',
           detail: `${venue.venue.displayName} offers no scheduled cancel`,
         });
-      return venue.scheduledCancel(a);
+      return venue.scheduledCancel(a, await d.signedScheduledCancels(p, a));
     },
     // J-cex-spot-10 #6: the account's own fee tier, volume and rates as the venue reports them.
     '/api/v1/venue/fee-tier': async (d, _q, { account: a }) => d.accountFees(a),

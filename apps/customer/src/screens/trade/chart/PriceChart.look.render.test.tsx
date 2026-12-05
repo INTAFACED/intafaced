@@ -38,7 +38,11 @@ interface Series {
 }
 let series: Series[];
 let chartApplied: Record<string, unknown>[];
-let chartMade: { layout?: { background?: unknown } } = {};
+let chartMade: {
+  layout?: { background?: unknown; fontSize?: unknown };
+  rightPriceScale?: Record<string, unknown>;
+  timeScale?: Record<string, unknown>;
+} = {};
 
 function fakeSeries(kind: unknown): Series & Record<string, unknown> {
   const s: Series & Record<string, unknown> = {
@@ -50,6 +54,7 @@ function fakeSeries(kind: unknown): Series & Record<string, unknown> {
     applyOptions: (o: Record<string, unknown>) => void s.applied.push(o),
     createPriceLine: (o: Record<string, unknown>) => (s.lines.push(o), o),
     removePriceLine: (o: Record<string, unknown>) => void s.lines.splice(s.lines.indexOf(o), 1),
+    attachPrimitive: () => undefined,
   };
   series.push(s);
   return s;
@@ -161,7 +166,14 @@ describe('the desk chart draws the account’s chart look', () => {
     expect(chartMade.layout?.background).toEqual({ type: 'solid', color: 'rgb(77, 77, 77)' });
   });
 
-  it('with the default look, draws as before: a free crosshair, both gridlines, zoom at the pointer, the price line and label', async () => {
+  it('its axes carry 13px labels and no border line on either scale, as the redesign draws them (issue 12921)', async () => {
+    await draw(DEFAULT_CHART_LOOK);
+    expect(chartMade.layout?.fontSize).toBe(13);
+    expect(chartMade.rightPriceScale?.borderVisible).toBe(false);
+    expect(chartMade.timeScale?.borderVisible).toBe(false);
+  });
+
+  it('with the default look: a free crosshair, both gridlines, zoom at the pointer, the price line and label, candles with their border (#13058)', async () => {
     await draw(DEFAULT_CHART_LOOK);
     expect(lastChart()).toMatchObject({
       crosshair: { mode: 0 },
@@ -174,10 +186,13 @@ describe('the desk chart draws the account’s chart look', () => {
       title: '',
       upColor: UP,
       downColor: DOWN,
-      borderVisible: false,
+      borderVisible: true,
       borderUpColor: UP,
       borderDownColor: DOWN,
       wickVisible: true,
+      // The wicks' colours, set when the series is made (chart-style.ts), are now named here too: the same pair.
+      wickUpColor: UP,
+      wickDownColor: DOWN,
     });
   });
 
@@ -202,7 +217,7 @@ describe('the desk chart draws the account’s chart look', () => {
     ['no price label', { mainPriceLabel: false }, { priceLineVisible: true, lastValueVisible: false }],
     ['the name beside the label', { mainName: true }, { title: 'BTC-PERP' }],
     ['no candle body', { candleBody: false }, { upColor: 'transparent', downColor: 'transparent' }],
-    ['the candle border', { candleBorder: true }, { borderVisible: true, borderUpColor: UP, borderDownColor: DOWN }],
+    ['no candle border', { candleBorder: false }, { borderVisible: false, borderUpColor: UP, borderDownColor: DOWN }],
     ['no wicks', { candleWick: false }, { wickVisible: false }],
   ] as const)('%s reaches the main series in place', async (_name, patch, expected) => {
     await draw(DEFAULT_CHART_LOOK);

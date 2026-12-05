@@ -1,14 +1,12 @@
 import { ActionLimitWarning } from '../../../features/trade';
 import { useMemo, useRef, useState } from 'react';
 import './exchange-desk.css';
+import './venue-widgets.css';
 import { usePreferences } from '../../../shared/preferences';
 import { maintenanceOf } from '../../../shared/market-maintenance';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import { draftId, keys, type OrderIntent, type VenueMarket, type VenueOrder, type VenueUp } from '../../../features/trade/venue-api';
 import {
-  FillsTable,
-  OrdersTable,
-  OutcomeLine,
   ReadProblem,
   VENUE_POLL_MS,
   VenueHeader,
@@ -23,7 +21,6 @@ import {
 } from '../../../features/trade/venue/VenueKit';
 import { SubAccountsPanel } from '../../../features/trade/venue/SubAccounts';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
-import { venueOrdersCopy } from '../../../features/trade/orders/venue-orders-copy';
 import { deskCopy } from './copy';
 import { Button, DateInput } from '@intafaced/ui/lit';
 import { DeskTemplate, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
@@ -44,9 +41,6 @@ import { WorkbenchLink } from './ChartPanel';
 import { NotOfferedTypes, TicketSideSwitch, VenueSelfTradeSelect, VenueTifSelect } from './VenueOrderOptions';
 import { VenueConditionalOrders } from './VenueConditionalOrders';
 import { VenueMarketRules } from './VenueMarketRules';
-import { VenueCancelMany, VenueEditOrder } from './VenueOrderChanges';
-import { VenueDeadMan } from './VenueDeadMan';
-import { VenueStatement } from './VenueStatement';
 import { expiryIsFuture, expiryOf } from './tif';
 import {
   OTHER_ORDER_TYPES,
@@ -58,7 +52,7 @@ import {
   type VenueSide,
 } from './venue-desk';
 import { useTradeAccess } from './venue-access';
-import { useSpotTif } from './use-spot-tif';
+import { useSpotDefaults } from './use-spot-defaults';
 import { FeeCurrencyRow } from './VenueReviewRows';
 import { DepositDialog, VenueAccountPanel, WithdrawalTracker, WithdrawDialog, flattenable } from './VenueAccountPanel';
 import { VenueSideForm, type TicketHandle } from './VenueSideForm';
@@ -66,21 +60,25 @@ import { useTicketRates } from './use-ticket-rates';
 import { VenueDeskTicker, venueMaintenanceLine } from './VenueDeskTicker';
 import { PendingCheck } from './VenuePending';
 import { useCancelledOrders, useFilledOrders } from './venue-order-reads';
+import type { DeskFrame } from '../futures/VenueFuturesDesk';
+import { SpotDeskFrame, SpotTables } from './VenueSpotParts';
 
 export function VenueSpotDesk({
   status,
   market,
   markets = [market],
+  frame,
 }: {
   status: VenueUp;
   market: VenueMarket;
   /** The venue's listed markets: an order's own market rules when it is changed, and which orders are spot. */
   markets?: readonly VenueMarket[];
+  /** A layout of the desk's parts (the new desk's frame, `PerpsFrame`); absent, today's DeskTemplate arrangement. */
+  frame?: DeskFrame;
 }) {
   const { t } = spotVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const d = deskCopy.useCopy().t;
-  const orders = venueOrdersCopy.useCopy().t;
   const owner = useOwner();
   const venue = useVenueApi();
   const account = useVenueAccount(owner);
@@ -88,7 +86,7 @@ export function VenueSpotDesk({
   const access = useTradeAccess();
   const [type, setType] = useState<VenueOrderType>('limit');
   const [ticketSide, setTicketSide] = useState<VenueSide>('buy');
-  const [tif, setTif] = useSpotTif(market);
+  const { tif, setTif, sizeUnit } = useSpotDefaults(market);
   // Good till date (J-cex-spot-03 #7): the expiry the person picks, as the field holds it; a past time places nothing.
   const [expiry, setExpiry] = useState('');
   const expireAt = tif === 'GTD' && expiryIsFuture(expiry, Date.now()) ? expiryOf(expiry) : null;
@@ -107,6 +105,7 @@ export function VenueSpotDesk({
   const buyHandle = useRef<TicketHandle>(null);
   const sellHandle = useRef<TicketHandle>(null);
   const flattenHandle = sellHandle;
+  const openTicket = useRef<(() => void) | null>(null);
   const placedKeys = useMemo(() => (owner ? heldKeys(owner) : null), [owner]);
   // Orders with no definite answer yet (J-cex-spot-02 #3, #4): kept across a reload; while one is listed, no new order goes.
   const pendingStore = useMemo(() => (owner ? pendingOrders(owner) : null), [owner]);
@@ -427,6 +426,9 @@ export function VenueSpotDesk({
                 worst={
                   activeType === 'market' && cap?.known ? slippageLimit(side, best.data?.value ?? null, cap.value, market.tickSize) : null
                 }
+                bid={bestBid}
+                ask={bestAsk}
+                sizeUnit={sizeUnit}
                 capSet={capSet}
                 run={run}
                 onPlaced={placed}
@@ -442,8 +444,8 @@ export function VenueSpotDesk({
       <VenueConditionalOrders market={market} owner={owner} venueName={status.venue.displayName} />
     </div>
   );
-  const accountSide = (
-    <div className="lt-stack" data-testid="venue-side">
+  const accountPanel = (
+    <>
       <FeeCurrencyRow />
       <ReadProblem failure={account.balances.failure} venueName={status.venue.displayName} />
       <VenueAccountPanel
@@ -463,99 +465,88 @@ export function VenueSpotDesk({
         withdrawal={owner && withdrawalNonce ? <WithdrawalTracker owner={owner} nonce={withdrawalNonce} /> : null}
       />
       {owner && <SubAccountsPanel owner={owner} balances={account.balances.data} test={status.test} run={run} onMoved={account.reload} />}
-      {owner && pending.length > 0 ? (
-        <section className="lt-panel" data-testid="venue-pending" aria-label={t('Pending title')}>
-          <h2 className="lt-panel-title">{t('Pending title')}</h2>
-          {pending.map((entry) => (
-            <PendingCheck key={entry.clientOrderId} owner={owner} entry={entry} onFound={onFound} onSendAgain={sendAgain} />
-          ))}
-          <p className="lt-note" role="status">
-            {t('Pending wait')}
-          </p>
-        </section>
-      ) : found ? (
-        <p className="lt-note" role="status" data-testid="venue-pending-found">
-          {found}
+    </>
+  );
+  const pendingPart =
+    owner && pending.length > 0 ? (
+      <section className="lt-panel" data-testid="venue-pending" aria-label={t('Pending title')}>
+        <h2 className="lt-panel-title">{t('Pending title')}</h2>
+        {pending.map((entry) => (
+          <PendingCheck key={entry.clientOrderId} owner={owner} entry={entry} onFound={onFound} onSendAgain={sendAgain} />
+        ))}
+        <p className="lt-note" role="status">
+          {t('Pending wait')}
         </p>
-      ) : null}
-      <VenueMarketRules market={market} venueName={status.venue.displayName} />
+      </section>
+    ) : found ? (
+      <p className="lt-note" role="status" data-testid="venue-pending-found">
+        {found}
+      </p>
+    ) : null;
+  const rules = <VenueMarketRules market={market} venueName={status.venue.displayName} />;
+  const accountSide = (
+    <div className="lt-stack" data-testid="venue-side">
+      {accountPanel}
+      {pendingPart}
+      {rules}
     </div>
   );
+  const orderReads = { status, market, markets, owner, account, run, cancel, cancelled, filled, tagOf };
   const bottom = (
-    <div className="lt-panel" data-testid="venue-bottom">
-      <Tabs
-        id="venue-bottom"
-        label={v('Open orders')}
-        items={[
-          { value: 'open', label: v('Open orders') },
-          { value: 'history', label: v('Trade history') },
-          { value: 'positions', label: v('Positions') },
-        ]}
-        value={tab}
-        onChange={(x) => setTab(x as typeof tab)}
-      />
-      <OutcomeLine result={lastResult} owner={owner} />
-      <a className="lt-link" data-testid="venue-history-link" href="/trade/orders?product=venue">
-        {orders('historyTitle')}
-      </a>
-      <VenueStatement status={status} owner={owner} />
-      <TabPanel id="venue-bottom" value="open" current={tab}>
-        <OrdersTable
-          orders={account.openOrders.data}
-          test={status.test}
-          onCancel={(o) => void cancel(o)}
-          cancelled={cancelled}
-          filled={filled}
-          tagOf={tagOf}
-          onEdit={owner ? setEditing : undefined}
-          select={{
-            selected,
-            header: t('Select'),
-            label: (id) => t('Select order', { id }),
-            onToggle: (id) =>
-              setSelected((now) => {
-                const next = new Set(now);
-                if (next.has(id)) next.delete(id);
-                else next.add(id);
-                return next;
-              }),
-          }}
-        />
-        <VenueDeadMan status={status} owner={owner} run={run} />
-        <VenueCancelMany
-          orders={account.openOrders.data?.value ?? []}
-          market={market}
-          markets={markets}
-          status={status}
-          owner={owner}
-          run={run}
-          selected={(account.openOrders.data?.value ?? []).filter((o) => o.venueClientOrderId && selected.has(o.venueClientOrderId))}
-          onDone={() => {
-            setSelected(new Set());
-            account.reload();
-          }}
-        />
-        {editing && owner ? (
-          <VenueEditOrder
-            key={editing.venueClientOrderId ?? ''}
-            order={editing}
-            market={markets.find((m) => m.symbol === editing.symbol) ?? null}
-            status={status}
-            owner={owner}
-            run={run}
-            onDone={account.reload}
-            onClose={() => setEditing(null)}
-          />
-        ) : null}
-      </TabPanel>
-      <TabPanel id="venue-bottom" value="history" current={tab}>
-        <FillsTable fills={account.fills.data} test={status.test} symbol={market.symbol} tagOf={tagOf} />
-      </TabPanel>
-      <TabPanel id="venue-bottom" value="positions" current={tab}>
-        <p data-testid="venue-positions-na">{t('Positions not applicable')}</p>
-      </TabPanel>
-    </div>
+    <SpotTables
+      orders={orderReads}
+      tab={tab}
+      setTab={setTab}
+      lastResult={lastResult}
+      editing={editing}
+      setEditing={setEditing}
+      selected={selected}
+      setSelected={setSelected}
+    />
   );
+  if (frame)
+    return (
+      <SpotDeskFrame
+        frame={frame}
+        orders={orderReads}
+        keys={{
+          openTicket,
+          side: ticketSide,
+          setSide: setTicketSide,
+          setType,
+          offeredTypes,
+          bestBid,
+          bestAsk,
+          worstOf: (side) => (cap?.known ? slippageLimit(side, best.data?.value ?? null, cap.value, market.tickSize) : null),
+          handles: { buy: buyHandle, sell: sellHandle },
+        }}
+        feeLine={feeLine}
+        timeZone={timeZone}
+        pending={pendingPart}
+        account={accountPanel}
+        chart={chartColumn}
+        ticket={ticket}
+        tables={bottom}
+        rules={rules}
+        dialogs={
+          <>
+            {dialog === 'deposit' && owner ? <DepositDialog route={route} test={status.test} onClose={() => setDialog(null)} /> : null}
+            {dialog === 'withdraw' && owner ? (
+              <WithdrawDialog
+                owner={owner}
+                asset={market.quoteAsset}
+                test={status.test}
+                onClose={() => setDialog(null)}
+                onSigned={(nonce) => {
+                  setWithdrawalNonce(nonce);
+                  account.reload();
+                }}
+              />
+            ) : null}
+          </>
+        }
+      />
+    );
   // No market list or book column: the market panel holds ticker, chart, book and tape; the ticket and account beside it.
   return (
     <div className="xd" data-testid="if-desk" data-market={market.symbol} data-venue="on">

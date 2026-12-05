@@ -74,7 +74,7 @@ export function versionInForce(history: readonly FeeVersionRow[], now: Date): Fe
 }
 
 /** The pseudo pair group of a flat schedule: one rate for every market. */
-export const EVERY_MARKET = 'every market';
+const EVERY_MARKET = 'every market';
 
 export interface RateRow {
   readonly pairGroup: string;
@@ -90,7 +90,7 @@ export interface RateRow {
 const bpsOrNull = (v: unknown): string | null => (str(v) && /^\d{1,4}$/.test(v) ? v : null);
 
 /** The rate rows of one stored schedule: its `rows`, or one row for a flat schedule. */
-export function rowsOf(schedule: Readonly<Record<string, unknown>>): RateRow[] {
+function rowsOf(schedule: Readonly<Record<string, unknown>>): RateRow[] {
   if (Array.isArray(schedule.rows)) {
     return schedule.rows.filter(rec).map((row) => ({
       pairGroup: str(row.pairGroup) ? row.pairGroup : '',
@@ -146,7 +146,7 @@ export interface PairGroupView {
 }
 
 /** How many versions before the current one the room shows. */
-export const PREVIOUS_SHOWN = 5;
+const PREVIOUS_SHOWN = 5;
 
 /** The versions the room shows, newest first: every scheduled one, the current one, and up to `PREVIOUS_SHOWN` before. */
 export function shownVersions(history: readonly FeeVersionRow[], now: Date): Array<{ row: FeeVersionRow; state: VersionState }> {
@@ -282,8 +282,8 @@ const BPS = /^(?:0|[1-9]\d{0,3})$/;
 const VOLUME = /^(?:0|[1-9]\d{0,29})(?:\.\d{1,18})?$/;
 const HHMM = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const TYPED_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z$/;
-export const REASON_MIN = 12;
-export const REASON_MAX = 500;
+const REASON_MIN = 12;
+const REASON_MAX = 500;
 
 const refuse = (code: string, message: string): ProposalCheck => ({ ok: false, code, message });
 

@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { useApi, useSession } from '../features/session/session';
-import { CoinIcon } from '@intafaced/ui/lit';
+import { CoinIcon, DateOrInput } from '@intafaced/ui/lit';
 import { everyMarket, fmtPrice, useMarketCatalogue, type Loadable, type MarketRow, type TickerRow } from '../data';
 import { assetName, homeCopy } from '../features/home/screen/copy';
 import { isHiddenPath } from './feature-registry';
@@ -104,7 +104,7 @@ export function TopSearch({ compact, helpCap }: { compact?: boolean; helpCap?: n
       }}
     >
       <ShellIcon name="search" size={16} />
-      <input
+      <DateOrInput
         ref={inputRef}
         type="text"
         name="global-search"
