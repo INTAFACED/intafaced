@@ -1152,6 +1152,36 @@
   .pd .lo-ticket .lo-drag {
     visibility: hidden;
   }
+  /* Its × and its foot (the estimate, Clear and Review) stay whole in view from the moment it opens, with a keyboard up
+     too; only what lies between them scrolls (issue 13370). The ticket's own box gives its rows to the panel's column,
+     so the foot, the column's last item, rests on the sheet's lower edge over whatever scrolls under it, and at the end
+     of the scroll the column's last section ends just above it. */
+  .pd .lo-ticket {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .pd .lo-ticket > :is(.lo-ticket-top, .lo-ticket-title) {
+    flex: none;
+  }
+  .pd .lo-ticket > .lo-ticket-fields {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .pd .lo-ticket [data-testid='perps-ticket'] [data-testid='venue-ticket'] {
+    display: contents;
+  }
+  .pd .lo-ticket [data-testid='perps-ticket'] .xd-ticket-go {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+    order: 1;
+    padding-block: 0.5rem;
+    background: var(--lit-glass-bg);
+    backdrop-filter: var(--lit-glass-blur);
+  }
   .pd .lo-presets {
     inset-inline-start: 0.5rem;
     max-inline-size: calc(100% - 1rem);
