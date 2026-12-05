@@ -1484,6 +1484,12 @@ function OrderRows({ intent, exits, market }: { intent: OrderIntent; exits: Exit
   return (
     <>
       <div>
+        <dt>{t('Review market')}</dt>
+        <dd data-line="market" data-symbol={intent.symbol}>
+          {intent.symbol}
+        </dd>
+      </div>
+      <div>
         <dt>{t('Review side')}</dt>
         <dd data-line="side" data-side={intent.side}>
           {intent.side === 'buy' ? t('Long') : t('Short')}
