@@ -83,6 +83,7 @@ import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 import { BUDGET_TITLE, ghResetWait, waitLine } from './api-budget.mjs';
 import { countCall } from './api-count.mjs';
 import { BETA_SCREENS } from '../scripts/journey-screens.mjs';
@@ -161,8 +162,25 @@ export const testOfKey = (key) => {
   const rest = s.slice(at + TEST_KEY.length);
   return `${s.slice(0, at)} › ${rest.slice(rest.indexOf(' › ') + 3)}`;
 };
+/**
+ * How one test in a run file with no journey steps failed, so the seal can tell a red main already has from a new one
+ * (journey-seal.mjs judgeTouchedRun): its Playwright status, its error's first line, and the changed lines of an expect
+ * diff (`+ "x",`, `- "y",`; not the `- Expected`/`+ Received` counts), colour codes stripped, from its last failing try.
+ * Null when it passed.
+ */
+const DIFF_COUNT = /^[-+] (?:Expected|Received)\b/;
+export function failureOf(tests) {
+  if (tests?.length && tests.every(testPassed)) return null;
+  const t = (tests ?? []).find((x) => !testPassed(x));
+  const r = [...(t?.results ?? [])].reverse().find((x) => x?.error?.message);
+  const lines = stripVTControlCharacters(String(r?.error?.message ?? '')).split('\n');
+  return { status: String(t?.status ?? 'none'), first: lines[0], diff: lines.filter((l) => /^[-+] /.test(l) && !DIFF_COUNT.test(l)) };
+}
 export function readReport(report) {
   const states = {};
+  // Each run file with no journey steps: { file: { title: failureOf(tests) ?? 'passed' } }. Two tests of one title in a file
+  // keep both failures, in the order the report lists them, so main's run and a head's read the same way.
+  const runTests = {};
   const files = {};
   // Tests with no step title in journey files: { key: "passed"|"flaky"|"failed"|"skipped" } by the steps' rule, and
   // each one's file (testKey). The verdict judges them once they have passed on main (judge).
@@ -190,7 +208,18 @@ export function readReport(report) {
           .split('/')
           .pop();
         if (!PARTIAL_JOURNEY_FILE.test(f)) {
-          if (RUN_FILE_NAME.test(f)) (tests.length && tests.every(testPassed) ? partial : partialFailed).add(f);
+          if (RUN_FILE_NAME.test(f)) {
+            (tests.length && tests.every(testPassed) ? partial : partialFailed).add(f);
+            const byTitle = (runTests[f] ??= {});
+            const was = byTitle[spec.title];
+            const now = failureOf(tests) ?? 'passed';
+            byTitle[spec.title] =
+              was === undefined || was === 'passed'
+                ? now
+                : now === 'passed'
+                  ? was
+                  : { status: `${was.status} | ${now.status}`, first: `${was.first} | ${now.first}`, diff: [...was.diff, ...now.diff] };
+          }
           continue;
         }
         if (tests.length && tests.every(testPassed)) partial.add(f);
@@ -216,7 +245,7 @@ export function readReport(report) {
   };
   for (const suite of report?.suites ?? []) walk(suite, suite.file);
   for (const f of partial) if (!partialFailed.has(f) && !ran.has(f)) ran.add(f);
-  return { states, files, ran: [...ran].sort(), retried, tests: tests_, testFiles, screens };
+  return { states, files, ran: [...ran].sort(), retried, tests: tests_, testFiles, screens, runTests };
 }
 /** The paths a spec's tests annotated as their screens, on the test or on any of its results; a bad annotation is none. */
 export function betaScreensOf(tests) {

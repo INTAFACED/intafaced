@@ -7,6 +7,7 @@ import { useLocation } from '../../../app/location';
 import { accountSheetHref } from '../perps/account-sheet-address';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { useVenueBest } from '../../../features/trade/venue/live-reads';
 import {
   canonicalDecimal,
   draftId,
@@ -38,6 +39,7 @@ import { ReviewDialog } from '../../../features/trade/venue/VenueReview';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { slippageLimit, valueOf, valuedAt } from '../desk/venue-desk';
+import { priceStepOf } from '../perps/price-step';
 import { useReveal } from '../../../shared/reveal';
 import { RoutedReview } from './VenueRoutes';
 import { refusalOf, useApproveProtectionAgent, useExitSigner, useSignPrepared } from './VenueProtect';
@@ -54,7 +56,15 @@ import { VenueTierConfirm } from './VenueTierConfirm';
 import { DailyLossConfirm, DeskDailyLoss, DailyLossRefused, dailyLossRefusal } from '../../../features/trade/risk/DailyLossParts';
 import { advisoryReached, counted, useDailyLoss } from '../../../features/trade/risk/daily-loss-source';
 import { venueRiskCopy } from './venue-risk-copy';
-import { bpsToPercent, clampToBand, planSplitOrders, projectedVenueTier, roomLeft, takenAssets } from './venue-risk-logic';
+import {
+  bpsToPercent,
+  clampToBand,
+  marginAssetChoices,
+  planSplitOrders,
+  projectedVenueTier,
+  roomLeft,
+  takenAssets,
+} from './venue-risk-logic';
 import { canonical, exitSource, exitWrongSide, limitRests, protectionClientId } from './venue-protect-logic';
 import type { RoutePreview } from '../../../features/trade/venue-api';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
@@ -156,7 +166,7 @@ export function Ticket({
   const exitSigner = useExitSigner(owner);
   const approveAgent = useApproveProtectionAgent(owner);
   const entryExits = useEntryExits(owner);
-  const best = useVenueRead((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
+  const best = useVenueBest(market.symbol);
   const leverageSet = useVenueRead(
     (signal) => venue.leverage(owner, market.symbol, signal),
     `lev:${owner}:${market.symbol}`,
@@ -222,7 +232,7 @@ export function Ticket({
       if (label.trim() !== '') tags.set(answer.clientOrderId, label.trim());
     }
   };
-  const assets = [...new Set([market.quoteAsset, ...(account.balances.data?.value.map((b) => b.asset) ?? [])])];
+  const assets = marginAssetChoices(market, account.balances.data?.value.map((b) => b.asset) ?? []);
   const offered = market.orderTypes.filter((x): x is 'limit' | 'market' => x === 'limit' || x === 'market');
   const band = market.priceBand?.known ? market.priceBand.value : null;
   const slippageCap = best.data?.slippageCapBps ?? null;
@@ -503,7 +513,8 @@ export function Ticket({
     }
     if (!typed.trim()) return setProblem(v('Enter price'));
     if (value === null && !onStep(size, market.lotSize)) return setProblem(v('Not a step', { field: v('Amount'), step: market.lotSize }));
-    if (!onStep(typed, market.tickSize)) return setProblem(v('Not a step', { field: v('Price'), step: market.tickSize }));
+    if (!onStep(typed, priceStepOf(market, typed)))
+      return setProblem(v('Not a step', { field: v('Price'), step: priceStepOf(market, typed) }));
 
     const askedPrice = canonicalDecimal(typed);
     const meets = now?.ok ? (side === 'buy' ? now.data.value.ask : now.data.value.bid) : null;
@@ -1037,7 +1048,7 @@ export function Ticket({
           label={type === 'market' ? t('Worst price') : t('Price')}
           value={price}
           precision={OFF_STEP_STILL_REFUSED_PRECISION}
-          tick={market.tickSize}
+          tick={priceStepOf(market, price)}
           min={market.tickSize}
           stepLabels={{ up: t('Price up'), down: t('Price down') }}
           data-testid="perps-ticket-price"

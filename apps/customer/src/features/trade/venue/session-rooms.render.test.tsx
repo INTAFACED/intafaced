@@ -130,7 +130,8 @@ vi.mock('../../session/session', () => ({ useSession: () => ({ userId: USER, api
 
 import { freshKey } from '../../protocol';
 import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
-import { VenueOrdersRoom } from '../orders/VenueOrders';
+import { VenueOrdersPanel } from '../orders/VenueOrders';
+import { DeskSessionLine, DeskSessionProvider } from './VenueSession';
 import { VenueRisk } from '../risk/VenueRisk';
 import { loadOrdersPanel } from '../../money';
 
@@ -216,8 +217,14 @@ async function refusedNamingTheSession() {
 const OrdersPanel = await loadOrdersPanel();
 const rooms = [
   {
-    room: 'the orders room (open orders)',
-    node: () => <VenueOrdersRoom path="/trade/orders?product=venue&view=open" />,
+    // The desk's Orders panel, inside the desk's own trading session and its session line, as the desk holds it.
+    room: "the desk's Orders panel (open orders)",
+    node: () => (
+      <DeskSessionProvider owner={OWNER} status={STATUS as never}>
+        <DeskSessionLine />
+        <VenueOrdersPanel path="/trade/orders?product=venue&view=open" owner={OWNER} status={STATUS as never} />
+      </DeskSessionProvider>
+    ),
     act: () => press('Cancel'),
   },
   { room: "Activity's Orders tab", node: () => <OrdersPanel />, act: () => press('Cancel') },
