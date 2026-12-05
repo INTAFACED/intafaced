@@ -206,7 +206,6 @@ import { MAX_EVIDENCE_PER_CALL } from '@intafaced/contracts/p2p-call-schemas';
 /**
  * svc-p2p — PEER-TO-PEER TRADING WITH ESCROW (§6.2).
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE ONE THING THIS FILE IS FOR
  *
  * Locked funds must always reach exactly one terminal state. Not usually. Not
@@ -238,7 +237,6 @@ import { MAX_EVIDENCE_PER_CALL } from '@intafaced/contracts/p2p-call-schemas';
  * quantity that was locked, recorded once and never mutated. The value itself
  * is in the ledger's `escrow` account kind, and `escrowIntegrity()` proves the
  * two agree.
- * ─────────────────────────────────────────────────────────────────────────────
  */
 
 export type P2pErrorCode =
@@ -2253,8 +2251,6 @@ export class P2pService {
     return input.makerTier ?? undefined;
   }
 
-  // ── Offers (§6.2) ──────────────────────────────────────────────────────────
-
   /**
    * P-ads-merchant-01. What a new ad needs from its maker that the offer itself cannot show: the published advertiser
    * terms accepted (and, from the form, the version it showed), and for a sell ad a free balance of the coin that
@@ -3592,8 +3588,6 @@ export class P2pService {
     return { sent, failures };
   }
 
-  // ── Taking an offer → escrowLock (§6.2) ────────────────────────────────────
-
   /**
    * Take an offer.
    *
@@ -4326,8 +4320,6 @@ export class P2pService {
     return toTrade(next[0]);
   }
 
-  // ── RC-p2p-02: the contract escrow ─────────────────────────────────────────
-
   /**
    * The seller attaches the deal they opened and funded from their own wallet. `deal` is the chain's own answer
    * (svc-protocol `escrow.deal`, read by the router for this request), never the caller's word: it must carry exactly the
@@ -4466,8 +4458,6 @@ export class P2pService {
     );
   }
 
-  // ── Buyer marks the fiat sent ──────────────────────────────────────────────
-
   async markFiatSent(tradeId: string, actorId: string): Promise<TradeRecord> {
     const marked = await withSpan('p2p.markFiatSent', async () =>
       transaction(
@@ -4594,8 +4584,6 @@ export class P2pService {
     }
     return { sent: handed.length, handed, failures };
   }
-
-  // ── Seller reminders (P-trade-orders-15) ─────────────────────────────────────
 
   /**
    * J-p2p-02 #2: the buyer of a paid order reminds the seller to check the payment and release. The owner's wait runs
@@ -4745,8 +4733,6 @@ export class P2pService {
     return { sent, failures };
   }
 
-  // ── Amount mismatch (P-trade-orders-20) ──────────────────────────────────────
-
   /**
    * J-p2p-02 #3: the seller of a paid order reports that the money in their own bank is not the order's amount. One
    * report per order, written under the order's lock and classified by the owner's band then. The same report again
@@ -4805,8 +4791,6 @@ export class P2pService {
   async mismatchReport(tradeId: string): Promise<MismatchReport | null> {
     return readMismatch(this.sql, tradeId);
   }
-
-  // ── Sensitive remarks in a payment note (P-ads-merchant-19) ───────────────────
 
   /**
    * J-p2p-04 #5: a party to an order reports a sensitive remark the other party wrote in the payment note (a coin name,
@@ -4958,8 +4942,6 @@ export class P2pService {
     return { sent, failures };
   }
 
-  // ── Payment validation through a bank rail (P-trade-orders-11) ──────────────
-
   /**
    * What stands between this order and an automatic check: `rail.bank` while no rail is wired, or
    * `p2p.method_not_rail_validated` when the rail does not cover the order's method. Null when it can be checked.
@@ -5046,8 +5028,6 @@ export class P2pService {
       ON CONFLICT (trade_id, confirmation_id) DO NOTHING
     `;
   }
-
-  // ── Release · refund · dispute ─────────────────────────────────────────────
 
   /** Seller confirms the fiat landed → `escrowRelease`. The happy path. */
   async confirmFiatReceived(tradeId: string, actorId: string): Promise<TradeRecord> {
@@ -5375,8 +5355,6 @@ export class P2pService {
     );
   }
 
-  // ── The moderator queue ────────────────────────────────────────────────────
-
   /**
    * THE QUEUE. Open disputes, most overdue first.
    *
@@ -5655,8 +5633,6 @@ export class P2pService {
       },
     );
   }
-
-  // ── The two phases, in detail ──────────────────────────────────────────────
 
   /**
    * PHASE 1 — record the decision. Committed before anything moves.
@@ -6102,8 +6078,6 @@ export class P2pService {
     );
   }
 
-  // ── The sweeps — why a trade cannot sit in escrow forever ──────────────────
-
   /**
    * TIMEOUT SWEEP.
    *
@@ -6510,8 +6484,6 @@ export class P2pService {
       };
     });
   }
-
-  // ── Reads ──────────────────────────────────────────────────────────────────
 
   async getTrade(tradeId: string): Promise<TradeRecord> {
     const rows = TradeRow.array().parse(await this.sql`SELECT * FROM p2p.p2p_trades WHERE id = ${tradeId}`);
@@ -7660,8 +7632,6 @@ export class P2pService {
     throw unknownTrade(tradeId);
   }
 
-  // ── internals ──────────────────────────────────────────────────────────────
-
   /** With the custody switch off the ledger escrow is offered nowhere: refused by name, before anything is locked. */
   assertLedgerEscrowOffered(): void {
     if (!this.ledgerEscrowOffered)
@@ -7750,8 +7720,6 @@ export class P2pService {
     `;
   }
 }
-
-// ── Row mapping ──────────────────────────────────────────────────────────────
 
 function toOffer(row: OfferRow): OfferRecord {
   return {
@@ -7879,8 +7847,6 @@ function toDispute(row: DisputeRow): DisputeRecord {
   };
 }
 
-// ── Evidence ─────────────────────────────────────────────────────────────────
-
 interface EvidenceEnvelope {
   seq: number;
   submittedBy: string;
@@ -7972,8 +7938,6 @@ function normaliseEvidence(raw: unknown): readonly EvidenceEntry[] {
 function evidenceVisibleTo(dispute: DisputeRecord, viewerId: string): readonly EvidenceEntry[] {
   return dispute.evidence.filter((e) => e.submittedBy !== null && e.submittedBy === viewerId);
 }
-
-// ── The moderator queue cursor ───────────────────────────────────────────────
 
 /**
  * THE QUEUE CURSOR IS A DISPUTE ID, AND NOTHING ELSE.

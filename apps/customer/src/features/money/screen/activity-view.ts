@@ -87,8 +87,6 @@ export function lineGroups(items: ActivityItem[], tab: 'fees' | 'ledger'): Activ
   return items.filter((item) => inTab(item, tab)).map(single);
 }
 
-// ── grouping ─────────────────────────────────────────────────────────────────
-
 /** A sum of money in one asset. `in` adds to what you hold, `out` takes away. The amount is unsigned. */
 export interface Money {
   direction: 'in' | 'out';
@@ -274,8 +272,6 @@ export function groupActivityPages(
 export function groupInAsset(group: ActivityGroup, asset: string): boolean {
   return group.lines.some((line) => line.asset === asset);
 }
-
-// ── words ────────────────────────────────────────────────────────────────────
 
 /** The sentence-case title of a row, in plain money words. `t` is the screen's copy function. */
 export function titleOf(

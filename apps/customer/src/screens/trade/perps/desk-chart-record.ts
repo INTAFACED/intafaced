@@ -5,7 +5,7 @@
  */
 import type { DeskDrawingDoc, DeskSettingsValue, DeskStudies } from '@intafaced/contracts/desk-settings-preferences';
 import { EMPTY_DOC, parseDoc, type DrawingDoc } from '../../charts/drawings/model';
-import { isStudyStore, type StudyStore } from '../../charts/studies/model';
+import { defaultInputs, isStudyStore, removeStudy, type StudyStore } from '../../charts/studies/model';
 import { CHART_SETTING_KEYS, DEFAULT_CHART_SETTINGS, type ChartSettings } from '../../charts/chart-settings';
 
 /** The markets compared on this market's desk chart, in the order they were added. */
@@ -31,10 +31,20 @@ export function withDrawings(value: DeskSettingsValue, symbol: string, doc: Draw
   return { ...value, chart: { ...value.chart, drawings } };
 }
 
+/**
+ * The desk's indicators without a Volume nobody asked for: the desk's chart draws the volume itself. Remembered settings
+ * for Volume mean the person chose it, so a store read here remembers them and a Volume added to it stays.
+ */
+export function deskStudies(store: StudyStore): StudyStore {
+  if (store.remembered.volume) return store;
+  const without = removeStudy(store, 'volume-1');
+  return { ...without, remembered: { volume: { inputs: defaultInputs('volume'), color: 'ma-1' }, ...without.remembered } };
+}
+
 /** The indicators on the desk's charts: the account's, else this device's (carried over until the account keeps some). */
 export function studiesOf(value: DeskSettingsValue, device: StudyStore): StudyStore {
   const kept: unknown = value.chart?.studies;
-  return isStudyStore(kept) ? kept : device;
+  return deskStudies(isStudyStore(kept) ? kept : device);
 }
 
 /** The record with the desk's indicators set; the chart's other fields kept. */

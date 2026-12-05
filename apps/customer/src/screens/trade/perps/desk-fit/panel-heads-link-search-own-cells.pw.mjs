@@ -14,7 +14,7 @@ test('desk at 1710x985: each panel head holds its link square and its market sea
     node: node.url,
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
   await expect(page.getByTestId('perps-chart').locator('.pd-head-search')).toBeVisible();

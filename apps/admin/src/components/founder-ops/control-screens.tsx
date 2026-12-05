@@ -63,8 +63,6 @@ export function ReadFailure({ failure, what, retryHref }: { failure: PayFailure;
   return <FailureState failure={failure} what={what} retryHref={retryHref} />;
 }
 
-// ── F25 Approval detail ──────────────────────────────────────────────────────
-
 function ApprovalCards({ a, now, readAt }: { a: FounderApprovalQueueItem; now: Date; readAt: string }) {
   const { age, expiry } = ageView(a.createdAt, a.expiresAt, now);
   return (
@@ -204,8 +202,6 @@ export function ApprovalDetailView({
   );
 }
 
-// ── F54 Merchant tiers ───────────────────────────────────────────────────────
-
 const capText = (cap: PayCap): string =>
   cap.kind === 'beneficiaries_per_day'
     ? `${CAP_LABEL[cap.kind]}: ${cap.limit}`
@@ -304,8 +300,6 @@ export function TiersView({ data, path }: { data: OpsData; path: string }) {
   );
 }
 
-// ── F58 Limit requests ───────────────────────────────────────────────────────
-
 export function LimitRequestsView({ data, path, query }: { data: OpsData; path: string; query: Query | undefined }) {
   const result = data.limitRequests;
   if (!result) return null;
@@ -378,8 +372,6 @@ export function LimitRequestsView({ data, path, query }: { data: OpsData; path: 
     </>
   );
 }
-
-// ── F64 Activity and audit ───────────────────────────────────────────────────
 
 export function AuditView({ data, path, query, gap }: { data: OpsData; path: string; query: Query | undefined; gap: string }) {
   const filter = auditFilterOf(query);

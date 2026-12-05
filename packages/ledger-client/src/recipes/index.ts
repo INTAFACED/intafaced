@@ -162,8 +162,6 @@ function marginPots(input: { userId: string; assetId: string; positionId: string
   };
 }
 
-// ── Deposits & withdrawals ───────────────────────────────────────────────────
-
 export interface DepositInput {
   userId: string;
   assetId: string;
@@ -368,8 +366,6 @@ export function withdrawReturned(input: WithdrawInput): PostRequest {
     ],
   };
 }
-
-// ── Trading ──────────────────────────────────────────────────────────────────
 
 export interface TradeFillInput {
   fillId: string;
@@ -635,8 +631,6 @@ export function marketMakerMakerFill(input: MarketMakerMakerFillInput): PostRequ
   };
 }
 
-// ── Futures margin (§5.2 / trade.futures) ────────────────────────────────────
-//
 // Pure recipes only — no mark price, no liquidation engine. svc-trade posts
 // these when positions open/close/adjust. Insurance fund path is for realized
 // losses that the user's margin cannot cover (engine decides amounts).
@@ -883,8 +877,6 @@ export function futuresInsuranceTopup(input: { topupId: string; assetId: string;
   };
 }
 
-// ── P2P escrow (§6.2) ────────────────────────────────────────────────────────
-
 export interface EscrowInput {
   tradeId: string;
   sellerId: string;
@@ -987,8 +979,6 @@ export function escrowRefund(input: EscrowInput & { resolution?: string; ruling?
   };
 }
 
-// ── Payments (§6.1) ──────────────────────────────────────────────────────────
-//
 // Three recipes cover the whole gateway money path, and they are deliberately
 // staged rather than collapsed into one:
 //
@@ -1227,8 +1217,6 @@ export function merchantProceedsPayoutReverse(input: MerchantProceedsPayoutInput
   };
 }
 
-// ── Token: staking, emissions, burn (§4.3) ───────────────────────────────────
-
 export interface StakeInput {
   stakeId: string;
   userId: string;
@@ -1306,8 +1294,6 @@ export function burn(input: BurnInput): PostRequest {
     entries: [credit(input.from, input.amount), debit(burnAccount(input.assetId), input.amount)],
   };
 }
-
-// ── Fees & rewards ───────────────────────────────────────────────────────────
 
 export type FeeChargeInput = {
   chargeId: string;
@@ -1414,8 +1400,6 @@ export function rewardPay(input: RewardPayInput): PostRequest {
   };
 }
 
-// ── Lending (§8.1) ───────────────────────────────────────────────────
-//
 // Moved to ./loans.ts, and REWRITTEN rather than relocated. Three stubs used to
 // live here — `collateralLock`, `collateralRelease` and `liquidate`. Nothing in
 // the monorepo called any of them, and a loan could not have been built on them:
