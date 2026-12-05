@@ -393,6 +393,37 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     expect(document.querySelector<HTMLButtonElement>('[data-testid="perps-gallery-chart"]')?.disabled).toBe(true);
   });
 
+  it('on a phone, the part the desk opens on names its pair: the market strip sits above the parts, once (#13564)', async () => {
+    const page = Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number; height: number }): void };
+    const laptop = { width: window.innerWidth, height: window.innerHeight };
+    page.setViewport({ width: 390, height: 844 });
+    try {
+      await renderSpot();
+      const frame = document.querySelector('[data-testid="perps-frame"]')!;
+      expect(frame.classList.contains('pd-phone')).toBe(true);
+      expect(count('dk-ticker')).toBe(1);
+      const ticker = document.querySelector('[data-testid="dk-ticker"]')!;
+      expect(ticker.closest('[hidden]')).toBeNull();
+      expect(frame.contains(ticker)).toBe(false);
+      expect(document.querySelector('[data-testid="dk-pair"]')?.textContent).toBe(`${market.baseAsset}/${market.quoteAsset}`);
+      // The first text naming the pair on the page is that strip, as a person reading from the top meets it.
+      const named = [...document.querySelectorAll('strong, span, a, h1, h2, h3, p')].find(
+        (el) => el.childElementCount === 0 && el.textContent === `${market.baseAsset}/${market.quoteAsset}`,
+      );
+      expect(named?.getAttribute('data-testid')).toBe('dk-pair');
+    } finally {
+      page.setViewport(laptop);
+    }
+  });
+
+  it('wide, the market strip stays in the positions panel under the venue’s header', async () => {
+    await renderSpot();
+    const ticker = document.querySelector('[data-testid="dk-ticker"]')!;
+    expect(count('dk-ticker')).toBe(1);
+    expect(ticker.closest('[data-type="positions"]')).not.toBeNull();
+    expect(document.querySelector('.pd-phone-ticker')).toBeNull();
+  });
+
   it('with no frame, draws today’s desk: one DeskTemplate, no frame and the account side as it was', async () => {
     root = createRoot(host);
     const mounted = root;

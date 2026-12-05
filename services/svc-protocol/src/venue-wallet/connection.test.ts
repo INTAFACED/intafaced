@@ -502,6 +502,56 @@ describe('venueWallet.* mounted', () => {
     );
   });
 
+  it('status answers the account’s made wallet with the check’s own verdict: live, disconnected once revoked, blocked when listed (#13081)', async () => {
+    let list = walletSanctionsFromSetting(LISTED.address, 'test');
+    const d = deps({ sanctions: () => list });
+    const embeddedStore = new MemoryEmbeddedWalletStore();
+    await embeddedStore.insert({
+      userId: ALICE,
+      idempotencyKey: `wallet:embedded:${ALICE}`,
+      provider: 'turnkey',
+      providerWalletId: 'w-alice',
+      address: OTHER.address,
+      test: false,
+      createdAt: T0,
+    });
+    const embedded: EmbeddedWalletRouterDeps = {
+      store: embeddedStore,
+      setting: () => ({ kind: 'unset' }),
+      paid: new MemoryPaidSignatureStore(),
+      paidCeiling: () => 10,
+    };
+    const alice = caller(d, signedIn(ALICE), embedded);
+    const trade = caller(d, serviceCtx('svc-trade'), embedded);
+
+    // No account-made wallet: no verdict. Bob has none.
+    expect((await caller(d, signedIn(BOB), embedded).venueWallet.status()).made).toBeNull();
+    expect((await caller(d, signedIn(ALICE)).venueWallet.status()).made).toBeNull();
+
+    // Never signed for: live, as the check admits it.
+    expect(await alice.venueWallet.status()).toEqual({ connections: [], made: { address: OTHER.address, status: 'live' } });
+    await expect(trade.venueWallet.check({ userId: ALICE, address: OTHER.address })).resolves.toMatchObject({ live: true });
+
+    // Signed for, then disconnected: status lists no row, and the verdict is disconnected, the same answer the check gives.
+    const issued = await alice.venueWallet.challenge({ address: OTHER.address, origin: ORIGIN });
+    await alice.venueWallet.open({ challenge: issued.challenge, signature: await OTHER.signMessage({ message: issued.message }) });
+    expect((await alice.venueWallet.status()).made).toEqual({ address: OTHER.address, status: 'live' });
+    await alice.venueWallet.disconnect({ address: OTHER.address });
+    expect(await alice.venueWallet.status()).toEqual({ connections: [], made: { address: OTHER.address, status: 'disconnected' } });
+    await expect(trade.venueWallet.check({ userId: ALICE, address: OTHER.address })).rejects.toMatchObject({
+      message: expect.stringMatching(/^protocol\.venue_connection_none:/),
+    });
+
+    // Listed, or the list blank: blocked, as the check refuses it by the list.
+    list = walletSanctionsFromSetting(OTHER.address, 'test');
+    expect((await alice.venueWallet.status()).made).toEqual({ address: OTHER.address, status: 'blocked' });
+    list = null;
+    expect((await alice.venueWallet.status()).made).toEqual({ address: OTHER.address, status: 'blocked' });
+    await expect(trade.venueWallet.check({ userId: ALICE, address: OTHER.address })).rejects.toMatchObject({
+      message: expect.stringMatching(/^protocol\.wallet_sanctions_unset:/),
+    });
+  });
+
   it('venueWallet.screen is service-only (svc-trade), screens unconnected addresses, and refuses listed or blank lists (#12774)', async () => {
     let list = walletSanctionsFromSetting(LISTED.address, 'test');
     const d = deps({ sanctions: () => list });

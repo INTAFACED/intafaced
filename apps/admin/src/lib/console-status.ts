@@ -57,7 +57,7 @@ export const TOKEN_VAR: Readonly<Record<Authority, 'ADMIN_OPERATOR_TOKEN' | 'ADM
 };
 
 /** Catalog keys for what each authority reaches. */
-export const AUTHORITY_REACH_KEY: Readonly<Record<Authority, string>> = {
+const AUTHORITY_REACH_KEY: Readonly<Record<Authority, string>> = {
   module: 'admin.console.transport.reach.module',
   treasury: 'admin.console.transport.reach.treasury',
 };

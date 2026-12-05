@@ -1,7 +1,7 @@
 // Illustrative data for the Coin page test only. NOT real balances or prices: invented but consistent, in the exact
 // WIRE shapes the exchange REST API sends, so the real data layer and clients parse them. Markets, order preview and
 // order placement come from the Buy card's own fixtures (../trade/buy/trade.fixtures.mjs).
-import { book, markets as buyMarkets, wireTicker as buyTicker } from '../../../screens/trade/buy/trade.fixtures.mjs';
+import { markets as buyMarkets, wireTicker as buyTicker } from '../../../screens/trade/buy/trade.fixtures.mjs';
 const TIMEFRAME_MS = {
   '1m': 60_000,
   '5m': 300_000,
@@ -12,7 +12,7 @@ const TIMEFRAME_MS = {
   '1w': 604_800_000,
 };
 
-export const HOUR = 3_600_000;
+const HOUR = 3_600_000;
 export const markets = buyMarkets;
 
 // symbol -> [last, open 24 h ago, high 24 h, low 24 h, base volume 24 h]
@@ -107,11 +107,6 @@ export const fills = () => {
     make('f8', 5000, 'IFC/USDT', 'buy', '0.4100', '100'),
   ];
 };
-
-/** What the test account holds: 0.25 BTC, 2 ETH, 9,993 USDT, nothing of IFC. */
-export const startingBalances = () => ({ USDT: '9993', BTC: '0.25', ETH: '2' });
-
-export { book };
 
 const AS_OF = '2026-12-04T00:00:00.000Z';
 const venueMarket = (symbol, kind, baseAsset, tickSize) => ({

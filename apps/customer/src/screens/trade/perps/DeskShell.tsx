@@ -41,7 +41,7 @@ export function DeskShell({
   const orders = keptSettings(settings.record).orders?.perpetual ?? {};
   const [events] = useState(() => deskSounds());
   const look = useMemo(() => chartLookOf(kept ?? {}), [kept]);
-  const view = list === 'perps' ? { hideBalances, orders, perpDeskTicketBeforeCutover: true, events } : { hideBalances };
+  const view = list === 'perps' ? { hideBalances, orders, events } : { hideBalances };
   return (
     <div
       data-screen={list}
