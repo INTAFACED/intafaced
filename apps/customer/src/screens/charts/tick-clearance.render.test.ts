@@ -26,11 +26,12 @@ interface Lib {
     element: HTMLElement,
     options: Record<string, unknown>,
   ): {
-    addSeries(definition: unknown, options?: Record<string, unknown>): ChartSeries;
+    addSeries(definition: unknown, options?: Record<string, unknown>, pane?: number): ChartSeries;
     applyOptions(options: Record<string, unknown>): void;
     remove(): void;
   };
   CandlestickSeries: unknown;
+  LineSeries: unknown;
 }
 
 let lib: Lib;
@@ -96,10 +97,26 @@ async function deskChart() {
     }),
   );
   await frames();
-  return { chart, series: series!, read: () => drawn };
+  return { chart, series: series!, read: () => drawn, start };
 }
 
 describe('the price scale on the real chart', () => {
+  it('keeps drawing while an indicator line is added to the chart, on the price scale and in a pane of its own', async () => {
+    const { chart, series, read, start } = await deskChart();
+    const points = Array.from({ length: 41 }, (_, i) => ({ time: start + i * 60, value: 57_500 + i * 10 }));
+    expect(() => chart.addSeries(lib.LineSeries, { lastValueVisible: true }).setData(points)).not.toThrow();
+    expect(() => chart.addSeries(lib.LineSeries, { lastValueVisible: true }, 1).setData(points)).not.toThrow();
+    await frames();
+    const { prices, labels } = read();
+    expect(prices.length).toBeGreaterThan(1);
+    const own = series.priceFormatter().formatTickmarks(prices);
+    const lastRow = series.priceToCoordinate(58_800)!;
+    labels.forEach((label, i) => {
+      const covered = Math.abs(series.priceToCoordinate(prices[i]!)! - lastRow) < tagHeight(13) / 2 + 13 / 2;
+      expect(label).toBe(covered ? '' : own[i]);
+    });
+  });
+
   it('draws every tick label but the ones a tag covers, each in the series own format', async () => {
     const { series, read } = await deskChart();
     const { prices, labels } = read();

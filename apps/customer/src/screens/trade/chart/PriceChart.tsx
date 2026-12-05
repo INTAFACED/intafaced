@@ -358,7 +358,9 @@ export function PriceChart({
     const api = chart.current;
     if (!lib || !api) return;
     const c = readColors(host.current);
-    if (main.current) api.removeSeries(main.current);
+    const replaced = main.current;
+    main.current = null;
+    if (replaced) api.removeSeries(replaced);
     markers.current = null;
     lines.current = [];
     shown.current = null;

@@ -30,34 +30,26 @@ export type TaggedSeries = Pick<
 >;
 
 /**
- * Where each tag on the main series' price scale is drawn, after the library moves close ones apart, away from the first
- * tag of the first series on the scale. A series' last-price tag follows its last bar, or its last bar in view with
- * `priceLineSource` 1 (LastVisible).
+ * Where each of the main series' tags is drawn (its last price, each price line with an axis label), after the library
+ * moves close ones apart, away from the first. The last-price tag follows the last bar, or the last bar in view with
+ * `priceLineSource` 1 (LastVisible). Only the main series is read: the library asks for tick labels while it is still
+ * adding another series, and that one cannot be read until it is in place (`getSeries()` then throws).
  */
 function tagRows(main: TaggedSeries, fontSize: number): number[] {
-  const pane = main.getPane();
-  const scale = main.options().priceScaleId;
+  const options = main.options();
   const labels: StackedLabel[] = [];
-  let centre: number | null = null;
-  for (const series of pane.getSeries()) {
-    const options = series.options();
-    if (options.priceScaleId !== scale || options.visible === false) continue;
-    const own: StackedLabel[] = [];
-    if (options.lastValueVisible !== false) {
-      const last = series.lastValueData(options.priceLineSource !== 1);
-      const at = last.noData || last.price === undefined ? null : series.priceToCoordinate(last.price);
-      if (at !== null) own.push({ at, y: at });
-    }
-    for (const line of series.priceLines()) {
-      const { axisLabelVisible, price } = line.options();
-      const at = axisLabelVisible ? series.priceToCoordinate(price) : null;
-      if (at !== null) own.push({ at, y: at });
-    }
-    if (centre === null && own[0]) centre = own[0].at;
-    labels.push(...own);
+  if (options.lastValueVisible !== false) {
+    const last = main.lastValueData(options.priceLineSource !== 1);
+    const at = last.noData || last.price === undefined ? null : main.priceToCoordinate(last.price);
+    if (at !== null) labels.push({ at, y: at });
   }
-  const height = pane.getHeight();
-  stackLabels(labels, { height, labelHeight: tagHeight(fontSize), centre: centre ?? height / 2 });
+  for (const line of main.priceLines()) {
+    const { axisLabelVisible, price } = line.options();
+    const at = axisLabelVisible ? main.priceToCoordinate(price) : null;
+    if (at !== null) labels.push({ at, y: at });
+  }
+  const height = main.getPane().getHeight();
+  stackLabels(labels, { height, labelHeight: tagHeight(fontSize), centre: labels[0]?.at ?? height / 2 });
   return labels.map((label) => label.y);
 }
 
