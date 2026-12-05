@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Checkbox } from '@intafaced/ui/lit';
 import { DataTable, Dialog, Failure, Field, Panel, Read } from './agent-room/parts';
 import { agentMemoryCopy } from './agent-memory-copy';
 import type { Failed } from './AgentGuardrails';
@@ -274,13 +274,13 @@ function Share({ agent, stored }: { agent: OwnAgent; stored: OwnAgentShare }) {
       <p>
         <span data-testid="share-state">{t(state)}</span>
       </p>
-      {/* The page's reset gives a checkbox no size; the builder's choice class gives it one a person can tick. */}
-      <label className="lt-field">
-        <input type="checkbox" checked={transcripts} onChange={(event) => setTranscripts(event.target.checked)} /> {t('includeTranscripts')}
-      </label>
-      <label className="lt-field">
-        <input type="checkbox" checked={memory} onChange={(event) => setMemory(event.target.checked)} /> {t('includeMemory')}
-      </label>
+      {/* The kit's tick box: the page's reset gives a bare checkbox no size, its lt-field one a person can tick. */}
+      <Checkbox checked={transcripts} onCheckedChange={setTranscripts}>
+        {t('includeTranscripts')}
+      </Checkbox>
+      <Checkbox checked={memory} onCheckedChange={setMemory}>
+        {t('includeMemory')}
+      </Checkbox>
       <Button tone="primary" disabled={busy} onClick={() => void runCheck()}>
         {t('share')}
       </Button>

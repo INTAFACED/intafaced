@@ -179,6 +179,34 @@ async function totalsAddUp(table, rows) {
     expect(same(await cellText(total, name), sum(rows.map((r) => r[name]))), `total ${name}`).toBe(true);
 }
 
+/** Each row's figures, market name and keys, and each line of the totals, as the browser lays them out: how many lines each
+ * takes, and whether the market's name sits inside the table's own region and the window. */
+async function cellLayout(table) {
+  return table.evaluate((root) => {
+    // The table's own scrolling region: the box that holds the table.
+    const region = root.querySelector('table').parentElement;
+    const box = region.getBoundingClientRect();
+    const out = [];
+    for (const cell of root.querySelectorAll('tbody [data-cell]')) {
+      // A figure's line boxes, or a row of keys' own boxes (a key's icon and label sit at different heights inside it):
+      // a box that starts below the first one's foot is a second line.
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      const parts = cell.children.length > 0 ? [...cell.children].map((c) => c.getBoundingClientRect()) : [...range.getClientRects()];
+      const boxes = parts.filter((b) => b.width > 0 && b.height > 0).sort((a, b) => a.top - b.top);
+      const lines = boxes.length === 0 ? 0 : 1 + boxes.filter((b) => b.top >= boxes[0].bottom - 1).length;
+      const r = cell.getBoundingClientRect();
+      out.push({
+        cell: cell.getAttribute('data-cell'),
+        text: cell.textContent.trim(),
+        lines,
+        inView: r.left >= box.left - 1 && r.right <= box.right + 1 && r.left >= 0 && r.right <= window.innerWidth,
+      });
+    }
+    return out;
+  });
+}
+
 /** TEST setup, not a step (the Starts line): a verified account, its wallet, TEST USDC on both venues and three positions. */
 async function startsLine(browser) {
   const page = await browser.newPage();
@@ -240,6 +268,13 @@ test(`${J} #1 opens /trade/positions: positions on every connected venue with pr
   await expect(async () => {
     await totalsAddUp(table, await shownRows(table));
   }).toPass({ timeout: 20_000 });
+  // At 1440x900 (the config's window) no figure, market name or row of keys breaks over two lines: the table scrolls in its
+  // region instead, and the market's name stays in view.
+  expect(page.viewportSize()).toEqual({ width: 1440, height: 900 });
+  const layout = await cellLayout(table);
+  expect(layout.filter((c) => c.cell === 'market')).toHaveLength(3);
+  expect(layout.filter((c) => c.lines !== 1)).toEqual([]);
+  expect(layout.filter((c) => c.cell === 'market' && !c.inView)).toEqual([]);
   // The desk's panels scroll on their own, and connecting the wallet may have left the last column on the ticket below the
   // window: the picture shows the table with its totals, as a person scrolls to it.
   await table.scrollIntoViewIfNeeded();

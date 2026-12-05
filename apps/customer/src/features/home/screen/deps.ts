@@ -27,7 +27,7 @@ export { computeMovers } from '../../../data/derive';
 export { dec, decOrNull, ratio, roundScaled, str, sub, toFixedString } from '../../../data/decimal';
 
 export { isHiddenPath } from '../../../app/feature-registry';
-export { coinHref, defaultDeskPair } from '../../../app/navigation';
+export { coinHref } from '../../../app/navigation';
 
 // The inbox's own row and read, so Home shows the newest notification exactly as Notifications does.
 export { NotificationRow } from '../../../screens/notifications/NotificationRow';

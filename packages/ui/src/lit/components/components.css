@@ -1712,6 +1712,96 @@ button.lt-menu-item:focus-visible {
     animation: none;
   }
 }
+/* A stack (ToastProvider stack, the trading desk's order results): the newest in front, each one behind 8px lower and 5%
+   smaller; the pointer or focus on it opens them into a list with 4px gaps, the newest at the top. Each comes in and goes
+   out over 200ms on the medium curve, dropping into place as the kit's overlays do; --toast-out is how long the provider
+   keeps one drawn while it goes. The durations are 0 under reduced motion (tokens.css). */
+.lit-toasts[data-stack] {
+  display: grid;
+  justify-items: center;
+}
+.lit-toasts[data-stack] .lit-toast {
+  --toast-out: var(--if-dur-200);
+  grid-area: 1 / 1;
+  z-index: calc(3 - var(--toast-place, 0));
+  translate: 0 calc(var(--toast-place, 0) * 8px);
+  scale: calc(1 - var(--toast-place, 0) * 0.05);
+  transform-origin: 50% 100%;
+  animation: lit-toast-stack-in var(--if-dur-200) var(--if-ease-medium) both;
+}
+.lit-toasts[data-stack][data-open] {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 4px;
+}
+.lit-toasts[data-stack][data-open] .lit-toast {
+  translate: none;
+  scale: none;
+}
+.lit-toasts[data-stack] .lit-toast[data-leaving] {
+  pointer-events: none;
+  animation: lit-toast-stack-out var(--if-dur-200) var(--if-ease-medium) both;
+}
+@keyframes lit-toast-stack-in {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--toast-place, 0) * 8px - var(--if-enter-drop));
+  }
+}
+@keyframes lit-toast-stack-out {
+  to {
+    opacity: 0;
+    translate: 0 calc(var(--toast-place, 0) * 8px - var(--if-enter-drop));
+  }
+}
+
+/* A key that has just sent an order: a ring runs once round its border, up for a buy and down for a sell
+   (data-lit-ring="buy" or "sell"). A form's submit draws it in 50ms and clears it in 150ms; a one-click key
+   (data-lit-ring="buy key") in 100ms and 100ms. CSS alone, on the medium curve; 0 under reduced motion (tokens.css). */
+@property --ring-turn {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+[data-lit-ring] {
+  --ring-colour: var(--lit-up);
+  --ring-draw: var(--if-dur-50);
+  --ring-clear: calc(var(--if-dur-50) * 3);
+  position: relative;
+}
+[data-lit-ring~='sell'] {
+  --ring-colour: var(--lit-down);
+}
+[data-lit-ring~='key'] {
+  --ring-draw: var(--if-dur-100);
+  --ring-clear: var(--if-dur-100);
+}
+[data-lit-ring]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--ring-colour);
+  border-radius: inherit;
+  pointer-events: none;
+  mask: conic-gradient(var(--ring-colour) var(--ring-turn), transparent 0);
+  animation:
+    lit-ring-draw var(--ring-draw) var(--if-ease-medium) both,
+    lit-ring-clear var(--ring-clear) var(--if-ease-medium) var(--ring-draw) both;
+}
+@keyframes lit-ring-draw {
+  from {
+    --ring-turn: 0deg;
+  }
+  to {
+    --ring-turn: 360deg;
+  }
+}
+@keyframes lit-ring-clear {
+  to {
+    opacity: 0;
+  }
+}
 
 /* Payee: the person being paid, on one row: face, name over handle, a confirmed badge, the tick. */
 .lit-payee {
@@ -1857,14 +1947,19 @@ button.lt-menu-item:focus-visible {
 
 /* Page layout (page-grid.tsx): one width, gutter and rhythm for every beta screen, from the owner's landing A and
    home A. One column under 64rem of the page's own width; the layout's columns from there; a step larger on an
-   ultra-wide screen so 2560 reads like 1440. */
+   ultra-wide screen so 2560 reads like 1440. The width and gutter are named once here, so a template room that is the
+   page's own (a reading or form page, apps/customer volt.css) takes the same ones. */
+:root {
+  --lt-page-max: 150rem;
+  --lt-page-gutter: clamp(1rem, 2vw, 2.5rem);
+}
 .lt-page {
   /* Also the kit's `room` container, so tables and templates inside take their phone form by the page's width. */
   container: lt-page room / inline-size;
   inline-size: 100%;
-  max-inline-size: 150rem;
+  max-inline-size: var(--lt-page-max);
   margin-inline: auto;
-  padding-inline: clamp(1rem, 2vw, 2.5rem);
+  padding-inline: var(--lt-page-gutter);
   padding-block: 1.25rem 3.75rem;
   box-sizing: border-box;
 }
@@ -3384,10 +3479,96 @@ a.lit-button {
   min-inline-size: 1.5rem;
   padding-inline: 0;
 }
+/* A ladder's Long and Short (the redesign's ladder, S18): 32px raised keys with their words bold in the side's colour,
+   not a solid fill. */
+[data-lit-keys='ladder'] > .lit-button {
+  min-block-size: 32px;
+  padding-inline: 0.25rem;
+  border-radius: 4px;
+  font-weight: 700;
+}
+[data-lit-keys='ladder'] > .lit-button[data-tone='up']:not(:disabled) {
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-up-text);
+}
+/* A size on a raised 32px track (the ladder's size): its − and + 24px keys inset 4 in a lighter raised colour, the value
+   centred between them in the body size. */
+[data-lit-keys='track'] {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 4px;
+  block-size: 32px;
+  padding-inline: 4px;
+  border-radius: 4px;
+  background: var(--lit-solid-bg-raised);
+}
+[data-lit-keys='track'] > .lit-button {
+  inline-size: 24px;
+  min-inline-size: 24px;
+  block-size: 24px;
+  min-block-size: 24px;
+  padding: 0;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--lit-text-1) 10%, var(--lit-solid-bg-raised));
+  color: var(--lit-text-1);
+}
+[data-lit-keys='track'] > .lit-button svg {
+  inline-size: 12px;
+  block-size: 12px;
+}
+[data-lit-keys='track'] > input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--lit-text-1);
+  font: inherit;
+  font-size: var(--lit-type-body-size);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+/* Two keys joined into one strip (a ladder's zoom): 33px boxes with 1px edges, the second sharing the first's. */
+[data-lit-keys='joined'] {
+  display: inline-flex;
+  gap: 0;
+}
+[data-lit-keys='joined'] > .lit-button {
+  inline-size: 33px;
+  min-inline-size: 33px;
+  block-size: 33px;
+  min-block-size: 33px;
+  padding: 0;
+  border: 1px solid var(--lit-line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--lit-text-1);
+}
+[data-lit-keys='joined'] > .lit-button + .lit-button {
+  margin-inline-start: -1px;
+}
+[data-lit-keys='joined'] > .lit-button:first-child {
+  border-start-start-radius: 4px;
+  border-end-start-radius: 4px;
+}
+[data-lit-keys='joined'] > .lit-button:last-child {
+  border-start-end-radius: 4px;
+  border-end-end-radius: 4px;
+}
+[data-lit-keys='joined'] > .lit-button svg {
+  inline-size: 12.5px;
+  block-size: 12.5px;
+}
 /* A down key on a red too light for light words (the perps desk's lime A) reads them in the dark text on a key: light
    words on that red fall under 4.5:1. */
 [data-lit-down='dark'] .lit-button[data-tone='down']:not(:disabled) {
   color: var(--lit-primary-fg);
+}
+/* A ladder's Short on the raised key: its words in the down colour, after the dark words above, which are for a fill. */
+[data-lit-keys='ladder'] > .lit-button[data-tone='down']:not(:disabled) {
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-down-text);
 }
 /* Keys listed as a menu's items (a watchlist switcher): their words at the start. */
 [data-lit-keys='menu'] > .lit-button {
@@ -3589,6 +3770,9 @@ a.lit-button {
   border-radius: 0.2143rem;
   background: none;
   color: var(--lit-text-2);
+  /* Its words in rem (12px on 16px lines at the desk's 14px root), so they grow with the page's text (issue 13502). */
+  font-size: 0.8571rem;
+  line-height: 1.1429rem;
   font-weight: 400;
   box-shadow: none;
 }
@@ -3649,6 +3833,15 @@ a.lit-button {
 }
 [data-lit-react='layer'] .lit-button[data-tone='down']:hover:not(:disabled) {
   background-color: var(--lit-down);
+}
+[data-lit-react='layer'] [data-lit-keys='ladder'] > .lit-button[data-tone]:hover:not(:disabled) {
+  background-color: var(--lit-solid-bg-raised);
+}
+[data-lit-react='layer'] [data-lit-keys='track'] > .lit-button:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--lit-text-1) 10%, var(--lit-solid-bg-raised));
+}
+[data-lit-react='layer'] [data-lit-keys='joined'] > .lit-button:hover:not(:disabled) {
+  background-color: transparent;
 }
 [data-lit-react='layer'] .lit-segmented button:not([aria-pressed='true'], [aria-selected='true']):hover,
 [data-lit-react='layer'] .lit-chips button:not([aria-pressed='true']):hover {

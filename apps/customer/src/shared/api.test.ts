@@ -51,6 +51,26 @@ describe('customer transport boundary', () => {
       reason: 'uncertain',
     });
   });
+  it("reads a busy venue's own wait on its 503, whatever the code (#13613)", async () => {
+    const answer = (body: Record<string, unknown>) =>
+      createApiClient({ fetch: async () => new Response(JSON.stringify(body), { status: 503 }) }).rest('/venue/preview', z.unknown(), {
+        method: 'POST',
+        body: {},
+      });
+    const busy = {
+      code: 'ExchangeNotAvailable',
+      message: "TEST info userFees not sent: the venue's rate limit holds reads for 8 s more",
+      intafacedCode: 'trade.venue.venue_down',
+    };
+    expect(await answer({ ...busy, retryAfterSeconds: 8 })).toMatchObject({
+      ok: false,
+      code: 'trade.venue.venue_down',
+      status: 503,
+      retryAfterSeconds: 8,
+    });
+    for (const bad of [undefined, 0, 2.5, '8'])
+      expect(await answer({ ...busy, retryAfterSeconds: bad })).not.toHaveProperty('retryAfterSeconds');
+  });
   it('reports an unreadable gateway failure as a connection problem', async () => {
     const api = createApiClient({ fetch: async () => new Response('', { status: 503 }) });
     expect(await api.rest('/markets', z.unknown())).toMatchObject({ ok: false, reason: 'unreachable' });

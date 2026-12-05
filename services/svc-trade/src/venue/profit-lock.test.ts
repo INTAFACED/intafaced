@@ -44,6 +44,7 @@ describe('venue Profit lock (J-wallet-26)', () => {
   let fee: MaybeKnown<Amount>;
   let down: boolean;
   let refuses: { fills?: VenueRefusalError; terms?: VenueRefusalError };
+  let refused: boolean;
   let signed: Map<string, string>;
   let store: InMemoryProfitLockStore;
   let notices: Notices;
@@ -56,11 +57,18 @@ describe('venue Profit lock (J-wallet-26)', () => {
     fee = { known: true, value: a('1') };
     down = false;
     refuses = {};
+    refused = false;
     signed = new Map();
     store = new InMemoryProfitLockStore();
     notices = new Notices();
     const read = <T>(value: T) => {
       if (down) throw new Error('TEST venue down');
+      if (refused)
+        throw new VenueRefusalError({
+          venueId: VENUE,
+          code: 'venue_down',
+          detail: "info userFillsByTime not sent: the venue's rate limit holds reads for 8 s more",
+        });
       return { venueId: VENUE, value, asOf: now };
     };
     const venue = {
@@ -265,6 +273,24 @@ describe('venue Profit lock (J-wallet-26)', () => {
     expect(await why()).toBe('refused');
     refuses.fills = refusal('venue_down', 'TEST no answer within the timeout');
     expect(await why()).toBe('no_answer');
+  });
+
+  it('#6b a read the venue budget refused is no reading: no offer, no message, no read time recorded (#13672)', async () => {
+    const lock = await set();
+    const before = await store.get({ userId: person.userId, venueId: VENUE, owner: OWNER });
+    now = new Date(now.getTime() + 60_000);
+    close('900');
+    // The refusal `readOnce` (packages/venue-hyperliquid/src/core.ts) gives a read it held back without sending it.
+    refused = true;
+    expect(await locks.tick()).toEqual({ offered: 0, published: 0 });
+    expect(await store.offer(lock.lockId!, startOfUtcWeek(now))).toBeNull();
+    expect(notices.sent).toHaveLength(0);
+    expect((await store.get({ userId: person.userId, venueId: VENUE, owner: OWNER }))?.lastReadAt).toEqual(before?.lastReadAt);
+
+    // The next round reads again and makes the week's one offer.
+    refused = false;
+    expect(await locks.tick()).toEqual({ offered: 1, published: 1 });
+    expect(notices.sent).toMatchObject([{ profit: a('900'), amount: a('450') }]);
   });
 
   it('weeks: Monday 00:00 UTC; a lock rolls once its seven days are up', () => {

@@ -244,7 +244,7 @@ export function VenueWalletRoom() {
   const venue = useMemo(() => createVenueWalletApi(api), [api]);
   const wallet = useWallet();
   const status = useResource(
-    (signal) => (userId ? venue.status(signal) : Promise.resolve({ ok: true as const, data: { connections: [] } })),
+    (signal) => (userId ? venue.status(signal) : Promise.resolve({ ok: true as const, data: { connections: [], made: null } })),
     `venue-wallet:${userId ?? 'out'}`,
   );
   const [opened, setOpened] = useState<VenueConnection | null>(null);

@@ -1384,6 +1384,7 @@
       "role": "option",
       "name": "Limit",
       "from": [
+        "apps/customer/tests/real-app/J-derivatives-01-hl-orders-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-01-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs",
@@ -1736,6 +1737,7 @@
       "name": "Price",
       "from": [
         "apps/customer/tests/real-app/J-charts-desk-14.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-01-hl-orders-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
