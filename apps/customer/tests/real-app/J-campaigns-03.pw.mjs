@@ -370,7 +370,7 @@ async function setPostingFreeze(browser, frozen) {
 
 // ── Steps ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-test(`${J} #1 opens /uc/promotion with no activity: an honest empty state, no invented rows or totals`, async ({ page }) => {
+test(`${J} #1 opens /uc/promotion with no activity: an honest empty state, no invented rows or totals`, async ({ page, stepPicture }) => {
   test.setTimeout(180_000);
   run.reset({});
   const me = person(`jc03me${tag}`.slice(0, 20));
@@ -394,10 +394,12 @@ test(`${J} #1 opens /uc/promotion with no activity: an honest empty state, no in
   await expect(hub.getByTestId('rewards-totals')).toHaveCount(0);
   await expect(hub.getByTestId('reward-row')).toHaveCount(0);
   await expect(hub.getByRole('link', { name: 'Find a campaign' })).toHaveAttribute('href', '/campaigns');
+  await stepPicture(page);
 });
 
 test(`${J} #2 opens it with rewards in each state: owed, on hold and still open, each with its reason, never spendable; paid rows carry the chain transaction`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(420_000);
   const { me } = state('me');
@@ -473,12 +475,18 @@ test(`${J} #2 opens it with rewards in each state: owed, on hold and still open,
   await expect.poll(async () => (await progressOf(me, owed.id)).reward.state, { timeout: 120_000 }).toBe('paid');
   const payout = (await progressOf(me, owed.id)).reward.payout;
   expect(payout?.chainTx, JSON.stringify(payout)).toMatch(/^0x[0-9a-f]{64}$/);
-  const paid = row(await openHub(page), owed.id);
+  const all = await openHub(page);
+  const paid = row(all, owed.id);
   await expect(paid).toHaveAttribute('data-status', 'paid');
   await expect(paid.getByTestId('reward-chain-tx')).toHaveAttribute('data-tx', payout.chainTx);
   await expect(paid.getByTestId('reward-chain-tx')).toHaveAttribute('href', new RegExp(`/tx/${payout.chainTx}$`));
   // The earned total counts it, and it went to the connected wallet on the chain, never into a balance of ours.
-  await expect(total(await openHub(page), 'paid').getByTestId('rewards-total-amount')).toHaveText(`${REWARD} ${ASSET}`);
+  await expect(total(all, 'paid').getByTestId('rewards-total-amount')).toHaveText(`${REWARD} ${ASSET}`);
+  // The picture: every state at once, the paid row with its chain transaction, the held row with its time left and the
+  // still-open row with its reason.
+  await expect(row(all, held.id)).toHaveAttribute('data-status', 'on_hold');
+  await expect(row(all, open.id)).toHaveAttribute('data-status', 'still_open');
+  await stepPicture(page);
   const { wallet } = state('wallet');
   expect(payout.toWallet).toBe(wallet);
   expect((await chainTransfers(payout.chainTx)).filter((t) => t.to === wallet)).toHaveLength(1);
@@ -504,6 +512,7 @@ async function paidOnce(me, campaignId) {
 test(`${J} #3 watches a held reward when its release time passes: paid once to the connected wallet; under a posting freeze it stays owed and is paid once after it lifts`, async ({
   page,
   browser,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
   const { me } = state('me', 'fees', 'wallet');
@@ -550,13 +559,25 @@ test(`${J} #3 watches a held reward when its release time passes: paid once to t
   await page.waitForTimeout(12_000);
   const after = await paidOnce(me, frozenHold.id);
   expect(after.attempts.filter((a) => a.outcome === 'refused').every((a) => a.reason === 'ledger.frozen')).toBe(true);
-  await paidOnce(me, hold.id);
+  const first = await paidOnce(me, hold.id);
+  // What the person sees: both rewards paid, each once, each row carrying its own chain transaction.
+  const hub = await openHub(page);
+  for (const [id, reward] of [
+    [hold.id, first],
+    [frozenHold.id, after],
+  ]) {
+    await expect(row(hub, id)).toHaveCount(1);
+    await expect(row(hub, id)).toHaveAttribute('data-status', 'paid');
+    await expect(row(hub, id).getByTestId('reward-chain-tx')).toHaveAttribute('data-tx', reward.payout.chainTx);
+  }
+  await stepPicture(page);
 });
 
 const LOCK_STEP = { title: 'TEST sell BTC', event: 'trade.fill', market: SYMBOL, side: 'sell', count: 1 };
 
 test(`${J} #4 fails the condition on a locked reward: it shows forfeited once and is not reissued; nothing was ever paid`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
   const { me } = state('me', 'fees');
@@ -587,6 +608,7 @@ test(`${J} #4 fails the condition on a locked reward: it shows forfeited once an
   await expect(row(hub, locked.id).getByTestId('reward-why')).toHaveAttribute('data-reason', 'campaigns.lock_condition_failed');
   await expect(row(hub, locked.id).getByTestId('reward-why')).toContainText(`Forfeited: “${LOCK_STEP.title}” was not completed by`);
   await expect(row(hub, locked.id).getByTestId('reward-why')).toContainText('It is not given again.');
+  await stepPicture(page);
 
   // Not reissued: claiming again returns the same forfeited reward, and later reconciler passes add nothing.
   const again = await call(me, 'POST', 'tasks.claim', { campaignId: locked.id });
@@ -604,6 +626,7 @@ test(`${J} #4 fails the condition on a locked reward: it shows forfeited once an
 
 test(`${J} #5 tries to spend or withdraw a reward that is still owed: the screen explains it is owed by INTAFACED and not yet in the wallet; nothing is sent`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(360_000);
   const { me, wallet } = state('me', 'fees', 'wallet');
@@ -634,6 +657,8 @@ test(`${J} #5 tries to spend or withdraw a reward that is still owed: the screen
     'This reward is owed to you by INTAFACED and is not in your wallet, so there is nothing to spend or withdraw.',
   );
   await expect(note).toContainText('Nothing was sent.');
+  // The picture is this explanation; the Later part below goes on to the bonus and the withdraw form.
+  await stepPicture(page);
   await page.waitForTimeout(2_000);
   expect(sent).toEqual([]);
   const after = (await progressOf(me, owedId)).reward;
@@ -762,7 +787,10 @@ test(`${J} #6 waits for a bonus to expire: a forfeit shows once and the restrict
   expect(await venueBalance(wallet, 'USDT')).toEqual(venueBefore);
 });
 
-test(`${J} #7 opens the hub while the campaigns service is down: the error state, no stale number shown as current`, async ({ page }) => {
+test(`${J} #7 opens the hub while the campaigns service is down: the error state, no stale number shown as current`, async ({
+  page,
+  stepPicture,
+}) => {
   test.setTimeout(240_000);
   const { me, heldId } = state('me', 'heldId');
   await signIn(page, me);
@@ -776,6 +804,8 @@ test(`${J} #7 opens the hub while the campaigns service is down: the error state
     await expect(hub.getByTestId('rewards-totals')).toHaveCount(0);
     await expect(hub.getByTestId('reward-row')).toHaveCount(0);
     await expect(hub.getByTestId('rewards-empty')).toHaveCount(0);
+    // The picture is the error state, before the service comes back.
+    await stepPicture(page);
   } finally {
     tool('local-test-stack.mjs', 'start', '--only', 'campaigns');
   }

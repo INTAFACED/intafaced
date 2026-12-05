@@ -7,6 +7,7 @@ import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
   connectVenueWallet,
+  expectVenuePrice,
   continueInWallet,
   hyperliquidForThisFile,
   openVenueDesk,
@@ -154,6 +155,39 @@ async function openTerms(owner, market) {
   return { size: fromUnits(size), worst: upOnPriceRule((toUnits(ask) * 10_300n) / 10_000n, market.tickSize) };
 }
 
+/**
+ * #6's TEST order: the open's size as a limit long resting 2 percent under the venue's bid (inside a 5 percent price
+ * band), on the price rule. A resting order's fees and liquidation price are the venue's figures on the typed price, so
+ * the review and the venue's own preview read a moment later agree; a market order's are a walk of the live book, which
+ * moves between the two reads.
+ */
+async function restingTerms(owner, market) {
+  const { size } = await openTerms(owner, market);
+  const { bid } = (await venueRecord(owner, '/best-prices', { symbol: SYMBOL })).value;
+  return { size, price: upOnPriceRule((toUnits(bid) * 9_800n) / 10_000n, market.tickSize) };
+}
+
+/**
+ * The History row of the position this run closed: the row whose close time is its last closing fill's. The TEST wallet
+ * keeps every earlier day's closed positions on the same market, so the market alone matches more than one row.
+ */
+async function closedRow(page, closing) {
+  const at = Math.max(...closing.map((f) => Date.parse(f.filledAt)));
+  const rows = page.getByTestId('venue-history').locator(`tr[data-closed="${SYMBOL}"]`);
+  let mark = null;
+  await expect
+    .poll(
+      async () => {
+        const marks = await rows.evaluateAll((list) => list.map((r) => r.getAttribute('data-closed-at')));
+        mark = marks.find((x) => x !== null && Date.parse(x) === at) ?? null;
+        return mark;
+      },
+      { timeout: 20_000, message: `History shows the ${SYMBOL} position closed at ${new Date(at).toISOString()}` },
+    )
+    .not.toBeNull();
+  return page.getByTestId('venue-history').locator(`tr[data-closed="${SYMBOL}"][data-closed-at="${mark}"]`);
+}
+
 /** Isolated margin at LEVERAGE times, signed by what signs the venue's actions, and accepted by the venue. */
 async function setLeverage(page) {
   const margin = page.getByTestId('venue-margin');
@@ -186,7 +220,7 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
 }) => {
   test.setTimeout(300_000);
   const { owner, wallet, market } = await desk(page);
-  const terms = await openTerms(owner, market);
+  const terms = await restingTerms(owner, market);
   if (sessionVenue) await startVenueSession(page);
   await setLeverage(page);
   const signedBefore = wallet.requests.length;
@@ -196,10 +230,11 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   const writes = [];
   const onWrite = (r) => r.method() === 'POST' && /\/api\/v1\/venue\/(prepare|submit)$/.test(r.url()) && writes.push(r.url());
   page.on('request', onWrite);
+  await ticket.getByRole('button', { name: 'Long', exact: true }).click();
   await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-  await ticket.getByRole('option', { name: 'Market', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
   await ticket.getByRole('textbox', { name: `Size (${market.baseAsset})`, exact: true }).fill(terms.size);
-  await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)', exact: true }).fill(terms.worst);
+  await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill(terms.price);
   await moreOrderOptions(ticket);
   const assetSelect = ticket.getByRole('combobox', { name: 'Margin asset', exact: true });
   const other = (await assetSelect.locator('option').allTextContents()).map((x) => x.trim()).find((x) => x !== market.quoteAsset);
@@ -213,8 +248,12 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   expect(writes).toEqual([]);
   page.off('request', onWrite);
 
-  // The review: every figure is the venue's own preview of this order.
-  const sheet = await reviewLong(page, market, terms);
+  // The review: every figure is the venue's own preview of this order, a limit resting at the price typed, at the first
+  // time in force the venue offers for the contract (the ticket's default).
+  await assetSelect.selectOption(market.quoteAsset);
+  await ticket.getByRole('button', { name: 'Review long', exact: true }).click();
+  const sheet = page.getByTestId('venue-review');
+  await expect(sheet).toBeVisible();
   const clientId = (await line(sheet, 'client-id').innerText()).trim();
   const p = (
     await venueRecord(owner, '/preview', {
@@ -222,10 +261,10 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
         kind: 'place_order',
         symbol: SYMBOL,
         side: 'buy',
-        type: 'market',
+        type: 'limit',
         amount: terms.size,
-        price: terms.worst,
-        timeInForce: 'IOC',
+        price: terms.price,
+        timeInForce: market.timeInForce[0],
         reduceOnly: false,
         clientOrderKey: clientId,
         builderFee: { builder: '0x116d8f7751e72306d499dd61ae826e46a726c632', feeBps: '0.5' },
@@ -301,12 +340,12 @@ test(`${J} #8 confirms Open long and signs: the venue opens one position; a doub
   await stepPicture();
 });
 
-test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, leverage and liquidation price as exact decimals as the venue reports them, with an as-of time, on Hyperliquid's test network`, async ({
+test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, leverage and liquidation price as the venue reports them, each price at its market's own digits with the exact figure on hover, with an as-of time, on Hyperliquid's test network`, async ({
   page,
   stepPicture,
 }) => {
   test.setTimeout(240_000);
-  const { owner } = await desk(page);
+  const { owner, market } = await desk(page);
   const room = page.getByTestId('venue-positions');
   await expect(row(page)).toBeVisible({ timeout: 20_000 });
   // The mark moves between two reads: read the venue and the room together until one poll agrees.
@@ -314,16 +353,13 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
     const p = await positionOf(owner);
     expect(p, `the ${SYMBOL} position #8 opened`).not.toBeNull();
     await expect(row(page).locator('[data-cell="size"]')).toHaveText(p.size, { timeout: 2_000 });
-    await expect(row(page).locator('[data-cell="entry"]')).toHaveText(p.entryPrice, { timeout: 2_000 });
-    await expect(row(page).locator('[data-cell="mark"]')).toHaveText(p.markPrice, { timeout: 2_000 });
+    await expectVenuePrice(row(page).locator('[data-cell="entry"]'), p.entryPrice, market.tickSize, { timeout: 2_000 });
+    await expectVenuePrice(row(page).locator('[data-cell="mark"]'), p.markPrice, market.tickSize, { timeout: 2_000 });
     await expect(row(page).locator('[data-cell="unrealised"]')).toHaveText(p.unrealisedPnl, { timeout: 2_000 });
     await expect(row(page).locator('[data-cell="margin"]')).toHaveText(p.margin, { timeout: 2_000 });
-    await expect(row(page).locator('[data-cell="liquidation"]')).toHaveText(
-      p.liquidationPrice.known ? p.liquidationPrice.value : 'not known',
-      {
-        timeout: 2_000,
-      },
-    );
+    if (p.liquidationPrice.known)
+      await expectVenuePrice(row(page).locator('[data-cell="liquidation"]'), p.liquidationPrice.value, market.tickSize, { timeout: 2_000 });
+    else await expect(row(page).locator('[data-cell="liquidation"]')).toHaveText('not known', { timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   // The leverage and margin mode as the venue reports them: isolated at LEVERAGE times, set in #6.
   const p = await positionOf(owner);
@@ -433,7 +469,7 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
     await expect(shown).toBeVisible({ timeout: 20_000 });
     await expect.poll(async () => sameDecimal(await shown.locator('[data-cell="realised"]').innerText(), f.realisedPnl)).toBe(true);
   }
-  const closed = page.getByTestId('venue-history').locator(`tr[data-closed="${SYMBOL}"]`);
+  const closed = await closedRow(page, closing);
   await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="realised"]').innerText(), fromUnits(realised))).toBe(true);
 
   // Our ledger posts only our builder fee: for every fill of this position that carries it (both closes do) one transaction
@@ -479,7 +515,10 @@ test(`${J} #11 opens History: the closed position with its realised result, the 
   const realised = fromUnits(fills.filter((f) => f.realisedPnl !== null).reduce((t, f) => t + toUnits(f.realisedPnl), 0n));
   const venueFees = fromUnits(fills.reduce((t, f) => t + toUnits(f.venueFee), 0n));
   const builderFees = fromUnits(fills.reduce((t, f) => t + toUnits(f.builderFee), 0n));
-  const closed = page.getByTestId('venue-history').locator(`tr[data-closed="${SYMBOL}"]`);
+  const closed = await closedRow(
+    page,
+    fills.filter((f) => f.realisedPnl !== null),
+  );
   await expect(closed).toBeVisible({ timeout: 20_000 });
   await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="realised"]').innerText(), realised)).toBe(true);
   await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="venue-fees"]').innerText(), venueFees)).toBe(true);

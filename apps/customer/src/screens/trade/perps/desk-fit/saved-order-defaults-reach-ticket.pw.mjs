@@ -57,7 +57,7 @@ test('desk at 1440x900: perpetual order defaults saved in Settings start the tic
   expect(btc.timeInForce).toEqual(['GTC', 'IOC', 'ALO']);
 
   const open = async () => {
-    await page.goto('/trade/perps');
+    await page.goto('/trade/futures');
     await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
   };

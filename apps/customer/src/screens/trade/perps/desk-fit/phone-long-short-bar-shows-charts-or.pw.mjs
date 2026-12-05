@@ -46,5 +46,8 @@ test('desk at 390x844: one Long and Short shows on each part of the desk, and ea
   await showPart(page, 'Chart');
   await page.getByTestId('venue-book-tape-toggle').click();
   await expect.poll(pairs).toEqual(['perps-book-long', 'perps-book-short']);
+  // The book's limit key fits beside them without pushing Long or Short out of view.
+  for (const id of ['perps-book-long', 'perps-book-short', 'perps-book-long-limit'])
+    await expect(page.getByTestId(id), id).toBeInViewport();
   await bringsTicket(page.getByTestId('perps-book-long'), 'Long');
 });

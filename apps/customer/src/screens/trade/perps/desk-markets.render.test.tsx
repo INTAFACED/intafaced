@@ -815,7 +815,8 @@ describe('the account panel', () => {
     render(<AccountInfo status={STATUS} owner={OWNER} />);
     const panel = host;
     expect($('[data-testid="perps-account-equity"]')?.textContent).toBe('1,769.417 USDC');
-    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('+69.417 USDC Today');
+    // The day's change over the account's value where the day began, the same 00:00 point: 69.417 / 1700 = 4.0834%.
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('+69.417 USDC (+4.08%) Today');
     expect($('[data-testid="perps-account-today"]')?.getAttribute('data-sign')).toBe('up');
     expect(panel.querySelector('[aria-label^="Account value over"]')?.getAttribute('aria-label')).toBe('Account value over One day');
     expect(panel.querySelector('[data-testid="venue-test"]')).not.toBeNull();
@@ -845,6 +846,24 @@ describe('the account panel', () => {
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
+  it('today’s % is the change over the venue’s own account value at the point the day is taken from, else none (#12900)', () => {
+    state.polled[`perps-account-summary:${OWNER}`] = summary;
+    state.polled[`perps-account-history:${OWNER}:day`] = history('day', ['2000', '1950'], ['10', '-40']);
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    // −50 over the 2000 the account was worth at 00:00: −2.50%, down.
+    expect($('[data-testid="perps-account-today-pct"]')?.textContent).toBe('(−2.50%)');
+    expect($('[data-testid="perps-account-today"]')?.getAttribute('data-sign')).toBe('down');
+    // No account value published at that point: the change stands alone, never a % from another time's value.
+    state.polled[`perps-account-history:${OWNER}:day`] = history('day', null, ['10', '-40']);
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    expect($('[data-testid="perps-account-today"]')?.textContent).toContain('Today');
+    expect($('[data-testid="perps-account-today-pct"]')).toBeNull();
+    // A start worth zero has no %.
+    state.polled[`perps-account-history:${OWNER}:day`] = history('day', ['0', '1950'], ['10', '-40']);
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    expect($('[data-testid="perps-account-today-pct"]')).toBeNull();
+  });
+
   it('privacy mode masks the equity, today’s change and the value readout (#12224)', () => {
     state.polled[`perps-account-summary:${OWNER}`] = summary;
     state.polled[`perps-account-history:${OWNER}:day`] = history('day', ['1700', '1769.417'], ['-13240.583', '-13171.166']);
@@ -854,7 +873,7 @@ describe('the account panel', () => {
       </DeskViewProvider>,
     );
     expect($('[data-testid="perps-account-equity"]')?.textContent).toBe(`${HIDDEN_MASK} USDC`);
-    expect($('[data-testid="perps-account-today"]')?.textContent).toBe(`${HIDDEN_MASK} USDC Today`);
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe(`${HIDDEN_MASK} USDC (${HIDDEN_MASK}) Today`);
     const plot = $('.lt-timeline-plot')!;
     act(() => plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })));
     const readout = $('.lt-timeline-readout')!;

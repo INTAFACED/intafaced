@@ -110,19 +110,38 @@ export async function routeDeskSettings(page, namespace = 'trade.desk.settings',
 }
 
 /**
- * The demo wallet connected from the desk. A phone shows one part of the desk at a time, and the connect key is the order
- * ticket's one step, so the Order part is shown for it, then the part the desk opens on again.
+ * The venue's public chart reads, which the demo world leaves unanswered: the markets a chart may show or compare (the
+ * demo world's perpetuals, marked TEST) and each one's candles, the venue's own as the demo world records them.
+ */
+export async function routeChartMarkets(page) {
+  await page.route(/\/api\/v1\/venue\/chart-markets(\?|$)/, (route) => {
+    const listed = demoAnswer(route.request().url().replace('chart-markets', 'markets'), 'GET', null, { signedIn: true, now: DEMO_NOW });
+    if (!listed || listed.status !== 200) return route.fallback();
+    const value = listed.json.value.map(({ symbol, kind, baseAsset, quoteAsset, tickSize, lotSize, status }) => {
+      return { symbol, kind, baseAsset, quoteAsset, tickSize, lotSize, status };
+    });
+    const intervals = ['1m', '5m', '15m', '1h', '4h', '1d'];
+    return route.fulfill({
+      json: { venueId: listed.json.venueId, asOf: new Date(DEMO_NOW).toISOString(), venueName: 'TEST venue', test: true, intervals, value },
+    });
+  });
+  await page.route(/\/api\/v1\/venue\/chart-candles\?/, (route) => {
+    const answer = demoAnswer(route.request().url().replace('chart-candles', 'candles'), 'GET', null, { signedIn: true, now: DEMO_NOW });
+    if (!answer) return route.fallback();
+    return route.fulfill({ status: answer.status, json: { ...answer.json, depth: 720 } });
+  });
+}
+
+/**
+ * The demo wallet connected from the desk once its bar is drawn. On a phone connectDemoWallet opens the Order part for the
+ * ticket's connect key, then shows again the part the desk landed on.
  */
 export async function connectDeskWallet(page) {
   await page
     .getByTestId('perps-bar')
     .waitFor({ timeout: 10_000 })
     .catch(() => {});
-  const order = page.getByTestId('perps-phone-tabs').getByRole('button', { name: 'Order', exact: true });
-  const phone = await order.isVisible().catch(() => false);
-  if (phone) await order.click();
   await connectDemoWallet(page, { signedIn: true });
-  if (phone) await showPart(page, 'Chart');
 }
 
 /** The desk on the demo world at a window size, its wallet connected and its panels drawn. */
@@ -134,7 +153,7 @@ export async function openDesk(page, width, height, answers = async () => {}) {
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
   await answers();
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 }
@@ -296,4 +315,60 @@ export async function routeDeskAlerts(page) {
     return reply(route, { deleted: Boolean(row) });
   });
   return store;
+}
+
+/**
+ * The desk as a wallet that signs each order itself: the demo world's venue names a trading session's key, so this TEST
+ * status says the owner's wallet signs instead, and the ticket's Review opens with no session started. The review's
+ * preview, which the demo world has no answer for, is a TEST one with its figures known. The demo world's best prices
+ * publish no slippage cap, so a market order has no worst price to go at: here a TEST cap of 50 bps gives it one.
+ */
+export async function routeOwnerSignedReview(page) {
+  await page.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => {
+    const r = route.request();
+    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+    if (!answer) return route.fallback();
+    return route.fulfill({ status: answer.status, json: { ...answer.json, tradesSignedBy: 'owner_wallet' } });
+  });
+  await page.route(/\/api\/v1\/venue\/best-prices(\?|$)/, (route) => {
+    const r = route.request();
+    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+    if (!answer) return route.fallback();
+    return route.fulfill({ status: answer.status, json: { ...answer.json, slippageCapBps: { known: true, value: '50' } } });
+  });
+  await page.route(/\/api\/v1\/venue\/preview(\?|$)/, (route) => {
+    const { intent } = route.request().postDataJSON();
+    const status = demoAnswer('http://demo/api/v1/venue/status', 'GET', null, { signedIn: true, now: DEMO_NOW });
+    const known = (value) => ({ known: true, value });
+    return route.fulfill({
+      json: {
+        venueId: status.json.venue.id,
+        asOf: new Date(DEMO_NOW).toISOString(),
+        value: {
+          symbol: intent.symbol,
+          kind: 'perpetual',
+          lock: { asset: 'USDC', amount: '58.843' },
+          role: 'taker',
+          venueFee: known({ asset: 'USDC', amount: '0.264794' }),
+          builderFee: known({ asset: 'USDC', amount: '0.058843' }),
+          perpetual: { leverageBps: 100000, marginMode: 'cross', initialMargin: known('58.843'), liquidationPrice: known('53500') },
+        },
+      },
+    });
+  });
+}
+
+/**
+ * What the page asks of the venue, as it asks it: each review's preview, and each order or cancel it sends (a prepare,
+ * which the wallet then signs, or a submit of a signed one). The lists grow as the page asks.
+ */
+export function venueAsks(page) {
+  const asked = { previews: [], sent: [] };
+  page.on('request', (r) => {
+    if (r.method() !== 'POST') return;
+    const path = new URL(r.url()).pathname;
+    if (path === '/api/v1/venue/preview') asked.previews.push(r.postDataJSON().intent);
+    else if (/^\/api\/v1\/venue\/(prepare|submit)$/.test(path)) asked.sent.push({ path, body: r.postDataJSON() });
+  });
+  return asked;
 }
