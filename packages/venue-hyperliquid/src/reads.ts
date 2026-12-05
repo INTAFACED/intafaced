@@ -1018,7 +1018,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   async fundingPayments(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFundingPayment[]>> {
     const seen = new Map<string, { readonly time: number; readonly delta: { [key: string]: Json } }>();
     const sinceMs = since.getTime();
-    let startTime = sinceMs;
+    let startTime = Math.floor(sinceMs / FILLS_GRID_MS) * FILLS_GRID_MS;
     for (;;) {
       const page = arr(await this.info({ type: 'userFunding', user: this.user(account), startTime }), 'funding');
       let added = 0;
