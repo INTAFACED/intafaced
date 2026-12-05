@@ -1242,6 +1242,11 @@ export const protectionViewSchema = z.object({
   agentPermission: z.object({ agentAddress: z.string() }).nullable(),
   clientOrderId: z.string(),
   actionKey: z.string().nullable(),
+  /**
+   * When our record of it was stored (the order signed for the venue, or the engine's stop armed); `null` where no record
+   * says. The desk reads it to tell a stop the open position had from one an earlier position had.
+   */
+  placedAt: isoTime.nullable(),
 });
 export type ProtectionView = z.infer<typeof protectionViewSchema>;
 

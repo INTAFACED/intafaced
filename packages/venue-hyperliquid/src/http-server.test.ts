@@ -95,6 +95,30 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
     }
   });
 
+  it('the running test-network venue names its bridge as the deposit route: chain, USDC, address and the 5 USDC minimum (#13856)', async () => {
+    // J-wallet-24 #1: "The chain and asset the venue's bridge takes, named; the venue's minimum deposit". Hyperliquid's
+    // docs (bridge2) name the testnet bridge and its USDC; the chain answers the bridge's usdcToken() with that token.
+    const fetch = replayRecording(parseRecording({ label: 'TEST', note: 'TEST', calls: [] }));
+    const { server, url } = await startHyperliquidVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', fetch });
+    try {
+      const res = await globalThis.fetch(`${url}/venue`);
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { deposit: unknown }).deposit).toEqual({
+        chainId: 421_614,
+        token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5',
+        tokenDecimals: 6,
+        address: '0x08cfc1b6b2dcf36a1480b99353a354aa8ac56f89',
+        asset: 'USDC-PERP',
+        minimum: '5',
+        confirmations: null,
+        network: 'Arbitrum Sepolia',
+        warning: null,
+      });
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
   it('a read the adapter does not offer is a typed not_offered refusal; an unknown path 404; a body that is not an object 400', async () => {
     const venue = recorded();
     const [s, body] = await post(venue, '/vaults', {});
