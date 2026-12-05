@@ -15103,9 +15103,31 @@
               "required": ["address", "chainId", "connectedAt", "expiresAt", "status", "holdsKey"],
               "additionalProperties": false
             }
+          },
+          "made": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": ["live", "disconnected", "blocked"]
+                  }
+                },
+                "required": ["address", "status"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
-        "required": ["connections"],
+        "required": ["connections", "made"],
         "additionalProperties": false
       },
       "samples": [

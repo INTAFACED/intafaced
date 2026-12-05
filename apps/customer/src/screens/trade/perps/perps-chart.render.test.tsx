@@ -211,6 +211,28 @@ const byId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id
 const press = (el: Element) => act(() => (el as HTMLElement).click());
 
 describe('the perp chart panel', () => {
+  it('names every line it draws for the account in a list a screen reader and the journeys read, each once; privacy mode hides them (J-charts-desk-25 #1)', () => {
+    const lines = [
+      { price: '61000', side: 'buy' as const, tone: 'neutral' as const, title: 'Long 0.5 +12.00' },
+      { price: '58000', side: 'sell' as const, tone: 'down' as const, title: 'Stop market sell 0.2' },
+    ];
+    const orderLines = [{ price: '64000', side: 'sell' as const, tone: 'up' as const, title: 'Take profit sell 0.2' }];
+    draw(layers({ lines, orderLines }));
+    const listed = [...host.querySelectorAll('[data-testid="chart-account-line"]')].map((li) => [
+      li.getAttribute('data-price'),
+      li.getAttribute('data-tone'),
+      li.textContent,
+    ]);
+    expect(listed).toEqual([
+      ['61000', 'neutral', 'Long 0.5 +12.00 at 61,000'],
+      ['58000', 'down', 'Stop market sell 0.2 at 58,000'],
+      ['64000', 'up', 'Take profit sell 0.2 at 64,000'],
+    ]);
+    expect(byId('chart-account-lines').getAttribute('aria-label')).toBe('Your position and orders on this chart');
+    draw(layers({ lines, orderLines }), true);
+    expect(host.querySelector('[data-testid="chart-account-lines"]')).toBeNull();
+  });
+
   it("heads the panel with the venue's last price and the venue's own 24h change, the markets list's, named 24h", () => {
     dayTicker = { symbol: 'BTC-PERP', last: '58847', mark: '58847', change: '-3813', changePct: '-0.0608' };
     draw(layers());
