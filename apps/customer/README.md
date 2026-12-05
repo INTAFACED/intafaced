@@ -16,3 +16,4 @@ New screens take their types from `@intafaced/contracts`. Do not declare respons
 - The contracts root pulls in server code. Import only a browser-safe subpath such as `@intafaced/contracts/identity`. If the schema you need has none, add a subpath export to `packages/contracts` in the journey's PR or its own (`browser-entry-closure.check.mjs` there proves it).
 - Narrow with `.refine` or `.extend` on the contract schema. Never copy its fields.
 - Where no contract exists yet, say so at the top of the file and keep the hand-written schema small, tolerant of extra keys, and with decimal strings for money.
+
