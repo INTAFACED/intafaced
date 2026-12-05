@@ -27,7 +27,7 @@ import { DisputesView, LiveView, PayoutsView, RecentMerchantsView, RiskView } fr
 import { SCREEN_SECTIONS, slugOf, type Query } from '@/lib/founder-ops/read-model';
 import './screens.css';
 
-export function NotConnected({ reason }: { reason: string }) {
+function NotConnected({ reason }: { reason: string }) {
   return (
     <StateBlock
       kind="not_built"
@@ -531,7 +531,7 @@ function noPointer(id: string): boolean {
 }
 
 /** A genuine external blocker, named: what is missing, and that nothing is shown in its place. */
-export function NamedBlocker({ title, reason }: { title: string; reason: string }) {
+function NamedBlocker({ title, reason }: { title: string; reason: string }) {
   return (
     <StateBlock kind="not_built" title={title}>
       {reason} Nothing is shown in its place.

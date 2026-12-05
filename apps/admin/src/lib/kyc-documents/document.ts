@@ -8,10 +8,10 @@ import { isRecord } from '@intafaced/contracts/guards';
  */
 
 /** Identity's own cap on a stored document (10 MiB decoded, `document-store.ts`). */
-export const KYC_DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
+const KYC_DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
 
 /** The types the viewer draws on the page. An image element never runs what it shows; anything else is offered as a file. */
-export const VIEWABLE_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
+const VIEWABLE_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
 
 export interface OpenedDocument {
   readonly id: string;
@@ -29,7 +29,7 @@ const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$
 const CONTENT_TYPE = /^[^\r\n]{1,128}$/;
 
 /** How many bytes a canonical base64 string decodes to. */
-export function decodedLength(base64: string): number {
+function decodedLength(base64: string): number {
   const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
   return (base64.length / 4) * 3 - padding;
 }
