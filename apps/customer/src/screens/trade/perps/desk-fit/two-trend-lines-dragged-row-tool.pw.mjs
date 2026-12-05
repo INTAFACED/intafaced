@@ -17,7 +17,7 @@ test('desk at 1440x900: two trend lines are dragged in a row with the tool picke
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
   await routeDeskSettings(page);
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 

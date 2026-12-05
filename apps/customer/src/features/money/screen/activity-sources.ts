@@ -52,7 +52,7 @@ const TYPE_OF: Record<LineKind, LineType> = {
 };
 
 export const typeOf = (kind: LineKind): LineType => TYPE_OF[kind];
-export type LineState = 'completed' | 'confirming' | 'not_credited' | 'failed' | 'set_aside' | 'cancelled';
+export type LineState = 'completed' | 'confirming' | 'not_credited' | 'failed' | 'set_aside' | 'cancelled' | 'pending';
 
 /** One individual fill inside a grouped multi-fill venue trade line (J-portfolio-03 #3 #4). */
 export interface VenueFillLeg {
@@ -103,6 +103,15 @@ export interface SourceLine {
         status: 'open' | 'cancelled';
       }
     | { kind: 'confirming'; confirmations: number; required: number }
+    /** A venue withdrawal (J-wallet-08 #2): where it went, the chain transaction that paid it, and the venue's fee and the
+     * network fee, each as the venue reports it or not known (never 0). */
+    | {
+        kind: 'withdrawal';
+        destination: string | null;
+        txHash: string | null;
+        fee: { known: true; value: string } | { known: false };
+        networkFee: { known: true; value: string } | { known: false };
+      }
     | { kind: 'space'; name: string }
     /** A partner's send out to an outside address: where it went. */
     | { kind: 'sent_to'; address: string }
@@ -423,6 +432,46 @@ export function venueLines(
     });
   }
   return out;
+}
+
+/** A venue withdrawal as the venue reports it (svc-trade `/venue/withdrawals`), with when the person asked for it. */
+export interface VenueWithdrawalRead {
+  nonce: string;
+  asset: string;
+  amount: string;
+  destination: string | null;
+  status: 'pending' | 'done' | 'failed';
+  fee: { known: true; value: string } | { known: false };
+  networkFee: { known: true; value: string } | { known: false };
+  txHash?: string;
+  requestedAt?: string;
+  askedAt: string;
+}
+
+const WITHDRAWAL_STATE = { pending: 'pending', done: 'completed', failed: 'failed' } as const satisfies Record<
+  VenueWithdrawalRead['status'],
+  LineState
+>;
+
+/**
+ * The venue's withdrawals out of the account (J-wallet-08 #1 #2): one line each, at the time the venue took it, or
+ * when the person asked for it where the venue reports none; its reference is the chain transaction that paid it, or the
+ * signed withdrawal's nonce until the venue reports one.
+ */
+export function venueWithdrawalLines(withdrawals: readonly VenueWithdrawalRead[], venue: string): SourceLine[] {
+  return withdrawals.map((w) => ({
+    id: `venue:withdrawal:${w.nonce}`,
+    source: 'venue',
+    sourceName: venue,
+    kind: 'withdrawal',
+    direction: 'out',
+    asset: w.asset,
+    amount: w.amount,
+    at: w.requestedAt ?? w.askedAt,
+    ref: w.txHash ?? w.nonce,
+    state: WITHDRAWAL_STATE[w.status],
+    detail: { kind: 'withdrawal', destination: w.destination, txHash: w.txHash ?? null, fee: w.fee, networkFee: w.networkFee },
+  }));
 }
 
 const PARTNER_KIND: Partial<Record<ActivityItem['kind'], LineKind>> = {

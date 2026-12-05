@@ -243,6 +243,10 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Cancel line refused': '{symbol} {id}: not cancelled: {detail}.',
   Flatten: 'Flatten {asset}',
   'Flatten note': 'Flatten sells all your free {asset} in one reviewed market sell.',
+  'Flatten note part':
+    'Flatten sells {sell} {asset} in one reviewed market sell. The venue sells {asset} only in steps of {lot}, so {left} {asset} stays unsold in your venue account.',
+  'Flatten unsold':
+    '{left} {asset} stays unsold: it is under the venue’s step of {lot} {asset}, so this sell can’t include it. It stays in your venue account; this order doesn’t sell or move it.',
 
   // Deposit
   'Deposit title': 'Deposit into your venue account',
@@ -291,6 +295,10 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
     '{venue} itself cancels every open order on your venue account at the time shown, unless you refresh it in time. Each change is signed in your wallet. Other people’s orders are never touched.',
   'Dead man not offered': 'Not offered by this venue: {venue} has no scheduled cancel, so auto-cancel can’t be turned on here.',
   'Dead man not published': 'No auto-cancel times are published, so it can’t be turned on.',
+  'Dead man fires per day': {
+    one: '{venue} runs a scheduled cancel at most {count} time a day.',
+    other: '{venue} runs a scheduled cancel at most {count} times a day.',
+  },
   'Dead man after': 'Cancel after',
   'Dead man seconds': { one: '{count} second', other: '{count} seconds' },
   'Dead man other': 'Other',

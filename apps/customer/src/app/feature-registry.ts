@@ -1,4 +1,4 @@
-import { betaAccess, betaHides, betaRooms, type BetaNeed } from './beta-volt';
+import { betaAccess, betaHides, betaRooms, betaRow, betaShownHref, type BetaAccess, type BetaNeed } from './beta-volt';
 import { hasPattern, matchPath } from './path-match';
 import { bankFeatures } from './rooms/money';
 
@@ -10,11 +10,13 @@ import { bankFeatures } from './rooms/money';
  * the local stack with no refusal; whoever flips it writes the evidence in the pull request.
  *
  * `hidden` stays as a mechanism (the lookups below, and every `isHiddenPath` consumer, still honour it) but no row uses
- * it, and no build redirects a hidden path any more: a Docker build behaves exactly like `vite dev`.
+ * it, and no build but the beta's redirects a hidden path: a Docker build behaves exactly like `vite dev`.
  *
  * The beta's build alone (owner decision, 23 Nov 2026: "Hide unfinished screens from the beta's menus") also drops from
  * its menus, lists and links each `blocked` row's rooms and each row whose `needs` the signed-in account lacks
- * (`betaOffFeatureFor`); the rooms keep their routes, and every other build shows them all.
+ * (`betaOffFeatureFor`), and sends the address of a `blocked` row's customer room to the nearest room it shows (a page
+ * that can't do anything yet is hidden until it works; `betaAddressRedirect`). A row's
+ * `status` is its switch. The rooms keep their routes, and every other build shows them all.
  */
 export type FeatureStatus = 'live' | 'blocked' | 'hidden';
 export type FeatureTab = 'home' | 'money' | 'trade' | 'pay' | 'more' | 'person' | 'public';
@@ -477,7 +479,7 @@ export const features: readonly Feature[] = [
   },
   {
     id: 'more-rooms',
-    label: 'Academy, Agents extras, Quant, Launch, Market, Prediction, Mining, Token, Blueprint, Campaigns',
+    label: 'Academy, Agents extras, Quant, Launch, Market, Prediction, Token, Blueprint, Campaigns',
     paths: [
       '/academy',
       '/academy/learning',
@@ -524,12 +526,6 @@ export const features: readonly Feature[] = [
       '/launch/requirements',
       '/launch/mine',
       '/launch/:projectId',
-      '/mining',
-      '/mining/workers',
-      '/mining/shares',
-      '/mining/rewards',
-      '/mining/status',
-      '/mining/workers/:workerId',
       '/token',
       '/token/governance',
       '/token/economy',
@@ -542,7 +538,6 @@ export const features: readonly Feature[] = [
       '/market/*',
       '/launch/*',
       '/token/*',
-      '/mining/*',
       '/blueprint/*',
       '/campaigns',
       '/campaigns/drops',
@@ -553,6 +548,15 @@ export const features: readonly Feature[] = [
     status: 'blocked',
     reason: 'Not a first-release customer path, or service/data not ready',
     unlock: 'per feature',
+    tab: 'more',
+  },
+  {
+    id: 'mining',
+    label: 'Mining',
+    paths: ['/mining', '/mining/workers', '/mining/shares', '/mining/rewards', '/mining/status', '/mining/workers/:workerId', '/mining/*'],
+    status: 'blocked',
+    reason: "Its main action, connecting a rig to the pool, can't finish: the beta does not run the mining pool service",
+    unlock: 'the beta runs the mining pool service and a rig connects there',
     tab: 'more',
   },
   {
@@ -763,6 +767,23 @@ export function betaOffFeatureFor(path: string, access = betaAccess()): Feature 
  */
 export function betaHidden(path: string): boolean {
   return betaHides(path) || betaOffFeatureFor(path) !== undefined;
+}
+/** Every need met: what an address may open whatever the account turns out to hold (its answer can come after the first render). */
+const EVERY_NEED: BetaAccess = { business: true, venue: true, staking: true, vaults: true };
+/**
+ * In the beta's build only, whether the beta keeps `path` off for everyone: a customer room not yet in Volt, or one whose
+ * row is switched off (`blocked`). A row the account may lack (`needs`) is not counted, so a deep link never leaves before
+ * the account's answer comes; nor are the rooms the beta never hides (sign-in, the public pages, the team's).
+ */
+function betaSwitchedOff(path: string): boolean {
+  return betaRow(path) !== undefined && (betaHides(path) || betaOffFeatureFor(path, EVERY_NEED) !== undefined);
+}
+/**
+ * In the beta's build only, where the address of a room the beta keeps off sends the person (App.tsx): the nearest parent
+ * room it shows, else Home (betaShownHref), never a dead end. Undefined when the room opens, and in every other build.
+ */
+export function betaAddressRedirect(path: string): string | undefined {
+  return betaSwitchedOff(path) ? betaShownHref(path, undefined, betaSwitchedOff) : undefined;
 }
 /** Hidden by a feature row, or, in the beta's build only, by betaHidden. */
 export function isHiddenPath(path: string): boolean {

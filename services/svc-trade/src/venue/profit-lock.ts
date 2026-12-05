@@ -278,8 +278,6 @@ export class VenueProfitLocks {
     return action && action.signature !== null ? action.prepared.nonce : null;
   }
 
-  // ── the engine ─────────────────────────────────────────────────────────────────────────────────────────────────
-
   /** One pass: every lock judged once against the venue's fills; then every offer not yet handed over. */
   async tick(): Promise<{ readonly offered: number; readonly published: number }> {
     let offered = 0;
@@ -359,8 +357,6 @@ export class VenueProfitLocks {
     }
     return sent;
   }
-
-  // ── the view ────────────────────────────────────────────────────────────────────────────────────────────────────
 
   private async view(principal: Principal, account: UserVenueAccount): Promise<ProfitLockView> {
     const venue = await this.deps.door.venue();

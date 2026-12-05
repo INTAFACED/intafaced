@@ -49,7 +49,7 @@ import {
   type PhoneTab,
 } from './layouts';
 import { Node, usePanelBoxes } from './frame/DeskGrid';
-import { WIDE, fitToWindow } from './frame/frame-fit';
+import { WIDE, fitToWindow, noticesBelowHead } from './frame/frame-fit';
 import { layoutKey, panelKey, type Keyed } from './frame/frame-keys';
 import { LayoutPanel } from './frame/LayoutPanel';
 import { LayoutTabs } from './frame/LayoutTabs';
@@ -252,7 +252,7 @@ export function PerpsFrame(parts: DeskParts) {
     >
       <ToastProvider stack closeLabel={t('Dismiss notice')}>
         <div className="pd-room rd" ref={fit}>
-          <div className="pd-head" data-obscures={wide ? undefined : 'top'}>
+          <div className="pd-head" data-obscures={wide ? undefined : 'top'} ref={wide ? undefined : noticesBelowHead}>
             <TopBar
               parts={parts}
               alertsOpen={alertsOpen}

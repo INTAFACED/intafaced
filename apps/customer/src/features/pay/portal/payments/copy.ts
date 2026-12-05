@@ -74,7 +74,6 @@ const en = {
   balancesBody: 'Available is yours to pay out. Pending is on its way.',
   balancesEmpty: 'No balances yet. They appear after your first settled payment.',
   balancesNote: 'Read from the ledger. Each asset is shown on its own.',
-  // disputes
   disputeKpis: 'Dispute totals',
   kpiOpen: 'Needs a response',
   kpiWon: 'Won',
@@ -141,7 +140,6 @@ const en = {
   whyNoContestStatus: 'You can only contest a dispute that is still open.',
   whyNoContestEvidence: 'Add at least one piece of evidence to contest.',
 
-  // customers
   customerKpis: 'Customer totals',
   kpiCustomers: 'Customers',
   kpiActive30: 'Active in 30 days',
