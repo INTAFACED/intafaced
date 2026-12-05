@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { VenueConnection } from './venue-wallet-api';
+import type { VenueConnection, VenueMadeWallet } from './venue-wallet-api';
 import { AccountLinkNote, accountLinkOf } from './AccountLink';
 import { NetworkSwitch } from './VenueWalletRoom';
 import { venueWalletCopy } from './venue-wallet-copy';
@@ -25,12 +25,22 @@ describe('a browser wallet and the account (the grant needs the account’s reco
     expect(accountLinkOf([conn({ status: 'blocked' })], ADDRESS, NOW)).toBe('blocked');
   });
 
-  it('the wallet the account made is the account’s own: live with no signed connection, as svc-protocol’s check treats it (#12908)', () => {
-    expect(accountLinkOf([], ADDRESS, NOW, ADDRESS.toUpperCase().replace('0X', '0x'))).toBe('live');
-    expect(accountLinkOf([conn({ status: 'expired' })], ADDRESS, NOW, ADDRESS)).toBe('live');
-    // A blocked wallet stays blocked; another made wallet does not connect this one.
-    expect(accountLinkOf([conn({ status: 'blocked' })], ADDRESS, NOW, ADDRESS)).toBe('blocked');
-    expect(accountLinkOf([], ADDRESS, NOW, '0x' + 'cd'.repeat(20))).toBe('none');
+  it('the wallet the account made reads the server’s verdict: a disconnected one is not connected, as the check refuses it (#13081)', () => {
+    const made = (status: VenueMadeWallet['status']): VenueMadeWallet => ({ address: ADDRESS.toUpperCase().replace('0X', '0x'), status });
+    // Live with no signed connection, as svc-protocol's check admits the account's own made wallet.
+    expect(accountLinkOf([], ADDRESS, NOW, made('live'))).toBe('live');
+    // Disconnected: status lists no row for it, and the line says not connected, with the link to connect it again.
+    expect(accountLinkOf([], ADDRESS, NOW, made('disconnected'))).toBe('none');
+    expect(
+      renderToStaticMarkup(<AccountLinkNote link={accountLinkOf([], ADDRESS, NOW, made('disconnected'))} href="/wallet/venue" t={t} />),
+    ).not.toContain('Connected to your account');
+    expect(accountLinkOf([], ADDRESS, NOW, made('blocked'))).toBe('blocked');
+    // A live made wallet with an expired signed connection is still live; a blocked row stays blocked.
+    expect(accountLinkOf([conn({ status: 'expired' })], ADDRESS, NOW, made('live'))).toBe('live');
+    expect(accountLinkOf([conn({ status: 'blocked' })], ADDRESS, NOW, made('live'))).toBe('blocked');
+    // Another wallet's verdict says nothing about this one: its own record decides.
+    expect(accountLinkOf([conn({})], ADDRESS, NOW, { address: '0x' + 'cd'.repeat(20), status: 'disconnected' })).toBe('live');
+    expect(accountLinkOf([], ADDRESS, NOW, { address: '0x' + 'cd'.repeat(20), status: 'live' })).toBe('none');
   });
 
   it('a wallet connected in the browser only is told to connect it to the account, with the one link to do it', () => {

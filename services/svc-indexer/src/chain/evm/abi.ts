@@ -3,9 +3,7 @@ import { encodeEventTopics, type AbiEvent, type Hex } from 'viem';
 /**
  * THE VENUE EVENT SURFACE this adapter decodes.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHOSE SIGNATURES THESE ARE, AND WHAT THAT MEANS
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * They are OURS. No audited production CLOB implements this surface today, and
  * nothing in this repository claims one does — SOCKET §13
@@ -27,9 +25,7 @@ import { encodeEventTopics, type AbiEvent, type Hex } from 'viem';
  * can diff it against the Solidity by eye — and then `abi.test.ts` does it
  * mechanically against the compiler's own output.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * ENCODING — the two decisions worth arguing about
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * **Amounts are `uint256`/`int256` with eighteen implied decimals**, which is
  * EXACTLY the representation `@intafaced/ledger-client/money` uses in memory

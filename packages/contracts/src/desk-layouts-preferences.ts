@@ -458,9 +458,42 @@ export const deskPerpsSchema = z
   .refine((perps) => perps.active === null || perps.layouts.some((layout) => layout.id === perps.active), 'active names a perp layout');
 export type DeskPerpsValue = z.infer<typeof deskPerpsSchema>;
 
-/** The layouts of a new desk's list that a person made: its first ones, the desk's presets, are ours and count for none. */
-const madeOn = (list: DeskPerpsValue | undefined, presets: readonly string[]): number =>
-  Math.max(0, (list?.layouts.length ?? 0) - presets.length);
+/** JSON with its keys in order, so two values stored with their keys in another order compare as the same. */
+const canonical = (value: unknown): string =>
+  JSON.stringify(value, (_key, one: unknown) =>
+    one !== null && typeof one === 'object' && !Array.isArray(one)
+      ? Object.fromEntries(Object.entries(one).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : one,
+  );
+/** What a preset's arrangement is: each panel's id, type, place and tables, and which group each panel is in. */
+const arrangementOf = (desk: DeskWorkspaceV2) =>
+  canonical([desk.panels.map((panel) => [panel.id, panel.type, panel.grid, panel.settings.tables ?? null]), desk.links?.members ?? null]);
+
+/**
+ * The preset of these a workspace is, as it ships: it names the preset and keeps its arrangement (its panels where they
+ * were, its tables as they ship, each panel in the group it ships in). The markets and intervals it shows are no
+ * arrangement. Null for any other workspace, one made from a preset and then arranged included.
+ */
+export function shippedPresetOf(desk: DeskWorkspaceV2, presets: readonly DeskPerpPresetId[]): DeskPerpPresetId | null {
+  const preset = presets.find((one) => one === desk.preset);
+  return preset !== undefined && arrangementOf(desk) === arrangementOf(DESK_PERP_PRESETS[preset]) ? preset : null;
+}
+
+/**
+ * The layouts of a new desk's list that a person made. The desk's presets as they ship are ours and count for none, one
+ * of each preset at most: a preset arranged since, a second copy of one, and a layout made in place of a deleted preset
+ * all count (issue 13169).
+ */
+const madeOn = (list: DeskPerpsValue | undefined, presets: readonly DeskPerpPresetId[]): number => {
+  const shipped = new Set<DeskPerpPresetId>();
+  let made = 0;
+  for (const layout of list?.layouts ?? []) {
+    const preset = shippedPresetOf(layout.desk, presets);
+    if (preset !== null && !shipped.has(preset)) shipped.add(preset);
+    else made += 1;
+  }
+  return made;
+};
 
 /** The layouts a person has made, on every desk together. */
 export const deskLayoutCount = (value: DeskLayoutsValue): number =>

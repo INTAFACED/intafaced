@@ -167,7 +167,35 @@ const lanes = new AsyncLocalStorage<VenueLane>();
 /** The lane of the request being answered now: background outside one, or where it named none. */
 export const requestLane = (): VenueLane => lanes.getStore() ?? 'background';
 
-/** An HTTP handler that serves one `UserVenue` (`answerUserVenue` plus `GET /book-stream` SSE). */
+/**
+ * Opens a server-sent-events answer, hands `watch` its writer, and stops the watch (and the keepalive) when the reader
+ * leaves.
+ */
+function serveEvents(req: http.IncomingMessage, res: http.ServerResponse, watch: (write: (frame: string) => void) => () => void): void {
+  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+  res.flushHeaders();
+  const stop = watch((frame) => {
+    if (!res.writableEnded) res.write(frame);
+  });
+  const keepalive = setInterval(() => {
+    if (!res.writableEnded) res.write(': keepalive\n\n');
+  }, BOOK_STREAM_KEEPALIVE_MS);
+  keepalive.unref();
+  let closed = false;
+  const done = () => {
+    if (closed) return;
+    closed = true;
+    clearInterval(keepalive);
+    stop();
+  };
+  req.once('close', done);
+  res.once('close', done);
+}
+
+/**
+ * An HTTP handler that serves one `UserVenue` (`answerUserVenue`, plus `GET /book-stream` and `GET /trades-stream`
+ * SSE: each `data:` of the trades stream is new prints, oldest first, the first the ones held now).
+ */
 export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): http.RequestListener {
   return (req, res) => {
     const url = new URL(req.url ?? '/', 'http://venue');
@@ -184,38 +212,56 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
         res.end(JSON.stringify({ error: `${venue.venue.displayName} does not push its book` }));
         return;
       }
-      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
-      res.flushHeaders();
-      let last: string | null = null;
-      const write = (key: string, frame: string) => {
-        if (key === last || res.writableEnded) return;
-        last = key;
-        res.write(frame);
-      };
-      const stop = venue.watchBook(symbol, depth, {
-        onBook: (book) => {
-          const wire = encodeVenueWire(book);
-          const valueKey = userVenueAnswerJson(encodeVenueWire(book.value));
-          write(`book:${valueKey}`, `data: ${userVenueAnswerJson(wire)}\n\n`);
-        },
-        onRefusal: (refusal) => {
-          const text = JSON.stringify(refusal);
-          write(`refusal:${text}`, `event: refusal\ndata: ${text}\n\n`);
-        },
+      const book = venue.watchBook.bind(venue);
+      serveEvents(req, res, (write) => {
+        let last: string | null = null;
+        const once = (key: string, frame: string) => {
+          if (key === last) return;
+          last = key;
+          write(frame);
+        };
+        return book(symbol, depth, {
+          onBook: (b) => {
+            const wire = encodeVenueWire(b);
+            const valueKey = userVenueAnswerJson(encodeVenueWire(b.value));
+            once(`book:${valueKey}`, `data: ${userVenueAnswerJson(wire)}\n\n`);
+          },
+          onRefusal: (refusal) => {
+            const text = JSON.stringify(refusal);
+            once(`refusal:${text}`, `event: refusal\ndata: ${text}\n\n`);
+          },
+        });
       });
-      const keepalive = setInterval(() => {
-        if (!res.writableEnded) res.write(': keepalive\n\n');
-      }, BOOK_STREAM_KEEPALIVE_MS);
-      keepalive.unref();
-      let closed = false;
-      const done = () => {
-        if (closed) return;
-        closed = true;
-        clearInterval(keepalive);
-        stop();
-      };
-      req.once('close', done);
-      res.once('close', done);
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/trades-stream') {
+      const symbol = url.searchParams.get('symbol') ?? '';
+      if (symbol === '') {
+        res.writeHead(400, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: 'symbol is required' }));
+        return;
+      }
+      if (!venue.watchTrades) {
+        res.writeHead(501, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: `${venue.venue.displayName} does not push its trades` }));
+        return;
+      }
+      const trades = venue.watchTrades.bind(venue);
+      serveEvents(req, res, (write) => {
+        let refused: string | null = null;
+        return trades(symbol, {
+          onTrades: (prints) => {
+            refused = null;
+            write(`data: ${userVenueAnswerJson(encodeVenueWire(prints))}\n\n`);
+          },
+          onRefusal: (refusal) => {
+            const text = JSON.stringify(refusal);
+            if (text === refused) return;
+            refused = text;
+            write(`event: refusal\ndata: ${text}\n\n`);
+          },
+        });
+      });
       return;
     }
     const chunks: Buffer[] = [];

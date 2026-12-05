@@ -1160,6 +1160,27 @@ describe('preview reads the venue and sends nothing', () => {
     expect(known.venueFee).toEqual({ known: true, value: { asset: 'PURR', amount: a('0.04') } });
   });
 
+  it('a post-only (ALO) order priced through the book names the refusal submit gets and charges no fee (#13298)', async () => {
+    const fake = fakeVenue();
+    fake.info.userFees = () => FEES;
+    fake.info.l2Book = book([['1999', '5']], [['2000', '5']]);
+    const v = venueWith(fake);
+    const p = (await v.preview(account, order({ timeInForce: 'ALO', price: a('2001') }))).value;
+    expect(p.refusal).toEqual({ venueId: v.venue.id, code: 'venue_rejected', detail: 'post-only order would take liquidity' });
+    expect(p.role).toBe('maker');
+    expect(p.venueFee).toEqual({ known: true, value: { asset: 'USDC-PERP', amount: a('0') } });
+    expect(p.builderFee).toEqual({ known: true, value: { asset: 'USDC-PERP', amount: a('0') } });
+    // A sell at 1999 meets the bid the same way; one priced away from the book rests as maker with no refusal.
+    const sell = (await v.preview(account, order({ timeInForce: 'ALO', side: 'sell', price: a('1999') }))).value;
+    expect(sell.refusal?.code).toBe('venue_rejected');
+    const resting = (await v.preview(account, order({ timeInForce: 'ALO', price: a('1999.5') }))).value;
+    expect(resting.refusal ?? null).toBeNull();
+    expect(resting.role).toBe('maker');
+    // 0.5 × 1999.5 = 999.75 at the 1.5 bps maker rate.
+    expect(resting.venueFee).toEqual({ known: true, value: { asset: 'USDC-PERP', amount: a('0.1499625') } });
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+
   it('refuses on its face what prepare refuses, before any book is read', async () => {
     const fake = fakeVenue();
     fake.info.userFees = () => FEES;
@@ -1169,6 +1190,23 @@ describe('preview reads the venue and sends nothing', () => {
     await refusedWith(v.preview(account, order({ symbol: 'PURR-USDC', amount: a('1'), price: a('0.2'), reduceOnly: true })), 'not_offered');
     await refusedWith(v.preview(account, order({ symbol: 'NOPE-PERP' })), 'unknown_market');
     expect(fake.infoTypes).not.toContain('l2Book');
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+
+  it('a reduce-only spot order is refused by prepare as by preview: nothing is signed (#13301)', async () => {
+    const fake = fakeVenue();
+    fake.info.l2Book = book([], []);
+    const v = venueWith(fake);
+    const spot = order({ symbol: 'PURR-USDC', amount: a('1'), price: a('0.2'), reduceOnly: true });
+    const other = order({ symbol: 'PURR-USDC', amount: a('1'), price: a('0.2'), clientOrderKey: 'spot:b' });
+    const codeOf = (p: Promise<unknown>) =>
+      p.then(
+        () => 'signed',
+        (e: unknown) => (e instanceof VenueRefusalError ? e.refusal.code : String(e)),
+      );
+    expect(await codeOf(v.prepare(account, ownerSigner, spot))).toBe('not_offered');
+    const together: VenueIntent = { kind: 'place_orders', actionKey: 'split:test-user:PURR-USDC:1', orders: [other, spot] };
+    expect(await codeOf(v.prepare(account, ownerSigner, together))).toBe('not_offered');
     expect(fake.exchangeBodies).toHaveLength(0);
   });
 });
@@ -1735,6 +1773,40 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     ];
     const oldestFirst = (await venueWith(fake).orderHistory(account)).value;
     expect(oldestFirst[0]!.placedAt).toEqual(new Date(NOW - 5000));
+  });
+
+  it('#13299: a stop the venue reports "triggered" reads back as triggered, not waiting, by its id and in its history', async () => {
+    const fake = fakeVenue();
+    const cloid = `0x${'c'.repeat(32)}`;
+    const resting = {
+      coin: 'ETH',
+      side: 'A',
+      limitPx: '1620',
+      sz: '0.5',
+      origSz: '0.5',
+      oid: 21,
+      cloid,
+      tif: null,
+      orderType: 'Stop Market',
+      reduceOnly: true,
+      isTrigger: true,
+      triggerPx: '1800',
+      triggerCondition: 'Price below 1800',
+      timestamp: NOW - 1000,
+    };
+    fake.info.orderStatus = () => ({ status: 'order', order: { status: 'triggered', statusTimestamp: NOW, order: resting } });
+    const o = (await venueWith(fake).orderByClientId(account, cloid)).value!;
+    expect(o.status).toBe('open');
+    expect(o.trigger?.state).toBe('triggered');
+    fake.info.historicalOrders = () => [
+      { order: resting, status: 'triggered', statusTimestamp: NOW },
+      { order: resting, status: 'open', statusTimestamp: NOW - 1000 },
+    ];
+    const history = (await venueWith(fake).orderHistory(account)).value;
+    expect(history[0]!.order.trigger?.state).toBe('triggered');
+    // The same order the venue still reports open waits.
+    fake.info.orderStatus = () => ({ status: 'order', order: { status: 'open', statusTimestamp: NOW, order: resting } });
+    expect((await venueWith(fake).orderByClientId(account, cloid)).value!.trigger?.state).toBe('waiting');
   });
 
   it("#11070: a resting stop reads back with its trigger, as the venue's own open-order record states it", async () => {
