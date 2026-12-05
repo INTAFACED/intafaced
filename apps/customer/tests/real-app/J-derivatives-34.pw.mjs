@@ -477,50 +477,10 @@ test(`${J} #6 closes part of the position, moves its stop and cancels a resting 
   expect(before).not.toBeNull();
   const startedAt = new Date().toISOString();
 
-  // Its stop moved: the old trigger cancelled and the new one placed, each sent once, no checklist on the way.
-  const stopAt = async (price) => (await openOrders(owner)).filter((o) => o.reduceOnly && o.trigger && sameDecimal(o.trigger.price, price));
-  expect(await stopAt(STOP)).toHaveLength(1);
-  const dialog = await exitOrders(page);
-  const armed = dialog.locator('li[data-kind="stop_loss"][data-status="armed"]');
-  await expect(armed).toHaveCount(1, { timeout: 15_000 });
-  let mark = { signed: signatures(wallet), sent: sent.length };
-  await armed.getByTestId('protection-move').getByRole('textbox', { name: 'New trigger price', exact: true }).fill('2950');
-  await armed.getByTestId('protection-move').getByRole('button', { name: 'Move', exact: true }).click();
-  await continueInWallet(page);
-  await continueInWallet(page);
-  await expect.poll(async () => (await stopAt('2950')).length, { timeout: 20_000 }).toBe(1);
-  expect(await stopAt(STOP)).toHaveLength(0);
-  await expect(dialog.getByTestId('protection-refusal')).toHaveCount(0);
-  await expect(page.getByTestId('pre-trade-checklist')).toHaveCount(0);
-  expect(signatures(wallet) - mark.signed).toBe(2);
-  expect(sent.length - mark.sent).toBe(2);
-
-  // A resting order cancelled: a TEST take profit resting on the venue as a trigger order, then cancelled; one signed
-  // cancel, and the venue no longer holds it.
-  await dialog.getByRole('button', { name: 'Take profit', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Mark', exact: true }).click();
-  await dialog.getByRole('textbox', { name: 'Size to close', exact: true }).fill(TP_SIZE);
-  await dialog.getByRole('textbox', { name: 'Trigger price', exact: true }).fill('3300');
-  await dialog.getByRole('button', { name: 'Arm exit order', exact: true }).click();
-  await continueInWallet(page);
-  await expect(dialog.getByTestId('protection-outcome')).toHaveText('Armed on the venue.', { timeout: 15_000 });
-  const targetAt = async () => (await openOrders(owner)).filter((o) => o.reduceOnly && o.trigger && sameDecimal(o.trigger.price, '3300'));
-  await expect.poll(async () => (await targetAt()).length, { timeout: 15_000 }).toBe(1);
-  const target = dialog.locator('li[data-kind="take_profit"][data-status="armed"]');
-  await expect(target).toHaveCount(1, { timeout: 15_000 });
-  mark = { signed: signatures(wallet), sent: sent.length };
-  await target.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await continueInWallet(page);
-  await expect.poll(async () => (await targetAt()).length, { timeout: 20_000 }).toBe(0);
-  await expect(page.getByTestId('pre-trade-checklist')).toHaveCount(0);
-  expect(signatures(wallet) - mark.signed).toBe(1);
-  expect(sent.length - mark.sent).toBe(1);
-  await dialog.getByRole('button', { name: 'Close dialog', exact: true }).click();
-
   // Part of the position closed from the ticket: a reduce-only market sell of half, which no checklist meets; one
   // signed close, filled.
   const half = fromUnits((toUnits(before.size) / 2n / toUnits(LOT)) * toUnits(LOT));
-  mark = { signed: signatures(wallet), sent: sent.length };
+  let mark = { signed: signatures(wallet), sent: sent.length };
   const tk = ticket(page);
   await moreOrderOptions(tk);
   const risk = tk.getByRole('switch', { name: 'Size from my risk', exact: true });
@@ -550,6 +510,50 @@ test(`${J} #6 closes part of the position, moves its stop and cancels a resting 
   expect(closed).toMatchObject({ reduceOnly: true, side: 'sell', status: 'filled' });
   expect(sameDecimal(closed.filled, half)).toBe(true);
   await sheet.getByRole('button', { name: 'Back', exact: true }).click();
+
+  // Its stop moved after the partial close: the new stop is placed on what the position holds now before the
+  // old one is cancelled, so the position is never left without a stop; each sent once, no checklist on the way.
+  const stopAt = async (price) => (await openOrders(owner)).filter((o) => o.reduceOnly && o.trigger && sameDecimal(o.trigger.price, price));
+  expect(await stopAt(STOP)).toHaveLength(1);
+  const dialog = await exitOrders(page);
+  const armed = dialog.locator('li[data-kind="stop_loss"][data-status="armed"]');
+  await expect(armed).toHaveCount(1, { timeout: 15_000 });
+  mark = { signed: signatures(wallet), sent: sent.length };
+  await armed.getByTestId('protection-move').getByRole('textbox', { name: 'New trigger price', exact: true }).fill('2950');
+  await armed.getByTestId('protection-move').getByRole('button', { name: 'Move', exact: true }).click();
+  await continueInWallet(page);
+  await continueInWallet(page);
+  await expect.poll(async () => (await stopAt('2950')).length, { timeout: 20_000 }).toBe(1);
+  expect(await stopAt(STOP)).toHaveLength(0);
+  await expect(dialog.getByTestId('protection-refusal')).toHaveCount(0);
+  await expect(page.getByTestId('pre-trade-checklist')).toHaveCount(0);
+  expect(signatures(wallet) - mark.signed).toBe(2);
+  expect(sent.length - mark.sent).toBe(2);
+  const [moved] = await stopAt('2950');
+  expect(sameDecimal(moved.amount, after.size)).toBe(true);
+
+  // A resting order cancelled: a TEST take profit resting on the venue as a trigger order, then cancelled; one signed
+  // cancel, and the venue no longer holds it.
+  await dialog.getByRole('button', { name: 'Take profit', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Mark', exact: true }).click();
+  await dialog.getByRole('textbox', { name: 'Size to close', exact: true }).fill(TP_SIZE);
+  await dialog.getByRole('textbox', { name: 'Trigger price', exact: true }).fill('3300');
+  await dialog.getByRole('button', { name: 'Arm exit order', exact: true }).click();
+  await continueInWallet(page);
+  await expect(dialog.getByTestId('protection-outcome')).toHaveText('Armed on the venue.', { timeout: 15_000 });
+  const targetAt = async () => (await openOrders(owner)).filter((o) => o.reduceOnly && o.trigger && sameDecimal(o.trigger.price, '3300'));
+  await expect.poll(async () => (await targetAt()).length, { timeout: 15_000 }).toBe(1);
+  const target = dialog.locator('li[data-kind="take_profit"][data-status="armed"]');
+  await expect(target).toHaveCount(1, { timeout: 15_000 });
+  mark = { signed: signatures(wallet), sent: sent.length };
+  await target.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await continueInWallet(page);
+  await expect.poll(async () => (await targetAt()).length, { timeout: 20_000 }).toBe(0);
+  await expect(page.getByTestId('pre-trade-checklist')).toHaveCount(0);
+  expect(signatures(wallet) - mark.signed).toBe(1);
+  expect(sent.length - mark.sent).toBe(1);
+  await dialog.getByRole('button', { name: 'Close dialog', exact: true }).click();
+
   await stepPicture();
   // Nothing moved through INTAFACED: the ledger posted nothing for the person since the journey started.
   await ledgerUntouched(state());
