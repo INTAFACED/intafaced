@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
-import { recoveryViewSchema, RECOVERY_KEY_KINDS, RECOVERY_LABEL_MAX, recoveryPublicJwkSchema } from './identity-recovery.js';
+import { recoveryViewSchema, RECOVERY_KEY_KINDS, RECOVERY_LABEL_MAX, recoveryPublicKeySchema } from './identity-recovery.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
 /** svc-identity `recovery.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
@@ -82,7 +82,7 @@ export const IDENTITY_RECOVERY_KEYS_ADD = defineProcedure({
     .object({
       kind: z.enum(RECOVERY_KEY_KINDS),
       label,
-      publicKey: recoveryPublicJwkSchema,
+      publicKey: recoveryPublicKeySchema,
       clientRequestId,
       stepUpApprovalId,
     })
