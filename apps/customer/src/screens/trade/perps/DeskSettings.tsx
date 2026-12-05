@@ -44,8 +44,19 @@ type Page = 'display' | 'orders' | 'daily-loss' | ChartPage;
  * connected, so the desk's own Connect stays in reach until then; closed there, the address becomes the desk's own, so
  * a reload doesn't open it again.
  */
-/** `container`: the desk's own layer, so the menu keeps the desk's palette. `owner`: the connected wallet, or null. */
-export function DeskSettingsKey({ container, owner = null }: { container?: React.RefObject<HTMLElement | null>; owner?: string | null }) {
+/**
+ * `container`: the desk's own layer, so the menu keeps the desk's palette. `owner`: the connected wallet, or null.
+ * `keyMarket`: the market the trading keys act on now, which the shortcuts sheet names.
+ */
+export function DeskSettingsKey({
+  container,
+  owner = null,
+  keyMarket,
+}: {
+  container?: React.RefObject<HTMLElement | null>;
+  owner?: string | null;
+  keyMarket: string;
+}) {
   const record = useDeskSettingsRecord();
   const { t } = perpsSettingsCopy.useCopy();
   const { hideBalances } = usePreferences();
@@ -106,7 +117,7 @@ export function DeskSettingsKey({ container, owner = null }: { container?: React
         ]}
       />
       {open ? <SettingsDialog page={open} setPage={setOpen} onClose={close} record={record} owner={owner} returnTo={keyBack} /> : null}
-      {shortcuts ? <ShortcutsDialog onClose={() => setShortcuts(false)} returnTo={keyBack} /> : null}
+      {shortcuts ? <ShortcutsDialog keyMarket={keyMarket} onClose={() => setShortcuts(false)} returnTo={keyBack} /> : null}
     </>
   );
 }

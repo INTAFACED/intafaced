@@ -162,7 +162,7 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Key buy limit': 'Buy limit at the ask',
   'Key sell limit': 'Sell limit at the bid',
   'Key size': 'Edit the size',
-  'Key flatten': 'Hold to flatten everything, as the Flatten button',
+  'Key flatten': 'Hold to close and cancel open on {symbol}: the chart, ladder or asset panel in use, else the desk’s market',
   'Section layout': 'Layout',
   'Layout note': 'Anywhere on the desk, outside a text field.',
   'Key cycle layout': 'Switch layout',

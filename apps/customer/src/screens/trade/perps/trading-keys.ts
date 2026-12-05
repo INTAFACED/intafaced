@@ -1,6 +1,8 @@
 /**
  * The perp desk's trading keys (the redesign's Trading shortcuts): B buys and S sells at market, Shift+B buys a
  * limit at the ask, Shift+S sells a limit at the bid, Shift+Q puts focus on the size field, F starts the flatten hold.
+ * B, S and F act on the market of the chart, ladder or asset panel last pointed at or focused, else the desk's (the frame
+ * passes it in): F closes and cancels open on that market alone, never the whole account as the Flatten button does.
  * Each only fills the ticket and opens its review, or starts the same 0.65 s hold as the Flatten button, which letting go
  * of F ends: no key sends an order. Keys do nothing while focus is in a text field or a dialog is open, nor with Ctrl,
  * ⌘ or Option held (the browser's and the layouts' own keys), nor at all once the person turns the desk's single keys off
