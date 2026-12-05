@@ -124,4 +124,6 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Low line': 'Low',
   'Option order lines': 'Option orders on this chart',
   'Option order line': '{contract} at {price}',
+  'Account lines': 'Your position and orders on this chart',
+  'Account line': '{title} at {price}',
 });
