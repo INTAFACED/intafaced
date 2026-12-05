@@ -82,9 +82,14 @@ describe('Tabs on a right-to-left page', () => {
   });
 });
 
-function Amount({ initial = '12.5', precision = 2 }: { initial?: string; precision?: number }) {
+function Amount({ initial = '12.5', precision = 2, label }: { initial?: string; precision?: number; label?: string }) {
   const [value, setValue] = React.useState(initial);
-  return <DecimalInput aria-label="Amount" value={value} onValueChange={setValue} precision={precision} />;
+  return (
+    <>
+      <DecimalInput aria-label="Amount" label={label} value={value} onValueChange={setValue} precision={precision} />
+      <output>{value}</output>
+    </>
+  );
 }
 
 /** Types `text` at the caret as a browser does: the box's text changes, the caret sits after it, an input event fires. */
@@ -100,22 +105,55 @@ async function typeAt(box: HTMLInputElement, at: number, text: string) {
   });
 }
 
-describe('DecimalInput when it refuses a keystroke', () => {
-  it('keeps the text and puts the caret back where the person was typing, not at the end', async () => {
+describe('DecimalInput when it does not take what is typed', () => {
+  it('keeps the text as typed, the caret after it, and holds no value', async () => {
     const page = draw(<Amount />);
     const box = page.querySelector('input')!;
     await typeAt(box, 1, 'a');
-    expect(box.value).toBe('12.5');
-    expect(box.selectionStart).toBe(1);
-    expect(box.selectionEnd).toBe(1);
+    expect(box.value).toBe('1a2.5');
+    expect(box.selectionStart).toBe(2);
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(page.querySelector('output')!.textContent).toBe('');
   });
 
-  it('a second point is refused in place too', async () => {
+  it('a second point is kept as typed too, and taking it out gives the amount back', async () => {
     const page = draw(<Amount initial="1.25" />);
     const box = page.querySelector('input')!;
     await typeAt(box, 2, '.');
+    expect(box.value).toBe('1..25');
+    expect(page.querySelector('output')!.textContent).toBe('');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, '1.25');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     expect(box.value).toBe('1.25');
-    expect(box.selectionStart).toBe(2);
+    expect(box.hasAttribute('aria-invalid')).toBe(false);
+    expect(page.querySelector('output')!.textContent).toBe('1.25');
+  });
+
+  it('a key that adds a decimal past its precision is refused where it was typed: the box and caret stay', async () => {
+    const page = draw(<Amount initial="12.55" />);
+    const box = page.querySelector('input')!;
+    await typeAt(box, 3, '7');
+    expect(box.value).toBe('12.55');
+    expect(box.selectionStart).toBe(3);
+    expect(box.hasAttribute('aria-invalid')).toBe(false);
+    expect(page.querySelector('output')!.textContent).toBe('12.55');
+  });
+
+  it('a deletion is never refused, even when what is left has more decimals than it takes', async () => {
+    const page = draw(<Amount initial="" precision={2} />);
+    const box = page.querySelector('input')!;
+    await typeKeys(box, '1,000');
+    expect(box.value).toBe('1,000');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, ',000');
+      box.setSelectionRange(0, 0);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(box.value).toBe(',000');
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(page.querySelector('output')!.textContent).toBe('');
   });
 
   it('a keystroke it takes moves the caret on by one, where it was typed', async () => {
@@ -124,6 +162,112 @@ describe('DecimalInput when it refuses a keystroke', () => {
     await typeAt(box, 1, '7');
     expect(box.value).toBe('172.5');
     expect(box.selectionStart).toBe(2);
+  });
+});
+
+/** Types `text` one key at a time at the end of the box, as a person does. */
+async function typeKeys(box: HTMLInputElement, text: string) {
+  for (const key of text) await typeAt(box, box.value.length, key);
+}
+
+// Each row is typed key by key into an empty field: a comma is the decimal point and stays as typed, a comma that could
+// group thousands is refused, a key that adds digits finer than the field's precision is refused, and other text a
+// field can't take stays as typed, refused in words, so the digits after a refused key never join on into a larger order.
+describe('an order ticket field typed key by key is never a different number', () => {
+  const rows: { field: string; precision: number; typed: string; box: string; value: string; says?: string }[] = [
+    { field: 'ETH-PERP size', precision: 4, typed: '0,02', box: '0,02', value: '0.02' },
+    { field: 'ETH-PERP size', precision: 4, typed: '1,5', box: '1,5', value: '1.5' },
+    { field: 'ETH-PERP price', precision: 1, typed: '1500,5', box: '1500,5', value: '1500.5' },
+    { field: 'PURR-USDC amount', precision: 0, typed: '2.5', box: '2', value: '2' },
+    { field: 'PURR-USDC amount', precision: 0, typed: '10.75', box: '10', value: '10' },
+    { field: 'PURR-USDC price', precision: 4, typed: '4,5', box: '4,5', value: '4.5' },
+    { field: 'PURR-USDC sell amount', precision: 0, typed: '2.9979', box: '2', value: '2' },
+    { field: 'a size', precision: 4, typed: '-3', box: '-3', value: '', says: 'Numbers only' },
+    { field: 'a size', precision: 4, typed: '1e2', box: '1e2', value: '', says: 'Numbers only' },
+    // J-cex-spot-04 #3: finer digits than the tick or lot cannot be typed; the box keeps the figure on the step.
+    { field: 'a size', precision: 2, typed: '1.234', box: '1.23', value: '1.23' },
+    { field: 'a spot price on a 0.1 tick', precision: 1, typed: '20.15', box: '20.1', value: '20.1' },
+    { field: 'a spot price on a 1e-8 tick', precision: 8, typed: '1.111111115', box: '1.11111111', value: '1.11111111' },
+    { field: 'a spot price on a 0.1 tick', precision: 1, typed: '20.157', box: '20.1', value: '20.1' },
+    // J-cex-spot-04 #3 on a whole-number lot: a decimal mark is the keystroke finer than the lot, and the digits after it finer still.
+    { field: 'a whole-number lot', precision: 0, typed: '1.', box: '1', value: '1' },
+    { field: 'a whole-number lot', precision: 0, typed: '1,', box: '1', value: '1' },
+    { field: 'a venue size', precision: 18, typed: '1,000', box: '1,000', value: '', says: 'No thousands separators' },
+    { field: 'a venue price', precision: 18, typed: '2,500', box: '2,500', value: '', says: 'No thousands separators' },
+    { field: 'a venue size', precision: 18, typed: '1,0005', box: '1,0005', value: '1.0005' },
+  ];
+  for (const row of rows) {
+    it(`${row.field}: "${row.typed}" is ${row.value === '' ? 'kept as typed and refused' : row.value}`, async () => {
+      const page = draw(<Amount initial="" precision={row.precision} label="Size" />);
+      const box = page.querySelector('input')!;
+      await typeKeys(box, row.typed);
+      expect(box.value).toBe(row.box);
+      expect(page.querySelector('output')!.textContent).toBe(row.value);
+      if (row.says === undefined) {
+        expect(box.hasAttribute('aria-invalid')).toBe(false);
+        expect(page.querySelector('[role="alert"]')).toBeNull();
+      } else {
+        expect(box.getAttribute('aria-invalid')).toBe('true');
+        const alert = page.querySelector('[role="alert"]')!;
+        expect(alert.textContent).toBe(row.says);
+        expect(box.getAttribute('aria-describedby')).toContain(alert.id);
+      }
+    });
+  }
+
+  it('a value set from outside ends the refused text, and a later empty value never brings it back', async () => {
+    function WithMax() {
+      const [value, setValue] = React.useState('');
+      return (
+        <>
+          <DecimalInput label="Size" value={value} onValueChange={setValue} precision={0} onMax={() => setValue('3')} />
+          <button type="button" id="clear" onClick={() => setValue('')} />
+        </>
+      );
+    }
+    const page = draw(<WithMax />);
+    const box = page.querySelector('input')!;
+    await typeKeys(box, '2a');
+    expect(box.value).toBe('2a');
+    await act(async () => page.querySelector<HTMLButtonElement>('.lt-field-key')!.click());
+    expect(box.value).toBe('3');
+    expect(box.hasAttribute('aria-invalid')).toBe(false);
+    await act(async () => page.querySelector<HTMLButtonElement>('#clear')!.click());
+    expect(box.value).toBe('');
+  });
+
+  it('a whole-number field refuses a decimal mark and its fraction, until a value set from outside or a deletion ends it', async () => {
+    function WithMax() {
+      const [value, setValue] = React.useState('');
+      return (
+        <>
+          <DecimalInput label="Size" value={value} onValueChange={setValue} precision={0} onMax={() => setValue('3')} />
+          <output>{value}</output>
+        </>
+      );
+    }
+    const page = draw(<WithMax />);
+    const box = page.querySelector('input')!;
+    await typeKeys(box, '2.5');
+    expect(box.value).toBe('2');
+    expect(box.hasAttribute('aria-invalid')).toBe(false);
+    await act(async () => page.querySelector<HTMLButtonElement>('.lt-field-key')!.click());
+    expect(box.value).toBe('3');
+    await typeKeys(box, '5');
+    expect(box.value).toBe('35');
+    expect(page.querySelector('output')!.textContent).toBe('35');
+    await typeKeys(box, '.');
+    expect(box.value).toBe('35');
+    await typeKeys(box, '9');
+    expect(box.value).toBe('35');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, '3');
+      box.setSelectionRange(1, 1);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await typeKeys(box, '7');
+    expect(box.value).toBe('37');
+    expect(page.querySelector('output')!.textContent).toBe('37');
   });
 });
 

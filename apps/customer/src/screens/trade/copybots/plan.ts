@@ -8,7 +8,6 @@ export type PlanFailure = 'qty' | 'schedule' | 'tooLong' | 'belowLot';
 export type Plan =
   { ok: true; slices: number; perSlice: string; lastSlice: string; planned: string; leftOut: string } | { ok: false; why: PlanFailure };
 
-export const MIN_DURATION_MS = 60_000;
 export const MAX_DURATION_MS = 86_400_000;
 
 export function planSlices(input: PlanInput): Plan {

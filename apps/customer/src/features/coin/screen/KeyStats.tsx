@@ -1,4 +1,5 @@
 import { InfoTip } from '@intafaced/ui/lit';
+import { useCoinTicker } from './coin-prices';
 import { Skeleton } from '@intafaced/ui/lit/templates';
 import { coinCopy } from './copy';
 import {
@@ -11,7 +12,6 @@ import {
   sinceLabel,
   usePreferences,
   useSupportedAssets,
-  useTicker,
   type Holding,
   type Loadable,
   type PortfolioSummary,
@@ -93,7 +93,7 @@ function MarketRows({
   timeZone: Parameters<typeof sinceLabel>[1];
 }) {
   const { t } = coinCopy.useCopy();
-  const ticker = useTicker(symbol);
+  const ticker = useCoinTicker(symbol);
   const row = ticker.status === 'ready' ? ticker.data : null;
   const loading = ticker.status === 'loading';
   const price = (value: string | null | undefined) => (value ? `$${fmtPrice(value, tickSize)}` : '—');
@@ -119,7 +119,7 @@ function MarketRows({
 /** One line under the card when the market is less than a day old, so "24h" is not read as a full day. */
 function YoungNote({ symbol, timeZone }: { symbol: string; timeZone: Parameters<typeof sinceLabel>[1] }) {
   const { t } = coinCopy.useCopy();
-  const ticker = useTicker(symbol);
+  const ticker = useCoinTicker(symbol);
   const partial = partialWindowStart(ticker.status === 'ready' ? ticker.data : undefined, Date.now());
   if (partial === null) return null;
   return (

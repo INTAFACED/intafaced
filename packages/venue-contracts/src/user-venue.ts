@@ -802,6 +802,8 @@ export interface VenueRefusal {
   readonly code: VenueRefusalCode;
   /** The venue's own words, or ours where the refusal is ours. Never a raw code alone. */
   readonly detail: string;
+  /** Whole seconds until asking again can help, when the venue named it (its rate limit holding reads); absent otherwise. */
+  readonly retryAfterSeconds?: number;
 }
 
 export class VenueRefusalError extends Error {
@@ -817,6 +819,12 @@ export class VenueRefusalError extends Error {
 
 /** A figure the venue may not publish. `known: false` is shown as "not known", never as 0. */
 export type MaybeKnown<T> = { readonly known: true; readonly value: T } | { readonly known: false };
+
+/**
+ * A position's liquidation price: the venue's figure; `none` when the venue gives none because the account's money covers
+ * the position at this size, so no fall in price liquidates it shown in words, never as 0; else not known.
+ */
+export type LiquidationPrice = MaybeKnown<Amount> | { readonly known: false; readonly none: true };
 
 /**
  * The venue's own figures for one builder address (OWNER 288 change 1e), per fee asset: what it has credited the builder
@@ -906,6 +914,12 @@ export interface UserVenueFill {
   /** Realised result the venue reports for a closing fill; `null` on an opening fill or spot. */
   readonly realisedPnl: Amount | null;
   readonly filledAt: Date;
+  /**
+   * The signed position on the fill's market just before it, as the venue reports it on the fill (above zero: long).
+   * Absent where the venue names none. The trade journal pairs fills from it (svc-trade trade-journal.ts), so a
+   * position read taken at another moment than the fills never shifts the pairing.
+   */
+  readonly positionBefore?: Amount;
 }
 
 export interface UserVenueOrder {
@@ -992,8 +1006,8 @@ export interface UserVenuePosition {
   readonly marginMode: VenueMarginMode;
   readonly margin: Amount;
   readonly leverageBps: number;
-  /** `known: false` where the venue publishes none — never read as "far away". */
-  readonly liquidationPrice: MaybeKnown<Amount>;
+  /** `known: false` where the venue publishes none — never read as "far away"; `none` where no fall liquidates it. */
+  readonly liquidationPrice: LiquidationPrice;
   /**
    * The margin the venue requires to keep this position open (J-derivatives-05 #2: the margin ratio is this over the
    * position's margin and its unrealised result). Absent or `known: false` where the venue publishes none.
@@ -1015,7 +1029,7 @@ export interface UserVenueIsolatedMargin {
   readonly removable: Amount;
   readonly free: Amount;
   readonly asset: string;
-  readonly liquidationPrice: MaybeKnown<Amount>;
+  readonly liquidationPrice: LiquidationPrice;
   /** The venue's words for its removal limit, shown as written. */
   readonly rule: string;
 }
@@ -1060,6 +1074,11 @@ export interface UserVenueAccountSummary {
    * already counted. Absent where the venue reports none: the app then refuses a move out before anything is signed.
    */
   readonly withdrawable?: Amount;
+  /**
+   * What the account's cross positions can lose before the venue liquidates them: its cross value less their maintenance
+   * requirement. `known: false` where the venue's answer doesn't give it; absent where the adapter reads none.
+   */
+  readonly crossAvailable?: MaybeKnown<Amount>;
   /**
    * The account's cross margin as the venue judges it (J-derivatives-26), or `null` with no cross position open (and on a
    * venue that reads none). Absent where the venue reports no cross figure at all.
@@ -1653,6 +1672,11 @@ export interface UserVenueMarginTier {
   readonly fromNotional: Amount;
   readonly maxLeverageBps: number;
   readonly maintenanceRate: Amount;
+  /**
+   * Taken off `notional * maintenanceRate` at this tier, on a venue that judges a position on its value at the mark
+   * (`position-liquidation.ts`). Absent: the venue takes the rate on the position's entry value, with nothing off.
+   */
+  readonly maintenanceDeduction?: Amount;
 }
 
 /**
@@ -1965,12 +1989,13 @@ export interface VenuePerpetualPrice {
 }
 
 /**
- * A spot market's last 24 hours as the venue publishes them in one public read, no account: the day's highest and lowest
- * price and its volume in the base asset (`baseVolume`) and in the quote asset (`volume`). A figure the venue does not
- * publish is left out, never made from a part of the day (a tape that answers only its newest trades).
+ * A spot market's last 24 hours as the venue publishes them in one public read, no account: its price 24 hours
+ * ago (`openPrice`), the day's highest and lowest price and its volume in the base asset (`baseVolume`) and in the quote
+ * asset (`volume`). A figure the venue does not publish is left out, never made from a part of the day (a tape that answers only its newest trades).
  */
 export interface VenueSpotDay {
   readonly symbol: string;
+  readonly openPrice?: Amount;
   readonly highPrice?: Amount;
   readonly lowPrice?: Amount;
   readonly baseVolume?: Amount;
@@ -2182,8 +2207,8 @@ export interface VenueOrderPreview {
     readonly marginMode: VenueMarginMode;
     /** Margin the order posts at its limit price (zero for reduce-only). */
     readonly initialMargin: MaybeKnown<Amount>;
-    /** Of the position after the order fills in full; `known: false` where the venue publishes none. */
-    readonly liquidationPrice: MaybeKnown<Amount>;
+    /** Of the position after the order fills in full; `known: false` where the venue publishes none; `none` where no fall liquidates it. */
+    readonly liquidationPrice: LiquidationPrice;
     /**
      * The venue margin tier this order puts the position into (J-derivatives-02 #6), where the venue publishes margin
      * tiers; `null` or absent when the venue publishes no tiers. `confirmRequired` is true when an opening order moves
@@ -2459,13 +2484,14 @@ export interface UserVenue {
   /**
    * The newest `limit` candles of `symbol`'s own prints on `interval`, oldest first, no account (J-cex-spot-01 #5: the
    * desk's chart; J-charts-desk-01: the chart workbench). When `since` is given, only candles whose bucket starts at or
-   * after `since` are returned (at most the newest `limit` of those). Refuses `unknown_market` for a symbol it does not
+   * after `since` are returned (at most the newest `limit` of those). When `openBefore` is given, only candles that open before
+   * it: a chart dragged back reads its older candles a page at a time, and an empty answer is the venue's end. Refuses `unknown_market` for a symbol it does not
    * list. Optional, as `trades`.
    */
   candles?(
     symbol: string,
     interval: VenueCandleInterval,
-    query: number | { readonly limit: number; readonly since?: Date },
+    query: number | { readonly limit: number; readonly since?: Date; readonly openBefore?: Date },
   ): Promise<AsOf<readonly VenueCandle[]>>;
 
   // ── signed actions ─────────────────────────────────────────────────────

@@ -11,8 +11,8 @@ import { MemoryAttachmentStore, type AttachmentStore, type MalwareScanner, type 
  *   otherwise. It cannot find real malware and says nothing about a real file's safety.
  */
 
-export const LOCAL_TEST_STORE = 'local-test-memory';
-export const LOCAL_TEST_SCANNER = 'local-test-eicar';
+const LOCAL_TEST_STORE = 'local-test-memory';
+const LOCAL_TEST_SCANNER = 'local-test-eicar';
 export const ATTACHMENT_ADAPTER_REFUSED = 'support.attachment_adapter_refused';
 
 // Joined at run time so this file is not itself taken for a virus by a file scanner.
@@ -29,7 +29,7 @@ export class LocalTestEicarScanner implements MalwareScanner {
 }
 
 /** The LOCAL-TEST scanner's delay: blank is none; otherwise a whole number of milliseconds from 1 to 60000. */
-export function parseLocalTestScanDelay(raw: string | undefined): number {
+function parseLocalTestScanDelay(raw: string | undefined): number {
   const value = raw?.trim() ?? '';
   if (value === '') return 0;
   if (!/^[1-9][0-9]{0,4}$/.test(value) || Number(value) > 60_000) {
