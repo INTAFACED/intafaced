@@ -30,21 +30,21 @@
   line-height: var(--lit-type-label-line);
 }
 
-/* The asset key and the amount box: one grid for From and To, so both rows line up. */
-.cvt-ticket .cvt-row > .lt-toolbar:has(> button) {
+/* The asset key and the amount box: one grid for From and To, so both rows line up; the Available and Max line under From keeps its own toolbar. */
+.cvt-ticket .cvt-row > .lt-toolbar:has(> button):not(:has(> .lt-hint)) {
   display: grid;
   grid-template-columns: var(--cvt-asset-w) minmax(0, 1fr);
   gap: 0.5rem;
   align-items: stretch;
 }
-.cvt-ticket .cvt-row > .lt-toolbar > button {
+.cvt-ticket .cvt-row > .lt-toolbar:not(:has(> .lt-hint)) > button {
   justify-content: flex-start;
   inline-size: 100%;
   min-block-size: var(--cvt-control-h);
   border-radius: var(--cvt-radius);
   transition: background-color var(--lit-t-quick) var(--lit-ease);
 }
-.cvt-ticket .cvt-row > .lt-toolbar > button > svg:last-child:not(:first-child) {
+.cvt-ticket .cvt-row > .lt-toolbar:not(:has(> .lt-hint)) > button > svg:last-child:not(:first-child) {
   margin-inline-start: auto;
   color: var(--lit-text-2);
 }
@@ -103,7 +103,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cvt-ticket .cvt-row > .lt-toolbar > button,
+  .cvt-ticket .cvt-row > .lt-toolbar:not(:has(> .lt-hint)) > button,
   .cvt-ticket .cvt-row > .lt-toolbar > .lt-field input,
   .cvt-ticket .cvt-row > .lt-toolbar > .lt-field[data-loading] {
     transition: none;
