@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
 import PerpsScreen from '..';
 import { betaHides, betaRoomList } from '../../../../app/beta-volt';
-import { findRoom, rooms } from '../../../../app/navigation';
+import { findRoom, resolveAlias, rooms } from '../../../../app/navigation';
 import { tabSpecs } from '../../../../app/menus';
 import betaScreens from '../../../../app/beta-screens.json';
 
@@ -129,6 +129,50 @@ describe('the perp desk and its addresses', () => {
     );
     expect(host.querySelector('[data-testid="venue-market-unlisted-position"]')).toBeNull();
     expect(location.pathname + location.search).toBe('/trade/perps?symbol=BTC-PERP');
+  });
+
+  // The beta walk: Markets, its cards, the top search and a chart's Trade this market all link to
+  // `/trade/futures/<the venue's symbol>`, and the router writes that symbol in capitals; the desk opened on BTC-PERP for
+  // every market whose venue symbol has a small letter. Each kind Markets lists: a crypto perpetual, one whose coin keeps
+  // a small letter (kPEPE), a stock and a commodity a HIP-3 deployer lists (`xyz:`).
+  it.each(['ETH-PERP', 'kPEPE-PERP', 'xyz:TSLA-PERP', 'xyz:GOLD-PERP'])(
+    'a link to %s opens the desk, its chart and its ticket on that market, never another (#13503)',
+    (symbol) => {
+      const like = mockState.markets[0]!;
+      mockState.markets = [
+        ...mockState.markets,
+        ...['kPEPE-PERP', 'xyz:TSLA-PERP', 'xyz:GOLD-PERP'].map((s) => ({ ...like, symbol: s, baseAsset: s.split('-')[0]! })),
+      ];
+      // The address the router opens for the link Markets draws (`entryTarget`), as `resolveAlias` writes it.
+      const link = `/trade/futures/${encodeURIComponent(symbol)}`;
+      const room = findRoom(link)!;
+      const opened = resolveAlias(room, link)!;
+      expect(opened).toBe(`/trade/futures?symbol=${encodeURIComponent(symbol.toUpperCase())}`);
+      history.replaceState(null, '', opened);
+      const atAddress = () => <PerpsScreen path={location.pathname} search={location.search} params={{}} />;
+      render(atAddress());
+      const ticketMarket = host.querySelector<HTMLInputElement>('[data-testid="perps-ticket"] .pd-panel-search input')?.value;
+      const chartMarket = host.querySelector<HTMLInputElement>('[data-testid="perps-chart"] .pd-panel-search input')?.value;
+      expect(ticketMarket).toBe(symbol);
+      expect(chartMarket).toBe(symbol);
+      expect(host.querySelector('[data-testid="venue-market-unlisted"]')).toBeNull();
+      // The address names it as the venue does, so a reload, a shared link and Back open it too.
+      expect(new URLSearchParams(location.search).get('symbol')).toBe(symbol);
+      act(() => root!.unmount());
+      setRoot(null);
+      render(atAddress());
+      expect(host.querySelector<HTMLInputElement>('[data-testid="perps-ticket"] .pd-panel-search input')?.value).toBe(symbol);
+    },
+  );
+
+  it('an address two markets match only in case opens neither: it says the market is not listed (#13503)', () => {
+    const like = mockState.markets[0]!;
+    mockState.markets = [...mockState.markets, { ...like, symbol: 'xyz:TSLA-PERP' }, { ...like, symbol: 'XYZ:tsla-PERP' }];
+    history.replaceState(null, '', '/trade/perps?symbol=XYZ:TSLA-PERP');
+    render(<PerpsScreen path={location.pathname} search={location.search} params={{}} />);
+    expect(host.querySelector('[data-testid="venue-market-unlisted"]')?.textContent).toContain(
+      'XYZ:TSLA-PERP isn’t listed now. Showing BTC-PERP.',
+    );
   });
 
   // Past its age limit the markets read has no data; the desk stays, its live figures go and the failure shows.
