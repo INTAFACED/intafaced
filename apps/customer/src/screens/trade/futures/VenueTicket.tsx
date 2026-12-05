@@ -631,9 +631,7 @@ export function Ticket({
       intent,
       preview: preview.data,
       priceCorrected: corrected,
-      plan: sized?.ok
-        ? { risk: canonicalDecimal(risk), stop: canonicalDecimal(stopLoss), loss: lossInCents(sized.lossAtStop, risk) }
-        : null,
+      plan: sized?.ok ? { risk: canonicalDecimal(risk), stop: canonicalDecimal(stopLoss), loss: sized.lossAtStop } : null,
       worth,
       exits: exits.map(([leg, at]): ExitLeg => [leg, at.trim()]),
     });
@@ -1016,7 +1014,7 @@ export function Ticket({
             className="lt-note"
             data-testid="venue-risk-size"
             data-size={sized.ok ? sized.size : undefined}
-            data-loss={lossShown}
+            data-loss={sized.ok ? sized.lossAtStop : undefined}
             data-reason={sized.ok ? undefined : sized.reason}
           >
             {sized.ok
@@ -1420,7 +1418,7 @@ export function Ticket({
                       <dt>{t('Loss at stop')}</dt>
                       <dd className="lt-num" data-line="risk-loss" data-loss={review.plan.loss}>
                         {t('Loss at stop value', {
-                          loss: displayAmount(review.plan.loss),
+                          loss: displayAmount(lossInCents(review.plan.loss, review.plan.risk)),
                           risk: displayAmount(review.plan.risk),
                           stop: displayAmount(review.plan.stop),
                           asset: market.quoteAsset,
