@@ -64,15 +64,29 @@ for (const [width, height] of [
       const zoom = root.querySelector('[data-testid="perps-book-zoom-out"]');
       const panelBox = box(root);
       const fb = box(f);
-      const hit = document.elementFromPoint(fb.left + fb.width / 2, fb.top + fb.height / 2);
+      const zb = box(zoom);
+      // What a person sees: the key itself at its centre and just inside each corner, so a key clipped by the panel's edge fails.
+      const shownAt = (x, y) => {
+        const hit = document.elementFromPoint(x, y);
+        return hit === f || f.contains(hit);
+      };
+      const rect = (r) => [r.left, r.top, r.right, r.bottom].map((n) => Math.round(n * 10) / 10);
       return {
-        inside: fb.left >= panelBox.left && fb.right <= panelBox.right && fb.top >= panelBox.top && fb.bottom <= panelBox.bottom,
+        insideSides: fb.left >= panelBox.left && fb.right <= panelBox.right,
+        shown: [
+          [fb.left + fb.width / 2, fb.top + fb.height / 2],
+          [fb.left + 2, fb.top + 2],
+          [fb.right - 2, fb.top + 2],
+          [fb.left + 2, fb.bottom - 2],
+          [fb.right - 2, fb.bottom - 2],
+        ].every(([x, y]) => shownAt(x, y)),
         whole: f.scrollWidth <= f.clientWidth + 1,
-        beforeZoom: fb.right <= box(zoom).left,
-        sameRow: Math.abs(fb.top + fb.height / 2 - (box(zoom).top + box(zoom).height / 2)) <= 2,
-        uncovered: hit === f || f.contains(hit),
+        beforeZoom: fb.right <= zb.left,
+        sameRow: Math.abs(fb.top + fb.height / 2 - (zb.top + zb.height / 2)) <= 2,
+        at: { panel: rect(panelBox), flatten: rect(fb), zoom: rect(zb) },
       };
     });
-    expect(fit).toEqual({ inside: true, whole: true, beforeZoom: true, sameRow: true, uncovered: true });
+    const { at, ...seen } = fit;
+    expect(seen, JSON.stringify(at)).toEqual({ insideSides: true, shown: true, whole: true, beforeZoom: true, sameRow: true });
   });
 }
