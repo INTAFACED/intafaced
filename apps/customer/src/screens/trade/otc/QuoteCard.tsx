@@ -7,8 +7,9 @@ import { Freshness, Refusal } from '../rooms/RoomNotices';
 import { compareDecimals } from '../rooms/math';
 import { roomWords } from '../rooms/refusals';
 import type { RoomWriter } from '../rooms/write';
-import type { BadgeTone } from '@intafaced/ui';
-import { Badge, Button, KeyValue, fmtAmount, fmtPrice } from '../rooms/ui';
+import { Button, Tag } from '@intafaced/ui/lit';
+import { KeyValue } from '@intafaced/ui/lit/templates';
+import { UNKNOWN, fmtAmount, fmtPrice } from '../rooms/ui';
 import { otcCopy } from './copy';
 import { ConfirmDialog, type Confirming } from './ConfirmDialog';
 import {
@@ -25,8 +26,10 @@ import {
   type Phase,
 } from './model';
 
-const LIFE_LOOK: Record<Chip, { tone: BadgeTone; icon: typeof CircleCheck }> = {
-  open: { tone: 'lime', icon: CircleDashed },
+type Tone = 'accent' | 'up' | 'neutral' | 'warn';
+
+const LIFE_LOOK: Record<Chip, { tone: Tone; icon: typeof CircleCheck }> = {
+  open: { tone: 'accent', icon: CircleDashed },
   bound: { tone: 'warn', icon: Hourglass },
   settled: { tone: 'up', icon: CircleCheck },
   expired: { tone: 'neutral', icon: CircleSlash },
@@ -40,9 +43,10 @@ export function LifecycleChip({ lifecycle }: { lifecycle: Chip }) {
   const { t } = otcCopy.useCopy();
   const { tone, icon: Icon } = LIFE_LOOK[lifecycle];
   return (
-    <Badge tone={tone} variant="outline" density="dense" icon={<Icon size={12} />}>
+    <Tag tone={tone} className="inline-flex items-center gap-1">
+      <Icon size={12} aria-hidden="true" />
       {t(`Life ${lifecycle}`)}
-    </Badge>
+    </Tag>
   );
 }
 
@@ -96,20 +100,20 @@ export function QuoteCard({ api, writer, quote, readAt, now, providers, onCheck,
   const lockedWhy = locked ? t('Block locked') : writer.busy ? t('Block busy') : null;
 
   const money = (value: string | null) => (value === null ? null : `${fmtAmount(value)} ${quote.quoteAsset}`);
-  const items = [
-    { label: t('Quote id'), value: quote.quoteId, mono: true },
+  const items: { label: string; value: string | null; note?: string; ltr?: boolean }[] = [
+    { label: t('Quote id'), value: quote.quoteId, ltr: true },
     { label: t('Pair'), value: pair },
     { label: t('Side'), value: quote.side === 'buy' ? t('Buy') : t('Sell') },
     { label: t('Quantity'), value: `${fmtAmount(quote.qty)} ${quote.baseAsset}` },
     { label: t('Mid price'), value: `${fmtPrice(quote.midPrice, null)} ${quote.quoteAsset}` },
     { label: t('Spread'), value: `${cost.spreadBps} bps` },
     { label: t('Spread notional'), value: money(cost.spreadReturned) },
-    { label: cost.direction === 'pay' ? t('You pay') : t('You receive'), value: money(cost.value), hint: t('Value spread included') },
+    { label: cost.direction === 'pay' ? t('You pay') : t('You receive'), value: money(cost.value), note: t('Value spread included') },
     { label: t('Mid value'), value: money(cost.midValue) },
     {
       label: t('Spread cost'),
       value: money(cost.spreadCost),
-      hint:
+      note:
         cost.spreadCost !== null && !cost.agrees
           ? t('Spread figures differ', { returned: money(cost.spreadReturned) ?? '—' })
           : t('Spread cost note'),
@@ -194,7 +198,7 @@ export function QuoteCard({ api, writer, quote, readAt, now, providers, onCheck,
       data-quote-id={quote.quoteId}
       className="flex flex-col gap-3 rounded-md border border-line bg-panel p-3"
     >
-      <header className="flex flex-wrap items-center gap-3">
+      <header className="lt-toolbar">
         <h3 className="m-0 text-md font-medium text-fg">{t('Quote title', { pair })}</h3>
         <LifecycleChip lifecycle={chip} />
         <Freshness asOf={readAt} now={now} />
@@ -218,41 +222,35 @@ export function QuoteCard({ api, writer, quote, readAt, now, providers, onCheck,
           </span>
         </p>
       ) : null}
-      <KeyValue density="dense" items={items} now={now} />
-      <div className="flex flex-wrap items-center gap-2">
+      <KeyValue rows={items.map((item) => ({ ...item, value: item.value ?? UNKNOWN }))} />
+      <div className="lt-toolbar">
         <Button
-          variant="primary"
-          size={32}
+          tone="primary"
+          size="sm"
           disabled={!allowed.includes('accept') || lockedWhy !== null}
           onClick={() => setConfirming('accept')}
         >
           {t('Accept')}
         </Button>
         <Button
-          variant="primary"
-          size={32}
+          tone="primary"
+          size="sm"
           disabled={!allowed.includes('settle') || lockedWhy !== null}
           onClick={() => setConfirming('settle')}
         >
           {t('Settle')}
         </Button>
-        <Button
-          variant="secondary"
-          size={32}
-          disabled={!allowed.includes('expire') || lockedWhy !== null}
-          onClick={() => setConfirming('expire')}
-        >
+        <Button size="sm" disabled={!allowed.includes('expire') || lockedWhy !== null} onClick={() => setConfirming('expire')}>
           {t('Expire')}
         </Button>
         {life === 'expired' ? (
-          <Button variant="primary" size={32} disabled={lockedWhy !== null} onClick={() => void askAgain()}>
+          <Button tone="primary" size="sm" disabled={lockedWhy !== null} onClick={() => void askAgain()}>
             {t('Ask again')}
           </Button>
         ) : null}
         <Button
-          variant="secondary"
-          size={32}
-          loading={checking}
+          size="sm"
+          busy={checking}
           onClick={() => {
             setChecking(true);
             void onCheck(quote.quoteId).finally(() => setChecking(false));
@@ -266,8 +264,8 @@ export function QuoteCard({ api, writer, quote, readAt, now, providers, onCheck,
           {t('Quote mismatch')}
         </p>
       ) : null}
-      {lockedWhy ? <p className="m-0 text-xs text-fg-2">{lockedWhy}</p> : null}
-      <p className="m-0 text-xs text-fg-2">{t('Buttons note')}</p>
+      {lockedWhy ? <p className="lt-hint">{lockedWhy}</p> : null}
+      <p className="lt-hint">{t('Buttons note')}</p>
       <ConfirmDialog
         action={confirming}
         quote={quote}

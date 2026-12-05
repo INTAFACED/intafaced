@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Sql } from 'postgres';
-import { transaction } from '@intafaced/db';
+import { transaction, type Queryable } from '@intafaced/db';
 import { founderChangeHash } from '@intafaced/contracts/founder-change-hash';
 import {
   IDENTITY_ARCHIVE_ACTION_TYPE,
@@ -16,16 +16,41 @@ import {
 import { identityActionPayloadHash } from '../auth/privileged-dual-control.js';
 import { sqlCasConsume, sqlGetApprovalForUpdate, type StoredApproval } from '../auth/action-approval-store.js';
 import { lockFounderControls } from './founder-control-lock.js';
+import { recordStaffAccountFreeze } from './staff-account-freeze.js';
 import type { KycRejectReasons } from '../kyc/cases.js';
 import { blankTierTerms } from './account-tiers.js';
+import { TRADING_CHECKS_REVIEWER } from '../kyc/trading-checks.js';
 import { assertRestrictedListReader, listRestrictedAccounts, type RestrictedAccountPage } from './restricted-accounts.js';
+import type {
+  AccountArchiveInput,
+  AccountArchiveProposals,
+  AccountArchiveReasonCode,
+  AccountArchiveResult,
+  AccountArchiveState,
+  AccountTier,
+  AccountTierList,
+  AccountTierMoveInput,
+  AccountTierResult,
+  AccountTierState,
+  AccountClosureInput,
+  AccountClosureResult,
+  AccountClosureState,
+  AccountCloseReasonCode,
+  AccountOperatorEntitlement,
+  IdentityAccountControlInput,
+  AccountControlResult,
+  AccountControlState,
+  Context,
+  CurrentAuthorityInput,
+  CurrentAuthorityResult,
+  ServiceOperatorEntitlementInput,
+} from '@intafaced/contracts';
 import {
   identityAccountControlInputSchema,
   accountControlLookupInputSchema,
   accountControlHistoryInputSchema,
   accountControlResultSchema,
   currentAuthorityInputSchema,
-  currentAuthorityResultSchema,
   accountOperatorEntitlementSchema,
   accountClosureInputSchema,
   accountClosureLookupInputSchema,
@@ -36,33 +61,11 @@ import {
   accountArchiveHistoryInputSchema,
   accountArchiveResultSchema,
   accountArchiveProposalsSchema,
-  type AccountArchiveInput,
-  type AccountArchiveProposals,
-  type AccountArchiveReasonCode,
-  type AccountArchiveResult,
-  type AccountArchiveState,
   accountTierMoveInputSchema,
   accountTierLookupInputSchema,
   accountTierHistoryInputSchema,
   accountTierResultSchema,
-  type AccountTier,
-  type AccountTierList,
-  type AccountTierMoveInput,
-  type AccountTierResult,
-  type AccountTierState,
-  type AccountClosureInput,
-  type AccountClosureResult,
-  type AccountClosureState,
-  type AccountCloseReasonCode,
-  type AccountOperatorEntitlement,
-  type IdentityAccountControlInput,
-  type AccountControlResult,
-  type AccountControlState,
-  type Context,
-  type CurrentAuthorityInput,
-  type CurrentAuthorityResult,
-  type ServiceOperatorEntitlementInput,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/account-controls';
 
 export class FounderControlError extends Error {
   constructor(
@@ -274,10 +277,13 @@ export function identityClosurePayloadHash(input: {
   readonly action: 'close' | 'reopen';
   readonly reasonCode?: AccountCloseReasonCode;
   readonly reason: string;
+  readonly graceDays?: number;
 }): string {
   return identityActionPayloadHash(input.userId.toLowerCase(), {
     action: input.action,
     ...(input.action === 'close' ? { reasonCode: input.reasonCode ?? '' } : {}),
+    // A grace close binds its days too, so an approval for a final close never spends on a grace close or the reverse.
+    ...(input.action === 'close' && input.graceDays !== undefined ? { graceDays: String(input.graceDays) } : {}),
     reason: input.reason.trim(),
   });
 }
@@ -338,7 +344,7 @@ export class FounderControls {
     return { configured: this.configured };
   }
 
-  private async lock(tx: Sql): Promise<void> {
+  private async lock(tx: Queryable): Promise<void> {
     // All founder commands share this order. Existing refresh locks session then
     // user, so we also lock affected sessions before sorted user rows.
     await lockFounderControls(tx);
@@ -409,7 +415,7 @@ export class FounderControls {
     context: Context,
     targetId: string,
     fn: (
-      tx: Sql,
+      tx: Queryable,
       founder: {
         readonly refusal: 'operator.denied' | 'mfa.required' | null;
         readonly actorId: string | null;
@@ -445,7 +451,7 @@ export class FounderControls {
    * founder now, and consumed once.
    */
   async spendFounderApproval(
-    tx: Sql,
+    tx: Queryable,
     want: IdentityApprovalWant,
   ): Promise<{ readonly approverId: string; readonly refusal: null } | { readonly refusal: 'mismatch' | 'consumed' }> {
     const bound = await this.consumeIdentityApproval(tx, want, false);
@@ -454,10 +460,15 @@ export class FounderControls {
     return this.consumeIdentityApproval(tx, want);
   }
 
+  /**
+   * Who is acting, and may they. A command locks the rows it reads (`forUpdate`, the default), so nothing changes them
+   * before it writes. A pure read passes `forUpdate: false` and reads one snapshot without taking a lock.
+   */
   private async actor(
-    tx: Sql,
+    tx: Queryable,
     context: Context,
     targetId?: string,
+    { forUpdate = true }: { forUpdate?: boolean } = {},
   ): Promise<{ refusal: 'operator.denied' | 'mfa.required' | null; users: UserRow[] }> {
     const principal = context.principal;
     if (
@@ -473,15 +484,16 @@ export class FounderControls {
       return { refusal: 'operator.denied', users: [] };
     if (!principal.mfa) return { refusal: 'mfa.required', users: [] };
     const ids = [...new Set([principal.userId, ...(targetId ? [targetId] : [])])].sort();
+    const lock = tx.unsafe(forUpdate ? ' FOR UPDATE' : '');
     const sessions = await tx<
       SessionRow[]
-    >`SELECT id, user_id, revoked, mfa, expires_at FROM sessions WHERE user_id IN ${tx(ids)} ORDER BY id FOR UPDATE`;
+    >`SELECT id, user_id, revoked, mfa, expires_at FROM sessions WHERE user_id IN ${tx(ids)} ORDER BY id${lock}`;
     const users = await tx<
       UserRow[]
-    >`SELECT id, status, identity_control_version::text, archived_at, totp_enrolled_at, totp_secret, webauthn_creds FROM users WHERE id IN ${tx(ids)} ORDER BY id FOR UPDATE`;
+    >`SELECT id, status, identity_control_version::text, archived_at, totp_enrolled_at, totp_secret, webauthn_creds FROM users WHERE id IN ${tx(ids)} ORDER BY id${lock}`;
     const [entitlement] = await tx<
       EntitlementRow[]
-    >`SELECT user_id, enabled, version::text, changed_at FROM founder_operator_entitlements WHERE user_id = ${principal.userId} FOR UPDATE`;
+    >`SELECT user_id, enabled, version::text, changed_at FROM founder_operator_entitlements WHERE user_id = ${principal.userId}${lock}`;
     return {
       refusal: founderActorRefusal(
         context,
@@ -495,7 +507,7 @@ export class FounderControls {
   }
 
   private async audit(
-    tx: Sql,
+    tx: Queryable,
     requestId: string,
     actorId: string | null,
     kind: 'identity' | 'entitlement' | 'bootstrap' | 'closure' | 'tier' | 'archive',
@@ -508,7 +520,7 @@ export class FounderControls {
     return auditId;
   }
 
-  private async replay(tx: Sql, requestId: string, hash: string): Promise<{ conflict: boolean; result: unknown } | null> {
+  private async replay(tx: Queryable, requestId: string, hash: string): Promise<{ conflict: boolean; result: unknown } | null> {
     const [row] = await tx<
       Array<{ fingerprint: string; result: unknown }>
     >`SELECT r.fingerprint, a.result FROM founder_control_requests r JOIN founder_control_audit a ON a.audit_id = r.audit_id WHERE r.request_id = ${requestId}`;
@@ -609,6 +621,7 @@ export class FounderControls {
                   await tx`UPDATE api_keys SET revoked = true, revoked_at = now(), revoked_cause = 'account_freeze' WHERE user_id = ${targetId} AND revoked = false`;
                   await tx`UPDATE sub_accounts SET revoked = true WHERE parent_user_id = ${targetId} AND revoked = false`;
                   await tx`UPDATE navigator_session_projections SET status = 'closed', published_at = now() WHERE user_id = ${targetId} AND status = 'open'`;
+                  await recordStaffAccountFreeze(tx, { auditId, userId: targetId });
                 }
                 result = accountControlResultSchema.parse({
                   ...common,
@@ -819,7 +832,7 @@ export class FounderControls {
    * Returns the approver, or the refusal when the row does not bind or was spent (the caller refuses and nothing changes).
    */
   private async consumeUnfreezeApproval(
-    tx: Sql,
+    tx: Queryable,
     input: IdentityAccountControlInput,
     targetId: string,
     actorId: string,
@@ -846,7 +859,7 @@ export class FounderControls {
    * leaves it unspent, so a caller can refuse for its own reasons first.
    */
   private async consumeIdentityApproval(
-    tx: Sql,
+    tx: Queryable,
     want: IdentityApprovalWant,
     spend = true,
   ): Promise<{ readonly approverId: string; readonly refusal: null } | { readonly refusal: 'mismatch' | 'consumed' }> {
@@ -940,7 +953,7 @@ export class FounderControls {
    * not configured) answers `false`. A storage failure THROWS, so the caller can tell "cannot tell" from "no" and
    * still refuse closed.
    */
-  async isLiveFounder(userId: string, query?: Sql): Promise<boolean> {
+  async isLiveFounder(userId: string, query?: Queryable): Promise<boolean> {
     const parsed = canonicalUuid.safeParse(userId);
     if (!parsed.success || !this.configured || !this.pair || !this.pair.includes(parsed.data)) return false;
     const sql = query ?? this.sql;
@@ -1009,16 +1022,21 @@ export class FounderControls {
     return this.checkedOperator(context, context.principal.userId);
   }
 
+  /**
+   * The founder console asks this on every page and every change. It is a read: one snapshot (repeatable read), with no
+   * founder-controls lock and no row locks, so a command or sign-in holding the lock or the founder's rows never stalls
+   * the console (#8299: this read waited 12.7 s on a lock, and the console's 5 s gate refused a founder's save). A change
+   * committed after the snapshot is seen by the next read; every command still re-checks its actor under the lock.
+   */
   private async checkedOperator(context: Context, userId: string): Promise<AccountOperatorEntitlement> {
     if (!this.configured) return { userId, status: 'unconfigured' };
     try {
       return await transaction(
         this.sql,
         async (tx) => {
-          await this.lock(tx);
           // Only delegated reads accept a service with a separately verified user
           // principal. Account-change commands never accept service authority.
-          const actor = await this.actor(tx, { ...context, service: null });
+          const actor = await this.actor(tx, { ...context, service: null }, undefined, { forUpdate: false });
           if (actor.refusal) {
             const [row] = await tx<
               EntitlementRow[]
@@ -1042,7 +1060,7 @@ export class FounderControls {
             changedAt: row!.changed_at.toISOString(),
           });
         },
-        { isolation: 'read committed' },
+        { isolation: 'repeatable read' },
       );
     } catch (error) {
       if (storageError(error).code === 'identity.controls_unconfigured') return { userId, status: 'unconfigured' };
@@ -1119,8 +1137,12 @@ export class FounderControls {
     // (that lock also serialises trade and pay admission). Only a close carrying an approval from a principal that can be
     // a live founder gets this far; the transaction below re-checks everything else before it uses the answer.
     const principal = context.principal;
+    // A grace close (J-identity-14 #1) leaves the account open to withdraw what is left, so it runs no closure checks: the
+    // grace closure job runs them after the date, before it closes the account.
+    const grace = input.action === 'close' ? (input.graceDays ?? null) : null;
     const mayCheck =
       input.action === 'close' &&
+      grace === null &&
       !!input.approvalId &&
       this.configured &&
       !!principal &&
@@ -1195,7 +1217,7 @@ export class FounderControls {
           if (input.action === 'close') {
             if (this.pair?.includes(targetId)) return finish(refused('identity.close_founder_forbidden', before), true);
             if (targetId === actorId) return finish(refused('identity.close_self_forbidden', before), true);
-            if (before.status === 'closed') return finish(refused('identity.close_already_closed', before), true);
+            if (before.status === 'closed' || before.graceUntil) return finish(refused('identity.close_already_closed', before), true);
           } else {
             if (before.status !== 'closed') return finish(refused('identity.reopen_not_closed', before), true);
             if (!before.reopenable) return finish(refused('identity.reopen_not_allowed', before), true);
@@ -1215,13 +1237,17 @@ export class FounderControls {
             refused(refusal === 'mismatch' ? 'identity.close_approval_mismatch' : 'identity.close_approval_consumed', before);
           const bound = await this.consumeIdentityApproval(tx, want, false);
           if (bound.refusal) return finish(approvalRefusal(bound.refusal), true);
-          if (input.action === 'close') {
+          if (input.action === 'close' && grace === null) {
             if (!checks?.ok) return finish(refused('identity.close_check_unavailable', before), true);
             if (checks.blockers.length > 0) return finish(refused('identity.close_blocked', before, checks.blockers), true);
           }
           const spent = await this.consumeIdentityApproval(tx, want);
           if (spent.refusal) return finish(approvalRefusal(spent.refusal), true);
-          if (input.action === 'close') {
+          if (input.action === 'close' && grace !== null) {
+            // Sessions stay, so the person can sign in and withdraw until the date; `OperationIdentityDecisions.decide`
+            // refuses every fresh trade from now on. The date is the database clock at the close plus the days.
+            await tx`UPDATE users SET closed_reason = ${input.reasonCode}, close_grace_until = ${clock!.at}::timestamptz + make_interval(days => ${grace}::int), identity_control_version = identity_control_version + 1, updated_at = now() WHERE id = ${targetId}`;
+          } else if (input.action === 'close') {
             await tx`UPDATE users SET status = 'closed', closed_reason = ${input.reasonCode}, closed_from_frozen = (status = 'frozen'), identity_control_version = identity_control_version + 1, updated_at = now() WHERE id = ${targetId}`;
             await tx`UPDATE sessions SET revoked = true WHERE user_id = ${targetId} AND revoked = false`;
             await tx`UPDATE api_keys SET revoked = true, revoked_at = now(), revoked_cause = 'account_closed' WHERE user_id = ${targetId} AND revoked = false`;
@@ -1273,6 +1299,64 @@ export class FounderControls {
       if (error instanceof FounderControlError) throw error;
       throw storageError(error);
     }
+  }
+
+  /**
+   * The grace closure job (J-identity-14 #1): closes each account whose staff close grace date has passed, as a final staff
+   * close does (status closed, sessions, API keys and sub-accounts revoked), once the closure checks report nothing open.
+   * While they report open products or balances, or cannot be read, the account stays in grace (it may still withdraw,
+   * and trading stays refused), so nothing is stranded; the next run tries again. Repeating a run changes nothing more.
+   */
+  async finalizeGraceClosures(limit: number): Promise<{
+    closed: string[];
+    held: Array<{
+      userId: string;
+      code: 'identity.close_blocked' | 'identity.close_check_unavailable';
+      blockers?: { code: string; count: number }[];
+    }>;
+  }> {
+    const due = await this.sql<Array<{ id: string }>>`
+      SELECT id::text AS id FROM users
+      WHERE close_grace_until IS NOT NULL AND close_grace_until <= now() AND status <> 'closed'
+      ORDER BY close_grace_until, id LIMIT ${limit}`;
+    const closed: string[] = [];
+    const held: Array<{
+      userId: string;
+      code: 'identity.close_blocked' | 'identity.close_check_unavailable';
+      blockers?: { code: string; count: number }[];
+    }> = [];
+    for (const { id } of due) {
+      // The checks call other services, so they run before the founder-controls lock, as a staff close's do.
+      const checks = await this.runClosureChecks(id);
+      if (!checks.ok) {
+        held.push({ userId: id, code: 'identity.close_check_unavailable' });
+        continue;
+      }
+      if (checks.blockers.length > 0) {
+        held.push({ userId: id, code: 'identity.close_blocked', blockers: checks.blockers.slice(0, 50).map((b) => ({ ...b })) });
+        continue;
+      }
+      const done = await transaction(
+        this.sql,
+        async (tx) => {
+          await this.lock(tx);
+          const [row] = await tx<Array<{ id: string }>>`
+            UPDATE users SET status = 'closed', closed_from_frozen = (status = 'frozen'), close_grace_until = NULL,
+              identity_control_version = identity_control_version + 1, updated_at = now()
+            WHERE id = ${id} AND close_grace_until IS NOT NULL AND close_grace_until <= now() AND status <> 'closed'
+            RETURNING id::text AS id`;
+          if (!row) return false;
+          await tx`UPDATE sessions SET revoked = true WHERE user_id = ${id} AND revoked = false`;
+          await tx`UPDATE api_keys SET revoked = true, revoked_at = now(), revoked_cause = 'account_closed' WHERE user_id = ${id} AND revoked = false`;
+          await tx`UPDATE sub_accounts SET revoked = true WHERE parent_user_id = ${id} AND revoked = false`;
+          await tx`UPDATE navigator_session_projections SET status = 'closed', published_at = now() WHERE user_id = ${id} AND status = 'open'`;
+          return true;
+        },
+        { isolation: 'read committed' },
+      );
+      if (done) closed.push(id);
+    }
+    return { closed, held };
   }
 
   async closureHistory(context: Context, raw: z.infer<typeof accountClosureHistoryInputSchema>): Promise<AccountClosureResult[]> {
@@ -1506,7 +1590,7 @@ export class FounderControls {
     }
   }
 
-  private async archiveStateOf(tx: Sql, userId: string): Promise<AccountArchiveState | null> {
+  private async archiveStateOf(tx: Queryable, userId: string): Promise<AccountArchiveState | null> {
     const [row] = await tx<
       Array<{
         status: 'active' | 'frozen' | 'closed';
@@ -1711,7 +1795,7 @@ export class FounderControls {
   }
 
   /** No row: never put on a tier, version 0. */
-  private async tierStateOf(tx: Sql, userId: string): Promise<AccountTierState> {
+  private async tierStateOf(tx: Queryable, userId: string): Promise<AccountTierState> {
     const [row] = await tx<
       Array<{ tier_id: string; version: string }>
     >`SELECT tier_id, version::text AS version FROM account_tier_assignments WHERE user_id = ${userId}`;
@@ -1722,7 +1806,7 @@ export class FounderControls {
    * Account state as the closure desk reads it. Customer-closed: the customer finalised a closure (account_closures) and
    * staff gave no other code, or staff closed it with `customer_request`. Only a customer-closed account can be reopened.
    */
-  private async closureStateOf(tx: Sql, userId: string): Promise<AccountClosureState | null> {
+  private async closureStateOf(tx: Queryable, userId: string): Promise<AccountClosureState | null> {
     const [row] = await tx<
       Array<{
         status: 'active' | 'frozen' | 'closed';
@@ -1730,22 +1814,34 @@ export class FounderControls {
         closed_reason: AccountCloseReasonCode | null;
         customer_closed: boolean;
         archived: boolean;
+        close_grace_until: Date | null;
       }>
-    >`SELECT status, identity_control_version::text AS version, closed_reason,
+    >`SELECT status, identity_control_version::text AS version, closed_reason, close_grace_until,
          EXISTS (SELECT 1 FROM account_closures c WHERE c.user_id = users.id AND c.status = 'closed') AS customer_closed,
          archived_at IS NOT NULL AS archived
        FROM users WHERE id = ${userId}`;
     if (!row) return null;
     const closed = row.status === 'closed';
+    // A staff close with a grace date not yet final: still open to sign in and withdraw, with its staff code on file.
+    const closing = !closed && row.close_grace_until !== null;
     const customerClosed = closed && (row.closed_reason === 'customer_request' || (row.closed_reason === null && row.customer_closed));
     return {
       userId,
       version: row.version,
       status: row.status,
-      closedBy: closed ? (customerClosed ? 'customer' : 'staff') : null,
-      closeReasonCode: closed ? row.closed_reason : null,
+      closedBy: closed
+        ? customerClosed
+          ? 'customer'
+          : 'staff'
+        : closing
+          ? row.closed_reason === 'customer_request'
+            ? 'customer'
+            : 'staff'
+          : null,
+      closeReasonCode: closed || closing ? row.closed_reason : null,
       // An archived record is never reopened (identity.account_archived).
       reopenable: customerClosed && !row.archived,
+      graceUntil: closing ? row.close_grace_until!.toISOString() : null,
     };
   }
 
@@ -1823,6 +1919,9 @@ export class FounderControls {
               const [updated] = await tx<
                 EntitlementRow[]
               >`UPDATE founder_operator_entitlements SET enabled = ${input.action === 'restore'}, version = version + 1, changed_at = clock_timestamp() WHERE user_id = ${input.userId} RETURNING user_id, enabled, version::text, changed_at`;
+              if (input.action === 'revoke') {
+                await tx`UPDATE sessions SET revoked = true WHERE user_id = ${input.userId} AND revoked = false`;
+              }
               result = {
                 outcome: 'changed',
                 auditId,
@@ -1869,64 +1968,183 @@ export class FounderControls {
     if (input.credential.kind === 'session') input.credential.sessionId = input.credential.sessionId.toLowerCase();
     else input.credential.apiKeyId = input.credential.apiKeyId.toLowerCase();
     if (input.subAccountId) input.subAccountId = input.subAccountId.toLowerCase();
+    return this.readCurrentAuthority(input);
+  }
+
+  async readCurrentAuthority(input: CurrentAuthorityInput): Promise<CurrentAuthorityResult> {
+    type AuthoritySnapshot = {
+      checked_at: Date;
+      user_id: string | null;
+      user_status: string | null;
+      control_version: string | null;
+      user_archived: boolean | null;
+      cred_id: string | null;
+      cred_user_id: string | null;
+      cred_revoked: boolean | null;
+      cred_expires_at: Date | null;
+      sub_id?: string | null;
+      sub_parent_user_id?: string | null;
+      sub_revoked?: boolean | null;
+      sub_frozen?: number | string | null;
+      kyc_tier: 'none' | 'basic' | 'full' | 'institutional' | null;
+    };
+    const ref = input.credential;
+    const subId = input.subAccountId;
     try {
-      return await transaction(this.sql, async (tx) => {
-        const [clock] = await tx<Array<{ at: Date }>>`SELECT clock_timestamp() AS at`;
-        const checkedAt = clock!.at;
-        const common = { subject: input, checkedAt: checkedAt.toISOString() };
-        const denied = (
-          code:
-            | 'auth.account_frozen'
-            | 'auth.credential_denied'
-            | 'auth.credential_revoked'
-            | 'auth.credential_expired'
-            | 'auth.sub_account_denied',
-        ) => currentAuthorityResultSchema.parse({ ...common, status: 'denied', code });
-        const [user] = await tx<
-          Array<{ id: string; status: string; identity_control_version: string; archived: boolean }>
-        >`SELECT id, status, identity_control_version::text, archived_at IS NOT NULL AS archived FROM users WHERE id = ${input.userId}`;
-        if (!user || user.status !== 'active') return denied('auth.account_frozen');
-        const ref = input.credential;
-        const rows =
-          ref.kind === 'session'
-            ? await tx<SessionRow[]>`SELECT id, user_id, revoked, mfa, expires_at FROM sessions WHERE id = ${ref.sessionId}`
-            : await tx<
-                Array<{ id: string; user_id: string; revoked: boolean; expires_at: Date | null }>
-              >`SELECT id, user_id, revoked, expires_at FROM api_keys WHERE id = ${ref.apiKeyId}`;
-        const credential = rows[0];
-        if (!credential || credential.user_id !== input.userId) return denied('auth.credential_denied');
-        if (credential.revoked) return denied('auth.credential_revoked');
-        if (credential.expires_at && credential.expires_at <= checkedAt) return denied('auth.credential_expired');
-        let subAccount: { id: string; parentUserId: string; revoked: boolean } | null = null;
-        if (input.subAccountId) {
-          const [sub] = await tx<
-            Array<{ id: string; parent_user_id: string; revoked: boolean; frozen: number | string }>
-          >`SELECT id, parent_user_id, revoked, frozen FROM sub_accounts WHERE id = ${input.subAccountId}`;
-          if (!sub || sub.parent_user_id !== input.userId || sub.revoked || Number(sub.frozen) !== 0) {
-            return denied('auth.sub_account_denied');
-          }
-          subAccount = { id: sub.id, parentUserId: sub.parent_user_id, revoked: false };
+      const rows =
+        ref.kind === 'session'
+          ? subId
+            ? await this.sql<AuthoritySnapshot[]>`
+                WITH clk AS MATERIALIZED (SELECT clock_timestamp() AS at)
+                SELECT
+                  clk.at AS checked_at,
+                  u.id AS user_id,
+                  u.status AS user_status,
+                  u.identity_control_version::text AS control_version,
+                  (u.archived_at IS NOT NULL) AS user_archived,
+                  s.id AS cred_id,
+                  s.user_id AS cred_user_id,
+                  s.revoked AS cred_revoked,
+                  s.expires_at AS cred_expires_at,
+                  sub.id AS sub_id,
+                  sub.parent_user_id AS sub_parent_user_id,
+                  sub.revoked AS sub_revoked,
+                  sub.frozen AS sub_frozen,
+                  (
+                    SELECT k.tier
+                      FROM kyc_records k
+                     WHERE k.user_id = u.id
+                       AND k.status = 'approved'
+                       AND k.reviewed_by IS DISTINCT FROM ${TRADING_CHECKS_REVIEWER}
+                       AND (k.expires_at IS NULL OR k.expires_at > clk.at)
+                     ORDER BY CASE k.tier WHEN 'institutional' THEN 3 WHEN 'full' THEN 2 WHEN 'basic' THEN 1 ELSE 0 END DESC
+                     LIMIT 1
+                  ) AS kyc_tier
+                FROM clk
+                LEFT JOIN users u ON u.id = ${input.userId}
+                LEFT JOIN sessions s ON s.id = ${ref.sessionId}
+                LEFT JOIN sub_accounts sub ON sub.id = ${subId}`
+            : await this.sql<AuthoritySnapshot[]>`
+                WITH clk AS MATERIALIZED (SELECT clock_timestamp() AS at)
+                SELECT
+                  clk.at AS checked_at,
+                  u.id AS user_id,
+                  u.status AS user_status,
+                  u.identity_control_version::text AS control_version,
+                  (u.archived_at IS NOT NULL) AS user_archived,
+                  s.id AS cred_id,
+                  s.user_id AS cred_user_id,
+                  s.revoked AS cred_revoked,
+                  s.expires_at AS cred_expires_at,
+                  (
+                    SELECT k.tier
+                      FROM kyc_records k
+                     WHERE k.user_id = u.id
+                       AND k.status = 'approved'
+                       AND k.reviewed_by IS DISTINCT FROM ${TRADING_CHECKS_REVIEWER}
+                       AND (k.expires_at IS NULL OR k.expires_at > clk.at)
+                     ORDER BY CASE k.tier WHEN 'institutional' THEN 3 WHEN 'full' THEN 2 WHEN 'basic' THEN 1 ELSE 0 END DESC
+                     LIMIT 1
+                  ) AS kyc_tier
+                FROM clk
+                LEFT JOIN users u ON u.id = ${input.userId}
+                LEFT JOIN sessions s ON s.id = ${ref.sessionId}`
+          : subId
+            ? await this.sql<AuthoritySnapshot[]>`
+                WITH clk AS MATERIALIZED (SELECT clock_timestamp() AS at)
+                SELECT
+                  clk.at AS checked_at,
+                  u.id AS user_id,
+                  u.status AS user_status,
+                  u.identity_control_version::text AS control_version,
+                  (u.archived_at IS NOT NULL) AS user_archived,
+                  k.id AS cred_id,
+                  k.user_id AS cred_user_id,
+                  k.revoked AS cred_revoked,
+                  k.expires_at AS cred_expires_at,
+                  sub.id AS sub_id,
+                  sub.parent_user_id AS sub_parent_user_id,
+                  sub.revoked AS sub_revoked,
+                  sub.frozen AS sub_frozen,
+                  (
+                    SELECT kr.tier
+                      FROM kyc_records kr
+                     WHERE kr.user_id = u.id
+                       AND kr.status = 'approved'
+                       AND kr.reviewed_by IS DISTINCT FROM ${TRADING_CHECKS_REVIEWER}
+                       AND (kr.expires_at IS NULL OR kr.expires_at > clk.at)
+                     ORDER BY CASE kr.tier WHEN 'institutional' THEN 3 WHEN 'full' THEN 2 WHEN 'basic' THEN 1 ELSE 0 END DESC
+                     LIMIT 1
+                  ) AS kyc_tier
+                FROM clk
+                LEFT JOIN users u ON u.id = ${input.userId}
+                LEFT JOIN api_keys k ON k.id = ${ref.apiKeyId}
+                LEFT JOIN sub_accounts sub ON sub.id = ${subId}`
+            : await this.sql<AuthoritySnapshot[]>`
+                WITH clk AS MATERIALIZED (SELECT clock_timestamp() AS at)
+                SELECT
+                  clk.at AS checked_at,
+                  u.id AS user_id,
+                  u.status AS user_status,
+                  u.identity_control_version::text AS control_version,
+                  (u.archived_at IS NOT NULL) AS user_archived,
+                  k.id AS cred_id,
+                  k.user_id AS cred_user_id,
+                  k.revoked AS cred_revoked,
+                  k.expires_at AS cred_expires_at,
+                  (
+                    SELECT kr.tier
+                      FROM kyc_records kr
+                     WHERE kr.user_id = u.id
+                       AND kr.status = 'approved'
+                       AND kr.reviewed_by IS DISTINCT FROM ${TRADING_CHECKS_REVIEWER}
+                       AND (kr.expires_at IS NULL OR kr.expires_at > clk.at)
+                     ORDER BY CASE kr.tier WHEN 'institutional' THEN 3 WHEN 'full' THEN 2 WHEN 'basic' THEN 1 ELSE 0 END DESC
+                     LIMIT 1
+                  ) AS kyc_tier
+                FROM clk
+                LEFT JOIN users u ON u.id = ${input.userId}
+                LEFT JOIN api_keys k ON k.id = ${ref.apiKeyId}`;
+      const row = rows[0];
+      if (!row) throw new Error('authority snapshot returned no row');
+      const checkedAt = row.checked_at;
+      const checkedAtIso = checkedAt.toISOString();
+      if (!row.user_id || row.user_status !== 'active' || row.control_version === null) {
+        return { subject: input, checkedAt: checkedAtIso, status: 'denied', code: 'auth.account_frozen' };
+      }
+      if (!row.cred_id || row.cred_user_id !== input.userId) {
+        return { subject: input, checkedAt: checkedAtIso, status: 'denied', code: 'auth.credential_denied' };
+      }
+      if (row.cred_revoked) {
+        return { subject: input, checkedAt: checkedAtIso, status: 'denied', code: 'auth.credential_revoked' };
+      }
+      if (row.cred_expires_at && row.cred_expires_at <= checkedAt) {
+        return { subject: input, checkedAt: checkedAtIso, status: 'denied', code: 'auth.credential_expired' };
+      }
+      let subAccount: { id: string; parentUserId: string; revoked: boolean } | null = null;
+      if (subId) {
+        if (!row.sub_id || row.sub_parent_user_id !== input.userId || row.sub_revoked || Number(row.sub_frozen) !== 0) {
+          return { subject: input, checkedAt: checkedAtIso, status: 'denied', code: 'auth.sub_account_denied' };
         }
-        const [kyc] = await tx<
-          Array<{ tier: 'none' | 'basic' | 'full' | 'institutional' }>
-        >`SELECT tier FROM kyc_records WHERE user_id = ${input.userId} AND status = 'approved' AND (expires_at IS NULL OR expires_at > ${checkedAt}) ORDER BY CASE tier WHEN 'institutional' THEN 3 WHEN 'full' THEN 2 WHEN 'basic' THEN 1 ELSE 0 END DESC LIMIT 1`;
-        return currentAuthorityResultSchema.parse({
-          ...common,
-          status: 'eligible',
-          account: { userId: input.userId, status: 'active', kycTier: kyc?.tier ?? 'none', archived: user.archived },
-          credential: { kind: ref.kind, ownership: { id: credential.id, userId: credential.user_id, revoked: false } },
-          subAccount,
-          version: user.identity_control_version,
-          leaseExpiresAt: new Date(Math.min(checkedAt.getTime() + 5000, credential.expires_at?.getTime() ?? Infinity)).toISOString(),
-        });
-      });
+        subAccount = { id: row.sub_id, parentUserId: row.sub_parent_user_id, revoked: false };
+      }
+      return {
+        subject: input,
+        checkedAt: checkedAtIso,
+        status: 'eligible',
+        account: { userId: input.userId, status: 'active', kycTier: row.kyc_tier ?? 'none', archived: Boolean(row.user_archived) },
+        credential: { kind: ref.kind, ownership: { id: row.cred_id, userId: row.cred_user_id, revoked: false } },
+        subAccount,
+        version: row.control_version,
+        leaseExpiresAt: new Date(Math.min(checkedAt.getTime() + 5000, row.cred_expires_at?.getTime() ?? Infinity)).toISOString(),
+      };
     } catch {
-      return currentAuthorityResultSchema.parse({
+      return {
         subject: input,
         checkedAt: new Date().toISOString(),
         status: 'unavailable',
         code: 'authority.unavailable',
-      });
+      };
     }
   }
 }

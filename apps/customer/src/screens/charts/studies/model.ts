@@ -6,7 +6,8 @@
  */
 import type { ChartInterval } from '../../trade/chart/candles';
 import { isChartInterval } from '../workbench';
-import { PALETTE, STUDIES, studyDef, type PaletteToken, type StudyKind } from './catalogue';
+import { PALETTE, STUDIES, STUDY_COLOURS, studyDef, weightKey, type PaletteToken, type StudyKind } from './catalogue';
+import { isRecord } from '@intafaced/contracts/guards';
 
 export interface StudyInstance {
   id: string;
@@ -60,7 +61,7 @@ export function panesOf(store: StudyStore): PaneLayout {
   return { ...layout, sizes: Object.fromEntries(Object.entries(layout.sizes).map(([id, size]) => [id, clampSize(size)])) };
 }
 
-export function setPanes(store: StudyStore, patch: Partial<PaneLayout>): StudyStore {
+function setPanes(store: StudyStore, patch: Partial<PaneLayout>): StudyStore {
   return { ...store, panes: { ...panesOf(store), ...patch } };
 }
 
@@ -121,14 +122,24 @@ function nextId(studies: readonly StudyInstance[], kind: StudyKind): string {
   return `${kind}-${n}`;
 }
 
-/** Adds a study with the defaults shown in its fields, or with the settings it was last removed with. */
+/** The colour fewest of the studies have, the first of them in turn; the one wanted when no study has it. */
+function freeColour(studies: readonly StudyInstance[], wanted?: PaletteToken): PaletteToken {
+  const uses = (token: PaletteToken) => studies.filter((s) => s.color === token).length;
+  if (wanted && uses(wanted) === 0) return wanted;
+  return STUDY_COLOURS.reduce((best, token) => (uses(token) < uses(best) ? token : best));
+}
+
+/**
+ * Adds a study with the defaults shown in its fields, or with the settings it was last removed with, in a colour no other
+ * study has while there is one.
+ */
 export function addStudy(store: StudyStore, kind: StudyKind): StudyStore {
   const last = store.remembered[kind];
   const study: StudyInstance = {
     id: nextId(store.studies, kind),
     kind,
     inputs: last ? { ...last.inputs } : defaultInputs(kind),
-    color: last?.color ?? PALETTE[0],
+    color: freeColour(store.studies, last?.color),
     hiddenOn: [],
   };
   return { ...store, studies: [...store.studies, study] };
@@ -163,7 +174,6 @@ export function updateStudy(
   return { ...store, studies: store.studies.map((s) => (s.id === id ? { ...s, ...patch } : s)) };
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const kinds = new Set<string>(STUDIES.map((s) => s.kind));
 const isInputs = (value: unknown): value is Record<string, string> =>
   isRecord(value) && Object.values(value).every((v) => typeof v === 'string' && v.length <= 16);
@@ -196,5 +206,26 @@ export const isStudyStore = (value: unknown): value is StudyStore =>
   isRecord(value.remembered) &&
   Object.entries(value.remembered).every(([kind, r]) => kinds.has(kind) && isRecord(r) && isInputs(r.inputs) && isColor(r.color)) &&
   typeof value.legendAlways === 'boolean';
+
+const OLD_WEIGHT = /^w\.([a-z][a-z0-9]*)$/;
+const hasOldKey = (inputs: Record<string, string>): boolean => Object.keys(inputs).some((key) => OLD_WEIGHT.test(key));
+const renamed = (inputs: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(Object.entries(inputs).map(([key, value]) => [key.replace(OLD_WEIGHT, (_, id: string) => weightKey(id)), value]));
+
+/**
+ * A store kept on this device before the rating's weights were renamed (`w.sma20` to `wSma20`), with its inputs under
+ * today's names, so the account accepts it and the rating reads its weights. A store with no old name is returned as is.
+ */
+export function currentKeys(store: StudyStore): StudyStore {
+  const old = store.studies.some((s) => hasOldKey(s.inputs)) || Object.values(store.remembered).some((r) => r && hasOldKey(r.inputs));
+  if (!old) return store;
+  return {
+    ...store,
+    studies: store.studies.map((s) => (hasOldKey(s.inputs) ? { ...s, inputs: renamed(s.inputs) } : s)),
+    remembered: Object.fromEntries(
+      Object.entries(store.remembered).map(([kind, r]) => [kind, r && hasOldKey(r.inputs) ? { ...r, inputs: renamed(r.inputs) } : r]),
+    ),
+  };
+}
 
 export const storeKey = (userId: string | null, workbench: string): string => `charts-studies:${userId ?? 'guest'}:${workbench}`;

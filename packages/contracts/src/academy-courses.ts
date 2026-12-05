@@ -187,11 +187,20 @@ export const academyOutlineLimitsSchema = z.object({
   maxItems: z.number().int().positive().nullable(),
 });
 
+/** A topic a course is filed under (AC-articles-01; the Learn hub below holds the rest of the topic calls). */
+export const academyTopicSchema = z.object({
+  id: z.string().guid(),
+  slug: z.string().min(1),
+  name: z.string().min(1),
+  createdAt: isoInstant,
+});
+export type AcademyTopic = z.infer<typeof academyTopicSchema>;
+
 /** `admin.course`: one course with its outline, the owner's outline limits and its history, newest first. */
 export const academyCourseDetailSchema = z.object({
   course: academyCourseSchema,
   /** AC-articles-01: the topics the course is filed under, by name. */
-  topics: z.array(z.lazy(() => academyTopicSchema)),
+  topics: z.array(academyTopicSchema),
   outline: z.array(academyOutlineSectionSchema),
   limits: academyOutlineLimitsSchema,
   events: z.array(academyCourseEventSchema),
@@ -477,13 +486,6 @@ export const academySetItemCaptionsResultSchema = z.discriminatedUnion('outcome'
  * some of them. The topic list is read up to the owner's limit (`ACADEMY_TOPICS_LIST_LIMIT`; blank refuses
  * `academy.topics_list_limit_unset`).
  */
-export const academyTopicSchema = z.object({
-  id: z.string().guid(),
-  slug: z.string().min(1),
-  name: z.string().min(1),
-  createdAt: isoInstant,
-});
-export type AcademyTopic = z.infer<typeof academyTopicSchema>;
 
 /**
  * The hub's one featured slot holds a course lesson or a curriculum item (`admin.setFeatured`), never both; choosing
@@ -707,8 +709,13 @@ export const ACADEMY_RUBRIC_LEVEL = /^(?:0|[1-9]\d{0,5})(?:\.\d{1,2})?$/;
 export const ACADEMY_RUBRIC_MAX_CRITERIA = 20;
 export const ACADEMY_REVIEW_MAX_PEERS = 20;
 const rubricLevel = z.string().regex(ACADEMY_RUBRIC_LEVEL);
-/** Levels as typed: "0", "1.5". Ascending, no two alike; compared as decimals, never as JavaScript numbers. */
-const ascending = (levels: readonly string[]) => levels.every((level, i) => i === 0 || decimalCompare(levels[i - 1]!, level) < 0);
+/**
+ * Levels as typed: "0", "1.5". Ascending, no two alike; compared as decimals, never as JavaScript numbers. A level that
+ * is not a decimal is named by `rubricLevel` at its own index, so the order is judged only once every level is one.
+ */
+const ascending = (levels: readonly string[]) =>
+  !levels.every((level) => ACADEMY_RUBRIC_LEVEL.test(level)) ||
+  levels.every((level, i) => i === 0 || decimalCompare(levels[i - 1]!, level) < 0);
 /** A rubric level in hundredths, exactly: "1.5" is 150n. */
 const levelHundredths = (level: string) => {
   const [whole, fraction = ''] = level.split('.');

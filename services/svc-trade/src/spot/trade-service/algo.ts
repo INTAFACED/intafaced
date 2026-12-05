@@ -19,12 +19,19 @@ import { assertEmailProved } from '../email-proof.js';
 import { MatchingNoBookError, type EngineDepth } from '../matching-client.js';
 import { presentAlgoProgress, type AlgoProgressView, type CreateTwapInput, type TwapParent } from '../../algo/index.js';
 import type { PovBasis } from '../../algo/types.js';
-import type { ChaseChildState } from '../../algo/twap-engine.js';
+import type { AlgoTickReport, ChaseChildState } from '../../algo/twap-engine.js';
 import { captureAlgoPlaceGrant, parseAlgoPlaceGrant, principalFromAlgoGrant } from '../../algo/durable-principal.js';
+import { assertBotVerification } from '../../algo/bots-verification.js';
 import { gateAlgoCreate } from '../../algo/create-gate.js';
 import { alignLookbackVolumes, sliceCount, timeframeForSliceInterval } from '../../algo/volume-plan.js';
 import type { TwapParentRecord } from '../../algo/parent-store.js';
-import { hydrateAlgoFromStore, hydrateAlgoIfMissing, persistAlgoCancelAttempt, persistAlgoMutation } from '../../algo/hydrate-on-mutate.js';
+import {
+  hydrateAlgoFromStore,
+  hydrateAlgoIfMissing,
+  persistAlgoAmend,
+  persistAlgoCancelAttempt,
+  persistAlgoMutation,
+} from '../../algo/hydrate-on-mutate.js';
 import { TradeError, type OrderSide } from '../types.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 
@@ -109,6 +116,10 @@ export async function createTwap(
   // so a later balance change cannot turn the same clientAlgoId into a refusal.
   const replay = await svc.replayStoredAlgo(principal.userId, input.clientAlgoId);
   if (replay) return replay;
+
+  // The person's verification level is theirs, not the market's: a person below it is refused that way before any
+  // market or book state is read, so a closed market or a book still filling never answers in its place.
+  assertBotVerification(svc.botVerification, principal.tier);
 
   const market = await svc.requireMarket(input);
   // TWAP is spot-only by name (see `assertSpotSurface`), not because
@@ -392,6 +403,45 @@ export async function resumeAlgo(svc: TradeServiceInternal, principal: Principal
   return persistAlgoMutation(svc.algo, svc.algoStore, svc.algo.resume(principal.userId, parentId));
 }
 
+/**
+ * Amend a TWAP (SP-conditional-algo-04): its quantity down, or its trigger price while it waits. A new trigger is read
+ * against the same mid the scheduler reads, as at create, so its direction is fixed the same way. Writes the parent and
+ * its plan before answering. Posts nothing.
+ */
+export async function amendAlgo(
+  svc: TradeServiceInternal,
+  principal: Principal,
+  input: { parentId: string; change: { totalQty?: Amount; triggerPrice?: Amount } },
+): Promise<TwapParent> {
+  const { parentId, change } = input;
+  requireScope(principal, 'trade:write');
+  const parent = await hydrateAlgoIfMissing(svc.algo, svc.algoStore, principal.userId, parentId);
+  let triggerAbove: boolean | undefined;
+  if (change.triggerPrice !== undefined && change.triggerPrice !== parent.triggerPrice) {
+    let depth: EngineDepth;
+    try {
+      depth = await svc.matching.depth(parent.marketId, 1);
+    } catch (err) {
+      if (err instanceof MatchingNoBookError) {
+        throw new TradeError(`${parent.symbol}: matching holds no book — the new trigger cannot be read`, 'trade.no_book');
+      }
+      throw err;
+    }
+    const bid = depth.bids[0] ? parseAmount(depth.bids[0][0]) : null;
+    const ask = depth.asks[0] ? parseAmount(depth.asks[0][0]) : null;
+    if (bid === null || ask === null) {
+      throw new TradeError(`${parent.symbol}: no two-sided mark to read the new trigger against`, 'trade.algo_mark_missing');
+    }
+    const mid = (bid + ask) / 2n;
+    if (change.triggerPrice === mid) {
+      throw new TradeError(`${parent.symbol}: the trigger price equals the current mark`, 'trade.algo_invalid_schedule');
+    }
+    triggerAbove = change.triggerPrice > mid;
+  }
+  const amended = svc.algo.amend(principal.userId, parentId, { ...change, ...(triggerAbove === undefined ? {} : { triggerAbove }) });
+  return persistAlgoAmend(svc.algo, svc.algoStore, amended);
+}
+
 export async function cancelAlgo(svc: TradeServiceInternal, principal: Principal, parentId: string): Promise<TwapParent> {
   requireScope(principal, 'trade:write');
   // Install the live caller's principal BEFORE engine.cancel so cancelChild
@@ -414,8 +464,8 @@ export async function tickAlgo(svc: TradeServiceInternal, parentId: string) {
   return result;
 }
 
-/** Drive all active algos once. Hydrates durable active parents first. */
-export async function tickAllAlgos(svc: TradeServiceInternal) {
+/** Drive all active algos once. Hydrates durable active parents first. Answers what each parent's tick did. */
+export async function tickAllAlgos(svc: TradeServiceInternal): Promise<AlgoTickReport[]> {
   const active = await svc.algoStore.listActive();
   for (const rec of active) {
     if (!svc.algo.get(rec.parent.id)) {
@@ -423,11 +473,12 @@ export async function tickAllAlgos(svc: TradeServiceInternal) {
     }
     svc.installAlgoPlaceGrant(rec);
   }
-  await svc.algo.tickAll();
+  const reports = await svc.algo.tickAll();
   for (const rec of active) {
     const live = svc.algo.get(rec.parent.id);
     if (live) await persistAlgoMutation(svc.algo, svc.algoStore, live);
   }
+  return reports;
 }
 
 /**

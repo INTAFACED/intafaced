@@ -58,7 +58,7 @@ public final class ServiceKeys {
     private static final Set<String> SERVICE_NAMES = Set.of(
             "svc-academy", "svc-agents", "svc-bank", "svc-edge", "svc-execution", "svc-fix", "svc-identity",
             "svc-ledger", "svc-market", "svc-matching", "svc-mining-pool", "svc-notify", "svc-ops", "svc-p2p",
-            "svc-pay", "svc-quant", "svc-support", "svc-tax", "svc-token", "svc-trade", "svc-ws");
+            "svc-pay", "svc-protocol", "svc-quant", "svc-support", "svc-tax", "svc-token", "svc-trade", "svc-ws");
 
     static {
         PATTERNS.put(KID_HEADER, KID);

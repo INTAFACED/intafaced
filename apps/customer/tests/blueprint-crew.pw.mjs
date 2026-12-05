@@ -235,7 +235,7 @@ test('malformed displayed timestamps refuse the old snapshot and keep current re
     await expect(panel(page)).toContainText('Crew information can’t be verified');
     await expect(panel(page)).not.toContainText('Northline');
     await expect(panel(page).locator('.blueprint-crew-roster')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Reload the app', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'This room could not open', exact: true })).toHaveCount(0);
     state.exportReply = change('2026-10-10T12:00:00+05:30');
     await panel(page).getByRole('button', { name: 'Retry crew read', exact: true }).click();
     await expect(panel(page)).toContainText('Northline');
@@ -414,7 +414,7 @@ for (const operation of ['onboard', 'erase']) {
     await panel(page).getByRole('button', { name: 'Read again' }).click();
     await expect(panel(page)).toContainText('No recorded crew placement');
     expect(await page.evaluate((owner) => localStorage.getItem('intafaced:more:pending:' + owner + ':blueprint'), owner)).toBe(marker);
-    await expect(page.locator('.failure').filter({ hasText: 'Earlier request:' })).toBeVisible();
+    await expect(page.locator(':is(.failure, .lt-refusal)').filter({ hasText: 'Earlier request:' })).toBeVisible();
     expect(state.writes.filter((proc) => proc === operation).length).toBe(1);
     expect(state.external).toBe(0);
     expect(state.downloads).toBe(0);

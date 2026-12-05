@@ -1,15 +1,17 @@
-import { router, scopedProcedure, TRPCError } from '@intafaced/contracts';
+import { createHash } from 'node:crypto';
+import { router, TRPCError } from '@intafaced/contracts/trpc';
 import {
-  protocolVenueWalletAddressInputSchema,
-  protocolVenueWalletAuthorizeInputSchema,
-  protocolVenueWalletAuthorizedOutputSchema,
-  protocolVenueWalletChallengeInputSchema,
-  protocolVenueWalletChallengeOutputSchema,
-  protocolVenueWalletConnectionSchema,
-  protocolVenueWalletDisconnectedOutputSchema,
-  protocolVenueWalletOpenInputSchema,
-  protocolVenueWalletStatusOutputSchema,
-} from '@intafaced/contracts/protocol-venue-wallet';
+  PROTOCOL_VENUE_WALLET_AUTHORIZE,
+  PROTOCOL_VENUE_WALLET_CHALLENGE,
+  PROTOCOL_VENUE_WALLET_CHECK,
+  PROTOCOL_VENUE_WALLET_DISCONNECT,
+  PROTOCOL_VENUE_WALLET_OPEN,
+  PROTOCOL_VENUE_WALLET_SCREEN,
+  PROTOCOL_VENUE_WALLET_STATUS,
+} from '@intafaced/contracts/protocol-wallet-procedures';
+import { mountProtocolRecord } from '../record-mount.js';
+import type { EmbeddedWalletStore } from '../embedded-wallet/embedded.js';
+import { embeddedWalletTrpcError } from '../embedded-wallet/router.js';
 import { getAddress as toChecksum, type Address } from 'viem';
 import { WALLET_SESSION_UNSET, WALLET_SIGNATURE_NOT_OWNER } from '../address-book/session.js';
 import {
@@ -21,9 +23,11 @@ import {
   WALLET_SANCTIONED,
   WALLET_SANCTIONS_UNSET,
   authorizeVenueAction,
+  checkVenueWalletLive,
   connectionStatus,
   issueVenueChallenge,
   openVenueConnection,
+  screenVenueWalletAddress,
   type VenueConnectionDeps,
   type VenueConnectionRefusalCode,
   type VenueConnectionRecord,
@@ -39,9 +43,14 @@ import {
  */
 export interface VenueWalletRouterDeps extends VenueConnectionDeps {
   now?: () => Date;
+  /**
+   * Spends one paid signature for the Connect message the person's wallet is about to sign (embedded-wallet
+   * paid-signatures.ts); a refusal means no message is written. Absent, nothing is counted.
+   */
+  spend?: (input: { userId: string; address: string; key: string; now: Date }) => Promise<unknown>;
+  /** Recorded embedded wallets, so `venueWallet.check` admits a person's own non-disconnected, unsanctioned embedded wallet. */
+  embedded?: Pick<EmbeddedWalletStore, 'find'>;
 }
-
-const guard = { module: 'protocol', plane: 'protocol', person: true } as const;
 
 /** How each refusal reaches the wire. Unlisted codes (an invalid challenge, an unlisted origin) are BAD_REQUEST. */
 const HTTP_CODE: Partial<Record<VenueConnectionRefusalCode, TRPCError['code']>> = {
@@ -84,48 +93,43 @@ export function createVenueWalletRouter(deps: VenueWalletRouterDeps) {
     }
   };
   return router({
-    challenge: scopedProcedure('protocol:read', guard)
-      .input(protocolVenueWalletChallengeInputSchema)
-      .output(protocolVenueWalletChallengeOutputSchema)
-      .mutation(({ ctx, input }) =>
-        guarded(() => {
-          const issued = issueVenueChallenge(deps, { userId: ctx.principal.userId, ...input }, now());
-          return { message: issued.message, challenge: issued.challenge, expiresAt: issued.expiresAt.toISOString() };
-        }),
-      ),
-    open: scopedProcedure('protocol:read', guard)
-      .input(protocolVenueWalletOpenInputSchema)
-      .output(protocolVenueWalletConnectionSchema)
-      .mutation(({ ctx, input }) =>
-        guarded(async () => {
-          const at = now();
-          return out(await openVenueConnection(deps, { userId: ctx.principal.userId, ...input }, at), at, deps.sanctions());
-        }),
-      ),
-    status: scopedProcedure('protocol:read', guard)
-      .output(protocolVenueWalletStatusOutputSchema)
-      .query(({ ctx }) =>
-        guarded(async () => {
-          const at = now();
-          const rows = await deps.store.list(ctx.principal.userId, deps.chainId());
-          return { connections: rows.map((row) => out(row, at, deps.sanctions())) };
-        }),
-      ),
-    disconnect: scopedProcedure('protocol:read', guard)
-      .input(protocolVenueWalletAddressInputSchema)
-      .output(protocolVenueWalletDisconnectedOutputSchema)
-      .mutation(({ ctx, input }) =>
-        guarded(async () => {
-          const address = toChecksum(input.address.toLowerCase() as Address);
-          // Disconnecting a wallet that is not connected answers the same: the end state is the one asked for.
-          await deps.store.revoke(ctx.principal.userId, deps.chainId(), address, now());
-          return { address, disconnected: true as const };
-        }),
-      ),
-    authorize: scopedProcedure('protocol:read', guard)
-      .input(protocolVenueWalletAuthorizeInputSchema)
-      .output(protocolVenueWalletAuthorizedOutputSchema)
-      .mutation(({ ctx, input }) => guarded(() => authorizeVenueAction(deps, { userId: ctx.principal.userId, ...input }, now()))),
+    challenge: mountProtocolRecord(PROTOCOL_VENUE_WALLET_CHALLENGE, ({ ctx, input }) =>
+      guarded(async () => {
+        const at = now();
+        const issued = issueVenueChallenge(deps, { userId: ctx.principal.userId, ...input }, at);
+        const key = `venue-connect:${createHash('sha256').update(issued.challenge).digest('hex').slice(0, 32)}`;
+        await deps.spend?.({ userId: ctx.principal.userId, address: input.address, key, now: at }).catch((err: unknown) => {
+          throw embeddedWalletTrpcError(err);
+        });
+        return { message: issued.message, challenge: issued.challenge, expiresAt: issued.expiresAt.toISOString() };
+      }),
+    ),
+    open: mountProtocolRecord(PROTOCOL_VENUE_WALLET_OPEN, ({ ctx, input }) =>
+      guarded(async () => {
+        const at = now();
+        return out(await openVenueConnection(deps, { userId: ctx.principal.userId, ...input }, at), at, deps.sanctions());
+      }),
+    ),
+    status: mountProtocolRecord(PROTOCOL_VENUE_WALLET_STATUS, ({ ctx }) =>
+      guarded(async () => {
+        const at = now();
+        const rows = await deps.store.list(ctx.principal.userId, deps.chainId());
+        return { connections: rows.map((row) => out(row, at, deps.sanctions())) };
+      }),
+    ),
+    disconnect: mountProtocolRecord(PROTOCOL_VENUE_WALLET_DISCONNECT, ({ ctx, input }) =>
+      guarded(async () => {
+        const address = toChecksum(input.address.toLowerCase() as Address);
+        // Disconnecting a wallet that is not connected answers the same: the end state is the one asked for.
+        await deps.store.revoke(ctx.principal.userId, deps.chainId(), address, now());
+        return { address, disconnected: true as const };
+      }),
+    ),
+    authorize: mountProtocolRecord(PROTOCOL_VENUE_WALLET_AUTHORIZE, ({ ctx, input }) =>
+      guarded(() => authorizeVenueAction(deps, { userId: ctx.principal.userId, ...input }, now())),
+    ),
+    check: mountProtocolRecord(PROTOCOL_VENUE_WALLET_CHECK, ({ input }) => guarded(() => checkVenueWalletLive(deps, input, now()))),
+    screen: mountProtocolRecord(PROTOCOL_VENUE_WALLET_SCREEN, ({ input }) => guarded(() => screenVenueWalletAddress(deps, input))),
   });
 }
 

@@ -71,13 +71,12 @@ async function network(context, options = {}) {
     if (request.method() === 'GET')
       state.reads.push({ procedure, actor, ...(procedure === 'subAccounts.list' ? { limit: input.limit } : {}) });
     else {
-      state.writes.push({ procedure, actor, ...(procedure === 'subAccounts.revoke' ? { target: input.subAccountId } : {}) });
+      state.writes.push({ procedure, actor });
       state.privateWrites.push({ procedure, input });
     }
     if (state[procedure]) return state[procedure](route, input, actor);
     if (procedure === 'subAccounts.list') return reply(route, state.rows.slice(0, input.limit));
     if (procedure === 'subAccounts.create') return reply(route, { id: generated });
-    if (procedure === 'subAccounts.revoke') return reply(route, { revoked: true });
     return fail(route);
   });
   return state;
@@ -102,7 +101,6 @@ async function nativeReturn(page) {
 const list = (page) => page.getByRole('region', { name: 'Strategy subaccounts', exact: true });
 const requests = (page) => page.getByRole('region', { name: 'Original subaccount requests', exact: true });
 const createCount = (state) => state.writes.filter((r) => r.procedure === 'subAccounts.create').length;
-const revokeCount = (state) => state.writes.filter((r) => r.procedure === 'subAccounts.revoke').length;
 async function reviewCreate(page, label = '  Original new strategy  ', purpose = '  Private purpose  ') {
   await page.getByRole('textbox', { name: 'Label', exact: true }).fill(label);
   await page.getByRole('textbox', { name: 'Purpose (optional)', exact: true }).fill(purpose);
@@ -111,13 +109,6 @@ async function reviewCreate(page, label = '  Original new strategy  ', purpose =
 async function create(page, label, purpose) {
   await reviewCreate(page, label, purpose);
   await page.getByRole('dialog').getByRole('button', { name: 'Create subaccount', exact: true }).click();
-}
-async function reviewRevoke(page, id = a) {
-  await page.getByRole('button', { name: 'Review revoke of subaccount ' + id, exact: true }).click();
-}
-async function revoke(page, id = a) {
-  await reviewRevoke(page, id);
-  await page.getByRole('dialog').getByRole('button', { name: 'Revoke subaccount', exact: true }).click();
 }
 async function journal(page, storageKey = key) {
   return page.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null'), storageKey);
@@ -192,7 +183,7 @@ for (const [name, rows] of [
     const s = await network(context, { rows, 'subAccounts.list': (r) => reply(r, rows) });
     await login(page);
     await expect(list(page).getByRole('heading', { name: 'Information could not be verified' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Review revoke of subaccount ' + a })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Delete this sub-account ' + a })).toHaveCount(0);
     expect(s.writes).toEqual([]);
   });
 test('equal timestamp rows are valid and a short window has no expansion', async ({ context, page }) => {
@@ -259,37 +250,16 @@ test('frozen normalized original is sent once and UUID-only create becomes known
   expect(await journal(page)).toBeNull();
   expect(createCount(s)).toBe(1);
 });
-for (const [name, answer] of [
-  ['changed', true],
-  ['no change', false],
-])
-  test('revoke original distinguishes ' + name, async ({ context, page }) => {
-    const s = await network(context, { 'subAccounts.revoke': (r) => reply(r, { revoked: answer }) });
+for (const malformed of ['missing', 'wrong type', 'invalid id'])
+  test('create malformed dispatch ' + malformed + ' remains unknown', async ({ context, page }) => {
+    const data = malformed === 'missing' ? {} : { id: malformed === 'wrong type' ? 42 : 'bad' };
+    const s = await network(context, { 'subAccounts.create': (r) => reply(r, data) });
     await login(page);
-    await revoke(page);
-    await expect(requests(page)).toContainText(
-      answer ? 'The service revoked the original strategy subaccount.' : 'Revoke response · no change',
-    );
-    if (!answer) await expect(requests(page)).not.toContainText('The service revoked the original strategy subaccount.');
-    expect(s.privateWrites).toEqual([{ procedure: 'subAccounts.revoke', input: { subAccountId: a } }]);
-    expect(await journal(page)).toBeNull();
+    await create(page);
+    await expect(requests(page)).toContainText('Creation is not confirmed');
+    expect((await journal(page)).length).toBe(1);
+    expect(createCount(s)).toBe(1);
   });
-for (const kind of ['create', 'revoke'])
-  for (const malformed of ['missing', 'wrong type', 'invalid id'])
-    test(kind + ' malformed dispatch ' + malformed + ' remains unknown', async ({ context, page }) => {
-      const data =
-        malformed === 'missing'
-          ? {}
-          : kind === 'create'
-            ? { id: malformed === 'wrong type' ? 42 : 'bad' }
-            : { revoked: malformed === 'wrong type' ? 'false' : null };
-      const s = await network(context, { ['subAccounts.' + kind]: (r) => reply(r, data) });
-      await login(page);
-      await (kind === 'create' ? create(page) : revoke(page));
-      await expect(requests(page)).toContainText(kind === 'create' ? 'Creation is not confirmed' : 'Revocation is not confirmed');
-      expect((await journal(page)).length).toBe(1);
-      expect(kind === 'create' ? createCount(s) : revokeCount(s)).toBe(1);
-    });
 test('unknown create survives native More, Support, remount and a closed tab without replay or private persistence', async ({
   context,
   page,
@@ -316,52 +286,21 @@ test('unknown create survives native More, Support, remount and a closed tab wit
   await expect(second.getByRole('button', { name: 'Review subaccount', exact: true })).toBeDisabled();
   expect(createCount(s)).toBe(1);
 });
-test('unknown revoke A and B retain independent originals while reads and creation remain useful', async ({ context, page }) => {
-  const s = await network(context, { 'subAccounts.revoke': (r) => fail(r) });
-  await login(page);
-  await revoke(page, a);
-  await expect(requests(page)).toContainText('Revocation is not confirmed');
-  const one = await journal(page);
-  await expect(page.getByRole('button', { name: 'Review revoke of subaccount ' + a })).toBeDisabled();
-  await revoke(page, b);
-  await expect(requests(page).locator('article')).toHaveCount(2);
-  const two = await journal(page);
-  expect(two[0]).toEqual(one[0]);
-  expect(two.map((r) => r.target)).toEqual([a, b]);
-  await page.getByRole('button', { name: 'Refresh subaccounts' }).click();
-  await expect(list(page)).toContainText(a);
-  await expect(page.getByRole('button', { name: 'Review subaccount', exact: true })).toBeEnabled();
-  await nativeReturn(page);
-  await expect(requests(page).locator('article')).toHaveCount(2);
-  expect(revokeCount(s)).toBe(2);
-});
-test('unknown create leaves unrelated revoke available; known false cannot settle it', async ({ context, page }) => {
-  const s = await network(context, { 'subAccounts.create': (r) => fail(r), 'subAccounts.revoke': (r) => reply(r, { revoked: false }) });
-  await login(page);
-  await create(page);
-  await expect(requests(page)).toContainText('Creation is not confirmed');
-  const first = await journal(page);
-  await revoke(page);
-  await expect(requests(page)).toContainText('Revoke response · no change');
-  expect(await journal(page)).toEqual(first);
-  expect(createCount(s)).toBe(1);
-  expect(revokeCount(s)).toBe(1);
-});
 for (const scenario of ['list match', 'row absence', 'new login'])
   test('later ' + scenario + ' cannot recover an unknown original', async ({ context, page }) => {
-    const s = await network(context, { 'subAccounts.revoke': (r) => fail(r) });
+    const s = await network(context, { 'subAccounts.create': (r) => fail(r) });
     await login(page);
-    await revoke(page);
-    await expect(requests(page)).toContainText('Revocation is not confirmed');
+    await create(page);
+    await expect(requests(page)).toContainText('Creation is not confirmed');
     const original = await journal(page);
-    s.rows = scenario === 'row absence' ? [] : [row(a, 'Original strategy', { revoked: true })];
+    s.rows = scenario === 'row absence' ? [] : [row(generated, 'Original new strategy')];
     if (scenario === 'new login') {
       await signOut(page);
       await login(page);
     } else await page.getByRole('button', { name: 'Refresh subaccounts' }).click();
     await expect(requests(page)).toContainText(original[0].requestId);
     expect(await journal(page)).toEqual(original);
-    expect(revokeCount(s)).toBe(1);
+    expect(createCount(s)).toBe(1);
   });
 for (const cause of ['create unpublished cap', 'create frozen owner', 'create missing owner', 'create live partition cap reached'])
   test('exact source-qualified ' + cause + ' releases only its original create guard', async ({ context, page }) => {
@@ -376,20 +315,19 @@ for (const cause of ['create unpublished cap', 'create frozen owner', 'create mi
     expect(await journal(page)).toBeNull();
     expect(createCount(s)).toBe(1);
   });
-for (const [name, status, message, code, kind] of [
-  ['generic 400', 400, 'Invalid request', 'BAD_REQUEST', 'create'],
-  ['generic 500', 500, 'Failure', 'INTERNAL_SERVER_ERROR', 'create'],
-  ['same code wrong explanation', 500, 'Failure after insert', 'auth.not_found', 'create'],
-  ['same code wrong status', 400, 'User not found', 'auth.not_found', 'create'],
-  ['same code revoke', 500, 'User not found', 'auth.not_found', 'revoke'],
+for (const [name, status, message, code] of [
+  ['generic 400', 400, 'Invalid request', 'BAD_REQUEST'],
+  ['generic 500', 500, 'Failure', 'INTERNAL_SERVER_ERROR'],
+  ['same code wrong explanation', 500, 'Failure after insert', 'auth.not_found'],
+  ['same code wrong status', 400, 'User not found', 'auth.not_found'],
 ])
   test(name + ' retains unknown safeguards', async ({ context, page }) => {
-    const s = await network(context, { ['subAccounts.' + kind]: (r) => fail(r, status, message, code) });
+    const s = await network(context, { 'subAccounts.create': (r) => fail(r, status, message, code) });
     await login(page);
-    await (kind === 'create' ? create(page) : revoke(page));
-    await expect(requests(page)).toContainText(kind === 'create' ? 'Creation is not confirmed' : 'Revocation is not confirmed');
+    await create(page);
+    await expect(requests(page)).toContainText('Creation is not confirmed');
     expect((await journal(page)).length).toBe(1);
-    expect(kind === 'create' ? createCount(s) : revokeCount(s)).toBe(1);
+    expect(createCount(s)).toBe(1);
   });
 for (const denial of ['write denial', 'read denial', 'malformed journal', 'locks unavailable', 'held owner lock'])
   test(denial + ' prevents dispatch while reads remain useful', async ({ context, page }) => {
@@ -441,7 +379,7 @@ for (const denial of ['write denial', 'read denial', 'malformed journal', 'locks
     await expect(list(page)).toContainText(a);
     if (hold) await hold.close();
   });
-for (const result of ['create', 'true', 'false', 'refusal'])
+for (const result of ['create', 'refusal'])
   test('known ' + result + ' stays known after local cleanup failure and can finalize without replay', async ({ context, page }) => {
     const s = await network(context, {
       'subAccounts.create': async (r) => {
@@ -452,23 +390,14 @@ for (const result of ['create', 'true', 'false', 'refusal'])
         });
         return result === 'refusal' ? fail(r, 500, 'User not found', 'auth.not_found') : reply(r, { id: generated });
       },
-      'subAccounts.revoke': async (r) => {
-        await page.evaluate(() => {
-          Storage.prototype.removeItem = function () {
-            throw Error('isolated denied');
-          };
-        });
-        return reply(r, { revoked: result === 'true' });
-      },
     });
     await login(page);
     await page.evaluate(() => {
       window.originalRemove = Storage.prototype.removeItem;
     });
-    await (result === 'create' || result === 'refusal' ? create(page) : revoke(page));
+    await create(page);
     await expect(requests(page)).toContainText('Known response received · local safeguard retained');
     await expect(requests(page)).not.toContainText('Creation is not confirmed');
-    await expect(requests(page)).not.toContainText('Revocation is not confirmed');
     expect((await journal(page)).length).toBe(1);
     await page.evaluate(() => {
       Storage.prototype.removeItem = window.originalRemove;
@@ -476,7 +405,7 @@ for (const result of ['create', 'true', 'false', 'refusal'])
     await requests(page).getByRole('button', { name: 'Finalize known local safeguard' }).click();
     await expect(requests(page)).toContainText('The matching local safeguard was removed.');
     expect(await journal(page)).toBeNull();
-    expect(createCount(s) + revokeCount(s)).toBe(1);
+    expect(createCount(s)).toBe(1);
   });
 test('known cleanup failure remount knows only saved unresolved references', async ({ context, page }) => {
   const s = await network(context, {
@@ -497,25 +426,6 @@ test('known cleanup failure remount knows only saved unresolved references', asy
   await expect(requests(page)).not.toContainText('The service created the original strategy subaccount.');
   expect(createCount(s)).toBe(1);
 });
-for (const change of ['label', 'purpose', 'revoked', 'absent'])
-  test('fresh revoke preflight rejects original row ' + change + ' without POST', async ({ context, page }) => {
-    const s = await network(context);
-    await login(page);
-    await reviewRevoke(page);
-    s.rows =
-      change === 'absent'
-        ? []
-        : [
-            row(a, change === 'label' ? 'Changed' : 'Original strategy', {
-              ...(change === 'purpose' ? { purpose: 'Changed' } : {}),
-              ...(change === 'revoked' ? { revoked: true } : {}),
-            }),
-          ];
-    await page.getByRole('dialog').getByRole('button', { name: 'Revoke subaccount' }).click();
-    await expect(page.getByText('The original subaccount changed or is outside the current window.', { exact: false })).toBeVisible();
-    expect(revokeCount(s)).toBe(0);
-    expect(await journal(page)).toBeNull();
-  });
 test('failed preflight never saves or sends an original command', async ({ context, page }) => {
   let reads = 0;
   const s = await network(context, { 'subAccounts.list': (r) => (++reads === 1 ? reply(r, [row()]) : fail(r)) });
@@ -525,28 +435,27 @@ test('failed preflight never saves or sends an original command', async ({ conte
   expect(s.writes).toEqual([]);
   expect(await journal(page)).toBeNull();
 });
-for (const kind of ['create', 'revoke'])
-  test('held ' + kind + ' preflight survives owner departure with zero POST', async ({ context, page }) => {
-    const hold = held();
-    let reads = 0;
-    const s = await network(context, {
-      'subAccounts.list': async (r) => {
-        if (++reads === 2) await hold.promise;
-        return reply(r, [row()]);
-      },
-    });
-    await login(page);
-    await (kind === 'create' ? create(page) : revoke(page));
-    await expect.poll(() => reads).toBe(2);
-    await signOut(page);
-    s.owner = other;
-    await login(page);
-    hold.release();
-    await expect(page.getByRole('region', { name: 'Account ID' })).toContainText(other);
-    await expect(list(page)).toContainText(a);
-    expect(s.writes).toEqual([]);
-    expect(await journal(page)).toBeNull();
+test('held create preflight survives owner departure with zero POST', async ({ context, page }) => {
+  const hold = held();
+  let reads = 0;
+  const s = await network(context, {
+    'subAccounts.list': async (r) => {
+      if (++reads === 2) await hold.promise;
+      return reply(r, [row()]);
+    },
   });
+  await login(page);
+  await create(page);
+  await expect.poll(() => reads).toBe(2);
+  await signOut(page);
+  s.owner = other;
+  await login(page);
+  hold.release();
+  await expect(page.getByRole('region', { name: 'Account ID' })).toContainText(other);
+  await expect(list(page)).toContainText(a);
+  expect(s.writes).toEqual([]);
+  expect(await journal(page)).toBeNull();
+});
 test('held create preflight token refresh cancels original despite same owner', async ({ context, page }) => {
   const hold = held();
   let reads = 0;
@@ -566,29 +475,28 @@ test('held create preflight token refresh cancels original despite same owner', 
   expect(createCount(s)).toBe(0);
   expect(await journal(page)).toBeNull();
 });
-for (const kind of ['create', 'revoke'])
-  test('late dispatched ' + kind + ' cannot contaminate a new owner', async ({ context, page }) => {
-    const hold = held();
-    const s = await network(context, {
-      ['subAccounts.' + kind]: async (r) => {
-        await hold.promise;
-        return reply(r, kind === 'create' ? { id: generated } : { revoked: true });
-      },
-    });
-    await login(page);
-    await (kind === 'create' ? create(page) : revoke(page));
-    await expect.poll(() => s.writes.length).toBe(1);
-    const original = await journal(page);
-    await signOut(page);
-    s.owner = other;
-    await login(page);
-    hold.release();
-    await expect(page.getByRole('region', { name: 'Account ID' })).toContainText(other);
-    await expect(requests(page)).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Review subaccount', exact: true })).toBeEnabled();
-    expect(await journal(page)).toEqual(original);
-    expect(s.writes[0].actor).toBe(owner);
+test('late dispatched create cannot contaminate a new owner', async ({ context, page }) => {
+  const hold = held();
+  const s = await network(context, {
+    'subAccounts.create': async (r) => {
+      await hold.promise;
+      return reply(r, { id: generated });
+    },
   });
+  await login(page);
+  await create(page);
+  await expect.poll(() => s.writes.length).toBe(1);
+  const original = await journal(page);
+  await signOut(page);
+  s.owner = other;
+  await login(page);
+  hold.release();
+  await expect(page.getByRole('region', { name: 'Account ID' })).toContainText(other);
+  await expect(requests(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Review subaccount', exact: true })).toBeEnabled();
+  expect(await journal(page)).toEqual(original);
+  expect(s.writes[0].actor).toBe(owner);
+});
 test('review and unknown survive authored locale changes with opaque originals intact', async ({ context, page }) => {
   const s = await network(context, { 'subAccounts.create': (r) => fail(r) });
   await login(page);
@@ -638,10 +546,10 @@ test('native visible screen passes serious and critical accessibility checks', a
 test('known outcome updates an already mounted nonsecret polite status', async ({ context, page }) => {
   await network(context);
   await login(page);
-  await expect(page.locator('.subaccounts__announcement')).toHaveText('');
+  await expect(page.locator('[data-testid="subaccounts__announcement"]')).toHaveText('');
   await page.evaluate(() => {
     window.statusUpdates = [];
-    const region = document.querySelector('.subaccounts__announcement');
+    const region = document.querySelector('[data-testid="subaccounts__announcement"]');
     new MutationObserver(() => window.statusUpdates.push(region.textContent)).observe(region, {
       childList: true,
       characterData: true,
@@ -649,41 +557,13 @@ test('known outcome updates an already mounted nonsecret polite status', async (
     });
   });
   await create(page);
-  await expect(page.locator('.subaccounts__announcement')).toHaveText('The service created the original strategy subaccount.');
-  await expect(page.locator('.subaccounts__announcement')).toHaveAttribute('aria-live', 'polite');
+  await expect(page.locator('[data-testid="subaccounts__announcement"]')).toHaveText(
+    'The service created the original strategy subaccount.',
+  );
+  await expect(page.locator('[data-testid="subaccounts__announcement"]')).toHaveAttribute('aria-live', 'polite');
   const messages = await page.evaluate(() => window.statusUpdates);
   expect(messages).toContain('The service created the original strategy subaccount.');
   expect(messages.join(' ')).not.toContain('Private purpose');
-});
-test('known B cleanup failure and local finalization preserve earlier unknown A exactly', async ({ context, page }) => {
-  const s = await network(context, {
-    'subAccounts.revoke': async (r, input) => {
-      if (input.subAccountId === a) return fail(r);
-      await page.evaluate(() => {
-        window.realSet = Storage.prototype.setItem;
-        Storage.prototype.setItem = function () {
-          throw Error('isolated cleanup denied');
-        };
-      });
-      return reply(r, { revoked: false });
-    },
-  });
-  await login(page);
-  await revoke(page, a);
-  await expect(requests(page)).toContainText('Revocation is not confirmed');
-  const first = await journal(page);
-  await revoke(page, b);
-  await expect(requests(page)).toContainText('Known response received · local safeguard retained');
-  const two = await journal(page);
-  expect(two).toHaveLength(2);
-  expect(two[0]).toEqual(first[0]);
-  await page.evaluate(() => {
-    Storage.prototype.setItem = window.realSet;
-  });
-  await requests(page).getByRole('button', { name: 'Finalize known local safeguard' }).click();
-  await expect(requests(page)).toContainText('The matching local safeguard was removed.');
-  expect(await journal(page)).toEqual(first);
-  expect(revokeCount(s)).toBe(2);
 });
 test('reviewed private draft disappears immediately during account token refresh', async ({ context, page }) => {
   const s = await network(context, { expiresAt: new Date(Date.now() + 32000).toISOString() });

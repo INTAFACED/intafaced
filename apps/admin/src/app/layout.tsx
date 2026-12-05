@@ -1,14 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
-import { Inter } from 'next/font/google';
 import '@intafaced/ui/tokens.css';
 import './globals.css';
-
-/**
- * The approved founder design uses Inter, downloaded at build time and served
- * from our own origin. No runtime font request discloses operator activity.
- */
-const inter = Inter({ subsets: ['latin'], display: 'swap', variable: '--adm-font-body' });
+import { fontClassName, fontRoleStyle } from './fonts';
 
 export const metadata: Metadata = {
   title: 'INTAFACED · Operator Console',
@@ -40,7 +34,7 @@ export const dynamic = 'force-dynamic';
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={inter.variable}>
+    <html lang="en" className={fontClassName} style={fontRoleStyle}>
       <body>{children}</body>
     </html>
   );

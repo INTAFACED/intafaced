@@ -1,7 +1,8 @@
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
-import { transaction } from '@intafaced/db';
+import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { AuthError } from './auth-service.js';
+import { checkMailSourceCap, lockMailSource, mailSourceHash, publishedSourceRateMax, recordMailSourceAttempt } from './mail-source-cap.js';
 import { generateToken, hashToken } from './passwords.js';
 import type { PasswordResetMail } from './password-reset.js';
 
@@ -46,6 +47,8 @@ export interface EmailConfirmDeps {
   readonly ttlSeconds: number | undefined;
   readonly rateMax: number | undefined;
   readonly rateWindowSeconds: number | undefined;
+  /** Confirmation mails per caller IP inside the rate window; blank refuses (`auth.email_confirm_unwired`). */
+  readonly sourceRateMax: number | undefined;
   /** Seconds before another confirmation may be mailed to the same account. */
   readonly resendSeconds: number | undefined;
   /** Wrong codes allowed per account inside the rate window, across its mails; at the limit codes are held. */
@@ -125,7 +128,7 @@ type PinRow = ProofRow & { pin_hash: string | null; pin_attempts: number };
  * (an email change spends open proofs). The address is the account's but unverified: the proof did not prove it, so it
  * is not called used (`code_locked`, a dead link). Otherwise it did its work: `reused`.
  */
-async function spentReason(tx: Sql, proof: ProofRow): Promise<'mismatch' | 'code_locked' | 'reused'> {
+async function spentReason(tx: Queryable, proof: ProofRow): Promise<'mismatch' | 'code_locked' | 'reused'> {
   const owner = await tx<Array<{ email: string; email_verified_at: Date | string | null }>>`
     SELECT email::text AS email, email_verified_at FROM users WHERE id = ${proof.user_id}
   `;
@@ -138,38 +141,69 @@ function instant(value: Date | string): number {
   return value instanceof Date ? value.getTime() : new Date(value).getTime();
 }
 
-function unwired(deps: EmailConfirmDeps): 'mail' | 'ttl' | 'rate' | 'resend' | 'attempts' | 'key' | null {
+function unwired(deps: EmailConfirmDeps): 'mail' | 'ttl' | 'rate' | 'source-rate' | 'resend' | 'attempts' | 'key' | null {
   if (!deps.mail) return 'mail';
   if (publishedEmailConfirmTtlSeconds(deps.ttlSeconds) === undefined) return 'ttl';
   if (publishedEmailConfirmRate(deps.rateMax, deps.rateWindowSeconds) === undefined) return 'rate';
+  if (publishedSourceRateMax(deps.sourceRateMax) === undefined) return 'source-rate';
   if (publishedEmailConfirmResendSeconds(deps.resendSeconds) === undefined) return 'resend';
   if (publishedEmailConfirmCodeAttempts(deps.codeMaxAttempts) === undefined) return 'attempts';
   if (!deps.subjectKey) return 'key';
   return null;
 }
 
+type EmailConfirmBudget = {
+  readonly mail: PasswordResetMail;
+  readonly ttlSeconds: number;
+  readonly rate: EmailConfirmRate;
+  readonly sourceRateMax: number;
+  readonly resendSeconds: number;
+  readonly codeMaxAttempts: number;
+  readonly subjectKey: string;
+};
+
 /** No mail transport refuses by the vendor's name; any other blank refuses every caller the same way. */
-function assertWired(deps: EmailConfirmDeps): void {
+function requireWired(deps: EmailConfirmDeps): EmailConfirmBudget {
   const reason = unwired(deps);
-  if (!reason) return;
-  deps.log.warn({ reason }, 'auth.email_confirm_unwired');
-  if (reason === 'mail') throw new AuthError('Email delivery is switched off, so no confirmation can be sent', 'vendor.email');
-  throw new AuthError('Email confirmation is not available yet', 'auth.email_confirm_unwired');
+  if (reason) {
+    deps.log.warn({ reason }, 'auth.email_confirm_unwired');
+    if (reason === 'mail') throw new AuthError('Email delivery is switched off, so no confirmation can be sent', 'vendor.email');
+    throw new AuthError('Email confirmation is not available yet', 'auth.email_confirm_unwired');
+  }
+  const mail = deps.mail;
+  const ttlSeconds = publishedEmailConfirmTtlSeconds(deps.ttlSeconds);
+  const rate = publishedEmailConfirmRate(deps.rateMax, deps.rateWindowSeconds);
+  const sourceRateMax = publishedSourceRateMax(deps.sourceRateMax);
+  const resendSeconds = publishedEmailConfirmResendSeconds(deps.resendSeconds);
+  const codeMaxAttempts = publishedEmailConfirmCodeAttempts(deps.codeMaxAttempts);
+  const subjectKey = deps.subjectKey;
+  if (
+    !mail ||
+    ttlSeconds === undefined ||
+    rate === undefined ||
+    sourceRateMax === undefined ||
+    resendSeconds === undefined ||
+    codeMaxAttempts === undefined ||
+    !subjectKey
+  ) {
+    throw new AuthError('Email confirmation is not available yet', 'auth.email_confirm_unwired');
+  }
+  return { mail, ttlSeconds, rate, sourceRateMax, resendSeconds, codeMaxAttempts, subjectKey };
 }
 
-export async function requestEmailConfirmation(deps: EmailConfirmDeps, input: { userId: string }): Promise<{ accepted: true }> {
-  assertWired(deps);
-  const mail = deps.mail!;
-  const ttlSeconds = publishedEmailConfirmTtlSeconds(deps.ttlSeconds)!;
-  const rate = publishedEmailConfirmRate(deps.rateMax, deps.rateWindowSeconds)!;
-  const resendSeconds = publishedEmailConfirmResendSeconds(deps.resendSeconds)!;
-  const subjectKey = deps.subjectKey!;
+export async function requestEmailConfirmation(
+  deps: EmailConfirmDeps,
+  input: { userId: string; sourceIp?: string | undefined },
+): Promise<{ accepted: true }> {
+  const { mail, ttlSeconds, rate, sourceRateMax, resendSeconds, subjectKey } = requireWired(deps);
   const now = deps.now();
   const since = new Date(now.getTime() - rate.windowSeconds * 1000);
+  const sourceHash = mailSourceHash(subjectKey, input.sourceIp);
 
   const outcome = await transaction(
     deps.sql,
     async (tx) => {
+      await lockMailSource(tx, 'email_confirm', sourceHash);
       await tx`SELECT pg_advisory_xact_lock(hashtext('email-confirm'), hashtext(${input.userId}::text))`;
       const counted = await tx<Array<{ n: number }>>`
         SELECT count(*)::int AS n FROM email_confirmation_attempts
@@ -201,12 +235,23 @@ export async function requestEmailConfirmation(deps: EmailConfirmDeps, input: { 
           return { kind: 'soon' as const, retryAfterSeconds: Math.max(1, Math.ceil((free - now.getTime()) / 1000)) };
         }
       }
+      const sourceCap = await checkMailSourceCap(tx, {
+        door: 'email_confirm',
+        sourceHash,
+        max: sourceRateMax,
+        windowSeconds: rate.windowSeconds,
+        now,
+      });
+      if (!sourceCap.allowed) {
+        return { kind: 'rate' as const, retryAfterSeconds: sourceCap.retryAfterSeconds };
+      }
 
       const users = await tx<Array<{ id: string; status: string; email: string; email_verified_at: Date | string | null }>>`
         SELECT id, status, email::text AS email, email_verified_at
         FROM users WHERE id = ${input.userId} FOR UPDATE
       `;
       const user = users[0];
+      await recordMailSourceAttempt(tx, { door: 'email_confirm', sourceHash, windowSeconds: rate.windowSeconds, now });
       if (!user) {
         hashToken(generateToken(32));
         return { kind: 'silent' as const };
@@ -344,10 +389,7 @@ export async function confirmEmail(deps: EmailConfirmDeps, input: { token: strin
  * out is refused by name.
  */
 export async function confirmEmailCode(deps: EmailConfirmDeps, input: { userId: string; code: string }): Promise<{ userId: string }> {
-  assertWired(deps);
-  const maxAttempts = publishedEmailConfirmCodeAttempts(deps.codeMaxAttempts)!;
-  const rate = publishedEmailConfirmRate(deps.rateMax, deps.rateWindowSeconds)!;
-  const subjectKey = deps.subjectKey!;
+  const { codeMaxAttempts: maxAttempts, rate, subjectKey } = requireWired(deps);
   const code = input.code.trim();
   const now = deps.now();
   const since = new Date(now.getTime() - rate.windowSeconds * 1000);

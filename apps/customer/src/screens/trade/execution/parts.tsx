@@ -2,31 +2,16 @@
  * Small pieces the five tabs share: a gate for polled reads, a labelled pick list, the confirm dialog that repeats the
  * numbers, and a one-sentence reason placed next to a disabled control (never a tooltip alone).
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { fractionDigits } from '../../../data/decimal';
 import { usePreferences } from '../../../shared/preferences';
 import { dayTime } from '../desk/time';
 import { Refusal } from '../rooms/RoomNotices';
 import { roomWords } from '../rooms/refusals';
 import { readIds, type RoomKind } from '../rooms/store';
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  Button,
-  EmptyState,
-  KeyValue,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Skeleton,
-  type Loadable,
-} from '../rooms/ui';
+import { Button, StateBlock } from '@intafaced/ui/lit';
+import { Dialog, KeyValue, ListSelect, type KeyValueRow } from '@intafaced/ui/lit/templates';
+import { UNKNOWN, type Loadable } from '../rooms/ui';
 import { execCopy } from './copy';
 
 export const signInHref = (): string => `/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
@@ -45,30 +30,22 @@ export function Gate<T>({
   children: (data: T, asOf: number) => ReactNode;
 }) {
   const { t } = execCopy.useCopy();
-  if (load.status === 'loading' || load.status === 'empty')
-    return (
-      <div role="status" aria-busy="true" className="flex flex-col gap-2">
-        {Array.from({ length: rows }, (_, i) => (
-          <Skeleton key={i} height={32} />
-        ))}
-      </div>
-    );
+  if (load.status === 'loading' || load.status === 'empty') return <StateBlock kind="loading" rows={rows} />;
   if (load.status === 'refused') {
-    if (load.code === 'auth.required')
-      return (
-        <EmptyState
-          variant="refused"
-          size="inline"
-          title={t('Sign in title')}
-          reason={t('Sign in reason')}
-          action={{ label: t('Sign in'), href: signInHref(), variant: 'primary' }}
-        />
-      );
+    if (load.code === 'auth.required') return <SignInState />;
     return <Refusal words={roomWords({ code: load.code })} size="inline" />;
   }
   if (load.status === 'error')
     return <Refusal words={{ title: t('Could not load title'), body: t('Could not load body') }} onRetry={load.retry} size="inline" />;
   return <>{children(load.data, load.asOf)}</>;
+}
+
+/** Signed out: what the room needs and the one way in. */
+export function SignInState() {
+  const { t } = execCopy.useCopy();
+  return (
+    <StateBlock kind="refused" title={t('Sign in title')} body={t('Sign in reason')} action={{ label: t('Sign in'), href: signInHref() }} />
+  );
 }
 
 /** The sentence that says why a control is off, right beside it. */
@@ -80,33 +57,49 @@ export function Why({ children, code }: { children: ReactNode; code?: string }) 
   );
 }
 
-export function Pick<V extends string>({
-  label,
-  value,
-  options,
-  onChange,
-  disabled,
-}: {
+interface PickProps<V extends string> {
   label: string;
   value: V;
   options: ReadonlyArray<{ value: V; label: string }>;
   onChange: (value: V) => void;
   disabled?: boolean;
-}) {
-  const items = Object.fromEntries(options.map((o) => [o.value, o.label]));
+}
+
+/** A pick list named by `label` alone (a filter in a row of filters). */
+export function Pick<V extends string>({ label, value, options, onChange, disabled }: PickProps<V>) {
+  return <ListSelect label={label} options={options} value={value} disabled={disabled} onChange={(next) => onChange(next as V)} />;
+}
+
+/** A pick list in a form: its words above it name it, its hint and its problem below it describe it. */
+export function PickField<V extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  disabled,
+  hint,
+  error,
+}: PickProps<V> & { hint?: string; error?: string }) {
+  const id = useId();
+  const describedBy = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
   return (
-    <Select items={items} value={value} disabled={disabled} onValueChange={(next) => next && onChange(next as V)}>
-      <SelectTrigger size={32} aria-label={label} className="w-full">
-        <SelectValue>{items[value] ?? value}</SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((o) => (
-          <SelectItem key={o.value} value={o.value}>
-            {o.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <div className="lt-field">
+      <span id={`${id}-label`}>{label}</span>
+      <ListSelect
+        labelledBy={`${id}-label`}
+        describedBy={describedBy}
+        options={options}
+        value={value}
+        disabled={disabled}
+        onChange={(next) => onChange(next as V)}
+      />
+      {hint ? <small id={`${id}-hint`}>{hint}</small> : null}
+      {error ? (
+        <small id={`${id}-error`} data-part="error" role="alert">
+          {error}
+        </small>
+      ) : null}
+    </div>
   );
 }
 
@@ -115,6 +108,11 @@ export interface ConfirmRow {
   value: string | null;
   hint?: string;
   mono?: boolean;
+}
+
+/** Label and value rows for the kit's `KeyValue`: an unknown value keeps the dash, a hint is the row's note. */
+export function kvRows(rows: readonly ConfirmRow[]): KeyValueRow[] {
+  return rows.map((r) => ({ label: r.label, value: r.value ?? UNKNOWN, note: r.hint, ltr: r.mono }));
 }
 
 /** Enter confirms (the confirm button holds focus), Esc dismisses, and every number being agreed to is on the dialog. */
@@ -145,25 +143,26 @@ export function ConfirmDialog({
   onCancel: () => void;
 }) {
   const { t } = execCopy.useCopy();
+  if (!open) return null;
+  const cancel = () => {
+    if (!busy) onCancel();
+  };
   return (
-    <AlertDialog open={open} onOpenChange={(next) => !next && !busy && onCancel()}>
-      <AlertDialogContent className="max-w-md">
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <KeyValue density="dense" items={rows.map((r) => ({ label: r.label, value: r.value, hint: r.hint, mono: r.mono }))} />
+    <Dialog alert title={title} closeLabel={t('Close')} onClose={cancel}>
+      <div className="lt-stack">
+        <p className="lt-hint">{description}</p>
+        <KeyValue rows={kvRows(rows)} />
         {children}
-        <AlertDialogFooter>
-          <Button variant="secondary" size={40} disabled={busy} onClick={onCancel}>
+        <div className="lt-toolbar">
+          <Button disabled={busy} onClick={cancel}>
             {t('Go back')}
           </Button>
-          <Button variant={tone} size={40} loading={busy} disabled={confirmDisabled} autoFocus onClick={onConfirm}>
+          <Button tone={tone} busy={busy} disabled={confirmDisabled} autoFocus onClick={onConfirm}>
             {confirmLabel}
           </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+        </div>
+      </div>
+    </Dialog>
   );
 }
 

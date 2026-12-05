@@ -6,14 +6,12 @@
  * 2. Break: studio.list with no page size dumps every saved strategy.
  * 3. Done bar: unset throws QuantError quant.studio_list_limit_unset; 50 is allowed
  * 4. Class N
- * 5. Paths: services/svc-quant/src/studio/list-limit.ts, router.ts
+ * 5. Paths: services/svc-quant/src/studio/list-limit.ts, routes/studio.ts
  *
  * Page size is unchanged. The book itself is keyed by account (see account.test.ts).
  */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { QUANT_STUDIO_LIST } from '@intafaced/contracts/quant-studio-procedures';
 import {
   createEdgeContext,
   EDGE_PRINCIPAL_HEADER,
@@ -26,7 +24,6 @@ import { createQuantRouter } from '../router.js';
 import { createMemoryStrategyRepository } from './memory-repository.js';
 import { assertStudioListLimit, STUDIO_LIST_LIMIT_CAP } from './list-limit.js';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const SECRET = 'a-quant-studio-list-limit-test-edge-secret-long-enough';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-quant' });
 function signed() {
@@ -80,17 +77,15 @@ describe('assertStudioListLimit', () => {
 });
 
 describe('studio.list limit unset refuse', () => {
-  it('router does not dump strategies when studio.list omits limit', () => {
-    const src = readFileSync(join(ROOT, 'services/svc-quant/src/router.ts'), 'utf8');
-    const start = src.indexOf('list: publicJurisdictionProcedure');
-    const end = src.indexOf('backtest: router({', start);
-    const fn = src.slice(start, end === -1 ? undefined : end);
-    expect(fn).toContain('assertStudioListLimit(input?.limit)');
-    expect(fn).toContain('limit: z.number().int().min(1).max(STUDIO_LIST_LIMIT_CAP).optional()');
-    expect(fn).toContain('.slice(0, limit)');
-    expect(fn).not.toMatch(/\?\? 50/);
-    expect(fn).not.toMatch(/limit = 50/);
-    expect(fn).not.toMatch(/strategies: \[\.\.\.studio\.list\(\)\]/);
+  it("the door's input is the record's: the limit optional (omit reaches the named refusal), whole, 1 to the cap", () => {
+    const input = QUANT_STUDIO_LIST.input;
+    expect(input.safeParse(undefined).success).toBe(true);
+    expect(input.safeParse({}).success).toBe(true);
+    expect(input.safeParse({ limit: STUDIO_LIST_LIMIT_CAP }).success).toBe(true);
+    expect(input.safeParse({ limit: STUDIO_LIST_LIMIT_CAP + 1 }).success).toBe(false);
+    expect(input.safeParse({ limit: 0 }).success).toBe(false);
+    expect(input.safeParse({ limit: 1.5 }).success).toBe(false);
+    expect(QUANT_STUDIO_LIST.refusals['quant.studio_list_limit_unset']).toBe('PRECONDITION_FAILED');
   });
 
   it('omit / empty input refuses PRECONDITION_FAILED — never dumps both saves', async () => {

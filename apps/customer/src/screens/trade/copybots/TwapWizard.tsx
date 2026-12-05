@@ -1,20 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Field,
-  Input,
-  KeyValue,
-  SegmentedControl,
-} from '@intafaced/ui';
+import { Button, Segmented } from '@intafaced/ui/lit';
+import { DecimalInput, Dialog } from '@intafaced/ui/lit/templates';
 import type { Listing } from '../../../features/trade/trade-api';
-import type { z } from 'zod';
-import type { algoSchema } from '../../../features/trade/tool-api';
+import type { ProcedureOutput } from '@intafaced/contracts/procedure';
+import type { TRADE_ALGO_CREATE_TWAP } from '@intafaced/contracts/trade-algo-procedures';
 import { useTicker } from '../../../data';
 import { dec, str, times } from '../../../data/decimal';
 import { ratioPercent } from './desk';
@@ -22,12 +11,13 @@ import { displayAmount } from '../../../shared/money';
 import type { AlgoPolicy, RoomApi } from './api';
 import { roomCopy } from './copy';
 import type { WriteGuard } from './guard';
+import { KeyValue } from './kit';
 import { InfoNote, RefusalNote, SelectField } from './parts';
 import { formatClock, minutesToMs, planSlices, MAX_DURATION_MS } from './plan';
 
 type Step = 1 | 2 | 3;
 export type BotKind = 'twap' | 'vwap' | 'pov';
-export type CreatedAlgo = z.infer<typeof algoSchema>;
+export type CreatedAlgo = ProcedureOutput<typeof TRADE_ALGO_CREATE_TWAP>;
 
 const PRESETS = [
   { value: '5', label: '5 min' },
@@ -167,24 +157,21 @@ export function TwapWizard({
 
   const kindWord = kind === 'twap' ? t('Time-weighted (TWAP)') : kind === 'vwap' ? t('Volume-weighted (VWAP)') : t('Participation (POV)');
   const schedulerOff = policy !== null && !policy.capability.jobsEnabled;
+  if (!open) return null;
   return (
     <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        onOpenChange(next);
-        if (!next) reset();
+      title={t('Set up a {kind} bot', { kind: kindWord })}
+      closeLabel={t('Close')}
+      onClose={() => {
+        onOpenChange(false);
+        reset();
       }}
     >
-      <DialogContent className="cb-dialog">
-        <DialogHeader>
-          <DialogTitle>{t('Set up a {kind} bot', { kind: kindWord })}</DialogTitle>
-          <DialogDescription>
-            {t('Step {step} of 3. It places small orders over time instead of one big order.', { step })}
-          </DialogDescription>
-        </DialogHeader>
+      <div className="lt-stack cb-dialog">
+        <p className="lt-hint">{t('Step {step} of 3. It places small orders over time instead of one big order.', { step })}</p>
 
         {step === 1 ? (
-          <div className="cb-form">
+          <div className="lt-stack">
             <SelectField
               label={t('Market')}
               value={symbol}
@@ -192,15 +179,13 @@ export function TwapWizard({
               options={markets.map((m) => ({ value: m.symbol, label: m.symbol }))}
               placeholder={t('Choose a market')}
             />
-            <div className="cb-selectfield">
-              <span className="cb-label">{t('Side')}</span>
-              <SegmentedControl
-                aria-label={t('Side')}
-                size={40}
-                fullWidth
+            <div className="lt-field">
+              <span>{t('Side')}</span>
+              <Segmented
+                label={t('Side')}
                 value={side}
-                onValueChange={(v) => setSide(v === 'sell' ? 'sell' : 'buy')}
-                items={[
+                onChange={(v) => setSide(v === 'sell' ? 'sell' : 'buy')}
+                options={[
                   { value: 'buy', label: t('Buy') },
                   { value: 'sell', label: t('Sell') },
                 ]}
@@ -212,62 +197,69 @@ export function TwapWizard({
         ) : null}
 
         {step === 2 && market ? (
-          <div className="cb-form">
-            <Field
+          <div className="lt-stack">
+            <DecimalInput
               label={t('Total amount ({asset})', { asset: market.base })}
               hint={t('Lot size {lot}', { lot: market.precision.amount })}
-              error={show(problems.qty || (plan && !plan.ok && plan.why === 'belowLot' ? problems.plan : ''))}
+              error={show(problems.qty || (plan && !plan.ok && plan.why === 'belowLot' ? problems.plan : '')) || undefined}
               required
-            >
-              <Input kind="decimal" value={qty} onValueChange={setQty} precision={8} trailing={market.base} />
-            </Field>
-            <div className="cb-selectfield">
-              <span className="cb-label">{t('Run time')}</span>
-              <SegmentedControl
-                aria-label={t('Run time')}
-                size={32}
-                fullWidth
+              value={qty}
+              onValueChange={setQty}
+              precision={8}
+              unit={market.base}
+            />
+            <div className="lt-field">
+              <span>{t('Run time')}</span>
+              <Segmented
+                label={t('Run time')}
                 value={PRESETS.some((p) => p.value === duration) ? duration : 'custom'}
-                onValueChange={(v) => v !== 'custom' && setDuration(v)}
-                items={[...PRESETS.map((p) => ({ value: p.value, label: p.label })), { value: 'custom', label: t('Custom') }]}
+                onChange={(v) => {
+                  if (v !== 'custom') setDuration(v);
+                }}
+                options={[...PRESETS.map((p) => ({ value: p.value, label: p.label })), { value: 'custom', label: t('Custom') }]}
               />
             </div>
-            <Field
+            <DecimalInput
               label={t('Run time (minutes)')}
               hint={t('Up to 1440')}
-              error={show(durationMs === null || (plan && !plan.ok && plan.why === 'tooLong') ? problems.plan : '')}
+              error={show(durationMs === null || (plan && !plan.ok && plan.why === 'tooLong') ? problems.plan : '') || undefined}
               required
-            >
-              <Input kind="decimal" value={duration} onValueChange={setDuration} precision={2} />
-            </Field>
-            <Field
+              value={duration}
+              onValueChange={setDuration}
+              precision={2}
+            />
+            <DecimalInput
               label={t('Gap between slices (minutes)')}
-              error={show(plan && !plan.ok && plan.why === 'schedule' ? problems.plan : tooMany ? problems.plan : '')}
+              error={show(plan && !plan.ok && plan.why === 'schedule' ? problems.plan : tooMany ? problems.plan : '') || undefined}
               required
-            >
-              <Input kind="decimal" value={interval} onValueChange={setInterval_} precision={2} />
-            </Field>
+              value={interval}
+              onValueChange={setInterval_}
+              precision={2}
+            />
             {kind === 'pov' ? (
-              <Field
+              <DecimalInput
                 label={t('Share of market volume (basis points)')}
                 hint={t('1000 is 10%')}
-                error={show(problems.participation)}
+                error={show(problems.participation) || undefined}
                 required
-              >
-                <Input kind="decimal" value={participation} onValueChange={setParticipation} precision={0} />
-              </Field>
+                value={participation}
+                onValueChange={setParticipation}
+                precision={0}
+              />
             ) : null}
-            <Field
+            <DecimalInput
               label={t('Price limit ({asset})', { asset: market.quote })}
               hint={
                 side === 'buy'
                   ? t('Optional. A buy slice never pays more than this.')
                   : t('Optional. A sell slice never takes less than this.')
               }
-              error={show(problems.limit)}
-            >
-              <Input kind="decimal" value={limit} onValueChange={setLimit} precision={8} trailing={market.quote} />
-            </Field>
+              error={show(problems.limit) || undefined}
+              value={limit}
+              onValueChange={setLimit}
+              precision={8}
+              unit={market.quote}
+            />
             {plan && plan.ok ? (
               <KeyValue
                 items={[
@@ -286,7 +278,7 @@ export function TwapWizard({
         ) : null}
 
         {step === 3 && market && plan && plan.ok ? (
-          <div className="cb-form">
+          <div className="lt-stack">
             {guard.failure ? <RefusalNote failure={guard.failure} /> : null}
             <section aria-label={t('What it will do')}>
               <h3 className="cb-h3">{t('What it will do')}</h3>
@@ -351,21 +343,23 @@ export function TwapWizard({
           </div>
         ) : null}
 
-        <DialogFooter>
+        <div className="lt-toolbar">
           {step > 1 ? (
-            <Button variant="secondary" onClick={() => setStep((step - 1) as Step)} disabled={guard.busy}>
+            <Button onClick={() => setStep((step - 1) as Step)} disabled={guard.busy}>
               {t('Back')}
             </Button>
           ) : null}
           {step < 3 ? (
-            <Button onClick={next}>{t('Next')}</Button>
+            <Button tone="primary" onClick={next}>
+              {t('Next')}
+            </Button>
           ) : (
-            <Button onClick={start} loading={guard.busy} disabled={guard.locked || !guard.signedIn}>
+            <Button tone="primary" onClick={start} busy={guard.busy} disabled={guard.locked || !guard.signedIn}>
               {t('Start bot')}
             </Button>
           )}
-        </DialogFooter>
-      </DialogContent>
+        </div>
+      </div>
     </Dialog>
   );
 }

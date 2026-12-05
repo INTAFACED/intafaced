@@ -1,17 +1,47 @@
 import {
   createHttpLedgerClient,
+  ledgerPostWire,
   parseAmount,
   InsufficientFundsError,
   type AccountRef,
   type HttpLedgerOptions,
   type LedgerClient,
+  type MemoryLedger,
 } from '@intafaced/ledger-client';
-import { serviceCallSigner, type ServiceAuthMode, type ServiceSigner } from '@intafaced/contracts';
+import {
+  LEDGER_POST_RECIPE,
+  createHttpRecipePoster,
+  postRecipeRequest,
+  recipePosterOver,
+  type RecipePoster,
+} from '@intafaced/ledger-client/post-recipe';
+import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
+
+/**
+ * What svc-p2p asks of svc-ledger: each escrow movement by its recipe's name on the `postRecipe` door (`escrowLock`,
+ * `escrowRelease`, `escrowRefund`), and the ledger builds the post; and two reads, `balance` (a seller's available
+ * before a take, a trade's escrow pot in `escrowIntegrity`) and `getTxByKey` (resolving an uncertain `escrowLock`
+ * attempt once `POST_IN_FLIGHT_BOUND_SECONDS` have passed). There is no raw `post` here.
+ */
+export interface P2pLedger extends RecipePoster {
+  balance: LedgerClient['balance'];
+  getTxByKey: LedgerClient['getTxByKey'];
+}
+
+/** The same door in process, over any in-memory ledger (in tests): it books what the door books. */
+export function p2pLedgerOver(ledger: Pick<MemoryLedger, 'post' | 'balance' | 'getTxByKey'>): P2pLedger {
+  return {
+    ...recipePosterOver(ledger),
+    balance: (ref) => ledger.balance(ref),
+    getTxByKey: (key) => ledger.getTxByKey(key),
+  };
+}
 
 /**
  * Budgets for svc-ledger calls.
  *
- * `post` of `escrowLock` runs while a p2p transaction is open (`ensureEscrowed`: the trade row is locked FOR UPDATE and
+ * `postRecipe` of `escrowLock` runs while a p2p transaction is open (`ensureEscrowed`: the trade row is locked FOR UPDATE and
  * Postgres sees the connection as idle-in-transaction while p2p waits on HTTP; this service's own pool sets no idle
  * bound, so the 60s `createDb` default in packages/db is the budget to stay under). The release and refund posts in
  * `settle`, and the reads (`escrowIntegrity`), run outside a transaction.
@@ -22,7 +52,7 @@ import { serviceCallSigner, type ServiceAuthMode, type ServiceSigner } from '@in
  *     the client would be a second invocation the service never claimed, so a timed-out first attempt that later lands
  *     could be followed by a retry's funds refusal and the trade voided with its escrow locked. The sweep re-drives with
  *     a claim instead, which is the existing retry.
- *   - reads (`balance`, `balances`, `getTx`, `getTxByKey`): 3s per attempt, 1 retry, 5s for the whole call. A read is
+ *   - the read (`balance`): 3s per attempt, 1 retry, 5s for the whole call. A read is
  *     idempotent, so it may retry.
  *
  * Worst case for the lock transaction: 15s for the post, plus, only when the ledger refused for funds, one identity
@@ -53,7 +83,7 @@ export function createLedgerClient(
   baseUrl: string,
   internalSecret: string,
   options: { timeoutMs?: number; s2s?: { signer: ServiceSigner; mode: ServiceAuthMode } } = {},
-): LedgerClient {
+): P2pLedger {
   // Transport budget only: neither an escrow deadline nor a ledger outcome.
   // Node timers overflow above this bound; never silently disable the budget.
   const { timeoutMs, s2s } = options;
@@ -76,8 +106,8 @@ export function createLedgerClient(
    * throw InsufficientFundsError). A funds refusal is only DEFINITIVE when the wire body is complete and consistent and
    * the ledger agrees on the credited account; anything less is an unknown outcome, never a refusal.
    *
-   * `request` is the WIRE body the shared transport sent (`entries[].amount` are decimal strings), not the original
-   * `PostRequest`.
+   * `request` is the WIRE post (`entries[].amount` are decimal strings): the post the door built from the recipe call
+   * the transport sent (`postRecipeRequest`, the door's own builder), not the original call.
    */
   async function definitiveFundsRefusal(detail: string, request: unknown): Promise<InsufficientFundsError> {
     let raw: unknown;
@@ -145,14 +175,14 @@ export function createLedgerClient(
     return new InsufficientFundsError(accountId, assetId, requested, availableBalance);
   }
 
-  const writer = createHttpLedgerClient({
+  const writer = createHttpRecipePoster({
     ...shared,
     timeoutMs: timeoutMs ?? POST_TIMEOUT_MS,
     retries: 0,
     mapError: async (error, { path, detail, body }) => {
-      if (path !== '/trpc/post' || !(error instanceof InsufficientFundsError)) return error;
+      if (path !== LEDGER_POST_RECIPE.path || !(error instanceof InsufficientFundsError)) return error;
       try {
-        return await definitiveFundsRefusal(detail, body);
+        return await definitiveFundsRefusal(detail, ledgerPostWire(postRecipeRequest(body).request));
       } catch (refusal) {
         return refusal instanceof Error ? refusal : unknown();
       }
@@ -160,10 +190,8 @@ export function createLedgerClient(
   });
 
   return {
-    post: (request) => writer.post(request),
+    postRecipe: (call) => writer.postRecipe(call),
     balance: (ref) => reader.balance(ref),
-    balances: (ownerType, ownerId) => reader.balances(ownerType, ownerId),
-    getTx: (txId) => reader.getTx(txId),
-    getTxByKey: (idempotencyKey) => reader.getTxByKey(idempotencyKey),
+    getTxByKey: (key) => reader.getTxByKey(key),
   };
 }

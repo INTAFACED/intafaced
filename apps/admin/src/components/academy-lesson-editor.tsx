@@ -11,7 +11,7 @@ import { fetchLesson, postLessonChange } from '@/lib/academy/lessons-browser';
 import { liveOf, type AcademyLesson, type AcademyLessonBlock, type LessonDeskReply, type LessonView } from '@/lib/academy/lessons-model';
 import { AcademyNav, Failed, Outcome } from '@/components/academy-courses-desk';
 import { move } from '@/components/academy-outline-editor';
-import { explainRefusal } from '@/lib/desk/refusal-copy';
+import { explainRefusal } from '@/lib/refusal-copy';
 
 /**
  * LESSON EDITOR (AC-course-structure-03).
@@ -42,7 +42,7 @@ const draftOf = (b: AcademyLessonBlock): Draft => {
 };
 
 /** What the service takes for each block type; svc-academy checks it again. */
-export const blockOf = (d: Draft): AcademyLessonBlock => {
+const blockOf = (d: Draft): AcademyLessonBlock => {
   switch (d.type) {
     case 'text':
       return { type: 'text', markdown: d.text };
@@ -70,7 +70,7 @@ function Blocks({ blocks, testId }: { blocks: readonly AcademyLessonBlock[]; tes
               </p>
             );
           case 'image':
-            // eslint-disable-next-line @next/next/no-img-element -- an https address staff typed, shown as it is
+            // An <img>, not next/image: an https address staff typed, shown as it is.
             return <img key={i} src={b.url} alt={b.alt} width={320} referrerPolicy="no-referrer" />;
           case 'audio':
             return (
@@ -155,7 +155,7 @@ function BlocksEditor({ lesson, busy, onSave }: { lesson: AcademyLesson; busy: b
                   maxLength={20_000}
                   value={b.text}
                   onChange={(e) => set(i, { text: e.target.value })}
-                  style={b.type === 'code' ? { fontFamily: 'monospace' } : undefined}
+                  style={b.type === 'code' ? { fontFamily: 'var(--if-font-mono)' } : undefined}
                 />
               )}
               {b.type === 'code' && (

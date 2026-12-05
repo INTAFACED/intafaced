@@ -17,7 +17,7 @@ import './desk.css';
  * is the console's own.
  */
 
-export const STATE_TONE: Record<CampaignState, ChipTone> = {
+const STATE_TONE: Record<CampaignState, ChipTone> = {
   draft: 'neutral',
   pending_approval: 'warn',
   approved: 'info',
@@ -165,15 +165,7 @@ function Calendar({ view }: { view: CampaignsDeskView }) {
 const DESK_TABS = ['campaigns', 'calendar'] as const;
 const DESK_TAB_LABEL: Record<(typeof DESK_TABS)[number], string> = { campaigns: 'Campaigns', calendar: 'Calendar' };
 
-export function CampaignsDeskScreen({
-  view,
-  loading,
-  onRefresh,
-}: {
-  view: CampaignsDeskView | null;
-  loading: boolean;
-  onRefresh: () => void;
-}) {
+function CampaignsDeskScreen({ view, loading, onRefresh }: { view: CampaignsDeskView | null; loading: boolean; onRefresh: () => void }) {
   const [tab, setTab] = useState<(typeof DESK_TABS)[number]>('campaigns');
   const rows = view && view.campaigns.kind === 'ok' ? view.campaigns.data : null;
   return (
@@ -197,6 +189,7 @@ export function CampaignsDeskScreen({
           New campaign
         </button>
         <Link href="/more-ops/campaigns/waves">Waitlist waves</Link>
+        <a href="/more-ops/campaigns/watch">Watch running campaigns</a>
         <button type="button" className="adm-btn" onClick={onRefresh} disabled={loading}>
           {loading ? 'Reading…' : 'Refresh'}
         </button>

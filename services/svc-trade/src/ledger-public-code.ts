@@ -1,4 +1,4 @@
-import { InsufficientFundsError, LedgerError } from '@intafaced/ledger-client';
+import { InsufficientFundsError, LedgerError, POST_ATTEMPTS_FIELD, stampPostAttempts } from '@intafaced/ledger-client';
 
 /**
  * The one place a ledger refusal becomes the code svc-trade publishes (DV-errors-02).
@@ -22,14 +22,16 @@ const LEDGER_FROZEN = 'ledger.frozen';
 
 /**
  * The ledger's `ledger.frozen`, proven to have refused the order's first hold before the order reached the engine.
- * Still a `LedgerError` with the ledger's own code, so every internal check reads it as before; the ledger's error is
- * kept as `cause`.
+ * Still a `LedgerError` with the ledger's own code and attempt count, so every internal check reads it as before; the
+ * ledger's error is kept as `cause`.
  */
 export class FrozenBeforeEngineError extends LedgerError {
   constructor(readonly original: LedgerError) {
     super(original.message, original.code);
     this.name = 'LedgerError';
     this.cause = original;
+    const attempts: unknown = Reflect.get(original, POST_ATTEMPTS_FIELD);
+    if (typeof attempts === 'number') stampPostAttempts(this, attempts);
   }
 }
 

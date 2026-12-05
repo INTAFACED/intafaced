@@ -1,24 +1,26 @@
-import { TradeService } from '../controls/test-admission.js';
+import { TradeService, layeredTradeService } from '../controls/test-admission.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
 import { formatAmount, MemoryLedger, parseAmount as amt, recipes, userAvailable, orderHoldAccount } from '@intafaced/ledger-client';
 import { type PlaceOrderInput } from './trade-service.js';
-import { installComboPlace } from './combo-place.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
 import type { Market } from './types.js';
+import { withComboPlace } from './combo-place.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
+
+// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
+const LayeredTradeService = layeredTradeService(withComboPlace);
 
 /**
  * H4 trade half money proof — combo take/fill posts one hold/fill pair.
  * PG-hard: no postgresAvailable skip-green. CI uses TEST_DATABASE_URL.
  * Local without that env starts Testcontainers postgres:16-alpine.
  */
-
-installComboPlace(TradeService);
 
 const EXPIRY = '2026-12-31T00:00:00.000Z';
 const ALICE = '11111111-1111-4111-8111-111111111111';
@@ -30,7 +32,7 @@ function namedLegs(over: Record<string, unknown>[] = []) {
     { name: 'call', ratio: amt('1'), strike: amt('100'), expiry: EXPIRY },
     { name: 'put', ratio: amt('-1'), strike: amt('100'), expiry: EXPIRY },
   ];
-  return base.map((leg, i) => ({ ...leg, ...(over[i] ?? {}) }));
+  return base.map((leg, i) => ({ ...leg, ...over[i] }));
 }
 
 type ComboInput = PlaceOrderInput & {
@@ -51,7 +53,7 @@ async function openComboAdmin(): Promise<{ url: string; stop: () => Promise<void
     return { url: envUrl, stop: async () => undefined };
   }
   try {
-    const container = await new PostgreSqlContainer(PG_IMAGE)
+    const container = await testPostgres(PG_IMAGE)
       .withDatabase('intafaced_combo_h4_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -111,7 +113,7 @@ describe('combo hold/fill through ledger-client — one pair, not per-leg', () =
     await sql`TRUNCATE trade.order_replace_requests, trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
     ledger = new MemoryLedger();
     matching = new StubMatching();
-    trade = new TradeService(sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    trade = new LayeredTradeService(sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,

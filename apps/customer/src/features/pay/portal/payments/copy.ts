@@ -10,7 +10,7 @@ import { layoutCopy as sharedLayoutCopy } from '../home-layout/copy';
  * file or in a shared one, never both. Plain English: what happened, why, what to do next.
  */
 const en = {
-  pageDashboard: 'Merchant dashboard',
+  pageDashboard: 'Business overview',
   purposeDashboard: 'Your payments, fees and balances at a glance, with the time each number was last updated.',
   actCreateLink: 'Create a payment link',
   pageDisputes: 'Disputes',
@@ -650,6 +650,7 @@ const en = {
   inv_problem_past: 'Pick today or a later day.',
   inv_problem_lines: 'Fix the highlighted lines first.',
   inv_problem_total: 'The total must be more than zero.',
+  inv_problem_totalTooLarge: 'The total is too large. Lower a quantity or a price.',
   inv_problem_tooManyLines: 'An invoice can have at most 40 lines.',
   inv_historyTitle: 'History',
   inv_event_created: 'Created as a draft',
@@ -740,6 +741,8 @@ const en = {
   cs_created: 'Checkout added.',
   checkoutSettingsTitle: 'Checkout',
   checkoutSettingsPurpose: 'The checkout your customers see, and the websites it is set up for.',
+  checkoutSettingsExplain:
+    'The look, payment methods and wallet you save here are what your hosted checkout uses from then on. Only a verified business can change them.',
 } as const;
 
 export const paymentsCopy = defineCopy('pay.portal.payments', en);

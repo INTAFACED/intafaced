@@ -29,6 +29,7 @@ import type {
   StopInput,
 } from './api';
 import { futuresRefusal, type FuturesRefusal } from './refusals';
+import { sleep as pause } from '@intafaced/contracts/sleep';
 
 export type Intent =
   | { op: 'open'; input: OpenInput }
@@ -76,7 +77,7 @@ export function intentId(intent: Intent): string {
   }
 }
 
-export function intentSymbol(intent: Intent): string {
+function intentSymbol(intent: Intent): string {
   return intent.op === 'close' ? intent.symbol : intent.input.symbol;
 }
 
@@ -210,7 +211,6 @@ export interface WriteResult {
 const REVERSE_WORKING = new Set<Reverse['status']>(['closing', 'opening']);
 const REVERSE_RESENDS = 4;
 const REVERSE_RESEND_MS = 750;
-const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 async function sendAdjustment(
   api: FuturesApi,
@@ -244,7 +244,7 @@ async function sendAdjustment(
   return result.ok ? { ok: true, data: { position: result.data } } : result;
 }
 
-export function send(api: FuturesApi, intent: Intent): Promise<ApiResult<WriteResult>> {
+function send(api: FuturesApi, intent: Intent): Promise<ApiResult<WriteResult>> {
   return intent.op === 'open' || intent.op === 'reduce' || intent.op === 'close' ? sendOrder(api, intent) : sendAdjustment(api, intent);
 }
 

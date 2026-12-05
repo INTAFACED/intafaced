@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
@@ -9,6 +9,7 @@ import { MemoryLedger } from '@intafaced/ledger-client';
 import { InstrumentService } from './instrument-service.js';
 import { MerchantService } from './merchant-service.js';
 import { P2pError, P2pService } from './p2p-service.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * First approval must re-read live reputation the same way unfreeze already
@@ -44,7 +45,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_h8a_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -114,7 +115,7 @@ describe('first approval — live reputation, not the apply-time snapshot', () =
     await db!.truncateAll();
     ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-p2p');
-    p2p = new P2pService(sql, ledger, bus, { instruments });
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, { instruments });
     merchants = new MerchantService(sql, p2p);
   });
 

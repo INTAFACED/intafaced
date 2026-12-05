@@ -28,7 +28,7 @@ const CHIP_KEY = {
 } as const;
 
 /** The chip's words, with the age of the newest trade where the state judges one. */
-export function chipText(status: DataStatus, t: Words): string {
+function chipText(status: DataStatus, t: Words): string {
   const word = t(CHIP_KEY[status.chip]);
   const showsAge = ['live', 'delayed', 'stale', 'down', 'threshold_unset'].includes(status.chip);
   if (!showsAge) return word;
@@ -90,6 +90,9 @@ export function StatusBanner({ status, format }: { status: DataStatus; format: (
   } else if (status.chip === 'down') {
     kind = 'down';
     body = t('Banner down', { tick });
+  } else if (status.chip === 'stale' && status.staleBy === 'age') {
+    kind = 'stale';
+    body = t('Banner stale age', { seconds: String(status.ageSeconds ?? 0), threshold: String(status.staleAgeSeconds ?? 0), tick });
   } else if (status.chip === 'stale') {
     kind = 'stale';
     body = t('Banner stale', { seconds: String(status.feedAgeSeconds ?? 0), tick });

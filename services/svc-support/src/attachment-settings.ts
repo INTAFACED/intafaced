@@ -8,7 +8,10 @@
  */
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
-import { supportAttachmentSetKey, type SupportAttachmentSetting, type SupportAttachmentSettingsSetInput } from '@intafaced/contracts';
+import type { SupportAttachmentSetting, SupportAttachmentSettingsSetInput } from '@intafaced/contracts';
+import { supportAttachmentSetKey } from '@intafaced/contracts/support-attachments';
+
+import type { ConsumedSupportApproval } from './action-approval-consume.js';
 
 export interface AttachmentLimitValues {
   readonly maxBytes: number | null;
@@ -28,6 +31,8 @@ export interface AttachmentSettingsChange {
   readonly by: string;
   readonly reason: string;
   readonly at: string;
+  /** Consumed second-person action approval, always present from the router. */
+  readonly approval?: ConsumedSupportApproval;
 }
 
 export class AttachmentSettingsStaleError extends Error {
@@ -78,7 +83,16 @@ export function attachmentFingerprint(changes: Partial<AttachmentLimitValues>, r
 export class MemoryAttachmentSettingsBook implements AttachmentSettingsBook {
   private state: AttachmentLimitState = blank();
   private readonly byKey = new Map<string, string>();
-  readonly log: { key: string; before: AttachmentLimitState; after: AttachmentLimitState; by: string; reason: string; at: string }[] = [];
+  readonly log: {
+    key: string;
+    before: AttachmentLimitState;
+    after: AttachmentLimitState;
+    by: string;
+    reason: string;
+    at: string;
+    approvedBy?: string;
+    approvalId?: string;
+  }[] = [];
 
   async get(): Promise<AttachmentLimitState> {
     return this.state;
@@ -94,7 +108,15 @@ export class MemoryAttachmentSettingsBook implements AttachmentSettingsBook {
     const next = applyChanges(this.state, change.changes);
     if (sameValues(this.state, next)) return this.state;
     const after: AttachmentLimitState = { ...next, revision: this.state.revision + 1, updatedAt: change.at };
-    this.log.push({ key, before: this.state, after, by: change.by, reason: change.reason, at: change.at });
+    this.log.push({
+      key,
+      before: this.state,
+      after,
+      by: change.by,
+      reason: change.reason,
+      at: change.at,
+      ...(change.approval ? { approvedBy: change.approval.approvedBy, approvalId: change.approval.approvalId } : {}),
+    });
     this.byKey.set(key, fingerprint);
     this.state = after;
     return after;
@@ -153,8 +175,9 @@ export class SqlAttachmentSettingsBook implements AttachmentSettingsBook {
         WHERE singleton
       `;
       await tx`
-        INSERT INTO support.attachment_settings_log (key, fingerprint, revision_after, before, after, set_by, reason, set_at)
-        VALUES (${key}, ${fingerprint}, ${after.revision}, ${tx.json(prior as never)}, ${tx.json(after as never)}, ${change.by}, ${change.reason}, ${change.at})
+        INSERT INTO support.attachment_settings_log (key, fingerprint, revision_after, before, after, set_by, reason, approved_by, approval_id, set_at)
+        VALUES (${key}, ${fingerprint}, ${after.revision}, ${tx.json(prior as never)}, ${tx.json(after as never)}, ${change.by}, ${change.reason},
+                ${change.approval?.approvedBy ?? null}, ${change.approval?.approvalId ?? null}, ${change.at})
       `;
       return after;
     }) as Promise<AttachmentLimitState>;

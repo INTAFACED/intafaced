@@ -2,7 +2,10 @@ import Fastify from 'fastify';
 import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { edgeTrustFromEnv } from '@intafaced/config';
-import { createIdentityWatchlistsClient, retainRawBody, s2sFromEnv, type StatusPage } from '@intafaced/contracts';
+import type { StatusPage } from '@intafaced/contracts';
+import { createIdentityWatchlistsClient } from '@intafaced/contracts/identity-watchlists-client';
+import { retainRawBody } from '@intafaced/contracts/raw-body';
+import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { createGuestIngressContext } from './guests/context.js';
 import { GuestNotificationService } from './guests/service.js';
 import { channelGuestMailSender, GuestVerificationService, outboxGuestMailSender } from './guests/verification.js';
@@ -48,14 +51,31 @@ import { ContactPolicy } from './ops-config/contact-policy.js';
 import { PostgresContactPolicyStore } from './ops-config/contact-policy.pg.js';
 import { PostgresTargetRateLimiter } from './target-rate-limit.js';
 import { NotifyService } from './notify-service.js';
+import { TELEGRAM_SWEEP_INTERVAL_MS, TelegramDesk } from './telegram/desk.js';
+import { PostgresTelegramStore, ageTelegramLinkCode } from './telegram/store.js';
+import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
+import { createTradeDeskClient, telegramTestBotTransport, telegramTransportFromToken, webhookSecretMatches } from './telegram/wire.js';
 import { createNotifyRouter, type NotifyRouter } from './router.js';
 import { subscribeNotificationEvents } from './events.js';
+import { SqlReconAlertFeedStore } from './reconciliation-alert-feed/feed.js';
 import { ALERT_SWEEP_INTERVAL_MS, AlertService, type AlertSweepReport } from './alerts/service.js';
-import { runAlertSweepPass } from './alerts/sweep-driver.js';
+import { runAlertSweepPass, serialSweep } from './alerts/sweep-driver.js';
+import { AlertOpsReader } from './alerts/ops-health.js';
+import { AlertOwnerValues, parseAccountPlans } from './alerts/owner-values.js';
 import { PostgresAlertStore } from './alerts/store.js';
 import { PostgresWatchRuleStore, WatchRuleService } from './alerts/watch-rules.js';
 import { PostgresAlertTriggerLog } from './alerts/trigger-log.js';
+import {
+  ALERT_WEBHOOK_TICK_MS,
+  httpPostWebhook,
+  parseNumberList,
+  PostgresAlertWebhookStore,
+  runWebhookTick,
+  webhookTestLoopback,
+  type AlertWebhookPolicy,
+} from './alerts/webhook.js';
 import { createTradeHttpMarkSource } from './alerts/trade-http-mark.js';
+import { createVenueHttpMarkSource, darkVenueMarks } from './alerts/venue-http-mark.js';
 import { createDarkWhaleMarkSource, createTradeHttpWhaleMarkSource, parseWhaleFlowAllowlist } from './alerts/whale-mark.js';
 import { ALERT_KIND_UNPUBLISHED, UNPUBLISHED_ALERT_KINDS, type MarkSource } from './alerts/types.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
@@ -151,6 +171,16 @@ await sql`SELECT changelog FROM notify.notices LIMIT 1`.catch(() => {
 });
 await sql`SELECT audience FROM notify.notices LIMIT 1`.catch(() => {
   throw new Error('notify.notices has no audience column — run migration 0034_notify_notice_audiences before starting svc-notify');
+});
+await sql`SELECT market_kind FROM notify.price_alerts LIMIT 1`.catch(() => {
+  throw new Error(
+    'notify.price_alerts has no market_kind column — run migration 20261201025955_notify_alert_venue_market before starting svc-notify',
+  );
+});
+await sql`SELECT webhook_url FROM notify.price_alerts LIMIT 1`.catch(() => {
+  throw new Error(
+    'notify.price_alerts has no webhook_url column — run migration 20261114033918_notify_alert_delivery before starting svc-notify',
+  );
 });
 await sql`SELECT source FROM notify.price_alerts LIMIT 1`.catch(() => {
   throw new Error(
@@ -340,6 +370,22 @@ const whaleMarks: MarkSource =
         marketsLimit: env.NOTIFY_MARKETS_LIST_LIMIT,
       })
     : createDarkWhaleMarkSource();
+/**
+ * Alert webhooks (J-charts-desk-10): the owner's ports and retry schedule, both blank by default (blank ports refuse every webhook
+ * save; a blank schedule resends nothing), and the LOCAL TEST loopback switch, refused outside dev and test.
+ */
+const webhookPolicy: AlertWebhookPolicy = {
+  ports: parseNumberList(env.NOTIFY_ALERT_WEBHOOK_PORTS, 'NOTIFY_ALERT_WEBHOOK_PORTS', 1, 65535),
+  retrySeconds: parseNumberList(env.NOTIFY_ALERT_WEBHOOK_RETRY_SECONDS, 'NOTIFY_ALERT_WEBHOOK_RETRY_SECONDS', 1, 86_400),
+  testLoopback: webhookTestLoopback(env.NOTIFY_ALERT_WEBHOOK_TEST_LOOPBACK, env.APP_ENV),
+  timeoutMs: env.NOTIFY_GATEWAY_TIMEOUT_MS,
+};
+const alertWebhooks = new PostgresAlertWebhookStore(sql);
+await sql`SELECT 1 FROM notify.alert_webhook_deliveries LIMIT 1`.catch(() => {
+  throw new Error(
+    'notify.alert_webhook_deliveries is missing — run migration 20261114033918_notify_alert_delivery before starting svc-notify',
+  );
+});
 const alerts = new AlertService(
   new PostgresAlertStore(sql),
   alertMarks,
@@ -356,7 +402,9 @@ const alerts = new AlertService(
     burstMaxTriggers: env.NOTIFY_ALERT_BURST_MAX_TRIGGERS ?? null,
   },
   new PostgresAlertTriggerLog(sql),
+  { webhooks: alertWebhooks, policy: webhookPolicy },
 );
+alerts.attachVenueMarks(env.TRADE_URL ? createVenueHttpMarkSource({ baseUrl: env.TRADE_URL }) : darkVenueMarks);
 /**
  * Watchlist alerts (J-charts-desk-09 #7): the person's lists come from identity (`preferences.watchlistsFor`, svc-notify only),
  * and the listed markets from the same trade market list the marks read. A blank IDENTITY_URL or service secret leaves the
@@ -368,6 +416,10 @@ const watchRules = new WatchRuleService(
   createIdentityWatchlistsClient({ identityUrl: process.env.IDENTITY_URL, secret: process.env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
   async () => (alertMarks.marketIdsBySymbol ? alertMarks.marketIdsBySymbol() : null),
 );
+/** Telegram desk sweeps completed since start, and when the last one finished: a test proves "nothing more is sent" across real passes. */
+let telegramSweepPasses = 0;
+let lastTelegramSweepAt: string | null = null;
+
 /** Last alert sweep — see the interval below. Null until the first pass completes. */
 let lastAlertSweep: AlertSweepReport | null = null;
 let lastAlertSweepAt: string | null = null;
@@ -396,6 +448,39 @@ const statusPageDeps = {
   maintenance,
   publicOrigin: env.NOTIFY_PUBLIC_ORIGIN ?? null,
 };
+// The founder console's alert engine read (J-charts-desk-18 #3 #4): counts of this service's own rows.
+alerts.attachOpsReader(new AlertOpsReader(sql));
+// The founder's alert values (J-charts-desk-18 #5 #6): a value never set on the page keeps the deployment's own setting.
+alerts.attachOwnerValues(
+  new AlertOwnerValues(
+    sql,
+    {
+      maxActivePrice: env.NOTIFY_ALERT_MAX_ACTIVE_PRICE ?? null,
+      triggerLogDays: env.NOTIFY_ALERT_TRIGGER_LOG_DAYS ?? null,
+    },
+    parseAccountPlans(env.BANK_PLANS_JSON),
+  ),
+);
+// The teams' reconciliation alert feed (OPS-reconciliation-04): svc-ops' alert transitions, one row per business key.
+const reconAlertFeed = new SqlReconAlertFeedStore(sql);
+// Set once the consumers attach below; until then, and if any of the four is pending, the feed reads as detached.
+let reconAlertFeedAttached = false;
+/**
+ * The launch desk's read-only Telegram alerts (telegram/desk.ts): off with `notify.telegram_token_unset` until the bot token
+ * is set, and with `notify.out_of_app_off` while the operator's out-of-app switch is off. The desk reads svc-trade's
+ * `venue.deskSnapshot` and nothing else: it holds no way to trade, cancel or move money.
+ */
+// The owner's bot when its token is set; else, on a test stack only, the TEST bot that writes each message to a file.
+const telegramBot = telegramTransportFromToken(env.NOTIFY_TELEGRAM_BOT_TOKEN, { timeoutMs: env.NOTIFY_GATEWAY_TIMEOUT_MS });
+const telegramTestBot = telegramBot ? null : telegramTestBotTransport(env.NOTIFY_TELEGRAM_TEST_OUTBOX, env.APP_ENV);
+const telegramDesk = new TelegramDesk({
+  store: new PostgresTelegramStore(sql),
+  transport: telegramBot ?? telegramTestBot,
+  testBot: telegramTestBot !== null,
+  bot: env.NOTIFY_TELEGRAM_BOT_NAME ?? null,
+  outOfAppEnabled: env.NOTIFY_OUT_OF_APP_ENABLED,
+  reader: createTradeDeskClient({ tradeUrl: env.TRADE_URL, secret: process.env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
+});
 export const appRouter = createNotifyRouter(
   notify,
   alerts,
@@ -421,6 +506,8 @@ export const appRouter = createNotifyRouter(
     },
   ),
   watchRules,
+  { store: reconAlertFeed, attached: () => reconAlertFeedAttached },
+  telegramDesk,
 );
 export type AppRouter = typeof appRouter;
 
@@ -435,7 +522,8 @@ const edgeContext = createGuestIngressContext({
 const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
 retainRawBody(app);
 
-const { subscriptions, pending } = await subscribeNotificationEvents(bus, notify);
+const { subscriptions, pending } = await subscribeNotificationEvents(bus, notify, { reconAlertFeed });
+reconAlertFeedAttached = !pending.some((p) => p.durable.startsWith('notify-recon-alert-'));
 
 // The status badge as an image another page can show (SP-status-05). Public through Edge; no script, no personal data.
 // Hot-linked pages can ask often, so one page read serves every badge for a few seconds.
@@ -511,7 +599,35 @@ app.get('/ready', async () => ({
     unpublishedCode: ALERT_KIND_UNPUBLISHED,
     sweep: { lastAt: lastAlertSweepAt, ...(lastAlertSweep ?? { markets: 0, fired: 0, held: 0, refused: 0, refusals: {} }) },
   },
+  telegram: { on: telegramDesk.on, sweep: { passes: telegramSweepPasses, lastAt: lastTelegramSweepAt } },
 }));
+
+// The TEST age door (J-charts-desk-21 #1): on a TEST stack, a person's Telegram link code is made older, so a step sees its
+// five minutes pass without waiting them out. Closed (the default) it refuses with test_age.door_closed.
+registerTestAgeDoor(app, {
+  open: testAgeDoorOpen(process.env),
+  internalSecret: process.env.INTERNAL_SERVICE_SECRET,
+  s2s: s2s.serviceVerifier && s2s.s2sMode ? { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } : undefined,
+  subjects: { 'telegram-link-code': ageTelegramLinkCode(sql) },
+  installRawBody: false,
+});
+
+/**
+ * The bot's webhook: every update carries the shared secret header the bot API was given; anything else is refused before
+ * it is read. The desk answers in the chat it came from. Always 200 to an authenticated update, so the bot API does not
+ * resend one the desk has already answered.
+ */
+app.post('/telegram/webhook', async (request, reply) => {
+  if (!telegramDesk.on) return reply.code(404).send({ code: telegramDesk.offReason });
+  if (!webhookSecretMatches(env.NOTIFY_TELEGRAM_WEBHOOK_SECRET, request.headers['x-telegram-bot-api-secret-token']))
+    return reply.code(401).send({ code: 'notify.telegram_webhook_unauthenticated' });
+  try {
+    await telegramDesk.handleUpdate(request.body);
+  } catch (err) {
+    app.log.error({ err }, 'svc-notify telegram update failed — the chat got no answer');
+  }
+  return reply.code(200).send({ ok: true });
+});
 
 await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',
@@ -596,12 +712,30 @@ const alertSweepRecorder = {
 
 // Boot pass — an interval-only driver made `/ready` read "never ran" and left
 // watches blind until the first tick.
-void runAlertSweepPass(alerts, alertSweepRecorder, watchRules);
+const alertSweepOnce = serialSweep(() => runAlertSweepPass(alerts, alertSweepRecorder, watchRules));
+void alertSweepOnce();
 
 const alertSweep = setInterval(() => {
-  void runAlertSweepPass(alerts, alertSweepRecorder, watchRules);
+  void alertSweepOnce();
 }, ALERT_SWEEP_INTERVAL_MS);
 alertSweep.unref();
+
+/**
+ * THE ALERT WEBHOOK WORKER: posts each due webhook delivery and writes the attempt. Fail-safe like the sweeps above: a tick that
+ * cannot run logs and waits for the next; a delivery it claimed and did not settle is claimed again when its lease runs out.
+ */
+const postWebhook = httpPostWebhook(webhookPolicy);
+let webhookTickRunning = false;
+const alertWebhookWorker = setInterval(() => {
+  if (webhookTickRunning) return;
+  webhookTickRunning = true;
+  void runWebhookTick(alertWebhooks, postWebhook, webhookPolicy)
+    .catch((err) => app.log.error({ err }, 'svc-notify alert webhook tick failed — due webhooks wait for the next tick'))
+    .finally(() => {
+      webhookTickRunning = false;
+    });
+}, ALERT_WEBHOOK_TICK_MS);
+alertWebhookWorker.unref();
 
 /**
  * THE MAINTENANCE REMINDER SWEEP (SP-status-03): makes each published window's reminder rows and sends the due ones.
@@ -614,6 +748,27 @@ const maintenanceSweep = setInterval(() => {
   });
 }, MAINTENANCE_SWEEP_INTERVAL_MS);
 maintenanceSweep.unref();
+
+/**
+ * THE TELEGRAM DESK SWEEP: reads each linked person's desk, raises each alert once under its business key, and sends what is
+ * raised and unsent. Fail-safe like the sweeps above: a tick that cannot run logs and waits for the next.
+ */
+let telegramSweepRunning = false;
+const telegramSweep = setInterval(() => {
+  if (telegramSweepRunning || !telegramDesk.on) return;
+  telegramSweepRunning = true;
+  void telegramDesk
+    .sweep()
+    .then(() => {
+      telegramSweepPasses += 1;
+      lastTelegramSweepAt = new Date().toISOString();
+    })
+    .catch((err) => app.log.error({ err }, 'svc-notify telegram desk sweep failed — alerts wait for the next tick'))
+    .finally(() => {
+      telegramSweepRunning = false;
+    });
+}, TELEGRAM_SWEEP_INTERVAL_MS);
+telegramSweep.unref();
 
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 
@@ -644,7 +799,7 @@ for (const consumer of pending) {
   }
   app.log.error(
     { subject: consumer.subject, durable: consumer.durable, reason: consumer.reason },
-    'svc-notify consumer cannot attach and NOTHING DECLARES WHY — notifications for this subject are dark. Wire its publisher, or record it in WIRING_SOCKETS with a reason (pnpm scan:events fails on an undeclared one, so this should never reach main)',
+    'svc-notify consumer cannot attach and NOTHING DECLARES WHY — notifications for this subject are dark. Wire its publisher, or record it in WIRING_SOCKETS with a reason',
   );
 }
 
@@ -668,6 +823,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     void (async () => {
       clearInterval(reaper);
       clearInterval(alertSweep);
+      clearInterval(alertWebhookWorker);
       for (const sub of subscriptions) await sub.unsubscribe().catch(() => undefined);
       await app.close();
       await bus.close();

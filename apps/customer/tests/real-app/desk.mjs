@@ -62,15 +62,54 @@ async function verifyPending() {
   }
 }
 
+/**
+ * How long Review and Submit may wait for their button; each answers in well under a second. A tab made with
+ * `browser.newContext()` has no action timeout and is not in the test's failure pictures, so an unbounded press whose
+ * button never comes waits out the whole test and keeps nothing. Bounded, the press fails while the tab is open, and the
+ * failure names what the page showed.
+ */
+const PRESS_MS = 60_000;
+
+/** What the verification page showed when a press did not land, read from the page: never fails, never asserts. */
+async function verificationShown(page) {
+  try {
+    const shown = await page.evaluate(() => {
+      const form = document.querySelector('form:has([name="kyc-country"])');
+      const review = [...(form?.querySelectorAll('button[type=submit]') ?? [])][0];
+      const texts = (selector) => [...document.querySelectorAll(selector)].map((el) => el.textContent?.trim().slice(0, 160));
+      return {
+        path: location.pathname + location.search,
+        form: form ? 'shown' : 'absent',
+        level: form?.querySelector('select')?.value ?? null,
+        country: form?.querySelector('[name="kyc-country"]')?.value ?? null,
+        countryValid: form?.querySelector('[name="kyc-country"]')?.checkValidity() ?? null,
+        reviewDisabled: review ? review.disabled : null,
+        dialogs: texts('[role=dialog], [role=alertdialog], dialog[open]'),
+        alerts: texts('[role=alert], .lt-refusal'),
+        signInPrompt: document.body.innerText.includes('Sign in to continue'),
+        attempts: document.querySelector('[data-testid="verification__attempts"]')?.getAttribute('data-state') ?? null,
+      };
+    });
+    return `verification page: ${JSON.stringify(shown)}`;
+  } catch (err) {
+    return `verification page unread: ${String(err?.message ?? err).split('\n')[0]}`;
+  }
+}
+
 /** The signed-in person asks for a verification level (Full unless named); the stack's two TEST operators approve it
  * through identity's own door. The cookies are cleared after, so the next sign-in carries the new tier. */
 export async function verify(page, who, level = 'Full') {
   await page.goto('/verification');
-  await page.getByLabel('Level to request').selectOption({ label: level });
-  await page.getByLabel('Country code').fill('DE');
-  await page.getByRole('button', { name: 'Review request' }).click();
-  await page.getByRole('button', { name: 'Submit this request' }).click();
-  await expect(page.getByText('Your reviewed request')).toBeVisible();
+  try {
+    await page.getByLabel('Level to request').selectOption({ label: level });
+    await page.getByLabel('Country code').fill('DE');
+    await page.getByRole('button', { name: 'Review request' }).click({ timeout: PRESS_MS });
+    await page.getByRole('button', { name: 'Submit this request' }).click({ timeout: PRESS_MS });
+    await expect(page.getByText('Your reviewed request')).toBeVisible();
+  } catch (err) {
+    err.message += `\n${await verificationShown(page)}`;
+    throw err;
+  }
   const { accounts, refused } = await verifyPending();
   expect(accounts.find((a) => a.handle === who.handle)?.tiers, JSON.stringify(refused)).toContain(level.toLowerCase());
   await signOutBrowser(page.context());
@@ -178,4 +217,15 @@ export function placements(page) {
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/orders') sent.push(request.postDataJSON());
   });
   return sent;
+}
+
+/**
+ * Opens Home's "How this is worked out", the total's own fold where its provenance lines sit (closed by default). With
+ * `within`, the fold of that total (Home can draw the partner's total before a wallet beside its own), else the first.
+ */
+export async function openHow(page, within) {
+  const scope =
+    within ?? page.locator('[data-testid="home-standing"], [data-testid="home-standing-before-wallet"], [data-testid="home-hero"]');
+  const fold = scope.locator('[data-testid="standing-worked-out"], [data-testid="home-worked-out"]').first();
+  if ((await fold.getAttribute('open')) === null) await fold.locator('summary').click();
 }

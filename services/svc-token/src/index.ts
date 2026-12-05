@@ -1,7 +1,9 @@
 import Fastify from 'fastify';
 import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
-import { createStepUpCheck, retainRawBody, s2sFromEnv } from '@intafaced/contracts';
+import { retainRawBody } from '@intafaced/contracts/raw-body';
+import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
+import { createStepUpCheck } from '@intafaced/contracts/step-up-check';
 import { buildEdgeContext } from './edge-context.js';
 import { JetStreamEventBus } from '@intafaced/events';
 import { formatAmount } from '@intafaced/ledger-client';
@@ -72,11 +74,8 @@ const bus = await JetStreamEventBus.connect({
 // (Doctrine §0.6). This client is the only path.
 // Per-service keys (S2S v3): unset S2S_AUTH_MODE leaves the ledger calls on the shared secret alone.
 const s2s = s2sFromEnv(env, 'svc-token');
-const ledger = createLedgerClient(
-  env.LEDGER_URL,
-  env.INTERNAL_SERVICE_SECRET,
-  s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
-);
+const s2sKey = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined;
+const ledger = createLedgerClient(env.LEDGER_URL, env.INTERNAL_SERVICE_SECRET, s2sKey);
 
 const governanceBps = readGovernanceParams({
   TOKEN_GOVERNANCE_QUORUM_BPS: env.TOKEN_GOVERNANCE_QUORUM_BPS,
@@ -85,12 +84,7 @@ const governanceBps = readGovernanceParams({
 
 // Signed votes (OWNER 108): identity checks each vote's signer. No IDENTITY_URL refuses every vote unavailable.
 const voteSignatures = env.IDENTITY_URL
-  ? createIdentityVoteSignatures(
-      env.IDENTITY_URL,
-      env.INTERNAL_SERVICE_SECRET,
-      globalThis.fetch,
-      s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
-    )
+  ? createIdentityVoteSignatures(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, globalThis.fetch, s2sKey)
   : undefined;
 
 const token = new TokenService(sql, ledger, bus, {
@@ -113,6 +107,7 @@ const yieldJob = {
   assetId: env.TOKEN_ASSET_ID,
   ledger,
   distributeRevenue: (input: Parameters<typeof token.distributeRevenue>[0]) => token.distributeRevenue(input),
+  claimedSources: (windowId: string) => token.claimedYieldSources(windowId),
 };
 
 const buybackJob = {
@@ -130,7 +125,7 @@ const buybackJob = {
 };
 
 const actionApprovals = env.IDENTITY_URL
-  ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET)
+  ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)
   : unwiredApprovalConsumer();
 
 // Identity's same-person step-up, spent by a governance role change. A blank IDENTITY_URL leaves it unwired: a role
@@ -196,7 +191,7 @@ app.get('/ready', async () =>
 registerInternalStake(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
-  accessOf: (userId) => token.accessOf(userId),
+  accessOf: (userId) => token.stakeAccessOf(userId),
   bodyBind,
   installRawBody: false,
 });

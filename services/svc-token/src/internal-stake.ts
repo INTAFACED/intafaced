@@ -42,14 +42,10 @@
  * conversion has to be `formatAmount`, so it belongs in the handler.
  */
 import type { FastifyInstance } from 'fastify';
-import {
-  DEFAULT_SERVICE_BODY_BIND_MODE,
-  retainRawBody,
-  verifyServiceRequest,
-  type ServiceAuthMode,
-  type ServiceVerifier,
-  type ServiceBodyBindMode,
-} from '@intafaced/contracts';
+import type { ServiceAuthMode, ServiceVerifier, ServiceBodyBindMode } from '@intafaced/contracts';
+import { retainRawBody } from '@intafaced/contracts/raw-body';
+import { DEFAULT_SERVICE_BODY_BIND_MODE } from '@intafaced/contracts/service-auth';
+import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import { formatAmount, type Amount, type AmountString } from '@intafaced/ledger-client';
 import type { AccessTier } from './economics/staking.js';
 
@@ -57,14 +53,15 @@ import type { AccessTier } from './economics/staking.js';
 export interface StakeAccess {
   readonly staked: Amount;
   readonly tier: AccessTier;
-  readonly feeDiscountBps: number;
+  /** Null while the fee-decay ladder is unpublished: the stake is still read, the discount is not invented. */
+  readonly feeDiscountBps: number | null;
 }
 
 /** Wire shape. Every money field is a decimal string — an `Amount` here is a typecheck failure. */
 export interface StakeAccessBody {
   readonly staked: AmountString;
   readonly tier: Omit<AccessTier, 'minStake'> & { readonly minStake: AmountString };
-  readonly feeDiscountBps: number;
+  readonly feeDiscountBps: number | null;
 }
 
 export interface InternalStakeDeps {

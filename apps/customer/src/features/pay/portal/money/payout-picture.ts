@@ -4,9 +4,9 @@ import type { PortalApi } from '../api';
 import { isNotLive } from '../refusal';
 import type { Approval } from '../schemas';
 import { approvalsBySettlement, tallyPayouts, type PayoutTally } from './model';
-import type { PayoutItem } from './schemas';
+import type { PayPayoutListItem as PayoutItem } from '@intafaced/contracts/pay-portal-reads';
 
-export const PAYOUT_STATUSES = ['pending', 'posted', 'paid_out', 'failed'] as const;
+const PAYOUT_STATUSES = ['pending', 'posted', 'paid_out', 'failed'] as const;
 export type PayoutStatus = (typeof PAYOUT_STATUSES)[number];
 
 /** Everything the payout counts are worked out from, read once so Settlements, Payouts and Balances can never disagree. */
@@ -38,6 +38,7 @@ async function readStatus(portal: PortalApi, merchantId: string, status: PayoutS
     data: {
       items: derived.data.items.map((s): PayoutItem => ({
         id: s.id,
+        merchantId: s.merchantId,
         window: s.window,
         assetId: s.assetId,
         gross: s.gross,
@@ -53,7 +54,7 @@ async function readStatus(portal: PortalApi, merchantId: string, status: PayoutS
   };
 }
 
-export async function loadPayoutPicture(portal: PortalApi, merchantId: string, signal: AbortSignal): Promise<ApiResult<PayoutPicture>> {
+async function loadPayoutPicture(portal: PortalApi, merchantId: string, signal: AbortSignal): Promise<ApiResult<PayoutPicture>> {
   const [reads, approvalRead] = await Promise.all([
     Promise.all(PAYOUT_STATUSES.map((status) => readStatus(portal, merchantId, status, signal))),
     portal.approvalPage(merchantId, {}, undefined, signal),

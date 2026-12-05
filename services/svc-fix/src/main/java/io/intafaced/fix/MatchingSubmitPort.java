@@ -6,6 +6,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -18,6 +20,12 @@ public final class MatchingSubmitPort {
     public static final String BASE_URL_ENV = "MATCHING_BASE_URL";
     public static final String COMPID_ACCOUNT_JSON_ENV = "FIX_COMPID_ACCOUNT_JSON";
     public static final String SERVICE_SECRET_ENV = ServiceAuth.SECRET_ENV;
+    /**
+     * The operator's off switch for FIX order entry, mirroring the {@code fix.gateway} flag in
+     * packages/config/src/flags.ts. Read once at boot; unset is on. {@code 0}, {@code false}, {@code off} or
+     * {@code no} turns new orders away before matching sees them, while matching keeps serving every other door.
+     */
+    public static final String GATEWAY_ENABLED_ENV = "FIX_GATEWAY_ENABLED";
     public static final String AUDIENCE = "svc-matching";
     static final String CONTENT_TYPE_JSON = "application/json";
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
@@ -28,11 +36,33 @@ public final class MatchingSubmitPort {
         record Response(int status, String body) {}
     }
 
+    /**
+     * The market lifecycle admission proof matching requires on every submit, as its JSON object, or null when there is
+     * none for this order. svc-fix never invents one: with no source every order is refused before any POST. A source
+     * that is told no (a halted market) throws {@link Refused} with the owner's own code, and the order is refused by it.
+     * The order goes to the market the proof's snapshot names, which matching requires the route to match.
+     */
+    public interface LifecycleProof {
+        String json(MatchingOrderCommand command);
+
+        /** The lifecycle owner refused this order, by its own code. */
+        final class Refused extends RuntimeException {
+            public final String code;
+
+            public Refused(String code, String message) {
+                super(message);
+                this.code = code;
+            }
+        }
+    }
+
     private final String matchingBaseUrl;
     private final String compIdAccountJson;
     private final String internalServiceSecret;
     private final ServiceKeys.Outbound outbound;
     private final Transport transport;
+    private final boolean gatewayEnabled;
+    private LifecycleProof lifecycleProof;
 
     public MatchingSubmitPort(String matchingBaseUrl, String compIdAccountJson, Transport transport) {
         this(matchingBaseUrl, compIdAccountJson, null, transport);
@@ -54,6 +84,18 @@ public final class MatchingSubmitPort {
             String internalServiceSecret,
             ServiceKeys.Outbound outbound,
             Transport transport) {
+        this(matchingBaseUrl, compIdAccountJson, internalServiceSecret, outbound, transport, true);
+    }
+
+    /** @param gatewayEnabled false refuses every new order with {@code fix_gateway_off} before any POST. */
+    public MatchingSubmitPort(
+            String matchingBaseUrl,
+            String compIdAccountJson,
+            String internalServiceSecret,
+            ServiceKeys.Outbound outbound,
+            Transport transport,
+            boolean gatewayEnabled) {
+        this.gatewayEnabled = gatewayEnabled;
         this.matchingBaseUrl = matchingBaseUrl;
         this.compIdAccountJson = compIdAccountJson;
         this.internalServiceSecret = internalServiceSecret;
@@ -61,20 +103,45 @@ public final class MatchingSubmitPort {
         this.transport = transport;
     }
 
+    /** Sets where the lifecycle proof comes from; none set refuses every order with {@code matching_lifecycle_proof_unavailable}. */
+    public MatchingSubmitPort withLifecycleProof(LifecycleProof source) {
+        this.lifecycleProof = source;
+        return this;
+    }
+
     public static MatchingSubmitPort fromEnv() {
         return fromEnv(System.getenv());
     }
 
+    /** The live port: its lifecycle proofs come from svc-trade at {@code TRADE_URL} ({@link TradeLifecycleProof}). */
     public static MatchingSubmitPort fromEnv(Map<String, String> env) {
+        ServiceKeys.Outbound outbound = ServiceKeys.outboundFromEnv(env, ServiceAuth.SERVICE_NAME);
+        Transport transport = jdkTransport();
         return new MatchingSubmitPort(
-                env.get(BASE_URL_ENV),
-                env.get(COMPID_ACCOUNT_JSON_ENV),
-                env.get(SERVICE_SECRET_ENV),
-                ServiceKeys.outboundFromEnv(env, ServiceAuth.SERVICE_NAME),
-                jdkTransport());
+                        env.get(BASE_URL_ENV),
+                        env.get(COMPID_ACCOUNT_JSON_ENV),
+                        env.get(SERVICE_SECRET_ENV),
+                        outbound,
+                        transport,
+                        gatewayEnabled(env.get(GATEWAY_ENABLED_ENV)))
+                .withLifecycleProof(new TradeLifecycleProof(
+                        env.get(TradeLifecycleProof.TRADE_URL_ENV), env.get(SERVICE_SECRET_ENV), outbound, transport));
+    }
+
+    /** Unset or blank is on; {@code 0}, {@code false}, {@code off}, {@code no} (any case) is off; anything else is on. */
+    static boolean gatewayEnabled(String raw) {
+        if (raw == null) return true;
+        String v = raw.trim().toLowerCase(java.util.Locale.ROOT);
+        return !(v.equals("0") || v.equals("false") || v.equals("off") || v.equals("no"));
     }
 
     public MatchingSubmitResult submit(MatchingOrderCommand command) {
+        if (!gatewayEnabled) {
+            return MatchingSubmitResult.refuse(
+                    "fix_gateway_off",
+                    "FIX order entry is switched off (FIX_GATEWAY_ENABLED); no order was sent to matching",
+                    false);
+        }
         if (command.tif == null || command.tif.isBlank()) {
             return MatchingSubmitResult.refuse("tif_missing", "TimeInForce is missing; svc-fix does not invent GTC", false);
         }
@@ -112,8 +179,34 @@ public final class MatchingSubmitPort {
                     "INTERNAL_SERVICE_SECRET is blank; svc-fix does not POST unsigned matching orders",
                     false);
         }
-        String path = "/markets/" + URLEncoder.encode(command.symbol, StandardCharsets.UTF_8).replace("+", "%20") + "/orders";
-        String body = submitJson(command, accountId);
+        String proof;
+        try {
+            proof = lifecycleProof == null ? null : lifecycleProof.json(command);
+        } catch (LifecycleProof.Refused refused) {
+            return MatchingSubmitResult.refuse(refused.code, refused.getMessage(), false);
+        }
+        if (proof == null || proof.isBlank()) {
+            return MatchingSubmitResult.refuse(
+                    "matching_lifecycle_proof_unavailable",
+                    "svc-fix has no market lifecycle admission proof for this order; matching requires one and svc-fix does not invent it",
+                    false);
+        }
+        proof = proof.trim();
+        if (!proof.startsWith("{") || !proof.endsWith("}")) {
+            return MatchingSubmitResult.refuse(
+                    "matching_lifecycle_proof_unavailable",
+                    "the market lifecycle admission proof is not a JSON object; svc-fix does not send it",
+                    false);
+        }
+        String marketId = Json.unquote(Json.member(Json.member(proof, "snapshot"), "marketId"));
+        if (marketId == null || marketId.isEmpty()) {
+            return MatchingSubmitResult.refuse(
+                    "matching_lifecycle_proof_unavailable",
+                    "the market lifecycle admission proof names no market; svc-fix does not send it",
+                    false);
+        }
+        String path = "/markets/" + URLEncoder.encode(marketId, StandardCharsets.UTF_8).replace("+", "%20") + "/orders";
+        String body = submitJson(command, accountId, proof);
         String url = base + path;
         Map<String, String> headers = new LinkedHashMap<>();
         if (outbound != null) {
@@ -181,10 +274,36 @@ public final class MatchingSubmitPort {
         return MatchingSubmitResult.accepted(new MatchingAck(true, sequence), httpSent);
     }
 
-    static String submitJson(MatchingOrderCommand command, String accountId) {
+    /**
+     * The GUID matching keys the order by, from the business key {@code fix:<SenderCompID>:<ClOrdID>} (a name-based
+     * UUID, version 5 layout over SHA-1 of its UTF-8 bytes), byte for byte the TypeScript port's {@code fixOrderId}. The
+     * same order from the same session always maps to the same id, so a resend cannot place it twice, and two sessions'
+     * equal ClOrdIDs never collide.
+     */
+    static String fixOrderId(String senderCompId, String clOrdId) {
+        byte[] hash;
+        try {
+            hash = MessageDigest.getInstance("SHA-1")
+                    .digest(("fix:" + (senderCompId == null ? "" : senderCompId) + ":" + clOrdId).getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-1 is required by every Java runtime", e);
+        }
+        hash[6] = (byte) ((hash[6] & 0x0f) | 0x50);
+        hash[8] = (byte) ((hash[8] & 0x3f) | 0x80);
+        StringBuilder hex = new StringBuilder(36);
+        for (int i = 0; i < 16; i++) {
+            if (i == 4 || i == 6 || i == 8 || i == 10) {
+                hex.append('-');
+            }
+            hex.append(Character.forDigit((hash[i] >> 4) & 0xf, 16)).append(Character.forDigit(hash[i] & 0xf, 16));
+        }
+        return hex.toString();
+    }
+
+    static String submitJson(MatchingOrderCommand command, String accountId, String lifecycleProofJson) {
         StringBuilder sb = new StringBuilder(256);
         sb.append('{');
-        sb.append("\"orderId\":").append(Json.string(command.clOrdId));
+        sb.append("\"orderId\":").append(Json.string(fixOrderId(command.senderCompId, command.clOrdId)));
         sb.append(",\"accountId\":").append(Json.string(accountId));
         sb.append(",\"type\":").append(Json.string(command.ordType));
         sb.append(",\"side\":").append(Json.string(command.side));
@@ -196,6 +315,7 @@ public final class MatchingSubmitPort {
             sb.append(Json.string(command.price));
         }
         sb.append(",\"tif\":").append(Json.string(command.tif));
+        sb.append(",\"lifecycleProof\":").append(lifecycleProofJson);
         sb.append('}');
         return sb.toString();
     }

@@ -1,9 +1,7 @@
 import { defineCopy } from '../../../../shared/i18n';
 import { mergeCopy } from '../copy-merge';
 import { portalCopy as sharedPortalCopy } from '../copy';
-import { w3cCopy as sharedW3cCopy } from '../w3c-copy';
 import { extensionCopy as sharedExtensionCopy } from '../extension-copy';
-import { layoutCopy as sharedLayoutCopy } from '../home-layout/copy';
 
 /**
  * Words only the settings pages use. Add new settings wording here, never in the shared copy files. A key lives in this
@@ -246,7 +244,8 @@ const en = {
   feedNoMatchTitle: 'Nothing matches',
   feedNoMatchBody: 'No messages match this filter. Clear it to see everything.',
   prefsTitle: 'What you want to hear about',
-  prefsBody: 'Turn a kind off to stop new messages of that kind. Existing messages stay.',
+  prefsBody:
+    'These choices are yours alone: everyone on the team keeps their own. Turn a kind off and its messages leave your feed and your unread count.',
   inAppOnly: 'Messages show here in the portal only. Nothing is sent by email or text.',
   inApp: 'Show in the portal',
   fThreshold: 'Alert when a limit reaches',
@@ -294,9 +293,9 @@ const en = {
     'You can read this preference but not change it: changing it needs the manage notifications permission (notifications.manage), which your role doesn’t have. Ask the account owner or an admin.',
   prefWaitingAccess: 'We are still checking your role on this account, so this can’t be changed right now.',
   prefHistoryBody:
-    'Every change to these preferences: what it was set to, who made it and when. Changes saved before this history was kept are not listed.',
+    'Every change you made to your own preferences: what it was set to and when. Changes saved before this history was kept are not listed.',
   prefHistoryEmptyTitle: 'No changes yet',
-  prefHistoryEmptyBody: 'Every kind is on until someone on the team changes it.',
+  prefHistoryEmptyBody: 'Every kind is on for you until you change it.',
   prefTurnedOn: '{kind} turned on',
   prefTurnedOff: '{kind} turned off',
   prefTurnedOnAt: '{kind} turned on, alert at {threshold}',
@@ -341,6 +340,4 @@ export const settingsMessages: Record<string, string> = en;
 
 /** The four catalogs the pages already read, each merged with this package's words. */
 export const portalCopy = mergeCopy(sharedPortalCopy, settingsCopy, en);
-export const w3cCopy = mergeCopy(sharedW3cCopy, settingsCopy, en);
 export const extensionCopy = mergeCopy(sharedExtensionCopy, settingsCopy, en);
-export const layoutCopy = mergeCopy(sharedLayoutCopy, settingsCopy, en);

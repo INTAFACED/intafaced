@@ -14,7 +14,8 @@
  *   anything is sent; while the owner has not set the distance, a drag refuses and nothing is sent.
  * - While the market is halted, not open or unreadable, every order control on the chart is disabled and names why.
  */
-import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { chartValue } from '../../../shared/chart-value';
 import { createPortal } from 'react-dom';
 import { useDataEnv } from '../../../data/hooks';
 import { fmtAmount, fmtPrice } from '../../../data/format';
@@ -29,7 +30,11 @@ import { forgetReviewId, reviewIdFor } from '../../trade/desk/review-id';
 import type { ChartHost } from '../chart-host';
 import { chartsCopy } from '../copy';
 import { OWNER_VALUE_UNSET } from '../owner-values';
+import { ChartLookContext, drawsOrderKind } from '../chart-look';
 import { onTick, protectionCheck, samePrice, snapToTick } from './chart-orders';
+import './chart-trading.css';
+import { boxColours } from '../../../shared/box-colours';
+import { pricePane, useChartOverlay, type PricePaneHost } from '../../../shared/chart-overlay';
 
 type Side = 'buy' | 'sell';
 type Note = { tone: 'good' | 'bad'; text: string; code?: string };
@@ -37,7 +42,7 @@ type Move =
   | { stage: 'protect'; order: Order; price: string; distance: string; limit: string }
   | { stage: 'review'; order: Order; price: string; draft: Draft; preview: Preview };
 
-export const ORDER_ENTRY_REFUSED = 'trade.chart.order_entry_refused' as const;
+const ORDER_ENTRY_REFUSED = 'trade.chart.order_entry_refused' as const;
 
 export interface ChartTradingProps {
   host: ChartHost | null;
@@ -57,24 +62,10 @@ export interface ChartTradingProps {
 /** A pointer that moves less than this many pixels between down and up is a click on the line, not a drag. */
 const DRAG_MIN_PX = 4;
 
-const isLineOrder = (order: Order, symbol: string) =>
+const isLineOrder = (order: Order, symbol: string): order is Order & { price: string } =>
   order.symbol === symbol && order.type === 'limit' && order.price !== null && order.price !== undefined;
 
-/**
- * Where the price pane sits in the chart, from the host's top: the panes above it (a study moved up) and their separators.
- * The library measures a pane's coordinates from that pane's own top, and the overlay is laid over the whole host.
- */
-export function pricePane(host: ChartHost): { index: number; top: number; height: number } {
-  const index = host.main.getPane().paneIndex();
-  const panes = host.chart.panes();
-  let top = 0;
-  for (const pane of panes) if (pane.paneIndex() < index) top += pane.getHeight() + PANE_SEPARATOR_PX;
-  const height = panes.find((pane) => pane.paneIndex() === index)?.getHeight() ?? 0;
-  return { index, top, height };
-}
-
-/** The library draws one pixel between panes. */
-const PANE_SEPARATOR_PX = 1;
+export { pricePane, type PricePaneHost };
 
 export function ChartTrading({
   host,
@@ -102,47 +93,34 @@ export function ChartTrading({
   const [menu, setMenu] = useState<{ x: number; y: number; price: string } | null>(null);
   const [drag, setDrag] = useState<{ id: string; y: number; from: number } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [, setFrame] = useState(0);
   const priceField = useRef<HTMLInputElement>(null);
   const locked = refusal !== null || replaying;
   const signedIn = userId !== null;
 
+  const look = useContext(ChartLookContext);
+  const drawsLimits = drawsOrderKind(look, 'limit');
   const lineOrders = useMemo(
-    () => (openOrders.status === 'ready' ? openOrders.data.filter((order) => isLineOrder(order, market.symbol)) : []),
-    [openOrders, market.symbol],
+    () =>
+      openOrders.status === 'ready' && drawsLimits
+        ? openOrders.data.filter((order): order is Order & { price: string } => isLineOrder(order, market.symbol))
+        : [],
+    [openOrders, market.symbol, drawsLimits],
   );
   // An order's hold moves the balance too: every private list is read again, not only the open orders.
   const refreshOrders = useRefreshPrivate();
 
-  // The overlays follow the chart: redrawn on a pan, a zoom, a resize and while the price scale moves with new bars.
-  useEffect(() => {
-    if (!host || !signedIn) return;
-    let queued = false;
-    const redraw = () => {
-      if (queued) return;
-      queued = true;
-      requestAnimationFrame(() => {
-        queued = false;
-        setFrame((n) => n + 1);
-      });
-    };
-    const onMove = (param: { point?: { x: number; y: number }; paneIndex?: number }) => {
-      redraw();
-      if (!param.point) return;
+  useChartOverlay(signedIn ? host : null, {
+    onCrosshair: (param) => {
+      if (!host || !param.point) return;
       // Only the price pane names a price: over the volume or a study pane the plus button goes away.
       const pane = pricePane(host);
       if (param.paneIndex !== undefined && param.paneIndex !== pane.index) return setCursor(null);
       const at = host.main.coordinateToPrice(param.point.y);
       const snapped = at === null ? null : snapToTick(at, host.tickSize);
       setCursor(snapped ? { y: pane.top + param.point.y, price: snapped } : null);
-    };
-    host.chart.subscribeCrosshairMove(onMove);
-    host.chart.timeScale().subscribeVisibleLogicalRangeChange(redraw);
-    const resize = new ResizeObserver(redraw);
-    resize.observe(host.element);
-    const timer = window.setInterval(redraw, 1000);
-    const onContext = (event: MouseEvent) => {
-      event.preventDefault();
+    },
+    onContextMenu: (event) => {
+      if (!host) return;
       const box = host.element.getBoundingClientRect();
       const y = event.clientY - box.top;
       const pane = pricePane(host);
@@ -150,16 +128,8 @@ export function ChartTrading({
       const at = host.main.coordinateToPrice(y - pane.top);
       const snapped = at === null ? null : snapToTick(at, host.tickSize);
       if (snapped) setMenu({ x: event.clientX - box.left, y, price: snapped });
-    };
-    host.element.addEventListener('contextmenu', onContext);
-    return () => {
-      host.chart.unsubscribeCrosshairMove(onMove);
-      host.chart.timeScale().unsubscribeVisibleLogicalRangeChange(redraw);
-      resize.disconnect();
-      window.clearInterval(timer);
-      host.element.removeEventListener('contextmenu', onContext);
-    };
-  }, [host, signedIn]);
+    },
+  });
 
   const projected = open && signedIn && !locked && onTick(price, market.tickSize) ? price : null;
 
@@ -167,13 +137,13 @@ export function ChartTrading({
   const lineKey = `${projected ?? ''}|${side}|${lineOrders.map((o) => `${o.id}:${o.price}:${o.remaining}`).join(',')}`;
   useEffect(() => {
     if (!host) return;
-    const css = getComputedStyle(document.documentElement);
-    const colour = (s: Side) => css.getPropertyValue(s === 'buy' ? '--if-up' : '--if-down').trim();
+    const read = boxColours(host.element);
+    const colour = (s: Side) => read(s === 'buy' ? '--if-up' : '--if-down');
     const lines: unknown[] = [];
     if (projected)
       lines.push(
         host.main.createPriceLine({
-          price: Number(projected),
+          price: chartValue(projected),
           color: colour(side),
           lineWidth: 1,
           lineStyle: 2,
@@ -184,7 +154,7 @@ export function ChartTrading({
     for (const order of lineOrders)
       lines.push(
         host.main.createPriceLine({
-          price: Number(order.price),
+          price: chartValue(order.price),
           color: colour(order.side),
           lineWidth: 2,
           lineStyle: 0,
@@ -193,14 +163,14 @@ export function ChartTrading({
         }),
       );
     // The price scale takes in every line, so an order far from the bars is still on the chart to read and to drag.
-    const prices = [projected, ...lineOrders.map((order) => order.price)].filter((p): p is string => !!p).map(Number);
+    const prices = [projected, ...lineOrders.map((order) => order.price)].filter((p): p is string => !!p).map((p) => chartValue(p));
     if (prices.length > 0)
       host.main.applyOptions({
         autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
           const base = original();
           const low = Math.min(...prices, base?.priceRange.minValue ?? Infinity);
           const high = Math.max(...prices, base?.priceRange.maxValue ?? -Infinity);
-          return { ...(base ?? {}), priceRange: { minValue: low, maxValue: high } };
+          return { ...base, priceRange: { minValue: low, maxValue: high } };
         },
       });
     return () => {
@@ -405,7 +375,7 @@ export function ChartTrading({
   const stage = host?.element.parentElement ?? null;
   const paneTop = host ? pricePane(host).top : 0;
   const yOf = (value: string | null | undefined) => {
-    const y = host && value ? host.main.priceToCoordinate(Number(value)) : null;
+    const y = host && value ? host.main.priceToCoordinate(chartValue(value)) : null;
     return y === null ? null : paneTop + y;
   };
   const projectedY = yOf(projected);
@@ -500,13 +470,13 @@ export function ChartTrading({
 
   if (!signedIn)
     return (
-      <div className="ct-bar" data-testid="chart-trading">
+      <div className="lt-toolbar" data-testid="chart-trading">
         <p className="cw-note">{t('Chart trading signed out')}</p>
       </div>
     );
 
   return (
-    <div className="ct-bar" data-testid="chart-trading" data-locked={locked ? 'true' : 'false'}>
+    <div className="lt-toolbar" data-testid="chart-trading" data-locked={locked ? 'true' : 'false'}>
       {overlay}
       {refusal === null && replaying && (
         <p className="cw-note" role="status" data-testid="chart-trading-replay">
@@ -569,7 +539,7 @@ export function ChartTrading({
         </form>
       )}
       {review && (
-        <div className="ct-review" role="dialog" aria-label={t('Chart review order')} data-testid="chart-order-review">
+        <div className="lt-toolbar" role="dialog" aria-label={t('Chart review order')} data-testid="chart-order-review">
           <p>
             {t('Chart review line', {
               side: t(review.draft.side === 'buy' ? 'Buy' : 'Sell'),
@@ -600,7 +570,7 @@ export function ChartTrading({
         </button>
       )}
       {move?.stage === 'protect' && (
-        <div className="ct-review" role="alertdialog" aria-label={t('Chart protection title')} data-testid="chart-protection">
+        <div className="lt-toolbar" role="alertdialog" aria-label={t('Chart protection title')} data-testid="chart-protection">
           <p>{t('Chart protection ask', { price: fmtPrice(move.price, market.tickSize), distance: move.distance, limit: move.limit })}</p>
           <button type="button" disabled={busy || locked} onClick={() => void run(() => reviewMove(move.order, move.price))}>
             {t('Chart protection continue')}
@@ -611,7 +581,7 @@ export function ChartTrading({
         </div>
       )}
       {move?.stage === 'review' && (
-        <div className="ct-review" role="dialog" aria-label={t('Chart review move')} data-testid="chart-move-review">
+        <div className="lt-toolbar" role="dialog" aria-label={t('Chart review move')} data-testid="chart-move-review">
           <p>
             {t('Chart move line', {
               side: t(move.order.side === 'buy' ? 'Buy' : 'Sell'),

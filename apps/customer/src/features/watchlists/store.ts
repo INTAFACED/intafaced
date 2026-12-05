@@ -7,17 +7,23 @@
  * never an empty record that a write would then overwrite from version 0.
  * A refusal from the owner's caps (or a blank cap) comes back with its identity code, so the screen can say why nothing was saved.
  */
+import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { z, type ZodType } from 'zod';
 import {
+  SAVED_SCREENS_NAMESPACE,
   savedScreensPreferenceSchema,
+  savedScreensRequestId,
   watchlistsRequestId,
   watchlistsPreferenceSchema,
   WATCHLISTS_NAMESPACE,
+  type SavedScreensValue,
   type WatchlistsValue,
 } from '@intafaced/contracts/watchlists-preferences';
-import { useSession } from '../session/session';
+import { useSession } from '../session';
 import { rebaseAndWrite, type CommitOutcome, type RecordIo, type RecordUpdate } from './rebase';
+import { callAs } from '../../shared/api';
+import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 
 export type RecordStatus = 'loading' | 'ready' | 'signed-out' | 'error';
 export type { CommitOutcome, RecordUpdate } from './rebase';
@@ -35,7 +41,7 @@ export interface RecordStore<T> {
 /** The stored reply of a set: the record as the account now holds it, with the outcome. */
 export const watchlistsStoredSchema = watchlistsPreferenceSchema.extend({ outcome: z.literal('stored') });
 /** The stored reply of a saved-screens set (`trade.screens`). */
-export const savedScreensStoredSchema = savedScreensPreferenceSchema.extend({ outcome: z.literal('stored') });
+const savedScreensStoredSchema = savedScreensPreferenceSchema.extend({ outcome: z.literal('stored') });
 
 /** The code inside a refusal: the identity code the service sent (`identity.watchlist_cap_exceeded`), else 'not-saved'. */
 export function refusalCode(message: string | undefined): string {
@@ -44,7 +50,7 @@ export function refusalCode(message: string | undefined): string {
 }
 
 /** One account record (a namespace), read and written with compare-and-set. `read` checks a get; `stored` checks a set's reply. */
-export function useAccountRecord<T>(
+function useAccountRecord<T extends JsonValue>(
   namespace: string,
   schemas: { read: ZodType<{ version: number; value: T | null }>; stored: ZodType<{ version: number; value: T | null }> },
   requestId: (userId: string, ifVersion: number, value: T) => string,
@@ -82,7 +88,7 @@ export function useAccountRecord<T>(
       return;
     }
     setStatus('loading');
-    void api.query('identity', 'preferences.get', { namespace }, schemas.read).then((result) => {
+    void callAs(api, IDENTITY_PREFERENCES_GET, { namespace }, schemas.read).then((result) => {
       if (result.ok) adopt(result.data.version, result.data.value);
       else {
         ready.current = false;
@@ -99,13 +105,13 @@ export function useAccountRecord<T>(
     if (!ready.current) return { ok: false, code: 'not-loaded' };
     const io: RecordIo<T> = {
       read: async () => {
-        const result = await api.query('identity', 'preferences.get', { namespace }, schemas.read);
+        const result = await callAs(api, IDENTITY_PREFERENCES_GET, { namespace }, schemas.read);
         return result.ok ? { version: result.data.version, value: result.data.value } : null;
       },
       write: async (next, ifVersion) => {
-        const result = await api.mutate(
-          'identity',
-          'preferences.set',
+        const result = await callAs(
+          api,
+          IDENTITY_PREFERENCES_SET,
           { namespace, value: next, ifVersion, clientRequestId: requestId(userId, ifVersion, next) },
           schemas.stored,
         );
@@ -156,6 +162,16 @@ export function useWatchlists(): RecordStore<WatchlistsValue> {
     WATCHLISTS_NAMESPACE,
     { read: watchlistsPreferenceSchema, stored: watchlistsStoredSchema },
     watchlistsRequestId,
+    [],
+  );
+}
+
+/** The account's saved screens (`trade.screens`, C-alerts-scan-07). */
+export function useSavedScreens(): RecordStore<SavedScreensValue> {
+  return useAccountRecord<SavedScreensValue>(
+    SAVED_SCREENS_NAMESPACE,
+    { read: savedScreensPreferenceSchema, stored: savedScreensStoredSchema },
+    savedScreensRequestId,
     [],
   );
 }

@@ -19,6 +19,7 @@ import type { SlotEntitlementSource, VendorEntitlement } from '../stake-source.j
 import type { AffiliateMarketFeeLeg } from '../affiliate-accrue.js';
 import { CommerceService } from './commerce-service.js';
 import type { PurchaseHoldConfig } from './held-purchase.js';
+import { marketLedgerOver } from '../ledger-client.js';
 
 /**
  * MC-market-02 (J-more-catalogue-02 #4 to #6): a purchase held until its refund window ends, then released to the seller
@@ -63,7 +64,7 @@ describe('market held purchase (MC-market-02)', () => {
   let sweepErrors: Array<{ purchaseId: string; err: unknown }>;
 
   const service = (hold: PurchaseHoldConfig | undefined, clock: () => Date = () => now) =>
-    new CommerceService(sql, vendors, ledger, {
+    new CommerceService(sql, vendors, marketLedgerOver(ledger), {
       commissionBps: 500,
       hold,
       now: clock,

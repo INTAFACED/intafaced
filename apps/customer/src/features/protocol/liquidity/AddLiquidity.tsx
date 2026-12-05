@@ -1,18 +1,24 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+// volt-room: /dex/pools/:poolId/add
+import { useId, useMemo, useState } from 'react';
 import type { LiquidityQuoteAdd, LiquidityQuoteSwapAdd } from '@intafaced/contracts/protocol-liquidity';
+import { Button, Checkbox, Field } from '@intafaced/ui/lit';
+import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { usePreferences } from '../../../shared/preferences';
+import type { ApiResult } from '../../../shared/api';
+import { useNow, useWhenSet } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
 import { ServiceOffNotice } from '../../../shared/service-off';
-import { Button, Field, Loading, Panel } from '../../../shared/ui';
-import { useApi } from '../../session/session';
+import { useApi } from '../../session';
 import { createProtocolApi } from '../api';
 import { networkLabel } from '../blockers';
-import { WatchShell } from '../watch/AddressPage';
+import { Banner } from '../volt/frame';
+import { Loading, Panel } from '../volt/parts';
+import { watchCopy } from '../watch/copy';
 import { APP_CHAIN_ID } from '../wallet/eip1193';
 import { liquidityCopy } from './copy';
 import { amountText, bpsPercent, toUnits } from './format';
-import { isNoNetwork, plainReason, refusalCode } from './liquidity-api';
+import { isNoNetwork, plainReason } from './liquidity-api';
 import { NoWalletNote, useLiquiditySigning } from './signing';
 
 const SHARE_DECIMALS = 18;
@@ -44,9 +50,7 @@ export function AddLiquidity({ pool }: { pool: string }) {
   const [single, setSingle] = useState<'0' | '1'>('0');
   const [singleAmount, setSingleAmount] = useState('');
   const [minShares, setMinShares] = useState('');
-  const [quoted, setQuoted] = useState<Quoted | null>(null);
   const [refresh, setRefresh] = useState(0);
-  const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [noNetwork, setNoNetwork] = useState(false);
@@ -68,43 +72,43 @@ export function AddLiquidity({ pool }: { pool: string }) {
 
   // The quote, read again whenever the offer changes or the person refreshes it.
   const quoteKey = oneToken ? `one:${single}:${singleUnits ?? ''}` : `pair:${units0 ?? ''}:${units1 ?? ''}`;
-  useEffect(() => {
-    setQuoted(null);
-    if (!row) return;
-    const controller = new AbortController();
-    const at = Date.now();
-    const read = oneToken
-      ? singleUnits !== null && singleToken
-        ? liquidity
-            .quoteSwapAdd({ pool: row.pool, tokenIn: singleToken.address, amountIn: singleUnits.toString() }, controller.signal)
-            .then((answer) => (answer.ok ? ({ kind: 'one', quote: answer.data, at } as Quoted) : answer))
-        : null
-      : units0 !== null && units1 !== null
-        ? liquidity
-            .quoteAdd({ pool: row.pool, amount0Desired: units0.toString(), amount1Desired: units1.toString() }, controller.signal)
-            .then((answer) => (answer.ok ? ({ kind: 'pair', quote: answer.data, at } as Quoted) : answer))
-        : null;
-    void read?.then((answer) => {
-      if (controller.signal.aborted) return;
-      if ('kind' in answer) {
-        setQuoted(answer);
-        // Each new quote suggests its own minimum: the quoted shares less the owner's slippage ceiling.
-        setMinShares(
-          ceilingBps === null
-            ? ''
-            : amountText((BigInt(answer.quote.shares) * BigInt(10_000 - ceilingBps)) / 10_000n, SHARE_DECIMALS, SHARE_DECIMALS),
-        );
-        setProblem(null);
-      } else if (isNoNetwork(answer)) setNoNetwork(true);
-      else setProblem(t('refused', { reason: plainReason(answer.message) }));
-    });
-    return () => controller.abort();
-  }, [row?.pool, quoteKey, refresh, ceilingBps]); // eslint-disable-line react-hooks/exhaustive-deps
+  const quote = useResource(
+    (signal): Promise<ApiResult<Quoted | null>> => {
+      const at = Date.now();
+      if (!row) return Promise.resolve({ ok: true, data: null });
+      const read = oneToken
+        ? singleUnits !== null && singleToken
+          ? liquidity
+              .quoteSwapAdd({ pool: row.pool, tokenIn: singleToken.address, amountIn: singleUnits.toString() }, signal)
+              .then((answer) => (answer.ok ? { ok: true as const, data: { kind: 'one', quote: answer.data, at } as Quoted } : answer))
+          : null
+        : units0 !== null && units1 !== null
+          ? liquidity
+              .quoteAdd({ pool: row.pool, amount0Desired: units0.toString(), amount1Desired: units1.toString() }, signal)
+              .then((answer) => (answer.ok ? { ok: true as const, data: { kind: 'pair', quote: answer.data, at } as Quoted } : answer))
+          : null;
+      return read ?? Promise.resolve({ ok: true, data: null });
+    },
+    `liquidity:add:quote:${row?.pool ?? ''}:${quoteKey}:${refresh}:${ceilingBps ?? ''}`,
+  );
+  const quoted = quote.resource.status === 'ready' ? quote.resource.data : null;
+  useWhenSet(quote.resource.status === 'loading' ? null : quote.resource, (answer) => {
+    if (answer.status === 'ready') {
+      if (!answer.data) return;
+      // Each new quote suggests its own minimum: the quoted shares less the owner's slippage ceiling.
+      setMinShares(
+        ceilingBps === null
+          ? ''
+          : amountText((BigInt(answer.data.quote.shares) * BigInt(10_000 - ceilingBps)) / 10_000n, SHARE_DECIMALS, SHARE_DECIMALS),
+      );
+      setProblem(null);
+    } else if (answer.status === 'failed') {
+      if (isNoNetwork(answer.failure)) setNoNetwork(true);
+      else setProblem(t('refused', { reason: plainReason(answer.failure.message) }));
+    }
+  });
 
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useNow(1000);
   const ttl = quoted ? quoted.quote.quoteTtlSeconds : null;
   const left = quoted && ttl !== null ? Math.max(0, Math.ceil((quoted.at + ttl * 1000 - now) / 1000)) : null;
   const stale = left === 0;
@@ -207,104 +211,127 @@ export function AddLiquidity({ pool }: { pool: string }) {
   const network = networkLabel(APP_CHAIN_ID).name;
   const title = token0 && token1 ? `${t('addTitle')}: ${token0.symbol} / ${token1.symbol} · ${bpsPercent(row!.feeBps)}%` : t('addTitle');
   return (
-    <WatchShell title={title} description={t('network', { network })}>
-      {signing.panel}
-      <Panel title={t('addTitle')}>
-        {!wallet.address && <NoWalletNote t={t} />}
-        {(noNetwork || (pairs.resource.status === 'failed' && isNoNetwork(pairs.resource.failure))) && (
-          <ServiceOffNotice code="rail.crypto" action={t('addTitle')} role="status" />
-        )}
-        {pairs.resource.status === 'loading' && <Loading label={t('addTitle')} />}
-        {pairs.resource.status === 'ready' && !row && <p role="status">{t('positionUnread', { reason: pool })}</p>}
-        <form
-          aria-label={t('addTitle')}
-          className="protocol-quote"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void add();
-          }}
-        >
-          <label className="field field--check" htmlFor={toggleId}>
-            <input id={toggleId} type="checkbox" checked={oneToken} onChange={(event) => setOneToken(event.target.checked)} />
-            <span>{t('swapAddToggle')}</span>
-          </label>
-          {!oneToken ? (
-            <>
-              <Field label={token0?.name ?? '—'} inputMode="decimal" value={amount0} onChange={(event) => setAmount0(event.target.value)} />
-              <Field label={token1?.name ?? '—'} inputMode="decimal" value={amount1} onChange={(event) => setAmount1(event.target.value)} />
-              {quoted?.kind === 'pair' && token0 && token1 && (
-                <>
-                  <p className="numeric" data-testid="pulled">
-                    {t('pulled', {
-                      amount0: amountText(quoted.quote.amount0, token0.decimals),
-                      symbol0: token0.name,
-                      amount1: amountText(quoted.quote.amount1, token1.decimals),
-                      symbol1: token1.name,
-                    })}
-                  </p>
-                  <p className="muted">{t('pulledNote')}</p>
-                  <p className="numeric">
-                    {t('willMint', {
-                      shares: amountText(quoted.quote.shares, SHARE_DECIMALS),
-                      share: bpsPercent(quoted.quote.shareOfPoolBps),
-                    })}
-                  </p>
-                </>
+    <div lang={watchCopy.forLocale(language).renderedLocale}>
+      <FlowTemplate
+        title={title}
+        description={t('network', { network })}
+        state={{ kind: 'ready' }}
+        step={
+          <div className="lt-stack">
+            <Banner />
+            {signing.panel}
+            <Panel title={t('addTitle')}>
+              {!wallet.address && <NoWalletNote t={t} />}
+              {(noNetwork || (pairs.resource.status === 'failed' && isNoNetwork(pairs.resource.failure))) && (
+                <ServiceOffNotice code="rail.crypto" action={t('addTitle')} role="status" />
               )}
-            </>
-          ) : (
-            <>
-              <label className="field">
-                <span>{t('oneToken')}</span>
-                <select value={single} onChange={(event) => setSingle(event.target.value as '0' | '1')} aria-label={t('oneToken')}>
-                  {token0 && <option value="0">{token0.name}</option>}
-                  {token1 && <option value="1">{token1.name}</option>}
-                </select>
-              </label>
-              <Field
-                label={singleToken?.name ?? '—'}
-                inputMode="decimal"
-                value={singleAmount}
-                onChange={(event) => setSingleAmount(event.target.value)}
-              />
-              {quoted?.kind === 'one' && singleToken && (
-                <>
-                  <p className="numeric" data-testid="swap-half">
-                    {t('swapHalf', { amount: amountText(quoted.quote.swapped, singleToken.decimals, 2), symbol: singleToken.name })}
-                  </p>
-                  <p className="numeric">{t('willMint', { shares: amountText(quoted.quote.shares, SHARE_DECIMALS), share: '—' })}</p>
-                </>
-              )}
-              <p role="note">{t('atomic')}</p>
-            </>
-          )}
-          <Field
-            label={t('minShares')}
-            hint={t('minSharesHint')}
-            inputMode="decimal"
-            value={minShares}
-            onChange={(event) => setMinShares(event.target.value)}
-          />
-          {quoted && !stale && left !== null && <p className="muted">{t('quoteValid', { seconds: String(left) })}</p>}
-          {stale && ttl !== null && (
-            <>
-              <p role="status">{t('quoteStale', { seconds: String(ttl) })}</p>
-              <Button variant="secondary" onClick={() => setRefresh((n) => n + 1)}>
-                {t('refreshQuote')}
-              </Button>
-            </>
-          )}
-          <Button type="submit" disabled={busy || !quoted || stale || minUnits === null || !wallet.address}>
-            {t('add')}
-          </Button>
-          {problem && <p role="alert">{problem}</p>}
-          {signing.gateProblem && <p role="alert">{signing.gateProblem}</p>}
-        </form>
-        {done && <p role="status">{done}</p>}
-      </Panel>
-      <Button variant="secondary" onClick={() => navigate(`/dex/pools/${pool}`)}>
-        {t('backToPools')}
-      </Button>
-    </WatchShell>
+              {pairs.resource.status === 'loading' && <Loading label={t('addTitle')} />}
+              {pairs.resource.status === 'ready' && !row && <p role="status">{t('positionUnread', { reason: pool })}</p>}
+              <form
+                aria-label={t('addTitle')}
+                className="lt-stack"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void add();
+                }}
+              >
+                <Checkbox id={toggleId} checked={oneToken} onCheckedChange={setOneToken}>
+                  {t('swapAddToggle')}
+                </Checkbox>
+                {!oneToken ? (
+                  <>
+                    <Field
+                      label={token0?.name ?? '—'}
+                      inputMode="decimal"
+                      value={amount0}
+                      onChange={(event) => setAmount0(event.target.value)}
+                    />
+                    <Field
+                      label={token1?.name ?? '—'}
+                      inputMode="decimal"
+                      value={amount1}
+                      onChange={(event) => setAmount1(event.target.value)}
+                    />
+                    {quoted?.kind === 'pair' && token0 && token1 && (
+                      <>
+                        <p className="lt-num" data-testid="pulled">
+                          {t('pulled', {
+                            amount0: amountText(quoted.quote.amount0, token0.decimals),
+                            symbol0: token0.name,
+                            amount1: amountText(quoted.quote.amount1, token1.decimals),
+                            symbol1: token1.name,
+                          })}
+                        </p>
+                        <p className="lt-muted">{t('pulledNote')}</p>
+                        <p className="lt-num">
+                          {t('willMint', {
+                            shares: amountText(quoted.quote.shares, SHARE_DECIMALS),
+                            share: bpsPercent(quoted.quote.shareOfPoolBps),
+                          })}
+                        </p>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <label className="lt-field">
+                      <span>{t('oneToken')}</span>
+                      <select value={single} onChange={(event) => setSingle(event.target.value as '0' | '1')} aria-label={t('oneToken')}>
+                        {token0 && <option value="0">{token0.name}</option>}
+                        {token1 && <option value="1">{token1.name}</option>}
+                      </select>
+                    </label>
+                    <Field
+                      label={singleToken?.name ?? '—'}
+                      inputMode="decimal"
+                      value={singleAmount}
+                      onChange={(event) => setSingleAmount(event.target.value)}
+                    />
+                    {quoted?.kind === 'one' && singleToken && (
+                      <>
+                        <p className="lt-num" data-testid="swap-half">
+                          {t('swapHalf', { amount: amountText(quoted.quote.swapped, singleToken.decimals, 2), symbol: singleToken.name })}
+                        </p>
+                        <p className="lt-num">{t('willMint', { shares: amountText(quoted.quote.shares, SHARE_DECIMALS), share: '—' })}</p>
+                      </>
+                    )}
+                    <p role="note">{t('atomic')}</p>
+                  </>
+                )}
+                <Field
+                  label={t('minShares')}
+                  hint={t('minSharesHint')}
+                  inputMode="decimal"
+                  value={minShares}
+                  onChange={(event) => setMinShares(event.target.value)}
+                />
+                {quoted && !stale && left !== null && <p className="lt-muted">{t('quoteValid', { seconds: String(left) })}</p>}
+                {stale && ttl !== null && (
+                  <>
+                    <p role="status">{t('quoteStale', { seconds: String(ttl) })}</p>
+                    <Button tone="secondary" onClick={() => setRefresh((n) => n + 1)}>
+                      {t('refreshQuote')}
+                    </Button>
+                  </>
+                )}
+                <Button tone="primary" type="submit" disabled={busy || !quoted || stale || minUnits === null || !wallet.address}>
+                  {t('add')}
+                </Button>
+                {problem && <p role="alert">{problem}</p>}
+                {signing.gateProblem && <p role="alert">{signing.gateProblem}</p>}
+              </form>
+              {done && <p role="status">{done}</p>}
+            </Panel>
+          </div>
+        }
+        actions={
+          <div className="lt-actions">
+            <Button tone="secondary" onClick={() => navigate(`/dex/pools/${pool}`)}>
+              {t('backToPools')}
+            </Button>
+          </div>
+        }
+      />
+    </div>
   );
 }

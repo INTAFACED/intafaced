@@ -150,14 +150,36 @@ describe('identity operation decision wire shapes', () => {
       }).success,
     ).toBe(true);
     for (const authority of [
+      { ...delegated.authority, area: 'payment.refund' },
       { ...delegated.authority, area: 'settlement.payout' },
       { ...delegated.authority, proof: { ...delegated.authority.proof, actorMerchantId: MERCHANT } },
       { ...delegated.authority, proof: { ...delegated.authority.proof, subjectMerchantId: OTHER } },
-      { ...delegated.authority, proof: { ...delegated.authority.proof, grantSequence: 9007199254740993 } },
+      { ...delegated.authority, proof: { ...delegated.authority.proof, grantSequence: Number.MAX_SAFE_INTEGER + 1 } },
       { ...delegated.authority, proof: { ...delegated.authority.proof, grantSequence: '0' } },
     ])
       expect(identityOperationIntentSchema.safeParse({ ...delegated, authority }).success).toBe(false);
     expect(identityOperationIntentSchema.safeParse({ ...tradeIntent, authority: delegated.authority }).success).toBe(false);
+
+    // Refund operations bind specifically to the payment.refund PayFac area, never payment or settlement.payout.
+    const refundIntent = {
+      ...payIntent,
+      operation: { service: 'svc-pay', kind: 'payment.refund', userId: USER, merchantId: MERCHANT },
+      businessId: 'payment.refund:payment-42:rf-1',
+    } as const;
+    expect(
+      identityOperationIntentSchema.safeParse({
+        ...refundIntent,
+        authority: { ...delegated.authority, area: 'payment.refund' },
+      }).success,
+    ).toBe(true);
+    for (const wrongArea of ['payment', 'settlement.payout'] as const) {
+      expect(
+        identityOperationIntentSchema.safeParse({
+          ...refundIntent,
+          authority: { ...delegated.authority, area: wrongArea },
+        }).success,
+      ).toBe(false);
+    }
   });
 
   it('keeps grant versions as decimal strings beyond JavaScript safe integers', () => {
@@ -169,7 +191,7 @@ describe('identity operation decision wire shapes', () => {
       decidedAt: NOW,
     };
     expect(identityOperationGrantSchema.parse(grant).identityVersion).toBe('9007199254740993');
-    for (const invalid of ['-1', '01', '1.5', 9007199254740993]) {
+    for (const invalid of ['-1', '01', '1.5', Number.MAX_SAFE_INTEGER + 1]) {
       expect(identityOperationGrantSchema.safeParse({ ...grant, identityVersion: invalid }).success).toBe(false);
     }
   });

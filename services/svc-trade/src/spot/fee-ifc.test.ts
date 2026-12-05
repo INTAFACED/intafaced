@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InsufficientFundsError, LedgerError, parseAmount as amt, type PostRequest } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { parseFeeScheduleJson } from './fee-schedule.js';
 import {
   PAID_IN_RECEIVED,
@@ -129,11 +130,15 @@ describe('charging one leg', () => {
   };
 
   function ledger(outcome: 'ok' | 'short' | 'short-but-booked' | 'down') {
+    // What the door books for each call, built by the ledger's own builder: the charge is never assembled here.
     const posts: PostRequest[] = [];
+    const calls: PostRecipeCall[] = [];
     return {
       posts,
-      post: async (req: PostRequest) => {
-        posts.push(req);
+      calls,
+      postRecipe: async (call: PostRecipeCall) => {
+        calls.push(call);
+        posts.push(postRecipeRequest(call).request);
         if (outcome === 'ok') return { id: 'tx' };
         if (outcome === 'down') throw new Error('socket hang up');
         throw new InsufficientFundsError('user:test', 'IFC', '80', '10');
@@ -146,6 +151,7 @@ describe('charging one leg', () => {
     const l = ledger('ok');
     expect(await chargeIfcLeg(l, leg)).toEqual({ charged: { tokenAsset: 'IFC', net: amt('80') }, fallback: null });
     expect(l.posts).toHaveLength(1);
+    expect(l.calls[0]).toMatchObject({ recipe: 'feeCharge', input: { mode: 'token', tokenAssetId: 'IFC', grossTokenAmount: '100' } });
     expect(l.posts[0]).toMatchObject({
       idempotencyKey: 'fee:trade:ifc:leg-1',
       module: 'trade',
@@ -170,7 +176,7 @@ describe('charging one leg', () => {
   it('falls back for funds, and names it on the leg', async () => {
     expect(await chargeIfcLeg(ledger('short'), leg)).toEqual({ charged: null, fallback: 'trade.fee_ifc_insufficient' });
     const coded = {
-      post: async () => {
+      postRecipe: async () => {
         throw new LedgerError('short', 'ledger.insufficient_funds');
       },
       getTxByKey: async () => null,
@@ -180,7 +186,7 @@ describe('charging one leg', () => {
 
   it('falls back when the ledger refuses this charge itself, and retries the fill on any other refusal', async () => {
     const refusing = (code: string) => ({
-      post: async () => {
+      postRecipe: async () => {
         throw new LedgerError('refused', code);
       },
       getTxByKey: async () => null,
@@ -190,6 +196,21 @@ describe('charging one leg', () => {
     for (const code of ['ledger.frozen', 'ledger.idempotency_conflict', 'ledger.writes_blocked_store_unavailable']) {
       await expect(chargeIfcLeg(refusing(code), leg)).rejects.toThrow('refused');
     }
+  });
+
+  // A 2 USDT fee at 5 × 10^19 IFC per USDT is 10^20 IFC gross, one past what the book holds, and 8 × 10^19 net
+  // at 20% off, which it holds. The ledger's amount limit is the net's, the amount posted: the charge is sent, and a
+  // payer without the token is refused for funds and pays in what they receive, never retried with the holds locked.
+  it('applies the amount limit to the net fee posted, not the gross before the discount', async () => {
+    const huge = { ...leg, feeAsset: 'USDT', fee: amt('2'), terms: { tokenAsset: 'IFC', perUnit: { USDT: '50000000000000000000' } } };
+    const short = ledger('short');
+    // Settled, not thrown: a throw retries the fill with its holds still locked.
+    const decision = await chargeIfcLeg(short, huge).catch((err: unknown) => err);
+    expect(decision).toEqual({ charged: null, fallback: 'trade.fee_ifc_insufficient' });
+    expect(short.calls[0]).toMatchObject({ input: { grossTokenAmount: '100000000000000000000', discountBps: 2000 } });
+    expect(short.posts[0]!.entries[0]!.amount).toBe(amt('80000000000000000000'));
+    const paid = ledger('ok');
+    expect(await chargeIfcLeg(paid, huge)).toEqual({ charged: { tokenAsset: 'IFC', net: amt('80000000000000000000') }, fallback: null });
   });
 
   it('counts a charge the ledger already booked under the key as charged, even when a retry is refused for funds', async () => {
@@ -232,6 +253,7 @@ describe("svc-token's discount", () => {
 
   it.each([
     ['a refusal, naming it', 500, { message: 'token_params.fee_discount_schedule is unset' }, 'fee_discount_schedule is unset'],
+    ['a blank ladder (a null discount), naming it', 200, { staked: '1', feeDiscountBps: null }, 'fee_discount_schedule is unset'],
     ['a reply with no discount', 200, { staked: '1' }, 'carried no discount'],
     ['a discount out of range', 200, { feeDiscountBps: 10_000 }, 'carried no discount'],
   ])('fails closed on %s', async (_name, status, body, text) => {

@@ -66,6 +66,18 @@ if (!url) {
   });
 
   describe('SqlStaffBook and ticket assignment', () => {
+    it('releases a begun key that holds no answer, so a refused command is judged afresh (#10357)', async () => {
+      const staff = new SqlStaffBook(db.sql);
+      expect(await staff.begin('assign:k1', 'fp')).toBe('new');
+      await staff.release('assign:k1', 'fp');
+      expect(await staff.begin('assign:k1', 'other')).toBe('new');
+      await staff.save('assign:k1', { ok: true });
+      // A key that holds an answer is never released.
+      await staff.release('assign:k1', 'other');
+      expect(await staff.begin('assign:k1', 'other')).toBe('replay');
+      expect(await staff.read('assign:k1')).toEqual({ ok: true });
+    });
+
     it('appoints a lead, replays the same command, and refuses a different fingerprint', async () => {
       const staff = new SqlStaffBook(db.sql);
       const at = '2026-10-17T00:00:00.000Z';
@@ -244,6 +256,18 @@ if (!url) {
       const assigned = await store.assignTicket({ ticketId: ticket.id, operatorId: LEAD, assigneeId: LEAD });
       expect(assigned.status).toBe('ok');
       if (assigned.status === 'ok') expect(assigned.ticket.assigneeId).toBe(LEAD);
+    });
+
+    it('an assign that moves open to pending writes status_changed in the same transaction', async () => {
+      const store = new PostgresSupportStore(db.sql);
+      const ticket = await store.createTicket({ userId: USER, category: 'account', subject: 'Stuck', body: 'Please look' });
+      const assigned = await store.assignTicket({ ticketId: ticket.id, operatorId: LEAD, assigneeId: AGENT });
+      expect(assigned).toMatchObject({ status: 'ok', ticket: { status: 'pending', assigneeId: AGENT } });
+      const trail = await store.listEvents(ticket.id);
+      expect(trail.map((e) => e.kind)).toEqual(['opened', 'assigned', 'status_changed']);
+      expect(trail[2]).toMatchObject({ actorId: LEAD, actorRole: 'operator', fromStatus: 'open', toStatus: 'pending' });
+      await store.assignTicket({ ticketId: ticket.id, operatorId: LEAD, assigneeId: LEAD });
+      expect((await store.listEvents(ticket.id)).map((e) => e.kind)).toEqual(['opened', 'assigned', 'status_changed', 'assigned']);
     });
   });
 }

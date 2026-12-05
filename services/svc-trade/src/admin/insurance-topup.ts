@@ -1,7 +1,8 @@
 /**
  * Operator door that tops up the futures insurance fund (futures ADR 2026-10-20,
- * slice 4). It posts the existing `futuresInsuranceTopup` recipe, which moves
- * house trade fees into the fund. No other recipe, no inline entries.
+ * slice 4). It names the `futuresInsuranceTopup` recipe on the ledger's
+ * `postRecipe` door, which moves house trade fees into the fund; the ledger
+ * builds the post. No other recipe, no inline entries.
  *
  * The amount is the operator's, with a second person's approval bound to the
  * asset, the amount and the reason. Nothing here picks a target size or a share
@@ -15,18 +16,10 @@
  */
 import { z } from 'zod';
 import type { Sql } from 'postgres';
-import { router, scopedProcedure, TRPCError } from '@intafaced/contracts';
+import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError, type Principal } from '@intafaced/auth';
-import {
-  InsufficientFundsError,
-  formatAmount,
-  houseFees,
-  parseAmount,
-  recipes,
-  type Amount,
-  type LedgerClient,
-  type LedgerTx,
-} from '@intafaced/ledger-client';
+import { LedgerError, formatAmount, houseFees, parseAmount, type Amount, type LedgerClient, type LedgerTx } from '@intafaced/ledger-client';
+import { POST_RECIPE_INPUT_INVALID, postRecipeRequest, type PostRecipeCall, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import {
   consumeApproval,
   loadRequest,
@@ -43,8 +36,11 @@ import {
 export interface InsuranceTopupDeps {
   readonly sql: Sql;
   readonly approvals: ApprovalBook;
-  /** The ledger this service posts through. Null when no ledger is wired: the door refuses. */
-  readonly ledger: Pick<LedgerClient, 'post' | 'getTxByKey' | 'balance'> | null;
+  /**
+   * The ledger: its `postRecipe` door for the top-up and the reads. It has no `post`, so a top-up the caller assembled
+   * does not compile here. Null when no ledger is wired: the door refuses.
+   */
+  readonly ledger: (Pick<LedgerClient, 'getTxByKey' | 'balance'> & RecipePoster) | null;
   readonly now?: () => Date;
 }
 
@@ -85,6 +81,21 @@ function bookedThisTopup(tx: LedgerTx, topupId: string, assetId: string, amount:
   );
 }
 
+/**
+ * The post the door builds for this call, so the key read before the approval is spent is the door's own key. An id or
+ * asset the door refuses (a space in the id, an asset longer than the ledger names) is refused here, before anything.
+ */
+function topupRequest(call: PostRecipeCall) {
+  try {
+    return postRecipeRequest(call).request;
+  } catch (error) {
+    if (error instanceof LedgerError && error.code === POST_RECIPE_INPUT_INVALID) {
+      throw new TradeOpsError('insurance_topup_input_invalid', 'the ledger does not take this request id or asset');
+    }
+    throw error;
+  }
+}
+
 export class InsuranceTopupAdmin {
   constructor(private readonly deps: InsuranceTopupDeps) {}
 
@@ -107,7 +118,8 @@ export class InsuranceTopupAdmin {
 
     // Refuse before the approval is spent, so a short fees pot does not burn a second person's approval.
     // The ledger's own non-negative check still decides at post time.
-    const request = recipes.futuresInsuranceTopup({ topupId: clientRequestId, assetId, amount });
+    const call: PostRecipeCall = { recipe: 'futuresInsuranceTopup', input: { topupId: clientRequestId, assetId, amount: amountText } };
+    const request = topupRequest(call);
     const alreadyBooked = await ledger.getTxByKey(request.idempotencyKey);
     if (!alreadyBooked) {
       const source = await ledger.balance(houseFees('trade', assetId));
@@ -137,9 +149,9 @@ export class InsuranceTopupAdmin {
 
     if (!booked) {
       try {
-        booked = await ledger.post(request);
+        booked = await ledger.postRecipe(call);
       } catch (error) {
-        if (error instanceof InsufficientFundsError) {
+        if (error instanceof LedgerError && error.code === 'ledger.insufficient_funds') {
           throw new TradeOpsError('insurance_topup_source_short', 'the trade fees pot does not hold this amount');
         }
         throw error;

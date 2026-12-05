@@ -107,13 +107,14 @@ export function PositionsBoard() {
         operator read, so those columns show a dash.
       </p>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <Table
           label="Positions"
           columns={columns}
           rows={rows}
           getRowId={(p) => p.id}
           density="dense"
+          minWidth={960}
           selection="single"
           selectedIds={new Set(selected ? [selected.id] : [])}
           onSelectionChange={(ids) => setSelected(rows.find((r) => ids.has(r.id)) ?? null)}

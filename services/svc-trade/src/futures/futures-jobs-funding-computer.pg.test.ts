@@ -8,6 +8,7 @@ import { startFuturesJobs, type FuturesJobsConfig } from './futures-jobs.js';
 import { currentFundingParams, BLANK_FUNDING_PARAMS } from './funding-params.js';
 import { sqlFundingRatePeriodStore, sqlFundingSampleStore } from './funding-rate-computer.js';
 import { openFundingTestDb, seedFundingParams, truncateFundingTables } from './funding-engine.test-harness.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const MARKET = '55555555-5555-4555-8555-555555555555';
 const START = new Date('2026-10-20T00:00:00.000Z');
@@ -30,10 +31,10 @@ describe('futures jobs: funding rate computer wiring', () => {
     const setIntervalFn = ((fn: () => unknown, ms: number) => {
       callbacks.set(ms, [...(callbacks.get(ms) ?? []), fn]);
       return callbacks.size as never;
-    }) as unknown as typeof setInterval;
+    }) as typeof setInterval;
     const handle = startFuturesJobs({
       sql: db.sql,
-      ledger: { post: vi.fn(), balance: vi.fn() },
+      ledger: tradeLedgerOver({ post: vi.fn(), balance: vi.fn() }),
       matching: { depth: async () => ({ bids: [], asks: [], sequence: 0 }) } as never,
       bus: null,
       config: {

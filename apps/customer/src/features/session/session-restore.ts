@@ -1,29 +1,21 @@
 import { z } from 'zod';
-import { createApiClient, type ApiResult } from '../../shared/api';
+import { createApiClient, type ApiResult, callAs } from '../../shared/api';
 import { forgetDeviceSessionKeys } from '../../shared/device-session-key';
+import {
+  IDENTITY_AUTH_SUB_ACCOUNT_SESSION,
+  IDENTITY_AUTH_REFRESH,
+  IDENTITY_AUTH_LOGOUT,
+} from '@intafaced/contracts/identity-auth-procedures';
+import { sessionSchema } from '@intafaced/contracts/customer-session-session-restore';
+import { channelMessage, tabChoice } from './session-restore-stored';
+export { sessionSchema } from '@intafaced/contracts/customer-session-session-restore';
 
-/**
- * What the page holds about a sign-in. There is no refresh token here, on purpose: the server keeps it in the HttpOnly
- * `ifc_rt` cookie, which page script cannot read. zod drops unknown keys, so a `refreshToken` in any JSON reply is
- * discarded at parse time and never reaches memory, storage or a log line.
- */
-export const sessionSchema = z.object({
-  accessToken: z.string().min(1),
-  expiresAt: z.string().datetime({ offset: true }),
-  userId: z.string().guid(),
-  /**
-   * Set while this tab acts as one of the person's own sub-accounts (`auth.subAccountSession`). The refresh cookie stays
-   * the main account's: a refresh answers for the main account, and the controller asks for the sub-account again.
-   */
-  subAccountId: z.string().guid().optional(),
-  subAccountLabel: z.string().optional(),
-});
 export type Session = z.infer<typeof sessionSchema>;
 
 /** One lock name for every tab of this origin, so two tabs never rotate the same cookie at once. */
-export const REFRESH_LOCK = 'ifc-session-refresh';
+const REFRESH_LOCK = 'ifc-session-refresh';
 /** Cross-tab announcements: a rotated access token for the same user, and logout. Memory to memory; nothing is stored. */
-export const SESSION_CHANNEL = 'ifc-session';
+const SESSION_CHANNEL = 'ifc-session';
 
 /**
  * Refresh timing. The server accepts the just-rotated cookie again for REFRESH_REUSE_GRACE_SECONDS (default 10) and hands
@@ -41,7 +33,7 @@ const BACKOFF_MAX_MS = 60_000;
  * tab acted as a sub-account and is back on the main account, because the sub-account could not be confirmed again.
  */
 export type SessionNotice = 'reused' | 'frozen' | 'idle' | 'subaccount_ended';
-export function noticeFor(code: string | undefined): SessionNotice | null {
+function noticeFor(code: string | undefined): SessionNotice | null {
   if (code === 'auth.session_reused') return 'reused';
   if (code === 'auth.account_frozen') return 'frozen';
   return code === 'auth.session_idle' ? 'idle' : null;
@@ -54,7 +46,7 @@ export function noticeFor(code: string | undefined): SessionNotice | null {
  * left unused. Before the first refresh or the first use is known, a refresh counts as use, as it always did.
  */
 /** Calls `onUse` for a key, a click or a touch, at most once every few seconds; returns the way to stop listening. */
-export function watchUse(onUse: (at: number) => void, now: () => number = Date.now): () => void {
+function watchUse(onUse: (at: number) => void, now: () => number = Date.now): () => void {
   const target = globalThis.window;
   if (!target?.addEventListener) return () => undefined;
   let last = 0;
@@ -132,7 +124,7 @@ export function createSessionRefresher(
   const retryDelayMs = options.retryDelayMs ?? REFRESH_RETRY_MS;
   let flight: Promise<RefreshOutcome> | null = null;
   const attempt = async (idle: boolean) =>
-    mapRefreshResult(await api.mutate('identity', 'auth.refresh', idle ? { idle: true } : {}, sessionSchema));
+    mapRefreshResult(await callAs(api, IDENTITY_AUTH_REFRESH, idle ? { idle: true } : {}, sessionSchema));
   async function once(idle: boolean): Promise<RefreshOutcome> {
     const first = await attempt(idle);
     if (first.kind !== 'unavailable') return first;
@@ -174,22 +166,14 @@ export function createSessionRefresher(
 }
 export type SessionRefresher = ReturnType<typeof createSessionRefresher>;
 
-const subAccountSessionReply = z.object({
-  accessToken: z.string().min(1),
-  expiresAt: z.string().datetime({ offset: true }),
-  userId: z.string().guid(),
-  subAccountId: z.string().guid(),
-  label: z.string(),
-});
-
 /** `auth.subAccountSession` on the main account's token: a token for this tab only, never stored or shared. */
-export async function requestSubAccountSession(
+async function requestSubAccountSession(
   main: Session,
   subAccountId: string,
   options: { fetch?: typeof fetch } = {},
 ): Promise<ApiResult<Session>> {
   const api = createApiClient({ token: () => main.accessToken, ...(options.fetch ? { fetch: options.fetch } : {}) });
-  const result = await api.mutate('identity', 'auth.subAccountSession', { subAccountId }, subAccountSessionReply);
+  const result = await api.call(IDENTITY_AUTH_SUB_ACCOUNT_SESSION, { subAccountId });
   if (!result.ok) return result;
   const { label, ...rest } = result.data;
   return { ok: true, data: { ...rest, subAccountLabel: label } };
@@ -197,12 +181,7 @@ export async function requestSubAccountSession(
 
 /** Ask the server to end this browser's session. The cookie rides along (credentials included) and the reply clears it. */
 export function requestLogout(options: { fetch?: typeof fetch } = {}) {
-  return createApiClient({ credentials: 'include', ...(options.fetch ? { fetch: options.fetch } : {}) }).mutate(
-    'identity',
-    'auth.logout',
-    {},
-    z.object({ ok: z.literal(true) }),
-  );
+  return createApiClient({ credentials: 'include', ...(options.fetch ? { fetch: options.fetch } : {}) }).call(IDENTITY_AUTH_LOGOUT, {});
 }
 
 export type SessionState = {
@@ -225,11 +204,6 @@ export type ChannelLike = {
   close: () => void;
   onmessage: ((event: { data: unknown }) => void) | null;
 };
-const channelMessage = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('logout') }),
-  z.object({ type: z.literal('session'), session: sessionSchema }),
-  z.object({ type: z.literal('used'), at: z.number().finite() }),
-]);
 function browserChannel(): ChannelLike | null {
   try {
     return typeof BroadcastChannel === 'undefined' ? null : (new BroadcastChannel(SESSION_CHANNEL) as unknown as ChannelLike);
@@ -246,7 +220,6 @@ function browserChannel(): ChannelLike | null {
 export type TabChoice = { userId: string; subAccountId: string };
 export type TabMemory = { read: () => TabChoice | null; write: (choice: TabChoice | null) => void };
 const TAB_SUBACCOUNT_KEY = 'ifc-subaccount';
-const tabChoice = z.object({ userId: z.string().guid(), subAccountId: z.string().guid() }).strict();
 function browserTabMemory(): TabMemory {
   return {
     read() {
@@ -329,6 +302,8 @@ export function createSessionController(
     tell({ type: 'used', at });
   }
   let failures = 0;
+  /** The refresh a 401 on an expired token started (a tab that slept or was offline); further 401s wait for it. */
+  let healing: Promise<void> | null = null;
   /** When the last silent refresh was asked for, by this tab's clock: the next one waits at least MIN_REFRESH_GAP_MS. */
   let lastSilentAt = Number.NEGATIVE_INFINITY;
   let boot: Promise<void> | null = null;
@@ -341,6 +316,28 @@ export function createSessionController(
   let reentry: Promise<ApiResult<Session>> | null = null;
   let reentryTimer: ReturnType<typeof setTimeout> | undefined;
   let reentryFailures = 0;
+  /** After a boot outage the Retry panel shows, and the cookie is tried again on its own with growing pauses. */
+  let bootRetryTimer: ReturnType<typeof setTimeout> | undefined;
+  let bootFailures = 0;
+  function stopBootRetry() {
+    if (bootRetryTimer !== undefined) clearTimeout(bootRetryTimer);
+    bootRetryTimer = undefined;
+  }
+  /**
+   * The boot refresh got no answer: show Retry (the cookie is untouched), and ask again by itself, so a blip in the
+   * account service does not leave the person on Retry until they press it. The panel stays while it asks.
+   */
+  function bootOutage() {
+    set({ session: null, restoring: false, restoreFailed: true, notice: null });
+    stopBootRetry();
+    if (!active) return;
+    const delay = Math.min(BACKOFF_MAX_MS, BACKOFF_FIRST_MS * 2 ** bootFailures);
+    bootFailures += 1;
+    bootRetryTimer = setTimeout(() => {
+      bootRetryTimer = undefined;
+      if (active && !state.session && state.restoreFailed) boot = bootRefresh();
+    }, delay);
+  }
 
   function set(next: SessionState) {
     state = next;
@@ -377,12 +374,15 @@ export function createSessionController(
     const outcome = await refresher.refresh({ unused });
     if (outcome.kind === 'session') refreshedAt = now();
     if (epoch !== started || state.session?.accessToken !== forSession.accessToken) return;
-    if (outcome.kind === 'session') {
+    if (outcome.kind === 'session' && outcome.session.userId !== forSession.userId) signOut(null);
+    else if (outcome.kind === 'session') {
       // Other tabs on the main account take the rotated main token; this tab keeps acting as its sub-account when it was.
       tell({ type: 'session', session: outcome.session });
       if (forSession.subAccountId && wanted) {
         latestMain = outcome.session;
         await reenter('keep');
+      } else if (wanted?.userId === outcome.session.userId) {
+        adopt(sessionSchema.parse(outcome.session));
       } else commit(outcome.session);
     } else if (outcome.kind === 'signed_out') signOut(noticeFor(outcome.code));
     else {
@@ -470,7 +470,7 @@ export function createSessionController(
           return answer;
         }
         if (mode === 'boot') {
-          set({ session: null, restoring: false, restoreFailed: true, notice: null });
+          bootOutage();
           return answer;
         }
         if (reentryTimer !== undefined) clearTimeout(reentryTimer);
@@ -493,6 +493,8 @@ export function createSessionController(
     else if (wanted) memory.write(wanted);
     epoch += 1;
     failures = 0;
+    stopBootRetry();
+    bootFailures = 0;
     set({ session: value, restoring: false, restoreFailed: false, notice });
     arm();
   }
@@ -511,6 +513,8 @@ export function createSessionController(
     epoch += 1;
     failures = 0;
     disarm();
+    stopBootRetry();
+    bootFailures = 0;
     // A trading session's key on this device ends with the sign-out (J-wallet-22 #8): nothing here signs with it again.
     forgetDeviceSessionKeys();
     set({ session: null, restoring: false, restoreFailed: false, notice });
@@ -528,11 +532,11 @@ export function createSessionController(
     // Another tab refreshed: this browser's sign-in was refreshed now.
     if (message.data.type === 'session') refreshedAt = now();
     const current = state.session;
-    if (!current) return;
     if (message.data.type === 'logout') {
-      signOut(null);
+      if (current || state.restoring) signOut(null);
       return;
     }
+    if (!current) return;
     const rotated = message.data.session;
     const known = latestMain ?? current;
     // No sub-account token is ever shared, and a tab never adopts a different user's session or an older token.
@@ -552,6 +556,7 @@ export function createSessionController(
     if (outcome.kind === 'session') refreshedAt = now();
     if (epoch !== started || state.session) return;
     if (outcome.kind === 'session') {
+      tell({ type: 'session', session: outcome.session });
       const remembered = memory.read();
       // A reload of a tab that acted as a sub-account: ask for it again on the main token before the rooms paint.
       if (remembered && remembered.userId === outcome.session.userId) {
@@ -565,7 +570,7 @@ export function createSessionController(
     } else if (outcome.kind === 'signed_out') signOut(noticeFor(outcome.code));
     // A definite refusal at boot: retrying cannot help, so the visitor goes to sign-in rather than an endless Retry.
     else if (outcome.kind === 'refused') signOut(null);
-    else set({ session: null, restoring: false, restoreFailed: true, notice: null });
+    else bootOutage();
   }
   async function serverLogout(): Promise<ApiResult<{ ok: true }>> {
     // A refresh already in flight would set a fresh cookie after the logout cleared it.
@@ -582,13 +587,23 @@ export function createSessionController(
     clear,
     /**
      * A request on this token came back 401. A tab acting as a sub-account asks for it again (its session may have just
-     * been rotated); any other tab is signed out, as before. While it is already asking, or waiting to ask again, a 401
-     * starts nothing new: the pauses keep growing.
+     * been rotated). A token past its own expiry by this tab's clock is a refresh the tab missed (it slept, so its timer
+     * never ran, or ran while the network was gone): it is refreshed from the cookie at once, at most once every
+     * BACKOFF_FIRST_MS, and only a refused refresh signs out. Any other tab is signed out. A sub-account tab already
+     * asking, or waiting to ask again, starts nothing new on a 401: the pauses keep growing.
      */
     unauthorized(requestToken: string | undefined) {
       if (!requestToken || state.session?.accessToken !== requestToken) return;
-      if (!state.session.subAccountId || !wanted) clear();
-      else if (!reentry && reentryTimer === undefined) void reenter('keep');
+      const session = state.session;
+      if (!session.subAccountId || !wanted) {
+        if (!(Date.parse(session.expiresAt) <= now())) clear();
+        else if (!healing && now() - lastSilentAt >= BACKOFF_FIRST_MS) {
+          disarm();
+          healing = silent(session).finally(() => {
+            healing = null;
+          });
+        }
+      } else if (!reentry && reentryTimer === undefined) void reenter('keep');
     },
     /** Idempotent: the boot refresh runs once however often this is called (React StrictMode mounts twice). */
     start(): Promise<void> {
@@ -609,6 +624,7 @@ export function createSessionController(
       disarm();
       if (reentryTimer !== undefined) clearTimeout(reentryTimer);
       reentryTimer = undefined;
+      stopBootRetry();
       if (channel) {
         channel.onmessage = null;
         channel.close();
@@ -618,6 +634,7 @@ export function createSessionController(
     /** After a boot outage: try the cookie again. */
     retryRestore(): Promise<void> {
       if (state.restoring || state.session) return boot ?? Promise.resolve();
+      stopBootRetry();
       set({ session: null, restoring: true, restoreFailed: false, notice: null });
       boot = bootRefresh();
       return boot;

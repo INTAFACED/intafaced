@@ -1,31 +1,13 @@
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { checkAccess, checkCitizenship, hasSubdivisionRows, isSubdivisionCode, regionCodeChain } from '@intafaced/config';
-import { transaction } from '@intafaced/db';
+import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { flowSubjectHash, type PasswordResetMail } from './password-reset.js';
+import { checkMailSourceCap, lockMailSource, mailSourceHash, publishedSourceRateMax, recordMailSourceAttempt } from './mail-source-cap.js';
+import { sealBirthDate } from '../kyc/birth-date.js';
 import { assertPasswordNotBreached, assertPasswordNotIdentity, assertPasswordShape, hashPassword, WeakPasswordError } from './passwords.js';
+import { ACCOUNT_TYPES } from '@intafaced/contracts/identity-call-schemas';
 
-/**
- * Sign-up by email, with the code before the first session (I-signin-sessions-18) and the eligibility check
- * at the door (I-kyc-compliance-06).
- *
- * `start` checks, in this order: age (owner `IDENTITY_SIGNUP_MIN_AGE_YEARS`), then the country of residence and
- * the optional nationality (a real ISO country, not switched off by the owner, not on the screening list), then
- * the password. Nothing is written on a refusal. A good record writes one `auth_flows` row, one `signup_drafts`
- * row and one `mail_outbox` row, and answers `{ accepted, next: 'confirm_email', flowId }` with no session.
- *
- * A new address and an address that already has an account get the same answer and the same work: the
- * password is hashed, the three rows are written. The new address is mailed a six-digit code; the known one is
- * mailed a "someone tried to sign up with your address" notice, and its flow is `suppressed`, so no code
- * finishes it. `confirm` makes the account only when the right code is entered, inside one transaction with
- * the flow consumed and the draft (and its password hash) deleted.
- *
- * Blank owner numbers refuse every caller the same way (`identity.signup_unwired`, `identity.age_rule_unset`);
- * nothing here invents a lifetime, a cap or an age. The date of birth is used for the age check and is not
- * stored: verification collects it with the document.
- */
-
-export const ACCOUNT_TYPES = ['individual', 'business'] as const;
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
 
 /** One day. Longer than that is not a sign-up code. */
@@ -44,6 +26,8 @@ export type SignUpErrorCode =
   | 'identity.country_invalid'
   | 'identity.region_blocked'
   | 'identity.subdivision_required'
+  | 'identity.us_person_unanswered'
+  | 'identity.us_person_blocked'
   | 'identity.screening_unset'
   | 'identity.signup_expired'
   | 'identity.signup_code_invalid'
@@ -79,8 +63,12 @@ export interface SignUpPolicy {
   /** Sign-ups (and resends) per address inside the window. */
   readonly requestMax?: number | undefined;
   readonly requestWindowSeconds?: number | undefined;
+  /** Sign-ups (and resends) per caller IP inside the window. Blank refuses (`identity.signup_unwired`). */
+  readonly sourceRequestMax?: number | undefined;
   /** The owner's per-country off switch for sign-up. Blank closes none: sign-up is open where screening allows. */
   readonly closedCountries?: readonly string[] | undefined;
+  /** The KYC document key: the date of birth is kept sealed under it. Null keeps none. */
+  readonly birthDateKey?: Buffer | null | undefined;
 }
 
 export interface SignUpDeps extends SignUpPolicy {
@@ -107,10 +95,17 @@ export interface SignUpStart {
   readonly subdivision?: string | undefined;
   /** Country of citizenship (ISO 3166-1 alpha-2), or an ISO 3166-2 subdivision. Screened against the sanctions list only. */
   readonly nationality?: string | undefined;
-  /** `YYYY-MM-DD`. Checked against the owner's minimum age, never stored. */
+  /**
+   * The person's own answer: a US citizen, green-card holder or US resident, wherever they live. Required: an unanswered
+   * question is refused (`identity.us_person_unanswered`), never taken as no. Not kept; only read at the door.
+   */
+  readonly usPerson?: boolean | undefined;
+  /** `YYYY-MM-DD`. Checked against the owner's minimum age; kept only sealed (`birthDateKey`). */
   readonly dateOfBirth: string;
   readonly accountType: AccountType;
   readonly referrerId?: string | undefined;
+  /** Caller address forwarded by the edge (`requestIpAls`), used for the per-source cap. */
+  readonly sourceIp?: string | undefined;
 }
 
 export interface SignUpAccepted {
@@ -137,6 +132,7 @@ type Budget = {
   readonly resendSeconds: number;
   readonly requestMax: number;
   readonly requestWindowSeconds: number;
+  readonly sourceRequestMax: number;
   readonly subjectKey: string;
   readonly mail: PasswordResetMail;
 };
@@ -154,6 +150,7 @@ function requireBudget(deps: SignUpDeps): Budget {
   const resendSeconds = intIn(deps.resendSeconds, 1, MAX_TTL_SECONDS);
   const requestMax = intIn(deps.requestMax, 1, 1_000);
   const requestWindowSeconds = intIn(deps.requestWindowSeconds, 1, MAX_TTL_SECONDS);
+  const sourceRequestMax = publishedSourceRateMax(deps.sourceRequestMax);
   const subjectKey = deps.subjectKey && deps.subjectKey.length >= 32 ? deps.subjectKey : undefined;
   const missing = [
     ttlSeconds === undefined && 'code-ttl',
@@ -161,19 +158,30 @@ function requireBudget(deps: SignUpDeps): Budget {
     resendSeconds === undefined && 'resend',
     requestMax === undefined && 'request-max',
     requestWindowSeconds === undefined && 'request-window',
+    sourceRequestMax === undefined && 'source-request-max',
     subjectKey === undefined && 'subject-key',
   ].filter(Boolean);
-  if (missing.length > 0) {
+  if (
+    missing.length > 0 ||
+    ttlSeconds === undefined ||
+    maxAttempts === undefined ||
+    resendSeconds === undefined ||
+    requestMax === undefined ||
+    requestWindowSeconds === undefined ||
+    sourceRequestMax === undefined ||
+    subjectKey === undefined
+  ) {
     deps.log.warn({ missing }, 'identity.signup_unwired');
     throw new SignUpError('Sign-up is not available yet.', 'identity.signup_unwired');
   }
   return {
-    ttlSeconds: ttlSeconds!,
-    maxAttempts: maxAttempts!,
-    resendSeconds: resendSeconds!,
-    requestMax: requestMax!,
-    requestWindowSeconds: requestWindowSeconds!,
-    subjectKey: subjectKey!,
+    ttlSeconds,
+    maxAttempts,
+    resendSeconds,
+    requestMax,
+    requestWindowSeconds,
+    sourceRequestMax,
+    subjectKey,
     mail: deps.mail,
   };
 }
@@ -216,6 +224,16 @@ function secondsUntil(at: Date, now: Date): number {
   return Math.max(1, Math.ceil((at.getTime() - now.getTime()) / 1000));
 }
 
+/**
+ * True while the owner's blocked-countries list is not set (no list, or a placeholder read under fail-closed): the same
+ * answer sign-up's country check gets (`identity.screening_unset`), so sign-in refuses exactly when sign-up does
+ * (J-identity-22 #1). The screening refusal comes before any region rule in `checkAccess`, so the region asked is moot.
+ */
+export function countryListUnset(): boolean {
+  const { code } = checkAccess({ module: 'identity', region: 'DE', plane: 'fiat', kycTier: 'none' });
+  return code === 'denied.screening_unconfigured' || code === 'denied.screening_fixture';
+}
+
 /** Age, then country and nationality. Throws the first refusal; nothing has been written yet. Exported for its unit test. */
 export function assertEligible(deps: Pick<SignUpDeps, 'minAgeYears' | 'closedCountries'>, input: SignUpStart, now: Date): string {
   const minAge = intIn(deps.minAgeYears, 1, MAX_MIN_AGE);
@@ -236,7 +254,7 @@ export function assertEligible(deps: Pick<SignUpDeps, 'minAgeYears' | 'closedCou
   if (nationalityRaw && !nationality) throw new SignUpError('Choose your nationality from the list.', 'identity.country_invalid');
 
   const paused = (code: string): boolean => code === 'denied.screening_unconfigured' || code === 'denied.screening_fixture';
-  const pausedError = () => new SignUpError('Sign-up is paused: the sanctions screening list is not set.', 'identity.screening_unset');
+  const pausedError = () => new SignUpError('Sign-up is paused: the blocked-countries list is not set.', 'identity.screening_unset');
   const blocked = () => new SignUpError('We cannot open accounts for this country right now.', 'identity.region_blocked');
   const closedSet = new Set((deps.closedCountries ?? []).map((c) => c.trim().toUpperCase()));
   // The owner's sign-up off switch names countries; it covers every subdivision in them.
@@ -247,15 +265,38 @@ export function assertEligible(deps: Pick<SignUpDeps, 'minAgeYears' | 'closedCou
   // country first, so a paused screening list or a whole-country block answers before anyone is asked for a province.
   // A country with a subdivision blocked on its own (Ontario in Canada) then needs the subdivision, or the bare
   // country would let an Ontario resident through.
+  // A region either authority blocks is refused with that block's own reason ("Ontario, Canada is not served at
+  // launch."), so the person reads why; the owner's per-country switch carries none and keeps its general sentence.
+  const refused = (decision: { code: string; reason: string }) =>
+    paused(decision.code)
+      ? pausedError()
+      : new SignUpError(decision.reason.trim() || 'We cannot open accounts for this country right now.', 'identity.region_blocked');
   if (closed(subdivision ?? country)) throw blocked();
   const home = access(country);
-  if (!home.allowed) throw paused(home.code) ? pausedError() : blocked();
+  if (!home.allowed) throw refused(home);
   if (!subdivision && hasSubdivisionRows(country)) {
     throw new SignUpError('Choose the state or province you live in.', 'identity.subdivision_required');
   }
   if (subdivision) {
     const residence = access(subdivision);
-    if (!residence.allowed) throw paused(residence.code) ? pausedError() : blocked();
+    if (!residence.allowed) throw refused(residence);
+  }
+
+  // The US-person question (a US citizen, green-card holder or US resident, wherever they live), read from the person's
+  // own answer. Unanswered is refused, never taken as no. A yes is refused where the owner's lists block the US; where
+  // they do not, it passes.
+  if (typeof input.usPerson !== 'boolean') {
+    throw new SignUpError('Answer whether you are a US person before we can open an account.', 'identity.us_person_unanswered');
+  }
+  if (input.usPerson) {
+    const us = access('US');
+    if (!us.allowed) {
+      if (paused(us.code)) throw pausedError();
+      throw new SignUpError(
+        `We cannot open accounts for US persons (US citizens, green-card holders and US residents, wherever they live). ${us.reason.trim()}`.trim(),
+        'identity.us_person_blocked',
+      );
+    }
   }
 
   // Citizenship, wherever the person lives: the owner's sign-up off switch, the per-country switch with the identity
@@ -293,7 +334,9 @@ export async function startSignUp(deps: SignUpDeps, input: SignUpStart): Promise
   if (taken[0]) throw new SignUpError('That handle is taken', 'auth.handle_taken');
 
   const passwordHash = await hashPassword(input.password);
+  const birth = deps.birthDateKey ? sealBirthDate(deps.birthDateKey, input.dateOfBirth.trim()) : null;
   const subjectHash = flowSubjectHash(budget.subjectKey, email);
+  const sourceHash = mailSourceHash(budget.subjectKey, input.sourceIp);
   const code = newCode();
   const expiresAt = new Date(now.getTime() + budget.ttlSeconds * 1000);
   const since = new Date(now.getTime() - budget.requestWindowSeconds * 1000);
@@ -301,6 +344,7 @@ export async function startSignUp(deps: SignUpDeps, input: SignUpStart): Promise
   const flowId = await transaction(
     deps.sql,
     async (tx) => {
+      await lockMailSource(tx, 'signup', sourceHash);
       await tx`SELECT pg_advisory_xact_lock(hashtext(${subjectHash}))`;
       const recent = await tx<Array<{ n: number; oldest: Date | null }>>`
         SELECT count(*)::int AS n, min(created_at) AS oldest FROM auth_flows
@@ -310,6 +354,18 @@ export async function startSignUp(deps: SignUpDeps, input: SignUpStart): Promise
         const oldest = recent[0]!.oldest ? new Date(recent[0]!.oldest) : now;
         throw new SignUpError('Too many sign-ups for this address. Try again later.', 'auth.too_many_attempts', {
           retryAfterSeconds: secondsUntil(new Date(oldest.getTime() + budget.requestWindowSeconds * 1000), now),
+        });
+      }
+      const sourceCap = await checkMailSourceCap(tx, {
+        door: 'signup',
+        sourceHash,
+        max: budget.sourceRequestMax,
+        windowSeconds: budget.requestWindowSeconds,
+        now,
+      });
+      if (!sourceCap.allowed) {
+        throw new SignUpError('Too many sign-ups from this connection. Try again later.', 'auth.too_many_attempts', {
+          retryAfterSeconds: sourceCap.retryAfterSeconds,
         });
       }
       // Abandoned drafts hold a password hash; drop them once their code can no longer be used.
@@ -328,13 +384,15 @@ export async function startSignUp(deps: SignUpDeps, input: SignUpStart): Promise
         WHERE id = ${id}
       `;
       await tx`
-        INSERT INTO signup_drafts (flow_id, handle, email, password_hash, country, account_type, referrer_id, last_sent_at)
-        VALUES (${id}, ${input.handle}, ${email}, ${passwordHash}, ${country}, ${input.accountType}, ${input.referrerId ?? null}, ${now})
+        INSERT INTO signup_drafts (flow_id, handle, email, password_hash, country, account_type, referrer_id, last_sent_at, birth_ciphertext, birth_nonce)
+        VALUES (${id}, ${input.handle}, ${email}, ${passwordHash}, ${country}, ${input.accountType}, ${input.referrerId ?? null}, ${now},
+          ${birth?.ciphertext ?? null}, ${birth?.nonce ?? null})
       `;
       await tx`
         INSERT INTO mail_outbox (flow_id, purpose, recipient, code, handle, expires_at, status)
         VALUES (${id}, ${owner ? 'signup-existing' : 'signup-code'}, ${owner ? owner.email : email}, ${owner ? null : code}, NULL, ${expiresAt}, 'pending')
       `;
+      await recordMailSourceAttempt(tx, { door: 'signup', sourceHash, windowSeconds: budget.requestWindowSeconds, now });
       return id;
     },
     { isolation: 'read committed' },
@@ -357,7 +415,7 @@ type OpenSignUp = {
 };
 
 /** One sign-up flow and its draft. `lock` holds the flow row until the caller's transaction ends. */
-async function readFlow(sql: Sql, flowId: string, lock = false): Promise<OpenSignUp | undefined> {
+async function readFlow(sql: Queryable, flowId: string, lock = false): Promise<OpenSignUp | undefined> {
   if (!/^[0-9a-f-]{36}$/i.test(flowId)) return undefined;
   const rows = lock
     ? await sql<OpenSignUp[]>`
@@ -377,10 +435,11 @@ async function readFlow(sql: Sql, flowId: string, lock = false): Promise<OpenSig
 const EXPIRED = 'This sign-up has expired. Start again.';
 
 /** Step 1b. A new code for the same sign-up, once the resend interval has passed. A known address gets the notice again. */
-export async function resendSignUp(deps: SignUpDeps, input: { flowId: string }): Promise<SignUpAccepted> {
+export async function resendSignUp(deps: SignUpDeps, input: { flowId: string; sourceIp?: string | undefined }): Promise<SignUpAccepted> {
   const budget = requireBudget(deps);
   const now = deps.now();
   const since = new Date(now.getTime() - budget.requestWindowSeconds * 1000);
+  const sourceHash = mailSourceHash(budget.subjectKey, input.sourceIp);
   const code = newCode();
   await transaction(
     deps.sql,
@@ -398,6 +457,7 @@ export async function resendSignUp(deps: SignUpDeps, input: { flowId: string }):
       if (due > now) {
         throw new SignUpError('A code was sent a moment ago.', 'identity.resend_too_soon', { retryAfterSeconds: secondsUntil(due, now) });
       }
+      await lockMailSource(tx, 'signup', sourceHash);
       await tx`SELECT pg_advisory_xact_lock(hashtext(${flow.subject_hash}))`;
       const recent = await tx<Array<{ n: number; oldest: Date | null }>>`
         SELECT count(*)::int AS n, min(m.created_at) AS oldest FROM mail_outbox m JOIN auth_flows f ON f.id = m.flow_id
@@ -407,6 +467,18 @@ export async function resendSignUp(deps: SignUpDeps, input: { flowId: string }):
         const oldest = recent[0]!.oldest ? new Date(recent[0]!.oldest) : now;
         throw new SignUpError('Too many codes for this address. Try again later.', 'auth.too_many_attempts', {
           retryAfterSeconds: secondsUntil(new Date(oldest.getTime() + budget.requestWindowSeconds * 1000), now),
+        });
+      }
+      const sourceCap = await checkMailSourceCap(tx, {
+        door: 'signup',
+        sourceHash,
+        max: budget.sourceRequestMax,
+        windowSeconds: budget.requestWindowSeconds,
+        now,
+      });
+      if (!sourceCap.allowed) {
+        throw new SignUpError('Too many sign-ups from this connection. Try again later.', 'auth.too_many_attempts', {
+          retryAfterSeconds: sourceCap.retryAfterSeconds,
         });
       }
       // A resend renews the code's lifetime, never past one day from the sign-up's start, so a draft cannot be kept alive.
@@ -427,6 +499,7 @@ export async function resendSignUp(deps: SignUpDeps, input: { flowId: string }):
         INSERT INTO mail_outbox (flow_id, purpose, recipient, code, handle, expires_at, status)
         VALUES (${flow.id}, ${known ? 'signup-existing' : 'signup-code'}, ${owner?.email ?? flow.email}, ${known ? null : code}, NULL, ${expiresAt}, 'pending')
       `;
+      await recordMailSourceAttempt(tx, { door: 'signup', sourceHash, windowSeconds: budget.requestWindowSeconds, now });
     },
     { isolation: 'read committed' },
   );
@@ -442,7 +515,7 @@ export async function resendSignUp(deps: SignUpDeps, input: { flowId: string }):
 export async function confirmSignUp(
   deps: SignUpDeps,
   input: { flowId: string; code: string },
-  create: (tx: Sql, draft: SignUpDraft) => Promise<string>,
+  create: (tx: Queryable, draft: SignUpDraft) => Promise<string>,
 ): Promise<{ userId: string; draft: SignUpDraft }> {
   const budget = requireBudget(deps);
   const now = deps.now();
@@ -482,8 +555,10 @@ export async function confirmSignUp(
           country: string;
           account_type: AccountType;
           referrer_id: string | null;
+          birth_ciphertext: Buffer | null;
+          birth_nonce: Buffer | null;
         }>
-      >`SELECT handle, email, password_hash, country, account_type, referrer_id FROM signup_drafts WHERE flow_id = ${flow.id}`;
+      >`SELECT handle, email, password_hash, country, account_type, referrer_id, birth_ciphertext, birth_nonce FROM signup_drafts WHERE flow_id = ${flow.id}`;
       const row = rows[0];
       if (!row) return new SignUpError(EXPIRED, 'identity.signup_expired');
       const draft: SignUpDraft = {
@@ -497,6 +572,8 @@ export async function confirmSignUp(
       };
       const userId = await create(tx, draft);
       await tx`UPDATE users SET email_verified_at = ${now} WHERE id = ${userId}`;
+      if (row.birth_ciphertext && row.birth_nonce)
+        await tx`INSERT INTO birth_dates (user_id, ciphertext, nonce, created_at) VALUES (${userId}, ${row.birth_ciphertext}, ${row.birth_nonce}, ${now})`;
       await tx`UPDATE profiles SET account_type = ${draft.accountType} WHERE user_id = ${userId}`;
       await tx`UPDATE auth_flows SET status = 'consumed', consumed_at = ${now}, user_id = ${userId} WHERE id = ${flow.id}`;
       await tx`DELETE FROM signup_drafts WHERE flow_id = ${flow.id}`;

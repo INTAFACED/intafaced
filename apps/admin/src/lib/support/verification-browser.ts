@@ -2,8 +2,7 @@
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import { readClaimReply } from './browser';
 import type { SupportVerificationView, VerificationReply, VerificationRequest } from './verification';
-
-const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
+import { isRecord } from '@intafaced/contracts/guards';
 
 const UNKNOWN: VerificationReply = {
   ok: false,
@@ -31,7 +30,7 @@ export async function fetchVerification(ticketId: string, signal?: AbortSignal):
   }
 }
 
-export function readVerificationReply(raw: unknown): VerificationReply {
+function readVerificationReply(raw: unknown): VerificationReply {
   if (isRecord(raw) && raw.ok === true && typeof raw.summary === 'string') return { ok: true, summary: raw.summary };
   // A refusal is read by the desk's one strict reader; anything it does not know is "outcome not known".
   const read = readClaimReply(raw);

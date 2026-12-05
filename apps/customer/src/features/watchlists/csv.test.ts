@@ -3,7 +3,7 @@ import type { WatchlistValue } from '@intafaced/contracts/watchlists-preferences
 import type { MarketRow } from '../../data';
 import { exportListCsv, IMPORT_MAX_ROWS, readImportCsv } from './csv';
 
-const markets = [{ symbol: 'BTC/USDT' }, { symbol: 'ETH/USDT' }] as unknown as MarketRow[];
+const markets = [{ symbol: 'BTC/USDT' }, { symbol: 'ETH/USDT' }] as MarketRow[];
 
 function list(title: string): WatchlistValue {
   return {
@@ -32,6 +32,13 @@ describe('readImportCsv', () => {
     expect(result.refused).toEqual([{ line: 3, value: 'DOGE/USDT', reason: 'unknown symbol' }]);
     expect(result.already).toBe(1);
     expect(result.tooMany).toBe(false);
+  });
+
+  it('adds listed venue markets in every shape the venue lists', () => {
+    const venue = [{ symbol: 'BTC-PERP' }, { symbol: 'xyz:TSLA-PERP' }, { symbol: 'PURR-USDC@5' }] as MarketRow[];
+    const result = readImportCsv('symbol\nBTC-PERP\nxyz:TSLA-PERP\nPURR-USDC@5\nBTC PERP\n', venue, new Set());
+    expect(result.accepted).toEqual(['BTC-PERP', 'xyz:TSLA-PERP', 'PURR-USDC@5']);
+    expect(result.refused).toEqual([{ line: 5, value: 'BTC PERP', reason: 'not a symbol' }]);
   });
 
   it('refuses the whole file when it has more rows than the cap', () => {

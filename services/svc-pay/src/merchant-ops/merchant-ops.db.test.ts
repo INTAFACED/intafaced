@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import type { Principal } from '@intafaced/auth';
 import { mergeRouters, type Context } from '@intafaced/contracts';
@@ -36,7 +36,7 @@ const migrations = readdirSync(drizzleDir)
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_merchant_ops_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -452,6 +452,20 @@ describe('W15 merchant operations (Postgres)', () => {
       const bOnly = await exportCsv(userB, 'payouts');
       expect(bOnly.file.content).toContain(settlementsB[0]!);
       expect(bOnly.file.content).not.toContain(settlementsA[0]!);
+    });
+
+    it('excludes ledger-only settlements from payout CSVs', async () => {
+      // Posting writes payout_method = 'ledger' (settlement-status.ts); that is not a payout.
+      const unpaid = settlementsA[1]!;
+      await sql`UPDATE pay.settlements SET payout_method = 'ledger' WHERE id = ${unpaid}`;
+      try {
+        const { file } = await exportCsv(userA, 'payouts');
+        expect(file.content).toContain(settlementsA[0]!);
+        expect(file.content).not.toContain(unpaid);
+        expect(file.rowCount).toBe(1);
+      } finally {
+        await sql`UPDATE pay.settlements SET payout_method = NULL WHERE id = ${unpaid}`;
+      }
     });
 
     it('filters narrow the file and a bad filter is a typed refusal', async () => {
@@ -939,14 +953,20 @@ describe('W15 merchant operations (Postgres)', () => {
       merchant = (await sql<Array<{ id: string }>>`INSERT INTO pay.merchants (user_id) VALUES (${owner}) RETURNING id`)[0]!.id;
     });
 
-    it("producers are idempotent on the dedupe key and honour the merchant's preference", async () => {
+    it('producers are idempotent on the dedupe key, and a kind the person turned off leaves their own view', async () => {
       const c = as(owner);
       const n = { merchantId: merchant, kind: 'settlement_failed' as const, title: 'Settlement failed', dedupeKey: 's:1' };
       const first = await recordMerchantNotification(sql, n);
       expect(first).not.toBeNull();
       expect(await recordMerchantNotification(sql, n)).toBeNull();
       await c.merchantOps.notifications.preferences.set({ kind: 'payout_failed', inApp: false });
-      expect(await recordMerchantNotification(sql, { merchantId: merchant, kind: 'payout_failed', title: 'nope' })).toBeNull();
+      // The notice is the business's record; the owner, who turned the kind off, doesn't see it.
+      const muted = await recordMerchantNotification(sql, { merchantId: merchant, kind: 'payout_failed', title: 'muted for the owner' });
+      expect(muted).not.toBeNull();
+      const feed = (await c.merchantOps.notifications.list({ limit: 50 })) as { items: Array<{ notificationId: string }> };
+      expect(feed.items.map((i) => i.notificationId)).toContain(first);
+      expect(feed.items.map((i) => i.notificationId)).not.toContain(muted);
+      expect(await c.merchantOps.notifications.unreadCount({})).toEqual({ unread: feed.items.length });
       const prefs = (await c.merchantOps.notifications.preferences.list({})) as Array<{
         kind: string;
         inApp: boolean;
@@ -1008,6 +1028,97 @@ describe('W15 merchant operations (Postgres)', () => {
       await expect(sql`DELETE FROM pay.merchant_notification_preference_events WHERE merchant_id = ${merchant}`).rejects.toThrow(
         /append-only/,
       );
+    });
+
+    it('an owner whose verification is not done saves their own preferences on pay:onboard; the role table and the scope still decide', async () => {
+      type Pref = { kind: string; inApp: boolean; updatedBy: string | null };
+      const fresh = id();
+      const business = (
+        await sql<Array<{ id: string; kyb_status: string }>>`
+        INSERT INTO pay.merchants (user_id) VALUES (${fresh}) RETURNING id, kyb_status::text`
+      )[0]!;
+      expect(business.kyb_status).not.toBe('approved');
+      const onboarding = as(fresh, { scopes: ['pay:onboard'] });
+      const set = (await onboarding.merchantOps.notifications.preferences.set({ kind: 'export_ready', inApp: false })) as Pref;
+      expect(set).toMatchObject({ kind: 'export_ready', inApp: false, updatedBy: fresh });
+      const history = (await onboarding.merchantOps.notifications.preferences.history({ limit: 200 })) as {
+        items: Array<{ kind: string; inApp: boolean; actorId: string }>;
+      };
+      expect(history.items).toEqual([expect.objectContaining({ kind: 'export_ready', inApp: false, actorId: fresh })]);
+
+      // The money writes keep their KYB gate: the same session still may not send an invoice.
+      expect((await refusal(() => onboarding.merchantOps.invoices.create({ requestId: id(), assetId: 'USDT', amount: '1' }))).code).toBe(
+        'FORBIDDEN',
+      );
+      // A Viewer of that business, on pay:onboard, lacks notifications.manage.
+      const viewer = id();
+      await sql`INSERT INTO pay.merchant_team_members (merchant_id, user_id, role, status, invited_by)
+                VALUES (${business.id}, ${viewer}, 'viewer', 'active', ${fresh})`;
+      expect(
+        (
+          await refusal(() =>
+            as(viewer, { scopes: ['pay:onboard'] }).merchantOps.notifications.preferences.set({ kind: 'export_ready', inApp: false }),
+          )
+        ).cause,
+      ).toBe('pay.team_role_forbidden');
+      // Without pay:onboard or pay:write, or without the second factor, nothing is saved.
+      expect(
+        (
+          await refusal(() =>
+            as(fresh, { scopes: ['pay:read'] }).merchantOps.notifications.preferences.set({ kind: 'dispute_due', inApp: false }),
+          )
+        ).code,
+      ).toBe('FORBIDDEN');
+      await refusal(() =>
+        as(fresh, { scopes: ['pay:onboard'], mfa: false }).merchantOps.notifications.preferences.set({ kind: 'dispute_due', inApp: false }),
+      );
+      const after = (await onboarding.merchantOps.notifications.preferences.list({})) as Pref[];
+      expect(after.find((p) => p.kind === 'dispute_due')).toMatchObject({ inApp: true, updatedBy: null });
+    });
+
+    it("each person's preferences are their own: a teammate's choice, feed, unread count and history leave the owner's alone", async () => {
+      type Pref = { kind: string; inApp: boolean; updatedBy: string | null };
+      type Changes = { items: Array<{ kind: string; inApp: boolean; actorId: string }> };
+      const teammate = id();
+      const inv = (await as(owner).merchantOps.team.invite({ userId: teammate, role: 'finance' })) as { memberId: string };
+      await as(teammate).merchantOps.team.acceptInvite({ memberId: inv.memberId });
+      const mine = as(owner);
+      const theirs = as(teammate);
+      const ownerBefore = (await mine.merchantOps.notifications.preferences.list({})) as Pref[];
+      const ownerHistoryBefore = (await mine.merchantOps.notifications.preferences.history({ limit: 200 })) as Changes;
+      // The teammate starts from the defaults, not from the owner's choices (the owner turned payout_failed off above).
+      expect(ownerBefore.find((p) => p.kind === 'payout_failed')?.inApp).toBe(false);
+      const fresh = (await theirs.merchantOps.notifications.preferences.list({})) as Pref[];
+      expect(fresh.every((p) => p.inApp && p.updatedBy === null)).toBe(true);
+      expect(((await theirs.merchantOps.notifications.preferences.history({ limit: 200 })) as Changes).items).toEqual([]);
+
+      await theirs.merchantOps.notifications.preferences.set({ kind: 'dispute_opened', inApp: false });
+      const theirsAfter = (await theirs.merchantOps.notifications.preferences.list({})) as Pref[];
+      expect(theirsAfter.find((p) => p.kind === 'dispute_opened')).toMatchObject({ inApp: false, updatedBy: teammate });
+      expect(theirsAfter.find((p) => p.kind === 'payout_failed')?.inApp).toBe(true);
+      expect((await mine.merchantOps.notifications.preferences.list({})) as Pref[]).toEqual(ownerBefore);
+      expect(((await theirs.merchantOps.notifications.preferences.history({ limit: 200 })) as Changes).items).toEqual([
+        expect.objectContaining({ kind: 'dispute_opened', inApp: false, actorId: teammate }),
+      ]);
+      expect((await mine.merchantOps.notifications.preferences.history({ limit: 200 })) as Changes).toEqual(ownerHistoryBefore);
+
+      // One notice on the business's feed: each person sees it by their own choice.
+      const dispute = await recordMerchantNotification(sql, { merchantId: merchant, kind: 'dispute_opened', title: 'Dispute opened' });
+      const payout = await recordMerchantNotification(sql, { merchantId: merchant, kind: 'payout_failed', title: 'Payout failed' });
+      const seen = async (c: ReturnType<typeof as>) =>
+        ((await c.merchantOps.notifications.list({ limit: 200 })) as { items: Array<{ notificationId: string }> }).items.map(
+          (i) => i.notificationId,
+        );
+      const ownerSees = await seen(mine);
+      const teammateSees = await seen(theirs);
+      expect(ownerSees).toContain(dispute);
+      expect(ownerSees).not.toContain(payout);
+      expect(teammateSees).toContain(payout);
+      expect(teammateSees).not.toContain(dispute);
+      const unreadOnly = (c: ReturnType<typeof as>) =>
+        c.merchantOps.notifications.list({ limit: 200, unreadOnly: true }) as Promise<{ items: unknown[] }>;
+      expect(await mine.merchantOps.notifications.unreadCount({})).toEqual({ unread: (await unreadOnly(mine)).items.length });
+      expect(await theirs.merchantOps.notifications.unreadCount({})).toEqual({ unread: (await unreadOnly(theirs)).items.length });
     });
 
     it('cursor pagination walks every row once, read state works, bad cursors are refused', async () => {
@@ -1142,7 +1253,7 @@ describe('W15 merchant operations (Postgres)', () => {
       );
     });
 
-    it('no merchant-facing answer ever contains an operator note (behaviour), and no merchantOps source reads the table (static)', async () => {
+    it('no merchant-facing answer ever contains an operator note (behaviour), and no merchantOps procedure is a notes door', async () => {
       const f = as(founderUser, {}, build());
       await f.founderAdmin.ops.notes.add({
         merchantId: merchantA,
@@ -1164,18 +1275,129 @@ describe('W15 merchant operations (Postgres)', () => {
       const text = JSON.stringify(answers);
       expect(text).not.toContain('SECRET-OPERATOR');
       expect(text).not.toContain('internal-tag');
-      const offenders = readdirSync(here)
-        .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts') && file !== 'notes.ts' && file !== 'router.ts')
-        .filter((file) => readFileSync(join(here, file), 'utf8').includes('operator_merchant_notes'));
-      expect(offenders).toEqual([]);
-      // In the router the table is reached only through OperatorNotes, which is wired under founderAdmin.ops.
-      const routerSrc = readFileSync(join(here, 'router.ts'), 'utf8');
-      expect(routerSrc).not.toContain('operator_merchant_notes');
-      const merchantOpsBlock = routerSrc.slice(
-        routerSrc.indexOf('merchantOps: router({'),
-        routerSrc.indexOf('export type MerchantOpsRouter'),
-      );
-      expect(merchantOpsBlock).not.toMatch(/\.notes\b/);
+      // The notes are reached only through founderAdmin.ops: no merchant-facing procedure is a notes door.
+      const merchantRouter = createMerchantOpsRouter({ sql, founderAuthority, disputes, exportKick: noKick, exports: {} });
+      const merchantPaths = Object.keys(merchantRouter._def.procedures);
+      expect(merchantPaths.length).toBeGreaterThan(0);
+      expect(merchantPaths.filter((path) => /notes/i.test(path))).toEqual([]);
+    });
+
+    it('no merchant-facing procedure, in any merchant-ops module, sends a query that names the notes table', async () => {
+      // Every query the router's database handle is sent (in a transaction too) is recorded, by its text.
+      const queries: Array<{ path: string; text: string }> = [];
+      let current = '';
+      const watch = <T extends object>(target: T): T =>
+        new Proxy(target, {
+          apply(fn, self, args: unknown[]) {
+            const [first] = args;
+            if (Array.isArray(first) && 'raw' in first) queries.push({ path: current, text: first.join('?') });
+            return Reflect.apply(fn as (...a: unknown[]) => unknown, self, args);
+          },
+          get(obj, prop) {
+            const value: unknown = Reflect.get(obj, prop);
+            if (typeof value !== 'function') return value;
+            if (prop === 'unsafe') {
+              return (text: string, ...rest: unknown[]) => {
+                queries.push({ path: current, text });
+                return Reflect.apply(value, obj, [text, ...rest]);
+              };
+            }
+            if (prop === 'begin' || prop === 'savepoint') {
+              return (...args: unknown[]) =>
+                Reflect.apply(
+                  value,
+                  obj,
+                  args.map((arg) => (typeof arg === 'function' ? (tx: object) => (arg as (t: object) => unknown)(watch(tx)) : arg)),
+                );
+            }
+            return value.bind(obj);
+          },
+        });
+      const watched = watch(sql);
+      // The watcher sees the notes table when it is read: the founder's notes door, on the same handle, names it.
+      const founderSide = compose({ sql: watched, founderAuthority, disputes, exportKick: noKick, exports: {} });
+      current = 'founderAdmin.ops.notes.add';
+      await founderSide.createCaller(ctxOf(principalOf(founderUser))).founderAdmin.ops.notes.add({
+        merchantId: merchantA,
+        body: 'TEST note for the watcher',
+        tags: [],
+        flagged: false,
+      });
+      expect(queries.some((q) => q.text.includes('operator_merchant_notes'))).toBe(true);
+      queries.length = 0;
+
+      const merchantRouter = createMerchantOpsRouter({ sql: watched, founderAuthority, disputes, exportKick: noKick, exports: {} });
+      const caller: unknown = merchantRouter.createCaller(ctxOf(principalOf(userA)));
+      const input = { limit: 50, merchantId: merchantA, requestId: id(), kind: 'succeeded', id: id(), email: 'test@example.invalid' };
+      // An input built from the procedure's own schema: each field gets a value of its declared kind.
+      const sample = (schema: unknown): unknown => {
+        const def = (schema as { _zod?: { def?: Record<string, unknown> } })?._zod?.def;
+        if (!def) return undefined;
+        switch (def.type) {
+          case 'object':
+            return Object.fromEntries(Object.entries(def.shape as Record<string, unknown>).map(([k, v]) => [k, sample(v)]));
+          case 'string': {
+            const format = String(def.format ?? '');
+            if (/uid/.test(format)) return format === 'guid' || format === 'uuid' ? merchantA : id();
+            if (format === 'email') return 'test@example.invalid';
+            if (format === 'url') return 'https://example.invalid/TEST';
+            return 'TEST';
+          }
+          case 'number':
+          case 'int':
+            return 50;
+          case 'boolean':
+            return false;
+          case 'enum':
+            return Object.values(def.entries as Record<string, unknown>)[0];
+          case 'literal':
+            return (def.values as unknown[])[0];
+          case 'array':
+            return [];
+          case 'optional':
+          case 'nullable':
+          case 'default':
+          case 'prefault':
+          case 'readonly':
+            return sample(def.innerType);
+          case 'union':
+            return sample((def.options as unknown[])[0]);
+          case 'pipe':
+            return sample(def.in);
+          default:
+            return undefined;
+        }
+      };
+      const inputOf = (path: string): unknown => {
+        const proc = Reflect.get(merchantRouter._def.procedures, path) as { _def?: { inputs?: unknown[] } } | undefined;
+        return sample(proc?._def?.inputs?.[0]);
+      };
+      const reached = new Set<string>();
+      for (const path of Object.keys(merchantRouter._def.procedures)) {
+        const call = path
+          .split('.')
+          .reduce<unknown>((at, key) => (at === null || at === undefined ? at : Reflect.get(Object(at), key)), caller);
+        expect(typeof call, path).toBe('function');
+        current = path;
+        // A strict input refuses keys it does not know: each procedure is tried with the full input, then narrower ones.
+        for (const tried of [inputOf(path), input, { limit: 50 }, {}, undefined]) {
+          const before = queries.length;
+          await Promise.resolve()
+            .then(() => (call as (i: unknown) => Promise<unknown>)(tried))
+            .catch(() => undefined);
+          if (queries.length > before) {
+            reached.add(path);
+            break;
+          }
+        }
+      }
+      // 64 of the 74 procedures reach the database on these inputs; the rest refuse their input before any query.
+      expect(reached.size).toBeGreaterThanOrEqual(64);
+      // The merchant's reads above all reached the database; none of the router's queries named the notes table.
+      for (const path of ['merchantOps.team.list', 'merchantOps.kyb.history', 'merchantOps.disputes.list', 'merchantOps.customers.list']) {
+        expect(reached.has(path), path).toBe(true);
+      }
+      expect(queries.filter((q) => q.text.includes('operator_merchant_notes'))).toEqual([]);
     });
   });
 

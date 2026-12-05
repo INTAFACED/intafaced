@@ -94,7 +94,7 @@ class MatchingSubmitPortKeysTest {
     }
 
     private MatchingSubmitPort port(String secret, ServiceKeys.Outbound outbound, Wire wire) {
-        return new MatchingSubmitPort("http://matching.example", OWNER_MAP, secret, outbound, wire.transport());
+        return new MatchingSubmitPort("http://matching.example", OWNER_MAP, secret, outbound, wire.transport()).withLifecycleProof(TestLifecycleProof.SOURCE);
     }
 
     @Test

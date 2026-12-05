@@ -93,13 +93,17 @@ function fakeSql(row: unknown) {
 function fakePublicationStoreSql() {
   let claimed = false;
   let publicationRow: unknown = null;
+  let publicationId: unknown = null;
   return ((strings: TemplateStringsArray, ...values: unknown[]) => {
     const query = strings.join('');
-    if (query.includes('SELECT publication')) return Promise.resolve(publicationRow == null ? [] : [{ publication: publicationRow }]);
+    // Like Postgres: the read by evidence_id finds only the row stored under that id.
+    if (query.includes('SELECT publication'))
+      return Promise.resolve(publicationRow == null || values[0] !== publicationId ? [] : [{ publication: publicationRow }]);
     if (query.includes('SELECT evidence_id')) return Promise.resolve([]);
     if (query.includes('INSERT INTO')) {
       if (claimed) return Promise.reject({ code: '23505' });
       claimed = true;
+      publicationId = values[0];
       publicationRow = JSON.parse(String(values[2]));
       return Promise.resolve([]);
     }
@@ -287,6 +291,25 @@ describe('svc-trade PX-S01 lifecycle authority', () => {
       state: 'REFUSED',
       reasonCode: 'trade.matching_unavailable',
     });
+  });
+
+  it('opens a paper option with no book in matching while any plane is on, and no live option (#12722)', async () => {
+    const paper = fakeMarket({ id: 'market-sql-paper-option', kind: 'options', paper: true });
+    const down = {
+      listMarkets: async () => {
+        throw new Error('matching down');
+      },
+    } as never;
+    const state = async (market: typeof paper, futuresEnabled: boolean) =>
+      (
+        await new SqlMarketLifecycleAuthority(fakeSql(publication(market.id)), down, { spotEnabled: false, futuresEnabled }).snapshot(
+          market,
+          { now: '2026-08-24T12:01:00.000Z' },
+        )
+      ).reasonCode;
+    expect(await state(paper, true)).toBe('trade.lifecycle.ready');
+    expect(await state(paper, false)).toBe('trade.product_disabled');
+    expect(await state({ ...paper, paper: false }, true)).toBe('trade.product_disabled');
   });
 
   it('keeps a version-mismatched publication refused', async () => {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MemoryLedger } from '@intafaced/ledger-client';
@@ -10,6 +10,7 @@ import { PayService } from './payment-service.js';
 import { memoryPayoutDestinations } from './merchant-payout-destination.js';
 import { RailRegistry } from './rails/registry.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
+import { payLedgerOver } from './ledger-client.js';
 
 /**
  * W4b merchant names: what `PayService.createMerchant` persists, against a real
@@ -27,7 +28,7 @@ const migrations = readdirSync(drizzle)
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_names_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -47,7 +48,7 @@ describe('merchant names through the service', () => {
     db = await createTestDatabase({ service: 'pay', url: admin.url, migrations });
     sql = db.sql;
     const rails = new RailRegistry([new CardSandboxAdapter({ secret: 'merchant-names-secret-at-least-32-chars', toleranceSeconds: 300 })]);
-    service = new PayService(sql, new MemoryLedger(), rails, {
+    service = new PayService(sql, payLedgerOver(new MemoryLedger()), rails, {
       checkoutRiskBand: 'low',
       payoutDestinations: memoryPayoutDestinations(),
       routingProfiles: [],

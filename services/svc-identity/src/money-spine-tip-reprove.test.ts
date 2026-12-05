@@ -15,6 +15,7 @@ import { describe, expect, it } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
 import { MemoryLedger, formatAmount, houseFees, parseAmount, recipes, rewardsEngine, userAvailable } from '@intafaced/ledger-client';
+import { affiliatePayoutLedgerOver, type AffiliatePayoutLedger } from './ledger-client.js';
 import { AuthError, type AuthService } from './auth/auth-service.js';
 import type { FreezeService } from './affiliates/freeze-service.js';
 import { MemoryAccrualStore } from './affiliates/accrual-store.js';
@@ -109,14 +110,19 @@ describe('D26-P2-12 tip re-prove — identity money doors', () => {
     const ledger = await fundedLedger();
     const store = new MemoryAccrualStore();
     await store.saveRows([accrualRow()]);
-    const auth = {} as AuthService;
+    // Every beneficiary's account is active: this test is about the payout's keys, not the account check (#4689).
+    const auth = {
+      accountState: async (userId: string) => ({ userId, status: 'active', kycTier: 'basic', archived: false }),
+    } as AuthService;
     const rank = {} as RankService;
     const router = createIdentityRouter(auth, rank, {
       actionApprovals: stubActionApprovals(),
       registrationOpen: true,
       accruals: store,
       accrualTierLaw: publishedLaw,
-      ledger,
+      // TEST programme depth (RC-campaigns-07): blank refuses every payout before the rate law.
+      programmeDepth: 5,
+      ledger: affiliatePayoutLedgerOver(ledger),
       freeze: { frozenIds: async () => new Set<string>() } as unknown as FreezeService,
     });
     const api = router.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
@@ -140,7 +146,9 @@ describe('D26-P2-12 tip re-prove — identity money doors', () => {
       registrationOpen: true,
       accruals: store,
       accrualTierLaw: publishedLaw,
-      ledger,
+      // TEST programme depth (RC-campaigns-07): blank refuses every payout before the rate law.
+      programmeDepth: 5,
+      ledger: affiliatePayoutLedgerOver(ledger),
       freeze: { frozenIds: async () => new Set<string>() } as unknown as FreezeService,
     });
     const api = router.createCaller(await ctx(['identity:read'], { userId: OPERATOR }));
@@ -154,12 +162,12 @@ describe('D26-P2-12 tip re-prove — identity money doors', () => {
   it('assertTransferDoor is mounted, refuses missing ids, and never posts ledger', async () => {
     const ledger = await fundedLedger();
     let posts = 0;
-    const wrapped: Pick<MemoryLedger, 'post' | 'balance'> = {
-      post: async (req) => {
+    const wrapped: AffiliatePayoutLedger = {
+      ...affiliatePayoutLedgerOver(ledger),
+      postRecipe: async (call) => {
         posts += 1;
-        return ledger.post(req);
+        return affiliatePayoutLedgerOver(ledger).postRecipe(call);
       },
-      balance: (ref) => ledger.balance(ref),
     };
 
     let doorCalls = 0;
@@ -174,7 +182,7 @@ describe('D26-P2-12 tip re-prove — identity money doors', () => {
     const router = createIdentityRouter(auth, {} as RankService, {
       actionApprovals: stubActionApprovals(),
       registrationOpen: true,
-      ledger: wrapped as MemoryLedger,
+      ledger: wrapped,
     });
 
     expect(Object.keys(router._def.procedures)).toContain('subAccounts.assertTransferDoor');
@@ -192,12 +200,12 @@ describe('D26-P2-12 tip re-prove — identity money doors', () => {
   it('assertTransferDoor happy path returns ids without moving value', async () => {
     const ledger = await fundedLedger();
     let posts = 0;
-    const wrapped: Pick<MemoryLedger, 'post' | 'balance'> = {
-      post: async (req) => {
+    const wrapped: AffiliatePayoutLedger = {
+      ...affiliatePayoutLedgerOver(ledger),
+      postRecipe: async (call) => {
         posts += 1;
-        return ledger.post(req);
+        return affiliatePayoutLedgerOver(ledger).postRecipe(call);
       },
-      balance: (ref) => ledger.balance(ref),
     };
 
     const auth = {
@@ -207,7 +215,7 @@ describe('D26-P2-12 tip re-prove — identity money doors', () => {
     const router = createIdentityRouter(auth, {} as RankService, {
       actionApprovals: stubActionApprovals(),
       registrationOpen: true,
-      ledger: wrapped as MemoryLedger,
+      ledger: wrapped,
     });
     const api = router.createCaller(await ctx(['identity:write'], { userId: OWNER }));
 

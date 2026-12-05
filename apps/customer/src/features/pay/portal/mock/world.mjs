@@ -12,11 +12,11 @@
 //     than the same customer's last-30-days figure.
 //   - A payout line appears in the statement only when its settlement was actually paid out.
 //   - There is one list of payout destinations, and every page that names a destination names one of them.
-import { DAY, MERCHANT_ID, USER_ID, hex, iso } from './ids.mjs';
+import { DAY, MERCHANT_ID, hex, iso } from './ids.mjs';
 
 // ---- exact decimal arithmetic: amounts are whole micro-units (6 places), never floats ------------------------------
 const U = 1_000_000n;
-export const SCALE = { USDT: 6, USD: 2 };
+const SCALE = { USDT: 6, USD: 2 };
 export const RULE = { feeBps: 150, flatFee: '0.30' };
 
 export const toU = (value) => {
@@ -34,12 +34,11 @@ export const fromU = (units, min = 2) => {
 const unitOf = (asset) => 10n ** BigInt(6 - (SCALE[asset] ?? 6));
 const ceilTo = (value, unit) => ((value + unit - 1n) / unit) * unit;
 /** The fee rule, in micro-units: 1.5% rounded up to the asset's smallest unit, plus 0.30. */
-export const feeUnits = (amount, asset) =>
-  ceilTo((toU(amount) * BigInt(RULE.feeBps) + 9_999n) / 10_000n, unitOf(asset)) + toU(RULE.flatFee);
-export const feeFor = (amount, asset) => fromU(feeUnits(amount, asset));
-export const sum = (values) => values.reduce((total, value) => total + value, 0n);
+const feeUnits = (amount, asset) => ceilTo((toU(amount) * BigInt(RULE.feeBps) + 9_999n) / 10_000n, unitOf(asset)) + toU(RULE.flatFee);
+const feeFor = (amount, asset) => fromU(feeUnits(amount, asset));
+const sum = (values) => values.reduce((total, value) => total + value, 0n);
 
-export const PAYMENT_COUNT = 135;
+const PAYMENT_COUNT = 135;
 const SPACING = 8 * 3600_000;
 const TAKEN = ['captured', 'settled', 'refunded', 'disputed'];
 export const isTaken = (status) => TAKEN.includes(status);
@@ -74,10 +73,10 @@ const SETTLEMENTS = [
   ['bb000001', 'TEST-2026-W39', 'USDT', 'paid_out'],
 ];
 /** Hours after a statement is finalised that a paid-out settlement was sent (the approval rounds happen in between). */
-export const PAYOUT_SENT_AFTER = 21 * 3600_000;
+const PAYOUT_SENT_AFTER = 21 * 3600_000;
 const USDT_GROUP_SIZES = { bb000001: 5, bb000002: 5, bb000003: 5, bb000004: 5, bb000006: 3 };
 
-export const DESTINATIONS = [
+const DESTINATIONS = [
   {
     id: 'dd100001-0000-4000-8000-000000000001',
     railId: 'crypto-native',
@@ -155,6 +154,7 @@ function populate(world, now) {
     createdAt: iso(now - (50 + i) * DAY),
     // The address the link takes a payer to. The real service will hand this back to the owner; the portal shows it
     // when the field is present.
+    token: `TEST-token-TESTl${i + 1}`,
     checkoutUrl: `/api/pay/checkout?token=TEST-token-TESTl${i + 1}`,
   }));
   const openLinks = [0, 2, 4, 6];
@@ -209,6 +209,7 @@ function populate(world, now) {
             bookedFee: null,
             reserveAmount: null,
             recordedAt: iso(createdAt),
+            parts: null,
           }
         : null,
       failure: status === 'failed' ? { code: 'card_declined', message: 'The card was declined.' } : null,
@@ -276,6 +277,7 @@ function populate(world, now) {
               bookedFee: fromU(fees),
               reserveAmount: null,
               recordedAt: iso(createdAt),
+              parts: null,
             }
           : null,
       members: members.map((p) => p.id),
@@ -354,8 +356,10 @@ function populate(world, now) {
       closedAt: closedDaysAgo === null ? null : iso(now - closedDaysAgo * DAY),
       // an answer is due a week after it opened, until it has been answered
       responseDueAt: status === 'open' ? iso(now + (7 - openedDaysAgo) * DAY) : null,
+      responseDueSource: status === 'open' ? 'rail_event' : null,
       ledgerWire: 'refused',
       ledgerRefuseCode: 'pay.chargeback_wire_absent',
+      openingLedger: { wire: 'refused', txId: null, refuseCode: 'pay.chargeback_wire_absent', refuseSocket: null },
     };
   });
 
@@ -417,6 +421,8 @@ function populate(world, now) {
     resumedAt: null,
     stalledAt: i === 2 ? iso(now - 2 * DAY) : null,
     stallReason: i === 2 ? 'arrears' : null,
+    // Started from a mandate alone, as svc-pay answers such a subscription: no catalogue price.
+    priceId: null,
   }));
   /** Seeded subscription id -> the first charge that subscription billed. Any id not here (made since boot) has no history. */
   const chargeBySubscription = new Map(world.subscriptions.map((s, i) => [s.id, { i, charge: world.payments[119 + i] }]));
@@ -591,5 +597,3 @@ function attachAggregates(world, now) {
     return { clearing: last?.runningClearing ?? 0n, proceeds: last?.runningProceeds ?? 0n };
   };
 }
-
-export { USER_ID };

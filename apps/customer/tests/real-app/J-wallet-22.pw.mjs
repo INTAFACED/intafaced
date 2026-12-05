@@ -3,8 +3,11 @@ import { generateKeyPairSync } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { api, journeyState, restartWith, signOutBrowser, tool } from './stack.mjs';
-import { PASSKEY_ORIGIN, virtualAuthenticator } from './identity-factors.mjs';
+import { api, journeyState, restartService, signOutBrowser, stackUrl, startService, stopService } from './stack.mjs';
+import { PASSKEY_ORIGIN } from './identity-factors.mjs';
+import { venueForThisFile, venueInfo, venueRecord } from './venue.mjs';
+import { device, openRoom, recorded } from './embedded-wallet.mjs';
+import { moreOrderOptions } from './ticket-more.mjs';
 
 // J-wallet-22, in the running app: I get my own wallet when I sign up, without a seed phrase. One test per step, titled
 // "J-wallet-22 #<n>", run in order by one signed-up TEST person. The provider is the stack's labelled TEST embedded-wallet
@@ -17,10 +20,12 @@ import { PASSKEY_ORIGIN, virtualAuthenticator } from './identity-factors.mjs';
 // tooling/scripts/local-stack-services/protocol.mjs), and svc-protocol and Edge once with the TEST region AA not served
 // (`LOCAL_STACK_TEST_REGION_SERVED=off`, as J-wallet-09 #1), and puts both back.
 // Money: INTAFACED moves nothing and the ledger posts nothing in this journey; the key stays with the provider.
-// #8 (one session-key approval per trading session, slice D-venue-09) runs on the stack's TEST venue door: svc-trade's
-// user-venue door (`/api/v1/venue/*`, through Edge) on the TEST venue simulator (tooling/scripts/local-test-venue.mjs),
-// switched on for that step only (trade restarts with LOCAL_STACK_USER_VENUE=on, and back off after). The venue's own
-// record (its agents and open orders) is read directly on loopback. The venue's TEST controls stand in for two outside
+// The whole file runs with the stack's TEST venue door on (venue.mjs `venueForThisFile`, as J-wallet-09): svc-trade's
+// user-venue door (`/api/v1/venue/*`, through Edge) on the TEST venue simulator (tooling/scripts/local-test-venue.mjs);
+// trade restarts with LOCAL_STACK_USER_VENUE=on before #1 and back off after the file. #2, #4, #6 and #7 read the TEST
+// venue's own record for the wallet on loopback (venue.mjs `venueRecord`), never our door: the agent keys it would accept
+// for the wallet's account, its open orders and its deposits. #8 (one session-key approval per trading session, slice
+// D-venue-09) trades there and reads the venue's agents and open orders the same way. The venue's TEST controls stand in for two outside
 // events: `/test/expire-agent` for a key's expiry passing (the venue keeps it listed, expired), and `/test/lose-answers`
 // for an approval whose answer is lost on the way back.
 const J = 'J-wallet-22';
@@ -29,10 +34,25 @@ const PROVIDER = 'TEST wallet provider';
 const KEPT_BY = `Your wallet’s key is kept by ${PROVIDER}. Only you can sign with it, after your passkey.`;
 /** The TEST region AA's reason while it is not served (TEST_BUSINESS_BLOCK_REASON in packages/config jurisdiction.ts). */
 const REGION_REASON = 'TEST region, not served at launch';
-const STATUS = '/api/protocol/trpc/embeddedWallet.status';
 
 test.describe.configure({ mode: 'default' });
 test.use({ baseURL: PASSKEY_ORIGIN });
+venueForThisFile(test);
+
+/**
+ * The TEST venue's own record for the wallet's account, read on loopback (venue.mjs): the agent keys the venue would
+ * accept to act for it, its open orders and its deposits. Empty is the venue saying nothing but the wallet's own key has
+ * ever been given any power there, and nothing was signed or sent to it.
+ */
+async function onVenue(address) {
+  const [agents, orders, deposits] = await Promise.all([
+    venueRecord(address, '/agents'),
+    venueRecord(address, '/open-orders'),
+    venueRecord(address, '/deposits'),
+  ]);
+  return { agents: agents.value, orders: orders.value, deposits: deposits.value };
+}
+const NOTHING_ON_VENUE = { agents: [], orders: [], deposits: [] };
 
 function state() {
   const s = run.read();
@@ -45,13 +65,6 @@ function walletState() {
   return s;
 }
 
-/** svc-protocol's record of the person's wallet, through Edge, as the person. */
-async function recorded(who) {
-  const client = await api(who);
-  const { status, body } = await client.get(STATUS);
-  if (status !== 200) throw new Error(`embeddedWallet.status refused: ${status} ${JSON.stringify(body).slice(0, 300)}`);
-  return body.result.data;
-}
 async function venueConnections(who) {
   const client = await api(who);
   const { status, body } = await client.get('/api/protocol/trpc/venueWallet.status');
@@ -62,22 +75,6 @@ async function disconnectVenue(who, address) {
   const client = await api(who);
   const { status } = await client.post('/api/protocol/trpc/venueWallet.disconnect', { address });
   expect(status).toBe(200);
-}
-
-/** This page's device, with the given passkeys on it (none: a device that has never held one). */
-async function device(page, credentials = []) {
-  const auth = await virtualAuthenticator(page);
-  for (const credential of credentials)
-    await auth.cdp.send('WebAuthn.addCredential', { authenticatorId: auth.authenticatorId, credential });
-  const held = async () => (await auth.cdp.send('WebAuthn.getCredentials', { authenticatorId: auth.authenticatorId })).credentials;
-  return { ...auth, held };
-}
-
-async function openRoom(page, who) {
-  await signIn(page, who);
-  await page.goto('/wallet');
-  await page.getByRole('button', { name: 'My wallet', exact: true }).click();
-  await expect(page).toHaveURL(/\/wallet\/embedded$/);
 }
 
 const panel = (page) => page.locator('[data-panel="embedded-wallet"]');
@@ -94,40 +91,44 @@ test(`${J} #1 opens Wallet and presses Create my wallet: the provider is named; 
   // The provider setting blank: Create my wallet is refused by its code and no passkey or wallet is made.
   const blankPage = await page.context().newPage();
   try {
-    restartWith('protocol', 'LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET', false);
+    await restartService('protocol', { LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'off' });
     const blankDevice = await device(blankPage);
     await openRoom(blankPage, who);
     await expect(panel(blankPage).locator('[data-embedded-provider]')).toHaveCount(0);
-    await blankPage.getByRole('button', { name: 'Create my wallet' }).click();
+    await blankPage.getByRole('button', { name: 'Create my wallet', exact: true }).click();
     await expect(blankPage.getByText('No wallet provider is set', { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(blankPage.getByText('No embedded-wallet provider is set, so no wallet can be made. Nothing was made.')).toBeVisible();
     await expect(blankPage.getByText('wallet.embedded_provider_unset')).toBeVisible();
     expect(await blankDevice.held()).toEqual([]);
-    expect(await recorded(who)).toEqual({ provider: null, wallet: null });
+    expect(await recorded(who)).toEqual({
+      provider: null,
+      wallet: null,
+      gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' },
+    });
   } finally {
     await blankPage.close();
-    restartWith('protocol', 'LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET', true);
+    await restartService('protocol', { LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: undefined });
   }
 
   // A visitor from a blocked region is refused with its reason, before the provider is asked anything.
   const regionPage = await page.context().newPage();
   try {
-    restartWith('protocol', 'LOCAL_STACK_TEST_REGION_SERVED', false);
-    restartWith('edge', 'LOCAL_STACK_TEST_REGION_SERVED', false);
+    await restartService('protocol', { LOCAL_STACK_TEST_REGION_SERVED: 'off' });
+    await restartService('edge', { LOCAL_STACK_TEST_REGION_SERVED: 'off' });
     const regionDevice = await device(regionPage);
     await openRoom(regionPage, who);
     await expect(regionPage.getByText('Not available in your region', { exact: true })).toBeVisible({ timeout: 20_000 });
-    await regionPage.getByRole('button', { name: 'Create my wallet' }).click();
-    await expect(regionPage.getByRole('button', { name: 'Create my wallet' })).toBeEnabled();
+    await regionPage.getByRole('button', { name: 'Create my wallet', exact: true }).click();
+    await expect(regionPage.getByRole('button', { name: 'Create my wallet', exact: true })).toBeEnabled();
     await expect(regionPage.getByText(`Your own wallet is not available where you are: ${REGION_REASON}. Nothing was made.`)).toBeVisible();
     await expect(regionPage.getByText('denied.region_blocked')).toBeVisible();
     expect(await regionDevice.held()).toEqual([]);
   } finally {
     await regionPage.close();
     try {
-      restartWith('edge', 'LOCAL_STACK_TEST_REGION_SERVED', true);
+      await restartService('edge', { LOCAL_STACK_TEST_REGION_SERVED: undefined });
     } finally {
-      restartWith('protocol', 'LOCAL_STACK_TEST_REGION_SERVED', true);
+      await restartService('protocol', { LOCAL_STACK_TEST_REGION_SERVED: undefined });
     }
   }
   expect((await recorded(who)).wallet).toBeNull();
@@ -135,7 +136,7 @@ test(`${J} #1 opens Wallet and presses Create my wallet: the provider is named; 
   // Served, with the provider set: the room names where the key is kept and that only the person can sign with it.
   await openRoom(page, who);
   await expect(panel(page).locator('[data-embedded-provider]')).toHaveText(KEPT_BY);
-  await expect(page.getByRole('button', { name: 'Create my wallet' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Create my wallet', exact: true })).toBeEnabled();
   expect(await phone.held()).toEqual([]);
   expect((await recorded(who)).provider).toEqual({
     id: 'test',
@@ -151,7 +152,7 @@ test(`${J} #2 creates it with a passkey: an address on the venue's network, labe
   const { who } = state();
   const phone = await device(page);
   await openRoom(page, who);
-  await page.getByRole('button', { name: 'Create my wallet' }).click();
+  await page.getByRole('button', { name: 'Create my wallet', exact: true }).click();
   const address = panel(page).locator('[data-embedded-address]');
   await expect(address).toHaveText(/^0x[0-9a-fA-F]{40}$/, { timeout: 20_000 });
   await expect(panel(page).locator('[data-test-label]')).toHaveText('TEST');
@@ -178,31 +179,55 @@ test(`${J} #2 creates it with a passkey: an address on the venue's network, labe
   });
   expect(JSON.stringify(wallet)).not.toMatch(/0x[0-9a-fA-F]{64}/);
   await expect(panel(page).locator('[data-embedded-wallet-id]')).toHaveText(wallet.providerWalletId);
+  // The venue's own record for the new address: an account on its network that no key but the wallet's own can act for
+  // (no agent key given), with nothing signed or sent to it yet.
+  expect(await onVenue(wallet.address), 'the venue knows no key but the wallet’s own for the new address').toEqual(NOTHING_ON_VENUE);
   run.write({ address: wallet.address, walletId: wallet.providerWalletId, credential: held[0] });
 });
 
-test(`${J} #3 presses Create my wallet again, or the request is replayed: the same wallet, never a second`, async ({ page }) => {
-  const { who, address, walletId, credential } = walletState();
-  const phone = await device(page, [credential]);
-  // A tab that read the room before the wallet existed still offers Create my wallet: its first read says none.
-  let stale = true;
-  await page.route('**/api/protocol/trpc/embeddedWallet.status**', async (route) => {
-    if (!stale) return route.continue();
-    stale = false;
-    const real = await route.fetch();
-    const body = await real.json();
-    body.result.data.wallet = null;
-    await route.fulfill({ response: real, json: body });
-  });
-  await openRoom(page, who);
-  await page.getByRole('button', { name: 'Create my wallet' }).click();
-  await expect(panel(page).locator('[data-embedded-address]')).toHaveText(address);
-  await expect(panel(page).locator('[data-embedded-wallet-id]')).toHaveText(walletId);
-  // No second passkey was made for it.
-  expect(await phone.held()).toHaveLength(1);
+test(`${J} #3 presses Create my wallet again, or the request is replayed: the same wallet, never a second, under the business key wallet:embedded:<personId>`, async ({
+  page,
+  browser,
+}) => {
+  const { who, address, walletId } = walletState();
 
-  // A replayed create, twice at once, with another passkey: the same wallet, created false, never a second.
+  // Pressing it again, for real: one new TEST person on two devices, each signed in and showing the room before the
+  // wallet exists, so both offer Create my wallet. The first makes the wallet; the second's press gets that same wallet
+  // back, with no passkey made on it.
+  const twice = await signUp(page, 'jwallet22again');
+  const first = page;
+  const firstDevice = await device(first);
+  const other = await browser.newContext({ baseURL: PASSKEY_ORIGIN });
+  try {
+    const second = await other.newPage();
+    const secondDevice = await device(second);
+    await openRoom(first, twice);
+    await openRoom(second, twice);
+    await expect(second.getByRole('button', { name: 'Create my wallet', exact: true })).toBeEnabled();
+    await expect(first.getByRole('button', { name: 'Create my wallet', exact: true })).toBeEnabled();
+    await first.getByRole('button', { name: 'Create my wallet', exact: true }).click();
+    const made = panel(first).locator('[data-embedded-address]');
+    await expect(made).toHaveText(/^0x[0-9a-fA-F]{40}$/, { timeout: 20_000 });
+    const madeId = await panel(first).locator('[data-embedded-wallet-id]').textContent();
+    await second.getByRole('button', { name: 'Create my wallet', exact: true }).click();
+    await expect(panel(second).locator('[data-embedded-address]')).toHaveText(await made.textContent(), { timeout: 20_000 });
+    await expect(panel(second).locator('[data-embedded-wallet-id]')).toHaveText(madeId);
+    expect(await firstDevice.held()).toHaveLength(1);
+    expect(await secondDevice.held(), 'the second press made no passkey').toEqual([]);
+    const twiceClient = await api(twice);
+    expect((await recorded(twice)).wallet).toMatchObject({
+      address: await made.textContent(),
+      providerWalletId: madeId,
+      idempotencyKey: `wallet:embedded:${twiceClient.userId}`,
+    });
+  } finally {
+    await other.close();
+  }
+
+  // A replayed create, twice at once, with another passkey, for the person of #2: the same wallet under the same business
+  // key, created false, never a second.
   const client = await api(who);
+  const key = `wallet:embedded:${client.userId}`;
   const { publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const passkey = {
     credentialId: 'cmVwbGF5ZWQ',
@@ -215,9 +240,9 @@ test(`${J} #3 presses Create my wallet again, or the request is replayed: the sa
   ]);
   for (const { status, body } of replies) {
     expect(status).toBe(200);
-    expect(body.result.data).toMatchObject({ created: false, wallet: { address, providerWalletId: walletId } });
+    expect(body.result.data).toMatchObject({ created: false, wallet: { address, providerWalletId: walletId, idempotencyKey: key } });
   }
-  expect((await recorded(who)).wallet).toMatchObject({ address, providerWalletId: walletId });
+  expect((await recorded(who)).wallet).toMatchObject({ address, providerWalletId: walletId, idempotencyKey: key });
 });
 
 test(`${J} #4 signs to connect it to the venue account: connected with its expiry, as J-wallet-09 #2, from the same address, after the passkey`, async ({
@@ -234,42 +259,64 @@ test(`${J} #4 signs to connect it to the venue account: connected with its expir
     await disconnectVenue(who, address);
     await page.reload();
   }
-  await page.getByRole('button', { name: 'Connect to the venue' }).click();
+  await page.getByRole('button', { name: 'Connect to the venue', exact: true }).click();
   const expires = page.getByTestId('embedded-venue-expires');
   await expect(expires).toBeVisible({ timeout: 20_000 });
   const expiresAt = await expires.getAttribute('datetime');
   expect(Date.parse(expiresAt)).toBeGreaterThan(Date.now());
   expect(signs).toHaveLength(1);
-  // svc-protocol's venue connection, J-wallet-09's record: this wallet's address, live, holding no key.
+  // svc-protocol's venue connection, J-wallet-09's record: this wallet's address, live, holding no key, on the chain the
+  // venue's own signatures name.
+  const { chainId } = await venueInfo();
   expect(await venueConnections(who)).toEqual([
-    { address, chainId: expect.any(Number), connectedAt: expect.any(String), expiresAt, status: 'live', holdsKey: false },
+    { address, chainId, connectedAt: expect.any(String), expiresAt, status: 'live', holdsKey: false },
   ]);
+  // The venue's own record, as J-wallet-09 #2: connecting gave no agent key for the wallet, so only its own key can act.
+  expect((await onVenue(address)).agents, 'the venue knows no agent key for the connected wallet').toEqual([]);
 });
 
 test(`${J} #5 exports the key, or adds a recovery method, with step-up: the provider's own flow after the passkey; INTAFACED never receives the key`, async ({
   page,
 }) => {
-  const { who, address, credential } = walletState();
+  // One restart of svc-protocol for a provider that offers no export, and back.
+  test.setTimeout(300_000);
+  const { who, address, walletId, credential } = walletState();
   const phone = await device(page, [credential]);
   const toUs = [];
+  const exports = [];
   page.on('request', (r) => {
-    if (new URL(r.url()).pathname.startsWith('/api/')) toUs.push(`${r.url()} ${r.postData() ?? ''}`);
+    const path = new URL(r.url()).pathname;
+    if (path.startsWith('/api/')) toUs.push(`${r.url()} ${r.postData() ?? ''}`);
+    if (path === '/__test-wallet-provider/client/export') exports.push(r.postDataJSON());
   });
+  // The step-up: the provider exports nothing without a passkey assertion for this wallet.
+  const bare = await page.request.post(`${PASSKEY_ORIGIN}/__test-wallet-provider/client/export`, { data: { walletId } });
+  expect(bare.status(), 'an export with no passkey assertion is refused').toBeGreaterThanOrEqual(400);
+  expect(await bare.text()).not.toMatch(/0x[0-9a-f]{64}/i);
   await openRoom(page, who);
   await expect(page.getByText(`These run at ${PROVIDER}, after your passkey. INTAFACED never receives your key.`)).toBeVisible();
 
-  await page.getByRole('button', { name: 'Export my key' }).click();
+  const signCount = async () => (await phone.held()).find((c) => c.credentialId === credential.credentialId).signCount;
+  const before = await signCount();
+  await page.getByRole('button', { name: 'Export my key', exact: true }).click();
   const shown = page.locator('[data-exported-key]');
   await expect(shown).toHaveText(/^0x[0-9a-f]{64}$/, { timeout: 20_000 });
   const key = await shown.textContent();
+  // Opened by the person after one passkey assertion: the device signed once, and the one export the page sent the
+  // provider carried that assertion, from the wallet's bound passkey.
+  expect(await signCount()).toBe(before + 1);
+  expect(exports).toHaveLength(1);
+  // The device reports its credential id in base64, the page sends it in base64url.
+  const bound = Buffer.from(credential.credentialId, 'base64').toString('base64url');
+  expect(exports[0]).toMatchObject({ walletId, assertion: { credentialId: bound } });
   // The key the provider handed the person is this wallet's own.
   expect(privateKeyToAccount(key).address).toBe(address);
   await expect(page.getByText(`Your key, from ${PROVIDER}`)).toBeVisible();
-  await page.getByRole('button', { name: 'Hide my key' }).click();
+  await page.getByRole('button', { name: 'Hide my key', exact: true }).click();
   await expect(shown).toHaveCount(0);
 
   // A recovery passkey, approved with the passkey already bound, at the provider.
-  await page.getByRole('button', { name: 'Add a recovery passkey' }).click();
+  await page.getByRole('button', { name: 'Add a recovery passkey', exact: true }).click();
   await expect(page.getByText(`Recovery passkey added at ${PROVIDER}. Your wallet now answers to 2 passkeys.`)).toBeVisible({
     timeout: 20_000,
   });
@@ -281,13 +328,30 @@ test(`${J} #5 exports the key, or adds a recovery method, with step-up: the prov
   expect(toUs.length).toBeGreaterThan(0);
   for (const sent of toUs) expect(sent.toLowerCase()).not.toContain(key.slice(2).toLowerCase());
   expect(JSON.stringify(await recorded(who))).not.toContain(key.slice(2));
+
+  // Where the provider offers no export (the TEST provider standing in for one whose plan has none,
+  // `LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=no-export`), the room says so and offers no button that would fail.
+  const noExportPage = await page.context().newPage();
+  try {
+    await restartService('protocol', { LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'no-export' });
+    await device(noExportPage, [credential]);
+    await openRoom(noExportPage, who);
+    await expect(panel(noExportPage).locator('[data-embedded-address]')).toHaveText(address, { timeout: 20_000 });
+    await expect(noExportPage.getByText(`${PROVIDER} offers no key export.`, { exact: true })).toBeVisible();
+    await expect(noExportPage.getByRole('button', { name: 'Export my key', exact: true })).toHaveCount(0);
+    await expect(noExportPage.getByRole('button', { name: 'Add a recovery passkey', exact: true })).toBeVisible();
+    expect((await recorded(who)).provider.capabilities).toEqual({ export: false, recovery: true });
+  } finally {
+    await noExportPage.close();
+    await restartService('protocol', { LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: undefined });
+  }
 });
 
 test(`${J} #6 signs in on a new device: the same wallet once the passkey or recovery check passes; a session that has not passed it cannot sign`, async ({
   browser,
 }) => {
   test.setTimeout(240_000);
-  const { who, address, walletId, recovery } = walletState();
+  const { who, address, walletId, credential, recovery } = walletState();
   if (!recovery) throw new Error(`${J} #5 added no recovery passkey, so there is no new device to sign in on`);
   await disconnectVenue(who, address);
 
@@ -301,9 +365,28 @@ test(`${J} #6 signs in on a new device: the same wallet once the passkey or reco
     await page.getByRole('button', { name: 'Connect to the venue' }).click();
     await expect(page.getByText('Your passkey check did not pass', { exact: true })).toBeVisible({ timeout: 90_000 });
     expect(await venueConnections(who)).toEqual([]);
+    // Nothing from that session reached the venue: no key given, no order, no deposit.
+    expect(await onVenue(address), 'a session that has not passed the passkey check signs nothing at the venue').toEqual(NOTHING_ON_VENUE);
   } finally {
     await bare.close();
   }
+
+  // A new device with the wallet's own passkey, synced to it: the same wallet signs once its passkey check passes.
+  const synced = await browser.newContext({ baseURL: PASSKEY_ORIGIN });
+  try {
+    const page = await synced.newPage();
+    await device(page, [credential]);
+    await openRoom(page, who);
+    await expect(panel(page).locator('[data-embedded-address]')).toHaveText(address);
+    await expect(panel(page).locator('[data-embedded-wallet-id]')).toHaveText(walletId);
+    await page.getByRole('button', { name: 'Connect to the venue' }).click();
+    await expect(page.getByTestId('embedded-venue-expires')).toBeVisible({ timeout: 20_000 });
+    expect((await venueConnections(who)).map((c) => [c.address, c.status])).toEqual([[address, 'live']]);
+    expect((await onVenue(address)).agents).toEqual([]);
+  } finally {
+    await synced.close();
+  }
+  await disconnectVenue(who, address);
 
   // A new device with the recovery passkey: the same wallet signs.
   const fresh = await browser.newContext({ baseURL: PASSKEY_ORIGIN });
@@ -316,6 +399,8 @@ test(`${J} #6 signs in on a new device: the same wallet once the passkey or reco
     await page.getByRole('button', { name: 'Connect to the venue' }).click();
     await expect(page.getByTestId('embedded-venue-expires')).toBeVisible({ timeout: 20_000 });
     expect((await venueConnections(who)).map((c) => [c.address, c.status])).toEqual([[address, 'live']]);
+    // The same wallet at the venue: still no key but its own.
+    expect((await onVenue(address)).agents).toEqual([]);
   } finally {
     await fresh.close();
   }
@@ -327,24 +412,37 @@ test(`${J} #7 asks for a signature while the provider is down: refused with the 
   const { who, address, credential } = walletState();
   await device(page, [credential]);
   await disconnectVenue(who, address);
-  // The provider stops answering this device: every call to it fails as a refused connection does.
+  // Every call the page makes to the provider, and how the stack answered it.
   const tried = [];
-  await page.route('**/__test-wallet-provider/**', (route) => {
-    tried.push(new URL(route.request().url()).pathname);
-    return route.abort('connectionrefused');
+  page.on('response', (r) => {
+    const p = new URL(r.url()).pathname;
+    // The wallet room's chain reads (`/client/rpc`, read-only: J-wallet-24's deposit panel) ask the provider for no
+    // signature and no passkey, so they are not counted; every other provider call is.
+    if (p.startsWith('/__test-wallet-provider/') && p !== '/__test-wallet-provider/client/rpc') tried.push([p, r.status()]);
   });
   await openRoom(page, who);
-  await page.getByRole('button', { name: 'Connect to the venue' }).click();
-  await expect(page.getByText('Your wallet provider is not answering', { exact: true })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText(`${PROVIDER} is not answering. Nothing was made, signed or sent. Try again in a moment.`)).toBeVisible();
-  await expect(page.getByText('wallet.embedded_provider_down')).toBeVisible();
-  // It stopped at the provider's first call: nothing was signed, and no connection was asked for.
-  expect(tried).toEqual(['/__test-wallet-provider/client/challenge']);
+  await expect(panel(page).locator('[data-embedded-address]')).toHaveText(address);
+  // The provider goes down on the stack: its process (local-test-stack.mjs `test-wallet-provider`) is stopped, so the
+  // page's provider path finds nothing behind it. It is started again after, with its state file (the wallet) kept.
+  await stopService('test-wallet-provider');
+  try {
+    await page.getByRole('button', { name: 'Connect to the venue' }).click();
+    await expect(page.getByText('Your wallet provider is not answering', { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(`${PROVIDER} is not answering. Nothing was made, signed or sent. Try again in a moment.`)).toBeVisible();
+    await expect(page.getByText('wallet.embedded_provider_down')).toBeVisible();
+  } finally {
+    await startService('test-wallet-provider');
+  }
+  // It stopped at the provider's first call, which found the provider gone: nothing was signed, and no connection was
+  // asked for.
+  expect(tried).toEqual([['/__test-wallet-provider/client/challenge', 502]]);
   expect(await venueConnections(who)).toEqual([]);
+  // The venue's own record: nothing was sent to it, no key given, no order, no deposit.
+  expect(await onVenue(address), 'nothing signed or sent reaches the venue').toEqual(NOTHING_ON_VENUE);
 });
 
 /** The stack's TEST venue (local-test-stack.mjs PORTS['test-venue']). */
-const TEST_VENUE = 'http://127.0.0.1:14560';
+const TEST_VENUE = stackUrl('test-venue');
 const VENUE_NAME = 'TEST venue simulator';
 
 /** One call to the TEST venue: its JSON answer. Amounts travel as decimal strings. */
@@ -361,19 +459,10 @@ async function testVenue(path, body) {
 const venueAccount = async (owner) => ({ venueId: (await testVenue('/venue')).venue.id, owner: owner.toLowerCase(), subAccount: null });
 /** The venue's own list of agents on the person's main account. */
 const venueAgents = async (owner) => (await testVenue('/agents', { account: await venueAccount(owner) })).value;
-const unnamedAgents = async (owner) => (await venueAgents(owner)).filter((a) => a.name === '').map((a) => a.address);
-
-/** svc-trade restarted with the user-venue door switched as asked; this process's environment is put back. */
-function restartTrade(on) {
-  const before = process.env.LOCAL_STACK_USER_VENUE;
-  process.env.LOCAL_STACK_USER_VENUE = on ? 'on' : 'off';
-  try {
-    tool('local-test-stack.mjs', 'restart', 'trade');
-  } finally {
-    if (before === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
-    else process.env.LOCAL_STACK_USER_VENUE = before;
-  }
-}
+/** The name svc-trade approves every session key under (session-key.ts `SESSION_KEY_NAME`): the venue takes an expiry
+ * only on a named agent, and a new key under the same name replaces the last. */
+const SESSION_KEY_NAME = 'trading-session';
+const sessionAgents = async (owner) => (await venueAgents(owner)).filter((a) => a.name === SESSION_KEY_NAME).map((a) => a.address);
 
 const sessionPanel = (page) => page.locator('[data-panel="trading-session"]');
 /** Every wallet signature asked of the provider on this page: one passkey prompt each (the challenge is not one). */
@@ -381,13 +470,41 @@ function walletPrompts(page) {
   const asked = [];
   page.on('request', (r) => {
     const p = new URL(r.url()).pathname;
-    if (p.startsWith('/__test-wallet-provider/client/') && !p.endsWith('/challenge')) asked.push(p);
+    // A chain read (`/client/rpc`, read-only) asks for no passkey, so it is no prompt.
+    if (p.startsWith('/__test-wallet-provider/client/') && !p.endsWith('/challenge') && !p.endsWith('/rpc')) asked.push(p);
   });
   return asked;
 }
-/** The session key this tab holds (the page keeps it in its own sessionStorage; never sent anywhere). */
-const heldInTab = (page, userId) =>
-  page.evaluate((k) => JSON.parse(sessionStorage.getItem(k) ?? 'null'), `intafaced.venue-session-key:${userId}`);
+/** Every 64-hex run in `text`, at every offset, that is the private key for `address`. */
+function keysFor(address, text) {
+  const found = [];
+  for (const run of String(text)
+    .toLowerCase()
+    .match(/[0-9a-f]{64,}/g) ?? []) {
+    for (let i = 0; i + 64 <= run.length; i += 1) {
+      const candidate = `0x${run.slice(i, i + 64)}`;
+      try {
+        if (privateKeyToAccount(candidate).address.toLowerCase() === address.toLowerCase()) found.push(candidate);
+      } catch {
+        /* not a valid key */
+      }
+    }
+  }
+  return found;
+}
+/**
+ * The session key for `address` wherever page script can read it back in this tab: its sessionStorage and localStorage.
+ * The page keeps the key in its memory only, so this is always empty.
+ */
+const keyReadableInTab = async (page, address) =>
+  keysFor(
+    address,
+    await page.evaluate(() =>
+      [sessionStorage, localStorage]
+        .flatMap((store) => Array.from({ length: store.length }, (_, i) => `${store.key(i)}=${store.getItem(store.key(i))}`))
+        .join('\n'),
+    ),
+  );
 
 async function startSession(page) {
   await sessionPanel(page)
@@ -400,10 +517,11 @@ async function startSession(page) {
 test(`${J} #8 starts a trading session and places two orders: one approval after the passkey for a fresh session key that trades and never withdraws, with its expiry; both orders signed by it with no second prompt; signing out or the expiry ends it, and the next session approves a new key, never an old one again`, async ({
   page,
   browser,
+  stepPicture,
 }) => {
   test.setTimeout(600_000);
   const s0 = walletState();
-  const { who, address, credential } = s0;
+  const { who, address, walletId, credential } = s0;
   // Trading on the venue needs a verified account (the trade jurisdiction's tier); the journey's person verifies once.
   if (!s0.verified) {
     // verify() acts as the signed-in person, so this fresh page signs in first (it signs out again after).
@@ -411,212 +529,397 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
     await verify(page, who);
     run.write({ verified: true });
   }
-  restartTrade(true);
-  try {
-    const client = await api(who);
-    // The person's venue account starts with TEST USDC, by the TEST venue's deposit control (a labelled stand-in for
-    // the deposit journey).
-    const runId = process.env.JOURNEY_RUN_ID ?? 'local';
-    await testVenue('/test/deposit', {
-      account: await venueAccount(address),
+  const client = await api(who);
+  // The person's venue account starts with TEST USDC, by the TEST venue's deposit control (a labelled stand-in for
+  // the deposit journey).
+  const runId = process.env.JOURNEY_RUN_ID ?? 'local';
+  await testVenue('/test/deposit', {
+    account: await venueAccount(address),
+    asset: 'USDC',
+    amount: '1000',
+    depositRef: `j-wallet-22:${runId}:${client.userId}:usdc`,
+  });
+
+  const phone = await device(page, [credential]);
+  // Each passkey request the page makes of the browser: one per prompt the person answers. The authenticator's own
+  // count is not one per prompt: with the wallet's two bound passkeys (#5 added the recovery one) Chromium's virtual
+  // authenticator signs twice for a single request, so the prompt is counted where the page asks.
+  await page.addInitScript(() => {
+    const get = navigator.credentials.get.bind(navigator.credentials);
+    window.__passkeyRequests = [];
+    navigator.credentials.get = (options) => {
+      window.__passkeyRequests.push((options?.publicKey?.allowCredentials ?? []).length);
+      return get(options);
+    };
+  });
+  const passkeyRequests = () => page.evaluate(() => window.__passkeyRequests.length);
+  const signCount = async () => (await phone.held()).find((c) => c.credentialId === credential.credentialId).signCount;
+  // The provider signs nothing for this wallet without a passkey assertion.
+  const bare = await page.request.post(`${PASSKEY_ORIGIN}/__test-wallet-provider/client/signtyped`, {
+    data: { walletId, payload: { typedData: {} } },
+  });
+  expect(bare.status(), 'a typed-data signature with no passkey assertion is refused').toBeGreaterThanOrEqual(400);
+  // The device reports its credential id in base64, the page sends it in base64url.
+  const bound = Buffer.from(credential.credentialId, 'base64').toString('base64url');
+  const signedTyped = [];
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname === '/__test-wallet-provider/client/signtyped') signedTyped.push(r.postDataJSON());
+  });
+  const prompts = walletPrompts(page);
+  const prepares = [];
+  const submits = [];
+  const answers = [];
+  page.on('request', (r) => {
+    const p = new URL(r.url()).pathname;
+    if (p === '/api/v1/venue/prepare') prepares.push(r.postDataJSON());
+    if (p === '/api/v1/venue/submit') submits.push(r.postDataJSON());
+  });
+  page.on('response', async (r) => {
+    if (new URL(r.url()).pathname === '/api/v1/venue/submit') answers.push(await r.json().catch(() => null));
+  });
+  await openRoom(page, who);
+  const panel = sessionPanel(page);
+  await expect(panel.getByText(`Venue: ${VENUE_NAME}`)).toBeVisible({ timeout: 20_000 });
+  await expect(panel.locator('[data-venue-test-label]')).toHaveText('TEST');
+  // Our builder fee is approved once per account by the wallet (its own approval, before any order).
+  const approveFee = panel.getByRole('button', { name: 'Approve the builder fee' });
+  await expect(panel.locator('[data-builder-approved]').or(approveFee)).toBeVisible({ timeout: 20_000 });
+  if (await approveFee.isVisible()) {
+    await panel.getByRole('button', { name: 'Approve the builder fee' }).click();
+    await expect(panel.locator('[data-builder-approved]')).toBeVisible({ timeout: 30_000 });
+  }
+  await expect(
+    panel.getByText(
+      `Start a session to trade on ${VENUE_NAME}. Your wallet signs one approval, after your passkey, for a new session key made on this device. The key can place and cancel orders and can never withdraw. It ends at its expiry, when you end the session, or when you sign out.`,
+    ),
+  ).toBeVisible();
+
+  // ── One approval, after the passkey, for a fresh key with its expiry ────────────────────────────────────────────
+  prompts.length = 0;
+  signedTyped.length = 0;
+  const passkeysBefore = await signCount();
+  const requestsBefore = await passkeyRequests();
+  const startedAt = Date.now();
+  const first = await startSession(page);
+  expect(prompts).toEqual(['/__test-wallet-provider/client/signtyped']);
+  expect(first).toMatch(/^0x[0-9a-f]{40}$/);
+  // After the passkey: the page asked for it once, the device answered, and the one approval the page sent the provider
+  // carried that assertion, from the wallet's bound passkey, over typed data that approves this session key.
+  expect(await passkeyRequests()).toBe(requestsBefore + 1);
+  expect(await signCount()).toBeGreaterThan(passkeysBefore);
+  expect(signedTyped).toHaveLength(1);
+  expect(signedTyped[0]).toMatchObject({ walletId, assertion: { credentialId: bound } });
+  expect(JSON.stringify(signedTyped[0].payload).toLowerCase()).toContain(first.slice(2));
+  expect(first).not.toBe(address.toLowerCase());
+  await expect(panel.getByText(`Session on. Your session key can trade on ${VENUE_NAME} and can never withdraw.`)).toBeVisible();
+  const expiresAt = Date.parse(await panel.getByTestId('session-expires').getAttribute('datetime'));
+  expect(expiresAt).toBeGreaterThan(startedAt);
+  expect(expiresAt).toBeLessThanOrEqual(Date.now() + 8 * 60 * 60 * 1000);
+  // The venue's own record: the key is approved on the person's account, under the session key's name, with that expiry.
+  const listed = (await venueAgents(address)).find((a) => a.address === first);
+  expect(listed).toEqual({ address: first, name: SESSION_KEY_NAME, validUntil: new Date(expiresAt).toISOString() });
+  // The key is in the tab's memory only: no page script can read it back from the tab's storage.
+  expect(await keyReadableInTab(page, first)).toEqual([]);
+  // INTAFACED holds the address and the venue's answer, never the key: nothing in its record is the key for that address.
+  const record = await client.get(`/api/v1/venue/session?owner=${address.toLowerCase()}`);
+  expect(record.status).toBe(200);
+  expect(keysFor(first, JSON.stringify(record.body))).toEqual([]);
+
+  // ── Two orders, signed by the session key, with no second prompt ────────────────────────────────────────────────
+  const ordersBefore = (await testVenue('/open-orders', { account: await venueAccount(address) })).value.length;
+  // A resting TEST buy inside the TEST venue's published price band (95% around its BTC-USDC book's middle, 60000):
+  // the venue refuses a limit price outside it (`price_outside_venue_band`), so the ticket names its market and price.
+  await panel.getByLabel(/^Market\b/).selectOption('BTC-USDC');
+  await panel.getByLabel('Limit price', { exact: true }).fill('59000');
+  for (const n of [1, 2]) {
+    await panel.getByRole('button', { name: 'Place order' }).click();
+    await expect(panel.locator('[data-session-orders] li')).toHaveCount(n, { timeout: 20_000 });
+  }
+  await expect(panel.getByText(`Order on ${VENUE_NAME}: open. Signed by your session key, with no passkey.`)).toBeVisible();
+  await stepPicture(page);
+  expect(prompts).toHaveLength(1);
+  expect(await passkeyRequests(), 'the two orders asked for no passkey').toBe(requestsBefore + 1);
+  const orderPrepares = prepares.filter((b) => b.intent?.kind === 'place_order');
+  expect(orderPrepares.map((b) => b.signer)).toEqual([
+    { role: 'agent', address: first },
+    { role: 'agent', address: first },
+  ]);
+  const orderKeys = orderPrepares.map((b) => b.intent.clientOrderKey);
+  expect(new Set(orderKeys).size).toBe(2);
+  for (const key of orderKeys) expect(submits.find((b) => b.actionKey === key)?.signature.signedBy).toBe(first);
+  // The venue verified each signature against the session key and holds both orders.
+  expect((await testVenue('/open-orders', { account: await venueAccount(address) })).value.length).toBe(ordersBefore + 2);
+
+  // ── The session key can never withdraw ─────────────────────────────────────────────────────────────────────────
+  const usdcBefore = (await testVenue('/balances', { account: await venueAccount(address) })).value.find((b) => b.asset === 'USDC');
+  const withdraw = await client.post('/api/v1/venue/prepare', {
+    owner: address.toLowerCase(),
+    signer: { role: 'agent', address: first },
+    intent: {
+      kind: 'withdraw',
       asset: 'USDC',
-      amount: '1000',
-      depositRef: `j-wallet-22:${runId}:${client.userId}:usdc`,
-    });
+      amount: '10',
+      destination: address.toLowerCase(),
+      withdrawalKey: `withdraw:${client.userId}:j-wallet-22-8`,
+    },
+  });
+  expect(withdraw.status).toBe(422);
+  expect(withdraw.body.intafacedCode).toBe('trade.venue.agent_not_permitted');
+  expect((await testVenue('/balances', { account: await venueAccount(address) })).value.find((b) => b.asset === 'USDC')).toEqual(
+    usdcBefore,
+  );
 
-    await device(page, [credential]);
-    const prompts = walletPrompts(page);
-    const prepares = [];
-    const submits = [];
-    const answers = [];
-    page.on('request', (r) => {
-      const p = new URL(r.url()).pathname;
-      if (p === '/api/v1/venue/prepare') prepares.push(r.postDataJSON());
-      if (p === '/api/v1/venue/submit') submits.push(r.postDataJSON());
+  // ── The expiry ends it: an order signed by the expired key is refused, and a new session is offered ─────────────
+  expect((await testVenue('/test/expire-agent', { account: await venueAccount(address), agentAddress: first })).expired).toBe(true);
+  await panel.getByRole('button', { name: 'Place order' }).click();
+  await expect(
+    panel.getByText('Your session key can no longer trade. Start a new session to keep trading. (trade.venue.signer_not_authorised)'),
+  ).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(panel.getByText('Your trading session ended at its expiry. Start a new session to keep trading.')).toBeVisible();
+  expect((await testVenue('/open-orders', { account: await venueAccount(address) })).value.length).toBe(ordersBefore + 2);
+  expect(prompts).toHaveLength(1);
+
+  // ── The next session approves a new key. Its answer is lost on the way back: read back from the venue's agents ──
+  await testVenue('/test/lose-answers', { account: await venueAccount(address), count: 1 });
+  answers.length = 0;
+  const second = await startSession(page);
+  expect(second).not.toBe(first);
+  // The approval's answer came back not definite; the room read the session back from the venue's agents and shows
+  // it on, with no second prompt.
+  expect(answers.at(-1)?.outcome).toEqual({ definite: false, reason: 'timeout' });
+  expect(prompts).toHaveLength(2);
+  expect(await sessionAgents(address)).toEqual([second]);
+
+  // ── A second device's session replaces the first device's key; the first device says so in words ────────────────
+  const other = await browser.newContext({ baseURL: PASSKEY_ORIGIN });
+  try {
+    const b = await other.newPage();
+    // The bearer of b's current sign-in, as its own requests send it: an order the test prepares "on b" is b's sign-in's.
+    let bBearer = null;
+    b.on('request', (r) => {
+      const auth = r.headers().authorization;
+      if (auth && new URL(r.url()).pathname.startsWith('/api/v1/venue/')) {
+        bBearer = { url: new URL(r.url()).origin, origin: r.headers().origin ?? new URL(b.url()).origin, auth };
+      }
     });
-    page.on('response', async (r) => {
-      if (new URL(r.url()).pathname === '/api/v1/venue/submit') answers.push(await r.json().catch(() => null));
-    });
-    await openRoom(page, who);
-    const panel = sessionPanel(page);
-    await expect(panel.getByText(`Venue: ${VENUE_NAME}`)).toBeVisible({ timeout: 20_000 });
-    await expect(panel.locator('[data-venue-test-label]')).toHaveText('TEST');
-    // Our builder fee is approved once per account by the wallet (its own approval, before any order).
-    const approveFee = panel.getByRole('button', { name: 'Approve the builder fee' });
-    await expect(panel.locator('[data-builder-approved]').or(approveFee)).toBeVisible({ timeout: 20_000 });
-    if (await approveFee.isVisible()) {
-      await panel.getByRole('button', { name: 'Approve the builder fee' }).click();
-      await expect(panel.locator('[data-builder-approved]')).toBeVisible({ timeout: 30_000 });
-    }
+    const asB = async (route, body) => {
+      const res = await b.request.post(`${bBearer.url}${route}`, {
+        headers: { authorization: bBearer.auth, origin: bBearer.origin },
+        data: body,
+      });
+      return { status: res.status(), body: await res.json().catch(() => null) };
+    };
+    await device(b, [credential]);
+    const bPrompts = walletPrompts(b);
+    await openRoom(b, who);
+    await expect(sessionPanel(b).getByText(`Venue: ${VENUE_NAME}`)).toBeVisible({ timeout: 20_000 });
+    const third = await startSession(b);
+    expect(bPrompts).toEqual(['/__test-wallet-provider/client/signtyped']);
+    expect([first, second]).not.toContain(third);
+    expect(await sessionAgents(address)).toEqual([third]);
+    await page.reload();
     await expect(
-      panel.getByText(
-        `Start a session to trade on ${VENUE_NAME}. Your wallet signs one approval, after your passkey, for a new session key made on this device. The key can place and cancel orders and can never withdraw. It ends at its expiry, when you end the session, or when you sign out.`,
+      sessionPanel(page).getByText(
+        'Your trading session was replaced by one you started on another device. The key on this device no longer trades. Start a new session to trade here.',
       ),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(sessionPanel(page).getByRole('button', { name: 'Start a new session' })).toBeVisible();
 
-    // ── One approval, after the passkey, for a fresh key with its expiry ────────────────────────────────────────────
-    prompts.length = 0;
-    const startedAt = Date.now();
-    const first = await startSession(page);
-    expect(prompts).toEqual(['/__test-wallet-provider/client/signtyped']);
-    expect(first).toMatch(/^0x[0-9a-f]{40}$/);
-    expect(first).not.toBe(address.toLowerCase());
-    await expect(panel.getByText(`Session on. Your session key can trade on ${VENUE_NAME} and can never withdraw.`)).toBeVisible();
-    const expiresAt = Date.parse(await panel.getByTestId('session-expires').getAttribute('datetime'));
-    expect(expiresAt).toBeGreaterThan(startedAt);
-    expect(expiresAt).toBeLessThanOrEqual(Date.now() + 8 * 60 * 60 * 1000);
-    // The venue's own record: the key is approved on the person's account, unnamed, with that expiry.
-    const listed = (await venueAgents(address)).find((a) => a.address === first);
-    expect(listed).toEqual({ address: first, name: '', validUntil: new Date(expiresAt).toISOString() });
-    // INTAFACED holds the address and the venue's answer, never the key.
-    const held = await heldInTab(page, client.userId);
-    expect(held.address).toBe(first);
-    const record = await client.get(`/api/v1/venue/session?owner=${address.toLowerCase()}`);
-    expect(record.status).toBe(200);
-    expect(JSON.stringify(record.body).toLowerCase()).not.toContain(held.privateKey.slice(2).toLowerCase());
-
-    // ── Two orders, signed by the session key, with no second prompt ────────────────────────────────────────────────
-    const ordersBefore = (await testVenue('/open-orders', { account: await venueAccount(address) })).value.length;
-    for (const n of [1, 2]) {
-      await panel.getByRole('button', { name: 'Place order' }).click();
-      await expect(panel.locator('[data-session-orders] li')).toHaveCount(n, { timeout: 20_000 });
-    }
-    await expect(panel.getByText(`Order on ${VENUE_NAME}: open. Signed by your session key, with no passkey.`)).toBeVisible();
-    expect(prompts).toHaveLength(1);
-    const orderPrepares = prepares.filter((b) => b.intent?.kind === 'place_order');
-    expect(orderPrepares.map((b) => b.signer)).toEqual([
-      { role: 'agent', address: first },
-      { role: 'agent', address: first },
-    ]);
-    const orderKeys = orderPrepares.map((b) => b.intent.clientOrderKey);
-    expect(new Set(orderKeys).size).toBe(2);
-    for (const key of orderKeys) expect(submits.find((b) => b.actionKey === key)?.signature.signedBy).toBe(first);
-    // The venue verified each signature against the session key and holds both orders.
-    expect((await testVenue('/open-orders', { account: await venueAccount(address) })).value.length).toBe(ordersBefore + 2);
-
-    // ── The session key can never withdraw ─────────────────────────────────────────────────────────────────────────
-    const usdcBefore = (await testVenue('/balances', { account: await venueAccount(address) })).value.find((b) => b.asset === 'USDC');
-    const withdraw = await client.post('/api/v1/venue/prepare', {
+    // ── Ending the session revokes the key on the venue; an order signed by it is refused ─────────────────────────
+    await expect(sessionPanel(b).locator('[data-session-key]')).toHaveText(third);
+    expect(await keyReadableInTab(b, third)).toEqual([]);
+    await sessionPanel(b).getByRole('button', { name: 'End trading session' }).click();
+    await expect(
+      sessionPanel(b).getByText('You ended your trading session. Its key is revoked on the venue and is never approved again.'),
+    ).toBeVisible({ timeout: 30_000 });
+    expect(bPrompts).toHaveLength(2);
+    expect(await sessionAgents(address)).toEqual([]);
+    await expect(sessionPanel(b)).not.toHaveAttribute('data-session-state', 'on');
+    expect(await keyReadableInTab(b, third)).toEqual([]);
+    // Prepared in the sign-in that started the session, so the venue itself refuses the revoked key.
+    const after = await asB('/api/v1/venue/prepare', {
       owner: address.toLowerCase(),
-      signer: { role: 'agent', address: first },
+      signer: { role: 'agent', address: third },
       intent: {
-        kind: 'withdraw',
-        asset: 'USDC',
-        amount: '10',
-        destination: address.toLowerCase(),
-        withdrawalKey: `withdraw:${client.userId}:j-wallet-22-8`,
+        kind: 'place_order',
+        symbol: 'BTC-USDC',
+        side: 'buy',
+        type: 'limit',
+        amount: '0.001',
+        price: '59000',
+        timeInForce: 'GTC',
+        reduceOnly: false,
+        clientOrderKey: `order:${client.userId}:j-wallet-22-8:revoked`,
+        builderFee: null,
       },
     });
-    expect(withdraw.status).toBe(422);
-    expect(withdraw.body.intafacedCode).toBe('trade.venue.agent_not_permitted');
-    expect((await testVenue('/balances', { account: await venueAccount(address) })).value.find((b) => b.asset === 'USDC')).toEqual(
-      usdcBefore,
-    );
+    expect(after.status).toBe(422);
+    expect(after.body.intafacedCode).toBe('trade.venue.signer_not_authorised');
 
-    // ── The expiry ends it: an order signed by the expired key is refused, and a new session is offered ─────────────
-    expect((await testVenue('/test/expire-agent', { account: await venueAccount(address), agentAddress: first })).expired).toBe(true);
-    await panel.getByRole('button', { name: 'Place order' }).click();
-    await expect(
-      panel.getByText('Your session key can no longer trade. Start a new session to keep trading. (trade.venue.signer_not_authorised)'),
-    ).toBeVisible({
-      timeout: 20_000,
+    // ── Signing out ends it for the device: the next sign-in has no session, and starts a new key ─────────────────
+    const fourth = await startSession(b);
+    expect(bPrompts).toHaveLength(3);
+    const signedOutBearer = bBearer.auth;
+    await signOutBrowser(other);
+    await openRoom(b, who);
+    await expect(sessionPanel(b).getByRole('button', { name: 'Start trading session' })).toBeVisible({ timeout: 20_000 });
+    await expect(sessionPanel(b).locator('[data-session-key]')).toHaveCount(0);
+    // The key from before the sign-out is dropped, never used again, and was never readable from the tab's storage.
+    expect(await keyReadableInTab(b, fourth)).toEqual([]);
+    // The key from before the sign-out signs nothing now, before any new session and while the venue still lists it: an
+    // order signed by it, prepared in the new sign-in, is refused.
+    expect(await sessionAgents(address)).toEqual([fourth]);
+    await expect.poll(() => bBearer.auth !== signedOutBearer || null, { timeout: 20_000 }).toBe(true);
+    const afterSignOut = await asB('/api/v1/venue/prepare', {
+      owner: address.toLowerCase(),
+      signer: { role: 'agent', address: fourth },
+      intent: {
+        kind: 'place_order',
+        symbol: 'BTC-USDC',
+        side: 'buy',
+        type: 'limit',
+        amount: '0.001',
+        price: '59000',
+        timeInForce: 'GTC',
+        reduceOnly: false,
+        clientOrderKey: `order:${client.userId}:j-wallet-22-8:signed-out`,
+        builderFee: null,
+      },
     });
-    await expect(panel.getByText('Your trading session ended at its expiry. Start a new session to keep trading.')).toBeVisible();
-    expect((await testVenue('/open-orders', { account: await venueAccount(address) })).value.length).toBe(ordersBefore + 2);
-    expect(prompts).toHaveLength(1);
+    expect(afterSignOut.status, JSON.stringify(afterSignOut.body)).toBe(403);
+    expect(afterSignOut.body.intafacedCode).toBe('trade.venue_session_signed_out');
+    const fifth = await startSession(b);
+    expect(bPrompts).toHaveLength(4);
+    expect(await sessionAgents(address)).toEqual([fifth]);
+    const used = [first, second, third, fourth, fifth];
+    expect(new Set(used).size).toBe(5);
 
-    // ── The next session approves a new key. Its answer is lost on the way back: read back from the venue's agents ──
-    await testVenue('/test/lose-answers', { account: await venueAccount(address), count: 1 });
-    answers.length = 0;
-    const second = await startSession(page);
-    expect(second).not.toBe(first);
-    // The approval's answer came back not definite; the room read the session back from the venue's agents and shows
-    // it on, with no second prompt.
-    expect(answers.at(-1)?.outcome).toEqual({ definite: false, reason: 'timeout' });
-    expect(prompts).toHaveLength(2);
-    expect(await unnamedAgents(address)).toEqual([second]);
-
-    // ── A second device's session replaces the first device's key; the first device says so in words ────────────────
-    const other = await browser.newContext({ baseURL: PASSKEY_ORIGIN });
-    try {
-      const b = await other.newPage();
-      await device(b, [credential]);
-      const bPrompts = walletPrompts(b);
-      await openRoom(b, who);
-      await expect(sessionPanel(b).getByText(`Venue: ${VENUE_NAME}`)).toBeVisible({ timeout: 20_000 });
-      const third = await startSession(b);
-      expect(bPrompts).toEqual(['/__test-wallet-provider/client/signtyped']);
-      expect([first, second]).not.toContain(third);
-      expect(await unnamedAgents(address)).toEqual([third]);
-      await page.reload();
-      await expect(
-        sessionPanel(page).getByText(
-          'Your trading session was replaced by one you started on another device. The key on this device no longer trades. Start a new session to trade here.',
-        ),
-      ).toBeVisible({ timeout: 20_000 });
-      await expect(sessionPanel(page).getByRole('button', { name: 'Start a new session' })).toBeVisible();
-
-      // ── Ending the session revokes the key on the venue; an order signed by it is refused ─────────────────────────
-      const thirdKey = await heldInTab(b, client.userId);
-      expect(thirdKey.address).toBe(third);
-      await sessionPanel(b).getByRole('button', { name: 'End trading session' }).click();
-      await expect(
-        sessionPanel(b).getByText('You ended your trading session. Its key is revoked on the venue and is never approved again.'),
-      ).toBeVisible({ timeout: 30_000 });
-      expect(bPrompts).toHaveLength(2);
-      expect(await unnamedAgents(address)).toEqual([]);
-      expect(await heldInTab(b, client.userId)).toBeNull();
-      const after = await client.post('/api/v1/venue/prepare', {
-        owner: address.toLowerCase(),
-        signer: { role: 'agent', address: third },
-        intent: {
-          kind: 'place_order',
-          symbol: 'BTC-USDC',
-          side: 'buy',
-          type: 'limit',
-          amount: '0.001',
-          price: '1000',
-          timeInForce: 'GTC',
-          reduceOnly: false,
-          clientOrderKey: `order:${client.userId}:j-wallet-22-8:revoked`,
-          builderFee: null,
-        },
-      });
-      expect(after.status).toBe(422);
-      expect(after.body.intafacedCode).toBe('trade.venue.signer_not_authorised');
-
-      // ── Signing out ends it for the device: the next sign-in has no session, and starts a new key ─────────────────
-      const fourth = await startSession(b);
-      expect(bPrompts).toHaveLength(3);
-      await signOutBrowser(other);
-      await openRoom(b, who);
-      await expect(sessionPanel(b).getByRole('button', { name: 'Start trading session' })).toBeVisible({ timeout: 20_000 });
-      await expect(sessionPanel(b).locator('[data-session-key]')).toHaveCount(0);
-      // The key the tab kept from before the sign-out is dropped, never used again.
-      await expect.poll(() => heldInTab(b, client.userId)).toBeNull();
-      const fifth = await startSession(b);
-      expect(bPrompts).toHaveLength(4);
-      expect(await unnamedAgents(address)).toEqual([fifth]);
-      const used = [first, second, third, fourth, fifth];
-      expect(new Set(used).size).toBe(5);
-
-      // ── Never an old key again: each one is refused, and the venue's list never shows it again ────────────────────
-      for (const old of [first, second, third, fourth]) {
-        const again = await client.post('/api/v1/venue/session/start', { owner: address.toLowerCase(), agentAddress: old });
-        expect(again.status, JSON.stringify(again.body)).toBe(409);
-        expect(again.body.intafacedCode).toBe('trade.venue_session_key_reused');
-      }
-      expect(await unnamedAgents(address)).toEqual([fifth]);
-      await sessionPanel(b).getByRole('button', { name: 'End trading session' }).click();
-      await expect(
-        sessionPanel(b).getByText('You ended your trading session. Its key is revoked on the venue and is never approved again.'),
-      ).toBeVisible({
-        timeout: 30_000,
-      });
-    } finally {
-      await other.close();
+    // ── Never an old key again: each one is refused, and the venue's list never shows it again ────────────────────
+    for (const old of [first, second, third, fourth]) {
+      const again = await client.post('/api/v1/venue/session/start', { owner: address.toLowerCase(), agentAddress: old });
+      expect(again.status, JSON.stringify(again.body)).toBe(409);
+      expect(again.body.intafacedCode).toBe('trade.venue_session_key_reused');
     }
+    expect(await sessionAgents(address)).toEqual([fifth]);
+    await sessionPanel(b).getByRole('button', { name: 'End trading session' }).click();
+    await expect(
+      sessionPanel(b).getByText('You ended your trading session. Its key is revoked on the venue and is never approved again.'),
+    ).toBeVisible({
+      timeout: 30_000,
+    });
   } finally {
-    restartTrade(false);
+    await other.close();
   }
+});
+
+/** The name the page announces the person's TEST wallet under (EIP-6963), for every room that offers a browser wallet. */
+const ANNOUNCED = 'INTAFACED wallet (TEST)';
+
+test(`${J} outside: the wallet is a browser wallet for the rest of the app: Money's wallet panel offers Connect ${ANNOUNCED} and connects it, and the futures desk places and cancels an order it signs after the passkey`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const s0 = walletState();
+  const { who, address, credential } = s0;
+  if (!s0.verified) {
+    await signIn(page, who);
+    await verify(page, who);
+    run.write({ verified: true });
+  }
+  const owner = address.toLowerCase();
+  await device(page, [credential]);
+  const prompts = walletPrompts(page);
+  const submits = [];
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname === '/api/v1/venue/submit') submits.push(r.postDataJSON());
+  });
+  await signIn(page, who);
+
+  // Money, through the menu: its wallet panel offers the person's own wallet by name, and connecting it asks no passkey.
+  await page.getByRole('link', { name: 'Money', exact: true }).first().click();
+  const wallet = page.getByTestId('venue-wallet').first();
+  const connect = wallet.getByRole('button', { name: `Connect ${ANNOUNCED}`, exact: true });
+  await expect(connect).toBeVisible({ timeout: 30_000 });
+  await expect(wallet).not.toContainText('No wallet found in this browser');
+  await connect.click();
+  await expect(wallet.getByTestId('venue-wallet-address')).toHaveText(owner);
+  await stepPicture(page);
+  expect(prompts).toEqual([]);
+
+  // The futures desk finds it connected, with no second Connect, and its order is signed by the wallet after the passkey.
+  await page.goto('/trade/futures');
+  await expect(page.getByTestId('venue-header')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('venue-wallet-address').first()).toHaveText(owner, { timeout: 20_000 });
+  const before = (await testVenue('/open-orders', { account: await venueAccount(address) })).value.length;
+  // The contract's leverage is a signed setting on the venue, before the first order: the wallet signs it, after the passkey.
+  const margin = page.getByTestId('venue-margin');
+  const sign = () =>
+    page
+      .getByRole('dialog', { name: 'Check before you sign', exact: true })
+      .getByRole('button', { name: 'Continue in wallet', exact: true })
+      .click();
+  await page
+    .getByRole('button', { name: /^BTC-PERP · / })
+    .first()
+    .click();
+  const leverage = margin.getByTestId('venue-leverage-current');
+  await expect(leverage).toHaveText(/^(None set on the venue|Set on the venue)/, { timeout: 20_000 });
+  if ((await leverage.textContent()).startsWith('None set')) {
+    await margin.locator('[data-mode="isolated"] input').check();
+    await margin.getByRole('textbox', { name: 'Leverage (times)', exact: true }).fill('10');
+    await margin.getByRole('button', { name: 'Sign this leverage setting', exact: true }).click();
+    await sign();
+    await expect(margin.getByTestId('venue-outcome')).toContainText('The venue accepted it.', { timeout: 20_000 });
+    await expect(leverage).toHaveText('Set on the venue: 10x, Isolated', { timeout: 20_000 });
+    expect(prompts).toEqual(['/__test-wallet-provider/client/signtyped']);
+    expect(submits.at(-1)?.signature.signedBy).toBe(owner);
+    prompts.length = 0;
+  }
+  const ticket = page.getByTestId('venue-ticket');
+  await page
+    .getByRole('button', { name: /^BTC-PERP · / })
+    .first()
+    .click();
+  await ticket.getByRole('button', { name: 'Long', exact: true }).click();
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
+  await ticket.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill('0.001');
+  await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('59000');
+  await moreOrderOptions(ticket);
+  const asset = ticket.getByRole('combobox', { name: 'Margin asset', exact: true });
+  if (await asset.isVisible()) await asset.selectOption('USDC');
+  await ticket.getByRole('button', { name: 'Review long', exact: true }).click();
+  const review = page.getByTestId('venue-review');
+  // Our builder fee, when this account has not approved it yet: the wallet signs that approval too, after the passkey.
+  const approve = review.getByRole('button', { name: 'Approve in wallet', exact: true });
+  await expect(review.getByRole('button', { name: /^(Open|Place) long/ })).toBeVisible();
+  if (await approve.isVisible()) {
+    await approve.click();
+    await sign();
+    await expect(approve).toHaveCount(0, { timeout: 20_000 });
+    expect(prompts).toEqual(['/__test-wallet-provider/client/signtyped']);
+    expect(submits.at(-1)?.signature.signedBy).toBe(owner);
+    prompts.length = 0;
+  }
+  await review.getByRole('button', { name: /^(Open|Place) long/ }).click();
+  await sign();
+  await expect(review.getByTestId('venue-outcome').last()).toContainText('Open on the venue.', { timeout: 30_000 });
+  await review.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByTestId('venue-blotter').getByRole('button', { name: 'Open orders', exact: true }).click();
+  // The person's only BTC-PERP order (#8's two rest on the spot market).
+  const rows = page.getByTestId('venue-open-orders').locator('tbody tr').filter({ hasText: 'BTC-PERP' });
+  await expect(rows).toHaveCount(1, { timeout: 30_000 });
+  expect(prompts).toEqual(['/__test-wallet-provider/client/signtyped']);
+  expect(submits.at(-1)?.signature.signedBy).toBe(owner);
+  expect((await testVenue('/open-orders', { account: await venueAccount(address) })).value.length).toBe(before + 1);
+
+  // Cancel: one more signature by the wallet, after the passkey, and the venue holds the order no more.
+  await rows.first().getByRole('button', { name: 'Cancel', exact: true }).click();
+  await sign();
+  await expect(rows).toHaveCount(0, { timeout: 30_000 });
+  expect(prompts).toEqual(['/__test-wallet-provider/client/signtyped', '/__test-wallet-provider/client/signtyped']);
+  expect((await testVenue('/open-orders', { account: await venueAccount(address) })).value.length).toBe(before);
 });

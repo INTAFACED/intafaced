@@ -21,7 +21,25 @@ vi.mock('../../shared/preferences', async (original) => {
 vi.mock('../../features/session/session', () => ({
   useSession: () => ({
     userId: 'u1',
-    api: { query: () => new Promise(() => {}), mutate: () => new Promise(() => {}), rest: () => new Promise(() => {}) },
+    api: {
+      query: () => new Promise(() => {}),
+      mutate: () => new Promise(() => {}),
+      rest: () => new Promise(() => {}),
+      call(
+        this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
+        record: { kind: string; module: string; path: string; output: unknown },
+        input?: unknown,
+        opts?: unknown,
+      ) {
+        return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
+          record.module,
+          record.path,
+          input,
+          record.output,
+          opts,
+        ]);
+      },
+    },
   }),
 }));
 // The chart's own order controls read open orders through the desk's data; these tests place none.
@@ -67,6 +85,10 @@ vi.mock('./history', async (original) => ({
   ...(await original<typeof import('./history')>()),
   useChartHistory: () => ({ state: { status: 'idle' }, load: async () => ({ status: 'idle' }), oldestReachable: 0 }),
 }));
+vi.mock('./venue-charts', async (original) => ({
+  ...(await original<typeof import('./venue-charts')>()),
+  useVenueChartMarkets: () => ({ status: 'off' }),
+}));
 import ChartsScreen from './index';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -85,8 +107,8 @@ function stubHost() {
   return {
     lib: { LineSeries: 'LineSeries', HistogramSeries: 'HistogramSeries' },
     chart,
-    // The price series: the chart's trading overlay asks which pane it is in.
-    main: { getPane: () => ({ paneIndex: () => 0 }) },
+    // The price series: the chart's trading overlay asks which pane it is in and where its price scale sits.
+    main: { getPane: () => ({ paneIndex: () => 0 }), coordinateToPrice: () => null },
     element: document.createElement('div'),
     tickSize: '0.01',
     symbol: 'BTC/USDT',

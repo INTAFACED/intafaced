@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
-import { supportRecoveryRedeemSchema } from '@intafaced/contracts/identity';
-import { useSession } from '../session/session';
+// volt-room: /recover-account
+import { useState } from 'react';
+import { useMounted } from '../../shared/outside';
+import { useLinkToken } from '../../shared/link-token';
+import { Button } from '@intafaced/ui/lit';
+import { FlowTemplate } from '@intafaced/ui/lit/templates';
+import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
-import { Button, Failure } from '../../shared/ui';
+import { FailureNote } from '../../shared/failure-note';
 import { supportRecoveryCopy } from './support-recovery-copy';
-import './public-pages.css';
+import { IDENTITY_SUPPORT_RECOVERY_REDEEM } from '@intafaced/contracts/identity-support-recovery-procedures';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -16,25 +20,17 @@ type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 export function RecoverAccount() {
   const { t } = supportRecoveryCopy.useCopy();
   const { api } = useSession();
-  const token = useRef(new URLSearchParams(location.search).get('token')?.trim() ?? '').current;
+  const token = useLinkToken();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
-  const mounted = useRef(true);
-
-  useEffect(() => {
-    mounted.current = true;
-    if (location.search) history.replaceState(history.state, '', location.pathname);
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
 
   async function recover() {
     if (busy) return;
     setBusy(true);
     setRefusal(null);
-    const answer = await api.mutate('identity', 'supportRecovery.redeem', { token }, supportRecoveryRedeemSchema);
+    const answer = await api.call(IDENTITY_SUPPORT_RECOVERY_REDEEM, { token });
     if (!mounted.current) return;
     setBusy(false);
     if (answer.ok) setDone(true);
@@ -43,44 +39,47 @@ export function RecoverAccount() {
 
   const dead = !token || refusal?.code === 'identity.support_recovery_link_invalid';
   return (
-    <div className="pub-page">
-      <header className="pub-heading">
-        <p className="eyebrow">{t('eyebrow')}</p>
-        <h1>{done ? t('doneTitle') : dead ? t('deadTitle') : t('recoverTitle')}</h1>
-      </header>
-      {done ? (
-        <p role="status">
-          {t('doneBody')}{' '}
-          <a className="text-link" href="/login">
-            {t('signIn')}
-          </a>
-        </p>
-      ) : dead ? (
-        <div className="pub-notice" role="alert">
-          <p>{t('deadBody')}</p>
-          <a className="text-link" href="/cannot-sign-in">
-            {t('link')}
-          </a>
-        </div>
-      ) : (
-        <>
-          <p className="muted">{t('recoverIntro')}</p>
-          <Button onClick={() => void recover()} disabled={busy}>
-            {busy ? t('recovering') : t('recover')}
-          </Button>
-          {refusal?.code === 'identity.security_locked' ? (
-            <p className="pub-notice" role="alert">
-              {t('locked')} <small lang="zxx">{refusal.code}</small>
-            </p>
-          ) : refusal?.code === 'auth.codes_unwired' ? (
-            <p className="pub-notice" role="alert">
-              {t('unwired')} <small lang="zxx">{refusal.code}</small>
-            </p>
-          ) : (
-            refusal && <Failure result={refusal} />
-          )}
-        </>
-      )}
-    </div>
+    <FlowTemplate
+      title={done ? t('doneTitle') : dead ? t('deadTitle') : t('recoverTitle')}
+      description={t('eyebrow')}
+      state={{ kind: 'ready' }}
+      step={
+        done ? (
+          <p role="status">
+            {t('doneBody')}{' '}
+            <a className="lt-link" href="/login">
+              {t('signIn')}
+            </a>
+          </p>
+        ) : dead ? (
+          <div className="lt-refusal" role="alert">
+            <p className="lt-refusal-body">{t('deadBody')}</p>
+            <a className="lt-link" href="/cannot-sign-in">
+              {t('link')}
+            </a>
+          </div>
+        ) : (
+          <div className="lt-stack">
+            <p className="lt-muted">{t('recoverIntro')}</p>
+            <div className="lt-actions">
+              <Button tone="primary" onClick={() => void recover()} disabled={busy}>
+                {busy ? t('recovering') : t('recover')}
+              </Button>
+            </div>
+            {refusal?.code === 'identity.security_locked' ? (
+              <p className="lt-refusal" role="alert">
+                {t('locked')} <small lang="zxx">{refusal.code}</small>
+              </p>
+            ) : refusal?.code === 'auth.codes_unwired' ? (
+              <p className="lt-refusal" role="alert">
+                {t('unwired')} <small lang="zxx">{refusal.code}</small>
+              </p>
+            ) : (
+              refusal && <FailureNote result={refusal} />
+            )}
+          </div>
+        )
+      }
+    />
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parseAmount } from '@intafaced/ledger-client';
+import { parseAmount, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
 import {
   diffMarketIds,
   mapOrderStatusToCounterpartState,
@@ -8,7 +8,6 @@ import {
   toCounterpartOrder,
   type TradeOrderClaim,
 } from './engine-ledger-reconcile.js';
-import { HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS } from './hold-outcome.js';
 import type { ReconcileReport } from './matching-client.js';
 
 const MARKET = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -197,7 +196,7 @@ describe('runEngineLedgerReconcileTick — no silent release of funded missing',
         throw new Error('DELETE must not run on refuse path');
       }
       return [];
-    }, {}) as unknown as import('postgres').Sql;
+    }, {}) as import('postgres').Sql;
 
     const ledgerPost = vi.fn();
     const ledger = {
@@ -250,6 +249,7 @@ describe('runEngineLedgerReconcileTick — no silent release of funded missing',
 
   it('unfunded pending → DELETE only when engine marks auto; still no ledger post', async () => {
     const orderId = 'orphan-1';
+    const ledgerReadAt = '2026-12-02 08:00:00.000000+00';
     let deleted = false;
 
     const sql = Object.assign(async (strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -267,18 +267,21 @@ describe('runEngineLedgerReconcileTick — no silent release of funded missing',
             qty: '1',
             filled_qty: '0',
             hold_asset: 'USDT',
+            ledger_read_at: ledgerReadAt,
           },
         ];
       }
       if (text.includes('DELETE')) {
         expect(values[0]).toBe(orderId);
         expect(text).toContain('make_interval');
-        expect(values).toContain(HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS);
+        expect(text).not.toContain('now()');
+        expect(values).toContain(ledgerReadAt);
+        expect(values).toContain(POST_IN_FLIGHT_BOUND_SECONDS);
         deleted = true;
         return [{ id: orderId }];
       }
       return [];
-    }, {}) as unknown as import('postgres').Sql;
+    }, {}) as import('postgres').Sql;
 
     const ledgerPost = vi.fn();
     const ledger = {
@@ -322,6 +325,7 @@ describe('runEngineLedgerReconcileTick — no silent release of funded missing',
 
   it('unfunded pending inside the age floor: DELETE matches nothing, row stays', async () => {
     const orderId = 'orphan-young';
+    const ledgerReadAt = '2026-12-02 08:00:00.000000+00';
     let deleteSql = '';
 
     const sql = Object.assign(async (strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -337,16 +341,19 @@ describe('runEngineLedgerReconcileTick — no silent release of funded missing',
             qty: '1',
             filled_qty: '0',
             hold_asset: 'USDT',
+            ledger_read_at: ledgerReadAt,
           },
         ];
       }
       if (text.includes('DELETE')) {
         deleteSql = text;
-        expect(values).toContain(HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS);
+        expect(text).not.toContain('now()');
+        expect(values).toContain(ledgerReadAt);
+        expect(values).toContain(POST_IN_FLIGHT_BOUND_SECONDS);
         return [];
       }
       return [];
-    }, {}) as unknown as import('postgres').Sql;
+    }, {}) as import('postgres').Sql;
 
     const result = await runEngineLedgerReconcileTick({
       sql,
@@ -400,7 +407,7 @@ describe('runEngineLedgerReconcileTick — no silent release of funded missing',
         throw new Error('drift path must not mutate orders or markets');
       }
       return [];
-    }, {}) as unknown as import('postgres').Sql;
+    }, {}) as import('postgres').Sql;
 
     const ledgerPost = vi.fn();
     const ledger = {

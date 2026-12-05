@@ -1,5 +1,5 @@
 import type { Sql } from 'postgres';
-import { transaction } from '@intafaced/db';
+import { transaction, type Queryable } from '@intafaced/db';
 import type { EventBus } from '@intafaced/events';
 import type { RankPerks } from '@intafaced/contracts';
 import { RANK_TIERS, perksFor, rankForXp, tierFor, xpToNextRank, type RankTier } from './thresholds.js';
@@ -50,6 +50,8 @@ export interface AwardResult {
 export class RankService {
   /** Cached ladder. Reloaded on demand so an operator can re-tune live. */
   private tiers: readonly RankTier[] = RANK_TIERS;
+  /** Serialises concurrent tier reloads so an older read cannot overwrite a newer committed perk change. */
+  private loadTiersChain: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly sql: Sql,
@@ -58,12 +60,16 @@ export class RankService {
 
   /** Load the ladder from the database, which is authoritative once seeded. */
   async loadTiers(): Promise<void> {
-    const rows = await this.sql<Array<{ rank: number; xp_required: string; title: string; perks: RankPerks }>>`
-      SELECT rank, xp_required, title, perks FROM rank_thresholds ORDER BY rank ASC
-    `;
-    if (rows.length > 0) {
-      this.tiers = rows.map((r) => ({ rank: r.rank, xpRequired: BigInt(r.xp_required), title: r.title, perks: r.perks }));
-    }
+    const run = this.loadTiersChain.then(async () => {
+      const rows = await this.sql<Array<{ rank: number; xp_required: string; title: string; perks: RankPerks }>>`
+        SELECT rank, xp_required, title, perks FROM rank_thresholds ORDER BY rank ASC
+      `;
+      if (rows.length > 0) {
+        this.tiers = rows.map((r) => ({ rank: r.rank, xpRequired: BigInt(r.xp_required), title: r.title, perks: r.perks }));
+      }
+    });
+    this.loadTiersChain = run.catch(() => undefined);
+    return run;
   }
 
   /** Seed the ladder. Idempotent — safe on every boot. */
@@ -86,7 +92,7 @@ export class RankService {
    * dedupe — not a prior SELECT, which would race.
    */
   async awardXp(input: AwardXpInput): Promise<AwardResult> {
-    return transaction(
+    const outcome = await transaction(
       this.sql,
       async (tx) => {
         // Lock the user's rank row FIRST, before any write.
@@ -110,15 +116,20 @@ export class RankService {
 
         // Duplicate award: return the unchanged state rather than an error. The
         // caller asked for a fact to be true, and it already is.
-        if (inserted.length === 0) {
+        const insertedRow = inserted[0];
+        if (!insertedRow) {
           return {
-            snapshot: this.snapshotOf(input.userId, current.xp, current.seasonXp, current.updatedAt),
-            applied: false,
-            rankChanged: false,
-            previousRank: current.rank,
+            result: {
+              snapshot: this.snapshotOf(input.userId, current.xp, current.seasonXp, current.updatedAt),
+              applied: false,
+              rankChanged: false,
+              previousRank: current.rank,
+            },
+            announcement: null,
           };
         }
 
+        const xpEventId = insertedRow.id;
         const xp = current.xp + BigInt(input.xpDelta);
         const seasonXp = current.seasonXp + BigInt(input.xpDelta);
 
@@ -140,17 +151,20 @@ export class RankService {
         const snapshot = this.snapshotOf(input.userId, clampedXp, clampedSeasonXp, updatedAt);
         const rankChanged = nextRank !== current.rank;
 
-        // Only announce a rank change. Every module caches perks; an event per
-        // XP award would be a cache-invalidation storm for no benefit.
-        if (rankChanged) {
-          await this.bus.publish(
-            'rankUpdated',
-            { userId: input.userId, rank: nextRank, previousRank: current.rank, xp: clampedXp.toString() },
-            { idempotencyKey: `rank:${input.userId}:${nextRank}:${clampedXp}` },
-          );
-        }
-
-        return { snapshot, applied: true, rankChanged, previousRank: current.rank };
+        return {
+          result: { snapshot, applied: true, rankChanged, previousRank: current.rank },
+          announcement: rankChanged
+            ? {
+                payload: {
+                  userId: input.userId,
+                  rank: nextRank,
+                  previousRank: current.rank,
+                  xp: clampedXp.toString(),
+                },
+                idempotencyKey: `rank:${input.userId}:${xpEventId}:${current.rank}:${nextRank}:${clampedXp}`,
+              }
+            : null,
+        };
       },
       {
         // READ COMMITTED, because the rank-row lock above already establishes a
@@ -160,6 +174,14 @@ export class RankService {
         maxAttempts: 10,
       },
     );
+
+    if (outcome.announcement) {
+      await this.bus.publish('rankUpdated', outcome.announcement.payload, {
+        idempotencyKey: outcome.announcement.idempotencyKey,
+      });
+    }
+
+    return outcome.result;
   }
 
   async get(userId: string): Promise<RankSnapshot> {
@@ -178,13 +200,18 @@ export class RankService {
     return (await this.get(userId)).perks;
   }
 
+  feeDiscountBpsForXp(xp: string | bigint | null | undefined): number {
+    const parsed = xp === null || xp === undefined ? 0n : typeof xp === 'bigint' ? xp : BigInt(xp);
+    return perksFor(rankForXp(parsed, this.tiers), this.tiers).feeDiscountBps;
+  }
+
   /** Season reset — clears season XP, leaves lifetime XP and rank alone (§11 drop V). */
   async resetSeason(): Promise<number> {
     const result = await this.sql`UPDATE rank_state SET season_xp = 0, updated_at = now()`;
     return result.count;
   }
 
-  private async lockRankState(tx: Sql, userId: string): Promise<{ rank: number; xp: bigint; seasonXp: bigint; updatedAt: Date }> {
+  private async lockRankState(tx: Queryable, userId: string): Promise<{ rank: number; xp: bigint; seasonXp: bigint; updatedAt: Date }> {
     // A first award has no row to lock, so concurrent first awards would each
     // read xp 0 and overwrite one another. Create the zero row (a no-op when it
     // exists), then lock it: awards for one user serialise from the first one.

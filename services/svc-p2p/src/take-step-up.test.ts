@@ -29,6 +29,7 @@ import {
   type TakeStepUpCaller,
   type TakeStepUpFields,
 } from './take-step-up.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-trade-orders-07: a take is confirmed with a fresh passkey or authenticator code. Identity's single-use
@@ -140,7 +141,7 @@ describe('svc-p2p take confirmation (P-trade-orders-07)', () => {
       details: { account_reference: 'ref-maker' },
       instrumentId: crypto.randomUUID(),
     });
-    p2p = new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       deadlines: {

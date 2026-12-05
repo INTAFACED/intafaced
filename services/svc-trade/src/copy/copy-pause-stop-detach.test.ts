@@ -7,7 +7,7 @@ import { CopyService } from '../controls/test-admission.js';
  */
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
-import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
+import { parseAmount } from '@intafaced/ledger-client';
 import type { LookupLeaderFillPort } from './copy-service.js';
 import { describe, expect, it } from 'vitest';
 import { createTradeRouter } from '../router.js';
@@ -21,7 +21,7 @@ const SECRET = 'copy-pause-stop-detach-edge-secret-32b';
 const FOLLOWER = '11111111-1111-4111-8111-111111111111';
 const LEADER = '22222222-2222-4222-8222-222222222222';
 const SESSION = '33333333-3333-4333-8333-333333333333';
-const futureExpiry = '2026-12-01T00:00:00.000Z';
+const futureExpiry = '2099-12-01T00:00:00.000Z';
 
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-trade' });
 

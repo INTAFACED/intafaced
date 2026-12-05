@@ -1,4 +1,6 @@
-import { checkPayLedgerReceipt, postPayLedger } from './ledger-receipt.js';
+import { checkPayLedgerReceipt, depositWire, postPayRecipe, withdrawWire } from './ledger-receipt.js';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import type { RampLedger } from './ledger-client.js';
 import type { Sql } from 'postgres';
 import { withPayoutLock, payoutTransaction } from './payout-admission.js';
 import { transaction } from '@intafaced/db';
@@ -11,7 +13,6 @@ import {
   userAvailable,
   withdrawalHoldAccount,
   type Amount,
-  type LedgerClient,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { PayError, assertWithdrawalListLimit } from './payment-service.js';
@@ -32,7 +33,9 @@ import {
   type WithdrawalAllowanceView,
   type WithdrawalLimitReader,
 } from './limits/reader.js';
-import { bankInternalWithdrawalInputSchema, internalWithdrawalTransferId, type BankInternalWithdrawalPort } from '@intafaced/contracts';
+import type { BankInternalWithdrawalPort } from '@intafaced/contracts';
+import { asAssetId } from '@intafaced/contracts/asset-id';
+import { bankInternalWithdrawalInputSchema, internalWithdrawalTransferId } from '@intafaced/contracts/bank-internal-withdrawal';
 import {
   INTERNAL_RAIL,
   publicUnavailableReason,
@@ -307,7 +310,7 @@ export class UserMoneyService {
 
   constructor(
     private readonly sql: Sql,
-    private readonly ledger: LedgerClient,
+    private readonly ledger: RampLedger,
     private readonly rails: RailRegistry,
     options: UserMoneyOptions,
   ) {
@@ -339,7 +342,7 @@ export class UserMoneyService {
    *
    *   1. CLAIM. The `(rail, railRef)` row is inserted and committed. Nothing has
    *      been booked.
-   *   2. BOOK. `recipes.deposit` posts, then the row flips to `credited`.
+   *   2. BOOK. `deposit` on the ledger's `postRecipe` door posts, then the row flips to `credited`.
    *
    * IF THIS CRASHES BETWEEN THEM, whose funds are stranded? The user's, briefly
    * — the value is at the rail and not yet in the book, and the `pending` row is
@@ -402,16 +405,16 @@ export class UserMoneyService {
         // Keyed `deposit:<rail>:<railRef>` — the same key the unique index above
         // enforces, so svc-pay and the ledger cannot disagree about what
         // "already credited" means.
-        await postPayLedger(
-          this.ledger,
-          recipes.deposit({
+        await postPayRecipe(this.ledger, {
+          recipe: 'deposit',
+          input: depositWire({
             userId: claimed.userId,
             assetId: claimed.assetId,
             amount: claimed.amount,
             rail: claimed.rail,
             railRef: claimed.railRef,
           }),
-        );
+        });
 
         await this.sql`
           UPDATE pay.deposits SET status = 'credited', updated_at = now()
@@ -443,10 +446,10 @@ export class UserMoneyService {
     if (!this.rails.has(rail)) throw new PayError(`No rail adapter "${rail}"`, 'pay.rail_unknown');
     const railRef = `${input.networkId}:${input.txHash}:${input.outputIndex}`;
     return withMoneySpan('pay.deposit', { operation: 'deposit', rail, railRef, amount: formatAmount(input.amount) }, async () => {
-      const tx = await postPayLedger(
-        this.ledger,
-        recipes.deposit({ userId: input.userId, assetId: input.assetId, amount: input.amount, rail, railRef }),
-      );
+      const tx = await postPayRecipe(this.ledger, {
+        recipe: 'deposit',
+        input: depositWire({ userId: input.userId, assetId: input.assetId, amount: input.amount, rail, railRef }),
+      });
       return { id: tx.id };
     });
   }
@@ -478,20 +481,24 @@ export class UserMoneyService {
       'pay.deposit_reverse',
       { operation: 'deposit_reverse', rail, railRef, amount: formatAmount(input.amount) },
       async () => {
-        const request = recipes.depositReverse({
-          userId: input.userId,
-          assetId: input.assetId,
-          amount: input.amount,
-          rail,
-          railRef,
-          depositId: `${rail}:${railRef}`,
-        });
+        const call: PostRecipeCall = {
+          recipe: 'depositReverse',
+          input: depositWire({
+            userId: input.userId,
+            assetId: input.assetId,
+            amount: input.amount,
+            rail,
+            railRef,
+            depositId: `${rail}:${railRef}`,
+          }),
+        };
+        const request = postRecipeRequest(call).request;
         if (input.again) {
           const posted = await this.ledger.getTxByKey(request.idempotencyKey);
           if (posted) return { state: 'reversed' as const, id: (await checkPayLedgerReceipt(this.ledger, request, posted)).id };
         }
         try {
-          const tx = await postPayLedger(this.ledger, request);
+          const tx = await postPayRecipe(this.ledger, call);
           return { state: 'reversed' as const, id: tx.id };
         } catch (err) {
           if (err instanceof LedgerError && err.code === 'ledger.insufficient_funds') {
@@ -798,7 +805,7 @@ export class UserMoneyService {
             // A missing ACK never proves that a remote post did not commit. Keep
             // the original pending claim and business key on every ledger throw.
             try {
-              await postPayLedger(this.ledger, recipes.withdrawHold(ledgerInput));
+              await postPayRecipe(this.ledger, { recipe: 'withdrawHold', input: withdrawWire(ledgerInput) });
             } catch (error) {
               refuseIfFeeUnbound(error, claimed.id, 'hold');
               throw new PayError(
@@ -865,9 +872,22 @@ export class UserMoneyService {
           // anything else leaves the hold and answers outcome-unknown.
           let queriedRef: string | null = null;
           if (railRetryWhileRequested(prior[0]?.outcome) === 'unknown') {
-            const queried = await this.queryRequestedWithdrawal(adapter, instruction, claimed.id);
-            if (queried.status === 'not_sent') {
-              const code = 'rail.not_sent';
+            let queried = await this.queryRequestedWithdrawal(adapter, instruction, claimed.id);
+            // A send the chain mined and reverted moved nothing, so it never settles. Under the advance worker it is taken
+            // on as accepted, and the depth read below gives the hold back at the owner's settle depth (ENGINE W-3). Without
+            // it, the hold goes back once the revert is final on the rail, and stays until then.
+            if (queried.status === 'reverted') {
+              if (this.confirmLater && confirmsAtDepth && claimed.networkId !== null) {
+                queried = { status: 'sent', railRef: queried.railRef };
+              } else if (!queried.final) {
+                throw new PayError('The chain reverted the requested attempt, not final yet; the hold stays', 'pay.rail_outcome_unknown', {
+                  withdrawalId: claimed.id,
+                  state: 'requested',
+                });
+              }
+            }
+            if (queried.status === 'not_sent' || queried.status === 'reverted') {
+              const code = queried.status === 'reverted' ? 'rail.reverted' : 'rail.not_sent';
               await connection`
             UPDATE pay.withdrawal_rail_attempts SET outcome = 'refused'
              WHERE withdrawal_id = ${claimed.id} AND attempt = ${attempt} AND outcome = 'requested'
@@ -879,10 +899,16 @@ export class UserMoneyService {
           `;
               await this.finalizeRailRefusal({ ...claimed, failureCode: code }, code, connection);
               await this.noteUserWithdrawal(connection, claimed, 'refused', code, `withdraw:${claimed.id}:${attempt}`);
-              throw new PayError('Rail status query confirmed the withdrawal was not sent', 'pay.rail_failed', {
-                failureCode: code,
-                withdrawalId: claimed.id,
-              });
+              throw new PayError(
+                code === 'rail.reverted'
+                  ? 'The chain reverted the send; the hold went back'
+                  : 'Rail status query confirmed the withdrawal was not sent',
+                'pay.rail_failed',
+                {
+                  failureCode: code,
+                  withdrawalId: claimed.id,
+                },
+              );
             }
             await connection`
           UPDATE pay.withdrawal_rail_attempts SET outcome = 'accepted', rail_ref = ${queried.railRef}
@@ -983,14 +1009,35 @@ export class UserMoneyService {
           //
           // W-withdraw-06: on a chain the acceptance is not the end. The send settles only once the chain holds it at the
           // owner's minimum depth. Below it, or when the chain cannot say, the hold stays, the depth read is saved (the page
-          // reads `broadcast` at zero and `confirming` above it) and the next pass asks again. Nothing is reversed here: a send
-          // the rail accepted may be on the chain, so its hold is never released from this state (ENGINE W-3).
+          // reads `broadcast` at zero and `confirming` above it) and the next pass asks again. A send the rail accepted may be
+          // on the chain, so its hold is released only on the chain's own proof that it moved nothing: a reverted receipt at
+          // the owner's settle depth, which reverses it like a refusal (ENGINE W-3).
           // Only with the advance worker on: without it nothing would ask again, so the send settles in the request as before.
           if (this.confirmLater && confirmsAtDepth && claimed.networkId !== null) {
             // The owner's settle depth; blank here (unset since the create) never settles: the hold waits for it.
             const required = this.sendOut?.settleDepth ?? null;
-            const depth = await adapter.payoutDepth!(instruction);
-            if (depth === null || required === null || depth < required) {
+            const read = await adapter.payoutDepth!(instruction);
+            if (read !== null && typeof read === 'object') {
+              // Reverted: below the settle depth a reorg could still drop the revert, so the hold stays and the next pass asks.
+              if (required !== null && read.depth >= required) {
+                const code = 'rail.reverted';
+                // The attempt stays `accepted` with its tx hash: the send did leave, and the chain undid it. Nothing is stamped
+                // before the reverse, so a crash before the row turns `failed` leaves it `held`, and the next pass reads the
+                // same revert and posts the same reverse (keyed by the attempt), which the ledger takes once.
+                await connection`
+              UPDATE pay.withdrawal_rail_attempts SET confirmations = ${read.depth}
+               WHERE withdrawal_id = ${claimed.id} AND attempt = ${attempt} AND outcome = 'accepted'
+            `;
+                await this.finalizeRailRefusal({ ...claimed, failureCode: code }, code, connection);
+                await this.noteUserWithdrawal(connection, claimed, 'refused', code, `withdraw:${claimed.id}:${attempt}`);
+                throw new PayError('The chain reverted the send; the hold went back', 'pay.rail_failed', {
+                  failureCode: code,
+                  withdrawalId: claimed.id,
+                });
+              }
+            }
+            const depth = typeof read === 'number' ? read : read === null ? null : read.depth;
+            if (typeof read !== 'number' || required === null || read < required) {
               if (depth !== null) {
                 await connection`
               UPDATE pay.withdrawal_rail_attempts SET confirmations = ${depth}
@@ -1009,7 +1056,7 @@ export class UserMoneyService {
           }
           assertStoredTransition('held', 'sent');
           try {
-            await postPayLedger(this.ledger, recipes.withdrawSettle(ledgerInput));
+            await postPayRecipe(this.ledger, { recipe: 'withdrawSettle', input: withdrawWire(ledgerInput) });
           } catch (error) {
             // A fee the ledger refuses is a definite refusal, never an unknown outcome retried forever after the rail sent.
             refuseIfFeeUnbound(error, claimed.id, 'settle');
@@ -1205,7 +1252,7 @@ export class UserMoneyService {
               transferId: internalWithdrawalTransferId(claimed.id),
               fromUserId: claimed.userId,
               toUserId,
-              assetId: claimed.assetId,
+              assetId: asAssetId(claimed.assetId),
               amount: formatAmount(claimed.amount),
             });
 
@@ -1473,7 +1520,7 @@ export class UserMoneyService {
     adapter: RailAdapter,
     instruction: SettlementInstruction,
     withdrawalId: string,
-  ): Promise<{ status: 'sent'; railRef: string } | { status: 'not_sent' }> {
+  ): Promise<{ status: 'sent'; railRef: string } | { status: 'not_sent' } | { status: 'reverted'; railRef: string; final: boolean }> {
     const unknown = (message: string): never => {
       throw new PayError(message, 'pay.rail_outcome_unknown', { withdrawalId, state: 'requested' });
     };
@@ -1487,6 +1534,10 @@ export class UserMoneyService {
       return unknown('Rail status query failed for the requested attempt; the hold stays');
     }
     if (queried.status === 'not_sent') return { status: 'not_sent' };
+    if (queried.status === 'reverted') {
+      if (!queried.railRef.trim()) return unknown('Rail reported a revert with no reference; the hold stays');
+      return { status: 'reverted', railRef: queried.railRef, final: queried.final };
+    }
     if (queried.status !== 'sent') return unknown('Rail cannot say whether the requested attempt was sent; the hold stays');
     if (
       !queried.railRef?.trim() ||
@@ -1513,7 +1564,7 @@ export class UserMoneyService {
     };
     assertStoredTransition('held', 'failed');
     try {
-      await postPayLedger(this.ledger, recipes.withdrawReverse(ledgerInput));
+      await postPayRecipe(this.ledger, { recipe: 'withdrawReverse', input: withdrawWire(ledgerInput) });
     } catch (error) {
       refuseIfFeeUnbound(error, claimed.id, 'reverse');
       throw error;
@@ -1615,9 +1666,9 @@ export class UserMoneyService {
       }
       if (holdBooked) {
         try {
-          await postPayLedger(
-            this.ledger,
-            recipes.withdrawReverse({
+          await postPayRecipe(this.ledger, {
+            recipe: 'withdrawReverse',
+            input: withdrawWire({
               userId: current.userId,
               assetId: current.assetId,
               amount: current.amount,
@@ -1625,7 +1676,7 @@ export class UserMoneyService {
               withdrawalId: holdKey,
               ...feeLeg(current),
             }),
-          );
+          });
         } catch (error) {
           refuseIfFeeUnbound(error, current.id, 'reverse');
           throw new PayError(
@@ -1698,9 +1749,9 @@ export class UserMoneyService {
       }
       assertStoredTransition('held', 'failed');
       try {
-        await postPayLedger(
-          this.ledger,
-          recipes.withdrawReverse({
+        await postPayRecipe(this.ledger, {
+          recipe: 'withdrawReverse',
+          input: withdrawWire({
             userId: current.userId,
             assetId: current.assetId,
             amount: current.amount,
@@ -1708,7 +1759,7 @@ export class UserMoneyService {
             withdrawalId: `${current.id}:${current.attempts}`,
             ...feeLeg(current),
           }),
-        );
+        });
       } catch (error) {
         refuseIfFeeUnbound(error, current.id, 'reverse');
         throw new PayError(

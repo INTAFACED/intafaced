@@ -3,31 +3,32 @@
  * request, and a freshness chip. Status is a shape plus a word, never colour alone.
  */
 import type { ReactNode } from 'react';
-import { Button, EmptyState, StatusChip, formatAsOf } from './ui';
+import { Button, StateBlock } from '@intafaced/ui/lit';
+import { FreshnessChip } from '@intafaced/ui/lit/templates';
 import type { Words } from './refusals';
+import { VerifyFirstNote } from '../../../shared/verify-first';
 import { BLOCK_WORDS, type RoomWriter } from './write';
 import { STALE_AFTER_MS } from './read';
 
-export function Refusal({ words, onRetry, size = 'panel' }: { words: Words; onRetry?: () => void; size?: 'inline' | 'panel' }) {
+/** A refusal, announced politely as a status. `size` is kept for its callers; the kit's state block has one size. */
+export function Refusal({ words, onRetry }: { words: Words; onRetry?: () => void; size?: 'inline' | 'panel' }) {
+  if (words.verify) return <VerifyFirstNote />;
   return (
-    <EmptyState
-      variant="refused"
-      size={size}
-      title={words.title}
-      reason={words.body}
-      code={words.code ?? undefined}
-      action={onRetry ? { label: 'Try again', onClick: onRetry, variant: 'secondary' } : undefined}
-    />
+    <div role="status">
+      <StateBlock
+        kind="refused"
+        title={words.title}
+        body={words.body}
+        code={words.code ?? undefined}
+        action={onRetry ? { label: 'Try again', onClick: onRetry } : undefined}
+      />
+    </div>
   );
 }
 
 /** Freshness of a polled region. `asOf` null means no good answer (unknown), `refused` means the service said no. */
 export function Freshness({ asOf, refused = false, now }: { asOf: number | null; refused?: boolean; now?: number }) {
-  return <StatusChip asOf={asOf} refused={refused} staleAfterMs={STALE_AFTER_MS} now={now} showAsOf={asOf !== null} />;
-}
-
-export function asOfText(asOf: number | null): string {
-  return asOf === null ? 'not read' : (formatAsOf(asOf) ?? 'unknown');
+  return <FreshnessChip asOf={asOf} refused={refused} staleAfterMs={STALE_AFTER_MS} now={now} showAsOf={asOf !== null} />;
 }
 
 /**
@@ -48,7 +49,7 @@ export function WriteNotice({
   const { outcome, note } = writer;
   const pendingId = note.state === 'pending' ? note.pending.id : outcome.kind === 'uncertain' ? outcome.id : null;
   return (
-    <div className="flex flex-col gap-2" aria-live="polite">
+    <div className="lt-stack" aria-live="polite">
       {outcome.kind === 'done' && done ? <p className="m-0 text-sm text-fg">{done}</p> : null}
       {outcome.kind === 'refused' ? <Refusal words={outcome.words} size="inline" /> : null}
       {outcome.kind === 'blocked' ? (
@@ -72,7 +73,7 @@ export function WriteNotice({
             Unconfirmed request <span className="font-mono text-fg">{pendingId}</span>. New requests stay locked until it is checked.
           </span>
           {onCheck ? (
-            <Button variant="secondary" size={32} onClick={() => onCheck(pendingId)}>
+            <Button size="sm" onClick={() => onCheck(pendingId)}>
               Check status
             </Button>
           ) : null}

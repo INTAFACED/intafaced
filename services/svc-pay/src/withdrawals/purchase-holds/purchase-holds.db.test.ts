@@ -1,7 +1,8 @@
+import { payLedgerOver } from '../../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, formatAmount, parseAmount as amt, userAvailable } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -23,7 +24,7 @@ const migrations = readdirSync(drizzleDir)
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_purchase_holds_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -65,7 +66,10 @@ describe('purchase holds (real Postgres)', () => {
     ledger = new MemoryLedger();
     holds = new PurchaseHoldService({ sql: db.sql, now: () => clock });
     const rails = new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })]);
-    money = new UserMoneyService(db.sql, ledger, rails, { operatorCreditRails: ['card-sandbox'], purchaseHolds: holds.guard() });
+    money = new UserMoneyService(db.sql, payLedgerOver(ledger), rails, {
+      operatorCreditRails: ['card-sandbox'],
+      purchaseHolds: holds.guard(),
+    });
     await money.credit({
       userId: USER,
       assetId: 'USDT',

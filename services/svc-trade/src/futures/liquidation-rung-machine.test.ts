@@ -30,7 +30,21 @@ import {
   type LiquidationTickDeps,
 } from './liquidation-tick.js';
 import { REALIZED_LOSS_REASON, reconcileRungsToLedger, type InsuranceCredit, type LedgerLossTx } from './liquidation-reconcile.js';
-import { decodeRungPlan, encodeRungPlan, memoryLiquidationRungStore, type RungPlan, type RungRowBook } from './liquidation-rungs.js';
+import {
+  decodeRungPlan,
+  encodeRungPlan,
+  memoryLiquidationRungStore,
+  RUNG_BODY_NOT_A_CALL,
+  type RungPlan,
+  type RungRowBook,
+} from './liquidation-rungs.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
+import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
+import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
+import type { MemoryLedgerBook } from '@intafaced/ledger-client';
+
+/** The tick's ledger, as this test drives it: its door posts through this `post`. */
+type LedgerWithPost = LiquidationTickDeps['ledger'] & Pick<MemoryLedgerBook, 'post' | 'getTxByKey'>;
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const AT = new Date('2026-08-12T14:00:00.000Z');
@@ -45,6 +59,8 @@ const WIDE_POLICY = {
   maxTrancheBps: 10_000,
 };
 
+/** The posts the door builds for a plan's calls. */
+const built = (plan: RungPlan) => plan.calls.map((c) => postRecipeRequest(c).request);
 const body = (req: PostRequest) => JSON.stringify(req, (_k, v) => (typeof v === 'bigint' ? `${v}n` : v));
 
 function harness(opts: { insurance?: Amount; pot?: Amount } = {}) {
@@ -115,7 +131,7 @@ function harness(opts: { insurance?: Amount; pot?: Amount } = {}) {
     rungs,
     newRungId: () => `rung-${++n}`,
     acceptedMarks: memoryAcceptedMarkStore(),
-    ledger: {
+    ledger: tradeLedgerOver({
       async post(req) {
         await hooks.beforePost?.(req);
         // The real ledger refuses an insurance leg the fund cannot cover.
@@ -164,7 +180,7 @@ function harness(opts: { insurance?: Amount; pot?: Amount } = {}) {
       async getTxByKey() {
         throw new Error('getTxByKey is not exposed over the internal ledger API — query svc-ledger directly');
       },
-    } as LiquidationTickDeps['ledger'],
+    } as Pick<MemoryLedgerBook, 'post' | 'balance'>),
     now: () => AT,
     ladder: {
       depth: {
@@ -316,7 +332,7 @@ describe('probe A: a stale unfinished plan must never cut a healthy position', (
     const t2 = await runLiquidationTick(h.deps);
     expect(t2.items.map((i) => i.outcome)).toEqual(['liquidated']);
     expect(h.row.status).toBe('liquidated');
-    expect([...h.booked.values()].map(body)).toEqual(planned.plan.recipes.map(body));
+    expect([...h.booked.values()].map(body)).toEqual(built(planned.plan).map(body));
     expect(h.lossKeys()).toHaveLength(1);
   });
 });
@@ -575,38 +591,19 @@ describe('probe F / H: ordinary writers move the row after the loss is booked', 
 });
 
 describe('probe L: the margin release comes up short (the position must never stay open after its loss is booked)', () => {
-  const potAccount = {
-    ownerType: 'user',
-    ownerId: USER,
-    assetId: 'USDT',
-    kind: 'collateral',
-    purpose: 'position:pos-1',
-  } as unknown as AccountRef;
-  const avail = { ownerType: 'user', ownerId: USER, assetId: 'USDT', kind: 'available' } as unknown as AccountRef;
-  const fees = { ownerType: 'house', ownerId: 'fees:trade', assetId: 'USDT', kind: 'available' } as unknown as AccountRef;
-
   /** A stored closing rung: loss 70 from a 100 margin, release 30 — as the planner would have written it. */
   async function storedRung(h: ReturnType<typeof harness>) {
-    const loss: PostRequest = {
-      idempotencyKey: 'futures.loss:liq:pos-1:rung:r1:loss',
-      module: 'trade',
-      reason: 'futures.loss.realized',
-      entries: [
-        { account: potAccount, direction: 'credit', amount: amt('70') },
-        { account: fees, direction: 'debit', amount: amt('70') },
-      ],
-    };
-    const release: PostRequest = {
-      idempotencyKey: 'futures.margin.release:pos-1:rung:r1',
-      module: 'trade',
-      reason: 'futures.margin.release',
-      entries: [
-        { account: potAccount, direction: 'credit', amount: amt('30') },
-        { account: avail, direction: 'debit', amount: amt('30') },
-      ],
-    };
+    const loss = futuresLossCall({
+      lossId: 'liq:pos-1:rung:r1:loss',
+      positionId: 'pos-1',
+      userId: USER,
+      assetId: 'USDT',
+      fromMargin: amt('70'),
+      fromInsurance: 0n,
+    });
+    const release = futuresReleaseCall({ releaseId: 'rung:r1', positionId: 'pos-1', userId: USER, assetId: 'USDT', amount: amt('30') });
     const plan: RungPlan = {
-      recipes: [loss, release],
+      calls: [loss, release],
       sizeClosed: amt('10'),
       marginRemaining: 0n,
       marginTaken: amt('70'),
@@ -660,8 +657,8 @@ describe('probe L: the margin release comes up short (the position must never st
     await storedRung(h);
     h.row.margin -= amt('5');
     let crash = true;
-    const real = h.deps.ledger.post;
-    h.deps.ledger.post = async (req) => {
+    const real = (h.deps.ledger as LedgerWithPost).post;
+    (h.deps.ledger as LedgerWithPost).post = async (req) => {
       // The amended release is the second attempt at this key; the first (stored) one was refused.
       if (crash && req.idempotencyKey.includes('margin.release') && req.entries[0]!.amount === amt('25')) {
         crash = false;
@@ -674,7 +671,7 @@ describe('probe L: the margin release comes up short (the position must never st
     const live = (await h.rungs.findLive('pos-1'))!;
     expect(live.state).toBe('planned');
     expect(live.plan.releaseShort).toBe(amt('5'));
-    const amended = live.plan.recipes.find((r) => r.reason === 'futures.margin.release')!;
+    const amended = built(live.plan).find((r) => r.reason === 'futures.margin.release')!;
     expect(amended.entries[0]!.amount).toBe(amt('25'));
     expect(h.row.status).toBe('open');
 
@@ -695,7 +692,7 @@ describe('probe L: the margin release comes up short (the position must never st
     });
     expect(h.row.status).toBe('liquidated');
     expect(releaseOf(h)).toBeUndefined();
-    expect((await h.rungs.all())[0]!.plan.recipes).toHaveLength(1);
+    expect((await h.rungs.all())[0]!.plan.calls).toHaveLength(1);
   });
 
   it('a refusal that is NOT a short pot (the pot holds enough) is not amended: it errors and the rung stays live', async () => {
@@ -714,41 +711,22 @@ describe('probe L: the margin release comes up short (the position must never st
 });
 
 describe('probes M / N: the pot shrank after planning and the LOSS is refused', () => {
-  const potAccount = {
-    ownerType: 'user',
-    ownerId: USER,
-    assetId: 'USDT',
-    kind: 'collateral',
-    purpose: 'position:pos-1',
-  } as unknown as AccountRef;
-  const fees = { ownerType: 'house', ownerId: 'fees:trade', assetId: 'USDT', kind: 'available' } as unknown as AccountRef;
-  const insAcct = { ownerType: 'house', ownerId: 'insurance-fund', assetId: 'USDT', kind: 'available' } as unknown as AccountRef;
-  const avail = { ownerType: 'user', ownerId: USER, assetId: 'USDT', kind: 'available' } as unknown as AccountRef;
-
   async function store(
     h: ReturnType<typeof harness>,
     o: { kind: 'closing' | 'partial'; potLeg: string; insLeg?: string; release?: string; sizeClosed?: string },
   ) {
     const ins = amt(o.insLeg ?? '0');
-    const entries: PostRequest['entries'] = [
-      { account: potAccount, direction: 'credit', amount: amt(o.potLeg) },
-      ...(ins > 0n ? [{ account: insAcct, direction: 'credit' as const, amount: ins }] : []),
-      { account: fees, direction: 'debit', amount: amt(o.potLeg) + ins },
-    ];
-    const recipes: PostRequest[] = [
-      { idempotencyKey: 'futures.loss:liq:pos-1:rung:r1:loss', module: 'trade', reason: 'futures.loss.realized', entries },
+    const calls = [
+      futuresLossCall({
+        lossId: 'liq:pos-1:rung:r1:loss',
+        positionId: 'pos-1',
+        userId: USER,
+        assetId: 'USDT',
+        fromMargin: amt(o.potLeg),
+        fromInsurance: ins,
+      }),
       ...(o.release
-        ? [
-            {
-              idempotencyKey: 'futures.margin.release:pos-1:rung:r1',
-              module: 'trade',
-              reason: 'futures.margin.release',
-              entries: [
-                { account: potAccount, direction: 'credit' as const, amount: amt(o.release) },
-                { account: avail, direction: 'debit' as const, amount: amt(o.release) },
-              ],
-            },
-          ]
+        ? [futuresReleaseCall({ releaseId: 'rung:r1', positionId: 'pos-1', userId: USER, assetId: 'USDT', amount: amt(o.release) })]
         : []),
     ];
     const r = await h.rungs.begin({
@@ -759,7 +737,7 @@ describe('probes M / N: the pot shrank after planning and the LOSS is refused', 
       fromSize: amt('10'),
       fromMargin: amt('100'),
       plan: {
-        recipes,
+        calls,
         sizeClosed: amt(o.sizeClosed ?? '10'),
         marginRemaining: 0n,
         marginTaken: amt(o.potLeg),
@@ -855,8 +833,8 @@ describe('probes M / N: the pot shrank after planning and the LOSS is refused', 
     const h = harness({ pot: amt('99') });
     await store(h, { kind: 'closing', potLeg: '100', insLeg: '60' });
     let crash = true;
-    const real = h.deps.ledger.post;
-    h.deps.ledger.post = async (req) => {
+    const real = (h.deps.ledger as LedgerWithPost).post;
+    (h.deps.ledger as LedgerWithPost).post = async (req) => {
       if (crash && req.reason === 'futures.loss.realized' && req.entries[0]!.amount === amt('99')) {
         crash = false;
         throw new Error('died right after amending the loss');
@@ -864,7 +842,7 @@ describe('probes M / N: the pot shrank after planning and the LOSS is refused', 
       return real(req);
     };
     await runLiquidationTick(h.deps);
-    const amended = (await h.rungs.findLive('pos-1'))!.plan.recipes[0]!;
+    const amended = built((await h.rungs.findLive('pos-1'))!.plan)[0]!;
     expect(legs(amended)).toEqual(['credit:collateral:99', 'credit:available:61', 'debit:available:160']);
     await runLiquidationTick(h.deps);
     expect(body(lossOf(h))).toBe(body(amended));
@@ -979,16 +957,6 @@ describe('divergence guard: the plan is taken against min(row margin, ledger pot
 });
 
 describe('refused insurance leg on replay (kind-specific): a PARTIAL rung re-amends to pot-only, a CLOSING rung stays live', () => {
-  const potAccount = {
-    ownerType: 'user',
-    ownerId: USER,
-    assetId: 'USDT',
-    kind: 'collateral',
-    purpose: 'position:pos-1',
-  } as unknown as AccountRef;
-  const fees = { ownerType: 'house', ownerId: 'fees:trade', assetId: 'USDT', kind: 'available' } as unknown as AccountRef;
-  const insAcct = { ownerType: 'house', ownerId: 'insurance-fund', assetId: 'USDT', kind: 'available' } as unknown as AccountRef;
-
   /** A stored rung whose loss has a 20 pot leg and a 5 insurance leg. A partial rung has none of these today (equity > 0), so it is stored by hand. */
   async function storeRung(h: ReturnType<typeof harness>, kind: 'partial' | 'closing') {
     const r = await h.rungs.begin({
@@ -999,18 +967,15 @@ describe('refused insurance leg on replay (kind-specific): a PARTIAL rung re-ame
       fromSize: amt('10'),
       fromMargin: amt('100'),
       plan: {
-        recipes: [
-          {
-            idempotencyKey: 'futures.loss:liq:pos-1:rung:r1:loss',
-            module: 'trade',
-            reason: 'futures.loss.realized',
-            meta: { fromMargin: amt('20').toString(), fromInsurance: amt('5').toString() },
-            entries: [
-              { account: potAccount, direction: 'credit', amount: amt('20') },
-              { account: insAcct, direction: 'credit', amount: amt('5') },
-              { account: fees, direction: 'debit', amount: amt('25') },
-            ],
-          },
+        calls: [
+          futuresLossCall({
+            lossId: 'liq:pos-1:rung:r1:loss',
+            positionId: 'pos-1',
+            userId: USER,
+            assetId: 'USDT',
+            fromMargin: amt('20'),
+            fromInsurance: amt('5'),
+          }),
         ],
         sizeClosed: kind === 'partial' ? amt('2') : amt('10'),
         marginRemaining: kind === 'partial' ? amt('80') : 0n,
@@ -1237,7 +1202,7 @@ describe('the close announcement is at-least-once', () => {
       h.row.size = amt('10');
       h.row.margin = amt('100');
       const plan = {
-        recipes: [],
+        calls: [],
         sizeClosed: amt('10'),
         marginRemaining: 0n,
         marginTaken: 0n,
@@ -1278,8 +1243,8 @@ describe('the close announcement is at-least-once', () => {
     h.deps.closer.announceLiquidated = async () => {
       order.push('announce');
     };
-    const realPost = h.deps.ledger.post;
-    h.deps.ledger.post = async (req) => {
+    const realPost = (h.deps.ledger as LedgerWithPost).post;
+    (h.deps.ledger as LedgerWithPost).post = async (req) => {
       order.push('post');
       return realPost(req);
     };
@@ -1357,7 +1322,7 @@ describe('insurance on a replay', () => {
 
 describe('the memory store models the lock and the one-live-rung rule', () => {
   const plan = (): RungPlan => ({
-    recipes: [],
+    calls: [],
     sizeClosed: amt('1'),
     marginRemaining: amt('90'),
     marginTaken: amt('10'),
@@ -1407,25 +1372,15 @@ describe('plan codec', () => {
     const big = 2n ** 53n + 1n;
     const huge = 123456789012345678901234567890n;
     const plan: RungPlan = {
-      recipes: [
-        {
-          idempotencyKey: 'futures.loss:liq:p:rung:r:loss',
-          module: 'trade',
-          reason: 'futures.loss.realized',
-          meta: { fromMargin: big.toString() },
-          entries: [
-            {
-              account: { ownerType: 'user', ownerId: USER, assetId: 'USDT', kind: 'available' } as never,
-              direction: 'credit',
-              amount: big,
-            },
-            {
-              account: { ownerType: 'house', ownerId: 'fees', assetId: 'USDT', kind: 'available' } as never,
-              direction: 'debit',
-              amount: big,
-            },
-          ],
-        },
+      calls: [
+        futuresLossCall({
+          lossId: 'liq:p:rung:r:loss',
+          positionId: 'p',
+          userId: USER,
+          assetId: 'USDT',
+          fromMargin: big,
+          fromInsurance: huge,
+        }),
       ],
       sizeClosed: huge,
       marginRemaining: big,
@@ -1439,7 +1394,125 @@ describe('plan codec', () => {
     const viaJson = JSON.parse(JSON.stringify(encodeRungPlan(plan)));
     const back = decodeRungPlan(viaJson);
     expect(back).toEqual(plan);
-    expect(back.recipes[0]!.entries[0]!.amount).toBe(big);
+    expect(built(back)[0]!.entries[0]!.amount).toBe(big);
     expect(back.sizeClosed).toBe(huge);
+  });
+
+  /** A plan as a rung stored before rungs kept door calls wrote it: the built bodies, amounts as decimal-integer strings. */
+  const storedBodies = (bodies: PostRequest[]) => ({
+    recipes: bodies.map((b) => ({ ...b, entries: b.entries.map((e) => ({ ...e, amount: e.amount.toString() })) })),
+    sizeClosed: amt('10').toString(),
+    marginRemaining: '0',
+    marginTaken: amt('70').toString(),
+    releaseShort: '0',
+    lossShort: '0',
+    reason: 'ladder_full_close',
+    fromInsurance: amt('5').toString(),
+    marginAsset: 'USDT',
+  });
+
+  it('a rung stored with built bodies decodes to the door calls that build exactly those bodies', () => {
+    const calls = [
+      futuresLossCall({
+        lossId: 'liq:pos-1:rung:r1:loss',
+        positionId: 'pos-1',
+        userId: USER,
+        assetId: 'USDT',
+        fromMargin: amt('70'),
+        fromInsurance: amt('5'),
+      }),
+      futuresReleaseCall({ releaseId: 'rung:r1', positionId: 'pos-1', userId: USER, assetId: 'USDT', amount: amt('30') }),
+    ];
+    const back = decodeRungPlan(JSON.parse(JSON.stringify(storedBodies(calls.map((c) => postRecipeRequest(c).request)))));
+    expect(back.calls).toEqual(calls);
+    expect(back.bodiesNotCalls).toBeUndefined();
+  });
+
+  it('#12346: a stored insurance-only loss (two house entries, no user entry) decodes to its door call with the position owner', () => {
+    const call = futuresLossCall({
+      lossId: 'liq:pos-1:rung:r1:loss',
+      positionId: 'pos-1',
+      userId: USER,
+      assetId: 'USDT',
+      fromMargin: 0n,
+      fromInsurance: amt('160'),
+    });
+    const loss = postRecipeRequest(call).request;
+    expect(loss.entries.map((e) => e.account.ownerType)).toEqual(['house', 'house']);
+    const back = decodeRungPlan(JSON.parse(JSON.stringify(storedBodies([loss]))), USER);
+    expect(back.calls).toEqual([call]);
+    expect(back.bodiesNotCalls).toBeUndefined();
+    // Without the owner the body cannot be named as a call: it refuses for an operator, never replays with a guessed user.
+    expect(decodeRungPlan(JSON.parse(JSON.stringify(storedBodies([loss])))).bodiesNotCalls).toEqual([loss.idempotencyKey]);
+  });
+
+  /**
+   * The previous release's rung reader: it maps `recipes` unconditionally and posts each body as stored. A rollback onto
+   * that release must read every rung this code writes.
+   */
+  const previousReleaseReader = (encoded: {
+    recipes: (Omit<PostRequest, 'entries'> & { entries: (Omit<PostRequest['entries'][number], 'amount'> & { amount: string })[] })[];
+  }): PostRequest[] => encoded.recipes.map((r) => ({ ...r, entries: r.entries.map((e) => ({ ...e, amount: BigInt(e.amount) })) }));
+
+  it('#12346: a rung this code writes is read by the reader before #12262 as the exact bodies the door builds', () => {
+    const plan: RungPlan = {
+      calls: [
+        futuresLossCall({
+          lossId: 'liq:pos-1:rung:r1:loss',
+          positionId: 'pos-1',
+          userId: USER,
+          assetId: 'USDT',
+          fromMargin: amt('70'),
+          fromInsurance: 0n,
+        }),
+        futuresReleaseCall({ releaseId: 'rung:r1', positionId: 'pos-1', userId: USER, assetId: 'USDT', amount: amt('30'), fee: amt('1') }),
+      ],
+      sizeClosed: amt('10'),
+      marginRemaining: 0n,
+      marginTaken: amt('70'),
+      releaseShort: 0n,
+      lossShort: 0n,
+      reason: 'ladder_full_close',
+      fromInsurance: 0n,
+      marginAsset: 'USDT',
+    };
+    const stored = JSON.parse(JSON.stringify(encodeRungPlan(plan)));
+    expect(previousReleaseReader(stored).map(body)).toEqual(built(plan).map(body));
+    // And this reader still takes the calls, never re-reading the bodies written beside them.
+    expect(decodeRungPlan(stored)).toEqual(plan);
+  });
+
+  it('a stored body no door call rebuilds exactly is named, never replayed as something else', async () => {
+    const release = postRecipeRequest(
+      futuresReleaseCall({ releaseId: 'rung:r1', positionId: 'pos-1', userId: USER, assetId: 'USDT', amount: amt('30') }),
+    ).request;
+    // The credit is not what the debit names: no call to the door builds this body.
+    const odd: PostRequest = { ...release, entries: [release.entries[0]!, { ...release.entries[1]!, amount: amt('29') }] };
+    const back = decodeRungPlan(JSON.parse(JSON.stringify(storedBodies([odd]))));
+    expect(back.calls).toEqual([]);
+    expect(back.bodiesNotCalls).toEqual(['futures.margin.release:pos-1:rung:r1']);
+  });
+
+  it('the tick never replays a stored body no door call rebuilds: the rung errors by name, nothing posts and the row stays open', async () => {
+    const h = harness();
+    const release = postRecipeRequest(
+      futuresReleaseCall({ releaseId: 'rung:r1', positionId: 'pos-1', userId: USER, assetId: 'USDT', amount: amt('30') }),
+    ).request;
+    const odd: PostRequest = { ...release, entries: [release.entries[0]!, { ...release.entries[1]!, amount: amt('29') }] };
+    const r = await h.rungs.begin({
+      rungId: 'r1',
+      positionId: 'pos-1',
+      liquidationId: 'liq:pos-1',
+      kind: 'closing',
+      fromSize: amt('10'),
+      fromMargin: amt('100'),
+      plan: decodeRungPlan(JSON.parse(JSON.stringify(storedBodies([odd])))),
+    });
+    expect(r.status).toBe('created');
+    const t = await runLiquidationTick(h.deps);
+    expect(t.items[0]).toMatchObject({ outcome: 'errored', reason: RUNG_BODY_NOT_A_CALL });
+    expect(h.posts).toEqual([]);
+    expect(h.row.status).toBe('open');
+    expect((await h.rungs.findLive('pos-1'))!.state).toBe('planned');
   });
 });

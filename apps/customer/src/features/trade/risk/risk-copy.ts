@@ -2,7 +2,8 @@ import { defineCopy } from '../../../shared/i18n';
 
 // The mobile risk control room. Counts, symbols and sizes enter through parameters; nothing here is a number or a sample.
 const en = {
-  eyebrow: 'Trade',
+  explain:
+    'Cancel all orders reaches every market in one request and releases the funds held for those orders; positions stay open until you close them. Counts are read from your account each time you refresh.',
   title: 'Risk control',
   lead: 'Open exposure and the actions that reduce it, on one screen: cancel every open order, close positions, and see alerts, approvals and platform incidents.',
   signedOutTitle: 'Sign in to see your exposure',
@@ -12,15 +13,18 @@ const en = {
 
   exposure: 'Exposure',
   ordersHeading: 'Open orders',
-  ordersCount: '{count} open orders',
+  ordersCount: { one: '{count} open order', other: '{count} open orders' },
   ordersCountOne: '1 open order',
-  ordersAtLeast: 'At least {count} open orders. The list is cut at {limit}.',
+  ordersAtLeast: {
+    one: 'At least {count} open order. The list is cut at {limit}.',
+    other: 'At least {count} open orders. The list is cut at {limit}.',
+  },
   ordersNone: 'You have no open orders.',
   ordersLoading: 'Reading your open orders',
   ordersMarket: '{symbol}: {count}',
   positionsHeading: 'Open positions',
   positionsNone: 'You have no open positions.',
-  positionsCount: '{count} open positions',
+  positionsCount: { one: '{count} open position', other: '{count} open positions' },
   positionsCountOne: '1 open position',
   positionsUnread: 'Your positions could not be read, so their count is unknown.',
   positionsLoading: 'Reading your positions',
@@ -36,14 +40,37 @@ const en = {
   cancelLead: 'Cancels every open order in every market with one request.',
   cancelButton: 'Cancel all orders',
   cancelTitle: 'Cancel every open order?',
-  cancelIntro: 'This cancels {count} open orders across all markets. Funds held for them are released. Positions are not touched.',
+  cancelIntro: {
+    one: 'This cancels {count} open order across all markets. Funds held for it are released. Positions are not touched.',
+    other: 'This cancels {count} open orders across all markets. Funds held for them are released. Positions are not touched.',
+  },
   cancelIntroOne: 'This cancels 1 open order. Funds held for it are released. Positions are not touched.',
   cancelConfirm: 'Cancel all orders',
   cancelKeep: 'Keep orders',
   cancelClose: 'Close',
-  cancelDone: '{count} orders cancelled.',
-  cancelPartial: '{count} orders cancelled and {left} are still open. Check the list before trying again.',
+  cancelDone: { one: '{count} order cancelled.', other: '{count} orders cancelled.' },
+  cancelPartial: {
+    one: '{count} order cancelled and {left} still open. Check the list before trying again.',
+    other: '{count} orders cancelled and {left} still open. Check the list before trying again.',
+  },
   cancelUncertain: 'We could not confirm the result. Nothing was sent again. The list below shows what is open now.',
+  cancelWalletRejected: 'You declined in your wallet. Nothing was cancelled.',
+  cancelWaiting: 'Your wallet is still asking about this request. Answer it there. Until you do, nothing is cancelled.',
+  cancelWalletFailed: 'Your wallet could not sign. Nothing was cancelled. {detail}',
+  cancelNoBatch:
+    'This venue cancels orders one at a time, so they cannot be cancelled in one request here. Cancel them from the trading desk.',
+  cancelRefused: 'The venue refused the request. Nothing was cancelled. {detail}',
+
+  venueLead: 'Your orders and positions on your own venue account, read from the venue. INTAFACED holds none of it.',
+  venueConnect:
+    'Connect the wallet that owns your venue account. Until then your orders and positions are not read, so their counts are unknown.',
+  venueOrdersUnread: 'Your open orders could not be read from the venue, so their count is unknown.',
+  venueCloseConfirm: 'Close {count} selected',
+  venueCloseApprove:
+    'Your venue account hasn’t approved our builder fee of {fee} bps, which every order on it carries. Confirming signs that one-time approval first, then the closes.',
+  venueCloseKeep: 'Keep positions',
+  venueCloseTitle: 'Close the selected positions?',
+  venueCloseIntro: 'Each position closes with a reduce-only order at the market: it never opens or hedges. Orders are not touched.',
 
   reduceHeading: 'Reduce risk',
   reduceLead: 'Choose positions and close them. Each closes reduce-only: it never opens or hedges.',

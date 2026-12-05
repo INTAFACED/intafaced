@@ -4,7 +4,7 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import { ApprovalWorkbench, StepReplyView } from '@/components/approval-workbench';
 import { postStep, type ApprovalEndpoint } from '@/lib/desk/approval-browser';
 import { confirmPhrase, type DeskRequest } from '@/lib/desk/approval-packet';
-import type { StepReply } from '@/lib/desk/approval-types';
+import type { StepReply } from '@/lib/approval-types';
 import { requestGate, type Gate } from '@/lib/desk/desk-model';
 import './desk.css';
 
@@ -38,7 +38,7 @@ export interface RequestFormViewProps {
   readonly onSubmit: () => void;
 }
 
-export function RequestFormView(props: RequestFormViewProps) {
+function RequestFormView(props: RequestFormViewProps) {
   const { action, gate } = props;
   // A page can hold more than one desk (an account's unfreeze, close and tier desks), so each form's ids are its own.
   const uid = useId();

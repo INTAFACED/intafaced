@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
-import { transaction } from '@intafaced/db';
-import { identityOperationIntentSchema, type IdentityOperationIntent, type IdentityOperationDecisionPort } from '@intafaced/contracts';
+import { transaction, type Queryable } from '@intafaced/db';
+import type { IdentityOperationIntent, IdentityOperationDecisionPort } from '@intafaced/contracts';
+import { identityOperationIntentSchema } from '@intafaced/contracts/operation-identity-decisions';
 import {
   PayoutAdmissionError,
   ownedIdentityIntent,
@@ -15,17 +16,39 @@ import type { OwnerIdentityAuthorityPort } from './payment-authority.js';
 export interface PreparedPaymentOperation {
   paymentId: string;
   merchantId: string;
-  kind: 'payment.create' | 'payment.authorize' | 'payment.capture';
+  kind: 'payment.create' | 'payment.authorize' | 'payment.capture' | 'payment.refund';
+  /** Required for `payment.refund` so each refund has its own durable admission key. */
+  businessId?: string;
   payload: Record<string, unknown>;
   authority?: IdentityOperationIntent['authority'];
 }
+
+export type PreparedLifecyclePaymentOperation = PreparedPaymentOperation & {
+  kind: 'payment.create' | 'payment.authorize' | 'payment.capture';
+};
+
+/** Fixed-width admission business id for one `(paymentId, refundId)` pair (always <= 128 chars, preserves exact whitespace). */
+export function refundAdmissionBusinessId(paymentId: string, refundId: string): string {
+  const digest = createHash('sha256').update(refundId).digest('hex').slice(0, 32);
+  return `payment.refund:${paymentId.toLowerCase()}:${digest}`;
+}
+
+function admissionBusinessId(input: PreparedPaymentOperation): string {
+  if (input.kind === 'payment.refund') {
+    const raw = input.businessId;
+    if (!raw || !raw.trim()) throw new PayoutAdmissionError('pay.identity_admission_denied');
+    return raw;
+  }
+  return `${input.kind}:${input.paymentId.toLowerCase()}`;
+}
+
 export async function preparePaymentAdmission(
-  tx: Sql,
+  tx: Queryable,
   input: PreparedPaymentOperation,
-  guard: (tx: Sql) => Promise<void>,
+  guard: (tx: Queryable) => Promise<void>,
   authorityPort?: OwnerIdentityAuthorityPort,
 ): Promise<IdentityOperationIntent> {
-  const businessId = `${input.kind}:${input.paymentId.toLowerCase()}`;
+  const businessId = admissionBusinessId(input);
   const rows = await tx`SELECT user_id,operations_control_version FROM pay.merchants WHERE id=${input.merchantId} FOR SHARE`;
   if (!rows[0]) throw new Error('pay.merchant_not_found');
   const previous = await tx`SELECT payload,intent FROM pay.payment_admissions WHERE business_id=${businessId}`;
@@ -52,13 +75,13 @@ export async function withPaymentAdmission<T>(
   sql: Sql,
   identity: IdentityOperationDecisionPort | undefined,
   input: PreparedPaymentOperation,
-  guard: (tx: Sql) => Promise<void>,
-  effect: (tx: Sql, admitted: boolean) => Promise<T>,
+  guard: (tx: Queryable) => Promise<void>,
+  effect: (tx: Queryable, admitted: boolean) => Promise<T>,
   authorityPort?: OwnerIdentityAuthorityPort,
 ): Promise<T> {
   if (!identity) return transaction(sql, (tx) => effect(tx, false), { isolation: 'read committed', maxAttempts: 5 });
   return withPayoutLock(sql, input.paymentId, async (connection) => {
-    const businessId = `${input.kind}:${input.paymentId.toLowerCase()}`;
+    const businessId = admissionBusinessId(input);
     const intent = await payoutTransaction(connection, (tx) => preparePaymentAdmission(tx, input, guard, authorityPort));
     const accepted = await payoutTransaction(connection, async (tx) => {
       await tx`SELECT id FROM pay.merchants WHERE id=${input.merchantId} FOR SHARE`;
@@ -81,7 +104,7 @@ export async function withPaymentAdmission<T>(
 }
 /** Caller owns the merchant exclusive restriction guard. */
 export async function drainPendingPaymentIdentityIntents(
-  tx: Sql,
+  tx: Queryable,
   merchantId: string,
   identity: IdentityOperationDecisionPort,
 ): Promise<void> {
@@ -94,7 +117,7 @@ export async function drainPendingPaymentIdentityIntents(
   }
 }
 /** Exactly the pending records that an exclusive cutoff must drain. */
-export async function pendingIdentityIntentCount(tx: Sql, merchantId: string): Promise<number> {
+export async function pendingIdentityIntentCount(tx: Queryable, merchantId: string): Promise<number> {
   const [row] = await tx`SELECT (
     (SELECT count(*) FROM pay.payout_admissions a WHERE a.merchant_id=${merchantId} AND a.identity_intent IS NOT NULL AND NOT EXISTS(SELECT 1 FROM pay.payout_outcomes o WHERE o.admission_id=a.id AND o.kind IN('identity_granted','identity_cancelled'))) +
     (SELECT count(*) FROM pay.payment_admissions a WHERE a.merchant_id=${merchantId} AND NOT EXISTS(SELECT 1 FROM pay.payment_admission_outcomes o WHERE o.business_id=a.business_id AND o.kind IN('identity_granted','identity_cancelled')))
