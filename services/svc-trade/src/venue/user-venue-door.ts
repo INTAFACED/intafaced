@@ -485,15 +485,15 @@ const ORDER_RETRY_INFIX = ':retry:';
 const cancelNotTaken = (row: StoredVenueAction): boolean =>
   row.signature !== null && !(row.lastOutcome?.definite === true && row.lastOutcome.accepted);
 /**
- * A press by the person, not one of our own senders (an agent account, a live run, Convert, the protection engine), which
- * prepare and submit a cancel under the key they chose and read its stored answer themselves.
- */
-/**
  * A move of a stop or take profit the venue definitely answered: that move is done. The next press to the same trigger
  * (a stop dragged away and back) is a new move under its own try, never the old one replayed while the venue holds
  * another trigger. An unsigned or unanswered move is still the same action, sent at most once.
  */
 const moveAnswered = (row: StoredVenueAction): boolean => row.signature !== null && row.lastOutcome?.definite === true;
+/**
+ * A press by the person, not one of our own senders (an agent account, a live run, Convert, the protection engine), which
+ * prepare and submit a cancel under the key they chose and read its stored answer themselves.
+ */
 const personPresses = (caller: DoorCaller): boolean =>
   !caller.agentAccount && !caller.liveRun && !caller.convert && !caller.protectionEngine;
 
