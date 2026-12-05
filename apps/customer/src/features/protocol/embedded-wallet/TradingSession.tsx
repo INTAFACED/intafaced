@@ -53,7 +53,9 @@ export function decimalAtLeast(a: string, b: string): boolean {
 export type ExpectedOwnerAction =
   | { readonly kind: 'approve_agent'; readonly agentAddress: string }
   | { readonly kind: 'revoke_agent'; readonly agentAddress: string }
-  | { readonly kind: 'approve_builder_fee'; readonly builder: string; readonly maxFeeBps: string };
+  | { readonly kind: 'approve_builder_fee'; readonly builder: string; readonly maxFeeBps: string }
+  /** A send of `amount` USDC to the person's own post-quantum account (J-wallet-27 #3), and to nowhere else. */
+  | { readonly kind: 'usd_send'; readonly destination: string; readonly amount: string };
 
 export interface OwnerActionContext {
   readonly owner: string;
@@ -87,6 +89,12 @@ const HL_APPROVE_BUILDER_FEE_FIELDS: readonly FieldDef[] = [
   { name: 'maxFeeRate', type: 'string' },
   { name: 'builder', type: 'address' },
   { name: 'nonce', type: 'uint64' },
+];
+const HL_USD_SEND_FIELDS: readonly FieldDef[] = [
+  { name: 'hyperliquidChain', type: 'string' },
+  { name: 'destination', type: 'string' },
+  { name: 'amount', type: 'string' },
+  { name: 'time', type: 'uint64' },
 ];
 
 const SIM_DOMAIN_FIELDS: readonly FieldDef[] = [
@@ -203,6 +211,18 @@ function matchesHyperliquid(
     );
   }
 
+  if (expected.kind === 'usd_send') {
+    if (primaryType !== 'HyperliquidTransaction:UsdSend') return false;
+    if (!typesMatch(types, 'HyperliquidTransaction:UsdSend', HL_USD_SEND_FIELDS, HL_DOMAIN_FIELDS)) return false;
+    if (!exactKeys(message, ['hyperliquidChain', 'destination', 'amount', 'time'])) return false;
+    if (message.hyperliquidChain !== expectedChain || parseUint64(message.time) === null) return false;
+    return (
+      sameAddress(message.destination, expected.destination) &&
+      typeof message.amount === 'string' &&
+      sameDecimal(message.amount, expected.amount)
+    );
+  }
+
   if (primaryType !== 'HyperliquidTransaction:ApproveBuilderFee') return false;
   if (!typesMatch(types, 'HyperliquidTransaction:ApproveBuilderFee', HL_APPROVE_BUILDER_FEE_FIELDS, HL_DOMAIN_FIELDS)) return false;
   if (!exactKeys(message, ['hyperliquidChain', 'maxFeeRate', 'builder', 'nonce'])) return false;
@@ -255,6 +275,15 @@ function matchesTestSimulator(
   }
   if (expected.kind === 'revoke_agent') {
     return exactKeys(payload, ['kind', 'agentAddress']) && sameAddress(payload.agentAddress, expected.agentAddress);
+  }
+  if (expected.kind === 'usd_send') {
+    return (
+      exactKeys(payload, ['kind', 'destination', 'asset', 'amount', 'sendKey']) &&
+      sameAddress(payload.destination, expected.destination) &&
+      payload.asset === 'USDC' &&
+      typeof payload.amount === 'string' &&
+      sameDecimal(payload.amount, expected.amount)
+    );
   }
   return (
     exactKeys(payload, ['kind', 'builder', 'maxFeeBps']) &&
