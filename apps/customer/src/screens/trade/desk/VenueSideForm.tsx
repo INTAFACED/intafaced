@@ -506,7 +506,10 @@ export function VenueSideForm({
     );
     if (reviewTurn.current !== turn) {
       sending.current = false;
-      if (created.ok && created.data.restsOn === 'engine') await venue.cancelSpotOrder(created.data.conditional.id);
+      if (created.ok && created.data.restsOn === 'engine') {
+        const withdrawn = await venue.cancelSpotOrder(created.data.conditional.id);
+        if (!withdrawn.ok) setProblem(withdrawn.message);
+      }
       return;
     }
     if (!created.ok || created.data.restsOn !== 'engine' || !created.data.entry) {
