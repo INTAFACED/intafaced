@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// Issue #13334: the Notifications rooms take their look from the kit's roles only: no old token name, raw colour, pixel
+// The Notifications rooms take their look from the kit's roles only: no old token name, raw colour, pixel
 // size or font of their own in their sheets. The old names are the pre-kit colour, type, font and radius names; the
 // spacing steps (--if-space-*) and the motion names (--if-t-*, --if-dur-*, --if-ease*) stay.
 const src = new URL('../..', import.meta.url).pathname;
