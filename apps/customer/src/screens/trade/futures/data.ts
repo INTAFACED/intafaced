@@ -37,7 +37,7 @@ import {
 } from './api';
 import { isLive } from './model';
 
-export const FUTURES_INTERVALS = {
+const FUTURES_INTERVALS = {
   markets: 300_000,
   strip: 5_000,
   positions: 5_000,

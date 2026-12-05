@@ -46,7 +46,7 @@ export function draftProblem(draft: ProductDraft): DraftProblem | null {
 }
 
 /** A `datetime-local` value read in the browser's time zone, as an ISO instant; null when it is not a time. */
-export function eventInstant(local: string): string | null {
+function eventInstant(local: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(local)) return null;
   const at = new Date(local);
   return Number.isNaN(at.getTime()) ? null : at.toISOString();

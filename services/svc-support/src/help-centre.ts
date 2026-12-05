@@ -157,7 +157,7 @@ const sameField = (a: Values, b: Values, field: SupportHelpCentreField): boolean
 const sameValues = (a: Values, b: Values): boolean => SUPPORT_HELP_CENTRE_FIELDS.every((field) => sameField(a, b, field));
 
 /** The fields that differ between two records, in the contract's order. */
-export function helpCentreChangedFields(before: Values, after: Values): SupportHelpCentreField[] {
+function helpCentreChangedFields(before: Values, after: Values): SupportHelpCentreField[] {
   return SUPPORT_HELP_CENTRE_FIELDS.filter((field) => !sameField(before, after, field));
 }
 
@@ -180,7 +180,7 @@ function changeRow(row: SettingsLogRow): SupportHelpCentreChange {
 }
 
 /** The https href of an address the contract accepts. Anything else is the typed refusal, before a write. */
-export function canonicalHelpCentreAddress(value: string): string {
+function canonicalHelpCentreAddress(value: string): string {
   if (supportHelpCentreAddressProblem(value) !== null) throw new HelpCentreInvalidError();
   const href = new URL(value.trim()).href;
   if (supportHelpCentreAddressProblem(href) !== null) throw new HelpCentreInvalidError();
@@ -210,7 +210,7 @@ function isAddressCheckViolation(err: unknown): boolean {
 }
 
 /** A set default must be one of the offered languages. An unset list does not invent a default, and the reverse is allowed. */
-export function helpCentreCombinationProblem(values: Values): string | null {
+function helpCentreCombinationProblem(values: Values): string | null {
   if (values.defaultLanguage !== null && values.languages !== null && !values.languages.includes(values.defaultLanguage)) {
     return 'default_not_offered';
   }
