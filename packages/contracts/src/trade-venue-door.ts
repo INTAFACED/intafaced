@@ -98,7 +98,11 @@ export const venueStatusSchema = z.union([
     // J-cex-spot-07: the venue's own scheduled cancel with the owner's published timeouts (null: blank); null where the
     // venue offers none.
     scheduledCancel: z
-      .object({ minLeadMs: z.number().int().min(0), timeoutsSec: z.array(z.number().int().positive()).nullable() })
+      .object({
+        minLeadMs: z.number().int().min(0),
+        timeoutsSec: z.array(z.number().int().positive()).nullable(),
+        firesPerDay: z.number().int().positive().optional(),
+      })
       .nullable()
       .optional(),
     // The owner's close tolerance in bps (svc-trade TRADE_CLOSE_SLIPPAGE_BPS): how far a reduce-only close crosses from
@@ -1238,6 +1242,11 @@ export const protectionViewSchema = z.object({
   agentPermission: z.object({ agentAddress: z.string() }).nullable(),
   clientOrderId: z.string(),
   actionKey: z.string().nullable(),
+  /**
+   * When our record of it was stored (the order signed for the venue, or the engine's stop armed); `null` where no record
+   * says. The desk reads it to tell a stop the open position had from one an earlier position had.
+   */
+  placedAt: isoTime.nullable(),
 });
 export type ProtectionView = z.infer<typeof protectionViewSchema>;
 

@@ -866,16 +866,16 @@ export function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: 
 }
 
 /**
- * The open orders the venue lists, and the orders this page cancelled (read back by client id), each with Cancel. A
- * repeated cancel uses the same key, so it is the same action and reports the venue's first answer. An order this page
- * placed that has since filled stays listed as the venue reads it, Filled, with nothing left to cancel.
+ * The open orders the venue lists, each with Cancel; or, given `finished`, those finished orders instead (nothing when
+ * there are none). A cancelled one has Cancel again, under the same key, so it is the same action and reports the
+ * venue's first answer; a filled one has nothing to cancel.
  */
 export function OrdersTable({
   orders,
   test,
   onCancel,
-  cancelled,
-  filled = [],
+  finished,
+  isPerpetual,
   tagOf,
   onEdit,
   select,
@@ -885,8 +885,9 @@ export function OrdersTable({
   orders: AsOf<VenueOrder[]> | null;
   test: boolean;
   onCancel: (order: VenueOrder) => void;
-  cancelled: VenueOrder[];
-  filled?: VenueOrder[];
+  finished?: VenueOrder[];
+  /** Given (the spot desk), an order on a perpetual says so beside its market. */
+  isPerpetual?: (symbol: string) => boolean;
   /** The person's own tag on an order, by client id; given, the table has a Tag column. */
   tagOf?: (clientOrderId: string) => string | undefined;
   /** Given, each resting order has an Edit button (J-cex-spot-05 #2, #4). */
@@ -900,19 +901,17 @@ export function OrdersTable({
   const { t } = venueCopy.useCopy();
   const hidden = useHidden(hiddenProp);
   const amount = (v: string) => (hidden ? HIDDEN_MASK : displayAmount(v));
-  const open = orders?.value ?? [];
-  const listed = (o: VenueOrder, rows: VenueOrder[]) => rows.some((r) => r.venueClientOrderId === o.venueClientOrderId);
-  const rows = [...open, ...cancelled.filter((c) => !listed(c, open))];
-  rows.push(...filled.filter((f) => f.status === 'filled' && !listed(f, rows)));
+  const rows = finished ?? orders?.value ?? [];
   const sorting = useDeskTable('orders', rows, ORDER_SORT, Boolean(desk), null, ['select', 'market']);
+  if (finished && rows.length === 0) return null;
   return (
-    <div data-testid="venue-open-orders">
+    <div data-testid={finished ? 'venue-finished-orders' : 'venue-open-orders'}>
       <TestMark test={test} />
       {rows.length === 0 ? (
         (desk?.empty ?? <p className="lt-quiet">{t('No open orders')}</p>)
       ) : (
         <Table
-          caption={t('Open orders')}
+          caption={finished ? t('Finished orders') : t('Open orders')}
           dense
           scroll
           {...sorting.tableProps}
@@ -938,14 +937,18 @@ export function OrdersTable({
             {
               key: 'market',
               label: t('Market'),
-              cell: (o: VenueOrder) =>
-                o.venueClientOrderId ? (
-                  <a className="lt-link" data-testid="venue-order-link" href={`/trade/orders/${o.venueClientOrderId}`}>
-                    {o.symbol}
-                  </a>
-                ) : (
-                  o.symbol
-                ),
+              cell: (o: VenueOrder) => (
+                <>
+                  {o.venueClientOrderId ? (
+                    <a className="lt-link" data-testid="venue-order-link" href={`/trade/orders/${o.venueClientOrderId}`}>
+                      {o.symbol}
+                    </a>
+                  ) : (
+                    o.symbol
+                  )}
+                  {isPerpetual?.(o.symbol) ? <span className="lt-quiet"> {t('Perpetual')}</span> : null}
+                </>
+              ),
             },
             {
               key: 'side',
