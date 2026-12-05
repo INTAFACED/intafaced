@@ -37,7 +37,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stackFresh } from '../../apps/customer/tests/real-app/world-line.mjs';
-import { fileCustody, readLaunchJourneyIds } from './launch-custody.mjs';
+import { readLaunchJourneyIds, shardKind } from './launch-custody.mjs';
 
 export const JOURNEY_DIR = 'apps/customer/tests/real-app';
 export const JOURNEY_FILE = /\.pw\.mjs$/;
@@ -490,8 +490,9 @@ export function custodyShares(groups, durations, shards, fresh = new Set()) {
 }
 
 /**
- * planShards for each custody switch apart (launch-custody.mjs fileCustody), so no shard mixes a launch-desk file, whose
- * stack runs custody as launch does, with a frozen journey's file on today's switch. Launch-desk shards come first.
+ * planShards for each custody switch and process profile apart (launch-custody.mjs shardKind), so no shard mixes a
+ * launch-desk file, whose stack runs custody and processes as launch does, with a frozen journey's file on today's
+ * whole stack, or with a launch-desk file about the whole test build. Launch-desk shards come first.
  * `custodyOf` absent plans as before. Throws as planShards does.
  */
 export function planByCustody(files, durations, shards, fresh = new Set(), tape = new Set(), custodyOf = null) {
@@ -560,9 +561,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     estimateDurations(files, past, timed, stepCounts(JOURNEY_DIR, files)),
   );
   const totalMs = [...durations.values()].reduce((a, b) => a + b, 0);
-  // Each shard's stack runs one custody switch: launch-desk files as launch does, the rest on today's (launch-custody.mjs).
+  // Each shard's stack runs one custody switch and one process profile: launch-desk files as launch does, the rest on
+  // today's whole stack, and a launch-desk file about the whole test build whole (launch-custody.mjs shardKind).
   const launchIds = readLaunchJourneyIds();
-  const custodyOf = (f) => fileCustody(f, launchIds);
+  const custodyOf = (f) => shardKind(f, launchIds);
   // Never more shards than files: a shard must have a file to run.
   // A targeted run takes as few stacks as its files need (from one), not the full suite's floor: a pull request's at
   // most PR_MAX_SHARDS, a run by hand's at most TARGETED_MAX_SHARDS while every shard stays clear of the limit

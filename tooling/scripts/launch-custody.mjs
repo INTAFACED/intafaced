@@ -11,9 +11,9 @@
 // A launch-desk journey's custodial checks (custody on by design, the custodial Later branch) live in its own part file
 // named `<journey>-custodial.pw.mjs`, which keeps today's switch too (#11102).
 //
-// Usage: node tooling/scripts/launch-custody.mjs --files "<journey files>"
+// Usage: node tooling/scripts/launch-custody.mjs [--profile] --files "<journey files>"
 // Prints `off` when every file is a launch-desk file, `on` when none is; a mix exits 1, naming the files, since one
-// shard runs one stack on one switch.
+// shard runs one stack on one switch. With --profile, the process profile instead (fileProfile: launch-journeys or all).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -147,6 +147,39 @@ export function fileCustody(file, launchIds, notYet = NOT_YET_OFF) {
     : FROZEN_CUSTODY_LAYER;
 }
 
+/**
+ * Launch-desk files (by journey id) that run on the whole stack, not the launch profile (local-stack-profile.mjs
+ * launch-journeys): their steps are about the whole test build. J-home-ia-11 brings up the tester build and checks every
+ * process it started answers (#1) and the apex, app and join hosts (#5). The shard planner keeps them in shards of their
+ * own (journey-shards.mjs planByCustody, by shardKind), so no other launch-desk file runs on processes launch won't run.
+ */
+export const WHOLE_STACK = new Set(['J-home-ia-11']);
+/** The process profile a launch-desk shard starts (local-stack-profile.mjs); a frozen shard starts everything. */
+export const LAUNCH_PROFILE = 'launch-journeys';
+
+/** The process profile a file's shard starts: launch's for a launch-desk file (custody off), else the whole stack. */
+export function fileProfile(file, launchIds, notYet = NOT_YET_OFF) {
+  return fileCustody(file, launchIds, notYet) === LAUNCH_CUSTODY_LAYER && !WHOLE_STACK.has(journeyIdOf(file)) ? LAUNCH_PROFILE : 'all';
+}
+
+/** What a shard needs alike in every file: its custody switch and its process profile, as one key. Pure. */
+export const shardKind = (file, launchIds) => {
+  const custody = fileCustody(file, launchIds);
+  return custody === LAUNCH_CUSTODY_LAYER && fileProfile(file, launchIds) === 'all' ? `${custody}, whole stack` : custody;
+};
+
+/** The one profile a shard of `files` starts; throws naming both when they mix. Pure, for the tests. */
+export function shardProfile(files, launchIds) {
+  const list = files.filter(Boolean);
+  if (list.length === 0) throw new Error('a shard with no journey file has no process profile');
+  const by = Map.groupBy(list, (f) => fileProfile(f, launchIds));
+  if (by.size > 1)
+    throw new Error(
+      `one shard mixes profile ${[...by.entries()].map(([k, v]) => `${k} (${v.join(' ')})`).join(' and ')}; the shard planner keeps them apart (journey-shards.mjs)`,
+    );
+  return [...by.keys()][0];
+}
+
 /** The one switch a shard of `files` runs; throws naming both kinds when they mix. Pure, for the tests. */
 export function shardCustody(files, launchIds) {
   const list = files.filter(Boolean);
@@ -163,11 +196,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const argv = process.argv.slice(2);
   const i = argv.indexOf('--files');
   if (i < 0) {
-    console.error('usage: node tooling/scripts/launch-custody.mjs --files "<journey files>"');
+    console.error('usage: node tooling/scripts/launch-custody.mjs [--profile] --files "<journey files>"');
     process.exit(2);
   }
+  const of = argv.includes('--profile') ? shardProfile : shardCustody;
   try {
-    process.stdout.write(`${shardCustody(String(argv[i + 1] ?? '').split(/\s+/), readLaunchJourneyIds())}\n`);
+    process.stdout.write(`${of(String(argv[i + 1] ?? '').split(/\s+/), readLaunchJourneyIds())}\n`);
   } catch (err) {
     console.error(`::error::${err.message}`);
     process.exit(1);

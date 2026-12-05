@@ -239,12 +239,15 @@ test('journey-shard.sh test-markets: off for launch-desk on HEAD, on for frozen,
   }
 });
 
-test('journey-shard.sh profile: launch-journeys for launch-desk files, all for frozen ones and for checkouts before it', () => {
+test('journey-shard.sh profile: launch-journeys for launch-desk files, all for frozen and whole-stack ones and for checkouts before it', () => {
   const script = join(ROOT, SHARD_SH);
   const run = (files, cwd = ROOT) => execFileSync('bash', [script, 'profile', files], { cwd, encoding: 'utf8' });
   assert.equal(run('J-cex-spot-01.pw.mjs J-ops-console-07.pw.mjs'), 'launch-journeys\n');
   assert.equal(run('J-p2p-01.pw.mjs'), 'all\n');
   assert.equal(run('J-cex-spot-03-custodial.pw.mjs'), 'all\n');
+  // A launch-desk file about the whole test build runs whole (launch-custody.mjs WHOLE_STACK).
+  assert.equal(run('J-home-ia-11.pw.mjs'), 'all\n');
+  assert.throws(() => run('J-home-ia-11.pw.mjs J-cex-spot-01.pw.mjs'), /mixes profile/);
   // A probed commit before the profile switch has no launch-journeys profile, so its stack starts everything, as it did.
   const dir = mkdtempSync(join(tmpdir(), 'journey-shard-pre-profile-'));
   try {

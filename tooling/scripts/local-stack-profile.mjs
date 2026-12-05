@@ -22,11 +22,14 @@
  * - Person-to-person contract escrow (Pay's P2P door, /p2p and /uc/order): p2p, running custody off so only contract
  *   escrow is open (#10830, #12371). P2P calls ledger, identity and protocol.
  *
- * `LOCAL_STACK_PROFILE=launch-journeys` is the launch desk and the founder console that runs it (admin, and team-tls,
- * the Customer app's Team link to it): the launch-desk journeys (Order 1, launch-custody.mjs) include the ops console's
- * (J-ops-console-02, -07, -27, -28), which open it, and J-home-ia-11, which reads its rows. Each Real-app journeys shard
- * of launch-desk journeys starts with it (tooling/ci/journey-shard.sh profile, project-state#4083 item 2), so CI proves
- * them on the processes launch runs, not on every frozen service as well. The beta's testers have no console.
+ * `LOCAL_STACK_PROFILE=launch-journeys` is what the launch-desk journeys (Order 1, launch-custody.mjs) use: the launch
+ * desk, the founder console that runs it (admin, and team-tls, the Customer app's Team link to it: the ops console's
+ * journeys J-ops-console-02, -07, -27 and -28 open it), quant (J-wallet-13's Freeze revokes the person's agent
+ * permissions there) and mining-pool (J-more-catalogue-05's pool rooms). Each Real-app journeys shard of launch-desk
+ * journeys starts with it (tooling/ci/journey-shard.sh profile, project-state#4083 item 2), so CI proves them on the
+ * processes launch runs, not on every frozen service as well; a launch journey that comes to need another fails there.
+ * Read from a run of every launch-desk file on it against the whole stack (intafaced#13658). The beta's testers have
+ * no console.
  */
 const LAUNCH_DESK = Object.freeze([
   'ledger',
@@ -50,7 +53,7 @@ const LAUNCH_DESK = Object.freeze([
 ]);
 export const PROFILES = Object.freeze({
   'launch-desk': LAUNCH_DESK,
-  'launch-journeys': Object.freeze([...LAUNCH_DESK, 'admin', 'team-tls']),
+  'launch-journeys': Object.freeze([...LAUNCH_DESK, 'admin', 'team-tls', 'quant', 'mining-pool']),
 });
 
 /** The profile `env` names, or null for the whole stack. An unknown name throws, naming the ones there are. */

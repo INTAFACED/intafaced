@@ -13,7 +13,7 @@
 #
 #   journey-shard.sh custody "<journey files>"       prints the switch launch-custody.mjs gives those files (on or off)
 #   journey-shard.sh test-markets "<journey files>"  prints the test-markets switch (off for launch-desk, on before #12369)
-#   journey-shard.sh profile "<journey files>"       prints the process profile (launch-journeys for launch-desk, else all)
+#   journey-shard.sh profile "<journey files>"       prints the process profile (launch-custody.mjs fileProfile)
 #   journey-shard.sh start                           starts the stack (LOCAL_STACK_CUSTODY_LAYER, LOCAL_STACK_TEST_MARKETS,
 #                                                    LOCAL_STACK_PROFILE)
 #   journey-shard.sh markets                     opens the TEST markets; history unless the shard's files read no past
@@ -44,17 +44,17 @@ case "${1:-}" in
     bash "${BASH_SOURCE[0]}" custody "${2:?journey files}"
     ;;
 
-  # A launch-desk shard starts only what launch runs (tooling/scripts/local-stack-profile.mjs launch-journeys: the launch
-  # desk's processes and the founder console), so a launch journey that comes to need a frozen service fails here, as it
-  # would at launch, and the shard skips starting the rest (svc-fix's Java among them). A frozen shard starts everything,
-  # and main's full run still runs every journey (project-state#4083 item 2). A checkout without that profile (before
-  # this switch) ran every shard on the whole stack.
+  # A launch-desk shard starts only what launch runs (tooling/scripts/local-stack-profile.mjs launch-journeys: the
+  # processes the launch-desk journeys use), so a launch journey that comes to need a frozen service fails here, as it
+  # would at launch, and the shard skips starting the rest (svc-fix's Java among them). A frozen shard, and a launch-desk
+  # file about the whole test build (launch-custody.mjs WHOLE_STACK), start everything; main's run still runs every
+  # journey (project-state#4083 item 2). A checkout without the profile (before this switch) ran every shard whole.
   profile)
     if [ ! -f tooling/scripts/local-stack-profile.mjs ] || ! grep -q "'launch-journeys'" tooling/scripts/local-stack-profile.mjs; then
       echo all
       exit 0
     fi
-    if [ "$(bash "${BASH_SOURCE[0]}" custody "${2:?journey files}")" = off ]; then echo launch-journeys; else echo all; fi
+    node tooling/scripts/launch-custody.mjs --profile --files "${2:?journey files}"
     ;;
 
   start)

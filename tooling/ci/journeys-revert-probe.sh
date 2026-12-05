@@ -20,11 +20,11 @@ git checkout --quiet --force "$sha"
 pnpm install --frozen-lockfile
 pnpm exec playwright install chromium
 
-# The files by the custody switch a shard would run each on.
+# The files by the custody switch and process profile a shard would run each on (the planner keeps both apart).
 declare -A group=()
 for f in $JOURNEY_FILES; do
-  c=$(bash "$shard" custody "$f")
-  group[$c]="${group[$c]:-} $f"
+  k="$(bash "$shard" custody "$f") $(bash "$shard" profile "$f")"
+  group[$k]="${group[$k]:-} $f"
 done
 
 # The red run's leave-out list, set by journeys-revert-probe.mjs only on a commit whose own journeys run leaves tests out
@@ -34,14 +34,15 @@ if [ -n "${JOURNEY_LEAVE_OUT_FILE:-}" ] && [ -s "$JOURNEY_LEAVE_OUT_FILE" ]; the
 
 report="$JOURNEY_REPORT"
 parts=()
-for c in "${!group[@]}"; do
-  m=$(bash "$shard" test-markets "${group[$c]# }")
-  p=$(bash "$shard" profile "${group[$c]# }")
-  echo "custody $c, test markets $m, profile $p:${group[$c]}"
+for k in "${!group[@]}"; do
+  c=$(bash "$shard" custody "${group[$k]# }")
+  m=$(bash "$shard" test-markets "${group[$k]# }")
+  p=$(bash "$shard" profile "${group[$k]# }")
+  echo "custody $c, test markets $m, profile $p:${group[$k]}"
   stop
   rm -rf "$LOCAL_STACK_STATE"
-  export LOCAL_STACK_CUSTODY_LAYER="$c" LOCAL_STACK_TEST_MARKETS="$m" LOCAL_STACK_PROFILE="$p" JOURNEY_FILES="${group[$c]# }" JOURNEY_RETRIES=0 JOURNEY_FAIL_FAST=0
-  export JOURNEY_REPORT="$report.$c"
+  export LOCAL_STACK_CUSTODY_LAYER="$c" LOCAL_STACK_TEST_MARKETS="$m" LOCAL_STACK_PROFILE="$p" JOURNEY_FILES="${group[$k]# }" JOURNEY_RETRIES=0 JOURNEY_FAIL_FAST=0
+  export JOURNEY_REPORT="$report.${c}-${p}"
   rm -f "$JOURNEY_REPORT"
   bash "$shard" start
   bash "$shard" markets

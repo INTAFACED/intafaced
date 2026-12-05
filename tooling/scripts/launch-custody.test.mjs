@@ -8,6 +8,10 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  WHOLE_STACK,
+  fileProfile,
+  shardKind,
+  shardProfile,
   FROZEN_CUSTODY_LAYER,
   LAUNCH_CUSTODY_LAYER,
   NOT_YET_OFF,
@@ -207,4 +211,21 @@ test('a file that runs custody off never funds a customer through our ledger, wh
     [],
     'these files run custody off and fund through our ledger: fund the person where launch holds their money (the TEST partner, their TEST venue account or wallet), or move the custodial check to a `<journey>-custodial.pw.mjs` part file',
   );
+});
+
+test("a launch-desk file's shard starts launch's processes; a frozen or whole-stack file's starts everything (project-state#4083)", () => {
+  const ids = new Set(['J-cex-spot-01', 'J-home-ia-11']);
+  assert.equal(fileProfile('J-cex-spot-01.pw.mjs', ids), 'launch-journeys');
+  assert.equal(fileProfile('J-cex-spot-01-custodial.pw.mjs', ids), 'all');
+  assert.equal(fileProfile('J-p2p-01.pw.mjs', ids), 'all');
+  assert.equal(fileProfile('J-home-ia-11.pw.mjs', ids), 'all');
+  // The planner's key keeps the three apart: launch's stack, the whole stack custody off, the whole stack custody on.
+  assert.equal(shardKind('J-cex-spot-01.pw.mjs', ids), 'off');
+  assert.equal(shardKind('J-home-ia-11.pw.mjs', ids), 'off, whole stack');
+  assert.equal(shardKind('J-p2p-01.pw.mjs', ids), 'on');
+  assert.equal(shardProfile(['J-cex-spot-01.pw.mjs'], ids), 'launch-journeys');
+  assert.throws(() => shardProfile(['J-cex-spot-01.pw.mjs', 'J-home-ia-11.pw.mjs'], ids), /mixes profile/);
+  // Every whole-stack entry is a launch-desk journey: an entry that is not one keeps nothing whole.
+  const launch = readLaunchJourneyIds();
+  for (const id of WHOLE_STACK) assert.ok(launch.has(id), `${id} is not a launch-desk journey`);
 });
