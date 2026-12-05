@@ -802,6 +802,8 @@ export interface VenueRefusal {
   readonly code: VenueRefusalCode;
   /** The venue's own words, or ours where the refusal is ours. Never a raw code alone. */
   readonly detail: string;
+  /** Whole seconds until asking again can help, when the venue named it (its rate limit holding reads); absent otherwise. */
+  readonly retryAfterSeconds?: number;
 }
 
 export class VenueRefusalError extends Error {
