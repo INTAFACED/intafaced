@@ -333,7 +333,7 @@ describe('the futures order form before any wallet or session', () => {
     expect(review?.disabled).toBe(true);
     // The ticket says why beside it, and its key brings the session panel into view.
     const waits = ticket!.querySelector('[data-testid="venue-ticket-waits-session"]');
-    expect(waits?.textContent).toBe('Review opens once your trading session has started. Start trading session');
+    expect(waits?.textContent).toBe('Review opens once your trading session has started. Go to the trading session');
     const scrolled = vi.fn();
     (session as HTMLElement).scrollIntoView = scrolled;
     act(() => waits!.querySelector('button')!.click());

@@ -85,7 +85,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Margin short': 'Not enough margin for this order: it needs {short} more.',
   'Add money': 'Add money',
   'Review waits session': 'Review opens once your trading session has started.',
-  'Go to session': 'Start trading session',
+  'Go to session': 'Go to the trading session',
   'Best bid ask': 'Bid {bid} · Ask {ask}',
   'Best unread': 'Bid and ask: the venue has not answered',
   'Side empty': 'none',
