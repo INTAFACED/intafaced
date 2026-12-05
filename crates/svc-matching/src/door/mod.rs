@@ -70,8 +70,8 @@ impl Slice {
 
 /// The book writes svc-trade alone may make (`TRADE_ONLY`).
 pub const TRADE_ONLY: &[&str] = &["svc-trade"];
-/// The writes a basket child may also make (`BASKET_CHILD_CALLERS`).
-pub const BASKET_CHILD_CALLERS: &[&str] = &["svc-trade", "svc-execution"];
+/// The writes a basket child or a FIX order may also make (`BASKET_CHILD_CALLERS`).
+pub const BASKET_CHILD_CALLERS: &[&str] = &["svc-trade", "svc-execution", "svc-fix"];
 /// The venue mode doors and the surveillance read: svc-trade, and svc-edge's console proxy (`matching-proxy.ts`), which
 /// signs as `svc-edge` (README, "svc-edge's console proxy ... reach them"). Every mode door still spends an approval.
 pub const VENUE_CALLERS: &[&str] = &["svc-trade", "svc-edge"];
