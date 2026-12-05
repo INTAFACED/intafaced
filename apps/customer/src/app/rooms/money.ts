@@ -735,18 +735,21 @@ const bankFeatureRows = {
     reason:
       'No payment partner is connected (rail.bank, rail.card), so no linked bank account can be verified; J-bank-02 proves only the refused ending',
     unlock: 'a payment partner, then J-bank-02 and J-bank-03 passing with money credited and paid out',
+    waitsFor: 'a payment partner, so a bank account can be linked and verified',
   },
   'bank-analytics': {
     label: 'Bank analytics',
     status: 'blocked',
     reason: 'No Real-app journey proves this room',
     unlock: 'a proof run of this room, with the evidence',
+    waitsFor: 'a full check that this room shows your spending correctly',
   },
   'bank-business': {
     label: 'Business banking',
     status: 'blocked',
     reason: 'No Real-app journey proves this room; a business has no account of its own in this build (bank.company_account_unwired)',
     unlock: 'a proof run of this room, with the evidence',
+    waitsFor: 'business accounts: a business has no account of its own yet',
   },
   'bank-credit-previews': {
     label: 'Credit previews',
@@ -806,6 +809,7 @@ export const bankFeatures: readonly Feature[] = Object.entries(bankFeatureRows).
     unlock,
     tab: 'money',
     ...('checked' in row ? { checked: row.checked } : {}),
+    ...('waitsFor' in row ? { waitsFor: row.waitsFor } : {}),
   };
 });
 

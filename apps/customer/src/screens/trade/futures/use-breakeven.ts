@@ -5,6 +5,7 @@ import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { exitLinesCopy } from './exit-lines-copy';
 import { refusalOf, useExitSigner, useSignPrepared } from './VenueProtect';
 import { protectionClientId } from './venue-protect-logic';
+import type { SessionSigning } from '../../../features/trade/venue/session-signer';
 
 export type BreakevenNote = { tone: 'good' | 'bad'; text: string; code: string | null };
 
@@ -19,13 +20,14 @@ const MOST_CALLS = 3;
  * there; the person signs each in order and it is sent. A breakeven the mark has not passed is refused in the door's
  * words, naming both prices, and nothing is sent. One press keeps one client order id for its new stop on every call.
  */
-export function useBreakeven(owner: string, onChanged: () => void) {
+export function useBreakeven(owner: string, onChanged: () => void, signing?: SessionSigning | null) {
   const { t } = exitLinesCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
-  const sign = useSignPrepared(owner);
+  // The desk's session, passed in: this hook runs in the desk itself, above the context it provides.
+  const sign = useSignPrepared(owner, signing);
   const connected = useWhenConnected(owner);
-  const exitSigner = useExitSigner(owner);
+  const exitSigner = useExitSigner(owner, signing);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ owner: string; place: BreakevenPlace; symbol: string; note: BreakevenNote } | null>(null);
   const working = useRef(false);
