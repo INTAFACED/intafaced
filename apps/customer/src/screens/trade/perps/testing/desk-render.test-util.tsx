@@ -54,6 +54,10 @@ export const mockState: {
   marketsStale: boolean;
   /** The markets read not answered yet: no data, no failure. */
   marketsPending: boolean;
+  /** A test's own answer to a venue read, by key, before every answer here; undefined leaves it to them. */
+  read?: (key: string) => unknown;
+  /** The venue's public market list (`/venue/market-states`); undefined reads as empty. */
+  publicStates?: import('../../../../data/types').Loadable<import('../../../../data').VenueMarketStates>;
   /** The positions read: answered; not yet (`loading`); failed with nothing kept; or failed with the last rows kept. */
   positionsRead: 'ok' | 'loading' | 'failed' | 'failed-kept';
   /** The book (`venue-book:<symbol>`) as of this time; null reads as not answered yet. */
@@ -104,6 +108,8 @@ vi.mock('../../../../features/trade/venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
     mockState.reads.push(key);
+    const own = mockState.read?.(key);
+    if (own) return own;
     const candles = mockState.candles[key.split(':')[1] ?? ''];
     if (key.startsWith('venue-candles:') && candles)
       return { data: { asOf: '2026-12-01T04:00:00.000Z', value: candles }, failure: null, reload: vi.fn() };
@@ -246,10 +252,10 @@ vi.mock('../../../charts/owner-values', async (original) => ({
 vi.mock('../../../../data', async (original) => ({
   ...(await original<typeof import('../../../../data')>()),
   useVenueTickers: () => ({ status: 'empty' }),
+  useVenueMarketStates: () => mockState.publicStates ?? { status: 'empty' },
 }));
 
 vi.mock('../../../../features/trade', () => ({ ActionLimitWarning: () => null }));
-
 vi.mock('../../../../features/trade/use-venue-mode', async () => {
   const { useState } = await import('react');
   return {
@@ -268,7 +274,6 @@ const { session, plainApi } = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../../features/session', () => ({ useApi: () => plainApi, useSession: () => session }));
-
 vi.mock('../../../../features/session/session', () => ({ useSession: () => session }));
 
 // The account's desk settings as the desk reads them: ready, with what each test sets.
@@ -339,7 +344,6 @@ function makePerp(symbol: string): VenueMarket {
 }
 
 export let host: HTMLDivElement;
-
 export let root: Root | null = null;
 
 beforeEach(() => {
@@ -370,6 +374,7 @@ beforeEach(() => {
   mockState.perpetualRates = null;
   mockState.marketsStale = false;
   mockState.marketsPending = false;
+  mockState.read = mockState.publicStates = undefined;
   mockState.positionsRead = 'ok';
   mockState.bookAsOf = null;
   mockState.recent = [];
@@ -434,7 +439,6 @@ export function render(node: React.ReactElement) {
 export const unframed = () => (
   <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
 );
-
 export const perps = () => <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />;
 
 // ---- The contract's names, found as the journeys find them (Playwright's getBy*: a name matches as a substring, any case)
@@ -443,9 +447,7 @@ export type Entry = { kind: string; name?: string; role?: string };
 
 /** Drawn: not inside a hidden tab, a `hidden` element or one set to display none. */
 const drawn = (el: Element) => !el.closest('[hidden], [aria-hidden="true"], [style*="display: none"], [style*="display:none"]');
-
 const has = (text: string | null | undefined, name: string) => (text ?? '').replace(/\s+/g, ' ').toLowerCase().includes(name.toLowerCase());
-
 export const textOf = (el: Element) => el.textContent ?? '';
 
 export function labelOf(el: Element): string {
@@ -556,7 +558,6 @@ export const press = (el: Element | null | undefined) => {
   if (!el) throw new Error('nothing to press');
   act(() => (el as HTMLElement).click());
 };
-
 export const key = (init: KeyboardEventInit) => act(() => window.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init })));
 
 /** Opens a menu by its trigger and picks the item with this test id. */
@@ -575,7 +576,6 @@ export function typeInto(input: HTMLInputElement, value: string) {
 // ---- The tabs under the chart in the redesign's tables
 
 export const blotter = () => host.querySelector<HTMLElement>('[data-testid="perps-blotter"] [data-testid="venue-blotter"]')!;
-
 export const tabTo = (name: string) =>
   act(() => [...blotter().querySelectorAll<HTMLButtonElement>('.lit-segmented > button')].find((b) => b.textContent === name)!.click());
 
