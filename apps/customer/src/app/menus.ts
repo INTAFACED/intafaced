@@ -66,7 +66,7 @@ export interface TabSpec {
   items: MenuItem[];
 }
 
-/** Path of an item without its query string; this is what the feature registry is asked about. */
+/** Path of an item without its query string, for finding its room. */
 function pathOf(href: string): string {
   return href.split('?')[0] ?? href;
 }
@@ -184,8 +184,8 @@ export function tabSpecs(layoutMode: 'simple' | 'pro', signedIn = true): TabSpec
   ];
   // A door whose own room is hidden opens its first row that is not; a door left with neither is dropped (the beta's build).
   return all.flatMap((tab) => {
-    const items = tab.items.filter((item) => !isHiddenPath(pathOf(item.href)));
-    if (!isHiddenPath(pathOf(tab.href))) return [{ ...tab, items }];
+    const items = tab.items.filter((item) => !isHiddenPath(item.href));
+    if (!isHiddenPath(tab.href)) return [{ ...tab, items }];
     return items[0] ? [{ ...tab, href: items[0].href, items }] : [];
   });
 }

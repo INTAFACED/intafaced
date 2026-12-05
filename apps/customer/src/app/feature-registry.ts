@@ -22,7 +22,11 @@ export type FeatureTab = 'home' | 'money' | 'trade' | 'pay' | 'more' | 'person' 
 export interface Feature {
   id: string;
   label: string;
-  /** Route patterns (`:param`, trailing `*`). Empty for a section or a switch with no route of its own. */
+  /**
+   * Route patterns (`:param`, trailing `*`). Empty for a section or a switch with no route of its own. A pattern may end
+   * in a query (`/trade/futures?open=account`): it then holds only a link or move that carries each of those pairs, so a
+   * part of a room opened by its address (the desk's account sheet) is gated with the row while the room itself is not.
+   */
   paths: readonly string[];
   /** Query strings that are also hidden, as `name=value`. */
   queries?: readonly string[];
@@ -435,7 +439,7 @@ export const features: readonly Feature[] = [
   {
     id: 'user-venue',
     label: "Trading on the customer's own venue account",
-    paths: ['/trade/account', '/trade/positions', '/uc/trading-permissions', '/fees'],
+    paths: ['/trade/account', '/trade/futures?open=account', '/trade/positions', '/uc/trading-permissions', '/fees'],
     status: 'live',
     needs: 'venue',
     reason:
@@ -718,17 +722,31 @@ export function isFeatureLive(id: string): boolean {
   return featureById(id)?.status === 'live';
 }
 
-function patternMatches(pattern: string, path: string): boolean {
+/** An app href's path and its query, without its hash: `/trade/futures?open=account#x` to that path and `open=account`. */
+function splitHref(href: string): [path: string, search: string] {
+  const [path = '', search = ''] = href.split('#')[0]!.split('?');
+  return [path, search];
+}
+function pathMatches(pattern: string, path: string): boolean {
   return pattern === path || (hasPattern(pattern) && matchPath(pattern, path) !== undefined);
+}
+/** Whether `pattern` holds `href`: its path matches, and a pattern with a query also needs each of its pairs in `href`'s. */
+function patternMatches(pattern: string, href: string): boolean {
+  const [want, wantQuery] = splitHref(pattern);
+  const [path, search] = splitHref(href);
+  if (!pathMatches(want, path)) return false;
+  const query = new URLSearchParams(search);
+  return [...new URLSearchParams(wantQuery)].every(([name, value]) => query.getAll(name).includes(value));
 }
 
 /** The hidden feature that owns `path` (and `search`, for hidden query strings), if any. */
 export function hiddenFeatureFor(path: string, search = ''): Feature | undefined {
   const query = new URLSearchParams(search);
+  const href = search ? `${path}?${search.replace(/^\?/, '')}` : path;
   return features.find(
     (feature) =>
       feature.status === 'hidden' &&
-      (feature.paths.some((pattern) => patternMatches(pattern, path)) ||
+      (feature.paths.some((pattern) => patternMatches(pattern, href)) ||
         (feature.queries ?? []).some((pair) => {
           const [name = '', value = ''] = pair.split('=');
           return query.get(name) === value;
@@ -736,11 +754,18 @@ export function hiddenFeatureFor(path: string, search = ''): Feature | undefined
   );
 }
 /**
- * In the beta's build only, the row that keeps `path` out of the menus: one switched off (`blocked`), or one whose `needs`
- * the signed-in account lacks. A room comes back by itself when its row goes live or the account gains what it needs.
+ * In the beta's build only, the row that keeps `href` (a path, with or without its query) out of the menus: one switched
+ * off (`blocked`), or one whose `needs` the signed-in account lacks. A room comes back by itself when its row goes live or
+ * the account gains what it needs.
  */
-export function betaOffFeatureFor(path: string, access = betaAccess()): Feature | undefined {
+export function betaOffFeatureFor(href: string, access = betaAccess()): Feature | undefined {
   if (!betaRooms()) return undefined;
+  const off = (feature: Feature) => feature.status === 'blocked' || (feature.needs !== undefined && !access[feature.needs]);
+  const byQuery = features.find(
+    (feature) => off(feature) && feature.paths.some((pattern) => pattern.includes('?') && patternMatches(pattern, href)),
+  );
+  if (byQuery) return byQuery;
+  const [path] = splitHref(href);
   // An exact live row (such as /developers/permissions or /developers/idempotency inside /developers/*) takes precedence over a broader blocked wildcard.
   if (
     features.some(
@@ -752,21 +777,21 @@ export function betaOffFeatureFor(path: string, access = betaAccess()): Feature 
   )
     return undefined;
   return features.find(
-    (feature) =>
-      (feature.status === 'blocked' || (feature.needs !== undefined && !access[feature.needs])) &&
-      feature.paths.some((pattern) => patternMatches(pattern, path)),
+    (feature) => off(feature) && feature.paths.some((pattern) => !pattern.includes('?') && patternMatches(pattern, path)),
   );
 }
 /**
- * In the beta's build only, whether the beta leaves `path` out: a room not yet in Volt, switched off, or not the account's.
- * The one test for the menus (isHiddenPath), every drawn link (beta-links.ts) and every move in code (location.ts).
+ * In the beta's build only, whether the beta leaves `href` (a path, with or without its query) out: a room not yet in Volt,
+ * switched off, or not the account's, or a part of a room a row gates by its query. The one test for the menus
+ * (isHiddenPath), every drawn link (beta-links.ts) and every move in code (location.ts).
  */
-export function betaHidden(path: string): boolean {
-  return betaHides(path) || betaOffFeatureFor(path) !== undefined;
+export function betaHidden(href: string): boolean {
+  return betaHides(splitHref(href)[0]) || betaOffFeatureFor(href) !== undefined;
 }
-/** Hidden by a feature row, or, in the beta's build only, by betaHidden. */
-export function isHiddenPath(path: string): boolean {
-  return hiddenFeatureFor(path) !== undefined || betaHidden(path);
+/** Hidden by a feature row, or, in the beta's build only, by betaHidden. `href` is a path, with or without its query. */
+export function isHiddenPath(href: string): boolean {
+  const [path, search] = splitHref(href);
+  return hiddenFeatureFor(path, search) !== undefined || betaHidden(href);
 }
 
 const tabHomes: Record<FeatureTab, string> = {
