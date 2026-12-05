@@ -34,6 +34,12 @@
   margin-inline: 0;
 }
 
+/* The tabs under the head: All, Favourites, Gainers and Losers, one line, the shown one pressed. */
+.pdm-tabs {
+  align-self: flex-start;
+  margin-block-end: 0.25rem;
+}
+
 /* The switcher's list, under the head, in place. */
 .pdm-menu {
   position: absolute;
@@ -82,9 +88,6 @@
 .pdm-table .lt-table tbody tr {
   block-size: 2.8571rem;
   cursor: pointer;
-}
-.pdm-table .lt-table tbody tr:hover {
-  background: var(--lit-header-tint);
 }
 .pdm-table .lt-table tbody tr[data-selected] {
   background: var(--lit-solid-bg-raised);

@@ -4,7 +4,7 @@ import { DataTable, EmptyState, Failure, Panel } from '../volt/parts';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { useApi, useSession } from '../../session';
-import { useAsOfText, useVenueMode, venueApi, venueCopy } from '../../trade';
+import { useAsOfText, useVenueMode, venueApi, venueCopy, VenueReconnecting } from '../../trade';
 import { createProtocolApi } from '../api';
 import { safetyCopy } from './safety-copy';
 import { walletCopy } from './copy';
@@ -108,7 +108,8 @@ function VenueSubAccounts({ owner }: { owner: string | null }) {
   const mode = useVenueMode();
   let body: ReactNode;
   if (!userId) body = <p className="lt-hint">{t('venueSubsSignIn')}</p>;
-  else if (mode.mode === 'checking') body = <p role="status">{t('venueSubsChecking')}</p>;
+  else if (mode.mode === 'checking')
+    body = mode.retrying ? <VenueReconnecting mode={mode} /> : <p role="status">{t('venueSubsChecking')}</p>;
   else if (mode.mode === 'off') body = <p className="lt-hint">{t('venueSubsOff')}</p>;
   else if (!mode.status.available)
     body = (

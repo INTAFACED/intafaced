@@ -44,7 +44,6 @@ const NOT_OFFERED_INTENTS: { readonly [K in keyof typeof NOT_OFFERED]: Extract<V
     amount: a('1'),
     moveKey: 'move:owner:2',
   },
-  set_account_mode: { kind: 'set_account_mode', mode: 'unified', changeKey: 'change:owner:2' },
   set_position_mode: { kind: 'set_position_mode', symbol: 'ETH-PERP', mode: 'hedge', changeKey: 'change:owner:3' },
   move_position: { kind: 'move_position', subAccount: SUB, direction: 'into_sub_account', symbol: 'ETH-PERP', moveKey: 'move:owner:7' },
   move_trigger: {
@@ -68,7 +67,7 @@ const NOT_OFFERED_INTENTS: { readonly [K in keyof typeof NOT_OFFERED]: Extract<V
 
 /** The info answers `markets` reads: a perp listing, a spot listing and the account's fee rates. */
 const INFO: Record<string, unknown> = {
-  meta: { universe: [{ name: 'ETH', szDecimals: 4, maxLeverage: 25 }] },
+  meta: { universe: [{ name: 'ETH', szDecimals: 4, maxLeverage: 25, marginTableId: 25 }] },
   spotMeta: {
     tokens: [
       { name: 'USDC', szDecimals: 8, weiDecimals: 8, index: 0 },

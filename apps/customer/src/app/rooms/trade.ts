@@ -314,11 +314,13 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     screen: 'trade/futures',
   },
   {
+    // The trading account is the desk's Account panel and its move-money sheet now: the old address opens the desk with both open.
     path: '/trade/account',
     title: 'Trading account',
     description: 'Your trading money on your venue accounts beside your spending money at your partner bank, and moves between them',
     door: 'Trade',
     area: 'trade',
+    alias: '/trade/futures?open=account',
   },
   {
     path: '/trade/staking',
@@ -340,6 +342,7 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     description: 'Futures positions on every connected venue, with totals, leverage, close all and sub-accounts',
     door: 'Trade',
     area: 'trade',
+    screen: 'trade/futures',
   },
   {
     path: '/trade/orders',

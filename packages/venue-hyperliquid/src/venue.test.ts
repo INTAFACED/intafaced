@@ -4,7 +4,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { OrderRequest } from '@nktkas/hyperliquid/api/exchange';
 import { createL1ActionHash } from '@nktkas/hyperliquid/signing';
-import { parseAmount, ZERO } from '@intafaced/ledger-client/money';
+import { abs, mul, parseAmount, sub, ZERO } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
   venueClientOrderId,
@@ -1021,7 +1021,7 @@ describe('preview reads the venue and sends nothing', () => {
     levels: [bids.map(([px, sz]) => ({ px, sz, n: 1 })), asks.map(([px, sz]) => ({ px, sz, n: 1 }))],
   });
 
-  it('a resting perp buy: maker, its margin at the account leverage, the maker fee and our builder fee; no liquidation price', async () => {
+  it('a resting perp buy: maker, its margin at the account leverage, the maker fee and our builder fee; no liquidation price where no tiers are listed', async () => {
     const fake = fakeVenue();
     fake.info.userFees = () => FEES;
     fake.info.l2Book = book([['1990', '3']], [['2010', '3']]);
@@ -1259,6 +1259,30 @@ describe('outcome classification', () => {
     expect(await code(orderStatus({ error: 'Order must have minimum value of $10.' }))).toBe('venue_rejected');
   });
 
+  it('#13409: a refusal names the market, never "asset=", and a price too far from the reference says what can be done', async () => {
+    const said = async (answer: Answer, intent?: VenueIntent) => {
+      const { outcome } = await submitWith(answer, intent);
+      if (!outcome.definite || outcome.accepted) throw new Error('expected a definite refusal');
+      expect(outcome.refusal.detail).not.toMatch(/asset=/i);
+      return outcome.refusal;
+    };
+    const far = 'Price too far from oracle asset=1';
+    for (const answer of [orderStatus({ error: far }), err(far)]) {
+      expect(await said(answer, order({ type: 'market', timeInForce: 'IOC' }))).toMatchObject({
+        code: 'venue_rejected',
+        detail:
+          "The prices in the ETH-PERP order book are too far from the venue's reference price for a market order. Place a limit order nearer the reference price, or wait for the book to come back to it.",
+      });
+    }
+    expect((await said(orderStatus({ error: far }))).detail).toBe(
+      "The order's price is too far from the venue's reference price for ETH-PERP. Place a limit order nearer the reference price, or wait for it to move.",
+    );
+    expect(await said(orderStatus({ error: 'Insufficient margin to place order. asset=1' }))).toMatchObject({
+      code: 'insufficient_balance',
+      detail: 'ETH-PERP: Insufficient margin to place order.',
+    });
+  });
+
   it('#11051: "User has pending agent removal" is agent_removal_pending, keeping the venue words', async () => {
     const { outcome } = await submitWith(err('User has pending agent removal'));
     if (!outcome.definite || outcome.accepted) throw new Error('expected a definite refusal');
@@ -1492,11 +1516,13 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     const fake = fakeVenue();
     fake.info.clearinghouseState = () => ({
       marginSummary: { accountValue: '1000.5', totalMarginUsed: '800.4' },
+      crossMarginSummary: { accountValue: '900.5' },
       crossMaintenanceMarginUsed: '100.05',
       withdrawable: '200.1',
       assetPositions: [],
       time: NOW,
     });
+    fake.info.userAbstraction = () => 'default';
     const s = await venueWith(fake).accountSummary(account);
     expect(s.value).toEqual({
       asset: PERP_COLLATERAL_ASSET,
@@ -1506,6 +1532,8 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       usedMargin: a('800.4'),
       maintenanceMargin: a('100.05'),
       marginRatio: { known: true, value: a('0.1') },
+      // Its cross value less the maintenance requirement.
+      crossAvailable: { known: true, value: a('800.45') },
     });
     expect(s.asOf.getTime()).toBe(NOW);
     fake.info.clearinghouseState = () => ({
@@ -1854,6 +1882,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
             coin: 'ETH',
             szi: '-0.5',
             entryPx: '2000',
+            positionValue: '1005',
             unrealizedPnl: '-5',
             marginUsed: '100',
             liquidationPx: null,
@@ -1862,7 +1891,6 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
         },
       ],
     });
-    fake.info.metaAndAssetCtxs = () => [META, [{ markPx: '60000' }, { markPx: '2010' }, { markPx: '1' }]];
     const [p] = (await venueWith(fake).positions(account)).value;
     expect(p).toEqual({
       symbol: 'ETH-PERP',
@@ -1981,6 +2009,28 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     const purr = list.find((m) => m.symbol === 'PURR-USDC')!;
     expect([purr.contractSize, purr.mark, purr.funding]).toEqual([{ known: false }, { known: false }, { known: false }]);
   });
+
+  it.each([
+    { now: '2026-12-04T15:32:00Z', published: '2026-12-04T15:00:00Z', hours: 1, next: '2026-12-04T16:00:00Z' },
+    { now: '2026-12-04T16:00:00Z', published: '2026-12-04T16:00:00Z', hours: 1, next: '2026-12-04T17:00:00Z' },
+    { now: '2026-12-04T18:10:00Z', published: '2026-12-04T15:00:00Z', hours: 1, next: '2026-12-04T19:00:00Z' },
+    { now: '2026-12-04T17:00:00Z', published: '2026-12-04T16:00:00Z', hours: 8, next: '2026-12-05T00:00:00Z' },
+    { now: '2026-12-04T15:32:00Z', published: '2026-12-04T16:00:00Z', hours: 1, next: '2026-12-04T16:00:00Z' },
+  ])(
+    'markets: at $now a next funding time published as $published, every $hours h, reads $next',
+    async ({ now, published, hours, next }) => {
+      const fake = fakeVenue();
+      fake.info.predictedFundings = () => [
+        ['BTC', [['HlPerp', { fundingRate: '0.0000125', nextFundingTime: Date.parse(published), fundingIntervalHours: hours }]]],
+      ];
+      const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(now) });
+      const btc = (await venue.markets(null)).value.find((m) => m.symbol === 'BTC-PERP')!;
+      expect(btc.funding).toEqual({
+        known: true,
+        value: { rate: a('0.0000125'), intervalSeconds: hours * 3600, nextFundingAt: new Date(next) },
+      });
+    },
+  );
 
   // The desk's watchlist and asset panel show open interest: the venue publishes it with the mark, in
   // base units, on `metaAndAssetCtxs`. The main DEX publishes no cap, so none is named; spot has none.
@@ -2116,6 +2166,7 @@ describe('review fixes: nonces, listing, symbols, paging, marks, destinations', 
             coin: 'DOGE',
             szi: '100',
             entryPx: '0.2',
+            positionValue: '21',
             unrealizedPnl: '1',
             marginUsed: '4',
             liquidationPx: '0.1',
@@ -2124,35 +2175,44 @@ describe('review fixes: nonces, listing, symbols, paging, marks, destinations', 
         },
       ],
     });
-    fake.info.metaAndAssetCtxs = () => [{ universe }, [{ markPx: '60000' }, { markPx: '2010' }, { markPx: '1' }, { markPx: '0.21' }]];
     const [p] = (await venue.positions(account)).value;
     expect([p!.symbol, p!.markPrice]).toEqual(['DOGE-PERP', a('0.21')]);
   });
 
-  it('positions take the mark from the same answer universe, not from the cached listing order', async () => {
-    const fake = fakeVenue();
-    fake.info.clearinghouseState = () => ({
-      marginSummary: { accountValue: '0' },
-      withdrawable: '0',
-      assetPositions: [
-        {
-          position: {
-            coin: 'ETH',
-            szi: '1',
-            entryPx: '2000',
-            unrealizedPnl: '10',
-            marginUsed: '200',
-            liquidationPx: null,
-            leverage: { type: 'cross', value: 10 },
+  it.each([
+    ['long', '0.0003', '52343.1', '15.684', '-0.01893', '52280'],
+    ['short', '-0.01', '1567', '15.657', '0.013', '1565.7'],
+    // The venue sends float noise on some sizes; the mark stays a price.
+    ['long', '2624817.1000000001', '0.01004', '25198.24416', '-1154.919524', '0.0096'],
+  ])(
+    'a %s position of %s shows the mark its result was worked out at, whatever the market read says',
+    async (side, szi, entryPx, positionValue, unrealizedPnl, mark) => {
+      const fake = fakeVenue();
+      fake.info.clearinghouseState = () => ({
+        marginSummary: { accountValue: '0' },
+        withdrawable: '0',
+        assetPositions: [
+          {
+            position: {
+              coin: 'ETH',
+              szi,
+              entryPx,
+              positionValue,
+              unrealizedPnl,
+              marginUsed: '200',
+              liquidationPx: null,
+              leverage: { type: 'cross', value: 10 },
+            },
           },
-        },
-      ],
-    });
-    // The contexts answer lists its universe in its own order.
-    fake.info.metaAndAssetCtxs = () => [{ universe: [{ name: 'ETH' }, { name: 'BTC' }] }, [{ markPx: '2010' }, { markPx: '60000' }]];
-    const [p] = (await venueWith(fake).positions(account)).value;
-    expect(p!.markPrice).toBe(a('2010'));
-  });
+        ],
+      });
+      fake.info.metaAndAssetCtxs = () => [META, [{ markPx: '60000' }, { markPx: '99999' }, { markPx: '1' }]];
+      const [p] = (await venueWith(fake).positions(account)).value;
+      expect([p!.side, p!.markPrice]).toEqual([side, a(mark)]);
+      const atMark = mul(sub(p!.markPrice, p!.entryPrice), a(szi));
+      expect(abs(sub(atMark, p!.unrealisedPnl))).toBeLessThanOrEqual(a('0.000001'));
+    },
+  );
 
   it('two spot pairs with one display name get distinct symbols; cancel and fills resolve to the right asset', async () => {
     const fake = fakeVenue();
@@ -2699,11 +2759,12 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
 
   it('positions and open orders are read on every named DEX, each with its own mark', async () => {
     const { fake, venue } = hip3Venue();
-    const position = (coin: string, szi: string) => ({
+    const position = (coin: string, szi: string, positionValue: string) => ({
       position: {
         coin,
         szi,
         entryPx: '370',
+        positionValue,
         unrealizedPnl: '0.5',
         marginUsed: '37',
         liquidationPx: null,
@@ -2714,7 +2775,7 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
       marginSummary: { accountValue: '0' },
       withdrawable: '0',
       time: NOW,
-      assetPositions: b.dex === 'xyz' ? [position('xyz:TSLA', '0.1')] : [position('ETH', '-0.5')],
+      assetPositions: b.dex === 'xyz' ? [position('xyz:TSLA', '0.1', '37.882')] : [position('ETH', '-0.5', '1005')],
     });
     fake.info.frontendOpenOrders = (b) =>
       b.dex === 'xyz'
@@ -3210,6 +3271,137 @@ describe('the account mode and a move between spot and perps (J-derivatives-29)'
     expect(unified.refusal.detail).toMatch(/unified mode/);
     await refusedWith(venueWith(withAccount('somethingNew')).prepare(account, ownerSigner, move), 'venue_rejected');
   });
+
+  // The venue's `userSetAbstraction`: the mode switch the owner's wallet signs, read back before it is called done.
+  const toUnified = { kind: 'set_account_mode', mode: 'unified', changeKey: 'account-mode:test-user:unified:1' } as const;
+  /** The venue reports each of `modes` in turn on its `userAbstraction` read, the last one from then on. */
+  const reporting = (...modes: string[]) => {
+    const fake = withAccount(null);
+    const left = [...modes];
+    fake.info.userAbstraction = () => (left.length > 1 ? left.shift() : left[0]);
+    return fake;
+  };
+
+  it("the switch: the owner signs userSetAbstraction for the account's own address, and it is done once the venue reads it", async () => {
+    const fake = reporting('unifiedAccount');
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, toUnified);
+    const typed = prepared.typedData as UserSignedTypedData;
+    expect(typed.primaryType).toBe('HyperliquidTransaction:UserSetAbstraction');
+    expect(typed.types[typed.primaryType]).toEqual([
+      { name: 'hyperliquidChain', type: 'string' },
+      { name: 'user', type: 'address' },
+      { name: 'abstraction', type: 'string' },
+      { name: 'nonce', type: 'uint64' },
+    ]);
+    expect(typed.domain.chainId).toBe(84532);
+    expect(typed.message).toEqual({ hyperliquidChain: 'Testnet', user: OWNER, abstraction: 'unifiedAccount', nonce: BigInt(NOW) });
+    expect(prepared.builderFee).toBeNull();
+    // Nothing reaches the venue before the signature.
+    expect(fake.exchangeBodies).toEqual([]);
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(outcome).toMatchObject({ definite: true, accepted: true, venueRef: null, order: null });
+    expect(fake.exchangeBodies).toHaveLength(1);
+    expect(fake.exchangeBodies[0]).toEqual({
+      action: {
+        type: 'userSetAbstraction',
+        signatureChainId: '0x14a34',
+        hyperliquidChain: 'Testnet',
+        user: OWNER,
+        abstraction: 'unifiedAccount',
+        nonce: NOW,
+      },
+      nonce: NOW,
+      signature: expect.objectContaining({ v: expect.any(Number) }),
+      vaultAddress: null,
+      expiresAfter: null,
+    });
+    expect(fake.infoTypes.filter((t) => t === 'userAbstraction')).toHaveLength(1);
+  });
+
+  it('each of our modes is the venue word it sets: standard is disabled, portfolio margin is portfolioMargin', async () => {
+    const venue = venueWith(withAccount('default'));
+    const words: Record<string, string> = {};
+    for (const mode of ['standard', 'unified', 'portfolio_margin'] as const) {
+      const prepared = await venue.prepare(account, ownerSigner, { ...toUnified, mode, changeKey: `account-mode:test-user:${mode}:1` });
+      words[mode] = String((prepared.typedData as UserSignedTypedData).message.abstraction);
+    }
+    expect(words).toEqual({ standard: 'disabled', unified: 'unifiedAccount', portfolio_margin: 'portfolioMargin' });
+  });
+
+  it("a record that lags the venue's answer is read again, fresh, until it names the new mode", async () => {
+    const fake = reporting('default', 'default', 'unifiedAccount');
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, toUnified);
+    expect(await venue.submit(prepared, await sign(ownerKey, prepared))).toMatchObject({ definite: true, accepted: true });
+    expect(fake.infoTypes.filter((t) => t === 'userAbstraction')).toHaveLength(3);
+  });
+
+  it("a mode the venue refuses for this account is refused in the venue's own words, and nothing says it changed", async () => {
+    const fake = reporting('default');
+    fake.exchange.push(err('Cannot switch to portfolio margin: account value is below the minimum.'));
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, {
+      ...toUnified,
+      mode: 'portfolio_margin',
+      changeKey: 'account-mode:test-user:portfolio_margin:1',
+    });
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(outcome).toMatchObject({
+      definite: true,
+      accepted: false,
+      refusal: {
+        venueId: HL_TESTNET_VENUE_ID,
+        code: 'venue_rejected',
+        detail: 'Cannot switch to portfolio margin: account value is below the minimum.',
+      },
+    });
+    expect(fake.infoTypes).not.toContain('userAbstraction');
+  });
+
+  it('an unknown answer is never "changed": a timeout, an unreadable answer, a read that never shows the mode, or a failed read', async () => {
+    const run = async (fake: Fake) => {
+      const venue = venueWith(fake);
+      const prepared = await venue.prepare(account, ownerSigner, toUnified);
+      return venue.submit(prepared, await sign(ownerKey, prepared));
+    };
+    const timedOut = reporting('unifiedAccount');
+    timedOut.exchange.push('timeout');
+    expect(await run(timedOut)).toEqual({ definite: false, reason: 'timeout' });
+
+    const garbled = reporting('unifiedAccount');
+    garbled.exchange.push({ status: 200, body: 'not json' });
+    expect(await run(garbled)).toEqual({ definite: false, reason: 'venue_error_after_send' });
+
+    // The venue said ok, but its record still names the old mode after every read back: not known, not "changed".
+    const stale = reporting('default');
+    expect(await run(stale)).toEqual({ definite: false, reason: 'venue_error_after_send' });
+    expect(stale.infoTypes.filter((t) => t === 'userAbstraction')).toHaveLength(4);
+
+    const unreadable = reporting('default');
+    delete unreadable.info.userAbstraction;
+    expect(await run(unreadable)).toEqual({ definite: false, reason: 'venue_error_after_send' });
+  });
+
+  it('refuses a switch on a sub-account or by a session key, before anything is signed or sent', async () => {
+    const fake = withAccount('default');
+    const venue = venueWith(fake);
+    await refusedWith(
+      venue.prepare({ ...account, subAccount: '0x1719884eb866cb12b2287399b15f7db5e7d775ea' }, ownerSigner, toUnified),
+      'not_offered',
+    );
+    await refusedWith(venue.prepare(account, agentSigner, toUnified), 'agent_not_permitted');
+    expect(fake.exchangeBodies).toEqual([]);
+  });
+
+  it('a switch edited after prepare is refused at submit: the rebuilt action no longer matches what was signed', async () => {
+    const fake = reporting('unifiedAccount');
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, toUnified);
+    const signature = await sign(ownerKey, prepared);
+    await refusedWith(venue.submit({ ...prepared, intent: { ...toUnified, mode: 'portfolio_margin' } }, signature), 'signature_mismatch');
+    expect(fake.exchangeBodies).toEqual([]);
+  });
 });
 
 describe('several orders in one signature (#13102): one signed `order` action, each order answered on its own', () => {
@@ -3323,7 +3515,11 @@ describe('several orders in one signature (#13102): one signed `order` action, e
       accepted: false,
       refusal: { code: 'venue_rejected', detail: 'Order must have minimum value of $10.' },
     });
-    expect(unfunded).toMatchObject({ definite: true, accepted: false, refusal: { code: 'insufficient_balance' } });
+    expect(unfunded).toMatchObject({
+      definite: true,
+      accepted: false,
+      refusal: { code: 'insufficient_balance', detail: `${btcSell.symbol}: Insufficient margin to place order.` },
+    });
   });
 
   it('a whole-action error refuses them all; an answer that is lost, unreadable, short, or names a used client id is no answer', async () => {

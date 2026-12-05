@@ -2854,7 +2854,7 @@ console.log('local-test-stack: customer folder override checks passed');
     if (routePath === '/uc/assets') return at('features/money/SupportedAssets.tsx');
     if (routePath === '/bank/spaces') return at('features/money/spaces/SpacesRoom.tsx');
     if (routePath === '/bank/ramps/new') return at('features/money/add-money/AddMoneyRoom.tsx');
-    if (routePath === '/trade/account') return at('features/trade/account/TradingAccountRoom.tsx');
+    if (routePath === '/trade/account') return at('features/trade/account/TradingAccountSheet.tsx');
     if (routePath === '/trade/analytics/:pair') return at('features/trade/market-analytics/MarketAnalyticsRoom.tsx');
     if (routePath === '/trade/markets/downloads') return at('features/trade/data-downloads/DataDownloadsRoom.tsx');
     if (routePath === '/trade/orders')
@@ -2869,7 +2869,12 @@ console.log('local-test-stack: customer folder override checks passed');
         'features/trade/orders/VenueOrders.tsx',
         'features/trade/orders/FuturesOrderDetail.tsx',
       );
-    if (routePath === '/trade/positions') return at('features/trade/positions/PositionsRoom.tsx');
+    if (routePath === '/trade/positions')
+      return at(
+        'features/trade/positions/AllVenuesPositions.tsx',
+        'screens/trade/futures/VenueBlotter.tsx',
+        'screens/trade/perps/PerpsFrame.tsx',
+      );
     if (routePath === '/trade/screener') return at('features/trade/screener/ScreenerRoom.tsx');
     if (routePath === '/p2p' || routePath === '/uc/order') return at('features/pay/P2P.tsx');
     if (routePath === '/pay/developer') return at('features/pay/portal/MerchantPortal.tsx');

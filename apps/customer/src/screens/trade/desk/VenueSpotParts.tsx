@@ -234,6 +234,7 @@ export function SpotDeskFrame({
     orderLines: [],
     owner,
     position: null,
+    positionUnread: false,
     openOrders: orders.account.openOrders.data?.value.length ?? 0,
     toTicket,
   };
@@ -264,7 +265,6 @@ export function SpotDeskFrame({
         {figures}
       </div>
     ),
-    chart,
     chartPanel: chart,
     layersFor: () => layers,
     toTicketOn: () => toTicket,
