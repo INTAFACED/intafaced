@@ -75,7 +75,7 @@ const DATABASE_TEST = /\.(?:pg|db)\.(?:test|spec)\./;
  * changed one, and each beside a changed file (`x.ts`: `x.test.ts`, `x.render.test.tsx`), never a database one.
  * `siblings(folder)` lists a folder's file names.
  */
-export function besideTests(dir, present, siblings) {
+function besideTests(dir, present, siblings) {
   const out = new Set();
   for (const f of present) {
     if (!f.startsWith(`${dir}/`) || !CODE.test(f)) continue;
