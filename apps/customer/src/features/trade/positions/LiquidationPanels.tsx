@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { ScrollTable, Waiting } from '../../more';
 import { usePolled } from '../../protocol';
+import { useFocusOn } from '../../../shared/focus-on';
 import type {
   AsOf,
   VenueAdlDisclosure,
@@ -12,7 +13,7 @@ import type {
   VenueLiquidationStatus,
 } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { useAsOfText, useVenueApi } from '../venue/VenueKit';
+import { useEventTime, useVenueApi } from '../venue/VenueKit';
 import { AsOfLine } from '../venue/volt/VoltVenue';
 import { positionsCopy } from './positions-copy';
 
@@ -56,9 +57,12 @@ export function LiquidationPanel({
   );
   const now = read.data?.data ?? null;
   const words = { symbol, venue: v.name };
+  const bringIntoView = useFocusOn<HTMLHeadingElement>(`${v.id}:${symbol}`);
   return (
     <section className="lt-stack" aria-label={t('liquidationTitle', words)} data-testid="position-liquidation">
-      <h3>{t('liquidationTitle', words)}</h3>
+      <h3 ref={bringIntoView} tabIndex={-1}>
+        {t('liquidationTitle', words)}
+      </h3>
       <p className="lt-hint">{t('liquidationLead', words)}</p>
       {read.data?.failure ? (
         <p className="lt-refusal" role="alert">
@@ -115,7 +119,7 @@ export function LiquidationAftermath({ owner, venues }: { owner: string; venues:
 function Liquidations({ owner, venues }: { owner: string; venues: readonly VenueRef[] }) {
   const { t } = positionsCopy.useCopy();
   const api = useVenueApi();
-  const time = useAsOfText();
+  const time = useEventTime();
   const ids = venues.map((v) => v.id).join(',');
   const reads = usePolled<{ venue: VenueRef; read: Read<AsOf<VenueLiquidation[]>> }[]>(
     async (signal) => {
@@ -227,7 +231,7 @@ function InsuranceFund({ venue: v }: { venue: VenueRef }) {
 function Deleveraging({ owner, venue: v }: { owner: string; venue: VenueRef }) {
   const { t } = positionsCopy.useCopy();
   const api = useVenueApi();
-  const time = useAsOfText();
+  const time = useEventTime();
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const disclosure = usePolled<Read<VenueAdlDisclosure>>(
@@ -322,7 +326,7 @@ function Deleveraging({ owner, venue: v }: { owner: string; venue: VenueRef }) {
 function PublicAlerts({ venue: v }: { venue: VenueRef }) {
   const { t } = positionsCopy.useCopy();
   const api = useVenueApi();
-  const time = useAsOfText();
+  const time = useEventTime();
   const read = usePolled<Read<AsOf<VenueLiquidationAlert[]>>>(
     async (signal) => {
       const r = await api.liquidationAlerts({ limit: 50, venueId: v.id }, signal);

@@ -1,4 +1,5 @@
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type FormEvent, type Ref } from 'react';
+import { flushSync } from 'react-dom';
 import { displayAmount, parseAmount } from '../../../shared/money';
 import {
   draftId,
@@ -46,11 +47,13 @@ import {
   previewMoved,
   refusedAtHeldWorst,
   ticketProblem,
+  valuedAt,
   type DeskTif,
   type TicketFields,
   type VenueOrderType,
   type VenueSide,
 } from './venue-desk';
+import { priceStepOf } from '../perps/price-step';
 import type { Access } from './venue-access';
 import { VenueReviewRows } from './VenueReviewRows';
 import { VerifyNote } from './VenueVerifyDesk';
@@ -58,6 +61,7 @@ import { SpotShortOffer, useAccountMode } from '../../../features/trade';
 import { localeDateTime } from '@intafaced/i18n/display';
 import { TicketFees } from './TicketFees';
 import type { TicketRates } from './ticket-fees';
+import { previewMayAnswerLater, previewRetryDelayMs } from './preview-retry';
 
 /** What a ticket is asked to hold by the DOM, the chart or one-click close (J-charts-desk-14). */
 export interface TicketPick {
@@ -73,7 +77,7 @@ export interface TicketPick {
 
 /** How the desk fills one side's ticket from elsewhere on the page. */
 export interface TicketHandle {
-  flatten: (amount: string, worst: string | null) => void;
+  flatten: (amount: string, worst: string | null, left: string) => void;
   pick: (pick: TicketPick) => void;
   /** A book level or a print clicked: its price on a limit ticket, the size kept, nothing reviewed or sent. */
   price: (at: string) => void;
@@ -116,6 +120,7 @@ export function VenueSideForm({
   account,
   worst,
   bid,
+  ask,
   sizeUnit,
   capSet,
   run,
@@ -141,6 +146,8 @@ export function VenueSideForm({
   account: VenueAccount;
   worst: string | null;
   bid: string | null;
+  /** The best ask: a buy above it is worth what it fills at there, which the venue's smallest order judges. */
+  ask: string | null;
   sizeUnit: 'base' | 'quote';
   capSet: boolean;
   run: ReturnType<typeof useVenueActions>['run'];
@@ -180,7 +187,7 @@ export function VenueSideForm({
   const [ownId, setOwnId] = useState('');
   const [sent, setSent] = useState<OrderIntent | null>(null);
   const [live, setLive] = useState<Live | null>(null);
-  const [review, setReview] = useState<{ intent: OrderIntent; preview: AsOf<VenuePreview> } | null>(null);
+  const [review, setReview] = useState<{ intent: OrderIntent; preview: AsOf<VenuePreview>; unsold?: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -216,19 +223,27 @@ export function VenueSideForm({
     kind === 'limit' ? at.trim() || null : worstNow && sizingPrice(kind, side, worstNow, bid);
   const sizedAt = sizingAt(type, price, worst);
   const boughtAt = (at: string | null) =>
-    unit === 'quote' ? sizeFromValue({ value, price: at, lot: market.lotSize, minNotional: market.minOrderNotional ?? null }) : null;
+    unit === 'quote'
+      ? sizeFromValue({
+          value,
+          price: at,
+          lot: market.lotSize,
+          minNotional: market.minOrderNotional ?? null,
+          worthAt: valuedAt(side, at, ask),
+        })
+      : null;
   const bought = boughtAt(sizedAt);
   const sizedAmount = bought ? (bought.ok ? bought.size : '') : amount;
   const fields: TicketFields = { side, type, price, amount: sizedAmount, tif: venueTifOf(tif) };
-  const issue = ticketProblem(fields, market, worst, capSet);
+  const issue = ticketProblem(fields, market, worst, capSet, ask);
   const ownIdBad = ownClientIdProblem(ownId);
   // A market order's worst price is held with its key (HeldDraft.hold): the intent sent under one key never changes.
   const held = draft && issue === null && !ownIdBad ? draft.hold(fields, worst, ownId) : null;
-  const intent = held ? intentOf(fields, market, held.worst, held.key, capSet) : null;
+  const intent = held ? intentOf(fields, market, held.worst, held.key, capSet, ask) : null;
   const shownWorst = type === 'market' ? (intent?.price ?? worst) : null;
   const signature = intent ? `${draftSignature(fields)}|${intent.price}|${intent.clientOrderKey}` : null;
 
-  // The venue's preview as the order is typed: one ask per settled order, the latest answer kept.
+  // The venue's preview as the order is typed, asked again while the venue is busy or down; the latest answer kept.
   useEffect(() => {
     if (!owner || !intent || !signature) {
       setLive(null);
@@ -236,18 +251,23 @@ export function VenueSideForm({
     }
     setLive({ signature, state: 'checking' });
     let gone = false;
-    const timer = setTimeout(() => {
-      void venue.preview(owner, intent).then((answer) => {
+    const stop = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const ask = (attempt: number) => {
+      void venue.preview(owner, intent, { signal: stop.signal }).then((answer) => {
         if (gone) return;
         setLive(
           answer.ok
             ? { signature, state: 'ok', preview: answer.data }
             : { signature, state: 'refused', message: answer.message, ...(answer.code ? { code: answer.code } : {}) },
         );
+        if (previewMayAnswerLater(answer)) timer = setTimeout(() => ask(attempt + 1), previewRetryDelayMs(answer, attempt));
       });
-    }, PREVIEW_DEBOUNCE_MS);
+    };
+    timer = setTimeout(() => ask(0), PREVIEW_DEBOUNCE_MS);
     return () => {
       gone = true;
+      stop.abort();
       clearTimeout(timer);
     };
     // The signature names every part of the intent.
@@ -286,6 +306,16 @@ export function VenueSideForm({
   const amountPlaces = placesOf(market.lotSize);
   const valueLabel = type === 'market' && side === 'buy' ? t('Spend') : t('Total');
   const pricePlaces = placesOf(market.tickSize);
+  const comesTo = bought?.ok ? valueOf(bought.size, sizedAt) : null;
+  const sizedLine =
+    bought?.ok && comesTo
+      ? t(type === 'limit' ? 'Sized limit' : side === 'buy' ? 'Sized market buy' : 'Sized market sell', {
+          size: displayAmount(bought.size),
+          base: market.baseAsset,
+          value: displayAmount(comesTo),
+          quote: market.quoteAsset,
+        })
+      : undefined;
 
   async function startReview(event?: FormEvent) {
     event?.preventDefault();
@@ -323,9 +353,9 @@ export function VenueSideForm({
     // A good-till-date order is never placed at once: its expiry and our engine's cancel are reviewed first.
     if (kind === 'limit' && tif === 'GTD' && expireAt === null) return;
     if (cancelOnly || sessionClosed) return;
-    if (!draft || !owner || access !== 'verified' || waiting || ticketProblem(f, market, worstNow, capSet) !== null) return;
+    if (!draft || !owner || access !== 'verified' || waiting || ticketProblem(f, market, worstNow, capSet, ask) !== null) return;
     const hold = draft.hold(f, worstNow);
-    const order = intentOf(f, market, hold.worst, hold.key, capSet);
+    const order = intentOf(f, market, hold.worst, hold.key, capSet, ask);
     if (!order) return;
     void (instant && kind === 'limit' && tif !== 'GTD' ? sendNow(order) : reviewOf(order));
   };
@@ -344,7 +374,7 @@ export function VenueSideForm({
     },
     // Flatten: a market sell of `amount`, typed into this ticket and reviewed at once, under the key the draft holds for it,
     // so every retry of the same flatten sends the same client order id.
-    flatten(all: string, worstNow: string | null) {
+    flatten(all: string, worstNow: string | null, left: string) {
       // The ticket shows the same market sell the review holds, so its draft keeps the one key for it.
       setUnit('base');
       setPrice('');
@@ -352,20 +382,20 @@ export function VenueSideForm({
       setResult(null);
       setProblem(null);
       const f: TicketFields = { side, type: 'market', price: '', amount: all, tif: venueTifOf(tif) };
-      if (!draft || !owner || access !== 'verified' || ticketProblem(f, market, worstNow, capSet) !== null) return;
+      if (!draft || !owner || access !== 'verified' || ticketProblem(f, market, worstNow, capSet, ask) !== null) return;
       const hold = draft.hold(f, worstNow);
-      const sell = intentOf(f, market, hold.worst, hold.key, capSet);
-      if (sell) void reviewOf(sell);
+      const sell = intentOf(f, market, hold.worst, hold.key, capSet, ask);
+      if (sell) void reviewOf(sell, parseAmount(left) > 0n ? left : null);
     },
   }));
 
-  async function reviewOf(sell: OrderIntent) {
+  async function reviewOf(sell: OrderIntent, unsold: string | null = null) {
     if (!owner) return;
     const answer = await venue.preview(owner, sell);
     if (!answer.ok) return setProblem(t('Not placeable', { detail: answer.message }));
     setMoved(false);
     setReviewProblem(null);
-    setReview({ intent: sell, preview: answer.data });
+    setReview({ intent: sell, preview: answer.data, unsold });
   }
 
   /**
@@ -425,7 +455,7 @@ export function VenueSideForm({
     if (previewMoved(review.preview.value, now.data.value)) {
       sending.current = false;
       setMoved(true);
-      setReview({ intent: sent, preview: now.data });
+      setReview({ intent: sent, preview: now.data, unsold: review.unsold ?? null });
       return;
     }
     // The review closes on Confirm: what follows is the wallet's, then the venue's answer under the ticket.
@@ -502,7 +532,7 @@ export function VenueSideForm({
           value={price}
           onValueChange={(next) => edit(() => setPrice(next))}
           precision={pricePlaces}
-          tick={market.tickSize}
+          tick={priceStepOf(market, price)}
           min={market.tickSize}
           unit={market.quoteAsset}
           stepLabels={{ up: d('Price up one step'), down: d('Price down one step') }}
@@ -525,13 +555,16 @@ export function VenueSideForm({
         unit={unit}
         base={market.baseAsset}
         quote={market.quoteAsset}
-        onUnit={(next) =>
-          edit(() => {
-            setUnit(next);
-            setValue('');
-            setAmount('');
-          })
-        }
+        onUnit={(next) => {
+          flushSync(() =>
+            edit(() => {
+              setUnit(next);
+              setValue('');
+              setAmount('');
+            }),
+          );
+          document.getElementById(next === 'quote' ? valueId : amountId)?.focus();
+        }}
       />
       <DecimalInput
         id={amountId}
@@ -546,7 +579,7 @@ export function VenueSideForm({
         precision={amountPlaces}
         unit={market.baseAsset}
         placeholder="0"
-        readOnly={unit === 'quote'}
+        figure={unit === 'quote'}
         aria-label={d('Amount')}
       />
       <DecimalInput
@@ -562,7 +595,8 @@ export function VenueSideForm({
         precision={pricePlaces}
         unit={market.quoteAsset}
         placeholder="0"
-        readOnly={unit === 'base'}
+        figure={unit === 'base'}
+        hint={sizedLine}
         aria-label={valueLabel}
       />
       <label className="lt-field">
@@ -634,7 +668,7 @@ export function VenueSideForm({
         ) : issue === 'amount_step' && amount ? (
           <p className="lt-note">{t('Not a step', { field: d('Amount'), step: market.lotSize })}</p>
         ) : issue === 'price_step' && price ? (
-          <p className="lt-note">{t('Not a step', { field: d('Price'), step: market.tickSize })}</p>
+          <p className="lt-note">{t('Not a step', { field: d('Price'), step: priceStepOf(market, price) })}</p>
         ) : bought?.ok === false && bought.reason === 'below_minimum' ? (
           <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-below-min">
             {perp('Value below minimum', {
@@ -719,6 +753,15 @@ export function VenueSideForm({
           {reviewProblem ? (
             <p className="lt-note lt-note-bad" role="alert" data-testid="venue-review-refused">
               {reviewProblem}
+            </p>
+          ) : null}
+          {review.unsold ? (
+            <p className="lt-note" data-testid="venue-review-unsold">
+              {t('Flatten unsold', {
+                left: displayAmount(review.unsold),
+                asset: market.baseAsset,
+                lot: displayAmount(market.lotSize),
+              })}
             </p>
           ) : null}
           <VenueReviewRows

@@ -188,8 +188,55 @@ test('the merge seal job allows the wait, and its time limit holds it', () => {
   const seal = yml.slice(yml.indexOf('\n  seal:'));
   assert.ok(waitOf(seal) >= 60, 'any reset is at most an hour away');
   assert.ok(limitOf(seal) >= 60 + 20 + waitOf(seal), 'the inputs, the review and one wait');
-  // The job before it never waits: an edit's earlier green App check would stand meanwhile. It fails, and the seal opens a new one.
+  // The job before it waits only on a push or an open of a head never sealed (below); an edit's never.
   assert.ok(Number.isNaN(waitOf(yml.slice(yml.indexOf('\n  now:'), yml.indexOf('\n  seal:')))));
+});
+
+// project-state#4332: at 00:28 UTC on 5 Dec 42 of the 45 seals waiting got there because this job failed on a spent budget,
+// which runs the seal at once; each then polled its inputs for up to an hour and spent the next hour's budget. On a push or
+// an open of a head the App's seal never stood on (seal-app-check.mjs --prior) it waits for the reset and decides then. An
+// edit, a reopen or an arming still fails at once: an earlier App verdict on the head would stand while it waited.
+test('#4332: the seal-now step waits for a reset on a push or an open alone, inside its time limit', async () => {
+  const yml = readFileSync(new URL('../../.github/workflows/merge-seal.yml', import.meta.url), 'utf8');
+  const now = yml.slice(yml.indexOf('\n  now:'), yml.indexOf('\n  seal:'));
+  const env = /\n {10}API_BUDGET_WAIT_MIN: \$\{\{ (.+) \}\}\n {8}run: node tooling\/ci\/journey-seal\.mjs --seal-now\n/.exec(now)?.[1];
+  assert.equal(env, "steps.prior.outputs.prior == 'false' && '61' || ''");
+  // `prior` is read on a push or an open alone (seal-app-check.test.mjs), and every action the workflow runs on is one of
+  // those or one that never waits.
+  assert.match(now, /\n {8}if: github\.event\.action == 'opened' \|\| github\.event\.action == 'synchronize'\n/);
+  assert.deepEqual(
+    /types: \[([^\]]+)\]/
+      .exec(yml)[1]
+      .split(',')
+      .map((t) => t.trim()),
+    ['opened', 'synchronize', 'reopened', 'edited', 'auto_merge_enabled'],
+  );
+  assert.ok(limitOf(now) >= 61 + 5, 'one wait and the decision');
+  // What each value does in the step's reads: empty (an edit) never waits; 61 waits for a reset 57 minutes away.
+  const { resetWait } = await import('./api-budget.mjs');
+  const env0 = process.env.API_BUDGET_WAIT_MIN;
+  try {
+    const reset = Date.parse('2026-12-05T00:42:00Z') / 1000;
+    const at = Date.parse('2026-12-04T23:45:00Z');
+    process.env.API_BUDGET_WAIT_MIN = '';
+    assert.equal(resetWait(reset, { now: at }), null);
+    process.env.API_BUDGET_WAIT_MIN = '61';
+    assert.equal(resetWait(reset, { now: at }), 57 * 60_000 + 5_000);
+  } finally {
+    if (env0 === undefined) delete process.env.API_BUDGET_WAIT_MIN;
+    else process.env.API_BUDGET_WAIT_MIN = env0;
+  }
+});
+
+// Main runs 18408 and 18441 (4 and 5 Dec 2026): the verdict met a spent budget, failed at once, and wrote an incomplete
+// set-aside list, so project-state's count read no step proven. Its step waits for the reset, inside the job's limit.
+test("the journeys verdict's step waits for any reset, inside its job's time limit", () => {
+  const yml = readFileSync(new URL('../../.github/workflows/real-app-journeys.yml', import.meta.url), 'utf8');
+  const job = yml.slice(yml.indexOf('\n  scoreboard:'));
+  const start = job.indexOf('- name: Verdict against the list of steps not built yet');
+  const step = job.slice(start, job.indexOf('- name:', start + 1));
+  assert.ok(waitOf(step) >= 60, 'any reset is at most an hour away');
+  assert.ok(limitOf(job) >= waitOf(step) + 20 + 10, "the shard download's 20 minutes, the other steps and one wait");
 });
 
 test('every Start the seal, and CI jobs, waits for any reset, inside its time limit', () => {

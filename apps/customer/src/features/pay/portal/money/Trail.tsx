@@ -23,11 +23,11 @@ const KINDS = {
   'rail.refused': 'trRailRefused',
   'payout.reversed': 'trPayoutReversed',
 } as const;
-export const trailTitle = (t: Words, kind: string) => (kind in KINDS ? t(KINDS[kind as keyof typeof KINDS]) : t('trOther'));
+const trailTitle = (t: Words, kind: string) => (kind in KINDS ? t(KINDS[kind as keyof typeof KINDS]) : t('trOther'));
 const TERMINAL = new Set(['rail.confirmed', 'rail.refused', 'payout.reversed']);
 
 /** The trail from the payout lifecycle read: every attempt in time order, the final state last. */
-export function lifecycleEvents(
+function lifecycleEvents(
   t: Words,
   lifecycle: Lifecycle,
   approvals: readonly Approval[],

@@ -20,25 +20,30 @@ export function useVenueApi(): VenueApi {
   return useMemo(() => (unverified ? publicVenueApi(api) : venueApi(api)), [api, unverified]);
 }
 
-export function useAsOfText(): (iso: string) => string {
+/** When something happened (a trade, an order, a liquidation), in the person's time zone. */
+export function useEventTime(): (iso: string) => string {
   const { timeZone } = usePreferences();
-  const { t } = venueCopy.useCopy();
   return useCallback(
     (iso: string) => {
-      let text: string;
       try {
         // The setting is a choice ('device', 'UTC', 'UTC+8'), not a zone name: the device's own clock unless one was
         // picked, which is then named (Intl refuses 'device', and the raw ISO string used to show in its place).
         const zone = timeZone === 'UTC' ? 'UTC' : timeZone === 'UTC+8' ? 'Etc/GMT-8' : undefined;
-        text = dateTimeFormatter({ timeZone: zone, dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(new Date(iso));
-        if (zone) text = `${text} ${timeZone}`;
+        const text = dateTimeFormatter({ timeZone: zone, dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(new Date(iso));
+        return zone ? `${text} ${timeZone}` : text;
       } catch {
-        text = iso;
+        return iso;
       }
-      return t('As of', { time: text });
     },
-    [timeZone, t],
+    [timeZone],
   );
+}
+
+/** How fresh a figure is: "As of" the time it was read. An event's own time is `useEventTime`. */
+export function useAsOfText(): (iso: string) => string {
+  const time = useEventTime();
+  const { t } = venueCopy.useCopy();
+  return useCallback((iso: string) => t('As of', { time: time(iso) }), [time, t]);
 }
 
 /** A word from the copy for a venue enum value, or the value itself when the copy has none. */
@@ -69,7 +74,7 @@ export function outcomeText(t: T, result: ActionResult, approval?: { confirm?: s
     case 'wallet_failed':
       return t('Outcome wallet failed', { message: result.message });
     case 'unknown':
-      return t('Outcome unknown');
+      return t(result.cancel ? 'Outcome unknown cancel' : 'Outcome unknown');
     case 'refused':
       // The same client order id with a changed order (J-cex-spot-02 #5): refused at prepare, so nothing was signed.
       if (result.code === 'idempotency.conflict') return t('Outcome id conflict');

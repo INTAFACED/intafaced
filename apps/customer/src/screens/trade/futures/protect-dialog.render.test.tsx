@@ -112,6 +112,7 @@ const ARMED_STOP: ProtectionView = {
   venueOrderId: 'ord-1',
   failure: null,
   cancelReason: null,
+  placedAt: '2026-12-05T10:40:16.000Z',
 };
 
 const preparedVenueProtection = (actionKey: string) => ({
@@ -391,5 +392,110 @@ describe('ProtectDialog moving a stop to the wrong side of the mark', () => {
     expect(host.querySelector('[data-testid="protection-refusal"]')?.textContent).toContain(
       'The mark price could not be read to check the new trigger: TEST venue did not answer. Nothing was cancelled: your stop loss at 2300 still rests.',
     );
+  });
+
+  it('cancels nothing when the venue reports no mark for the market, and the first stop still rests', async () => {
+    const run = vi.fn<RunAction>();
+    markets.mockResolvedValueOnce({
+      ok: true,
+      data: { venueId: 'test', value: [{ ...MARKET, mark: { known: false } }], asOf: '2026-12-04T00:00:00Z' },
+    });
+    renderDialog(run);
+    act(() => {
+      setInput(inputByLabel('New trigger price'), '2400');
+    });
+    await act(async () => {
+      buttonByText('Move').click();
+    });
+    await flush();
+
+    expect(markets).toHaveBeenCalledTimes(1);
+    expect(run).not.toHaveBeenCalled();
+    expect(createProtection).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+    const refusal = host.querySelector('[data-testid="protection-refusal"]')?.textContent ?? '';
+    expect(refusal).toContain(
+      "The venue reports no mark price for this market, so the new trigger can't be checked. Nothing was cancelled: your stop loss at 2300 still rests; cancel it and arm a new one to change it.",
+    );
+    expect(refusal).not.toContain('The old stop was cancelled');
+    expect(host.querySelector('[data-testid="protection-list"]')?.textContent).toContain('2300');
+    expect(host.querySelector('[data-testid="protection-move"]')).not.toBeNull();
+  });
+
+  it('cancels nothing when a last-price stop is moved, since a perpetual publishes no last traded price', async () => {
+    const run = vi.fn<RunAction>();
+    mockProtections.list = [{ ...ARMED_STOP, triggerSource: 'last' }];
+    renderDialog(run);
+    act(() => {
+      setInput(inputByLabel('New trigger price'), '2400');
+    });
+    await act(async () => {
+      buttonByText('Move').click();
+    });
+    await flush();
+
+    expect(run).not.toHaveBeenCalled();
+    expect(createProtection).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+    const refusal = host.querySelector('[data-testid="protection-refusal"]')?.textContent ?? '';
+    expect(refusal).toContain(
+      "The venue reports no last traded price for this market, so the new trigger can't be checked. Nothing was cancelled: your stop loss at 2300 still rests",
+    );
+    expect(host.querySelector('[data-testid="protection-move"]')).not.toBeNull();
+  });
+});
+
+// A position that had a stop and lost it (cancelled at the venue or by hand while it stayed open) is said in
+// Exit orders; one with a stop armed, or whose fills are not read, says nothing.
+describe('Exit orders on a position that lost its stop', () => {
+  const OPENING = [
+    {
+      fillId: 'f1',
+      venueClientOrderId: '0xentry',
+      symbol: 'ETH-PERP',
+      side: 'buy' as const,
+      price: '3001',
+      amount: '0.3',
+      role: 'taker' as const,
+      venueFee: '0.1',
+      builderFee: '0',
+      feeAsset: 'USDC',
+      realisedPnl: null,
+      filledAt: '2026-12-05T10:40:14.000Z',
+    },
+  ];
+  const render = (fills: typeof OPENING | null) =>
+    act(() => {
+      root.render(
+        <ProtectDialog
+          market={MARKET}
+          position={POSITION}
+          side="long"
+          owner={OWNER}
+          venueName="TEST Venue"
+          run={vi.fn()}
+          onClose={() => undefined}
+          fills={fills}
+        />,
+      );
+    });
+  const warning = () => host.querySelector('[data-testid="protection-lost-stop"]');
+
+  it('says the stop was cancelled while the position stayed open', () => {
+    mockProtections.list = [{ ...ARMED_STOP, status: 'cancelled' }];
+    render(OPENING);
+    expect(warning()?.textContent).toBe('No stop: your stop loss at 2,300 was cancelled while this position stayed open.');
+    expect(warning()?.getAttribute('role')).toBe('alert');
+  });
+
+  it('says nothing while a stop is armed, when the venue ended it with a position, or with no fills read', () => {
+    render(OPENING);
+    expect(warning()).toBeNull();
+    mockProtections.list = [{ ...ARMED_STOP, status: 'cancelled', cancelReason: 'position_closed' }];
+    render(OPENING);
+    expect(warning()).toBeNull();
+    mockProtections.list = [{ ...ARMED_STOP, status: 'cancelled' }];
+    render(null);
+    expect(warning()).toBeNull();
   });
 });

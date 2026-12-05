@@ -21,7 +21,9 @@ import { VenueSpotDesk } from './VenueSpotDesk';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const ASOF = '2026-12-04T00:00:00.000Z';
-const { held, run, preview, instant, settings, session, wallet } = vi.hoisted(() => ({
+const { held, run, preview, instant, settings, session, wallet, readBack } = vi.hoisted(() => ({
+  // The filled orders the desk reads back from the venue by client id.
+  readBack: { filled: [] as unknown[] },
   wallet: { status: 'connected', address: '0x1111111111111111111111111111111111111111', guard: null, sign: () => undefined },
   session: { api: { rest: () => new Promise(() => undefined) }, userId: null },
   // One settings record for every render, as the app's store gives: none set.
@@ -133,6 +135,10 @@ vi.mock('./instant', async (original) => ({
 vi.mock('../perps/desk-settings', async (original) => ({
   ...(await original<typeof import('../perps/desk-settings')>()),
   useDeskSettings: () => settings,
+}));
+vi.mock('./venue-order-reads', async (original) => ({
+  ...(await original<typeof import('./venue-order-reads')>()),
+  useFilledOrders: () => readBack.filled,
 }));
 // The chart's own order lines read the chart's owner values, not under test here.
 vi.mock('./VenueChartOrders', () => ({ VenueChartOrders: () => null }));
@@ -352,6 +358,61 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     expect(cards).toEqual([...SPOT_PANEL_TYPES]);
     for (const type of PERP_PANEL_TYPES.filter((t) => !SPOT_PANEL_TYPES.some((s) => s === t))) expect(cards).not.toContain(type);
     expect(document.querySelector<HTMLButtonElement>('[data-testid="perps-gallery-chart"]')?.disabled).toBe(true);
+  });
+
+  it('with filled orders and none open, Open orders is empty; Trade history lists the spot one, never the perpetual (#13538)', async () => {
+    expect(held.account!.orders).toEqual([]);
+    const perp = markets.find((m) => m.kind === 'perpetual')!;
+    // The order the recording rests on the market, read back as the venue reads it once filled.
+    const [rested] = (await recordedVenueAccount('J-cex-spot-01-hl-venue', { afterWrites: 2 })).orders;
+    const filled = (id: string, symbol: string) => ({
+      ...rested!,
+      venueClientOrderId: id,
+      symbol,
+      status: 'filled',
+      filled: rested!.amount,
+    });
+    readBack.filled = [filled('0xspot', market.symbol), filled('0xperp', perp.symbol)];
+    root = createRoot(host);
+    const mounted = root;
+    await act(async () => mounted.render(<VenueSpotDesk status={STATUS} market={market} markets={markets} />));
+    expect(document.querySelector('[data-testid="venue-open-orders"]')?.textContent).toContain('No open orders on the venue.');
+    expect(document.querySelectorAll('[data-testid="venue-open-orders"] [data-client-order-id]')).toHaveLength(0);
+    await chooseTab('Trade history');
+    const rows = [...document.querySelectorAll('[data-testid="venue-finished-orders"] [data-client-order-id]')];
+    expect(rows.map((r) => r.getAttribute('data-client-order-id'))).toEqual(['0xspot']);
+    readBack.filled = [];
+  });
+
+  it('on a phone, the part the desk opens on names its pair: the market strip sits above the parts, once (#13564)', async () => {
+    const page = Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number; height: number }): void };
+    const laptop = { width: window.innerWidth, height: window.innerHeight };
+    page.setViewport({ width: 390, height: 844 });
+    try {
+      await renderSpot();
+      const frame = document.querySelector('[data-testid="perps-frame"]')!;
+      expect(frame.classList.contains('pd-phone')).toBe(true);
+      expect(count('dk-ticker')).toBe(1);
+      const ticker = document.querySelector('[data-testid="dk-ticker"]')!;
+      expect(ticker.closest('[hidden]')).toBeNull();
+      expect(frame.contains(ticker)).toBe(false);
+      expect(document.querySelector('[data-testid="dk-pair"]')?.textContent).toBe(`${market.baseAsset}/${market.quoteAsset}`);
+      // The first text naming the pair on the page is that strip, as a person reading from the top meets it.
+      const named = [...document.querySelectorAll('strong, span, a, h1, h2, h3, p')].find(
+        (el) => el.childElementCount === 0 && el.textContent === `${market.baseAsset}/${market.quoteAsset}`,
+      );
+      expect(named?.getAttribute('data-testid')).toBe('dk-pair');
+    } finally {
+      page.setViewport(laptop);
+    }
+  });
+
+  it('wide, the market strip stays in the positions panel under the venue’s header', async () => {
+    await renderSpot();
+    const ticker = document.querySelector('[data-testid="dk-ticker"]')!;
+    expect(count('dk-ticker')).toBe(1);
+    expect(ticker.closest('[data-type="positions"]')).not.toBeNull();
+    expect(document.querySelector('.pd-phone-ticker')).toBeNull();
   });
 
   it('with no frame, draws today’s desk: one DeskTemplate, no frame and the account side as it was', async () => {

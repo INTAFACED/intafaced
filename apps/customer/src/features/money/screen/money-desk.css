@@ -1,0 +1,50 @@
+/*
+ * Money, Activity and Profit and loss on the trading desk's grammar (issue 13340). Layout only, on the kit's roles: the
+ * rows, heads, controls and faces are the kit's own parts; this sheet only places them. Unlayered, as the kit's sheets are.
+ */
+
+/* Activity: the filters are the desk's toolbar, each control the kit's height. No control shrinks below the width its
+   chosen value needs ("Newest first", "All accounts", a pasted address all read whole); a window too narrow for them all
+   wraps the row rather than clip a value. */
+@media (min-width: 64em) {
+  :root .money-filters {
+    flex-wrap: wrap;
+    align-items: flex-end;
+  }
+  :root .money-filters > * {
+    flex: 1 0 auto;
+    min-inline-size: 7rem;
+  }
+  :root .money-filters > :first-child {
+    flex-grow: 1.5;
+    min-inline-size: 9rem;
+  }
+  :root .money-filters > label:has(> input[type='checkbox']),
+  :root .money-filters > button {
+    flex: 0 0 auto;
+    min-inline-size: auto;
+    min-block-size: var(--lit-control-h);
+    white-space: nowrap;
+  }
+}
+
+/* "Group by tax effect" is a key of its own width, not a bar across the table. */
+:root .money-tax-effect > button {
+  align-self: flex-start;
+}
+
+/* Profit and loss: "Show these dates" stands on the fields' line at their height, and each section's head stands apart
+   from what follows it by the kit's item gap, as the desk's panel heads do. */
+:root .money-range {
+  align-items: flex-end;
+}
+:root .money-range > button {
+  block-size: var(--lit-control-h);
+  min-block-size: 0;
+}
+:root .money-pnl section > header {
+  margin-block-end: var(--lit-gap-item);
+}
+:root .money-pnl section + section {
+  margin-block-start: var(--lit-gap-section);
+}

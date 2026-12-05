@@ -251,8 +251,6 @@ export function assertKeyScopesAllowed(scopes: readonly string[]): void {
   }
 }
 
-// ── What a session is issued ─────────────────────────────────────────────────
-
 /**
  * THE SCOPES A NORMAL INTERACTIVE SESSION CARRIES.
  *
@@ -260,7 +258,7 @@ export function assertKeyScopesAllowed(scopes: readonly string[]): void {
  * it lives here rather than inside svc-identity so the services enforcing the
  * scopes and the service issuing them read from one file.
  *
- * ── The rule, stated once ───────────────────────────────────────────────────
+ * ── The rule, stated once
  *
  * A scope answers "is this account entitled to this class of action, at all".
  * The JURISDICTION_MATRIX answers "may this caller do it here, today, at this
@@ -282,7 +280,7 @@ export function assertKeyScopesAllowed(scopes: readonly string[]): void {
  * change is the refusal: "you lack a scope" instead of "you need verification
  * tier full", which is a dead end the UI cannot turn into an action.
  *
- * ── What that rule does NOT license ─────────────────────────────────────────
+ * ── What that rule does NOT license
  *
  * Everything absent from this list is absent for a stated reason, in
  * WITHHELD_FROM_SESSION below. The compiler enforces that the two together

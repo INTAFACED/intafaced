@@ -34,8 +34,8 @@
  *   - main is back (mainBack): no main run's re-run attempt is still going, the baseline's named run has its report, every
  *     other main run a row names has finished (with no report it is skipped by the verdict since 12 Nov, run 4084), and,
  *     when a row says the API rate limit was hit, the budget has VERDICT_CALLS left.
- * It runs after each Real-app journeys run on main ends (main-trust.yml post-merge, `prs`), so it follows main's
- * report coming back within minutes, and on the hourly `revive` tick after the main pass, for any other input outage.
+ * It runs on the hourly `revive` tick after the main pass (main-trust.yml); until 5 Dec 2026 it also ran after each
+ * journeys run on main, about 240 calls an hour of the workflow token's budget (intafaced#13595).
  *
  * A refused request (403, 429) stops the tick, never retried, and opens one issue (REFUSED_TITLE) when GitHub still takes it;
  * a spent hourly budget (remaining 0, with its reset: refusal.mjs budgetSpentUntil) stops it too, with no issue, since the
@@ -43,12 +43,12 @@
  *
  *   node tooling/ci/journeys-revive.mjs        main runs, then pull requests (GITHUB_REPOSITORY; DRY_RUN=1 writes nothing;
  *                                              CI sets GH_TOKEN, by hand it reads through gh: github-fetch.mjs)
- *   node tooling/ci/journeys-revive.mjs prs    pull requests only
  *   node tooling/ci/journeys-revive.mjs main   main runs only (after each CI run on main: GitHub's cron here runs late or never)
  *   node tooling/ci/journeys-revive.mjs held   open armed pull requests held only by main's reds that main has since lost
  *                                              get a fresh head (heldTick; FACTORY_APP_KEY, after each journeys run on main)
- *   node tooling/ci/journeys-revive.mjs held-checks   the same for a Customer Money browser checks red main has since lost
- *                                              (heldChecksTick; after each run of that check on main)
+ *   node tooling/ci/journeys-revive.mjs held-checks <workflow>   the same for a red of a HELD_CHECKS workflow main has since
+ *                                              lost (heldChecksTick; after each run of Customer Money browser checks, the
+ *                                              default, or each green CI run, on main)
  * Its tests: tooling/ci/journeys-revive.test.mjs.
  */
 import { runJobs } from './run-jobs.mjs';
@@ -455,7 +455,13 @@ async function freshHead(pr, said, io) {
  * 08:07 to 08:53 UTC on 4 Dec 2026 (#12870 with #12877, fixed by #13111); #12989 and #13070, red on that step alone since
  * 07:44, stayed held an hour after main recovered, until a person updated them (project-state#2548).
  */
-export const HELD_CHECKS = [{ workflow: 'Customer Money browser checks', file: 'customer-money-browser.yml', job: 'Money browser checks' }];
+export const HELD_CHECKS = [
+  { workflow: 'Customer Money browser checks', file: 'customer-money-browser.yml', job: 'Money browser checks' },
+  // CI's tests, read by test file (failedTestFiles). Planted: main red on the perp desk's live book test from #12953 (14:56
+  // UTC on 5 Dec) until #13823; 11 armed pull requests whose Tests and Tests a year ahead failed on that file alone stayed
+  // red after main had it fixed, each waiting for its builder to merge main (project-state#2548, 19:00 UTC).
+  { workflow: 'CI', file: 'ci.yml', reds: (jobs) => failedTestFiles(jobs) },
+];
 /** Pull requests are read for RECOVERY_HOURS after main recovers (on 4 Dec two were still held an hour after); later, an
  *  owner merges main by hand (AGENTS.md, How work flows 4), and the pass spends no reads on old recoveries. */
 export const RECOVERY_HOURS = 6;
@@ -470,12 +476,47 @@ export function failedStepsOf(jobs, job) {
   return red.flatMap((j) => (j.steps ?? []).filter((s) => s.conclusion === 'failure').map((s) => s.name));
 }
 
+/** CI's test shards (ci.yml `test-full`, `ahead`): today's names its failing files in a `Failing: …` step, a year
+ *  ahead's names none. */
+const CI_TESTS = /^Tests(?: a year ahead)? \((.+)\)$/;
+/** CI's roll-up of its jobs (ci.yml `CI jobs`): red whenever one of them is, never a red of its own. */
+const CI_ROLLUP = 'CI jobs';
+const FAIL_FILE = /\bFAIL\s+(\S+\.[cm]?[jt]sx?)(?=\s|$)/g;
+
+/**
+ * The test files a CI run's red names (package-relative, as vitest prints them), or null when a red there is one no file
+ * explains: a job other than the test shards and their roll-up, a shard naming no failing file, or a shard red a year
+ * ahead whose same shard passed today (a date's red, the run's own).
+ */
+export function failedTestFiles(jobs) {
+  const red = jobs.filter((j) => !GREEN.includes(j.conclusion) && j.name !== CI_ROLLUP);
+  if (red.some((j) => !CI_TESTS.test(j.name))) return null;
+  const files = new Set();
+  for (const j of red) {
+    const shard = CI_TESTS.exec(j.name)[1];
+    if (j.name.startsWith('Tests a year ahead ')) {
+      if (!red.some((t) => t.name === `Tests (${shard})`)) return null;
+      continue;
+    }
+    const named = (j.steps ?? [])
+      .filter((s) => s.name.startsWith('Failing: '))
+      .flatMap((s) => [...s.name.matchAll(FAIL_FILE)].map((m) => m[1].replace(/^\.\//, '')));
+    if (!named.length) return null;
+    for (const f of named) files.add(f);
+  }
+  return [...files].sort();
+}
+
+/** What a check's run is red on (its failed steps, or for CI its failing test files), or null for a red of its own. */
+const redsOf = (check, jobs) => (check.reds ? check.reds(jobs) : failedStepsOf(jobs, check.job));
+
 /**
  * Main's last recovery of a check, from its runs on main (finished, not cancelled or skipped, in the window): `recovered`,
- * its oldest green run after its newest red one, and `steps`, the steps its red runs since the green run before them
- * failed. null when main's newest such run is not green, or no red one is in the window.
+ * its oldest green run after its newest red one, and `steps`, what its red runs since the green run before them failed
+ * on (redsOf). null when main's newest such run is not green, or no red one is in the window. A recovery over
+ * RECOVERY_HOURS old reads no run's jobs: no pull request is read for it.
  */
-export async function mainRecovery({ repo, now, runs, io, job }) {
+export async function mainRecovery({ repo, now, runs, io, check }) {
   const since = now - WINDOW_HOURS * 3600_000;
   const done = runs
     .filter((r) => isMainRun(r, repo) && r.status === 'completed' && !['cancelled', 'skipped'].includes(r.conclusion))
@@ -484,9 +525,10 @@ export async function mainRecovery({ repo, now, runs, io, job }) {
   const lastRed = done.findIndex((r) => r.conclusion !== 'success');
   if (lastRed < 1) return null;
   const steps = new Set();
+  if (now - Date.parse(done[lastRed - 1].created_at) > RECOVERY_HOURS * 3600_000) return { recovered: done[lastRed - 1], steps };
   for (const r of done.slice(lastRed)) {
     if (r.conclusion === 'success') break;
-    for (const s of failedStepsOf(await io.jobs(r), job) ?? []) steps.add(s);
+    for (const s of redsOf(check, await io.jobs(r)) ?? []) steps.add(s);
   }
   return { recovered: done[lastRed - 1], steps };
 }
@@ -503,7 +545,7 @@ export async function heldChecksTick({ repo, now, io, check = HELD_CHECKS[0] }) 
   const out = [];
   // Main first: with no recovery in the window (most passes), one read and no pull request is read. The workflow token's
   // hourly budget is shared with the seal, and was spent twice on 4 Dec (#13213).
-  const main = await mainRecovery({ repo, now, runs: await io.checkRuns(check.file), io, job: check.job });
+  const main = await mainRecovery({ repo, now, runs: await io.checkRuns(check.file), io, check });
   if (!main) return [`main's newest ${check.workflow} run is not green, or none was red in the window: nothing read`];
   if (now - Date.parse(main.recovered.created_at) > RECOVERY_HOURS * 3600_000)
     return [`main recovered in run ${main.recovered.run_number}, over ${RECOVERY_HOURS} h ago: nothing read`];
@@ -548,9 +590,11 @@ export async function heldChecksTick({ repo, now, io, check = HELD_CHECKS[0] }) 
       );
       continue;
     }
-    const steps = failedStepsOf(await io.jobs(run), check.job);
+    const steps = redsOf(check, await io.jobs(run));
     if (!steps?.length) {
-      out.push(`${said}: its own red (${steps ? 'no failed step' : 'another job'}), left as it is`);
+      out.push(
+        `${said}: its own red (${steps ? 'no failed step' : check.reds ? 'another job, or a red no failing test file explains' : 'another job'}), left as it is`,
+      );
       continue;
     }
     if (Date.parse(run.created_at) >= Date.parse(main.recovered.created_at)) {
@@ -785,8 +829,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit(1);
   }
   const mode = process.argv[2] ?? 'all';
-  if (!['all', 'main', 'prs', 'held', 'held-checks'].includes(mode)) {
-    console.error(`✖ journeys-revive: unknown mode ${mode} (all, main, prs, held or held-checks)`);
+  if (!['all', 'main', 'held', 'held-checks'].includes(mode)) {
+    console.error(`✖ journeys-revive: unknown mode ${mode} (all, main, held or held-checks)`);
+    process.exit(1);
+  }
+  // held-checks reads the check named after it (main-trust.yml passes the workflow that finished on main).
+  const check = HELD_CHECKS.find((c) => c.workflow === (process.argv[3] || HELD_CHECKS[0].workflow));
+  if (mode === 'held-checks' && !check) {
+    console.error(`✖ journeys-revive: no held check is named ${process.argv[3]} (${HELD_CHECKS.map((c) => c.workflow).join(', ')})`);
     process.exit(1);
   }
   // The held pass updates branches with an App token (a branch updated with GITHUB_TOKEN starts no workflow, so its
@@ -811,16 +861,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       return;
     }
     if (mode === 'held-checks') {
-      const lines = await heldChecksTick({ repo, now: Date.now(), io });
-      console.log(
-        lines.length ? lines.join('\n') : `no open armed pull request is held by a ${HELD_CHECKS[0].workflow} red main has since lost`,
-      );
+      const lines = await heldChecksTick({ repo, now: Date.now(), io, check });
+      console.log(lines.length ? lines.join('\n') : `no open armed pull request is held by a ${check.workflow} red main has since lost`);
       return;
     }
-    if (mode !== 'prs') {
-      const lines = await tick({ repo, now: Date.now(), io, lazy: mode === 'main' });
-      console.log(lines.length ? lines.join('\n') : 'every finished journeys run on main in the window has a report');
-    }
+    const main = await tick({ repo, now: Date.now(), io, lazy: mode === 'main' });
+    console.log(main.length ? main.join('\n') : 'every finished journeys run on main in the window has a report');
     if (mode === 'main') return;
     const lines = await prTick({ repo, now: Date.now(), io });
     console.log(lines.length ? lines.join('\n') : 'no pull request journeys run in the window is red only on the verdict');

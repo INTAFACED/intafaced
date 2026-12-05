@@ -15,7 +15,7 @@ test('desk: four indicators over the price each have their own colour, name and 
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
   await routeDeskSettings(page);
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDemoWallet(page, { signedIn: true });
   const chart = page.getByTestId('perps-chart');
   for (const name of ['Simple moving average', 'Exponential moving average', 'Volume-weighted average price', 'Bollinger Bands']) {

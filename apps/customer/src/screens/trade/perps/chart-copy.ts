@@ -4,6 +4,9 @@ import { defineCopy } from '../../../shared/i18n';
 export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Last price': 'Last price',
   'No print': 'No trades on the venue',
+  'Older reading': 'Reading older candles…',
+  'Older failed': 'Older candles could not be read. Drag back to try again.',
+  'Older ended': 'The venue has no older candles.',
   Change: '{diff} ({pct})',
   'Change no pct': '{diff}',
   'Day window': '24h',
@@ -92,6 +95,9 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   Short: 'Short',
   'Ticket long': 'Set the ticket to long on {symbol}',
   'Ticket short': 'Set the ticket to short on {symbol}',
+  'Long limit': 'Long limit',
+  'Ticket long limit': 'Set the ticket to a long limit on {symbol} at {price}',
+  'Long limit unread': 'No limit price: the book is not read from the venue',
   'Ladder size': 'Order size from the book ({base})',
   'Less size': 'Less {base}',
   'More size': 'More {base}',
@@ -121,4 +127,6 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Low line': 'Low',
   'Option order lines': 'Option orders on this chart',
   'Option order line': '{contract} at {price}',
+  'Account lines': 'Your position and orders on this chart',
+  'Account line': '{title} at {price}',
 });

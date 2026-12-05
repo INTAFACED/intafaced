@@ -4,18 +4,16 @@ import './exchange-desk.css';
 import './venue-widgets.css';
 import { usePreferences } from '../../../shared/preferences';
 import { maintenanceOf } from '../../../shared/market-maintenance';
-import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { useVenueBest } from '../../../features/trade/venue/live-reads';
 import { draftId, keys, type OrderIntent, type VenueMarket, type VenueOrder, type VenueUp } from '../../../features/trade/venue-api';
 import {
   ReadProblem,
-  VENUE_POLL_MS,
   VenueHeader,
   heldKeys,
   heldTags,
   useOwner,
   useVenueAccount,
   useVenueActions,
-  useVenueApi,
   word,
   type ActionResult,
 } from '../../../features/trade/venue/VenueKit';
@@ -59,7 +57,7 @@ import { VenueSideForm, type TicketHandle } from './VenueSideForm';
 import { useTicketRates } from './use-ticket-rates';
 import { VenueDeskTicker, venueMaintenanceLine } from './VenueDeskTicker';
 import { PendingCheck } from './VenuePending';
-import { useCancelledOrders, useFilledOrders } from './venue-order-reads';
+import { finishedSpotOrders, useCancelledOrders, useFilledOrders } from './venue-order-reads';
 import type { DeskFrame } from '../futures/VenueFuturesDesk';
 import { SpotDeskFrame, SpotTables } from './VenueSpotParts';
 
@@ -80,7 +78,6 @@ export function VenueSpotDesk({
   const v = venueCopy.useCopy().t;
   const d = deskCopy.useCopy().t;
   const owner = useOwner();
-  const venue = useVenueApi();
   const account = useVenueAccount(owner);
   const { run, resend, keptSignature } = useVenueActions(owner);
   const access = useTradeAccess();
@@ -119,13 +116,13 @@ export function VenueSpotDesk({
   const [settledKeys, setSettledKeys] = useState<string[]>([]);
   const tags = useMemo(() => (owner ? heldTags(owner) : null), [owner]);
   const tagOf = (clientOrderId: string) => tags?.get(clientOrderId);
-  const best = useVenueRead((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
+  const best = useVenueBest(market.symbol);
   const cancelled = useCancelledOrders(owner, [
     ...cancelledKeys,
     ...cancelledElsewhere.map((clientOrderId) => ({ key: '', clientOrderId })),
   ]);
   // The orders behind the venue's own fills on this market (newest last), and any this page placed: the filled ones
-  // stay listed, Filled, read from the venue by client id.
+  // are listed under Trade history, Filled, read from the venue by client id.
   const filledIds = [
     ...new Set([
       ...(account.fills.data?.value ?? [])
@@ -136,6 +133,7 @@ export function VenueSpotDesk({
     ]),
   ];
   const filled = useFilledOrders(owner, filledIds, account.openOrders.data?.value ?? null, cancelledKeys);
+  const finished = finishedSpotOrders([...cancelled, ...filled], markets);
   // The owner's market price protection, as svc-trade answers it with the venue's best prices; blank refuses a market order.
   const cap = best.data?.slippageCapBps ?? null;
   // A market order needs both owner values: the price protection and the spread limit. Either blank: "protection not set".
@@ -427,6 +425,7 @@ export function VenueSpotDesk({
                   activeType === 'market' && cap?.known ? slippageLimit(side, best.data?.value ?? null, cap.value, market.tickSize) : null
                 }
                 bid={bestBid}
+                ask={bestAsk}
                 sizeUnit={sizeUnit}
                 capSet={capSet}
                 run={run}
@@ -453,12 +452,13 @@ export function VenueSpotDesk({
         balances={account.balances.data}
         onDeposit={() => setDialog('deposit')}
         onWithdraw={() => setDialog('withdraw')}
-        onFlatten={(amount) => {
+        onFlatten={(amount, left) => {
           setType('market');
           setTicketSide('sell');
           flattenHandle.current?.flatten(
             amount,
             cap?.known ? slippageLimit('sell', best.data?.value ?? null, cap.value, market.tickSize) : null,
+            left,
           );
         }}
         withdrawal={owner && withdrawalNonce ? <WithdrawalTracker owner={owner} nonce={withdrawalNonce} /> : null}
@@ -490,7 +490,7 @@ export function VenueSpotDesk({
       {rules}
     </div>
   );
-  const orderReads = { status, market, markets, owner, account, run, cancel, cancelled, filled, tagOf };
+  const orderReads = { status, market, markets, owner, account, run, cancel, finished, tagOf };
   const bottom = (
     <SpotTables
       orders={orderReads}

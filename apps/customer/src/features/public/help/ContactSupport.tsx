@@ -17,9 +17,11 @@ export function ContactSupport({ context = 'general' }: { context?: 'general' | 
       <aside data-testid="contact-card" className="lt-stack" aria-labelledby="contact-title">
         <h2 id="contact-title">{copy.t('titleSignedIn')}</h2>
         <p className="lt-hint">{copy.t('bodySignedIn')}</p>
-        <a className="lt-button lt-button-primary" href="/support">
-          {copy.t('openDesk')}
-        </a>
+        <div className="lt-actions">
+          <a className="lt-button lt-button-secondary" href="/support">
+            {copy.t('openDesk')}
+          </a>
+        </div>
       </aside>
     );
   const to = contact.email;
@@ -42,9 +44,11 @@ export function ContactSupport({ context = 'general' }: { context?: 'general' | 
       <p role="note">{copy.t('neverShare')}</p>
       {to ? (
         <>
-          <a className="lt-button lt-button-primary" href={supportMailto(to, subject, copy.t('mailBody'))}>
-            {copy.t('write')}
-          </a>
+          <div className="lt-actions">
+            <a className="lt-button lt-button-secondary" href={supportMailto(to, subject, copy.t('mailBody'))}>
+              {copy.t('write')}
+            </a>
+          </div>
           <p className="lt-hint">
             {copy.t('addressLabel')} <span lang="zxx">{to}</span>
           </p>

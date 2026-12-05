@@ -30,6 +30,7 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'venueFee',
   'builderFee',
   'realisedPnl',
+  'positionBefore',
   'size',
   'entryPrice',
   'markPrice',
@@ -192,6 +193,7 @@ const DATE_FIELDS: ReadonlySet<string> = new Set([
   'settledAt',
   'validUntil',
   'since',
+  'openBefore',
   'lastOracleUpdateAt',
   'reopensAt',
   // UserVenueMarketEvent and UserVenueSettlement (J-derivatives-27 #9 #10)
