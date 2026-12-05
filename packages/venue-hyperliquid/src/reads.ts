@@ -35,6 +35,7 @@ import {
   type VenueCandle,
   type VenueCandleInterval,
   type VenuePrint,
+  type VenueFundingRow,
   type VenueFeeStatus,
   type VenueFeeTier,
   type VenueOrderStatus,
@@ -58,6 +59,7 @@ import {
   type HlBook,
   type HlBookLevel,
   type HlMarket,
+  HOUR_MS,
   type HyperliquidTestnetOptions,
   type Json,
 } from './core.js';
@@ -129,6 +131,11 @@ const HL_CANDLE_INTERVALS: ReadonlySet<VenueCandleInterval> = new Set([
 function mainDexOpenInterest(m: HlMarket, openInterests: ReadonlyMap<string, Amount>): UserVenueMarket['openInterest'] {
   const size = m.kind === 'perpetual' && m.dex === null ? openInterests.get(m.coin) : undefined;
   return size === undefined ? { known: false } : { known: true, value: { size, capSize: null } };
+}
+
+function firstChargeAfter(nowMs: number, publishedMs: number, intervalMs: number): Date {
+  const chargesSincePublished = Math.max(0, Math.floor((nowMs - publishedMs) / intervalMs) + 1);
+  return new Date(publishedMs + chargesSincePublished * intervalMs);
 }
 
 /** The zero address: every account with no volume of its own shares its fee schedule. */
@@ -251,9 +258,11 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         const f = Array.isArray(own) && own[1] && typeof own[1] === 'object' && !Array.isArray(own[1]) ? own[1] : null;
         if (!f || typeof f.fundingRate !== 'string' || typeof f.nextFundingTime !== 'number' || typeof f.fundingIntervalHours !== 'number')
           continue;
+        if (f.fundingIntervalHours <= 0) continue;
         const rate = this.figure(() => amt(f.fundingRate, 'fundingRate'), `funding for ${row[0]}`);
         if (rate === undefined) continue;
-        fundings.set(row[0], { rate, intervalSeconds: f.fundingIntervalHours * 3600, nextFundingAt: new Date(f.nextFundingTime) });
+        const nextFundingAt = firstChargeAfter(this.clock().getTime(), f.nextFundingTime, f.fundingIntervalHours * HOUR_MS);
+        fundings.set(row[0], { rate, intervalSeconds: f.fundingIntervalHours * 3600, nextFundingAt });
       }
     }
     return { marks, fundings, openInterests };
@@ -500,6 +509,31 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     });
     rows.sort((x, y) => y.tradedAt.getTime() - x.tradedAt.getTime());
     return this.asOf(rows.slice(0, limit), rows[0]?.tradedAt.getTime());
+  }
+
+  /**
+   * `UserVenue.fundingHistory`: the funding the venue published on the perpetual `symbol` at each settled interval since
+   * `since` (`fundingHistory`), oldest first: `fundingRate` the period's signed rate, `premium` the period's premium as it
+   * published it. One page: the venue answers at most `FUNDING_PAGE_CAP` rows from `since`, so a window wider than that
+   * (some 20 days of hourly rows) ends early, never filled with rows of ours. `not_offered` for a spot market (it pays no funding),
+   * `unknown_market` for a symbol it does not list.
+   */
+  async fundingHistory(symbol: string, since: Date): Promise<AsOf<readonly VenueFundingRow[]>> {
+    const m = await this.market(symbol);
+    if (m.kind !== 'perpetual') throw refusal(this.venue.id, 'not_offered', `${symbol} is not a perpetual: it pays no funding`);
+    const sinceMs = since.getTime();
+    const rows = arr(await this.info({ type: 'fundingHistory', coin: m.coin, startTime: sinceMs }), 'fundingHistory').flatMap((raw) => {
+      const r = obj(raw, 'fundingHistory[]');
+      const at = int(r.time, 'funding time');
+      if (at < sinceMs) return [];
+      return {
+        fundingAt: new Date(at),
+        rate: amt(r.fundingRate, 'fundingRate'),
+        premium: typeof r.premium === 'string' ? amt(r.premium, 'premium') : null,
+      };
+    });
+    rows.sort((x, y) => x.fundingAt.getTime() - y.fundingAt.getTime());
+    return this.asOf(rows);
   }
 
   /**
