@@ -209,7 +209,7 @@ function render(events?: DeskEvents, orders: DeskOrderDefaults = {}) {
   // As /trade/perps draws it (perps/index.tsx): its own desk ticket.
   act(() =>
     mounted.render(
-      <DeskViewProvider value={{ hideBalances: false, orders, perpDeskTicketBeforeCutover: true, events }}>
+      <DeskViewProvider value={{ hideBalances: false, orders, events }}>
         <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />
       </DeskViewProvider>,
     ),

@@ -56,10 +56,7 @@ afterEach(() => {
 });
 
 describe('History on the perp desk (J-derivatives-01 #11)', () => {
-  it.each([
-    ['the blotter', undefined],
-    ['the new perp desk', { onTrade: () => {} }],
-  ])('%s keeps the closed position at its own fees while a new position on the same market is open', async (_, desk) => {
+  it('keeps the closed position at its own fees while a new position on the same market is open', async () => {
     // Open 0.053 long, close 40% and then the rest, then open a new 0.053 long, as the desk walk did.
     const fills = [
       fill({ side: 'buy', venueFee: '0.0715', builderFee: '0.0079', filledAt: '2026-11-30T10:00:00.000Z' }),
@@ -101,7 +98,7 @@ describe('History on the perp desk (J-derivatives-01 #11)', () => {
           onBreakeven={() => {}}
           breakevenBusy={false}
           breakevenNote={() => null}
-          desk={desk}
+          desk={{ onTrade: () => {} }}
         />,
       ),
     );
