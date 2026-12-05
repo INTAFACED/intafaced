@@ -271,7 +271,12 @@ function Statement() {
           {job ? (
             <p data-testid={job.status === 'failed' ? 'dk-note--bad' : undefined} className={NOTE[job.status]} role="status">
               {job.status === 'finished' && job.rows
-                ? t('Statement ready', { orders: job.rows.orders, trades: job.rows.trades, ledger: job.rows.ledger, id: job.id })
+                ? t('Statement ready', {
+                    orders: t('Statement orders', { count: job.rows.orders }),
+                    trades: t('Statement trades', { count: job.rows.trades }),
+                    ledger: t('Statement balance changes', { count: job.rows.ledger }),
+                    id: job.id,
+                  })
                 : job.status === 'failed'
                   ? t('Statement too large')
                   : t('Statement pending')}

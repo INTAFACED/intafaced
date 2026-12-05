@@ -74,13 +74,10 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
       ['/bank/business', true],
     ],
     Trade: [
-      ['/trade'],
-      ['/trade/spot/BTC-USDT'],
+      ['/trade/futures'],
       ['/trade/buy'],
       ['/trade/convert'],
-      ['/trade/futures?open=account'],
       ['/trade/margin', true],
-      ['/trade/futures', true],
       ['/trade/options', true],
       ['/trade/copy', true],
       ['/trade/bots', true],
@@ -124,9 +121,14 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
   await page.goto('/bank');
   await expect(page).toHaveURL(/\/bank$/);
   await expect(page.locator('main h1').first()).toHaveText('Bank');
+  // Its own Overview: the Bank's overview room, whose rooms list names this page Overview.
+  await expect(page.locator('main [data-template="overview"]').first()).toBeVisible();
+  const bankRooms = page.getByRole('navigation', { name: 'Bank rooms', exact: true });
+  await expect(bankRooms.getByRole('link', { name: 'Overview', exact: true })).toHaveAttribute('href', '/bank');
   await page.goto('/money');
   await expect(page).toHaveURL(/\/money$/);
   await expect(page.locator('main h1').first()).not.toHaveText('Bank');
+  await expect(page.getByRole('navigation', { name: 'Bank rooms', exact: true })).toHaveCount(0);
 
   // Simple: the same rows in every door, the advanced ones under their own Advanced heading.
   await chooseLayout(page, 'Simple');
@@ -251,6 +253,23 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
   for (const href of Object.keys(BLOCKED).filter((path) => BLOCKED[path].verify)) {
     await page.goto(href);
     await expect(page.locator('main [data-refusal="verify"]').first(), `${href} names verification as what it waits for`).toBeVisible();
+  }
+
+  // Rooms Trade's dropdown no longer lists stay reachable by address and by search. The trading account is a panel of the
+  // workspace and the spot desk opens from its market, so search finds them by the workspace and by the market.
+  const LEFT_THE_MENU = [
+    ['/trade', 'Markets'],
+    ['/trade/futures', 'Futures'],
+    ['/trade/futures?open=account', 'Futures'],
+    ['/trade/spot/BTC-USDT', 'BTC/USDT'],
+  ];
+  for (const [href, name] of LEFT_THE_MENU) {
+    await page.goto(href);
+    await expect(page, `${href} by address`).toHaveURL(new RegExp(`${escape(href.split('?')[0])}(\\?|$)`));
+    await expect(page.locator('main'), `${href} by address`).not.toBeEmpty();
+    await page.goto('/home');
+    const panel = await search(page, name);
+    await expect(panel.getByRole('option', { name: new RegExp(`^${escape(name)}`) }).first(), `${name} (${href}) by search`).toBeVisible();
   }
 
   // On a phone the same five doors sit in the bottom bar, in the same order, More included.

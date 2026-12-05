@@ -1,12 +1,32 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Eye, EyeOff, Lock, LockOpen, Trash2 } from 'lucide-react';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { Button } from '@intafaced/ui/lit';
+import { usePreferences } from '../../../shared/preferences';
+import { zoneName } from '../../trade/desk/time';
 import { drawingsCopy, drawingsMessages } from './copy';
 import { isVisible, SIZE_DEFAULT, TEXT_SIZES, TONES, type Drawing, type Tone } from './model';
 import type { DrawingsApi } from './useDrawings';
 
 type Translate = (key: keyof typeof drawingsMessages, vars?: Record<string, string>) => string;
 
-/** A bar time as the chart's own axis reads it: UTC, to the minute. */
-export const barTimeText = (seconds: number): string => `${new Date(seconds * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+function barTimeText(seconds: number, timeZone: string | undefined): string {
+  const parts = dateTimeFormatter(
+    {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZoneName: 'short',
+      timeZone,
+    },
+    'en-CA',
+  ).formatToParts(seconds * 1000);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((one) => one.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}-${part('day')} ${part('hour')}:${part('minute')} ${part('timeZoneName')}`;
+}
 
 /**
  * Every drawing on the chart, with its bar times and decimal prices, so a test can read the exact stored values. The
@@ -21,8 +41,12 @@ export function ObjectTree({ api, onIndicatorsSlot }: { api: DrawingsApi; onIndi
   return (
     <section className="dw-tree" aria-label={t('Object tree')} data-testid="object-tree">
       <h2 className="dw-tree-title">{t('Object tree')}</h2>
-      <p className="dw-note">{t('Object tree lead')}</p>
-      {onIndicatorsSlot ? <div className="dw-tree-slot" ref={onIndicatorsSlot} /> : null}
+      {onIndicatorsSlot ? (
+        <>
+          <p className="dw-note">{t('Object tree lead')}</p>
+          <div className="dw-tree-slot" ref={onIndicatorsSlot} />
+        </>
+      ) : null}
 
       {drawings.length === 0 ? <p className="dw-note">{t('Object tree empty')}</p> : null}
 
@@ -76,7 +100,8 @@ function DrawingRow({
   const name = t('Drawing name', { kind, n: String(number) });
   const selected = api.selectedId === drawing.id;
   const [levelText, setLevelText] = useState<string | null>(null);
-  const points = drawing.points.map((p) => `${barTimeText(p.time)} · ${p.price}`).join(' | ');
+  const zone = zoneName(usePreferences().timeZone);
+  const points = drawing.points.map((p) => `${barTimeText(p.time, zone)} · ${p.price}`).join(' | ');
   const figures = api.figures(drawing);
   const hasLevels = drawing.kind === 'fib' || drawing.kind === 'fibExtension';
   const hasText = drawing.kind === 'text';
@@ -101,105 +126,109 @@ function DrawingRow({
       </label>
       <button type="button" className="dw-row-name" aria-pressed={selected} onClick={() => api.select(selected ? null : drawing.id)}>
         {name}
-        {drawing.locked ? <span className="lt-muted"> {t('Locked')}</span> : null}
-        {!visible ? <span className="lt-muted"> {t('Hidden')}</span> : null}
       </button>
-      <span className="dw-note" data-testid="drawing-pane">
-        {drawing.pane ? t('On pane', { n: String(drawing.pane) }) : t('On price pane')}
-      </span>
-      <span className="dw-points" data-testid="drawing-points">
-        {points}
-      </span>
-      {figures.length > 0 ? (
-        <ul className="dw-figures" data-testid="drawing-figures">
-          {figures.map((line, i) => (
-            <li key={`${i}-${line}`}>{line}</li>
-          ))}
-        </ul>
-      ) : null}
-      <div className="dw-row-actions">
-        <button type="button" className="dw-link" onClick={() => api.setHidden(drawing.id, !drawing.hidden)}>
-          {drawing.hidden ? t('Show drawing') : t('Hide drawing')}
-        </button>
-        <button type="button" className="dw-link" onClick={() => api.setLocked(drawing.id, !drawing.locked)}>
-          {drawing.locked ? t('Unlock drawing') : t('Lock drawing')}
-        </button>
-        <button type="button" className="dw-link" disabled={drawing.locked} onClick={() => api.remove(drawing.id)}>
-          {t('Delete drawing')}
-        </button>
+      <div className="dw-keys">
+        <RowKey label={drawing.hidden ? t('Show drawing') : t('Hide drawing')} onClick={() => api.setHidden(drawing.id, !drawing.hidden)}>
+          {!drawing.hidden ? <Eye size={14} aria-hidden /> : <EyeOff size={14} aria-hidden />}
+        </RowKey>
+        <RowKey label={drawing.locked ? t('Unlock drawing') : t('Lock drawing')} onClick={() => api.setLocked(drawing.id, !drawing.locked)}>
+          {drawing.locked ? <Lock size={14} aria-hidden /> : <LockOpen size={14} aria-hidden />}
+        </RowKey>
+        <RowKey label={t('Delete drawing')} disabled={drawing.locked} onClick={() => api.remove(drawing.id)}>
+          <Trash2 size={14} aria-hidden />
+        </RowKey>
       </div>
-      {hasText ? (
-        <label className="dw-inline">
-          <span>{t('Text label')}</span>
-          <input
-            key={`text-${drawing.id}-${drawing.text ?? ''}`}
-            defaultValue={drawing.text ?? ''}
-            maxLength={120}
-            disabled={drawing.locked}
-            onBlur={(event) => {
-              if (event.currentTarget.value !== (drawing.text ?? '')) api.setText(drawing.id, event.currentTarget.value);
-            }}
-          />
-        </label>
-      ) : null}
-      {hasText ? (
-        <div className="dw-inline">
-          <label>
-            <span>{t('Text size label')}</span>
-            <select
-              value={String(drawing.size ?? SIZE_DEFAULT)}
-              disabled={drawing.locked}
-              onChange={(event) => api.setSize(drawing.id, Number(event.target.value))}
-            >
-              {TEXT_SIZES.map((size) => (
-                <option key={size} value={String(size)}>
-                  {t('Text size option', { size: String(size) })}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>{t('Text colour label')}</span>
-            <select
-              value={drawing.tone}
-              disabled={drawing.locked}
-              onChange={(event) => api.setTone(drawing.id, event.target.value as Tone)}
-            >
-              {TONES.map((tone) => (
-                <option key={tone} value={tone}>
-                  {t(`Colour ${tone}` as keyof typeof drawingsMessages)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      ) : null}
-      {hasLevels ? (
-        <div className="dw-inline">
-          <label>
-            <span>{t('Levels label')}</span>
+      <div className="dw-more">
+        <span className="dw-note" data-testid="drawing-pane">
+          {drawing.pane ? t('On pane', { n: String(drawing.pane) }) : t('On price pane')}
+        </span>
+        <span className="dw-points" data-testid="drawing-points">
+          {points}
+        </span>
+        {figures.length > 0 ? (
+          <ul className="dw-figures" data-testid="drawing-figures">
+            {figures.map((line, i) => (
+              <li key={`${i}-${line}`}>{line}</li>
+            ))}
+          </ul>
+        ) : null}
+        {hasText ? (
+          <label className="dw-inline">
+            <span>{t('Text label')}</span>
             <input
-              value={levelText ?? (drawing.levels ?? []).join(', ')}
+              key={`text-${drawing.id}-${drawing.text ?? ''}`}
+              defaultValue={drawing.text ?? ''}
+              maxLength={120}
               disabled={drawing.locked}
-              onChange={(event) => setLevelText(event.target.value)}
+              onBlur={(event) => {
+                if (event.currentTarget.value !== (drawing.text ?? '')) api.setText(drawing.id, event.currentTarget.value);
+              }}
             />
           </label>
-          <button
-            type="button"
-            className="dw-link"
-            disabled={drawing.locked || levelText === null}
-            onClick={() => {
-              api.setLevels(
-                drawing.id,
-                (levelText ?? '').split(',').filter((v) => v.trim() !== ''),
-              );
-              setLevelText(null);
-            }}
-          >
-            {t('Save levels')}
-          </button>
-        </div>
-      ) : null}
+        ) : null}
+        {hasText ? (
+          <div className="dw-inline">
+            <label>
+              <span>{t('Text size label')}</span>
+              <select
+                value={String(drawing.size ?? SIZE_DEFAULT)}
+                disabled={drawing.locked}
+                onChange={(event) => api.setSize(drawing.id, Number(event.target.value))}
+              >
+                {TEXT_SIZES.map((size) => (
+                  <option key={size} value={String(size)}>
+                    {t('Text size option', { size: String(size) })}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>{t('Text colour label')}</span>
+              <select
+                value={drawing.tone}
+                disabled={drawing.locked}
+                onChange={(event) => api.setTone(drawing.id, event.target.value as Tone)}
+              >
+                {TONES.map((tone) => (
+                  <option key={tone} value={tone}>
+                    {t(`Colour ${tone}` as keyof typeof drawingsMessages)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        ) : null}
+        {hasLevels ? (
+          <div className="dw-inline">
+            <label>
+              <span>{t('Levels label')}</span>
+              <input
+                value={levelText ?? (drawing.levels ?? []).join(', ')}
+                disabled={drawing.locked}
+                onChange={(event) => setLevelText(event.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className="dw-link"
+              disabled={drawing.locked || levelText === null}
+              onClick={() => {
+                api.setLevels(
+                  drawing.id,
+                  (levelText ?? '').split(',').filter((v) => v.trim() !== ''),
+                );
+                setLevelText(null);
+              }}
+            >
+              {t('Save levels')}
+            </button>
+          </div>
+        ) : null}
+      </div>
     </li>
   );
+}
+
+function RowKey({ label, ...rest }: { label: string; disabled?: boolean; onClick: () => void; children: ReactNode }) {
+  return <Button tone="bare" className="dw-key" aria-label={label} title={label} {...rest} />;
 }
