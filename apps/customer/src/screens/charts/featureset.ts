@@ -34,7 +34,7 @@ export interface ChartFeatureset {
  */
 const NO_VENUE_DATA: readonly StudyKind[] = ['open-interest', 'on-chain', 'volume-delta', 'volume-profile'];
 
-export const CHART_DESKS = ['workbench', 'spot-desk', 'perp-desk'] as const;
+const CHART_DESKS = ['workbench', 'spot-desk', 'perp-desk'] as const;
 export type ChartDesk = (typeof CHART_DESKS)[number];
 
 export const FEATURESETS: Readonly<Record<ChartDesk, ChartFeatureset>> = {

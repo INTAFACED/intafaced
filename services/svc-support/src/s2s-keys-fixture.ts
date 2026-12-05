@@ -13,7 +13,7 @@ export const SECRET = randomBytes(24).toString('hex');
 export type S2s = { signer: ServiceSigner; mode: ServiceAuthMode };
 export type Sent = { url: URL; method: string; headers: Record<string, string>; body: string };
 
-export function makeKeys(audience: ServiceName) {
+function makeKeys(audience: ServiceName) {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const pkcs8 = privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url');
   const x = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url');
@@ -26,7 +26,7 @@ export function makeKeys(audience: ServiceName) {
 }
 
 /** A fetch that records the request and answers 200 with an empty JSON object. */
-export function recorder(): { fetchImpl: typeof fetch; sent: Sent[] } {
+function recorder(): { fetchImpl: typeof fetch; sent: Sent[] } {
   const sent: Sent[] = [];
   const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
     sent.push({
@@ -40,7 +40,7 @@ export function recorder(): { fetchImpl: typeof fetch; sent: Sent[] } {
   return { fetchImpl, sent };
 }
 
-export function judged(s: Sent, verifier: ReturnType<typeof createServiceVerifier>, mode?: ServiceAuthMode) {
+function judged(s: Sent, verifier: ReturnType<typeof createServiceVerifier>, mode?: ServiceAuthMode) {
   return verifyServiceRequest(
     { method: s.method, url: s.url.pathname + s.url.search, headers: s.headers, body: s.body },
     { verifier, legacySecret: SECRET, mode },
