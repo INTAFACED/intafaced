@@ -56,6 +56,34 @@
   color: var(--muted);
 }
 
+/* The top bar's and the panel heads' keys at the redesign's own measures, read from its code (issue 13767): the shown layout
+   tab padded at its start alone, the tab's menu glyph 24 square, New layout and every icon key 32 square, Add panel
+   padded 12 across, all with corners of 4. */
+:where(.rd) .tab-pill--active {
+  padding-inline-start: 0;
+}
+:where(.rd) .tab-pill--active .tab-main {
+  padding-inline: 0.8571rem 0;
+}
+:where(.rd) .tab-pill .tab-glyph {
+  width: 1.7143rem;
+  height: 1.7143rem;
+  border-radius: 0.2857rem;
+}
+:where(.rd) :is(.pd-add .plus-btn, .topbar .topbar-icon, .widget-chrome .chrome-btn) {
+  width: 2.2857rem;
+  height: 2.2857rem;
+  border-radius: 0.2857rem;
+}
+:where(.rd) .topbar .add-widget {
+  padding-inline: 0.8571rem;
+  border-radius: 0.2857rem;
+}
+/* A panel head's market search: the redesign's search key, sitting where the head puts it. */
+:where(.rd) .pdm-head .chrome-search {
+  margin-inline-start: 0;
+}
+
 /* What the desk adds to the redesign's parts. */
 :where(.rd) .topbar-place {
   display: contents;
@@ -77,8 +105,8 @@
 }
 /* The app's own keys in this bar: the notifications at the icons' measure, the account as the redesign's round one. */
 :where(.rd) .topbar .tb-icon-button {
-  inline-size: 2.4286rem;
-  block-size: 2.4286rem;
+  inline-size: 2.2857rem;
+  block-size: 2.2857rem;
   color: color-mix(in srgb, var(--lit-text-1) 56%, var(--lit-text-2));
 }
 :where(.rd) .topbar-account {
@@ -104,6 +132,11 @@
   inline-size: 2.2857rem;
   block-size: 2.2857rem;
   background: color-mix(in srgb, var(--lit-text-1) 89%, var(--lit-solid-bg-raised));
+  color: var(--lit-text-3);
+}
+/* Under the pointer and while pressed the account changes its fill alone, as the redesign's does: its icon and edge stay. */
+:where(.rd) .topbar .topbar-account .tb-account > .tb-icon-button:is(:hover, :active, [aria-expanded='true']) {
+  background-color: color-mix(in srgb, var(--lit-text-1) 89%, var(--lit-solid-bg-raised));
   color: var(--lit-text-3);
 }
 :where(.rd) .topbar .tb-links-key {
