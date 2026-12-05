@@ -38,7 +38,10 @@ test.only('probe 13171', async ({ page }) => {
   page.on('console', (m) =>
     m.type() === 'error' && !m.text().includes('Failed to load resource') ? console.log('PAGEERR', m.text().slice(0, 200)) : null,
   );
+  page.on('request', (q) => (q.url().includes('notify') ? console.log('NOTIFYREQ', q.method(), q.url().slice(0, 200)) : null));
   page.on('response', async (r) => {
+    if (r.url().includes('notify'))
+      console.log('NOTIFYRES', r.status(), r.url().slice(0, 120), (await r.text().catch(() => '')).slice(0, 300));
     if (r.url().includes('auth.refresh') || r.url().includes('auth.session')) {
       try {
         const j = await r.json();
