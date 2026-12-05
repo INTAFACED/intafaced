@@ -371,7 +371,7 @@ export function MerchantDeveloper({ pay }: { pay: BusinessPayApi }) {
     </div>
   );
 }
-export function SandboxKeys({ pay, formOnly = false }: { pay: BusinessPayApi; formOnly?: boolean }) {
+function SandboxKeys({ pay, formOnly = false }: { pay: BusinessPayApi; formOnly?: boolean }) {
   const [name, setName] = useState('');
   const [scopes, setScopes] = useState<string[]>([]);
   const [secret, setSecret] = useState('');
@@ -559,7 +559,7 @@ function MerchantWebhooks({ pay }: { pay: BusinessPayApi }) {
     </div>
   );
 }
-export function CreateWebhook({ pay, reload }: { pay: BusinessPayApi; reload: () => void }) {
+function CreateWebhook({ pay, reload }: { pay: BusinessPayApi; reload: () => void }) {
   const [url, setUrl] = useState('');
   useUnsavedForm(Boolean(url), extensionCopy.t('draftWarning'));
   const [idempotencyKey, setIdempotencyKey] = useState(() => `webhook-register:${crypto.randomUUID()}`);
@@ -606,15 +606,7 @@ export function CreateWebhook({ pay, reload }: { pay: BusinessPayApi; reload: ()
     </PaySection>
   );
 }
-export function WebhookToggle({
-  endpoint,
-  pay,
-  reload,
-}: {
-  endpoint: z.infer<typeof s.webhookSchema>;
-  pay: BusinessPayApi;
-  reload: () => void;
-}) {
+function WebhookToggle({ endpoint, pay, reload }: { endpoint: z.infer<typeof s.webhookSchema>; pay: BusinessPayApi; reload: () => void }) {
   const [key, setKey] = useState(() => `webhook-change:${endpoint.id}:${crypto.randomUUID()}`);
   const action = endpoint.status === 'active' ? 'disable' : 'enable';
   return (

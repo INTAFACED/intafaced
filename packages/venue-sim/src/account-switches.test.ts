@@ -77,6 +77,22 @@ describe('the TEST venue per-account switches', () => {
     );
   });
 
+  it('failBeforeApply answers a 5xx and applies nothing; the same bytes again are applied then, one order (#13511)', async () => {
+    await call(sim, '/test/account-switches', { owner: mine.address, failBeforeApply: 1 });
+    const order = await signedOrder(mine, 4);
+    const cloid = String(order.prepared.venueClientOrderId);
+    const mineOpen = async () =>
+      ((await call(sim, '/open-orders', { account: acct(mine) })).out.value as { venueClientOrderId: string }[]).filter(
+        (o) => o.venueClientOrderId === cloid,
+      );
+    const failed = await call(sim, '/submit', order);
+    expect(failed.status).toBe(500);
+    expect(await mineOpen()).toHaveLength(0);
+    const again = await call(sim, '/submit', order);
+    expect(again.out).toMatchObject({ definite: true, accepted: true });
+    expect(await mineOpen()).toHaveLength(1);
+  });
+
   it('refuseClose refuses a reduce-only order on that market only, definitely and in its words, applying nothing', async () => {
     // A venue of its own, its TEST ladder seeded before anything trades on it.
     const sim = new TestVenueSimulator({ clock: () => new Date(Date.UTC(2026, 10, 10, 3)), markets: TEST_VENUE_MARKETS });
@@ -201,6 +217,7 @@ describe('the TEST venue per-account switches', () => {
     expect((await call(sim, '/test/account-switches', { owner: 'nobody', down: true })).status).toBe(400);
     expect((await call(sim, '/test/account-switches', { owner: mine.address, submitDelayMs: 60_000 })).status).toBe(400);
     expect((await call(sim, '/test/account-switches', { owner: mine.address, failAfterSend: -1 })).status).toBe(400);
+    expect((await call(sim, '/test/account-switches', { owner: mine.address, failBeforeApply: 101 })).status).toBe(400);
     expect((await call(sim, '/test/account-switches', { owner: mine.address, holdAccountReads: 'yes' })).status).toBe(400);
     expect((await call(sim, '/test/account-switches', { owner: mine.address, refuseClose: { symbol: 'BTC-PERP' } })).status).toBe(400);
   });

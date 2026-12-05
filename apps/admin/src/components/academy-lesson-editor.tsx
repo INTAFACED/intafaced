@@ -42,7 +42,7 @@ const draftOf = (b: AcademyLessonBlock): Draft => {
 };
 
 /** What the service takes for each block type; svc-academy checks it again. */
-export const blockOf = (d: Draft): AcademyLessonBlock => {
+const blockOf = (d: Draft): AcademyLessonBlock => {
   switch (d.type) {
     case 'text':
       return { type: 'text', markdown: d.text };
