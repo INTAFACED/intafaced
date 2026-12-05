@@ -217,3 +217,59 @@ export function useDemoNode() {
     await node?.close();
   });
 }
+
+/**
+ * The desk as a wallet that signs each order itself: the demo world's venue names a trading session's key, so this TEST
+ * status says the owner's wallet signs instead, and the ticket's Review opens with no session started. The review's
+ * preview, which the demo world has no answer for, is a TEST one with its figures known. The demo world's best prices
+ * publish no slippage cap, so a market order has no worst price to go at: here a TEST cap of 50 bps gives it one.
+ */
+export async function routeOwnerSignedReview(page) {
+  await page.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => {
+    const r = route.request();
+    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+    if (!answer) return route.fallback();
+    return route.fulfill({ status: answer.status, json: { ...answer.json, tradesSignedBy: 'owner_wallet' } });
+  });
+  await page.route(/\/api\/v1\/venue\/best-prices(\?|$)/, (route) => {
+    const r = route.request();
+    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+    if (!answer) return route.fallback();
+    return route.fulfill({ status: answer.status, json: { ...answer.json, slippageCapBps: { known: true, value: '50' } } });
+  });
+  await page.route(/\/api\/v1\/venue\/preview(\?|$)/, (route) => {
+    const { intent } = route.request().postDataJSON();
+    const status = demoAnswer('http://demo/api/v1/venue/status', 'GET', null, { signedIn: true, now: DEMO_NOW });
+    const known = (value) => ({ known: true, value });
+    return route.fulfill({
+      json: {
+        venueId: status.json.venue.id,
+        asOf: new Date(DEMO_NOW).toISOString(),
+        value: {
+          symbol: intent.symbol,
+          kind: 'perpetual',
+          lock: { asset: 'USDC', amount: '58.843' },
+          role: 'taker',
+          venueFee: known({ asset: 'USDC', amount: '0.264794' }),
+          builderFee: known({ asset: 'USDC', amount: '0.058843' }),
+          perpetual: { leverageBps: 100000, marginMode: 'cross', initialMargin: known('58.843'), liquidationPrice: known('53500') },
+        },
+      },
+    });
+  });
+}
+
+/**
+ * What the page asks of the venue, as it asks it: each review's preview, and each order or cancel it sends (a prepare,
+ * which the wallet then signs, or a submit of a signed one). The lists grow as the page asks.
+ */
+export function venueAsks(page) {
+  const asked = { previews: [], sent: [] };
+  page.on('request', (r) => {
+    if (r.method() !== 'POST') return;
+    const path = new URL(r.url()).pathname;
+    if (path === '/api/v1/venue/preview') asked.previews.push(r.postDataJSON().intent);
+    else if (/^\/api\/v1\/venue\/(prepare|submit)$/.test(path)) asked.sent.push({ path, body: r.postDataJSON() });
+  });
+  return asked;
+}
