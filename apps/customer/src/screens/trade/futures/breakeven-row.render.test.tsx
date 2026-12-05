@@ -65,6 +65,10 @@ vi.mock('../../../data/venue-market-states', async (original) => ({
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
 vi.mock('../../../features/session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
+vi.mock('../../../data/venue-market-states', async (original) => ({
+  ...(await original<typeof import('../../../data/venue-market-states')>()),
+  useVenueTickers: () => ({ status: 'empty' }),
+}));
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
 vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
