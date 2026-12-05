@@ -14,8 +14,9 @@ import { defineProcedure, type Refusals } from './procedure.js';
  * - Net result: the venue's realised result, less the venue's fee and our builder fee, plus or minus the funding the
  *   venue booked on the position while it was open, each part as the venue reports it. A closing fill the venue reports
  *   no realised result for leaves `realisedPnl` and `netPnl` null, never 0.
- * - The planned stop and target are the stop-loss and take-profit trigger orders the trade opened with: attached to the
- *   order of its first fill, else placed before its second fill. None: `null`, never guessed.
+ * - The planned stop and target are the stop-loss and take-profit trigger orders the trade opened with: attached to its
+ *   entry order (the order of its first fill, filled in one piece or several), else placed before another order's first
+ *   fill. None: `null`, never guessed.
  * - 1R = |entry − stop| × the largest size; R = net result ÷ 1R, to four places. No stop: `rMissing: 'no_stop_when_opened'`;
  *   a stop at the entry (1R = 0): `'stop_at_entry'`.
  * - MAE and MFE: the worst and best price the venue's 1-minute candles reached over the trade's time, in price, dollars

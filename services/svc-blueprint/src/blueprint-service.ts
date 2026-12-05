@@ -131,7 +131,7 @@ export function publishedSeason(value: number | undefined): number {
 }
 
 /** Active shares one account may hold (MC-blueprint-01). Blank refuses. 0 is a deliberate cap. Never invent a count. */
-export function publishedSharesPerOwner(value: number | undefined): number {
+function publishedSharesPerOwner(value: number | undefined): number {
   if (value === undefined || typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
     throw new BlueprintError(
       'BLUEPRINT_SHARES_PER_OWNER is unset — owner must publish a share limit (never invent one)',
@@ -142,7 +142,7 @@ export function publishedSharesPerOwner(value: number | undefined): number {
 }
 
 /** How many opener rows one read returns (MC-blueprint-01). Blank refuses. 0 is a deliberate empty page. Never invent a page size. */
-export function publishedOpensListLimit(value: number | undefined): number {
+function publishedOpensListLimit(value: number | undefined): number {
   if (value === undefined || typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
     throw new BlueprintError(
       'BLUEPRINT_OPENS_LIST_LIMIT is unset — owner must publish an openers list limit (never invent one)',

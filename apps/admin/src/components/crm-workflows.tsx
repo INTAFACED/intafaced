@@ -68,7 +68,7 @@ function amountOf(opportunity: CrmOpportunity): string | null {
   if (opportunity.audience !== 'investor' || opportunity.indicativeContribution.status !== 'stated') return null;
   return `${groupedAmount(opportunity.indicativeContribution.amount)} ${opportunity.indicativeContribution.currency}`;
 }
-export function briefsFromList(page: Pick<CrmOpportunityPage, 'items' | 'contacts' | 'submissions'>): EnquiryBrief[] {
+function briefsFromList(page: Pick<CrmOpportunityPage, 'items' | 'contacts' | 'submissions'>): EnquiryBrief[] {
   return page.items.flatMap((opportunity) => {
     const contact = page.contacts.find((item) => item.id === opportunity.contactId);
     if (!contact) return [];
@@ -90,7 +90,7 @@ export function briefsFromList(page: Pick<CrmOpportunityPage, 'items' | 'contact
   });
 }
 type EnquiryDetail = { opportunity: CrmOpportunity; contact: CrmContact; organisation: CrmOrganisation | null; submission: CrmSubmission };
-export function briefFromDetail({ opportunity, contact, organisation, submission }: EnquiryDetail): EnquiryBrief {
+function briefFromDetail({ opportunity, contact, organisation, submission }: EnquiryDetail): EnquiryBrief {
   return {
     id: opportunity.id,
     contactId: contact.id,
@@ -918,7 +918,7 @@ export function CrmEnquiryTasks({
     </section>
   );
 }
-export function CrmAudit({ subjectType, subjectId, owners }: { subjectType: string; subjectId: string; owners: FounderOwner[] }) {
+function CrmAudit({ subjectType, subjectId, owners }: { subjectType: string; subjectId: string; owners: FounderOwner[] }) {
   const [cursor, setCursor] = useState<string>();
   const { value, error, staleError, loading } = useRead('listWorkflowAudit', { subjectType, subjectId, limit: 25, cursor });
   return (
@@ -1245,7 +1245,7 @@ export function groupDuplicates<T extends { contact: { email: string } }>(items:
   return [...groups.values()];
 }
 /** One line describing a record the way a founder recognises it: "received 13 Oct 2026, Investor, New". */
-export function recordSummary(contact: { createdAt: string; interests: readonly string[] }, briefs: EnquiryBrief[]): string {
+function recordSummary(contact: { createdAt: string; interests: readonly string[] }, briefs: EnquiryBrief[]): string {
   const first = briefs[0];
   return first
     ? `received ${dayOnly(first.receivedAt)}, ${label(first.audience)}, ${label(first.stage)}`

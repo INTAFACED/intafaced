@@ -3,7 +3,7 @@
  * plain words only and never imports the contracts entry point.
  */
 
-export const ALERT_ACTIONS = ['acknowledge', 'snooze', 'unsnooze', 'resolve'] as const;
+const ALERT_ACTIONS = ['acknowledge', 'snooze', 'unsnooze', 'resolve'] as const;
 export type AlertAction = (typeof ALERT_ACTIONS)[number];
 
 const REFUSAL_WORDS: Readonly<Record<string, string>> = {
