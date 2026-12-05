@@ -12,6 +12,8 @@ import { futuresVenueCopy } from './venue-copy';
 import { venueSelfTrade } from '../desk/venue-desk';
 import { useApi } from '../../../features/session';
 import { readRateCosts } from '../../../features/developers';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { useResource } from '../../../shared/resource';
 import { intervalText } from './venue-funding-logic';
 import { percentOf } from './VenueTicket';
@@ -302,6 +304,7 @@ function SessionUnknown({ symbol, venueName }: { symbol: string; venueName: stri
  * off-hours mode, band, leverage, reopen time and refusal rule, each in its words or "not published by this venue".
  */
 function SessionRules({ session, symbol, venueName }: { session: VenueSession; symbol: string; venueName: string }) {
+  const { timeZone } = usePreferences();
   const { t } = futuresVenueCopy.useCopy();
   const text = (value: MaybeKnown<string>) => (value.known ? value.value : t('Not published'));
   const closed = session.state !== 'open';
@@ -341,7 +344,7 @@ function SessionRules({ session, symbol, venueName }: { session: VenueSession; s
             ) : session.reopensAt === null ? (
               t('Not published')
             ) : (
-              <time dateTime={session.reopensAt}>{session.reopensAt}</time>
+              <time dateTime={session.reopensAt}>{stamp(session.reopensAt, timeZone)}</time>
             )}
           </dd>
         </div>

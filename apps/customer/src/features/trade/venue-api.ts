@@ -417,7 +417,7 @@ export function venueApi(api: ApiClient) {
   const write = <T>(path: string, schema: z.ZodType<T>, body: unknown): Promise<ApiResult<T>> =>
     api.rest(`/venue${path}`, schema, { method: 'POST', body });
   /**
-   * A main account's fills, balances, positions, account mode, margin summary, value history, open orders, order by client id or order history on the door's own venue:
+   * A main account's own reads at the venue (`WalletRead`: fills, balances, positions, leverage, funding and the rest) on the door's own venue:
    * from this browser where the door names the venue's read endpoint, else through the door. A sub-account, or another venue, always reads through the door,
    * which checks the sub-account is listed under the owner.
    */
@@ -425,7 +425,13 @@ export function venueApi(api: ApiClient) {
     which: WalletRead,
     path: string,
     schema: z.ZodType<T>,
-    query: Record<string, string | undefined> & { owner: string; since?: string; clientOrderId?: string; range?: VenueHistoryRange },
+    query: Record<string, string | undefined> & {
+      owner: string;
+      since?: string;
+      clientOrderId?: string;
+      range?: VenueHistoryRange;
+      symbol?: string;
+    },
     signal?: AbortSignal,
   ): Promise<ApiResult<T>> => {
     if (!query.subAccount) {
@@ -442,7 +448,9 @@ export function venueApi(api: ApiClient) {
               ? historyArgs(query)
               : which === 'accountHistory'
                 ? query.range
-                : query.since,
+                : which === 'leverage' || which === 'isolatedMargin'
+                  ? query.symbol
+                  : query.since,
         );
     }
     return read(path, schema, query, signal);
@@ -455,8 +463,8 @@ export function venueApi(api: ApiClient) {
       read('/book', venueBookReadSchema, { symbol, depth: String(depth) }, signal),
     trades: (symbol: string, limit: number, signal?: AbortSignal) =>
       read('/trades', venueTradesReadSchema, { symbol, limit: String(limit) }, signal),
-    candles: (symbol: string, interval: string, limit: number, signal?: AbortSignal) =>
-      read('/candles', venueCandlesReadSchema, { symbol, interval, limit: String(limit) }, signal),
+    candles: (symbol: string, interval: string, limit: number, signal?: AbortSignal, before?: string) =>
+      read('/candles', venueCandlesReadSchema, { symbol, interval, limit: String(limit), before }, signal),
     gatedList: (signal?: AbortSignal) => read('/gated-list', asOf(z.array(venueGatedContractSchema)), {}, signal),
     balances: (owner: string, signal?: AbortSignal, subAccount?: string, venueId?: string) =>
       ownRead('balances', '/balances', asOf(z.array(venueBalanceSchema)), { owner, subAccount, venueId }, signal),
@@ -499,7 +507,13 @@ export function venueApi(api: ApiClient) {
       ),
     /** An open isolated position's margin and the venue's removal limit, read before anything is signed (J-derivatives-06 #2 #3). */
     isolatedMargin: (owner: string, q: { symbol: string; venueId?: string }, signal?: AbortSignal) =>
-      read('/isolated-margin', asOf(venueIsolatedMarginSchema), { owner, symbol: q.symbol, venueId: q.venueId }, signal),
+      ownRead(
+        'isolatedMargin',
+        '/isolated-margin',
+        asOf(venueIsolatedMarginSchema),
+        { owner, symbol: q.symbol, venueId: q.venueId },
+        signal,
+      ),
     /** The account's equity, free, used margin, maintenance and margin ratio as the venue reports them (J-derivatives-06 #1). */
     accountSummary: (owner: string, signal?: AbortSignal, venueId?: string) =>
       ownRead('accountSummary', '/account-summary', asOf(venueAccountSummarySchema), { owner, venueId }, signal),
@@ -553,7 +567,7 @@ export function venueApi(api: ApiClient) {
       read('/settlements', asOf(z.array(venueSettlementSchema)), { owner, since }, signal),
     /** The funding the venue charged or paid on the owner's positions since `since` (J-derivatives-08 #3 #4 #5). */
     fundingPayments: (owner: string, since: string, signal?: AbortSignal, venueId?: string) =>
-      read('/funding-payments', asOf(z.array(venueFundingPaymentSchema)), { owner, since, venueId }, signal),
+      ownRead('fundingPayments', '/funding-payments', asOf(z.array(venueFundingPaymentSchema)), { owner, since, venueId }, signal),
     /** Our builder fee on each fill of the person's own orders on the account, with its ledger transaction (J-derivatives-12 #4). */
     builderFees: (owner: string, since: string, signal?: AbortSignal, venueId?: string) =>
       read('/builder-fees', asOf(z.array(venueBuilderFeeRowSchema)), { owner, since, venueId }, signal),
@@ -568,13 +582,14 @@ export function venueApi(api: ApiClient) {
       write('/statements', venueStatementJobSchema, input),
     statementFile: (id: string) => api.rest(`/venue/statements/${encodeURIComponent(id)}/file`, venueStatementFileSchema, {}),
     leverage: (owner: string, symbol: string, signal?: AbortSignal, venueId?: string) =>
-      read('/leverage', asOf(venueLeverageSchema.nullable()), { owner, symbol, venueId }, signal),
+      ownRead('leverage', '/leverage', asOf(venueLeverageSchema.nullable()), { owner, symbol, venueId }, signal),
     builderFeeApproval: (owner: string, signal?: AbortSignal, venueId?: string) =>
       read('/builder-fee-approval', asOf(decimalSchema), { owner, venueId }, signal),
     /** The venue's published fees, its builder-fee caps and ours, signed in or not (J-cex-spot-10 #2). */
     publicFees: (signal?: AbortSignal, venueId?: string) => read('/fees', venuePublicFeesSchema, { venueId }, signal),
     /** The owner's own fee tier as the venue reports it (J-cex-spot-10 #6). */
-    feeTier: (owner: string, signal?: AbortSignal, venueId?: string) => read('/fee-tier', venueFeeTierSchema, { owner, venueId }, signal),
+    feeTier: (owner: string, signal?: AbortSignal, venueId?: string) =>
+      ownRead('feeTier', '/fee-tier', venueFeeTierSchema, { owner, venueId }, signal),
     marketVenues: (symbol: string, owner: string, side: 'buy' | 'sell', signal?: AbortSignal) =>
       api.rest(`/venue/markets/${encodeURIComponent(symbol)}/venues`, marketVenuesSchema, { query: { owner, side }, signal }),
     routePreview: (owner: string, intent: OrderIntent) => write('/route-preview', routePreviewSchema, { owner, intent }),

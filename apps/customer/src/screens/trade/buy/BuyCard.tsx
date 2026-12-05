@@ -3,6 +3,7 @@ import { ChevronRight, ArrowDownUp } from 'lucide-react';
 import { AssetIcon, Button, HIDDEN_MASK, Segmented, Select } from '@intafaced/ui/lit';
 import { Skeleton, StatusChip, TextField } from '@intafaced/ui/lit/templates';
 import { AssetPicker, type PickerItem } from './AssetPicker';
+import './buy.css';
 import { BuyReview, type ReviewState } from './BuyReview';
 import { recheckCancel } from './cancel-recheck';
 import { CostBlock } from './CostBlock';
@@ -109,7 +110,13 @@ export function BuyCard({
   const coin = coins.find((option) => option.base === base) ?? coins[0] ?? null;
 
   const frame = (children: React.ReactNode) => (
-    <section data-testid="buy-card" className="lt-region lt-stack" data-compact={compact || undefined} aria-label={t('Buy or sell')}>
+    <section
+      data-testid="buy-card"
+      className="lt-region lt-stack"
+      data-compact={compact || undefined}
+      data-lit-ticket="dense"
+      aria-label={t('Buy or sell')}
+    >
       {children}
     </section>
   );
@@ -576,6 +583,7 @@ function BuyForm({
       <div data-testid="buy-form__top">
         <Segmented
           label={t('Buy or sell')}
+          marks={{ 'data-lit-part': 'sides' }}
           value={side}
           onChange={(next) => {
             if (next === 'buy' || next === 'sell') onSide(next);
