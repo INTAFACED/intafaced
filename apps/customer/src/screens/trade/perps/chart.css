@@ -281,6 +281,73 @@
 .volume-fold[aria-expanded='false'] .icon {
   transform: rotate(180deg);
 }
+
+/*
+ * A wide room: the order strip is drawn over the plot, as the redesign's chart (S01) has it, so the plot starts at the
+ * head's rule and its grid runs under the strip: Long and Short 66 by 24, 4 apart, 8 under the rule and 9.5 in, in 13px
+ * bold; the position mark, 24 square, 8 after them; the candle's readout 16.5 on, in 13px, clear of the price axis. Only
+ * its keys take a press, so the plot under the rest of the strip still takes the pointer. The price scale keeps the band
+ * under the strip (--pc-clear-top) free of bars and order lines, so nothing drawn crosses the readout. A failed read's
+ * note, the reading line and the Volume word stand under it (S01: the word 49 under the head's rule, its 24px key 12
+ * under it). A narrow room keeps the strip in its own rows above the plot, as before.
+ */
+@container room (min-width: 1024px) {
+  .pdc-main {
+    position: relative;
+  }
+  .pdc-main > .order-bar {
+    position: absolute;
+    z-index: 3;
+    inset-block-start: 0.5714rem;
+    inset-inline: 0.6786rem 4.2143rem;
+    block-size: 1.7143rem;
+    gap: 0.2857rem;
+    padding: 0;
+    pointer-events: none;
+  }
+  .pdc-main > [data-testid='venue-read-problem'] {
+    margin-block-start: 2.8571rem;
+  }
+  .order-bar > :not(.ohlc) {
+    pointer-events: auto;
+  }
+  .order-bar > :is(.buy-btn, .short-btn) {
+    justify-content: center;
+    min-inline-size: 4.7143rem;
+    block-size: 1.7143rem;
+    padding-inline: 0.5714rem;
+    font-size: 0.9286rem;
+    font-weight: 700;
+  }
+  .order-bar > .position-pill {
+    inline-size: 1.7143rem;
+    block-size: 1.7143rem;
+    margin-inline-start: 0.2857rem;
+  }
+  .order-bar > .ohlc {
+    block-size: 1.7143rem;
+    margin-inline-start: 0.8929rem;
+    font-size: 0.9286rem;
+  }
+  .ohlc [data-testid='pc-legend'] {
+    line-height: 1.7143rem;
+  }
+  .pdc-main > .chart-body {
+    --pc-clear-top: 3.1429rem;
+  }
+  .chart-body > .chart-reading {
+    inset-block-start: 2.8571rem;
+  }
+  .chart-body > .volume-line {
+    inset-block-start: 3.1429rem;
+    inset-inline-start: 0.6786rem;
+    gap: 0.8571rem;
+  }
+  .chart-body > .volume-line > .volume-fold {
+    inline-size: 1.7143rem;
+    block-size: 1.7143rem;
+  }
+}
 .pdc-main > [data-testid='exit-lines'] {
   padding-inline: 0.75rem;
 }
