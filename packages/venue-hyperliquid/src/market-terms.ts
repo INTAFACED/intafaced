@@ -27,7 +27,8 @@ export type ReadMarketTerm =
   | 'contractSize'
   | 'mark'
   | 'funding'
-  | 'openInterest';
+  | 'openInterest'
+  | 'marginTiers';
 
 export type ReadMarketTerms = Pick<UserVenueMarket, ReadMarketTerm>;
 

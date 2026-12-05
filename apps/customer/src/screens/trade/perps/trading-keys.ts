@@ -105,7 +105,8 @@ const DIALOG = 'dialog[open], [role="dialog"]:not([data-trading-keys]), [role="a
 const isShownDialog = (el: Element) =>
   !(el.tagName === 'DIALOG' && !el.hasAttribute('open')) && el.closest('[hidden], [aria-hidden="true"], [inert]') === null;
 
-const dialogOpen = (target: EventTarget | null, doc: Document | null) => {
+/** Whether a dialog is open over the desk (the floating ticket aside): the desk's own keys, the layouts' too, wait for it. */
+export const dialogOpen = (target: EventTarget | null, doc: Document | null) => {
   const hit = typeof Element !== 'undefined' && target instanceof Element ? target.closest(DIALOG) : null;
   if (hit !== null && isShownDialog(hit)) return true;
   if (doc === null) return false;
