@@ -365,22 +365,24 @@ export function PerpsChart({
         <span className="pd-head-cell pd-head-search">
           <ChartSearch head={head} />
         </span>
-        <span className="chart-price" aria-label={t('Last price')} data-testid="perps-chart-last" data-trade-id={last?.tradeId}>
-          {lastPrice ? displayAmount(lastPrice) : t('No print')}
-        </span>
-        {change ? (
-          <span className="chart-change" data-direction={change.direction} title={t('Change name')} data-testid="perps-chart-change">
-            {change.direction === 'flat' ? null : <RdTriangle />}
-            <span>
-              {change.diff === null
-                ? fmtPct(change.pct)
-                : change.pct === null
-                  ? t('Change no pct', { diff: signed(change.diff) })
-                  : t('Change', { diff: signed(change.diff), pct: fmtPct(change.pct) })}
-            </span>{' '}
-            <span className="chart-since">{t('Day window')}</span>
+        <span className="chart-figures">
+          <span className="chart-price" aria-label={t('Last price')} data-testid="perps-chart-last" data-trade-id={last?.tradeId}>
+            {lastPrice ? displayAmount(lastPrice) : t('No print')}
           </span>
-        ) : null}
+          {change ? (
+            <span className="chart-change" data-direction={change.direction} title={t('Change name')} data-testid="perps-chart-change">
+              {change.direction === 'flat' ? null : <RdTriangle />}
+              <span>
+                {change.diff === null
+                  ? fmtPct(change.pct)
+                  : change.pct === null
+                    ? t('Change no pct', { diff: signed(change.diff) })
+                    : t('Change', { diff: signed(change.diff), pct: fmtPct(change.pct) })}
+              </span>{' '}
+              <span className="chart-since">{t('Day window')}</span>
+            </span>
+          ) : null}
+        </span>
         <TestMark test={test} />
         <span className="pd-panel-name chart-grip" data-grip={head.grip ? '' : undefined} {...head.grip}>
           <span className="sr-only">{name ?? p('Chart')}</span>
