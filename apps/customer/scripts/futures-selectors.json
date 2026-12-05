@@ -1954,7 +1954,7 @@
     { "kind": "testid", "name": "equity-point-why", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
     { "kind": "testid", "name": "exit-line-${kind}", "from": ["apps/customer/tests/real-app/J-derivatives-32.pw.mjs"] },
     { "kind": "testid", "name": "exit-line-entry-actions", "from": ["apps/customer/tests/real-app/J-derivatives-32.pw.mjs"] },
-    { "kind": "testid", "name": "exit-lines-fixed", "from": ["apps/customer/tests/real-app/J-derivatives-32.pw.mjs"] },
+    { "kind": "testid", "name": "exit-lines", "from": ["apps/customer/tests/real-app/J-derivatives-32.pw.mjs"] },
     { "kind": "testid", "name": "exit-lines-note", "from": ["apps/customer/tests/real-app/J-derivatives-32.pw.mjs"] },
     { "kind": "testid", "name": "exit-lines-overlay", "from": ["apps/customer/tests/real-app/J-derivatives-32.pw.mjs"] },
     { "kind": "testid", "name": "free-margin", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },

@@ -449,6 +449,12 @@ export interface PrepareOptions extends DoorCaller {
    * owner's agent bound, own-agent-trading.ts): the owner's spot protection is not applied.
    */
   readonly ownWorstPrice?: boolean;
+  /**
+   * Set only by a stop or take profit moved on a venue that moves none in place (protections.ts `move`): the venue client
+   * id of the order the new one replaces, cancelled once the new one is taken. The one-whole-close check judges the new
+   * order without it, as it judges a `replace_order`.
+   */
+  readonly replaces?: string;
 }
 
 export class UserVenueDoorError extends Error {
@@ -1234,7 +1240,7 @@ export class UserVenueDoor {
       // and how many it cancels in one signed action (0: one cancel per signature).
       amendsInPlace: venue.venue.amendsInPlace === true,
       replacesCarryBuilderFee: venue.venue.replacesCarryBuilderFee !== false,
-      // Whether a resting stop or target moves in place (J-derivatives-32): dragged on the chart only where it does.
+      // Whether a resting stop or target moves in place (J-derivatives-32); where none does, a move places it anew first.
       movesTriggersInPlace: venue.venue.movesTriggersInPlace === true,
       cancelsPerAction: cancelsTakenTogether(venue.venue),
       // Who signs the venue's orders, cancels and changes: the owner's wallet, or a trading session's key it approved once.
@@ -2411,10 +2417,15 @@ export class UserVenueDoor {
    * together; a part one doesn't count. A new resting order that would close the whole position is refused when a
    * whole-position order of its own role already rests, and a resting whole close that is neither (a reduce-only limit)
    * is refused when both rest. An immediate close (IOC, a market close) is never refused here: it rests nothing. A
-   * replacement is judged without the order it replaces. In a batch, each order is judged as if the batch's earlier
+   * replacement (a `replace_order`, or an order prepared with `PrepareOptions.replaces`) is judged without the order it
+   * replaces. In a batch, each order is judged as if the batch's earlier
    * orders already rest beside what the venue holds. Nothing is prepared or stored when refused.
    */
-  private async assertOneWholeClose(venue: UserVenue, account: UserVenueAccount, intent: VenueIntent): Promise<void> {
+  private async assertOneWholeClose(
+    venue: UserVenue,
+    account: UserVenueAccount,
+    { intent, replacing }: { intent: VenueIntent; replacing: string | null },
+  ): Promise<void> {
     const orders =
       intent.kind === 'place_order'
         ? [intent]
@@ -2440,7 +2451,7 @@ export class UserVenueDoor {
       // Closing only: the order is on the other side of the position, and covers all of it.
       if (!position || (position.side === 'long') === (order.side === 'buy') || order.amount < position.size) continue;
       resting ??= (await venue.openOrders(account)).value;
-      const replaced = intent.kind === 'replace_order' ? intent.venueClientOrderId : null;
+      const replaced = intent.kind === 'replace_order' ? intent.venueClientOrderId : replacing;
       const whole = resting.filter(
         (o) =>
           o.symbol === order.symbol &&
@@ -2819,7 +2830,7 @@ export class UserVenueDoor {
     // account's, whose funding is held to the person's cap.
     if (finalIntent.kind === 'move_position') await this.assertOwnSubAccount(principal, venue, account, finalIntent.subAccount);
     if (finalIntent.kind === 'amend_order' || finalIntent.kind === 'replace_order') await this.assertNoRaise(venue, account, finalIntent);
-    await this.assertOneWholeClose(venue, account, finalIntent);
+    await this.assertOneWholeClose(venue, account, { intent: finalIntent, replacing: opts.replaces ?? null });
     const identityGates = await this.assertIdentityAdmits(principal.userId, finalIntent);
     finalIntent = await eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order));
     // The person's own daily loss limit, on a fresh opening order of theirs. An agent account's orders keep its own

@@ -592,7 +592,8 @@ test(`${J} #3 lets go of the target line on a venue that moves no stop or target
   const [before] = await exitsOf(owner, LONG, 'take_profit');
   expect(sameDecimal(before.trigger.price, s.dragged)).toBe(true);
   // The lines drag here too: no note sends the person to the exit orders instead.
-  await expect(page.getByTestId('exit-lines-fixed')).toHaveCount(0);
+  await expect(page.getByTestId('exit-lines')).not.toContainText('doesn’t move a resting stop or target in place');
+  await expect(line('target')).toBeEnabled({ timeout: 20_000 });
   const writes = doorWrites();
   const asked = signatures();
   const letGo = await holdAt('target', '115.5');
