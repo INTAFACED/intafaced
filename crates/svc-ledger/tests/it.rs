@@ -16,6 +16,8 @@ mod bank_ledger_http_pg;
 mod bindings_pg;
 #[path = "boot.rs"]
 mod boot;
+#[path = "claimed_names_pg.rs"]
+mod claimed_names_pg;
 #[path = "controls_pg.rs"]
 mod controls_pg;
 #[path = "controls_sources.rs"]

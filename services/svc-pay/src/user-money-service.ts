@@ -2,12 +2,14 @@ import { checkPayLedgerReceipt, depositWire, postPayRecipe, withdrawWire } from 
 import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import type { RampLedger } from './ledger-client.js';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { withPayoutLock, payoutTransaction } from './payout-admission.js';
 import { transaction } from '@intafaced/db';
 import {
   formatAmount,
   LedgerError,
   parseAmount,
+  POST_IN_FLIGHT_BOUND_SECONDS,
   provesPostNotCommitted,
   recipes,
   userAvailable,
@@ -804,9 +806,11 @@ export class UserMoneyService {
             assertStoredTransition(claimed.status, 'held');
             // A missing ACK never proves that a remote post did not commit. Keep
             // the original pending claim and business key on every ledger throw.
+            const firstAsk = await stampHoldAsk(connection, claimed.id);
             try {
               await postPayRecipe(this.ledger, { recipe: 'withdrawHold', input: withdrawWire(ledgerInput) });
             } catch (error) {
+              if (firstAsk && provesPostNotCommitted(error)) await clearHoldAsk(connection, claimed.id);
               refuseIfFeeUnbound(error, claimed.id, 'hold');
               throw new PayError(
                 `Withdrawal ledger outcome is unknown; original claim remains pending: ${error instanceof Error ? error.message : 'ledger error'}`,
@@ -1410,7 +1414,7 @@ export class UserMoneyService {
         assertStoredTransition('failed', 'pending');
         await tx`
           UPDATE pay.withdrawals
-             SET status = 'pending', failure_code = NULL, updated_at = now()
+             SET status = 'pending', failure_code = NULL, hold_attempted_at = NULL, updated_at = now()
            WHERE id = ${existing.id} AND status = 'failed'
         `;
         return { ...existing, status: 'pending', failureCode: null };
@@ -1656,6 +1660,13 @@ export class UserMoneyService {
       // A held row's hold was acknowledged before the row turned held. None on the ledger is a broken record: refuse rather
       // than credit funds that were never held.
       if (current.status === 'held' && !holdBooked) return refuse('The withdrawal has no hold on the ledger to give back');
+      if (current.status === 'pending' && !holdBooked && (await holdMayStillLand(connection, current.id))) {
+        throw new PayError(
+          'The withdrawal hold was just asked for and may still land; try the cancel again in a few minutes',
+          'pay.ledger_outcome_unknown',
+          { withdrawalId: current.id },
+        );
+      }
       // The intent goes down BEFORE the reverse, while the row is still `pending` or `held`: from here `withdraw` refuses
       // this client reference, so a crash after the reverse can never let a retry send funds the reverse already returned.
       if (!resuming) {
@@ -1990,4 +2001,40 @@ function refuseSandboxLive(request: PostRequest): void {
   throw new PayError('A sandbox payment cannot post to a live ledger account. NOTHING WAS POSTED.', 'pay.sandbox_live_account_refused', {
     accounts: live.map((account) => `${account.ownerType}:${account.ownerId}:${account.kind}`),
   });
+}
+
+const HoldAsk = z.object({ flag: z.boolean() });
+
+/**
+ * Stamps, committed before the post (the payout lock's connection is outside a transaction there), that this row's hold
+ * is being asked for, so `cancelWithdrawal` can tell a hold that may still land from one that never will. Answers
+ * whether this is the first ask under the row's current attempt.
+ */
+async function stampHoldAsk(connection: Sql, withdrawalId: string): Promise<boolean> {
+  const [first] = HoldAsk.array().parse(
+    await connection`SELECT hold_attempted_at IS NULL AS flag FROM pay.withdrawals WHERE id = ${withdrawalId}`,
+  );
+  await connection`UPDATE pay.withdrawals SET hold_attempted_at = now() WHERE id = ${withdrawalId} AND status = 'pending'`;
+  return first?.flag === true;
+}
+
+/** The first ask's refusal proved nothing committed: no hold can land later, so a cancel need not wait for one. */
+async function clearHoldAsk(connection: Sql, withdrawalId: string): Promise<void> {
+  await connection`UPDATE pay.withdrawals SET hold_attempted_at = NULL WHERE id = ${withdrawalId} AND status = 'pending'`;
+}
+
+/**
+ * A hold asked for less than `POST_IN_FLIGHT_BOUND_SECONDS` ago may still commit (shape.md rule 3). A cancel of a
+ * `pending` row whose hold is not on the ledger waits until then: cancelling sooner would mark the row cancelled while a
+ * late hold lands under it with nothing left to give it back.
+ */
+async function holdMayStillLand(connection: Sql, withdrawalId: string): Promise<boolean> {
+  const [ask] = HoldAsk.array().parse(
+    await connection`
+      SELECT hold_attempted_at IS NOT NULL
+             AND hold_attempted_at > now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS}) AS flag
+        FROM pay.withdrawals WHERE id = ${withdrawalId}
+    `,
+  );
+  return ask?.flag === true;
 }
