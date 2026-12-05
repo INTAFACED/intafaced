@@ -6,7 +6,7 @@ import { businessReadyPerson, openBusiness, uuidOf, verifiedBusiness } from './m
 import { DEVICE_KEY, EDGE, ORIGIN } from './stack.mjs';
 import { chooseLayout, pageRow, search, searchGroup, settledSearch } from './header-search.mjs';
 import { rooms } from '../../src/app/navigation.ts';
-import { isHiddenPath } from '../../src/app/feature-registry.ts';
+import { blockedFeatureFor, isHiddenPath } from '../../src/app/feature-registry.ts';
 
 // J-home-ia-13, in the running app (docs/roadmap/journeys.json): I reach a parked or blocked room and read its blocker.
 // Tests titled "J-home-ia-13 #<n>" prove a whole step, on the full app (the stack's build, not the hosted beta's): the
@@ -154,6 +154,14 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
     await page.goto(href);
     await expect(page, `${href} by address`).toHaveURL(new RegExp(`${escape(href.split('?')[0])}(\\?|$)`));
     await expect(page.locator('main'), `${href} by address`).not.toBeEmpty();
+    // Each blocked Advanced row opens to its blocker: the reason of its row in the feature registry, under the row's code;
+    // a live room shows none.
+    const blocker = page.locator('main [data-room-blocker]');
+    const row = blockedFeatureFor(href.split('?')[0]);
+    if (row) {
+      await expect(blocker, `${href} names its blocker`).toHaveAttribute('data-room-blocker', row.id);
+      await expect(blocker, `${href} names its blocker`).toHaveText(`Waits for: ${row.reason}`);
+    } else await expect(blocker, `${href} is live: no blocker`).toHaveCount(0);
     if (BUSINESS_ONLY.has(href)) continue;
     await page.goto('/home');
     const name = ROOM_NAME[href] ?? title;
