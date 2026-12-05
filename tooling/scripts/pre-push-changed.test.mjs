@@ -133,6 +133,12 @@ test("each test check runs its package's own vitest from that package, with no p
   });
 });
 
+test("a test check's vitest takes the check's remaining limit per test and per hook, never under vitest's own 5 s", () => {
+  assert.deepEqual(prePushChanged.ownLimit(84_321.7), ['--testTimeout=84321', '--hookTimeout=84321']);
+  assert.deepEqual(prePushChanged.ownLimit(1_200), ['--testTimeout=5000', '--hookTimeout=5000']);
+  assert.deepEqual(prePushChanged.ownLimit(-3), ['--testTimeout=5000', '--hookTimeout=5000']);
+});
+
 test('a recording names its part as render.compare names it', () => {
   assert.equal(partOfFile('root.html'), '/');
   assert.equal(partOfFile('trade__spot__BTC-USDT.html'), '/trade/spot/BTC-USDT');

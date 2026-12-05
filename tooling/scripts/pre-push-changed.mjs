@@ -33,7 +33,8 @@
  * count stay in the hook itself.
  *
  *   exit 0  every check that ran passed, or the checks ran past the limit (TIMEOUT: stopped; CI judges them), or a test
- *           check's only failures were tests past vitest's own per-test limit (TIMEOUT too, #13254: on a loaded box the
+ *           check's only failures were tests past a per-test limit a test names itself (vitest's default 5 s is lifted to
+ *           the check's own limit, ownLimit) (TIMEOUT too, #13254: on a loaded box the
  *           recorded-calls scan ran past 5 s and the push was refused for calls nobody had written)
  *   exit 1  a check failed: its output is printed, then the command that fixes it
  *
@@ -448,6 +449,19 @@ function renderPlan(git, base, changed) {
 
 // ── running ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * A test check's vitest takes the check's own time limit as its per-test and per-hook limits. vitest's default (5 s a
+ * test) is meant for a test that hangs; under the box's load a test that passes in a second on CI took longer, and the
+ * check ended as a TIMEOUT that let the push through (#13254) where CI then failed the push on a real assertion: on
+ * 5 Dec 2026 at load 74 on 16 cores, the futures selector list's test on a push CI later failed (c3a31013ed) ended so in
+ * the hook, and failed by its own assertion in 14 s with the limit lifted (project-state#4355). A test that names its own
+ * limit keeps it; the check's limit still stops the whole run.
+ */
+export function ownLimit(ms) {
+  const limit = Math.max(5_000, Math.floor(ms));
+  return [`--testTimeout=${limit}`, `--hookTimeout=${limit}`];
+}
+
 /** Runs one command in its own process group, output held; resolves to { verdict: 'pass'|'fail'|'timeout', out }. */
 function run([bin, ...args], { cwd = ROOT, deadline, env }) {
   return new Promise((resolve) => {
@@ -655,7 +669,10 @@ async function main() {
       // The test checks and the typecheck run one after another: each is a vitest or tsc with its own workers, and side by
       // side with knip they took a push past 1.4 GB (project-state#3674). The checks that build nothing run beside them.
       const line = c.build || c.heavy;
-      const go = () => run(cmd, { cwd: c.cwd, deadline: line ? buildDeadline : deadline, env });
+      const go = () => {
+        const until = line ? buildDeadline : deadline;
+        return run(c.vitest ? cmd.concat(ownLimit(until - Date.now())) : cmd, { cwd: c.cwd, deadline: until, env });
+      };
       const r = line ? await (tests = tests.then(go, go)) : await go();
       // A test check whose only failures are vitest's own per-test timeouts found nothing: a timeout, as the limit's is.
       if (c.vitest && r.verdict === 'fail' && onlyTimedOut(r.out)) Object.assign(r, { verdict: 'timeout', testLimit: true });
