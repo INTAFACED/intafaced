@@ -403,6 +403,7 @@ export const STACK_HELPERS = [
   'desk.mjs',
   'dex.mjs',
   'fail-fast-once.mjs',
+  'futures-desk.mjs',
   'journey.mjs',
   'market.mjs',
   'merchant.mjs',

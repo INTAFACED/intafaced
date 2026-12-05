@@ -15,6 +15,7 @@ export function usePanelBoxes() {
   return (key: string) => {
     const box = boxes.get(key) ?? document.createElement('div');
     box.className = 'pd-box';
+    box.dataset.box = key;
     boxes.set(key, box);
     return box;
   };

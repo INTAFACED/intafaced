@@ -20,13 +20,13 @@ export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => v
     if (ticketRef.current && !ticketRef.current.closest('[data-trading-keys]')) holdInView(ticketRef.current);
   };
   const ticketHandle = useRef<TicketHandle | null>(null);
-  const pendingFill = useRef<{ side: 'buy' | 'sell'; fill: TicketFill } | null>(null);
+  const pendingTicket = useRef<((h: TicketHandle) => void) | null>(null);
   const takeTicket = useCallback((h: TicketHandle | null) => {
     ticketHandle.current = h;
-    const pending = pendingFill.current;
+    const pending = pendingTicket.current;
     if (!h || !pending) return;
-    pendingFill.current = null;
-    h.fill(pending.side, pending.fill);
+    pendingTicket.current = null;
+    pending(h);
   }, []);
   const toTicket = (s: 'buy' | 'sell', fill?: TicketFill) => {
     needTicket();
@@ -36,9 +36,15 @@ export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => v
   };
   const flattenHold = useRef<FlattenHoldHandle | null>(null);
   const keys: DeskKeys = {
-    trade: (s, type) => {
+    trade: (s, type, on) => {
       needTicket();
       setSide(s);
+      if (on && on.symbol !== market.symbol) {
+        pendingTicket.current = (h) => h.key(s, type);
+        choose(on.symbol);
+        holdTicket();
+        return;
+      }
       holdTicket();
       ticketHandle.current?.key(s, type);
     },
@@ -47,13 +53,13 @@ export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => v
       holdTicket();
       ticketHandle.current?.focusSize();
     },
-    holdFlatten: () => flattenHold.current?.start(),
+    holdFlatten: (only) => flattenHold.current?.start(only ?? market.symbol),
     letGoFlatten: () => flattenHold.current?.stop(),
   };
   const toTicketOn = (shown: VenueMarket) => (s: 'buy' | 'sell', fill?: TicketFill) => {
     if (shown.symbol === market.symbol) return toTicket(s, fill);
     needTicket();
-    pendingFill.current = fill ? { side: s, fill } : null;
+    pendingTicket.current = fill ? (h) => h.fill(s, fill) : null;
     setSide(s);
     choose(shown.symbol);
     holdTicket();

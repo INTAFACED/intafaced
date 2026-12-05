@@ -101,10 +101,14 @@ export interface AccountNow {
 }
 
 export interface DeskKeys {
-  /** A market order, or a limit at the best price it meets, on the ticket with its review open. */
-  trade: (side: 'buy' | 'sell', type: 'market' | 'limit') => void;
+  /**
+   * A market order, or a limit at the best price it meets, on the ticket with its review open; with `on`, on that market
+   * (the chart, ladder or asset panel in use), the desk moving to it first as the ladder's prices do.
+   */
+  trade: (side: 'buy' | 'sell', type: 'market' | 'limit', on?: VenueMarket) => void;
   focusSize: () => void;
-  holdFlatten: () => void;
+  /** The flatten hold; with a market, that market's open orders and position alone. */
+  holdFlatten: (only?: string) => void;
   letGoFlatten: () => void;
 }
 

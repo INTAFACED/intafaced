@@ -28,7 +28,10 @@ export function TopBar({
   tabs,
   gallery,
   layer,
+  keyMarket,
 }: {
+  /** The market the trading keys act on now, which the shortcuts sheet names. */
+  keyMarket: string;
   parts: DeskParts;
   alertsOpen: boolean;
   galleryOpen: boolean;
@@ -94,7 +97,7 @@ export function TopBar({
           </Button>
           <DeskNews open={newsOpen} setOpen={setNewsOpen} />
           <span className="topbar-place" ref={barSlot.notices} />
-          <DeskSettingsKey container={layer} owner={parts.owner} />
+          <DeskSettingsKey container={layer} owner={parts.owner} keyMarket={keyMarket} />
           <Button
             tone="bare"
             className="topbar-icon"
