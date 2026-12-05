@@ -297,7 +297,8 @@ export function PerpsChart({
   const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? [], look, ft);
   const { hideBalances } = useDeskView();
   const optionLines = useOptionOrderLines(market.baseAsset, look.optionOrders);
-  const accountLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines, ...optionLines];
+  const ownLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
+  const accountLines = hideBalances ? [] : [...ownLines, ...optionLines];
   const chartLines = [...accountLines, ...extremeLines];
   const last = tape.data?.value[0];
   const tickerRead = useVenueTickers();
@@ -494,6 +495,15 @@ export function PerpsChart({
                 </p>
               ) : null}
               <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} />
+              {ownLines.length === 0 ? null : (
+                <ul className="sr-only" aria-label={t('Account lines')} data-testid="chart-account-lines">
+                  {ownLines.map((line, n) => (
+                    <li key={n} data-testid="chart-account-line" data-price={line.price} data-tone={line.tone ?? line.side}>
+                      {t('Account line', { title: line.title ?? '', price: displayAmount(line.price) })}
+                    </li>
+                  ))}
+                </ul>
+              )}
               {hideBalances || optionLines.length === 0 ? null : (
                 <ul className="sr-only" aria-label={t('Option order lines')} data-testid="chart-option-lines">
                   {optionLines.map((line, n) => (
