@@ -784,7 +784,13 @@ export function BookColumn({
       {only === 'tape' ? null : (
         <>
           <PnlHead market={market} layers={layers} />
-          <div className="pdc-sides" role="group" aria-label={t('Book and trades')} data-testid="perps-book-sides" data-lit-keys="tight">
+          <div
+            className="pdc-sides"
+            role="group"
+            aria-label={t('Book and trades')}
+            data-testid="perps-book-sides"
+            data-lit-keys={only ? 'ladder' : 'tight'}
+          >
             <Button
               tone="up"
               size="sm"
@@ -794,7 +800,7 @@ export function BookColumn({
             >
               {t('Long')}
             </Button>
-            <span className="pdc-size" data-testid="perps-book-size" data-lit-keys="stepper">
+            <span className="pdc-size" data-testid="perps-book-size" data-lit-keys={only ? 'track' : 'stepper'}>
               <Button tone="quiet" size="sm" aria-label={t('Less size', { base: market.baseAsset })} onClick={() => stepSize(-1)}>
                 <Minus aria-hidden="true" />
               </Button>
@@ -855,7 +861,7 @@ export function BookColumn({
           <span className="lt-note" data-testid="perps-book-as-of">
             {bookAt ? t('As of', { time: asOf(bookAt) }) : null}
           </span>
-          <span className="pdc-zoom">
+          <span className="pdc-zoom" data-lit-keys="joined">
             <Button
               tone="quiet"
               size="sm"
@@ -930,8 +936,12 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: ChartLayers 
         </div>
       </dl>
       <p className="pdc-orders lt-num" data-testid="perps-book-orders">
-        {layers.position ? null : layers.positionUnread ? t('Position not read') : t('No position')}{' '}
-        {t('Open orders', { count: String(layers.openOrders) })}
+        {layers.position ? null : (
+          <>
+            <span>{layers.positionUnread ? t('Position not read') : t('No position')}</span>{' '}
+          </>
+        )}
+        <span>{t('Open orders', { count: String(layers.openOrders) })}</span>
       </p>
     </div>
   );
