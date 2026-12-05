@@ -234,7 +234,7 @@ export function DeskMarkets({
 
   const searchKey = (
     <PopoverTrigger
-      render={<Button tone="bare" className="chrome-btn" />}
+      render={<Button tone="bare" className="chrome-search" />}
       aria-label={t('Search markets')}
       title={t('Search markets')}
       data-testid="perps-market-search-open"
