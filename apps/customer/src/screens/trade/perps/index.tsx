@@ -19,6 +19,7 @@ import './perps.css';
 import './blotter.css';
 import './ticket.css';
 import './pnl.css';
+import './touch.css';
 
 /**
  * The perp desk /trade/futures opens with the venue on, built around the futures widgets in Desk 1's docked columns and
