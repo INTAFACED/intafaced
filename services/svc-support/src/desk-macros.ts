@@ -13,13 +13,13 @@ import { fillSupportMacro, supportMacroUnfilled, supportMacroUnknownPlaceholders
 import type { ConsumedSupportApproval } from './action-approval-consume.js';
 import type { StaffMember } from './desk-staff.js';
 
-export const MACRO_PLACEHOLDER_UNKNOWN = 'support.macro_placeholder_unknown' as const;
-export const MACRO_PLACEHOLDER_BLANK = 'support.macro_placeholder_blank' as const;
-export const MACRO_REVISION_STALE = 'support.macro_revision_stale' as const;
-export const MACRO_NOT_FOUND = 'support.macro_not_found' as const;
-export const SHORTCODE_TAKEN = 'support.shortcode_taken' as const;
-export const SHORTCODE_RULE_UNSET = 'support.shortcode_rule_unset' as const;
-export const SHORTCODE_TOO_SHORT = 'support.shortcode_too_short' as const;
+const MACRO_PLACEHOLDER_UNKNOWN = 'support.macro_placeholder_unknown' as const;
+const MACRO_PLACEHOLDER_BLANK = 'support.macro_placeholder_blank' as const;
+const MACRO_REVISION_STALE = 'support.macro_revision_stale' as const;
+const MACRO_NOT_FOUND = 'support.macro_not_found' as const;
+const SHORTCODE_TAKEN = 'support.shortcode_taken' as const;
+const SHORTCODE_RULE_UNSET = 'support.shortcode_rule_unset' as const;
+const SHORTCODE_TOO_SHORT = 'support.shortcode_too_short' as const;
 export const MACRO_NOT_LEAD = 'support.not_lead' as const;
 
 export class MacroError extends Error {
@@ -54,7 +54,7 @@ export interface MacroBook {
 }
 
 /** The writer is part of it: another lead sending the same text is a new write, never a replay of the first. */
-export function macroFingerprint(input: Pick<MacroWrite, 'actorId' | 'title' | 'shortcode' | 'folder' | 'body' | 'reason'>): string {
+function macroFingerprint(input: Pick<MacroWrite, 'actorId' | 'title' | 'shortcode' | 'folder' | 'body' | 'reason'>): string {
   return createHash('sha256')
     .update(JSON.stringify([input.actorId, input.title, input.shortcode, input.folder, input.body, input.reason]))
     .digest('hex');

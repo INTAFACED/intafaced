@@ -1014,3 +1014,47 @@ test("a merged fix's replay judges a comments-only fix as the live job does: the
     r.done();
   }
 });
+
+test("a merged fix's replay shows a test only when it fails on the code before the fix and passes on the fix", () => {
+  const r = repo();
+  const bin = mkdtempSync(join(tmpdir(), 'bug-test-base-bin-'));
+  try {
+    // The merge commit's install, stood in for: the replay installs before it judges (--install).
+    writeFileSync(join(bin, 'pnpm'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+    const replay = () =>
+      spawnSync('node', [SCRIPT, '--issue', '9', '--base', 'HEAD^1', '--install'], { cwd: r.dir, encoding: 'utf8', env });
+    r.commit(
+      { ...FIX, 'lib/sum.test.mjs': `${header}import { sum } from './sum.mjs';\ntest('sum', () => assert.equal(sum(1, 2), 3));\n` },
+      'fix',
+    );
+    const good = replay();
+    assert.equal(good.status, 0, good.stdout + good.stderr);
+    assert.match(
+      good.stdout,
+      /::notice::`lib\/sum\.test\.mjs` fails on the code before this fix and passes on the fix, by its own check \(sum: AssertionError/,
+    );
+    assert.equal(r.git('status', '--porcelain'), '');
+    // Planted: a test that fails on the base and on the fix (rotted since its merge) shows nothing.
+    r.commit({ 'lib/sum.mjs': 'export const sum = (a, b) => a + b + 1;\n' }, 'base again');
+    r.commit(
+      {
+        ...FIX,
+        'lib/sum.test.mjs': `${header}import { sum } from './sum.mjs';\ntest('sum', () => assert.equal(sum(1, 2), 4));\ntest('fix', () => assert.equal(sum(1, 2), 3));\n`,
+      },
+      'fix whose test fails on both',
+    );
+    const rotted = replay();
+    assert.equal(rotted.status, 1, rotted.stdout);
+    assert.doesNotMatch(rotted.stdout, /passes on the fix, by its own check/);
+    assert.match(
+      rotted.stdout,
+      /::error::`lib\/sum\.test\.mjs` fails on the code before this fix by its own check .*but it does not pass on the fix either/,
+    );
+    // The live job keeps its words: an open pull request's run is not a replay.
+    assert.doesNotMatch(r.run().stdout, /passes on the fix/);
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+    r.done();
+  }
+});
