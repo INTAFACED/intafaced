@@ -1113,15 +1113,18 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         const szi = amt(p.szi, 'szi');
         if (szi === ZERO) continue;
         const leverage = obj(p.leverage, 'position leverage');
+        const isolated = leverage.type === 'isolated';
+        const unrealisedPnl = amt(p.unrealizedPnl, 'unrealizedPnl');
+        const marginUsed = amt(p.marginUsed, 'marginUsed');
         list.push({
           symbol: await this.symbolOfCoin(coin),
           side: compare(szi, ZERO) > 0 ? 'long' : 'short',
           size: abs(szi),
           entryPrice: amt(p.entryPx, 'entryPx'),
           markPrice: markOfPosition(amt(p.positionValue, 'positionValue'), abs(szi)),
-          unrealisedPnl: amt(p.unrealizedPnl, 'unrealizedPnl'),
-          marginMode: leverage.type === 'isolated' ? 'isolated' : 'cross',
-          margin: amt(p.marginUsed, 'marginUsed'),
+          unrealisedPnl,
+          marginMode: isolated ? 'isolated' : 'cross',
+          margin: marginPosted(isolated, marginUsed, unrealisedPnl),
           leverageBps: int(leverage.value, 'leverage value') * BPS_PER_X,
           liquidationPrice: venueLiquidationPx(p.liquidationPx),
         });
@@ -1399,4 +1402,14 @@ function latestEntryPerOrder(raw: readonly Json[]): { [key: string]: Json }[] {
     const { triggerPx = null, timestamp = null } = placed;
     return [{ ...e, order: { ...order, isTrigger: true, triggered: true, triggerPx, timestamp } }];
   });
+}
+
+/**
+ * A position's margin posted, without its result (`UserVenuePosition.margin`: the margin ratio is maintenance over the
+ * margin and its result). An isolated position's `marginUsed` already holds its unrealised result (`rawUsd` plus its
+ * signed value), so the result is taken back out; a cross position's `marginUsed` is its value over its leverage, with
+ * no result in it.
+ */
+function marginPosted(isolated: boolean, marginUsed: Amount, unrealisedPnl: Amount): Amount {
+  return isolated ? sub(marginUsed, unrealisedPnl) : marginUsed;
 }
