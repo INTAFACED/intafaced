@@ -2,25 +2,31 @@ import { useId, useRef, useState, type CSSProperties } from 'react';
 import { Button, DateOrInput } from '@intafaced/ui/lit';
 import { navigate } from '../../../app/location';
 import { perpsChartCopy } from './chart-copy';
-import { chooseTyped, type PanelHead } from './Panel';
+import { assetName, marketsCopy } from '../markets/copy';
+import type { PanelHead } from './Panel';
 import { perpsCopy } from './copy';
 import { deskMarketsCopy } from './markets-copy';
 import { readRecent, rememberRecent, searchGroups, type SearchFilter, type SearchHit } from './markets-logic';
 import { RdIcon } from './redesign/icons';
 import { under } from './redesign/place';
 
+/** The row Enter opens: the first result of what is typed; none until something is. */
+const firstOf = (typed: string) => (typed.trim() === '' ? -1 : 0);
+
 /** The symbol search's width, as `shell.css` draws it. */
 const WIDTH_REM = 27.142857143;
 
 /**
- * The chart head's market, from the redesign's symbol search: the market is the field. Focus opens the list under it (All,
- * Perps and Spot, then Recent and Popular, or what the typed words match); the arrow keys move through it, Enter or a
- * press opens a market, Escape or leaving the field puts the shown market back.
+ * The chart head's market, from the redesign's symbol search: the market is the field. Focus, a press or typing opens the list
+ * under it (All, Perps and Spot, then Recent and Popular, or what the typed words match, its first result marked); the arrow
+ * keys move through it, Enter opens the marked market and a press the pressed one, Escape or leaving the field puts the
+ * shown market back.
  */
 export function ChartSearch({ head }: { head: PanelHead }) {
   const { t } = perpsCopy.useCopy();
   const { t: m } = deskMarketsCopy.useCopy();
   const { t: c } = perpsChartCopy.useCopy();
+  const names = marketsCopy.useCopy();
   const list = useId();
   const box = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<CSSProperties | null>(null);
@@ -29,14 +35,14 @@ export function ChartSearch({ head }: { head: PanelHead }) {
   const [active, setActive] = useState(-1);
   const listing = head.listing ?? head.perps;
   const query = (draft ?? '').trim();
-  const groups = searchGroups(listing, query, filter, readRecent());
+  const groups = searchGroups(listing, query, filter, readRecent(), (base) => assetName(base, names));
   const shown = [
     { title: m('Recent'), hits: groups.recent },
     { title: m('Popular'), hits: groups.popular },
     { title: query === '' ? m('Markets') : m('Results'), hits: groups.matches },
   ].filter((group) => group.hits.length > 0);
   const hits = shown.flatMap((group) => group.hits);
-  const missing = query !== '' && chooseTyped(head.perps, query) === null && hits.length === 0;
+  const missing = query !== '' && hits.length === 0;
   const close = () => {
     setAt(null);
     setDraft(null);
@@ -61,12 +67,7 @@ export function ChartSearch({ head }: { head: PanelHead }) {
     }
     if (e.key !== 'Enter') return;
     const lit = hits[active];
-    if (lit) return open(lit);
-    const found = draft === null ? null : chooseTyped(head.perps, draft);
-    if (!found) return;
-    close();
-    rememberRecent(found.symbol);
-    head.choose(found.symbol);
+    if (lit) open(lit);
   };
   let row = -1;
   return (
@@ -95,11 +96,16 @@ export function ChartSearch({ head }: { head: PanelHead }) {
         value={draft ?? head.market.symbol}
         onChange={(e) => {
           setDraft(e.target.value);
-          setActive(-1);
+          setActive(firstOf(e.target.value));
+          if (!at) setAt(under(e.currentTarget, WIDTH_REM));
         }}
         onFocus={(e) => {
           e.currentTarget.select();
           setAt(under(e.currentTarget, WIDTH_REM));
+        }}
+        onClick={(e) => {
+          if (draft === null) e.currentTarget.select();
+          if (!at) setAt(under(e.currentTarget, WIDTH_REM));
         }}
         onKeyDown={onKeyDown}
       />
@@ -119,7 +125,7 @@ export function ChartSearch({ head }: { head: PanelHead }) {
               aria-pressed={id === filter}
               onClick={() => {
                 setFilter(id);
-                setActive(-1);
+                setActive(firstOf(query));
               }}
             >
               {word}
