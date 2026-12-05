@@ -96,10 +96,10 @@ const CASES: Array<{ name: string; patch: Partial<ChartLook>; drawn: (l: ChartLo
     drawn: (l) => compareSeriesLook(l, 'ETH-PERP').lastValueVisible,
     expected: false,
   },
-  { name: 'compareName', patch: { compareName: false }, drawn: (l) => compareSeriesLook(l, 'ETH-PERP').title, expected: '' },
+  { name: 'compareName', patch: { compareName: true }, drawn: (l) => compareSeriesLook(l, 'ETH-PERP').title, expected: 'ETH-PERP' },
   {
     name: 'studyMarkers',
-    patch: { studyMarkers: true },
+    patch: { studyMarkers: true, studyLastLabel: true },
     drawn: (l) => studySeriesLook(l),
     expected: { priceLineVisible: false, lastValueVisible: true },
   },
@@ -111,9 +111,9 @@ const CASES: Array<{ name: string; patch: Partial<ChartLook>; drawn: (l: ChartLo
   },
   {
     name: 'studyLastLabel',
-    patch: { studyMarkers: true, studyLastLine: true, studyLastLabel: false },
-    drawn: (l) => studySeriesLook(l),
-    expected: { priceLineVisible: true, lastValueVisible: false },
+    patch: { studyLastLabel: true },
+    drawn: (l) => studySeriesLook({ ...l, studyMarkers: true }).lastValueVisible,
+    expected: true,
   },
   { name: 'openOrders', patch: { openOrders: false }, drawn: (l) => drawsOrderKind(l, 'limit'), expected: false },
   {
@@ -134,9 +134,9 @@ const CASES: Array<{ name: string; patch: Partial<ChartLook>; drawn: (l: ChartLo
   },
   {
     name: 'candleBorder',
-    patch: { candleBorder: true },
-    drawn: (l) => mainSeriesLook(l, 'BTC-PERP', COLOURS),
-    expected: expect.objectContaining({ borderVisible: true, borderUpColor: COLOURS.up, borderDownColor: COLOURS.down }),
+    patch: { candleBorder: false },
+    drawn: (l) => mainSeriesLook(l, 'BTC-PERP', COLOURS).borderVisible,
+    expected: false,
   },
   { name: 'candleWick', patch: { candleWick: false }, drawn: (l) => mainSeriesLook(l, 'BTC-PERP', COLOURS).wickVisible, expected: false },
   {
@@ -189,11 +189,19 @@ describe('each chart drawing setting', () => {
       title: '',
       upColor: COLOURS.up,
       downColor: COLOURS.down,
-      borderVisible: false,
+      borderVisible: true,
       borderUpColor: COLOURS.up,
       borderDownColor: COLOURS.down,
       wickVisible: true,
     });
+  });
+
+  it('starts as the redesign does: unticking the candle body leaves hollow outlines, not bare wicks (#13058)', () => {
+    expect(mainSeriesLook(look({ candleBody: false }), 'BTC-PERP', COLOURS)).toEqual(
+      expect.objectContaining({ upColor: 'transparent', downColor: 'transparent', borderVisible: true, wickVisible: true }),
+    );
+    expect(compareSeriesLook(DEFAULT_CHART_LOOK, 'ETH-PERP').title).toBe('');
+    expect(studySeriesLook(look({ studyMarkers: true })).lastValueVisible).toBe(false);
   });
 
   it('an order kind set alone keeps the other kinds the account holds', () => {
