@@ -90,6 +90,38 @@ describe('loadEnv', () => {
     expect(() => loadEnv(edgeEnvSchema, { EDGE_PRINCIPAL_SECRET: secret, EDGE_PRINCIPAL_PUBLIC_KEY: 'short' })).toThrow(EnvError);
   });
 
+  it('boots a receiver on EDGE_PRINCIPAL_PUBLIC_KEY and limits alone without EDGE_PRINCIPAL_SECRET', () => {
+    const key = 'A'.repeat(43);
+    const loaded = loadEnv(edgeEnvSchema, {
+      EDGE_PRINCIPAL_PUBLIC_KEY: key,
+      EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '30',
+      EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: '5',
+    });
+    expect(loaded.EDGE_PRINCIPAL_SECRET).toBeUndefined();
+    expect(edgeTrustFromEnv(loaded)).toEqual({
+      edgePublicKey: key,
+      principalLimits: { maxLifetimeSeconds: 30, clockSkewSeconds: 5 },
+    });
+  });
+
+  it('disables legacy HMAC fallback in edgeTrustFromEnv when in production posture', () => {
+    const key = 'A'.repeat(43);
+    for (const postureEnv of [{ APP_ENV: 'prod' }, { APP_ENV: 'staging' }, { NODE_ENV: 'production' }]) {
+      expect(
+        edgeTrustFromEnv({
+          ...postureEnv,
+          EDGE_PRINCIPAL_PUBLIC_KEY: key,
+          EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: 30,
+          EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: 5,
+        }),
+      ).toEqual({
+        edgePublicKey: key,
+        principalLimits: { maxLifetimeSeconds: 30, clockSkewSeconds: 5 },
+        allowLegacyHmac: false,
+      });
+    }
+  });
+
   it('refuses a missing or short INTERNAL_SERVICE_SECRET', () => {
     for (const source of [{}, { INTERNAL_SERVICE_SECRET: 'short' }]) {
       try {

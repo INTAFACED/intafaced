@@ -45,7 +45,7 @@ function regionForPrincipal(region: string | undefined): string {
 export function httpMatchingOperator(
   baseUrl: string,
   timeoutMs: number,
-  edgePrincipalSecret: string,
+  edgePrincipalSecret: string | undefined,
   ed25519?: EdgeEd25519Signing,
 ): MatchingOperatorCall {
   const base = baseUrl.replace(/\/$/, '');

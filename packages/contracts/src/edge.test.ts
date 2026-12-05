@@ -592,6 +592,54 @@ describe('edge principal — only svc-edge can sign (Ed25519)', () => {
     ).not.toBeNull();
   });
 
+  it('refuses a bare-hex HMAC principal with no iat in production posture even when secret is passed alongside the public key', () => {
+    const forged = forward(founder, SECRET, 'DE');
+    expect(JSON.parse(forged.raw)).not.toHaveProperty('iat');
+    const modern = signed(principal({ scopes: ['trade:read'] }));
+
+    // 1. Explicit allowLegacyHmac: false (what edgeTrustFromEnv sets in production posture).
+    const strictCtx = createEdgeContext({
+      secret: SECRET,
+      edgePublicKey: edge.publicKey,
+      principalLimits: LIMITS,
+      allowLegacyHmac: false,
+      serviceName: 'svc-test',
+    });
+    expect(
+      strictCtx({ headers: { [EDGE_PRINCIPAL_HEADER]: forged.raw, [EDGE_SIGNATURE_HEADER]: forged.sig, 'x-intafaced-region': 'DE' } })
+        .principal,
+    ).toBeNull();
+    expect(
+      strictCtx({ headers: { [EDGE_PRINCIPAL_HEADER]: modern.raw, [EDGE_SIGNATURE_HEADER]: modern.sig, 'x-intafaced-region': 'DE' } })
+        .principal?.scopes,
+    ).toEqual(['trade:read']);
+
+    // 2. Ambient production posture (APP_ENV=prod / staging) also drops HMAC automatically.
+    const prevAppEnv = process.env.APP_ENV;
+    for (const appEnv of ['prod', 'staging']) {
+      process.env.APP_ENV = appEnv;
+      try {
+        const prodCtx = createEdgeContext({
+          secret: SECRET,
+          edgePublicKey: edge.publicKey,
+          principalLimits: LIMITS,
+          serviceName: 'svc-test',
+        });
+        expect(
+          prodCtx({ headers: { [EDGE_PRINCIPAL_HEADER]: forged.raw, [EDGE_SIGNATURE_HEADER]: forged.sig, 'x-intafaced-region': 'DE' } })
+            .principal,
+        ).toBeNull();
+        expect(
+          prodCtx({ headers: { [EDGE_PRINCIPAL_HEADER]: modern.raw, [EDGE_SIGNATURE_HEADER]: modern.sig, 'x-intafaced-region': 'DE' } })
+            .principal?.scopes,
+        ).toEqual(['trade:read']);
+      } finally {
+        if (prevAppEnv === undefined) delete process.env.APP_ENV;
+        else process.env.APP_ENV = prevAppEnv;
+      }
+    }
+  });
+
   it('a legacy principal that carries an issue-time field still verifies, with that field dropped from the claims', () => {
     const wire = JSON.parse(encodePrincipal(principal({ scopes: ['trade:read'] }))) as Record<string, unknown>;
     wire.iat = Math.floor(Date.now() / 1000);

@@ -388,7 +388,6 @@ const SECRET_NAMES = [
   'pgAdmin',
   'pgService',
   'jwt',
-  'edgePrincipal',
   'internal',
   'tradeAdmission',
   'payAdmission',
@@ -418,13 +417,33 @@ const SECRET_NAMES = [
 ];
 
 /** Every secret this stack mints for itself; tooling/beta/beta-secrets.mjs mints the hosted beta's from the same list. */
-export const LOCAL_TEST_SECRET_SLOTS = [...SECRET_NAMES, 'adminSession'];
+export const LOCAL_TEST_SECRET_SLOTS = [...SECRET_NAMES, 'adminSession', 'edgePrincipalPrivateKey'];
+
+/** Derive the raw 32-byte Ed25519 public key (base64url) from a PKCS8 Ed25519 private key (base64url). */
+export function edgePrincipalPublicKeyFromPrivate(privateKey) {
+  const priv = crypto.createPrivateKey({ key: Buffer.from(privateKey, 'base64url'), format: 'der', type: 'pkcs8' });
+  if (priv.asymmetricKeyType !== 'ed25519') throw new Error('EDGE_PRINCIPAL_PRIVATE_KEY must be an Ed25519 key');
+  return crypto.createPublicKey(priv).export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url');
+}
+
+function isValidEd25519PrivateKey(value) {
+  if (typeof value !== 'string' || value.length < 40) return false;
+  try {
+    return edgePrincipalPublicKeyFromPrivate(value).length === 43;
+  } catch {
+    return false;
+  }
+}
 
 /**
- * One fresh secret for a slot: 32 random bytes as hex (64 chars, satisfies every >=32 rule), but the founder console's
- * session key, which must be exactly 32 bytes as canonical base64url (apps/admin/src/lib/founder-session.ts).
+ * One fresh secret for a slot: 32 random bytes as hex (64 chars, satisfies every >=32 rule), except the founder
+ * console's session key (32 random bytes as canonical base64url, apps/admin/src/lib/founder-session.ts) and the
+ * edge principal signing key (PKCS8 Ed25519 private key, base64url).
  */
 export function mintLocalTestSecret(slot) {
+  if (slot === 'edgePrincipalPrivateKey') {
+    return crypto.generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url');
+  }
   return crypto.randomBytes(32).toString(slot === 'adminSession' ? 'base64url' : 'hex');
 }
 
@@ -446,6 +465,10 @@ export function loadOrCreateSecrets() {
   }
   if (!/^[A-Za-z0-9_-]{43}$/.test(s.adminSession ?? '')) {
     s.adminSession = mintLocalTestSecret('adminSession');
+    changed = true;
+  }
+  if (!isValidEd25519PrivateKey(s.edgePrincipalPrivateKey)) {
+    s.edgePrincipalPrivateKey = mintLocalTestSecret('edgePrincipalPrivateKey');
     changed = true;
   }
   // One TEST service key per S2S service, used only when LOCAL_STACK_S2S=dual (s2sEnv). Valid nowhere else.
@@ -1644,6 +1667,7 @@ const notifyNoticesWanted = () => (notifyNoticesOff() ? 'off' : 'on');
 // Placeholder secrets used only to list names, ports and URLs (plan / health table). Never reaches a process.
 export const PLAN_SECRETS = {
   ...Object.fromEntries(SECRET_NAMES.map((n) => [n, 'x'.repeat(64)])),
+  edgePrincipalPrivateKey: mintLocalTestSecret('edgePrincipalPrivateKey'),
   // Placeholders, so `plan` under LOCAL_STACK_S2S=dual shows the keyed env without reading secrets.json.
   s2sKeys: Object.fromEntries(S2S_SERVICES.map((svc) => [svc, { kid: `${svc}.local`, x: 'x'.repeat(43), key: 'x' }])),
 };
@@ -1688,7 +1712,11 @@ function commonEnv(secrets, name, port) {
     DATABASE_POOL_MAX: '4',
     NATS_URL: `nats://${HOST}:${PORTS.nats}`,
     NATS_STREAM_PREFIX: STREAM_PREFIX,
-    EDGE_PRINCIPAL_SECRET: secrets.edgePrincipal,
+    // Asymmetric principal verification (receivers verify with the edge's public key and receive no shared HMAC
+    // secret; svc-edge overrides with its private key and drops the public-key-only fields). LOCAL TEST limits.
+    EDGE_PRINCIPAL_PUBLIC_KEY: edgePrincipalPublicKeyFromPrivate(secrets.edgePrincipalPrivateKey),
+    EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '30',
+    EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: '5',
     INTERNAL_SERVICE_SECRET: secrets.internal,
     // S2S_AUTH_MODE stays unset here unless LOCAL_STACK_S2S=dual (s2sEnv): svc-ledger then accepts this shared
     // secret and counts each post as unbound. See crates/svc-ledger/CALLER-BINDING.md.

@@ -219,11 +219,12 @@ pub struct DoorConfig {
 }
 
 pub struct BankDoor {
-    secret: String,
+    secret: Option<String>,
     services: ServiceAuth,
     jurisdiction: Jurisdiction,
     /// tRPC sends a stack trace in every error outside production.
     dev: bool,
+    prod_posture: bool,
     now: fn() -> Instant,
     requests: RequestIds,
     edge_key: Option<EdgeKey>,
@@ -300,20 +301,39 @@ fn test_partner_tools_only(env: &BTreeMap<String, String>) -> Result<bool, Strin
 impl BankDoor {
     /// Refuses to start without a strong edge secret or with a malformed jurisdiction list, as the TypeScript does.
     pub fn new(config: DoorConfig) -> Result<BankDoor, String> {
-        if config.edge_secret.chars().count() < MIN_SECRET_LENGTH {
+        Self::new_with_edge_key(config, None)
+    }
+
+    /// Build the door with an optional Ed25519 public key so it can boot without `EDGE_PRINCIPAL_SECRET`.
+    /// In production posture, once `edge_key` is set, any legacy HMAC secret is dropped.
+    pub fn new_with_edge_key(
+        config: DoorConfig,
+        edge_key: Option<EdgeKey>,
+    ) -> Result<BankDoor, String> {
+        let has_secret = !config.edge_secret.is_empty();
+        if (has_secret && config.edge_secret.chars().count() < MIN_SECRET_LENGTH)
+            || (!has_secret && edge_key.is_none())
+        {
             return Err(format!(
                 "svc-bank: EDGE_PRINCIPAL_SECRET must be at least {MIN_SECRET_LENGTH} characters to mount /trpc. \
                  Without it the principal header is caller-controlled and every scope check is decorative (§9)."
             ));
         }
+        let prod_posture = service_kit::posture::is_production_posture(&config.env);
+        let secret = if has_secret && !(edge_key.is_some() && prod_posture) {
+            Some(config.edge_secret)
+        } else {
+            None
+        };
         Ok(BankDoor {
-            secret: config.edge_secret,
+            secret,
             services: config.services,
             jurisdiction: Jurisdiction::from_env(&config.env)?,
             dev: config.env.get("NODE_ENV").map(String::as_str) != Some("production"),
+            prod_posture,
             now: config.now,
             requests: RequestIds::new(),
-            edge_key: None,
+            edge_key,
             store: config.store,
             partner: crate::partner::router::Wiring::none(),
             spaces: crate::spaces::Wiring::none(),
@@ -637,6 +657,9 @@ impl BankDoor {
 
     /// Also believes principals the edge signed with its key (`EDGE_PRINCIPAL_PUBLIC_KEY`).
     pub fn with_edge_key(mut self, key: EdgeKey) -> BankDoor {
+        if self.prod_posture {
+            self.secret = None;
+        }
         self.edge_key = Some(key);
         self
     }
@@ -996,10 +1019,10 @@ impl BankDoor {
 
         let now = (self.now)();
         let region = trpc::header(req, "x-intafaced-region").unwrap_or_else(|| "XX".to_owned());
-        let principal = edge::verify_with(
+        let principal = edge::verify_with_opt(
             trpc::header(req, "x-intafaced-principal").as_deref(),
             trpc::header(req, "x-intafaced-principal-sig").as_deref(),
-            &self.secret,
+            self.secret.as_deref(),
             self.edge_key.as_ref(),
             now,
             &region,

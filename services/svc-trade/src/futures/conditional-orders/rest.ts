@@ -21,7 +21,7 @@ export const RESTING_ORDERS_PATH = '/api/v1/futures/orders';
 export const ENTRY_PROTECTION_PATH = '/api/v1/futures/entry-protection';
 
 export interface ConditionalOrdersRestDeps {
-  readonly edgeSecret: string;
+  readonly edgeSecret?: string | undefined;
   readonly edgeTrust?: EdgeTrust;
   readonly serviceName: string;
   readonly orders: Pick<

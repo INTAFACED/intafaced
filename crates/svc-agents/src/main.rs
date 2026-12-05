@@ -771,34 +771,38 @@ fn door(
         env.str("AGENTS_SPEND_HOLD_MAX_AGE_SECONDS"),
         env.str("AGENTS_POLICY_BASELINE"),
     )?;
-    let door = AgentsDoor::new(DoorConfig {
-        edge_secret: str_of("EDGE_PRINCIPAL_SECRET"),
-        services: service_auth(env)?,
-        env: env.raw.clone(),
-        now: system_now,
-        store,
-        metering,
-        gateway,
-        ready,
-        runtime,
-        ops,
-        background: background::Settings {
-            max_steps: env.int("AGENTS_SESSION_RUN_MAX_STEPS"),
-            step_ms: env.int("AGENTS_BACKGROUND_STEP_MS"),
-        },
-        advisors,
-        own: own(env, fetch)?,
-        team,
-    })?;
-    Ok(match env.str("EDGE_PRINCIPAL_PUBLIC_KEY") {
-        None => door,
-        Some(key) => door.with_edge_key(EdgeKey::from_env(
+    let edge_key = match env.str("EDGE_PRINCIPAL_PUBLIC_KEY") {
+        None => None,
+        Some(key) => Some(EdgeKey::from_env(
             &str_of("SERVICE_NAME"),
             key,
             env.int("EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS"),
             env.int("EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS"),
         )?),
-    })
+    };
+    let door = AgentsDoor::new_with_edge_key(
+        DoorConfig {
+            edge_secret: str_of("EDGE_PRINCIPAL_SECRET"),
+            services: service_auth(env)?,
+            env: env.raw.clone(),
+            now: system_now,
+            store,
+            metering,
+            gateway,
+            ready,
+            runtime,
+            ops,
+            background: background::Settings {
+                max_steps: env.int("AGENTS_SESSION_RUN_MAX_STEPS"),
+                step_ms: env.int("AGENTS_BACKGROUND_STEP_MS"),
+            },
+            advisors,
+            own: own(env, fetch)?,
+            team,
+        },
+        edge_key,
+    )?;
+    Ok(door)
 }
 
 fn run() -> Result<(), String> {

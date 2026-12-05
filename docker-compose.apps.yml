@@ -86,10 +86,12 @@ x-service-env: &service-env
   DATABASE_SSL: 'false'
   HTTP_HOST: 0.0.0.0
 
-# The two fleet-wide secrets. `:?` means compose REFUSES to start if either is
-# unset — see .env.example for why they must hold the same value everywhere.
-x-edge-secret: &edge-secret
-  EDGE_PRINCIPAL_SECRET: ${EDGE_PRINCIPAL_SECRET:?missing — copy .env.example to .env. Every service must share ONE value or edge-signed principals fail verification.}
+# Asymmetric principal verification: only svc-edge holds the private signing key; receivers verify with the public
+# key alone and enforce issue time, maximum lifetime and clock skew. Required: blank or unset refuses to start.
+x-edge-verify: &edge-verify
+  EDGE_PRINCIPAL_PUBLIC_KEY: ${EDGE_PRINCIPAL_PUBLIC_KEY:?missing — set the edge Ed25519 public key (raw 32 bytes, base64url) paired with svc-edge's EDGE_PRINCIPAL_PRIVATE_KEY.}
+  EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: ${EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS:?missing — set the maximum forwarded-principal lifetime in whole seconds (1..300).}
+  EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: ${EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS:?missing — set the forwarded-principal clock-skew allowance in whole seconds (1..60).}
 
 x-internal-secret: &internal-secret
   INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:?missing — copy .env.example to .env. Every service must share ONE value or service-to-service calls return 401.}
@@ -286,7 +288,7 @@ services:
     container_name: intafaced-svc-dex
     command: ['node', 'services/svc-dex/dist/index.js']
     environment:
-      <<: [*service-env, *edge-secret]
+      <<: [*service-env, *edge-verify]
       SERVICE_NAME: svc-dex
       HTTP_PORT: '4010'
       # Indexer is 4013 (protocol owns 4012). Matching is 4005 (trade owns 4004).
@@ -329,9 +331,12 @@ services:
     container_name: intafaced-svc-edge
     command: ['node', 'services/svc-edge/dist/index.js']
     environment:
-      <<: [*service-env, *edge-secret]
+      <<: *service-env
       SERVICE_NAME: svc-edge
       HTTP_PORT: '4000'
+      # Asymmetric principal signing: held by svc-edge alone, never given to any receiver.
+      EDGE_PRINCIPAL_PRIVATE_KEY: ${EDGE_PRINCIPAL_PRIVATE_KEY:?missing — set the edge Ed25519 private key (PKCS8, base64url); held by svc-edge alone.}
+      EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: ${EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS:?missing — set the maximum forwarded-principal lifetime in whole seconds (1..300).}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?missing — copy .env.example to .env}
       JWT_ISSUER: ${JWT_ISSUER:-intafaced}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-intafaced.api}
@@ -415,7 +420,7 @@ services:
     command: ['node', 'services/svc-identity/dist/index.js']
     environment:
       # internal-secret: rank.awardXp is serviceProcedure; /internal/rank needs HMAC.
-      <<: [*service-env, *edge-secret, *internal-secret]
+      <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-identity
       HTTP_PORT: '4002'
       DATABASE_URL: postgres://svc_identity:${SVC_IDENTITY_DB_PASSWORD:-svc_identity}@postgres:5432/intafaced
@@ -528,7 +533,7 @@ services:
     container_name: intafaced-svc-token
     command: ['node', 'services/svc-token/dist/index.js']
     environment:
-      <<: [*service-env, *edge-secret, *internal-secret]
+      <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-token
       HTTP_PORT: '4003'
       DATABASE_URL: postgres://svc_token:${SVC_TOKEN_DB_PASSWORD:-svc_token}@postgres:5432/intafaced
@@ -536,7 +541,7 @@ services:
       TOKEN_ASSET_ID: ${TOKEN_ASSET_ID:-IFC}
       # Access-token life + iss/aud (authEnvSchema / identity defaults). Host
       # `.env` can pin without a rebuild. Do not add JWT_ACCESS_SECRET here —
-      # token authenticates via *edge-secret, not a second signing key.
+      # token authenticates via *edge-verify, not a second signing key.
       JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
       JWT_ISSUER: ${JWT_ISSUER:-intafaced}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-intafaced.api}
@@ -587,7 +592,7 @@ services:
     container_name: intafaced-svc-matching
     command: ['/app/svc-matching']
     environment:
-      <<: [*service-env, *internal-secret, *edge-secret]
+      <<: [*service-env, *internal-secret, *edge-verify]
       SERVICE_NAME: svc-matching
       # 4005, not the code default of 4004: svc-trade's MATCHING_URL default is
       # `http://localhost:4005`, and three services share 4004 as a default
@@ -722,7 +727,7 @@ services:
     container_name: intafaced-svc-trade
     command: ['node', 'services/svc-trade/dist/index.js']
     environment:
-      <<: [*service-env, *edge-secret, *internal-secret]
+      <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-trade
       HTTP_PORT: '4004'
       DATABASE_URL: postgres://svc_trade:${SVC_TRADE_DB_PASSWORD:-svc_trade}@postgres:5432/intafaced
@@ -736,7 +741,7 @@ services:
       # intafaced / intafaced.api). Host `.env` can pin token life for trade;
       # without these names the container keeps schema-only defaults.
       # Do not add JWT_ACCESS_SECRET here — trade authenticates users via
-      # *edge-secret, not the signing key.
+      # *edge-verify, not the signing key.
       JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
       JWT_ISSUER: ${JWT_ISSUER:-intafaced}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-intafaced.api}
@@ -1094,7 +1099,7 @@ services:
     container_name: intafaced-svc-pay
     command: ['node', 'services/svc-pay/dist/index.js']
     environment:
-      <<: [*service-env, *edge-secret, *internal-secret]
+      <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-pay
       HTTP_PORT: '4006'
       # The custody switch (OWNER 226), the same value as svc-ledger's. Off: hosted checkout pays the business's own wallet
@@ -1204,7 +1209,7 @@ services:
     container_name: intafaced-svc-p2p
     command: ['node', 'services/svc-p2p/dist/index.js']
     environment:
-      <<: [*service-env, *edge-secret, *internal-secret]
+      <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-p2p
       # 4007: the code default is 4004, which svc-trade already holds.
       HTTP_PORT: '4007'
@@ -1266,7 +1271,7 @@ services:
     container_name: intafaced-svc-blueprint
     command: ['node', 'services/svc-blueprint/dist/index.js']
     environment:
-      <<: [*service-env, *edge-secret]
+      <<: [*service-env, *edge-verify]
       SERVICE_NAME: svc-blueprint
       # 4011: the code default is 4008, which svc-agents already holds.
       HTTP_PORT: '4011'
@@ -1341,7 +1346,7 @@ services:
     container_name: intafaced-svc-bank
     command: ['/app/svc-bank']
     environment:
-      <<: [*service-env, *edge-secret, *internal-secret]
+      <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-bank
       HTTP_PORT: '4009'
       DATABASE_URL: postgres://svc_bank:${SVC_BANK_DB_PASSWORD:-svc_bank}@postgres:5432/intafaced
@@ -1358,7 +1363,7 @@ services:
       # default these (900 / intafaced / intafaced.api). Without compose
       # pass-through a host `.env` pin never reaches the container and bank
       # keeps schema-only defaults forever. Do not restamp JWT_ACCESS_SECRET —
-      # bank takes the edge principal via *edge-secret, not a second
+      # bank takes the edge principal via *edge-verify, not a second
       # ACCESS_SECRET line.
       JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
       JWT_ISSUER: ${JWT_ISSUER:-intafaced}
@@ -1530,7 +1535,7 @@ services:
     container_name: intafaced-svc-agents
     command: ['/app/svc-agents']
     environment:
-      <<: [*service-env, *edge-secret, *internal-secret]
+      <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-agents
       HTTP_PORT: '4008'
       DATABASE_URL: postgres://svc_agents:${SVC_AGENTS_DB_PASSWORD:-svc_agents}@postgres:5432/intafaced
@@ -1579,7 +1584,7 @@ services:
       # Access-token TTL / iss / aud (authEnvSchema defaults 900 / intafaced /
       # intafaced.api). Without compose pass-through a host `.env` pin never
       # reaches the container. Do not add JWT_ACCESS_SECRET here — agents
-      # authenticates the edge via *edge-secret, not a local signing key.
+      # authenticates the edge via *edge-verify, not a local signing key.
       JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
       JWT_ISSUER: ${JWT_ISSUER:-intafaced}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-intafaced.api}
@@ -1650,7 +1655,7 @@ services:
     container_name: intafaced-svc-notify
     command: ['node', 'services/svc-notify/dist/index.js']
     environment:
-      <<: [*service-env, *edge-secret]
+      <<: [*service-env, *edge-verify]
       SERVICE_NAME: svc-notify
       HTTP_PORT: '4015'
       DATABASE_URL: postgres://svc_notify:${SVC_NOTIFY_DB_PASSWORD:-svc_notify}@postgres:5432/intafaced
@@ -1699,7 +1704,7 @@ services:
       # deliberately, rather than starting and reporting every account as
       # unread, which from an operator's chair is indistinguishable from every
       # account genuinely being unreadable.
-      <<: [*service-env, *edge-secret, *internal-secret]
+      <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-support
       HTTP_PORT: '4017'
       DATABASE_URL: postgres://svc_support:${SVC_SUPPORT_DB_PASSWORD:-svc_support}@postgres:5432/intafaced
@@ -1758,7 +1763,7 @@ services:
       # `EnvError: INTERNAL_SERVICE_SECRET: Required` and the container is never
       # created at all. The svc-academy block below records why that failure is
       # SILENT rather than loud, and why compose-secret-parity exists.
-      <<: [*service-env, *edge-secret, *internal-secret]
+      <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-market
       # 4018: every port from 4000 to 4017 is already claimed above.
       HTTP_PORT: '4018'
@@ -1802,7 +1807,7 @@ services:
     container_name: intafaced-svc-execution
     command: ['node', 'services/svc-execution/dist/index.js']
     environment:
-      <<: [*service-env, *edge-secret]
+      <<: [*service-env, *edge-verify]
       SERVICE_NAME: svc-execution
       HTTP_PORT: '4019'
       # OMS book snapshot on venue intafaced-spot via trade public orderbook REST.
@@ -1864,7 +1869,7 @@ services:
     container_name: intafaced-svc-tax
     command: ['/app/svc-tax']
     environment:
-      <<: [*service-env, *edge-secret, *internal-secret]
+      <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-tax
       HTTP_PORT: '4020'
       LEDGER_URL: http://svc-ledger:4001
@@ -1900,7 +1905,7 @@ services:
     container_name: intafaced-svc-campaigns
     command: ['node', 'services/svc-campaigns/dist/index.js']
     environment:
-      <<: [*service-env, *edge-secret]
+      <<: [*service-env, *edge-verify]
       SERVICE_NAME: svc-campaigns
       HTTP_PORT: '4024'
       CAMPAIGNS_TGE_SCHEDULE_JSON: ${CAMPAIGNS_TGE_SCHEDULE_JSON:-}
@@ -1918,7 +1923,7 @@ services:
     container_name: intafaced-svc-quant
     command: ['node', 'services/svc-quant/dist/index.js']
     environment:
-      <<: [*service-env, *edge-secret]
+      <<: [*service-env, *edge-verify]
       SERVICE_NAME: svc-quant
       HTTP_PORT: '4021'
       # Owner-published isolate ceilings. Blank = sandbox refuses quant.sandbox_max_ops_unset / quant.sandbox_max_source_unset.
@@ -1945,7 +1950,7 @@ services:
     container_name: intafaced-svc-ops
     command: ['node', 'services/svc-ops/dist/index.js']
     environment:
-      <<: [*service-env, *edge-secret, *internal-secret]
+      <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-ops
       HTTP_PORT: '4022'
       # The CRM schema (`ops`, 6 migrations). Without this the fleet never creates it and
@@ -2072,7 +2077,7 @@ services:
       # console that never mentioned academy. Nobody noticed, for the reason
       # above. compose-secret-parity is what noticed; it lands in the same
       # commit as this line, on purpose.
-      <<: [*service-env, *edge-secret, *internal-secret]
+      <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-academy
       # 4016: every port from 4000 to 4015 is already claimed above.
       HTTP_PORT: '4016'
@@ -2227,7 +2232,7 @@ services:
     container_name: intafaced-svc-protocol
     command: ['node', 'services/svc-protocol/dist/index.js']
     environment:
-      <<: [*service-env, *edge-secret, *internal-secret]
+      <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-protocol
       # 4012: the code default is 4004, which svc-trade already holds.
       HTTP_PORT: '4012'
@@ -2286,7 +2291,7 @@ services:
     container_name: intafaced-svc-indexer
     command: ['node', 'services/svc-indexer/dist/index.js']
     environment:
-      <<: [*service-env, *edge-secret]
+      <<: [*service-env, *edge-verify]
       SERVICE_NAME: svc-indexer
       # 4013: every port from 4000 to 4012 is already taken above.
       HTTP_PORT: '4013'

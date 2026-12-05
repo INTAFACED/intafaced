@@ -63,7 +63,7 @@ export function stubApprovalConsumer(approverId: string): ActionApprovalConsumer
 
 export function createHttpEdgeApprovalConsumer(opts: {
   readonly identityUrl: string;
-  readonly edgeSecret: string;
+  readonly edgeSecret?: string | undefined;
   readonly region: string;
   /** The edge's signing key when it has one; else the shared secret signs. */
   readonly ed25519?: EdgeEd25519Signing | undefined;

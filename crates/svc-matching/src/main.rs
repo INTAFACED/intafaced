@@ -162,13 +162,19 @@ fn serve(
             env.int("EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS"),
         )?),
     };
+    let prod_posture = service_kit::posture::is_production_posture(&process_env());
+    let edge_secret = if edge_key.is_some() && prod_posture {
+        None
+    } else {
+        env.str("EDGE_PRINCIPAL_SECRET").map(str::to_owned)
+    };
     let door = MatchingDoor::new(
         DoorConfig {
             internal_secret: str_of("INTERNAL_SERVICE_SECRET"),
             // Order writes are money instructions: an unbound v1 signature is refused whatever the fleet default.
             body_bind: BodyBind::Require,
             keys: keys.keys,
-            edge_secret: env.str("EDGE_PRINCIPAL_SECRET").map(str::to_owned),
+            edge_secret,
             edge_key,
             clock: now_ms,
             // `createIdentityApprovalClient(IDENTITY_URL, INTERNAL_SERVICE_SECRET, s2sKey)`, or the unwired consumer,

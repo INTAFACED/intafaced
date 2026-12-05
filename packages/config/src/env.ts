@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { assertProductionPosture } from './production-posture.js';
+import { assertProductionPosture, isProductionPosture } from './production-posture.js';
 import { assertBetaPosture } from './beta-posture.js';
 import { assertNoLocalTestFixtures } from './local-test-guard.js';
 
@@ -73,11 +73,15 @@ export const httpEnvSchema = z.object({
  * up until the first forged withdrawal.
  */
 export const edgeEnvSchema = z.object({
-  EDGE_PRINCIPAL_SECRET: z.string().min(32),
+  /**
+   * Legacy shared HMAC secret between the edge and this service. Optional so receivers that verify
+   * with `EDGE_PRINCIPAL_PUBLIC_KEY` boot without holding the signing secret; `loadEnv` still refuses
+   * when neither the public key (or `svc-edge`'s private key) nor this secret is set.
+   */
+  EDGE_PRINCIPAL_SECRET: z.string().min(32).optional(),
   /**
    * The edge's raw 32-byte Ed25519 public key, base64url. Verify-only: a service holding just this key cannot mint a
-   * principal. Optional while the shared secret is still accepted; setting it makes the service verify the edge's
-   * asymmetric signatures too. Needs both limits below, which `createEdgeContext` enforces at boot.
+   * principal. Needs both limits below, which `createEdgeContext` enforces at boot.
    */
   EDGE_PRINCIPAL_PUBLIC_KEY: z
     .string()
@@ -90,15 +94,22 @@ export const edgeEnvSchema = z.object({
 });
 
 /**
- * What a receiver passes to `createEdgeContext` so it also verifies the edge's public-key signatures.
+ * What a receiver passes to `createEdgeContext` so it verifies the edge's public-key signatures.
  * Empty when `EDGE_PRINCIPAL_PUBLIC_KEY` is unset. With a key and a missing limit, the limit is left out so
  * `createEdgeContext` refuses the boot with its typed error instead of this helper inventing a value.
+ * In production posture, also sets `allowLegacyHmac: false` so `createEdgeContext` never falls back to HMAC.
  */
 export function edgeTrustFromEnv(env: {
+  APP_ENV?: string | undefined;
+  NODE_ENV?: string | undefined;
   EDGE_PRINCIPAL_PUBLIC_KEY?: string | undefined;
   EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS?: number | undefined;
   EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS?: number | undefined;
-}): { edgePublicKey?: string; principalLimits?: { maxLifetimeSeconds: number; clockSkewSeconds: number } } {
+}): {
+  edgePublicKey?: string;
+  principalLimits?: { maxLifetimeSeconds: number; clockSkewSeconds: number };
+  allowLegacyHmac?: boolean;
+} {
   if (env.EDGE_PRINCIPAL_PUBLIC_KEY === undefined) return {};
   const { EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: maxLifetimeSeconds, EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: clockSkewSeconds } = env;
   return {
@@ -106,6 +117,7 @@ export function edgeTrustFromEnv(env: {
     ...(maxLifetimeSeconds !== undefined && clockSkewSeconds !== undefined
       ? { principalLimits: { maxLifetimeSeconds, clockSkewSeconds } }
       : {}),
+    ...(isProductionPosture(env) ? { allowLegacyHmac: false } : {}),
   };
 }
 
@@ -200,12 +212,26 @@ export function loadEnv<T extends z.ZodTypeAny>(schema: T, source: Record<string
   assertBetaPosture(source);
   assertNoLocalTestFixtures(source);
   const result = schema.safeParse(source);
-  if (result.success) return result.data;
+  const shape = 'shape' in schema && typeof schema.shape === 'object' && schema.shape !== null ? schema.shape : undefined;
+  const missingEdgeAuth =
+    shape !== undefined &&
+    'EDGE_PRINCIPAL_SECRET' in shape &&
+    'EDGE_PRINCIPAL_PUBLIC_KEY' in shape &&
+    source.EDGE_PRINCIPAL_SECRET === undefined &&
+    source.EDGE_PRINCIPAL_PUBLIC_KEY === undefined &&
+    !('EDGE_PRINCIPAL_PRIVATE_KEY' in shape && source.EDGE_PRINCIPAL_PRIVATE_KEY !== undefined);
 
-  const issues = result.error.issues.map((i) => {
-    const path = i.path.join('.') || '(root)';
-    return `${path}: ${i.message}`;
-  });
+  if (result.success && !missingEdgeAuth) return result.data;
+
+  const issues = result.success
+    ? []
+    : result.error.issues.map((i) => {
+        const path = i.path.join('.') || '(root)';
+        return `${path}: ${i.message}`;
+      });
+  if (missingEdgeAuth) {
+    issues.unshift('EDGE_PRINCIPAL_SECRET: Invalid input: expected string, received undefined');
+  }
   throw new EnvError(`Invalid environment for ${String(source.SERVICE_NAME ?? 'process')}:\n  - ${issues.join('\n  - ')}`, issues);
 }
 

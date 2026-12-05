@@ -116,9 +116,9 @@ const AMOUNT_PATTERN = '^\\d+(\\.\\d{1,18})?$';
 
 export interface PublicRestDeps {
   /** Shared EDGE_PRINCIPAL_SECRET — the same value the tRPC mount verifies. */
-  edgeSecret: string;
+  edgeSecret?: string | undefined;
   /** Optional edge public key and limits (`edgeTrustFromEnv`): verify the edge's public-key signature as well. */
-  edgeTrust?: Pick<EdgeContextOptions, 'edgePublicKey' | 'principalLimits'>;
+  edgeTrust?: Pick<EdgeContextOptions, 'edgePublicKey' | 'principalLimits' | 'allowLegacyHmac'>;
   serviceName: string;
   pay: PayService;
   /** Version string for the OpenAPI document. */

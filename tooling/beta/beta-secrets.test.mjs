@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { tsImport } from 'tsx/esm/api';
 import { BETA_SETTINGS, betaEnvs, betaSecretPlan, generateValues, planText, secretUses, writeToGitHub } from './beta-secrets.mjs';
+import { edgePrincipalPublicKeyFromPrivate } from '../scripts/local-test-stack.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./beta-secrets.mjs', import.meta.url));
 const PUBLIC_TEST_AGENT_KEY_SEED = JSON.parse(fs.readFileSync(new URL('../profiles/test-owner-values/trade.json', import.meta.url), 'utf8'))
@@ -38,7 +39,7 @@ function refusalsOfPlannedSecrets(envs) {
 
 test('the dry run lists every secret the beta services read at boot, by name, with no value', () => {
   for (const n of [
-    'EDGE_PRINCIPAL_SECRET',
+    'EDGE_PRINCIPAL_PRIVATE_KEY',
     'INTERNAL_SERVICE_SECRET',
     'JWT_ACCESS_SECRET',
     'API_KEY_SIGNING_ENC_KEY',
@@ -83,6 +84,13 @@ test("the boot check passes on generated values: staging's posture refuses none 
   // Each process reads the values it was given, and services that must agree get the same one.
   const edge = envs.find((e) => e.name === 'edge').env;
   const identity = envs.find((e) => e.name === 'identity').env;
+  assert.equal(edge.EDGE_PRINCIPAL_PRIVATE_KEY, values.get('EDGE_PRINCIPAL_PRIVATE_KEY'));
+  assert.equal(edge.EDGE_PRINCIPAL_SECRET, undefined);
+  assert.equal(edge.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS, '30');
+  assert.equal(identity.EDGE_PRINCIPAL_PUBLIC_KEY, edgePrincipalPublicKeyFromPrivate(values.get('EDGE_PRINCIPAL_PRIVATE_KEY')));
+  assert.equal(identity.EDGE_PRINCIPAL_SECRET, undefined);
+  assert.equal(identity.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS, '30');
+  assert.equal(identity.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS, '5');
   assert.equal(edge.IDENTITY_OWNERSHIP_SECRET, values.get('IDENTITY_EDGE_AUTHORITY_SECRET'));
   assert.equal(identity.IDENTITY_EDGE_AUTHORITY_SECRET, values.get('IDENTITY_EDGE_AUTHORITY_SECRET'));
   assert.equal(new URL(identity.DATABASE_URL).password, values.get('SVC_IDENTITY_DB_PASSWORD'));
@@ -138,10 +146,10 @@ test('write hands each value to gh on stdin only, never on a command line or on 
   const visible = [...calls.flatMap((c) => c.args), ...said].join('\n');
   for (const v of values) assert.ok(!visible.includes(v), 'no value in any argument or printed line');
   const vars = calls.filter((c) => c.args[0] === 'variable').map((c) => `${c.args[2]}=${c.args.at(-1)}`);
-  assert.deepEqual(
-    vars,
-    Object.entries(BETA_SETTINGS).map(([k, v]) => `${k}=${v}`),
-  );
+  const edgePrivateCall = sets.find((c) => c.args[2] === 'EDGE_PRINCIPAL_PRIVATE_KEY');
+  assert.ok(edgePrivateCall, 'EDGE_PRINCIPAL_PRIVATE_KEY is written as a secret');
+  const expectedPub = edgePrincipalPublicKeyFromPrivate(edgePrivateCall.input);
+  assert.deepEqual(vars, [`EDGE_PRINCIPAL_PUBLIC_KEY=${expectedPub}`, ...Object.entries(BETA_SETTINGS).map(([k, v]) => `${k}=${v}`)]);
 });
 
 test('write keeps what the environment holds unless asked to rotate, and refuses a missing environment', () => {

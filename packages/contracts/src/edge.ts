@@ -10,6 +10,7 @@ import {
 } from 'node:crypto';
 import { z } from 'zod';
 import { accessClaimsSchema, type Principal } from '@intafaced/auth';
+import { isProductionPosture } from '@intafaced/config';
 import type { Context } from './trpc.js';
 import { inboundRawBodyOf } from './raw-body.js';
 import { verifyServiceHeaders, type ServiceBodyBindMode } from './service-auth.js';
@@ -336,6 +337,12 @@ export interface EdgeContextOptions {
    * EdgeTrustError with a stable code when missing, non-integer or non-positive.
    */
   principalLimits?: EdgePrincipalLimits;
+  /**
+   * Whether the legacy shared-secret HMAC form is still accepted alongside `edgePublicKey`.
+   * Defaults to `false` in production posture (`isProductionPosture(process.env)`) and `true` in dev/test
+   * (for migration tests). Setting `false` drops HMAC even if `secret` was also passed.
+   */
+  allowLegacyHmac?: boolean;
   /** Service name, used only in the boot-time error message. */
   serviceName: string;
   /**
@@ -436,8 +443,11 @@ export function createEdgeContext(options: EdgeContextOptions): (req: EdgeReques
         'Without one the principal header is caller-controlled and every scope check is decorative (§9).',
     );
   }
+  const dropHmac =
+    options.edgePublicKey !== undefined &&
+    (options.allowLegacyHmac === false || (options.allowLegacyHmac !== true && isProductionPosture(process.env)));
   const trust = {
-    ...(hasSecret ? { hmacSecret: options.secret } : {}),
+    ...(hasSecret && !dropHmac ? { hmacSecret: options.secret } : {}),
     ...(options.edgePublicKey ? { publicKey: options.edgePublicKey, limits: options.principalLimits } : {}),
   };
 

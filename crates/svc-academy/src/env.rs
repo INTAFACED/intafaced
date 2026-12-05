@@ -290,7 +290,9 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<AcademyEnv, EnvError> {
     out.int("HTTP_PORT", i64::MIN, i64::MAX, DEFAULT_PORT);
     early.append(&mut out.json);
     let edge = service_kit::env::edge(&mut f);
-    early.push(("EDGE_PRINCIPAL_SECRET".into(), Json::str(edge.secret)));
+    if let Some(s) = edge.secret {
+        early.push(("EDGE_PRINCIPAL_SECRET".into(), Json::str(s)));
+    }
     if let Some(k) = edge.public_key {
         early.push(("EDGE_PRINCIPAL_PUBLIC_KEY".into(), Json::str(k)));
     }
