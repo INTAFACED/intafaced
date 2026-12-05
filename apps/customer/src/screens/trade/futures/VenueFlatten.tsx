@@ -1,6 +1,8 @@
 import { useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../shared/money';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { draftId, keys, type VenueMarket, type VenueOrder, type VenuePosition } from '../../../features/trade/venue-api';
 import { outcomeText, useDeskSigning, useVenueApi, type RunAction } from '../../../features/trade/venue/VenueKit';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
@@ -80,6 +82,7 @@ export function FlattenHold({
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
+  const { timeZone } = usePreferences();
   const venue = useVenueApi();
   const signing = useDeskSigning();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -342,7 +345,7 @@ export function FlattenHold({
           {verdict.kind === 'clear' ? (
             <>
               {scoped === null ? t('All clear', { venue: venueName }) : t('All clear on', { venue: venueName, symbol: scoped })}{' '}
-              <time dateTime={verdict.readAt}>{verdict.readAt}</time>
+              <time dateTime={verdict.readAt}>{stamp(verdict.readAt, timeZone)}</time>
             </>
           ) : verdict.readFailed ? (
             t('Not all clear read failed', { venue: venueName, detail: verdict.readFailed })
@@ -357,7 +360,7 @@ export function FlattenHold({
                   .join('; '),
                 venue: venueName,
               })}{' '}
-              {verdict.readAt ? <time dateTime={verdict.readAt}>{verdict.readAt}</time> : null}
+              {verdict.readAt ? <time dateTime={verdict.readAt}>{stamp(verdict.readAt, timeZone)}</time> : null}
             </>
           )}
         </p>
