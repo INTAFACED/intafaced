@@ -31,6 +31,7 @@ import {
   type Marker,
 } from './chart-data';
 import { boxColours } from '../../../shared/box-colours';
+import { tickClearance } from '../../charts/tick-clearance';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 // The library's own objects, as the chart seam types them (charts/chart-host.ts): the same ones `onHost` hands out.
@@ -176,6 +177,8 @@ const VOLUME_OVER = { priceScaleId: 'volume' };
 const VOLUME_FOOT = { scaleMargins: { top: 0.75, bottom: 0 } };
 /** The empty bars after the newest candle. */
 const RIGHT_OFFSET = 6;
+/** The axes' type size, as the redesign draws them; the price scale's tick labels keep clear of its tags at it. */
+const AXIS_TYPE = 13;
 
 const removeAfterItsPartsLetGo = (api: ChartApiLike) => queueMicrotask(() => api.remove());
 
@@ -222,6 +225,7 @@ export function PriceChart({
   const engine = useRef<Engine | null>(null);
   const chart = useRef<ChartApiLike | null>(null);
   const main = useRef<SeriesApi | null>(null);
+  const tickClearanceWatch = useRef<unknown>(null);
   const volume = useRef<SeriesApi | null>(null);
   const averages = useRef<SeriesApi[]>([]);
   const markers = useRef<{ setMarkers(markers: Marker[]): void } | null>(null);
@@ -272,19 +276,30 @@ export function PriceChart({
       // A colour token that reads empty (the page's styles not applied, as under a test DOM) would make the library throw
       // "Failed to parse color" outside any caller; with no colours there is nothing honest to draw, so the frame stays empty.
       if (hasEmptyColour(c)) return;
+      const clearance = tickClearance(
+        () => main.current,
+        AXIS_TYPE,
+        (formatter) => {
+          if (!closed) api?.applyOptions({ localization: { tickmarksPriceFormatter: formatter } });
+        },
+      );
+      tickClearanceWatch.current = clearance.primitive;
       api = lib.createChart(host.current, {
         autoSize: true,
         layout: {
           background: { type: 'solid', color: c.bg },
           textColor: c.text,
           fontFamily: getComputedStyle(host.current).fontFamily,
-          fontSize: 13,
+          fontSize: AXIS_TYPE,
           attributionLogo: true,
           panes: { separatorColor: c.line, separatorHoverColor: c.line, enableResize: false },
         },
         grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
         rightPriceScale: { borderVisible: false },
-        localization: { timeFormatter: (seconds: number) => axisTime(seconds, zone.current) },
+        localization: {
+          timeFormatter: (seconds: number) => axisTime(seconds, zone.current),
+          tickmarksPriceFormatter: clearance.formatter,
+        },
         timeScale: {
           borderVisible: false,
           timeVisible: true,
@@ -351,6 +366,7 @@ export function PriceChart({
       ...seriesColours(mode, c, ownColour()),
       priceFormat: priceFormat(tickSize, language),
     });
+    if (tickClearanceWatch.current) main.current.attachPrimitive(tickClearanceWatch.current);
     // The axis follows the first series on it (the averages were added first), so they carry the price format too.
     averages.current.forEach((s) => s.applyOptions({ visible: !closesOnly(mode), priceFormat: priceFormat(tickSize, language) }));
     if (host.current) handHost.current?.({ lib, chart: api, main: main.current, element: host.current, tickSize, symbol });
