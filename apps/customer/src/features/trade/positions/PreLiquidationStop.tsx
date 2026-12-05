@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { TextField } from '@intafaced/ui/lit/templates';
 import { usePolled } from '../../protocol';
+import { useFocusOn } from '../../../shared/focus-on';
 import { closingSide, protectionClientId } from '../../../screens/trade/futures/venue-protect-logic';
 import { refusalOf, useExitSigner, useSignPrepared } from '../../../screens/trade/futures/VenueProtect';
 import { compareDecimal } from '../../../data/decimal';
@@ -108,6 +109,7 @@ export function PreLiquidationStopPanel({
   const busy = useRef(false);
   const press = useRef<{ level: string; id: string } | null>(null);
   const words = { venue: on.name, symbol: position.symbol, desk: desk.name };
+  const bringIntoView = useFocusOn<HTMLHeadingElement>(`${on.id}:${position.symbol}`);
   const ratioNow = marginRatio(position);
   // Whether the venue account has yet to approve our builder fee: the close order carries it, so the venue refuses the
   // order until the person's wallet signs that one-time approval, which Set stop asks for first.
@@ -200,7 +202,9 @@ export function PreLiquidationStopPanel({
 
   return (
     <section className="lt-stack" aria-label={t('plsTitle', words)} data-testid="pre-liquidation-stop-panel">
-      <h3>{t('plsTitle', words)}</h3>
+      <h3 ref={bringIntoView} tabIndex={-1}>
+        {t('plsTitle', words)}
+      </h3>
       <p className="lt-hint">{t('plsLead', words)}</p>
       <dl>
         <dt>{t('plsRatioNow')}</dt>

@@ -219,6 +219,18 @@
   flex: 1;
   min-block-size: 12rem;
 }
+/* What the chart says at its oldest candle, over the plot's top, clear of the Volume line. */
+.chart-body > .older-note {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 0.428571429rem;
+  inset-inline: 6rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.857142857rem;
+  text-align: center;
+  pointer-events: none;
+}
 /* A new range or interval being read: the last candles stay, dimmed, under a line at the plot's top that says so. */
 .chart-body[aria-busy='true'] > .lt-stack-tight {
   opacity: 0.55;
@@ -419,6 +431,15 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   gap: 0.25rem;
   align-items: center;
+}
+/* The book's limit key (the redesign strip's Buy limit and its price), after Short on a row of its own across the column,
+   so Long, the size and Short keep their row at any width. */
+.pdc-sides .pdc-limit {
+  grid-column: 1 / -1;
+}
+.pdc-limit-price {
+  margin-inline-start: 0.5rem;
+  font-variant-numeric: tabular-nums;
 }
 /* The ladder's order size between Long and Short, on their row: minus, the size, plus. */
 .pdc-size {

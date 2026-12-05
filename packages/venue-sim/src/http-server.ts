@@ -232,8 +232,8 @@ function readLimit(body: Record<string, unknown>): number {
   return limit;
 }
 
-/** A candle read's `limit` and optional `since`: either a plain limit (1..720) or `{ limit, since? }`. */
-function readCandleQuery(body: Record<string, unknown>): { readonly limit: number; readonly since?: Date } {
+/** A candle read's `limit` and optional times: either a plain limit (1..720) or `{ limit, since?, openBefore? }`. */
+function readCandleQuery(body: Record<string, unknown>): { readonly limit: number; readonly since?: Date; readonly openBefore?: Date } {
   const raw = 'query' in body ? body.query : body;
   if (typeof raw === 'number') {
     if (!Number.isInteger(raw) || raw < 1 || raw > 720) throw new VenueWireError('limit is a whole number from 1 to 720');
@@ -243,10 +243,16 @@ function readCandleQuery(body: Record<string, unknown>): { readonly limit: numbe
   const limit = 'limit' in raw ? raw.limit : undefined;
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 720)
     throw new VenueWireError('limit is a whole number from 1 to 720');
-  const rawSince = 'since' in raw ? raw.since : undefined;
-  if (rawSince === undefined) return { limit };
-  if (!(rawSince instanceof Date)) throw new VenueWireError('since is required (an ISO time)');
-  return { limit, since: rawSince };
+  const time = (name: 'since' | 'openBefore', value: unknown) => {
+    if (value === undefined) return {};
+    if (!(value instanceof Date)) throw new VenueWireError(`${name} must be an ISO time`);
+    return { [name]: value };
+  };
+  return {
+    limit,
+    ...time('since', 'since' in raw ? raw.since : undefined),
+    ...time('openBefore', 'openBefore' in raw ? raw.openBefore : undefined),
+  };
 }
 
 /** A decoded wire amount (the request's `amount` fields arrive as bigints): required. */
@@ -1422,6 +1428,17 @@ async function route(
                 throw new VenueWireError("zone is 'higher_risk' or null");
               })();
       const zoneOrderCap = 'zoneOrderCap' in body ? cap('zoneOrderCap') : null;
+      const SPOT_TIF = ['GTC', 'IOC', 'ALO'] as const;
+      const offered = (one: unknown): one is (typeof SPOT_TIF)[number] => SPOT_TIF.some((name) => name === one);
+      const named: unknown = body.timeInForce;
+      const timeInForce =
+        named === undefined || named === null
+          ? [...SPOT_TIF]
+          : Array.isArray(named) && named.length > 0 && named.every(offered) && new Set(named).size === named.length
+            ? SPOT_TIF.filter((name) => named.includes(name))
+            : (() => {
+                throw new VenueWireError('timeInForce is a list of GTC, IOC and ALO, each at most once, or null');
+              })();
       const assetClass: 'crypto' | 'equity' | null =
         body.assetClass === undefined || body.assetClass === null
           ? null
@@ -1455,7 +1472,7 @@ async function route(
         baseAsset: asset('baseAsset'),
         quoteAsset: asset('quoteAsset'),
         orderTypes: ['limit', 'market'],
-        timeInForce: ['GTC', 'IOC', 'ALO'],
+        timeInForce,
         marginModes: [],
         maxLeverageBps: null,
         tickSize: step('tickSize', parseAmount('0.1')),

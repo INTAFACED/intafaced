@@ -42,6 +42,14 @@ test('desk at 1440x900: the ladder keeps its size stepper between Long and Short
     const cut = await column.getByTestId(id).evaluate((el) => el.scrollWidth > el.clientWidth + 1);
     expect(cut, `${id} cuts its word`).toBe(false);
   }
+  // The limit key on its own row under them, inside the column, its words and price whole.
+  const limit = await column.getByTestId('perps-book-long-limit').boundingBox();
+  expect(limit.y).toBeGreaterThanOrEqual(long.y + long.height);
+  expect(limit.x).toBeGreaterThanOrEqual(col.x - 0.5);
+  expect(limit.x + limit.width).toBeLessThanOrEqual(col.x + col.width + 0.5);
+  await expect(column.getByTestId('perps-book-long-limit-price')).not.toHaveText('—');
+  const limitCut = await column.getByTestId('perps-book-long-limit').evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+  expect(limitCut, 'the limit key cuts its words').toBe(false);
   const input = await column
     .getByTestId('perps-book-size')
     .locator('input')

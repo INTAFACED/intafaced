@@ -1,9 +1,10 @@
 // The new perp desk (/trade/perps): its default preset shows every name of the futures desk's selector contract
-// (scripts/futures-selectors.json) that today's venue desk shows, with a name inside a hidden tab counted as missing; it is
-// hidden from the beta and from the menus; and every dialog or popover opened from it keeps Lime A's key colour.
+// (scripts/futures-selectors.json) that its own widgets draw with no frame around them, with a name inside a hidden tab
+// counted as missing; it is hidden from the beta and from the menus; and every dialog or popover opened from it keeps
+// Lime A's key colour.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, vi } from 'vitest';
+import { afterEach, beforeEach, vi, type Mock } from 'vitest';
 import type {
   VenueFeeRates,
   VenueFill,
@@ -21,6 +22,10 @@ import { savePreferences } from '../../../../shared/preferences';
 import PerpsScreen from '..';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+/** Every signed action the desk asks for; it never settles unless a test answers it. */
+const { hoistedSigned } = vi.hoisted(() => ({ hoistedSigned: vi.fn() }));
+export const signed: Mock = hoistedSigned;
 
 export const mockState: {
   markets: VenueMarket[];
@@ -202,12 +207,12 @@ vi.mock('../../../../features/trade/venue/VenueKit', async (original) => {
       fills: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.fills }, failure: null, reload: vi.fn() },
       reload: vi.fn(),
     }),
-    // A signed action never settles here: the sweep below only opens what each press opens.
+    // A signed action is counted and never settles here unless a test answers it: the sweep only opens what each press opens.
     useVenueActions: () => ({
-      run: vi.fn(() => {
+      run: (...args: Parameters<typeof hoistedSigned>) => {
         mockState.venueCalls.push('run');
-        return new Promise(() => undefined);
-      }),
+        return hoistedSigned(...args);
+      },
       resend: vi.fn(),
     }),
     // Every venue read and preview answers as a venue that is down: nothing is sent, and each dialog still opens.
@@ -341,6 +346,8 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   localStorage.clear();
+  signed.mockReset();
+  signed.mockImplementation(() => new Promise(() => undefined));
   mockState.reads = [];
   mockState.candles = {};
   mockState.options = null;
@@ -423,8 +430,10 @@ export function render(node: React.ReactElement) {
   act(() => mounted.render(node));
 }
 
-/** The futures widgets with no perp desk around them: no desk settings, no account order defaults. */
-export const today = () => <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />;
+/** The perp desk's own widgets laid out flat, with no frame around them: every name they draw is in view, none in a tab. */
+export const unframed = () => (
+  <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+);
 
 export const perps = () => <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />;
 
