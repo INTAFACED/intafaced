@@ -1,0 +1,25 @@
+name: API meter plant (probe, never merged)
+
+# A planted caller for the budget meter (intafaced#13595): 1,000 known calls on this repository's workflow token at a
+# known time, with the budget read (free) before and after. The draft pull request carrying it closes unmerged.
+on: pull_request
+
+permissions: {}
+
+jobs:
+  plant:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: 1,000 calls in about 20 seconds
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          left() { gh api rate_limit --jq .resources.core.remaining; }
+          until [ "$(date -u +%M)" -ge 44 ] && [ "$(date -u +%M)" -lt 50 ]; do sleep 2; done # 2 min after the :42 reset
+          echo "before $(date -u +%FT%T.%3NZ) remaining $(left)"
+          seq 1000 | xargs -P 20 -I{} sh -c 'gh api "repos/$REPO" --silent 2>/dev/null; true'
+          echo "after $(date -u +%FT%T.%3NZ) remaining $(left)"
