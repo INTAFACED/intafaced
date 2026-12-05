@@ -23,7 +23,7 @@ import {
 } from '@intafaced/contracts/ops-announcements-procedures';
 
 /** The banner read sits in front of every page, so a hung svc-ops costs a page this much at most (as maintenance mode). */
-export const ANNOUNCEMENT_READ_TIMEOUT_MS = 2_000;
+const ANNOUNCEMENT_READ_TIMEOUT_MS = 2_000;
 
 const viewOf = <T>(result: FounderCallResult<T>) => opsReadOf(result, ANNOUNCEMENT_STORAGE_UNCONFIGURED, 'announcements');
 

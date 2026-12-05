@@ -39,7 +39,7 @@ export const sameForm = (a: FormKey, b: FormKey): boolean =>
   a.priceCorrection === b.priceCorrection;
 
 /** The max-order refusal a split answers. */
-export const MAX_ORDER_REFUSAL = 'trade.limit_max_order';
+const MAX_ORDER_REFUSAL = 'trade.limit_max_order';
 
 /**
  * The review as a split would see it: the same preview without the max-order line, when the service named a split and
@@ -116,7 +116,7 @@ export function previewLiquidationDistance(preview: Pick<PositionPreview, 'markP
 }
 
 /** The service left a key figure out, or said no. Either way the trader may not open on this preview. */
-export function missingFigures(preview: PositionPreview): boolean {
+function missingFigures(preview: PositionPreview): boolean {
   return (
     preview.markPrice === null ||
     preview.orderValue === null ||
