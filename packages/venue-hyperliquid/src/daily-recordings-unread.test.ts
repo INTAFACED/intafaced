@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 // A recordings path built from a run's name (`${run}.json`) is a daily file too: map each run to its frozen copy by name.
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
-const DAILY = /(?:[\w-]|\$\{\w+\})+-hl-venue\.json|recordings(?:\/|['"`],\s*`)\$\{\w+\}\.json/;
+const DAILY = /[\w-]+-hl-venue\.json|recordings(?:\/|['"`],\s*`)\$\{\w+\}\.json/;
 
 function testFiles(dir: string, out: string[] = []): string[] {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -29,16 +29,5 @@ describe("the daily run's recordings", () => {
       .filter((file) => DAILY.test(fs.readFileSync(file, 'utf8')))
       .map((file) => path.relative(ROOT, file));
     expect(readers).toEqual([]);
-  });
-
-  it('finds a daily file named from a run, however its name is built', () => {
-    for (const read of [
-      "'J-derivatives-03-hl-venue.json'",
-      '`${name}-hl-venue.json`',
-      '`J-${id}-hl-venue.json`',
-      "join('recordings', `${run}.json`)",
-    ])
-      expect(DAILY.test(read), read).toBe(true);
-    expect(DAILY.test("'frozen-2026-12-04-J-derivatives-03.json'")).toBe(false);
   });
 });

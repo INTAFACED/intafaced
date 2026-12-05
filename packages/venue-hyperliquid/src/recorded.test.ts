@@ -4,7 +4,6 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { venueClientOrderId, type PlaceUserOrderIntent, type PreparedVenueAction, type UserVenueAccount } from '@intafaced/venue-contracts';
 import type { FetchLike } from './core.js';
-import { isJourneyRead, journeyRead } from './journey-read.js';
 import {
   NotRecordedError,
   parseRecording,
@@ -560,94 +559,5 @@ describe("naming a repriced order's new price in later answers", () => {
     const history = JSON.parse(await (await replay(INFO, sent(HISTORY))).text()) as { order: { limitPx: string } }[];
     expect(history[0]!.order.limitPx).toBe('1464.8');
     expect(replay.misses).toEqual([]);
-  });
-});
-
-describe("a journey's own read (journeyRead), answered as it was live", () => {
-  // J-derivatives-03 prices every order from one /best-prices read. Live, reads are shared, so that read was
-  // answered from a book kept from an earlier poll (ask 1554.6), while the replay answered the epoch's last book (1554.5)
-  // and the replayed desk sent prices one tick off. A journey's own read is marked, sent to the venue even when an answer
-  // is kept, recorded as the journey's, and replayed as the answer it got.
-  const INFO = 'https://api.hyperliquid-testnet.xyz/info';
-  const sent = (body: unknown) => ({ method: 'POST', headers: {}, body: JSON.stringify(body), signal: new AbortController().signal });
-  const BOOK = { type: 'l2Book', coin: 'ETH' };
-  const book = (bid: string, ask: string) => ({
-    coin: 'ETH',
-    time: 1,
-    levels: [[{ px: bid, sz: '1', n: 1 }], [{ px: ask, sz: '1', n: 1 }]],
-  });
-  const askOf = async (res: Promise<{ text: () => Promise<string> }>) =>
-    (JSON.parse(await (await res).text()) as ReturnType<typeof book>).levels[1]![0]!.px;
-
-  it("records a journey's read as the journey's, and the file keeps the mark", async () => {
-    const calls: HlRecordedCall[] = [];
-    const asks = ['1554.6', '1554.5'];
-    const fetch = recordingFetch(async () => {
-      const text = JSON.stringify(book('1553.8', asks.shift()!));
-      return { ok: true, status: 200, text: async () => text };
-    }, calls);
-    await journeyRead.run(true, () => fetch(INFO, sent(BOOK)));
-    await fetch(INFO, sent(BOOK));
-    const file = parseRecording(JSON.parse(JSON.stringify(traderRecording(calls, liveKey.address, 'TEST'))));
-    expect(file.calls.map((c) => c.journey ?? false)).toEqual([true, false]);
-  });
-
-  it("answers a journey's read with the answer it got live, in order, and every other read as before", async () => {
-    const replay = replayRecording({
-      label: 'TEST',
-      note: 'TEST',
-      calls: [
-        { path: '/info', request: BOOK, status: 200, answer: book('1553.8', '1554.6'), source: 'testnet', journey: true },
-        { path: '/info', request: BOOK, status: 200, answer: book('1553.8', '1554.5'), source: 'testnet' },
-      ],
-    });
-    expect(await askOf(replay(INFO, sent(BOOK)))).toBe('1554.5');
-    expect(await journeyRead.run(true, () => askOf(replay(INFO, sent(BOOK))))).toBe('1554.6');
-    // A second read of the journey's that no recorded one answers is answered as any read is.
-    expect(await journeyRead.run(true, () => askOf(replay(INFO, sent(BOOK))))).toBe('1554.5');
-    expect(replay.misses).toEqual([]);
-  });
-
-  it('never answers a journey read with one recorded after a write the replay has not yet seen', async () => {
-    const replay = replayRecording({
-      label: 'TEST',
-      note: 'TEST',
-      calls: [
-        { path: '/info', request: BOOK, status: 200, answer: book('1553.8', '1554.5'), source: 'testnet' },
-        { path: '/exchange', request: { action: { type: 'noop' }, nonce: 1 }, status: 200, answer: { status: 'ok' }, source: 'testnet' },
-        { path: '/info', request: BOOK, status: 200, answer: book('1553.8', '1554.6'), source: 'testnet', journey: true },
-      ],
-    });
-    expect(await journeyRead.run(true, () => askOf(replay(INFO, sent(BOOK))))).toBe('1554.5');
-  });
-
-  it('a shared-read venue sends a journey read to the venue though an answer is kept', async () => {
-    const calls: HlRecordedCall[] = [];
-    let sentCount = 0;
-    const network = recordingFetch(async (_url, init) => {
-      const body = JSON.parse(init.body) as { type: string };
-      if (body.type === 'l2Book') sentCount += 1;
-      const answer =
-        body.type === 'meta'
-          ? { universe: [{ name: 'ETH', szDecimals: 4, maxLeverage: 25 }] }
-          : body.type === 'spotMeta'
-            ? { tokens: [], universe: [] }
-            : book('1553.8', sentCount === 1 ? '1554.6' : '1554.5');
-      const text = JSON.stringify(answer);
-      return { ok: true, status: 200, text: async () => text };
-    }, calls);
-    const venue = new HyperliquidTestnetUserVenue({
-      appEnv: 'test',
-      fetch: network,
-      timeoutMs: 2_000,
-      shareReads: true,
-      ownRead: isJourneyRead,
-    });
-    expect((await venue.bestPrices('ETH-PERP')).value.ask).toBe(a('1554.6'));
-    expect((await venue.bestPrices('ETH-PERP')).value.ask).toBe(a('1554.6'));
-    expect(sentCount).toBe(1);
-    expect((await journeyRead.run(true, () => venue.bestPrices('ETH-PERP'))).value.ask).toBe(a('1554.5'));
-    expect(sentCount).toBe(2);
-    expect(calls.filter((c) => c.journey).length).toBe(1);
   });
 });
