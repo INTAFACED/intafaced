@@ -1,6 +1,5 @@
 import 'server-only';
 import type { AdminSessionConfig, FounderSession } from '@/lib/founder-session';
-import { BLOCKERS } from './blockers';
 import { ok, refused, unknown, type Outcome } from './outcome';
 
 /**
@@ -59,7 +58,7 @@ export function errorParts(body: unknown, status: number): { code: string; messa
 }
 
 /** tRPC wraps successes as { result: { data: { json } } } or { result: { data } }. */
-export function unwrapTrpc(body: unknown): unknown {
+function unwrapTrpc(body: unknown): unknown {
   if (body && typeof body === 'object' && 'result' in body) {
     const data = (body as { result?: { data?: unknown } }).result?.data;
     return data && typeof data === 'object' && 'json' in data ? (data as { json: unknown }).json : data;
@@ -137,5 +136,3 @@ export function trpcSpec<T>(
     ? { method: 'GET', path, query: { input: JSON.stringify(input ?? {}) }, parse }
     : { method: 'POST', path, body: input, parse };
 }
-
-export { BLOCKERS };

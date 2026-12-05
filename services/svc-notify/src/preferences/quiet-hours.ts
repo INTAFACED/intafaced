@@ -31,7 +31,7 @@ export type QuietWindow = {
   readonly timeZone: string;
 };
 
-export function assertIanaTimeZone(zone: string): string {
+function assertIanaTimeZone(zone: string): string {
   if (typeof zone !== 'string' || !ZONE_SHAPE.test(zone)) {
     throw new QuietHoursError('notify.quiet_zone_invalid');
   }
@@ -48,7 +48,7 @@ export function assertIanaTimeZone(zone: string): string {
 }
 
 /** Minutes from local midnight. Refuses anything that is not HH:MM. */
-export function parseClock(value: string): number {
+function parseClock(value: string): number {
   const match = CLOCK.exec(value);
   if (!match) throw new QuietHoursError('notify.quiet_hours_invalid');
   return Number(match[1]) * 60 + Number(match[2]);
@@ -66,7 +66,7 @@ export function assertQuietWindow(input: { start?: string; end?: string; timeZon
   return { start: input.start, end: input.end, timeZone };
 }
 
-export function localMinutes(instant: Date, timeZone: string): number {
+function localMinutes(instant: Date, timeZone: string): number {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone,
     hourCycle: 'h23',

@@ -121,7 +121,7 @@ describe('the perp desk’s settings menu', () => {
       ['Jump to layout', 'Option or Alt 1–8'],
       ['New layout', 'Option or Alt N'],
       ['Switch panel', 'Shift ↑ ↓ ← →'],
-      ['Search', '/'],
+      ['Search', '/ Ctrl or ⌘ K'],
       ['Open Settings', ','],
       ['Open or close these shortcuts', 'Ctrl or ⌘ /'],
       ['Close a menu or dialog', 'Esc'],
