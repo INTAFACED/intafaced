@@ -541,7 +541,12 @@ export function PriceChart({
       {/* The plot's own positioned box: the order marks drawn over it (VenueChartOrders, portalled into the host's parent)
           take their coordinates from the plot's top, not from above the legend strip. */}
       <div className="lt-canvas">
-        <div ref={host} data-testid="pc-host" className="lt-chart-host" />
+        <div
+          ref={host}
+          data-testid="pc-host"
+          className="lt-chart-host"
+          data-price-lines={orderLines.length ? orderLines.map((line) => line.title ?? line.side).join(' | ') : undefined}
+        />
       </div>
     </div>
   );
