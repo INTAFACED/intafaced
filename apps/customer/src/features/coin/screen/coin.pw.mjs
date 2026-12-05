@@ -160,7 +160,7 @@ test('Simple, loaded, 1440x900: grid, header, chart, range pills, stats, holding
   expect(heroType.figure).toBe(heroType.role);
   // Change since the range started (first candle open 66,000.00), exact: +$1,812.40 (+2.75%), with the range named.
   await expect(page.getByTestId('change')).toContainText('+$1,812.40 (+2.75%)');
-  await expect(page.getByTestId('change')).toContainText('Past day');
+  await expect(page.getByTestId('change')).toContainText('Past dya');
   // The up mark is the kit's drawn arrow (ChangeText), not a ▲ glyph.
   await expect(page.getByTestId('change').locator('[data-arrow="up"]')).toHaveCount(1);
 
