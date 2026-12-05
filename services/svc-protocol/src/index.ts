@@ -5,7 +5,7 @@ import { createEdgeContext } from '@intafaced/contracts/edge';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { JetStreamEventBus } from '@intafaced/events';
 import { checkAccess, edgeTrustFromEnv } from '@intafaced/config';
-import type { Address } from 'viem';
+import { getAddress, type Address } from 'viem';
 import { env } from './env.js';
 import { protocolGasPosture, venueVaultFromKek } from './chain/policy-surface.js';
 import * as schema from './db/schema.js';
@@ -208,6 +208,10 @@ export const appRouter = createProtocolRouter({
           url: env.PROTOCOL_FEE_RELAY_URL,
           gasLimit: env.PROTOCOL_FEE_RELAY_GAS_LIMIT,
         }
+      : null,
+  pqAccount: () =>
+    !isZeroAddress(env.PROTOCOL_PQ_FACTORY_ADDRESS) && env.PROTOCOL_PQ_RELAY_URL && !chainIsMainnet(env.PROTOCOL_CHAIN_ID, loadNetworks())
+      ? { factory: getAddress(env.PROTOCOL_PQ_FACTORY_ADDRESS), relayUrl: env.PROTOCOL_PQ_RELAY_URL }
       : null,
   claimEscrow: () => env.PROTOCOL_CLAIM_ESCROW_ADDRESS as `0x${string}`,
   p2pEscrow: () => ({
