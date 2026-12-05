@@ -1,6 +1,7 @@
 // The new perp desk (/trade/perps): its default preset shows every name of the futures desk's selector contract
-// (scripts/futures-selectors.json) that today's venue desk shows, with a name inside a hidden tab counted as missing; it is
-// hidden from the beta and from the menus; and every dialog or popover opened from it keeps Lime A's key colour.
+// (scripts/futures-selectors.json) that its own widgets draw with no frame around them, with a name inside a hidden tab
+// counted as missing; it is hidden from the beta and from the menus; and every dialog or popover opened from it keeps
+// Lime A's key colour.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, vi, type Mock } from 'vitest';
@@ -434,8 +435,10 @@ export function render(node: React.ReactElement) {
   act(() => mounted.render(node));
 }
 
-/** The futures widgets with no perp desk around them: no desk settings, no account order defaults. */
-export const today = () => <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />;
+/** The perp desk's own widgets laid out flat, with no frame around them: every name they draw is in view, none in a tab. */
+export const unframed = () => (
+  <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+);
 export const perps = () => <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />;
 
 // ---- The contract's names, found as the journeys find them (Playwright's getBy*: a name matches as a substring, any case)
@@ -444,7 +447,6 @@ export type Entry = { kind: string; name?: string; role?: string };
 
 /** Drawn: not inside a hidden tab, a `hidden` element or one set to display none. */
 const drawn = (el: Element) => !el.closest('[hidden], [aria-hidden="true"], [style*="display: none"], [style*="display:none"]');
-
 const has = (text: string | null | undefined, name: string) => (text ?? '').replace(/\s+/g, ' ').toLowerCase().includes(name.toLowerCase());
 export const textOf = (el: Element) => el.textContent ?? '';
 
@@ -556,7 +558,6 @@ export const press = (el: Element | null | undefined) => {
   if (!el) throw new Error('nothing to press');
   act(() => (el as HTMLElement).click());
 };
-
 export const key = (init: KeyboardEventInit) => act(() => window.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init })));
 
 /** Opens a menu by its trigger and picks the item with this test id. */
@@ -575,7 +576,6 @@ export function typeInto(input: HTMLInputElement, value: string) {
 // ---- The tabs under the chart in the redesign's tables
 
 export const blotter = () => host.querySelector<HTMLElement>('[data-testid="perps-blotter"] [data-testid="venue-blotter"]')!;
-
 export const tabTo = (name: string) =>
   act(() => [...blotter().querySelectorAll<HTMLButtonElement>('.lit-segmented > button')].find((b) => b.textContent === name)!.click());
 

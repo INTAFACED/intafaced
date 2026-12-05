@@ -45,7 +45,7 @@ import {
 import { zoneName } from '../desk/time';
 import { direction, fmtPct, useVenueTickers, venuePrices } from '../../../data';
 import type { ChartLayers } from '../futures/VenueFuturesDesk';
-import { useDeskView } from '../futures/desk-view';
+import { limitTimeInForce, useDeskView } from '../futures/desk-view';
 import { engineProtectionLines } from '../futures/chart-lines';
 import { smallestSize } from '../futures/value-size';
 import { futuresVenueCopy } from '../futures/venue-copy';
@@ -736,6 +736,8 @@ export function BookColumn({
   const bookAt = useFreshAsOf(book.data);
   const levels = BOOK_ZOOM[zoom]!;
   const asks = book.data?.value.asks.slice(0, levels) ?? [];
+  const postOnly = limitTimeInForce(useDeskView().orders, market.timeInForce) === 'ALO';
+  const limitAt = (postOnly ? book.data?.value.bids[0]?.price : book.data?.value.asks[0]?.price) ?? null;
   const bids = book.data?.value.bids.slice(0, levels) ?? [];
   const rows = [...asks, ...bids, ...(tape.data?.value ?? [])];
   const onTick = columnFormat(
@@ -864,6 +866,21 @@ export function BookColumn({
               onClick={() => layers.toTicket('sell', { size })}
             >
               {t('Short')}
+            </Button>
+            <Button
+              tone="up"
+              size="sm"
+              className="pdc-limit"
+              data-testid="perps-book-long-limit"
+              aria-label={limitAt ? t('Ticket long limit', { symbol, price: onTick(limitAt) }) : undefined}
+              title={limitAt ? undefined : t('Long limit unread')}
+              disabled={!limitAt}
+              onClick={() => limitAt && layers.toTicket('buy', { price: limitAt, size })}
+            >
+              {t('Long limit')}
+              <span className="pdc-limit-price" data-testid="perps-book-long-limit-price">
+                {limitAt ? onTick(limitAt) : '—'}
+              </span>
             </Button>
           </div>
         </>
