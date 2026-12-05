@@ -32,6 +32,7 @@ import { pathToFileURL } from 'node:url';
 import { moneyRule, manifestsAt } from './journey-verdict.mjs';
 import { JOURNEY_FILE, JUDGE_PATHS, judgedFile } from './judged-paths.mjs';
 import { countCall, fetchFailure } from './api-count.mjs';
+import { afterReset } from './api-budget.mjs';
 
 export { JOURNEY_FILE, JUDGE_PATHS, judgedFile };
 
@@ -1005,14 +1006,19 @@ export function summaryLines(v, set) {
 
 // ── GitHub and git sources ────────────────────────────────────────────────────────────────────────────────────────
 
+// A spent budget waits for its reset where the step allows it (api-budget.mjs afterReset), else stops as before.
 async function getText(path, accept, token) {
-  const res = await fetch(`https://api.github.com${path}`, {
-    headers: { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' },
-    signal: AbortSignal.timeout(60_000),
-  }).catch((e) => {
-    throw new Error(fetchFailure(path, e));
-  });
-  countCall(res);
+  const ask = async () => {
+    const r = await fetch(`https://api.github.com${path}`, {
+      headers: { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' },
+      signal: AbortSignal.timeout(60_000),
+    }).catch((e) => {
+      throw new Error(fetchFailure(path, e));
+    });
+    countCall(r);
+    return r;
+  };
+  const res = await afterReset(await ask(), ask);
   const text = await res.text();
   if (res.status === 403 || res.status === 429)
     throw new Error(`GitHub ${res.status} on GET ${path.split('?')[0]}: stopping, not retrying`);
@@ -1055,15 +1061,21 @@ export function readWordsLocal(dir) {
 }
 
 /**
- * In CI: the diff and its merge base from the compare API (two calls; one when the caller gives the diff it read), and the files' text from two shallow git fetches
- * of the public repository into the default branch's checkout (no token, and no file is checked out or run), so a PR
- * that touches hundreds of files costs no API calls per file. The import graph is the default branch's checkout.
+ * In CI: the diff and its merge base from the compare API (two calls; one when the caller gives the diff it read, none
+ * when it gives its comparison too), and the files' text from two shallow git fetches of the public repository into
+ * the default branch's checkout (no token, and no file is checked out or run), so a PR that touches hundreds of files
+ * costs no API calls per file. The import graph is the default branch's checkout.
  */
 export function ciSource(repo, token, graphRoot, known = null) {
   const git = (...a) => execFileSync('git', ['-C', graphRoot, ...a], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   return {
     diff: async (base, head) => {
-      const c = await getText(`/repos/${repo}/compare/${base}...${head}?per_page=1`, 'application/vnd.github+json', token);
+      // `known.compare`: the caller's own read of this same comparison (ci-review.mjs cmdDiff), asked once between them.
+      const same = known && known.base === base && known.head === head;
+      const c =
+        same && typeof known.compare === 'function'
+          ? await known.compare()
+          : await getText(`/repos/${repo}/compare/${base}...${head}?per_page=1`, 'application/vnd.github+json', token);
       if (c.status !== 200) throw new Error(`could not read the comparison ${base.slice(0, 7)}...${head.slice(0, 7)}: HTTP ${c.status}`);
       const mergeBase = String(JSON.parse(c.text)?.merge_base_commit?.sha ?? '');
       if (!SHA40.test(mergeBase)) throw new Error('the comparison names no merge base');

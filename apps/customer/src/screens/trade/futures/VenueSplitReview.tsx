@@ -133,7 +133,7 @@ export function VenueSplitReview({
   return (
     <Sheet
       open
-      title={t('Split review title', { parts: String(data.orders.length), side: sideWord })}
+      title={t('Split review title', { count: String(data.orders.length), side: sideWord })}
       onClose={onClose}
       closeLabel={ui('closeDialog')}
       closeLang={uiLanguage('closeDialog')}
@@ -145,7 +145,7 @@ export function VenueSplitReview({
             <dt>{t('Split review row')}</dt>
             <dd data-line="split">
               {t('Split review value', {
-                parts: String(data.orders.length),
+                count: String(data.orders.length),
                 venue: status.venue.displayName,
                 sizes: data.orders.map((o) => `${o.amount} ${market.baseAsset}`).join(', '),
               })}
