@@ -1,10 +1,12 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-import { findRoom } from '../../app/navigation';
+import betaScreens from '../../app/beta-screens.json';
+import { betaRoomList } from '../../app/beta-volt';
+import { findRoom, rooms } from '../../app/navigation';
 import { SessionProvider } from '../session';
 import { DevelopersRoutes } from './DevelopersRoutes';
 import { ENVIRONMENTS, PROTOCOLS, SECTIONS, connectivityOptions, developersRoute, hostTable } from './developers-model';
@@ -93,6 +95,29 @@ describe('developer portal pages', () => {
     const html = renderToString(<DevelopersRoutes path="/developers/no-such" />);
     expect(html).toContain('No such developer page');
     expect(html).toContain('href="/developers"');
+  });
+});
+
+describe('a section whose page the beta leaves out (#13188)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const row = (id: string) =>
+    renderToString(<DevelopersRoutes path="/developers" />)
+      .split('<li')
+      .find((item) => item.includes(`href="/developers/${id}"`))!;
+
+  it.each(['webhooks', 'business-cards'])('%s says it is not in this beta, on the home list and on its own page', (id) => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    expect(row(id)).toContain('Not in this beta');
+    expect(row(id)).not.toContain('Published');
+    const page = renderToString(<DevelopersRoutes path={`/developers/${id}`} />);
+    expect(page).toContain('The page for this section is not part of this beta.');
+    expect(page).not.toContain('Open the published page');
+  });
+
+  it('keeps Published for a section the beta shows, and for every section in other builds', () => {
+    expect(row('webhooks')).toContain('Published');
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    expect(row('sandbox')).toContain('Published');
   });
 });
 
