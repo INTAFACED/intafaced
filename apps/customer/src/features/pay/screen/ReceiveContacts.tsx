@@ -27,7 +27,7 @@ type Loaded =
 type Step = { kind: 'address' } | { kind: 'code'; contact: ReceiveContact };
 
 /** The sentence for each refusal the service names. Never a guess: an unknown answer is the generic failure. */
-export function receiveRefusalText(code: ReceiveContactCode | 'failed', max: number | null): string {
+function receiveRefusalText(code: ReceiveContactCode | 'failed', max: number | null): string {
   switch (code) {
     case 'identity.receive_contact_invalid':
       return payCopy.t('Receive contact invalid');

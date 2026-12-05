@@ -63,19 +63,7 @@ import {
   NOTIFY_LIST,
 } from '@intafaced/contracts/notify-notify-procedures';
 
-export {
-  ALERT_CONDITIONS,
-  ALERT_KINDS,
-  ALERT_SOURCES,
-  CATEGORY_CHANNELS,
-  CATEGORY_IDS,
-  WEBHOOK_CAUSES,
-  alertEvaluationSchema,
-  alertTriggerSchema,
-  notificationSchema,
-  priceAlertSchema,
-  watchRuleSchema,
-};
+export { ALERT_CONDITIONS, ALERT_SOURCES, CATEGORY_CHANNELS, CATEGORY_IDS };
 
 export type Notification = z.infer<typeof notificationSchema>;
 
@@ -182,13 +170,6 @@ export function setCategoryPref(
   });
 }
 
-/** An out-of-app channel the service can really send through today. */
-export function availableChannels(rows: readonly ChannelRow[]): OutOfAppChannel[] {
-  return rows
-    .filter((row): row is ChannelRow & { channel: OutOfAppChannel } => row.channel !== 'inapp' && row.configured && row.available)
-    .map((row) => row.channel);
-}
-
 /** Tells the bell (and any open list) that something was read, so the count updates at once instead of at the next poll. */
 const CHANGED = 'intafaced:notifications-changed';
 export const announceChange = () => window.dispatchEvent(new Event(CHANGED));
@@ -247,7 +228,7 @@ export interface AlertIntent {
 }
 
 /** Out-of-app channels an alert may use. */
-export const ALERT_CHANNELS = ['email', 'push'] as const;
+const ALERT_CHANNELS = ['email', 'push'] as const;
 export type AlertChannel = (typeof ALERT_CHANNELS)[number];
 
 export type AlertExtra = NonNullable<PriceAlert['extras']>[number];
@@ -533,7 +514,7 @@ export function createPriceAlerts(
 // the account's own (`trade.watchlists`), read by the service from identity: the page sends only which list, never its markets.
 
 /** Why the last check of a followed list added nothing it should have. Null when it had nothing to refuse. */
-export const WATCH_RULE_SYNC_CODES = [
+const WATCH_RULE_SYNC_CODES = [
   'identity.watchlists_unavailable',
   'alert.watchlist_not_found',
   'alert.markets_unavailable',

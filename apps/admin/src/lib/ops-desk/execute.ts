@@ -66,7 +66,7 @@ interface CertRevocationAnswer {
   readonly revokedAt: string;
 }
 
-export function readCertRevocationAnswer(raw: unknown): CertRevocationAnswer | null {
+function readCertRevocationAnswer(raw: unknown): CertRevocationAnswer | null {
   if (!isRecord(raw) || typeof raw.publicId !== 'string' || typeof raw.reason !== 'string' || typeof raw.revokedAt !== 'string')
     return null;
   return { publicId: raw.publicId, reason: raw.reason, revokedAt: raw.revokedAt };
@@ -79,7 +79,7 @@ interface CertExceptionAnswer {
   readonly reason: string;
 }
 
-export function readCertExceptionAnswer(raw: unknown): CertExceptionAnswer | null {
+function readCertExceptionAnswer(raw: unknown): CertExceptionAnswer | null {
   if (!isRecord(raw)) return null;
   const { publicId, userId, certId, reason } = raw;
   if (typeof publicId !== 'string' || typeof userId !== 'string' || typeof certId !== 'string' || typeof reason !== 'string') return null;
@@ -112,7 +112,7 @@ function canonicalDecimal(d: string): string {
   return `${whole.replace(/^0+(?=\d)/, '')}${f ? `.${f}` : ''}`;
 }
 
-export function readCardFundingAnswer(raw: unknown): CardFundingAnswer | null {
+function readCardFundingAnswer(raw: unknown): CardFundingAnswer | null {
   if (!isRecord(raw) || typeof raw.kind !== 'string' || typeof raw.amount !== 'string' || typeof raw.partnerRef !== 'string') return null;
   if (!(raw.threshold === null || typeof raw.threshold === 'string')) return null;
   return { kind: raw.kind, amount: raw.amount, threshold: raw.threshold, partnerRef: raw.partnerRef };
@@ -147,7 +147,7 @@ interface CapitalThresholdAnswer {
   readonly version: number;
 }
 
-export function readCapitalThresholdAnswer(raw: unknown): CapitalThresholdAnswer | null {
+function readCapitalThresholdAnswer(raw: unknown): CapitalThresholdAnswer | null {
   if (!isRecord(raw)) return null;
   const { assetId, minimum, contact, version } = raw;
   return typeof assetId === 'string' && typeof minimum === 'string' && typeof contact === 'string' && typeof version === 'number'

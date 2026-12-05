@@ -8,17 +8,7 @@ import { isRecord } from '@intafaced/contracts/guards';
 export const LAUNCH_ID = /^[a-z0-9][a-z0-9-]{2,62}$/;
 export const LAUNCH_ISSUER_STATES = ['applied', 'reviewing', 'onboarded', 'suspended'] as const;
 export type LaunchIssuerState = (typeof LAUNCH_ISSUER_STATES)[number];
-export const LAUNCH_STATUSES = [
-  'draft',
-  'announced',
-  'snapshot',
-  'open',
-  'closed',
-  'allocated',
-  'distributing',
-  'complete',
-  'cancelled',
-] as const;
+const LAUNCH_STATUSES = ['draft', 'announced', 'snapshot', 'open', 'closed', 'allocated', 'distributing', 'complete', 'cancelled'] as const;
 export type LaunchStatus = (typeof LAUNCH_STATUSES)[number];
 /** The statuses an operator can move a launch to from this console. Past closed needs a ledger recipe that is not wired. */
 export const LAUNCH_MOVE_TARGETS = ['announced', 'snapshot', 'open', 'closed', 'cancelled'] as const;
@@ -296,7 +286,7 @@ export function readTrails(raw: unknown): Record<string, LaunchMove[]> | null {
   return out;
 }
 
-export function readMoves(raw: unknown): LaunchMove[] | null {
+function readMoves(raw: unknown): LaunchMove[] | null {
   if (!Array.isArray(raw)) return null;
   const out: LaunchMove[] = [];
   for (const r of raw) {

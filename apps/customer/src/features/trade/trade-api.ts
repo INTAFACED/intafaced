@@ -58,8 +58,6 @@ export interface HistoryQuery {
 }
 /** The most fills one order's detail reads (the service's own ceiling for a fills read). */
 export const ORDER_TRADES_LIMIT = 500;
-/** The most lines one ledger page answers (the ledger's own page cap). */
-export const LEDGER_PAGE_LIMIT = 200;
 
 /** The most ids svc-trade takes in one batch cancel (its MAX_BATCH_ORDERS). */
 export const BATCH_CANCEL_MAX = 100;
