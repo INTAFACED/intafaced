@@ -129,7 +129,7 @@ export interface ProfitLockNotices {
  * The asset a withdrawal from the account draws on, as the venue names it: the asset of its own account summary, its
  * perpetuals collateral (Hyperliquid: USDC-PERP). A venue that reports no summary is refused by name, never guessed.
  */
-export async function withdrawAssetOf(venue: UserVenue, account: UserVenueAccount): Promise<string> {
+async function withdrawAssetOf(venue: UserVenue, account: UserVenueAccount): Promise<string> {
   if (!venue.accountSummary)
     throw new VenueRefusalError({
       venueId: venue.venue.id,
