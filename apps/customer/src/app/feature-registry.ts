@@ -14,8 +14,8 @@ import { bankFeatures } from './rooms/money';
  *
  * The beta's build alone (owner decision, 23 Nov 2026: "Hide unfinished screens from the beta's menus") also drops from
  * its menus, lists and links each `blocked` row's rooms and each row whose `needs` the signed-in account lacks
- * (`betaOffFeatureFor`), and sends the address of a `blocked` row's customer room to the nearest room it shows (#13217:
- * a page that can't do anything yet is hidden until it works; `betaAddressRedirect`). A row's
+ * (`betaOffFeatureFor`), and sends the address of a `blocked` row's customer room to the nearest room it shows (a page
+ * that can't do anything yet is hidden until it works; `betaAddressRedirect`). A row's
  * `status` is its switch. The rooms keep their routes, and every other build shows them all.
  */
 export type FeatureStatus = 'live' | 'blocked' | 'hidden';
