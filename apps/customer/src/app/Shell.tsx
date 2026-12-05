@@ -27,7 +27,8 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
   return (
     <HideBalancesProvider hidden={hideBalances}>
       <TooltipProvider>
-        {/* The one toast host for the whole app: screens call useToast() and never mount their own. */}
+        {/* The app's toast host: useToast() raises here unless a room mounts its own nearer host, as Pay does for its
+            confirmations (features/pay/screen/index.tsx). A room adds one only for notices that belong to that room. */}
         <ToastProvider closeLabel={t('Dismiss')}>
           <AlertPopups />
           <div className={isMerchantArea(path) ? 'if-app pfo-app' : 'if-app'}>
