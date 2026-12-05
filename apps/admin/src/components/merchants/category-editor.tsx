@@ -70,7 +70,7 @@ function changeOf(values: FormValues, expectedVersion: number | null): { change:
 }
 
 /** One change summarised the same way on both founders' screens. */
-export function CategorySummary({ change }: { change: CategoryPolicyPreviewInput }) {
+function CategorySummary({ change }: { change: CategoryPolicyPreviewInput }) {
   return (
     <dl className="mp-kv mp-kv--summary" data-testid="category-summary">
       <div>
