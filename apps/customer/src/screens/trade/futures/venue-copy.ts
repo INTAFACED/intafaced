@@ -136,6 +136,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Flatten still open': 'the venue still lists it open',
   'Flatten cancel not offered': '{venue} cancels only orders placed from this browser',
   'All clear': 'All clear: {venue} reads no open position and no open order, read at',
+  'All clear on': 'All clear on {symbol}: {venue} reads no open position and no open order on it, read at',
   'Not all clear': 'Not all clear: still open on {venue}: {markets}. Read at',
   'Still open why': '{symbol} ({reason})',
   'Not all clear read failed': 'Not all clear: {venue} could not be read back ({detail})',

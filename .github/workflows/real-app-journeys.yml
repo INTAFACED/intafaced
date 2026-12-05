@@ -1164,7 +1164,8 @@ jobs:
         if: env.NOTHING != 'true'
         run: pnpm install --frozen-lockfile
 
-      # This run's shard artifacts, each into shards/<artifact name>, the newest of a re-run's two, through the runner's
+      # This run's shard artifacts, each into shards/<artifact name> (one alone lands flat; the merge below gives it its
+      # folder, #13687), the newest of a re-run's two, through the runner's
       # artifact service, which spends no API call (#13396: the REST download spent one call per shard, 62 on a 60-shard run,
       # from the hourly budget every merge seal needs). Any failure fails this step, and the merge below is skipped; a run
       # whose shards uploaded nothing downloads nothing, and the steps below name the missing shards.
@@ -1181,6 +1182,18 @@ jobs:
           SHARD_COUNT: ${{ needs.touch.outputs.count || 8 }}
         run: |
           mkdir -p "$RUNNER_TEMP/shards" "$RUNNER_TEMP/blobs" "$RUNNER_TEMP/journeys"
+          # A pattern that matched one artifact is unpacked straight into shards/, with no folder of its own
+          # (download-artifact v8.0.2, src/download-artifact.ts: `artifacts.length === 1` keeps the path as given; no input
+          # changes that), so a one-shard run found 0 of 1 (#13687). That one artifact gets its folder here, named for it
+          # where the run has one shard, so the loop below reads every layout the same way.
+          if ! compgen -G "$RUNNER_TEMP/shards/real-app-journeys-shard-*" > /dev/null && [ -n "$(ls -A "$RUNNER_TEMP/shards")" ]; then
+            one="real-app-journeys-shard-only"
+            if [ "$SHARD_COUNT" = 1 ]; then one="real-app-journeys-shard-1"; fi
+            mv "$RUNNER_TEMP/shards" "$RUNNER_TEMP/shard-one"
+            mkdir "$RUNNER_TEMP/shards"
+            mv "$RUNNER_TEMP/shard-one" "$RUNNER_TEMP/shards/$one"
+            echo "one shard artifact, unpacked without its own folder: read as $one"
+          fi
           # One folder per shard artifact; the blob keeps its own name, prefixed so two shards never collide.
           for d in "$RUNNER_TEMP"/shards/real-app-journeys-shard-*; do
             [ -d "$d" ] || continue
