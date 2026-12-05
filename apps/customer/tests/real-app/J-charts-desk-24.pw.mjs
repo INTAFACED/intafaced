@@ -392,24 +392,67 @@ test(`${J} #5 picks the Scanner layout, presses Biggest gainers and chooses a ro
   await stepPicture(page);
 });
 
-test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, every contract labelled TEST`, async ({ stepPicture }) => {
-  // Not proven here: "a live contract is disabled with its reason". No live option contract can exist on a stack: svc-trade
-  // refuses to list one while the owner's settlement-asset law (TRADE_OPTIONS_SETTLEMENT_ASSET_LAW, D26-P0-05) is blank
-  // (services/svc-trade/src/spot/options-listing.ts), so the stack lists paper contracts only.
+/** The stack's one TEST live option contract (tooling/scripts/seed-options-test-listing.mjs `TEST_LIVE_OPTION_LISTING`). */
+const LIVE_CONTRACT = 'TESTBTC75000C/USDC';
+/** A paper contract the stack lists beside it (`TEST_OPTION_LISTINGS`). */
+const PAPER_CONTRACT = 'TESTBTC65000C/USDC';
+
+test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, every contract labelled TEST; a live contract is disabled with its reason`, async ({
+  stepPicture,
+}) => {
+  // The stack lists TEST paper contracts and one TEST live one. The owner's settlement values are blank, so svc-trade
+  // refuses any order on the live one; the desk must show it disabled, with the reason, as a person would meet it.
+  const s = state();
+  const listed = (await (await api(s.account)).get('/api/v1/markets?limit=500')).body.filter((m) => m.option);
+  expect(
+    listed.find((m) => m.symbol === LIVE_CONTRACT),
+    'the stack lists its TEST live contract',
+  ).toMatchObject({ paper: false });
+  expect(listed.find((m) => m.symbol === PAPER_CONTRACT)).toMatchObject({ paper: true });
+  const paper = new Map(listed.map((m) => [m.symbol, m.paper]));
+
   await pickLayout('Options');
   const chain = page.getByTestId('perps-option-chain');
   await expect(page.getByTestId('perps-chart')).toBeVisible();
   const contracts = chain.getByRole('row').filter({ has: page.getByRole('button', { name: /^Order ticket for / }) });
-  await expect(contracts.first()).toBeVisible({ timeout: 30_000 });
+  const liveRow = contracts.and(page.locator(`[data-symbol="${LIVE_CONTRACT}"]`));
+  await expect(liveRow).toBeVisible({ timeout: 30_000 });
+  // Every contract labelled TEST: a paper one on its strike and figures; each one's terms name it TEST and say whether
+  // it is Paper or Live.
   const count = await contracts.count();
-  for (let i = 0; i < count; i += 1) await expect(contracts.nth(i)).toContainText('TEST');
-  // A contract picked opens its ticket, on paper, and the chain's Simulated returns view draws its payoff.
-  const first = chain.getByRole('button', { name: /^Order ticket for / }).first();
-  await first.click();
+  expect(count).toBeGreaterThan(1);
+  for (let i = 0; i < count; i += 1) {
+    const row = contracts.nth(i);
+    const symbol = await row.getAttribute('data-symbol');
+    expect(paper.has(symbol), `${symbol} is one of the stack's option contracts`).toBe(true);
+    if (paper.get(symbol)) await expect(row).toContainText('TEST');
+    await row.getByRole('button', { name: /^Terms of / }).click();
+    const terms = chain.getByRole('row').filter({ hasText: symbol });
+    await expect(terms).toContainText('TEST');
+    await expect(terms).toContainText(paper.get(symbol) ? 'Paper' : 'Live');
+    await row.getByRole('button', { name: /^Terms of / }).click();
+  }
+  // The live contract: its ticket says Live, names why it takes no order, and its order key is disabled.
+  await liveRow.getByRole('button', { name: /^Order ticket for / }).click();
   const ticket = page.getByTestId('perps-option-ticket');
+  await expect(ticket).toBeVisible();
+  await expect(ticket.getByText('Live', { exact: true })).toBeVisible();
+  await expect(
+    ticket.getByText('Live option orders are unavailable until settlement rules are published. Only practice contracts can take orders.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(ticket.getByRole('button', { name: 'Review order', exact: true })).toBeDisabled();
+  await ticket.getByRole('button', { name: 'Close the option ticket', exact: true }).click();
+  // A paper contract picked opens its ticket, on paper and open to an order, and the chain's Simulated returns view draws its payoff.
+  await contracts
+    .and(page.locator(`[data-symbol="${PAPER_CONTRACT}"]`))
+    .getByRole('button', { name: /^Order ticket for / })
+    .click();
   await expect(ticket).toBeVisible();
   await expect(ticket).toContainText('Paper');
   await expect(ticket).toContainText('TEST');
+  await expect(ticket.getByRole('button', { name: 'Review order', exact: true })).toBeEnabled();
   await chain.getByRole('button', { name: 'Simulated returns', exact: true }).click();
   await expect(chain.getByRole('region', { name: 'Result at expiry', exact: true })).toBeVisible();
   await expect(page.getByTestId('perps-chart')).toBeVisible();
