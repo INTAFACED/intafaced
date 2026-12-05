@@ -98,7 +98,11 @@ export const venueStatusSchema = z.union([
     // J-cex-spot-07: the venue's own scheduled cancel with the owner's published timeouts (null: blank); null where the
     // venue offers none.
     scheduledCancel: z
-      .object({ minLeadMs: z.number().int().min(0), timeoutsSec: z.array(z.number().int().positive()).nullable() })
+      .object({
+        minLeadMs: z.number().int().min(0),
+        timeoutsSec: z.array(z.number().int().positive()).nullable(),
+        firesPerDay: z.number().int().positive().optional(),
+      })
       .nullable()
       .optional(),
     // The owner's close tolerance in bps (svc-trade TRADE_CLOSE_SLIPPAGE_BPS): how far a reduce-only close crosses from
