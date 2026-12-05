@@ -1,4 +1,5 @@
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type FormEvent, type Ref } from 'react';
+import { flushSync } from 'react-dom';
 import { displayAmount, parseAmount } from '../../../shared/money';
 import {
   draftId,
@@ -46,6 +47,7 @@ import {
   previewMoved,
   refusedAtHeldWorst,
   ticketProblem,
+  valuedAt,
   type DeskTif,
   type TicketFields,
   type VenueOrderType,
@@ -117,6 +119,7 @@ export function VenueSideForm({
   account,
   worst,
   bid,
+  ask,
   sizeUnit,
   capSet,
   run,
@@ -142,6 +145,8 @@ export function VenueSideForm({
   account: VenueAccount;
   worst: string | null;
   bid: string | null;
+  /** The best ask: a buy above it is worth what it fills at there, which the venue's smallest order judges. */
+  ask: string | null;
   sizeUnit: 'base' | 'quote';
   capSet: boolean;
   run: ReturnType<typeof useVenueActions>['run'];
@@ -217,15 +222,23 @@ export function VenueSideForm({
     kind === 'limit' ? at.trim() || null : worstNow && sizingPrice(kind, side, worstNow, bid);
   const sizedAt = sizingAt(type, price, worst);
   const boughtAt = (at: string | null) =>
-    unit === 'quote' ? sizeFromValue({ value, price: at, lot: market.lotSize, minNotional: market.minOrderNotional ?? null }) : null;
+    unit === 'quote'
+      ? sizeFromValue({
+          value,
+          price: at,
+          lot: market.lotSize,
+          minNotional: market.minOrderNotional ?? null,
+          worthAt: valuedAt(side, at, ask),
+        })
+      : null;
   const bought = boughtAt(sizedAt);
   const sizedAmount = bought ? (bought.ok ? bought.size : '') : amount;
   const fields: TicketFields = { side, type, price, amount: sizedAmount, tif: venueTifOf(tif) };
-  const issue = ticketProblem(fields, market, worst, capSet);
+  const issue = ticketProblem(fields, market, worst, capSet, ask);
   const ownIdBad = ownClientIdProblem(ownId);
   // A market order's worst price is held with its key (HeldDraft.hold): the intent sent under one key never changes.
   const held = draft && issue === null && !ownIdBad ? draft.hold(fields, worst, ownId) : null;
-  const intent = held ? intentOf(fields, market, held.worst, held.key, capSet) : null;
+  const intent = held ? intentOf(fields, market, held.worst, held.key, capSet, ask) : null;
   const shownWorst = type === 'market' ? (intent?.price ?? worst) : null;
   const signature = intent ? `${draftSignature(fields)}|${intent.price}|${intent.clientOrderKey}` : null;
 
@@ -237,9 +250,10 @@ export function VenueSideForm({
     }
     setLive({ signature, state: 'checking' });
     let gone = false;
+    const stop = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     const ask = (attempt: number) => {
-      void venue.preview(owner, intent).then((answer) => {
+      void venue.preview(owner, intent, { signal: stop.signal }).then((answer) => {
         if (gone) return;
         setLive(
           answer.ok
@@ -252,6 +266,7 @@ export function VenueSideForm({
     timer = setTimeout(() => ask(0), PREVIEW_DEBOUNCE_MS);
     return () => {
       gone = true;
+      stop.abort();
       clearTimeout(timer);
     };
     // The signature names every part of the intent.
@@ -290,6 +305,16 @@ export function VenueSideForm({
   const amountPlaces = placesOf(market.lotSize);
   const valueLabel = type === 'market' && side === 'buy' ? t('Spend') : t('Total');
   const pricePlaces = placesOf(market.tickSize);
+  const comesTo = bought?.ok ? valueOf(bought.size, sizedAt) : null;
+  const sizedLine =
+    bought?.ok && comesTo
+      ? t(type === 'limit' ? 'Sized limit' : side === 'buy' ? 'Sized market buy' : 'Sized market sell', {
+          size: displayAmount(bought.size),
+          base: market.baseAsset,
+          value: displayAmount(comesTo),
+          quote: market.quoteAsset,
+        })
+      : undefined;
 
   async function startReview(event?: FormEvent) {
     event?.preventDefault();
@@ -327,9 +352,9 @@ export function VenueSideForm({
     // A good-till-date order is never placed at once: its expiry and our engine's cancel are reviewed first.
     if (kind === 'limit' && tif === 'GTD' && expireAt === null) return;
     if (cancelOnly || sessionClosed) return;
-    if (!draft || !owner || access !== 'verified' || waiting || ticketProblem(f, market, worstNow, capSet) !== null) return;
+    if (!draft || !owner || access !== 'verified' || waiting || ticketProblem(f, market, worstNow, capSet, ask) !== null) return;
     const hold = draft.hold(f, worstNow);
-    const order = intentOf(f, market, hold.worst, hold.key, capSet);
+    const order = intentOf(f, market, hold.worst, hold.key, capSet, ask);
     if (!order) return;
     void (instant && kind === 'limit' && tif !== 'GTD' ? sendNow(order) : reviewOf(order));
   };
@@ -356,9 +381,9 @@ export function VenueSideForm({
       setResult(null);
       setProblem(null);
       const f: TicketFields = { side, type: 'market', price: '', amount: all, tif: venueTifOf(tif) };
-      if (!draft || !owner || access !== 'verified' || ticketProblem(f, market, worstNow, capSet) !== null) return;
+      if (!draft || !owner || access !== 'verified' || ticketProblem(f, market, worstNow, capSet, ask) !== null) return;
       const hold = draft.hold(f, worstNow);
-      const sell = intentOf(f, market, hold.worst, hold.key, capSet);
+      const sell = intentOf(f, market, hold.worst, hold.key, capSet, ask);
       if (sell) void reviewOf(sell);
     },
   }));
@@ -529,13 +554,16 @@ export function VenueSideForm({
         unit={unit}
         base={market.baseAsset}
         quote={market.quoteAsset}
-        onUnit={(next) =>
-          edit(() => {
-            setUnit(next);
-            setValue('');
-            setAmount('');
-          })
-        }
+        onUnit={(next) => {
+          flushSync(() =>
+            edit(() => {
+              setUnit(next);
+              setValue('');
+              setAmount('');
+            }),
+          );
+          document.getElementById(next === 'quote' ? valueId : amountId)?.focus();
+        }}
       />
       <DecimalInput
         id={amountId}
@@ -550,7 +578,7 @@ export function VenueSideForm({
         precision={amountPlaces}
         unit={market.baseAsset}
         placeholder="0"
-        readOnly={unit === 'quote'}
+        figure={unit === 'quote'}
         aria-label={d('Amount')}
       />
       <DecimalInput
@@ -566,7 +594,8 @@ export function VenueSideForm({
         precision={pricePlaces}
         unit={market.quoteAsset}
         placeholder="0"
-        readOnly={unit === 'base'}
+        figure={unit === 'base'}
+        hint={sizedLine}
         aria-label={valueLabel}
       />
       <label className="lt-field">

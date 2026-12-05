@@ -2,8 +2,6 @@ import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
 import { sessionSchema, type Session } from '../session';
 import { authKinds, recordSchema } from './public-auth-guards-stored';
-export { authKinds } from './public-auth-guards-stored';
-
 export type AuthKind = (typeof authKinds)[number];
 const journalSchema = z.array(recordSchema).superRefine((records, ctx) => {
   if (new Set(records.map((record) => record.localRef)).size !== records.length)

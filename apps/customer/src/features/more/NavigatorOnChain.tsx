@@ -40,7 +40,7 @@ const FOLLOW_MS = 120_000;
 const CATCH_UP_EVERY_MS = 1_000;
 const CATCH_UP_READS = 30;
 /** The choices of expiry, in seconds. The longest stays 5 minutes under the 30-day limit, so a clock a little ahead of the chain's is never refused. */
-export const EXPIRY_SECONDS = { '1h': 3_600, '1d': 86_400, '7d': 604_800, '30d': 2_592_000 - 300 } as const;
+const EXPIRY_SECONDS = { '1h': 3_600, '1d': 86_400, '7d': 604_800, '30d': 2_592_000 - 300 } as const;
 type Expiry = keyof typeof EXPIRY_SECONDS;
 /** Allowlist codes the signer read can answer with, drawn by the shared service-off notice. */
 const SERVICE_OFF = ['rail.crypto', 'audit.external'] as const;
@@ -56,7 +56,7 @@ export function keyStatus(binding: NavigatorOnchainBinding, key: ProtocolSession
 }
 
 /** True when the key on the chain carries exactly the scope, cap and expiry the binding recorded. */
-export function sameGrant(binding: NavigatorOnchainBinding, key: ProtocolSessionKey): boolean {
+function sameGrant(binding: NavigatorOnchainBinding, key: ProtocolSessionKey): boolean {
   const same = (a: readonly string[], b: readonly string[]) =>
     a.length === b.length && a.every((entry) => b.some((other) => other.toLowerCase() === entry.toLowerCase()));
   return (

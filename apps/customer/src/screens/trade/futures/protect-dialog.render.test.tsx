@@ -392,4 +392,54 @@ describe('ProtectDialog moving a stop to the wrong side of the mark', () => {
       'The mark price could not be read to check the new trigger: TEST venue did not answer. Nothing was cancelled: your stop loss at 2300 still rests.',
     );
   });
+
+  it('cancels nothing when the venue reports no mark for the market, and the first stop still rests', async () => {
+    const run = vi.fn<RunAction>();
+    markets.mockResolvedValueOnce({
+      ok: true,
+      data: { venueId: 'test', value: [{ ...MARKET, mark: { known: false } }], asOf: '2026-12-04T00:00:00Z' },
+    });
+    renderDialog(run);
+    act(() => {
+      setInput(inputByLabel('New trigger price'), '2400');
+    });
+    await act(async () => {
+      buttonByText('Move').click();
+    });
+    await flush();
+
+    expect(markets).toHaveBeenCalledTimes(1);
+    expect(run).not.toHaveBeenCalled();
+    expect(createProtection).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+    const refusal = host.querySelector('[data-testid="protection-refusal"]')?.textContent ?? '';
+    expect(refusal).toContain(
+      "The venue reports no mark price for this market, so the new trigger can't be checked. Nothing was cancelled: your stop loss at 2300 still rests; cancel it and arm a new one to change it.",
+    );
+    expect(refusal).not.toContain('The old stop was cancelled');
+    expect(host.querySelector('[data-testid="protection-list"]')?.textContent).toContain('2300');
+    expect(host.querySelector('[data-testid="protection-move"]')).not.toBeNull();
+  });
+
+  it('cancels nothing when a last-price stop is moved, since a perpetual publishes no last traded price', async () => {
+    const run = vi.fn<RunAction>();
+    mockProtections.list = [{ ...ARMED_STOP, triggerSource: 'last' }];
+    renderDialog(run);
+    act(() => {
+      setInput(inputByLabel('New trigger price'), '2400');
+    });
+    await act(async () => {
+      buttonByText('Move').click();
+    });
+    await flush();
+
+    expect(run).not.toHaveBeenCalled();
+    expect(createProtection).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+    const refusal = host.querySelector('[data-testid="protection-refusal"]')?.textContent ?? '';
+    expect(refusal).toContain(
+      "The venue reports no last traded price for this market, so the new trigger can't be checked. Nothing was cancelled: your stop loss at 2300 still rests",
+    );
+    expect(host.querySelector('[data-testid="protection-move"]')).not.toBeNull();
+  });
 });

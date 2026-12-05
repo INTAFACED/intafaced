@@ -41,7 +41,7 @@ const LOOKS: Record<LifecycleState, LifecycleLook> = {
   ARCHIVED: { word: 'Archived', group: 'ended', tone: 'neutral', glyph: '✕' },
 };
 
-export const UNKNOWN_LOOK: LifecycleLook = { word: 'Unknown', group: 'unknown', tone: 'neutral', glyph: '?' };
+const UNKNOWN_LOOK: LifecycleLook = { word: 'Unknown', group: 'unknown', tone: 'neutral', glyph: '?' };
 
 export function lifecycleLook(state: LifecycleState | null): LifecycleLook {
   return state ? LOOKS[state] : UNKNOWN_LOOK;
@@ -80,7 +80,7 @@ export interface MarketRowView {
   readonly seededShare?: number | null;
 }
 
-export const ZERO_TALLY: OrderTally = { open: 0, seeded: 0, held: 0 };
+const ZERO_TALLY: OrderTally = { open: 0, seeded: 0, held: 0 };
 
 /** Count open orders per symbol. Only status "open" counts; held (recovery) orders are counted as open AND held. */
 export function tallyOrders(orders: readonly AdminOrderRow[]): Map<string, OrderTally> {
@@ -109,7 +109,7 @@ export function seededPercent(t: OrderTally | null): number | null {
 const SCALE_DIGITS = 18;
 
 /** An exact unsigned decimal string as an integer scaled by 10^18; null when it is not one. */
-export function scaledQty(v: string): bigint | null {
+function scaledQty(v: string): bigint | null {
   const m = /^(\d+)(?:\.(\d{1,18}))?$/.exec(v.trim());
   if (!m) return null;
   return BigInt(m[1]!) * 10n ** BigInt(SCALE_DIGITS) + BigInt((m[2] ?? '').padEnd(SCALE_DIGITS, '0'));
@@ -137,7 +137,7 @@ export function lifecycleOf(view: MarketRowView): LifecycleRow | null {
   return view.lifecycle?.kind === 'ok' ? view.lifecycle.data : null;
 }
 
-export function viewLook(view: MarketRowView): LifecycleLook {
+function viewLook(view: MarketRowView): LifecycleLook {
   return lifecycleLook(lifecycleOf(view)?.state ?? null);
 }
 
