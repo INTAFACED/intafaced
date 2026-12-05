@@ -179,7 +179,7 @@ async function totalsAddUp(table, rows) {
     expect(same(await cellText(total, name), sum(rows.map((r) => r[name]))), `total ${name}`).toBe(true);
 }
 
-/** Each row's figures and market name, and each line of the totals, as the browser lays them out: how many lines each
+/** Each row's figures, market name and keys, and each line of the totals, as the browser lays them out: how many lines each
  * takes, and whether the market's name sits inside the table's own region and the window. */
 async function cellLayout(table) {
   return table.evaluate((root) => {
@@ -264,7 +264,7 @@ test(`${J} #1 opens /trade/positions: positions on every connected venue with pr
   await expect(async () => {
     await totalsAddUp(table, await shownRows(table));
   }).toPass({ timeout: 20_000 });
-  // At 1440x900 (the config's window) no figure and no market's name breaks over two lines: the table scrolls in its
+  // At 1440x900 (the config's window) no figure, market name or row of keys breaks over two lines: the table scrolls in its
   // region instead, and the market's name stays in view.
   expect(page.viewportSize()).toEqual({ width: 1440, height: 900 });
   const layout = await cellLayout(table);

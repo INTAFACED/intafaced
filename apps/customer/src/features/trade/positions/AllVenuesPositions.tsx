@@ -368,7 +368,7 @@ function AllPositions({
           {rows.map((row) => (
             <tr key={rowKey(row)} data-venue={row.venue.id} data-symbol={row.position.symbol}>
               <PositionCells row={row} market={marketOf(row.venue.id, row.position.symbol)} />
-              <td>
+              <td className="lt-nowrap" data-cell="actions">
                 <Button tone="secondary" onClick={() => setOpen({ kind: 'detail', key: rowKey(row) })}>
                   {t('details')}
                 </Button>{' '}
