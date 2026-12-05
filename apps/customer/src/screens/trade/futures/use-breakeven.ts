@@ -8,8 +8,6 @@ import { protectionClientId } from './venue-protect-logic';
 
 export type BreakevenNote = { tone: 'good' | 'bad'; text: string; code: string | null };
 
-export type BreakevenPlace = 'row' | 'chart';
-
 /** At most this many calls per press: the cancels of the stops resting, then the new stop (svc-trade `breakeven`). */
 const MOST_CALLS = 3;
 
@@ -27,17 +25,16 @@ export function useBreakeven(owner: string, onChanged: () => void) {
   const connected = useWhenConnected(owner);
   const exitSigner = useExitSigner(owner);
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<{ owner: string; place: BreakevenPlace; symbol: string; note: BreakevenNote } | null>(null);
+  const [note, setNote] = useState<BreakevenNote | null>(null);
   const working = useRef(false);
   const counter = useRef(0);
 
   const run = useCallback(
-    async (symbol: string, place: BreakevenPlace) => {
+    async (symbol: string) => {
       if (working.current) return;
-      const setNote = (note: BreakevenNote) => setSaid({ owner, place, symbol, note });
       working.current = true;
       setBusy(true);
-      setSaid(null);
+      setNote(null);
       try {
         const chosen = exitSigner();
         if ('refusal' in chosen) return setNote({ tone: 'bad', text: chosen.refusal.message, code: chosen.refusal.code });
@@ -75,7 +72,5 @@ export function useBreakeven(owner: string, onChanged: () => void) {
     },
     [exitSigner, venue, owner, connected, sign, t, v, onChanged],
   );
-  const noteAt = (place: BreakevenPlace, symbol: string) =>
-    said && said.owner === owner && said.place === place && said.symbol === symbol ? said.note : null;
-  return { run, busy, noteAt };
+  return { run, busy, note };
 }

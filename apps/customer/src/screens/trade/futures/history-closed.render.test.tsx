@@ -100,7 +100,6 @@ describe('History on the perp desk (J-derivatives-01 #11)', () => {
           run={() => Promise.resolve({ kind: 'rejected' })}
           onBreakeven={() => {}}
           breakevenBusy={false}
-          breakevenNote={() => null}
           desk={desk}
         />,
       ),
