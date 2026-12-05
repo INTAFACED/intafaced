@@ -75,7 +75,8 @@ import {
   removePanel,
   renameLayout,
   resetBorder,
-  resetBorders,
+  resetLayout,
+  resetStateOf,
   sharesOf,
   showing,
   startFrom,
@@ -1000,8 +1001,8 @@ function LayoutPanel({
     perps: parts.perps,
     listing: parts.listing,
     choose: (symbol) => applyLink(chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket)),
-    restore: () => setDesk(resetBorders(desk)),
-    canRestore: resetBorders(desk) !== desk,
+    restore: () => setDesk(resetLayout(desk, deskMarket)),
+    reset: resetStateOf(desk),
     layer,
     link: colour
       ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }
