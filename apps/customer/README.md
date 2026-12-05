@@ -17,3 +17,4 @@ New screens take their types from `@intafaced/contracts`. Do not declare respons
 - Narrow with `.refine` or `.extend` on the contract schema. Never copy its fields.
 - Where no contract exists yet, say so at the top of the file and keep the hand-written schema small, tolerant of extra keys, and with decimal strings for money.
 
+
