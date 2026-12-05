@@ -638,41 +638,47 @@ function SignSheet({
   const { t } = walletCopy.forLocale(language);
   const facts = describeRequest(request);
   return (
-    <Dialog title={t('sheetTitle')} onClose={onCancel}>
-      <div data-sheet="sign">
-        <p>{t(request.kind === 'transaction' ? 'sheetSends' : request.kind === 'message' ? 'sheetSignsMessage' : 'sheetSignsData')}</p>
-        <dl className="lt-kv">
-          <div>
-            <dt>{t('fact_account')}</dt>
-            <dd className="lt-mono">{account}</dd>
+    <Dialog
+      sheet="sign"
+      title={t('sheetTitle')}
+      onClose={onCancel}
+      footer={
+        <>
+          <Button tone="secondary" onClick={onCancel}>
+            {t('sheetCancel')}
+          </Button>
+          <Button tone="primary" onClick={onContinue}>
+            {t('sheetContinue')}
+          </Button>
+        </>
+      }
+    >
+      <p>{t(request.kind === 'transaction' ? 'sheetSends' : request.kind === 'message' ? 'sheetSignsMessage' : 'sheetSignsData')}</p>
+      <dl className="lt-kv">
+        <div>
+          <dt>{t('fact_account')}</dt>
+          <dd className="lt-mono">{account}</dd>
+        </div>
+        <div>
+          <dt>{t('fact_network')}</dt>
+          <dd>{chainId}</dd>
+        </div>
+        {facts.map((fact, index) => (
+          <div key={`${fact.label}:${index}`}>
+            <dt>{t(`fact_${fact.label}`)}</dt>
+            <dd className="lt-mono">{fact.value}</dd>
           </div>
-          <div>
-            <dt>{t('fact_network')}</dt>
-            <dd>{chainId}</dd>
-          </div>
-          {facts.map((fact, index) => (
-            <div key={`${fact.label}:${index}`}>
-              <dt>{t(`fact_${fact.label}`)}</dt>
-              <dd className="lt-mono">{fact.value}</dd>
-            </div>
-          ))}
-        </dl>
-        <details open>
-          <summary>{t('sheetExact')}</summary>
-          <pre className="lt-code lt-wrap" data-sheet-payload>
-            {payloadText(request, account, chainId)}
-          </pre>
-        </details>
-        <p className="lt-hint">
-          {t(request.kind === 'transaction' ? 'sheetMovesFunds' : request.kind === 'message' ? 'sheetMovesNothing' : 'sheetMayAuthorise')}
-        </p>
-        <Button tone="primary" onClick={onContinue}>
-          {t('sheetContinue')}
-        </Button>{' '}
-        <Button tone="secondary" onClick={onCancel}>
-          {t('sheetCancel')}
-        </Button>
-      </div>
+        ))}
+      </dl>
+      <details>
+        <summary>{t('sheetExact')}</summary>
+        <pre className="lt-code lt-wrap" data-sheet-payload>
+          {payloadText(request, account, chainId)}
+        </pre>
+      </details>
+      <p className="lt-hint">
+        {t(request.kind === 'transaction' ? 'sheetMovesFunds' : request.kind === 'message' ? 'sheetMovesNothing' : 'sheetMayAuthorise')}
+      </p>
     </Dialog>
   );
 }
@@ -694,57 +700,63 @@ function SequenceSheet({
   const { language } = usePreferences();
   const { t } = walletCopy.forLocale(language);
   return (
-    <Dialog title={t('sheetTitle')} onClose={onCancel}>
-      <div data-sheet="sequence">
-        <p>
-          {sequence.steps.some((step) => 'sign' in step)
-            ? t('seqSignsAndSends', {
-                signs: String(sequence.steps.filter((step) => 'sign' in step).length),
-                count: String(sequence.steps.filter((step) => !('sign' in step)).length),
-              })
-            : t('seqSends', { count: String(sequence.steps.length) })}
-        </p>
-        <dl className="lt-kv">
-          <div>
-            <dt>{t('fact_account')}</dt>
-            <dd className="lt-mono">{account}</dd>
+    <Dialog
+      sheet="sequence"
+      title={t('sheetTitle')}
+      onClose={onCancel}
+      footer={
+        <>
+          <Button tone="secondary" onClick={onCancel}>
+            {t('sheetCancel')}
+          </Button>
+          <Button tone="primary" onClick={onContinue}>
+            {t('sheetContinue')}
+          </Button>
+        </>
+      }
+    >
+      <p>
+        {sequence.steps.some((step) => 'sign' in step)
+          ? t('seqSignsAndSends', {
+              signs: String(sequence.steps.filter((step) => 'sign' in step).length),
+              count: String(sequence.steps.filter((step) => !('sign' in step)).length),
+            })
+          : t('seqSends', { count: String(sequence.steps.length) })}
+      </p>
+      <dl className="lt-kv">
+        <div>
+          <dt>{t('fact_account')}</dt>
+          <dd className="lt-mono">{account}</dd>
+        </div>
+        <div>
+          <dt>{t('fact_network')}</dt>
+          <dd>{chainId}</dd>
+        </div>
+        {(sequence.facts ?? []).map((fact) => (
+          <div key={fact.label}>
+            <dt>{fact.label}</dt>
+            <dd className="lt-mono">{fact.value}</dd>
           </div>
-          <div>
-            <dt>{t('fact_network')}</dt>
-            <dd>{chainId}</dd>
-          </div>
-          {(sequence.facts ?? []).map((fact) => (
-            <div key={fact.label}>
-              <dt>{fact.label}</dt>
-              <dd className="lt-mono">{fact.value}</dd>
-            </div>
-          ))}
-        </dl>
-        <ol aria-label={sequence.title}>
-          {sequence.steps.map((step, index) => (
-            <li key={index}>{step.label}</li>
-          ))}
-        </ol>
-        <details>
-          <summary>{t('sheetExact')}</summary>
-          {sequence.steps.map((step, index) => (
-            <pre key={index} className="lt-code lt-wrap" data-sheet-payload>
-              {'request' in step
-                ? payloadText(step.request, account, chainId)
-                : 'sign' in step
-                  ? payloadText({ kind: 'typedData', typedData: step.sign }, account, chainId)
-                  : step.preview}
-            </pre>
-          ))}
-        </details>
-        <p className="lt-hint">{t('sheetMovesFunds')}</p>
-        <Button tone="primary" onClick={onContinue}>
-          {t('sheetContinue')}
-        </Button>{' '}
-        <Button tone="secondary" onClick={onCancel}>
-          {t('sheetCancel')}
-        </Button>
-      </div>
+        ))}
+      </dl>
+      <ol aria-label={sequence.title}>
+        {sequence.steps.map((step, index) => (
+          <li key={index}>{step.label}</li>
+        ))}
+      </ol>
+      <details>
+        <summary>{t('sheetExact')}</summary>
+        {sequence.steps.map((step, index) => (
+          <pre key={index} className="lt-code lt-wrap" data-sheet-payload>
+            {'request' in step
+              ? payloadText(step.request, account, chainId)
+              : 'sign' in step
+                ? payloadText({ kind: 'typedData', typedData: step.sign }, account, chainId)
+                : step.preview}
+          </pre>
+        ))}
+      </details>
+      <p className="lt-hint">{t('sheetMovesFunds')}</p>
     </Dialog>
   );
 }
