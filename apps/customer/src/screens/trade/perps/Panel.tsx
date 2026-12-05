@@ -210,7 +210,7 @@ function MarketSearch({ head, narrow }: { head: PanelHead; narrow?: (market: Ven
 }
 
 /** The market a typed name means: its symbol, else its coin, else the first symbol it starts; any case. */
-export function chooseTyped(perps: readonly VenueMarket[], typed: string): VenueMarket | null {
+function chooseTyped(perps: readonly VenueMarket[], typed: string): VenueMarket | null {
   const q = typed.trim().toUpperCase();
   if (!q) return null;
   return (
