@@ -61,7 +61,17 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
 });
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
 vi.mock('../../../features/session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
-vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
+// A read the desk makes for itself stays loading; the Reverse dialog's own price and fee read (keyed by its reverse key) runs.
+vi.mock('../../../shared/resource', async (original) => {
+  const real = await original<typeof import('../../../shared/resource')>();
+  return {
+    ...real,
+    useResource: ((...args: Parameters<typeof real.useResource>) =>
+      args[1].includes(':reverse:')
+        ? real.useResource(...args)
+        : { resource: { status: 'loading' }, reload: vi.fn() }) as typeof real.useResource,
+  };
+});
 vi.mock('../../../data/venue-market-states', async (original) => ({
   ...(await original<typeof import('../../../data/venue-market-states')>()),
   useVenueTickers: () => ({ status: 'empty' }),
@@ -390,9 +400,10 @@ describe('every open position offers Exit orders and Reverse, whichever contract
   it('Reverse on the ETH-PERP row closes the ETH-PERP position at a price on its own tick', async () => {
     expect(button(host, 'Reverse ETH-PERP')?.disabled).toBe(false);
     await act(async () => button(host, 'Reverse ETH-PERP')!.click());
+    // The dialog prices both orders before it can be signed: 0.5% under the 3000 mark, on ETH-PERP's own tick.
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="reverse-cost"]')?.textContent).toContain('2,985'));
     const confirm = button(document, 'Sign the reverse')!;
     await act(async () => confirm.click());
-    // 0.5% under the 3000 mark.
     expect(run.mock.calls[0]![0]).toMatchObject({ symbol: 'ETH-PERP', side: 'sell', amount: '0.053', price: '2985', reduceOnly: true });
   });
 });
