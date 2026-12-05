@@ -275,7 +275,6 @@ export function Blotter({
             orders={onMarket(account.openOrders.data, narrowed?.symbol)}
             test={status.test}
             hidden={hideBalances}
-            cancelled={[]}
             tagOf={tagOf}
             onEdit={setEditing}
             desk={empty('orders', narrowed ? t('No orders on market', { asset: narrowed.asset }) : v('No open orders'))}

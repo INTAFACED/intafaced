@@ -643,11 +643,14 @@ export function PerpsChart({
               </a>
               <div className="interval">
                 <span className="interval-label">{t('Interval')}</span>
+                <span className="interval-now" aria-hidden>
+                  {intervalLabel(interval)}
+                </span>
                 <Menu
                   align="start"
                   label={
                     <>
-                      {intervalLabel(interval)}
+                      <span className="sr-only">{intervalLabel(interval)}</span>
                       <RdIcon name="interval" size={12} />
                     </>
                   }
@@ -682,7 +685,8 @@ export function PerpsChart({
                   setAutoScale(true);
                 }}
               >
-                <RdIcon name="lock" size={14} /> <span>{t('Auto-scale')}</span>
+                <RdIcon name="lock" size={14} />
+                <span className="sr-only">{t('Auto-scale')}</span>
               </Button>
             </div>
           </div>
