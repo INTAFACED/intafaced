@@ -55,6 +55,21 @@ import { localJobs } from './local-jobs.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LIMIT_SECONDS = 90;
+/**
+ * The most the whole hook may take: every check gets its own LIMIT_SECONDS from when it starts (t3code's check:changed
+ * gives each step its own 900 s), and none runs past this. Until 5 Dec 2026 the test checks shared one 90 s limit in
+ * their one-at-a-time line, so on a busy box the line ran out after its first two checks and the rest let the push
+ * through: at load 55-75 on 16 cores, 4 of a real push's 6 test checks ended TIMEOUT, its typecheck and the tests
+ * beside its changed files among them (project-state#4355). Over 28 Nov-5 Dec, 94 first pushes failed CI in a test
+ * file the push itself changed, and 55 on a type error.
+ */
+const TOTAL_SECONDS = 300;
+/** The line's order: the checks that caught most first pushes CI failed go first (lineRank). */
+export function lineRank(c) {
+  if (c.id.startsWith('unit tests')) return 0;
+  if (c.id === 'typecheck') return 1;
+  return 2;
+}
 /** The render parts one push may compare: each costs about a second, and the first few the module transforms (13 s for one). */
 const MAX_PARTS = 8;
 const RENDER_DIR = 'apps/customer/render-record';
@@ -647,38 +662,53 @@ async function main() {
         }),
       )
     : Promise.resolve({ verdict: 'pass', out: '' });
-  let tests = Promise.resolve();
+  // The checks that build or typecheck run one after another (below), in lineRank's order, each with its own limit.
+  const total = started + Math.max(limitSeconds, TOTAL_SECONDS) * 1000;
+  const turns = new Map();
+  let previous = Promise.resolve();
+  for (const c of checks.filter((x) => (x.build || x.heavy) && !x.refused).sort((a, b) => lineRank(a) - lineRank(b))) {
+    let release;
+    const done = new Promise((resolve) => (release = resolve));
+    turns.set(c, { after: previous, release });
+    previous = done;
+  }
   const results = await Promise.all(
     checks.map(async (c) => {
-      const t0 = Date.now();
-      if (c.refused) return { c, verdict: 'fail', out: c.refused, took: 0 };
-      // The typecheck builds what it reads with turbo too: after the gate and after the test checks' build, never beside them.
-      if (c.heavy) await Promise.all([opened, built]);
-      if (c.build) {
-        const b = await built;
-        if (b.verdict !== 'pass') return { c, ...b, out: `the packages its test reads did not build:\n${b.out}`, took: 0 };
+      const turn = turns.get(c);
+      if (turn) await turn.after;
+      try {
+        return await runCheck(c);
+      } finally {
+        turn?.release();
       }
-      let cmd = c.cmd;
-      if (c.render) {
-        const parts = renderPlan(git, base, changed);
-        c.name = c.id;
-        c.id = `render record (${parts.length ? parts.join(' ') : 'stale recordings only'})`;
-        c.cwd = PACKAGE_DIR['@intafaced/customer'];
-        cmd = VITEST.concat('run', '--config', 'vitest.render.config.ts', '-t', renderPattern(parts));
-      }
-      // The test checks and the typecheck run one after another: each is a vitest or tsc with its own workers, and side by
-      // side with knip they took a push past 1.4 GB (project-state#3674). The checks that build nothing run beside them.
-      const line = c.build || c.heavy;
-      const go = () => {
-        const until = line ? buildDeadline : deadline;
-        return run(c.vitest ? cmd.concat(ownLimit(until - Date.now())) : cmd, { cwd: c.cwd, deadline: until, env });
-      };
-      const r = line ? await (tests = tests.then(go, go)) : await go();
-      // A test check whose only failures are vitest's own per-test timeouts found nothing: a timeout, as the limit's is.
-      if (c.vitest && r.verdict === 'fail' && onlyTimedOut(r.out)) Object.assign(r, { verdict: 'timeout', testLimit: true });
-      return { c, ...r, took: Math.round((Date.now() - t0) / 1000) };
     }),
   );
+
+  async function runCheck(c) {
+    const t0 = Date.now();
+    if (c.refused) return { c, verdict: 'fail', out: c.refused, took: 0 };
+    // The typecheck builds what it reads with turbo too: after the gate and after the test checks' build, never beside them.
+    if (c.heavy) await Promise.all([opened, built]);
+    if (c.build) {
+      const b = await built;
+      if (b.verdict !== 'pass') return { c, ...b, out: `the packages its test reads did not build:\n${b.out}`, took: 0 };
+    }
+    let cmd = c.cmd;
+    if (c.render) {
+      const parts = renderPlan(git, base, changed);
+      c.name = c.id;
+      c.id = `render record (${parts.length ? parts.join(' ') : 'stale recordings only'})`;
+      c.cwd = PACKAGE_DIR['@intafaced/customer'];
+      cmd = VITEST.concat('run', '--config', 'vitest.render.config.ts', '-t', renderPattern(parts));
+    }
+    // The test checks and the typecheck run one after another: each is a vitest or tsc with its own workers, and side by
+    // side with knip they took a push past 1.4 GB (project-state#3674). The checks that build nothing run beside them.
+    const until = Math.min(Date.now() + limitSeconds * 1000, total);
+    const r = await run(c.vitest ? cmd.concat(ownLimit(until - Date.now())) : cmd, { cwd: c.cwd, deadline: until, env });
+    // A test check whose only failures are past a per-test limit a test names itself found nothing: a timeout.
+    if (c.vitest && r.verdict === 'fail' && onlyTimedOut(r.out)) Object.assign(r, { verdict: 'timeout', testLimit: true });
+    return { c, ...r, took: Math.round((Date.now() - t0) / 1000) };
+  }
 
   const took = Math.round((Date.now() - started) / 1000);
   const red = results.filter((r) => r.verdict === 'fail');

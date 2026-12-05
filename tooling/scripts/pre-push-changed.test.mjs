@@ -139,6 +139,14 @@ test("a test check's vitest takes the check's remaining limit per test and per h
   assert.deepEqual(prePushChanged.ownLimit(-3), ['--testTimeout=5000', '--hookTimeout=5000']);
 });
 
+test('the one-at-a-time line runs the tests beside the changed files first, then the typecheck, then the list checks', () => {
+  const line = ['recorded calls', 'typecheck', 'render record', 'unit tests (@intafaced/customer)', 'ui tokens'].map((id) => ({ id }));
+  assert.deepEqual(
+    [...line].sort((a, b) => prePushChanged.lineRank(a) - prePushChanged.lineRank(b)).map((c) => c.id),
+    ['unit tests (@intafaced/customer)', 'typecheck', 'recorded calls', 'render record', 'ui tokens'],
+  );
+});
+
 test('a recording names its part as render.compare names it', () => {
   assert.equal(partOfFile('root.html'), '/');
   assert.equal(partOfFile('trade__spot__BTC-USDT.html'), '/trade/spot/BTC-USDT');
