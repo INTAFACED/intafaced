@@ -335,7 +335,6 @@ export function ExitLines({
   ]
     .map(yOf)
     .filter((y) => y !== null);
-  // On a narrow window each label takes a 44px press box, so Breakeven stands far enough off the entry row that the two never overlap.
   const touching = (sizes.entry?.h ?? 0) / 2 + actions.h / 2 + 2;
   const actionsAt = placeKey(
     [...placed.filter((p) => p.y !== entryY), ...chartLabelledRows.map((y) => chartOwnLabel(y, plotEnd))],
