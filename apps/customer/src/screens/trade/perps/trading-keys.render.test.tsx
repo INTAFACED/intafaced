@@ -7,7 +7,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
-import { VenueFuturesDesk, type DeskParts } from '../futures/VenueFuturesDesk';
+import { VenueFuturesDesk, WithLayers, type DeskParts } from '../futures/VenueFuturesDesk';
+import { BookColumn } from './PerpsChart';
 import { useSettingsKey, useTradingKeys } from './trading-keys';
 import { DeskViewProvider, type DeskEvents } from '../futures/desk-view';
 import { savePreferences } from '../../../shared/preferences';
@@ -18,8 +19,10 @@ import type { DeskOrderDefaults } from '@intafaced/contracts/desk-settings-prefe
 
 const { ASOF, mockState, preview, bestPrices, run, held } = vi.hoisted(() => ({
   ASOF: '2026-11-25T00:00:00Z',
-  mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
+  mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [], bookRead: true } as {
     markets: VenueMarket[];
+    /** Whether the book column's read (`venue-book:<symbol>`) has answered. */
+    bookRead: boolean;
     best: { bid: string | null; ask: string | null };
     /** Contracts whose best-price poll has not answered yet: only the fresh read at review knows their price. */
     unpolled: string[];
@@ -42,6 +45,20 @@ vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
     if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+    // The book column's own read: its best ask and bid are the ticket's best prices, so the book's limit key and Shift+B meet.
+    if (key.startsWith('venue-book:') && mockState.bookRead)
+      return {
+        data: {
+          asOf: ASOF,
+          value: {
+            symbol: key.slice('venue-book:'.length),
+            asks: [{ price: mockState.best.ask!, amount: '1' }],
+            bids: [{ price: mockState.best.bid!, amount: '1' }],
+          },
+        },
+        failure: null,
+        reload: vi.fn(),
+      };
     if (key === 'venue-gated-list')
       return {
         data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
@@ -139,6 +156,7 @@ beforeEach(() => {
   mockState.markets = [BTC];
   mockState.best = { bid: '89990', ask: '90000' };
   mockState.unpolled = [];
+  mockState.bookRead = true;
   held.positions = [];
   preview.mockReset();
   run.mockReset();
@@ -197,6 +215,9 @@ function Frame({ parts }: { parts: DeskParts }) {
     <>
       {parts.totals}
       {parts.ticket}
+      <WithLayers parts={parts} shown={parts.market}>
+        {(layers) => <BookColumn id="book" market={parts.market} venueName="TEST Venue" layers={layers} />}
+      </WithLayers>
     </>
   );
 }
@@ -291,6 +312,51 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(field('Price').value).toBe('90000');
     expect(typesGroup().dataset.value).toBe('limit');
     expect(review()).not.toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  // The book's limit key: what Shift+B starts, from a key in the book's sides row, at the price it shows.
+  const limitKey = () => host.querySelector<HTMLButtonElement>('[data-testid="perps-book-long-limit"]')!;
+  const bookSize = () => host.querySelector<HTMLInputElement>('[data-testid="perps-book-size"] input')!;
+
+  it("the book's Long limit key fills a long limit at the price it shows with the book's size and opens its review; nothing is sent", async () => {
+    render();
+    const shown = host.querySelector('[data-testid="perps-book-long-limit-price"]')!.textContent;
+    expect(shown).toBe('90,000');
+    expect(limitKey().disabled).toBe(false);
+    expect(limitKey().getAttribute('aria-label')).toBe('Set the ticket to a long limit on BTC-PERP at 90,000');
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(bookSize(), '0.005');
+      bookSize().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => limitKey().click());
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'buy', type: 'limit', price: '90000', amount: '0.005' });
+    expect(ticket().querySelector('[data-lit-part="sides"] button[aria-pressed="true"]')?.textContent).toBe('Long');
+    expect(typesGroup().dataset.value).toBe('limit');
+    expect(field('Price').value).toBe('90000');
+    expect(size().value).toBe('0.005');
+    expect(review()).not.toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("the book's Long limit key takes Shift+B's price under Post only: the bid it rests at", async () => {
+    mockState.markets = [{ ...BTC, timeInForce: ['GTC', 'IOC', 'ALO'] }];
+    render(undefined, { timeInForce: 'ALO' });
+    expect(host.querySelector('[data-testid="perps-book-long-limit-price"]')!.textContent).toBe('89,990');
+    await act(async () => limitKey().click());
+    expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'buy', type: 'limit', price: '89990', timeInForce: 'ALO' });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('with the book unread the Long limit key is disabled and its title says why; pressing it does nothing', async () => {
+    mockState.bookRead = false;
+    render();
+    expect(limitKey().disabled).toBe(true);
+    expect(limitKey().title).toBe('No limit price: the book is not read from the venue');
+    await act(async () => limitKey().click());
+    expect(preview).not.toHaveBeenCalled();
+    expect(review()).toBeNull();
     expect(run).not.toHaveBeenCalled();
   });
 

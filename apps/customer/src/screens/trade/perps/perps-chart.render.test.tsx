@@ -286,6 +286,26 @@ describe('the perp chart panel', () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
+  it("the book's Long limit key fills a buy at the best ask it shows, with the ladder's size; nothing goes to the venue (#13287)", () => {
+    const l = layers();
+    draw(l);
+    expect(byId('perps-book-long-limit-price').textContent).toBe('60,031');
+    press(byId('perps-book-long-limit'));
+    expect(l.toTicket).toHaveBeenLastCalledWith('buy', { price: '60031', size: '0.01' });
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('with the book unread the Long limit key is disabled, says why, and fills nothing', () => {
+    delete reads['venue-book:BTC-PERP'];
+    const l = layers();
+    draw(l);
+    const key = byId('perps-book-long-limit') as HTMLButtonElement;
+    expect(key.disabled).toBe(true);
+    expect(key.title).toBe('No limit price: the book is not read from the venue');
+    press(key);
+    expect(l.toTicket).not.toHaveBeenCalled();
+  });
+
   it('the size stepper between Long and Short steps by the lot and never below one lot', () => {
     const l = layers();
     draw(l);
@@ -302,7 +322,7 @@ describe('the perp chart panel', () => {
     expect(size().value).toBe('0.02');
     // It sits between the two side keys, as the ladder's order row draws it.
     const row = [...byId('perps-book-sides').children].map((c) => c.getAttribute('data-testid'));
-    expect(row).toEqual(['perps-book-long', 'perps-book-size', 'perps-book-short']);
+    expect(row).toEqual(['perps-book-long', 'perps-book-size', 'perps-book-short', 'perps-book-long-limit']);
     press(host.querySelector<HTMLElement>('[data-testid="perps-book-price"] button')!);
     expect(l.toTicket).toHaveBeenLastCalledWith('buy', { price: '60040', size: '0.02' });
     // A half-typed size steps from nothing, to one lot, and never throws.
