@@ -1083,23 +1083,25 @@ export function ownerRecordSection({ items, ref, rows = new Map() }) {
     .filter(Boolean)
     .join(' and ');
   return [
-    `The owner's record. The job read the items${rows.size ? ' and rows' : ''} the diff's added lines cite (OWNER.md items and rows only in this brief, decision pull requests in any file) from project-state OWNER.md (tag ${OWNER_TAG})${rows.size ? ' and open-list/decided/ (a row dN) or its merged `decision` pull requests (a #N: the body, as long as it was not edited after the merge)' : ''} at ${ref} (trusted input, private: never repeat it beyond the words the diff itself quotes). The diff cites ${cites || 'no item'}.`,
+    `The owner's record. The job read the items${rows.size ? ' and rows' : ''} the diff's added lines cite (OWNER.md items and rows only in this brief, decision pull requests in any file) from project-state OWNER.md (tag ${OWNER_TAG}, commit ${OWNER_COMMIT.slice(0, 9)})${rows.size ? ' and open-list/decided/ (a row dN) or its merged `decision` pull requests (a #N: the body, as long as it was not edited after the merge)' : ''} at ${ref} (trusted input, private: never repeat it beyond the words the diff itself quotes). The diff cites ${cites || 'no item'}.`,
     'BEGIN OWNER RECORD',
     ...body,
     'END OWNER RECORD',
   ].join('\n');
 }
 
-/** OWNER.md is closed history and left project-state's main (project-state#4403): it is read at the tag that holds it. */
+/** OWNER.md is closed history and left project-state's main (project-state#4403): it is read at the commit its attic tag
+ * names, by SHA, so moving the tag cannot change the trusted record. */
 export const OWNER_TAG = 'attic-2026-11-15';
+export const OWNER_COMMIT = '9ffcf3b64dfa95cfa25e6555052667af958c2b3e';
 
-/** OWNER.md at OWNER_TAG, and the cited rows at project-state main's commit, which it returns (the token reads project-state). */
+/** OWNER.md at OWNER_COMMIT (OWNER_TAG's commit), and the cited rows at project-state main's commit, which it returns (the token reads project-state). */
 export async function readOwnerRecord(token, get = getText, rows = [], gql = postGraphql) {
   const repo = 'INTAFACED/project-state';
   const ref = await get(`/repos/${repo}/commits/main`, 'application/vnd.github.sha', token);
   if (ref.status !== 200 || !SHA40.test(ref.text.trim())) throw new Error(`could not read project-state's main: HTTP ${ref.status}`);
   const sha = ref.text.trim();
-  const r = await get(`/repos/${repo}/contents/OWNER.md?ref=${OWNER_TAG}`, 'application/vnd.github.raw', token);
+  const r = await get(`/repos/${repo}/contents/OWNER.md?ref=${OWNER_COMMIT}`, 'application/vnd.github.raw', token);
   if (r.status !== 200 || r.text.trim() === '') throw new Error(`could not read project-state OWNER.md: HTTP ${r.status}`);
   // A cited row, at the same commit; one that isn't there is no record, which blocks the entry (REVIEW.md's route).
   const read = new Map();
