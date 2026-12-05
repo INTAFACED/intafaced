@@ -1666,10 +1666,15 @@ export async function mainReference({ repo, mainRuns, contains, reportOf, verdic
  * (new on this head) stops it as before. Returns { blocking, passed, notes }.
  */
 /** Whether main's reference run is red on this step with the same verdict line (run numbers aside). */
+/** The kind of red a full verdict's line names: a step that passed and is skipped or missing now, else a failure. */
+export const kindOfLine = (why) => /, (skipped|missing) now\b/.exec(String(why))?.[1] ?? 'failed';
 // A red from a head's own-run verdict (journey-verdict.mjs judgeOwn, `own`) words its reason its own way, so it matches
-// main's red on the same step whatever main's line says.
+// main's red on the same step and of the same kind (failed, skipped or missing), whatever else main's line says: a step
+// the head skips or loses is never main's failure.
 const sameOnMain = (main, x) =>
-  x.step !== '(input)' && main.red.has(x.step) && (x.own === true || reasonOf(main.red.get(x.step)) === reasonOf(x.why));
+  x.step !== '(input)' &&
+  main.red.has(x.step) &&
+  (x.own === true ? x.kind === kindOfLine(main.red.get(x.step)) : reasonOf(main.red.get(x.step)) === reasonOf(x.why));
 
 /**
  * What kind of red a seal is, for its title (project-state OWNER 289; `10-D-one-verdict.md` item 8: "a builder can tell

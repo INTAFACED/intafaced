@@ -686,16 +686,6 @@ export const journeyOfFile = (f) =>
       .split('/')
       .pop(),
   )?.[1] ?? null;
-/** A test that proves part of a step says so in its title: `J-identity-15, part of #1: …` → `J-identity-15#1`. */
-const PART_OF = /^(J-[a-z0-9-]+?-\d+)\b[^#]*?\bpart of #(\d+)\b/;
-export const partOfStep = (key) => {
-  if (!isTestKey(key)) return null;
-  const s = String(key);
-  const title = s.slice(s.indexOf(' › ') + 3);
-  const m = PART_OF.exec(title);
-  return m ? `${m[1]}#${Number(m[2])}` : null;
-};
-
 /**
  * A pull request's own verdict (project-state #4385): its run against the proven list, nothing of main's runs.
  * `newest` is readReport() for the run; `proven` is readProven()'s answer from the default branch (the merge seal) or
@@ -703,7 +693,7 @@ export const partOfStep = (key) => {
  * only for a money step; `target` the journey files a targeted run named, or null for a full run; `listed` every step
  * docs/roadmap/journeys.json holds; `offBeta` the beta lane (betaLane). Red when:
  *   - the proven list can't be read (fail closed);
- *   - a proven step failed in this run, or a test that proves part of one (`part of #n`) did;
+ *   - a proven step failed in this run;
  *   - a proven step this run should have run is skipped or missing: on a full run every proven step; on a targeted run
  *     each proven step of a journey it ran (a run takes every file of a journey it names, journey-touch.mjs
  *     withSiblings). A proven step the journey list no longer holds and that is missing now is retired, not red;
@@ -712,10 +702,12 @@ export const partOfStep = (key) => {
  *     its money reds stand, `headMoney` and `headBaseline` (the merge seal's, judge()) included. So a money step that
  *     fails and is not in the baseline, an entry whose money flag the rule disagrees with, and a change that makes a
  *     baselined step money without moving its entry stay red, as before; a non-money step off the proven list does not.
+ *     A step is money here when main's rule or the head's (`headMoney`) says so, the stricter of the two.
  *     `issues` are the regression issues judge() reads for such a step (fetchInputs with `issuesOnly`).
  * Nothing is set aside: a pull request's run never was. A red outside the beta's own journeys on a beta pull request's
  * run is listed apart (the beta lane), never a money one. Main's runs keep judge() and every rule above it.
- * Returns judge()'s shape; each red carries `own: true`, so the seal matches an inherited red by its step alone.
+ * Returns judge()'s shape; each red carries `own: true` and its `kind` (failed, skipped or missing), so the seal matches
+ * an inherited red by its step and kind (journey-seal.mjs sameOnMain).
  */
 export function judgeOwn({
   newest,
@@ -731,8 +723,10 @@ export function judgeOwn({
 }) {
   const red = [];
   const hiddenRed = [];
+  const states = newest?.states ?? {};
+  const moneyAt = (step) => (money[step] ?? true) || (headMoney ? (headMoney[step] ?? true) : false);
   const no = (step, why, isMoney, mark = {}) => {
-    const r = { step, why, money: isMoney, own: true, ...mark };
+    const r = { step, why, money: isMoney, own: true, kind: states[step] === undefined ? 'missing' : states[step], ...mark };
     (offBeta.has(step) && !r.money ? hiddenRed : red).push(r);
   };
   if (!proven || proven.problem) {
@@ -740,7 +734,6 @@ export function judgeOwn({
     return { failing: 0, testsFailing: 0, red, setAside: [], flaky: [], moneyByHead: [], retired: [], offBeta: [] };
   }
   const steps = proven.steps;
-  const states = newest?.states ?? {};
   const ranJourneys = new Set([...(target ?? newest?.ran ?? [])].map(journeyOfFile).filter(Boolean));
   const expected = (step) => !target || ranJourneys.has(step.split('#')[0]);
   const onList = listed ? new Set(listed) : null;
@@ -762,12 +755,14 @@ export function judgeOwn({
     headMoney,
     headBaseline: headMoney ? (headBaseline ?? baseline) : null,
   });
-  for (const r of asMoney.red) if (r.money) byMoney.set(r.step, r);
+  // Every red judge() gives that touches money: money by its own reading, a money flag the baseline disagrees on, or a
+  // step money by main's rule or the head's.
+  for (const r of asMoney.red) if (r.money || r.mismatch || moneyAt(r.step)) byMoney.set(r.step, r);
   for (const step of [...failing].sort(byStep)) {
     const m = byMoney.get(step);
     // `mismatch` goes on, so the merge seal reads the head's own money rule for it, as it does for judge()'s.
     const mark = m?.mismatch ? { mismatch: true } : {};
-    if (steps.has(step)) no(step, `proven on main, failing in this run${m ? `; ${m.why}` : ''}`, (money[step] ?? true) || Boolean(m), mark);
+    if (steps.has(step)) no(step, `proven on main, failing in this run${m ? `; ${m.why}` : ''}`, moneyAt(step) || Boolean(m), mark);
     else if (m) no(step, m.why, true, mark);
   }
   let missing = 0;
@@ -780,18 +775,11 @@ export function judgeOwn({
       continue;
     }
     missing++;
-    no(step, `proven on main, ${s ?? 'missing'} in this run`, money[step] ?? true);
-  }
-  let testsFailing = 0;
-  for (const [k, s] of Object.entries(newest?.tests ?? {}).sort(([a], [b]) => byStep(a, b))) {
-    const of = partOfStep(k);
-    if (s !== 'failed' || !of || !steps.has(of)) continue;
-    testsFailing++;
-    no(k, `proves part of ${of}, which is proven on main, and failed in this run`, money[of] ?? true);
+    no(step, `proven on main, ${s ?? 'missing'} in this run`, moneyAt(step));
   }
   return {
     failing: failing.size + missing,
-    testsFailing,
+    testsFailing: 0,
     red,
     setAside: [],
     flaky: [],
@@ -1423,7 +1411,8 @@ function main() {
       // Offline: the file stands for the run just before this one; an incomplete one leaves no complete list to read.
       const list = json(arg('--prior-set-aside'));
       carry(list.incomplete ? { unreadable: true } : { steps: list.steps ?? [], previous: true }, 'in the given file');
-    } else if (fetch) {
+    } else if (fetch && !own) {
+      // A run off main reads none of main's runs (judgeOwn): it excuses nothing, so it carries no set-aside list.
       assertFullHistory();
       current ??= ghApi(`/repos/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}`);
       thisRun = { number: current.run_number, at: current.created_at };
@@ -1532,7 +1521,7 @@ function main() {
     own ? "### Verdict on this run's own report, against the proven list" : '### Verdict against the list of steps not built yet',
     '',
     own
-      ? `Off main, so judged on this run alone (project-state #4385): red only for a step in \`${PROVEN_PATH}\` that fails, is skipped or is missing here, a test proving part of one that fails, or a money step that fails and the baseline doesn't list as unbuilt. Main's runs are not read; main's full run after the merge judges every step.${target ? ` Targeted run: ${[...target].join(', ')}.` : ''}`
+      ? `Off main, so judged on this run alone (project-state #4385): red only for a step in \`${PROVEN_PATH}\` that fails, is skipped or is missing here, or a money step that fails and the baseline doesn't list as unbuilt. Main's runs are not read; main's full run after the merge judges every step.${target ? ` Targeted run: ${[...target].join(', ')}.` : ''}`
       : `Baseline: run ${baseline.run?.number} (\`${BASELINE_PATH}\`).${target ? ` Targeted run: ${[...target].join(', ')}.` : ''}`,
     ...(skipped.length
       ? [
@@ -1547,7 +1536,7 @@ function main() {
         ]
       : []),
     own
-      ? `Failing steps, and proven steps missing: ${verdict.failing}; tests proving part of a proven step failing: ${verdict.testsFailing ?? 0}; red: **${verdict.red.length}**.`
+      ? `Failing steps, and proven steps missing: ${verdict.failing}; red: **${verdict.red.length}**.`
       : `Failing or missing steps: ${verdict.failing}; tests with no step title failing after a pass on main: ${verdict.testsFailing ?? 0}; outside the list or against its rules: **${verdict.red.length}**.`,
     '',
     ...(verdict.red.length

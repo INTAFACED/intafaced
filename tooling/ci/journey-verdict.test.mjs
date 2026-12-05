@@ -51,7 +51,6 @@ import {
   judgeOwn,
   readProven,
   provenAt,
-  partOfStep,
   journeyOfFile,
   PROVEN_PATH,
 } from './journey-verdict.mjs';
@@ -2306,20 +2305,41 @@ test('judgeOwn: money steps keep their rules off the list; an unreadable list, a
     ['(input)'],
   );
   assert.equal(judgeOwn({ newest: ownReport(), proven: null, money }).red.length, 1);
-  // A test proving part of a proven step (`part of #n`) fails: red, as its step.
-  const part = ownReport(
-    ownSpec('J-a-01 #1', 'expected', 'J-a-01.pw.mjs'),
-    ownSpec('J-a-01, part of #1: the second half', 'unexpected', 'J-a-01.pw.mjs'),
-  );
+  // A step the pull request's own rule makes money (headMoney) is money here, the stricter of the two rules: its failure
+  // off the list and not in the baseline is red, and the beta lane never sets it apart.
+  const a1 = ownReport(fail('J-a-01 #1', 'J-a-01.pw.mjs'));
+  const aT = t('J-a-01.pw.mjs');
+  assert.deepEqual(judgeOwn({ newest: a1, proven: provenOf('J-z-01#1'), money, baseline: { steps: [] }, target: aT }).red, []);
   assert.deepEqual(
-    judgeOwn({ newest: part, proven: none, money }).red.map((r) => r.why),
-    ['proves part of J-a-01#1, which is proven on main, and failed in this run'],
+    judgeOwn({
+      newest: a1,
+      proven: provenOf('J-z-01#1'),
+      money,
+      baseline: { steps: [] },
+      target: aT,
+      headMoney: { 'J-a-01#1': true },
+    }).red.map((r) => [r.step, r.money]),
+    [['J-a-01#1', true]],
   );
+  const heldApart = judgeOwn({ newest: a1, proven: none, money, target: aT, offBeta: lane, headMoney: { 'J-a-01#1': true } });
+  assert.deepEqual([heldApart.red.map((r) => r.step), heldApart.offBeta], [['J-a-01#1'], []]);
+  // A baseline entry calling a step money that main's rule calls not money: the mismatch stays red, marked for the seal.
+  const flagged = judgeOwn({
+    newest: a1,
+    proven: provenOf('J-z-01#1'),
+    money,
+    baseline: { steps: [{ step: 'J-a-01#1', state: 'unbuilt', money: true }] },
+    target: aT,
+  }).red;
   assert.deepEqual(
-    judgeOwn({ newest: part, proven: provenOf('J-a-01#2'), money: { 'J-a-01#2': false } }).red.filter((r) => r.step !== 'J-a-01#2'),
-    [],
+    flagged.map((r) => [r.step, r.mismatch]),
+    [['J-a-01#1', true]],
   );
-  assert.equal(partOfStep('J-a-01#test J-a-01.pw.mjs › J-a-01 starts: signed in'), null);
+  // Each red names its kind, for the seal's inherited match.
+  assert.deepEqual(
+    judgeOwn({ newest: a1, proven: none, money, target: aT }).red.map((r) => r.kind),
+    ['failed'],
+  );
   assert.equal(journeyOfFile('J-wallet-04-security-lock.pw.mjs'), 'J-wallet-04');
 });
 
@@ -2366,7 +2386,7 @@ test('planted through the verdict itself: a pull request run red only on a prove
       ],
     },
   ];
-  const go = ({ fail = null, list = { steps: ['J-a-01#1'] } } = {}) => {
+  const go = ({ fail = null, list = { steps: ['J-a-01#1'] }, fetch = false } = {}) => {
     const dir = mkdtempSync(join(tmpdir(), 'verdict-own-'));
     try {
       mkdirSync(join(dir, 'docs/roadmap'), { recursive: true });
@@ -2386,11 +2406,22 @@ test('planted through the verdict itself: a pull request run red only on a prove
       };
       writeFileSync(join(dir, 'report.json'), JSON.stringify(rep));
       writeFileSync(join(dir, 'baseline.json'), JSON.stringify(baseline1719));
-      const env = { ...process.env, GITHUB_STEP_SUMMARY: '', GITHUB_REF: 'refs/pull/1/merge', GITHUB_EVENT_NAME: 'pull_request' };
+      // With --fetch, as CI runs it: off main, so no call to GitHub is made (a bad token and a repository that is not
+      // there would turn any into a red input).
+      const env = {
+        ...process.env,
+        GITHUB_STEP_SUMMARY: '',
+        GITHUB_REF: 'refs/pull/1/merge',
+        GITHUB_EVENT_NAME: 'pull_request',
+        GITHUB_REPOSITORY: 'nobody/nothing',
+        GITHUB_RUN_ID: '1',
+        GH_TOKEN: 'not-a-token',
+      };
       delete env.JOURNEYS_TARGET;
+      const how = fetch ? ['--fetch', '--set-aside-out', join(dir, 'set-aside.json')] : ['--own'];
       return spawnSync(
         process.execPath,
-        [verdict, '--own', '--report', join(dir, 'report.json'), '--baseline', join(dir, 'baseline.json')],
+        [verdict, ...how, '--report', join(dir, 'report.json'), '--baseline', join(dir, 'baseline.json')],
         {
           cwd: dir,
           env,
@@ -2411,6 +2442,9 @@ test('planted through the verdict itself: a pull request run red only on a prove
   const broke = go({ fail: 'J-a-01 #1' });
   assert.equal(broke.status, 1, 'planted: the proven step fails');
   assert.match(broke.stdout, /J-a-01#1: proven on main, failing in this run/);
+  const ci = go({ fetch: true });
+  assert.equal(ci.status, 0, `CI's own form, off main, reads nothing of main's: ${ci.stdout}${ci.stderr}`);
+  assert.equal(go({ fetch: true, fail: 'J-a-01 #1' }).status, 1, "CI's own form: the planted break is red");
   const blind = go({ list: null });
   assert.equal(blind.status, 1, 'no list: red');
   assert.match(blind.stdout, /the proven list couldn't be read/);

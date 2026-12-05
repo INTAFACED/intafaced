@@ -28,6 +28,7 @@ import {
   moneyAt,
   moneyInput,
   splitInherited,
+  kindOfLine,
   mainsOwn,
   trackingIssue,
   redKinds,
@@ -4377,4 +4378,26 @@ test("project-state #4385: a pull request head's run is judged on its own report
     rangeOf: async () => ({ files: [], commits: 1, short: false }),
   });
   assert.equal(mine.blocking.length, 1);
+  // A step this head skips or loses is never main's failure: only a red of the same kind is inherited.
+  const skipped = v(both('skipped', 'unexpected'));
+  assert.deepEqual(
+    skipped.red.map((x) => [x.step, x.kind]),
+    [['J-a-01#1', 'skipped']],
+  );
+  const notMains = await splitInherited({
+    upTo: MAIN_SHA,
+    red: skipped.red,
+    main: {
+      run: { id: 50, head_sha: MAIN_SHA },
+      problems: [],
+      red: new Map([['J-a-01#1', 'failing, not in the baseline']]),
+      lastPass: { 'J-a-01#1': PASS_SHA },
+    },
+    touches: { journeys: new Set(), paths: new Set(['apps/admin/src/x.ts']), shared: false },
+    rangeOf: async () => ({ files: ['services/svc-bank/src/y.ts'], commits: 1, short: false }),
+  });
+  assert.deepEqual([notMains.blocking.length, notMains.passed.length], [1, 0]);
+  assert.equal(kindOfLine('passed in run 1719, skipped now'), 'skipped');
+  assert.equal(kindOfLine('passed in run 1719, missing now'), 'missing');
+  assert.equal(kindOfLine("called unbuilt, but passed on main in run 5, after the baseline's run 1"), 'failed');
 });
