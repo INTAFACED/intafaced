@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 // Spaces, Add money and Supported assets (and the rest of the money rooms these sheets draw) take their look from the
 // kit's roles only: no old token name, raw colour, pixel size or font of their own in these sheets. The old names are the
 // pre-kit colour, type, font and radius names; the spacing steps (--if-space-*) and the motion names (--if-t-*,
-// --if-dur-*, --if-ease*) stay. The look-drift rule for old names is its own issue (#13342); this holds these sheets.
+// --if-dur-*, --if-ease*) stay.
 const here = new URL('.', import.meta.url).pathname;
 const SHEETS = ['money.css', 'bank-depth.css', 'deposit-methods.css'];
 const OLD =
