@@ -131,16 +131,40 @@ describe('/trade/perps, the new perp desk', () => {
     act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     for (const head of heads()) expect(head.querySelector('input')!.value).toBe('ETH-PERP');
-    // The menu's one action puts every border back where it started.
+    // The menu's Reset layout puts every border back where the preset has it.
     const frame = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
     const start = frame.style.gridTemplateColumns;
     const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
     act(() => border.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
     expect(frame.style.gridTemplateColumns).not.toBe(start);
     act(() => heads()[0]!.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click());
-    const reset = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === 'Put the borders back');
+    const reset = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === 'Reset layout');
     expect(reset?.closest('[data-palette="lime-a"]')).not.toBeNull();
     act(() => reset!.click());
+    expect(frame.style.gridTemplateColumns).toBe(start);
+  });
+
+  it('puts the preset back from the menu after a panel was removed and a border moved, not greyed out for good (#13358)', () => {
+    render(perps());
+    const frame = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
+    const start = frame.style.gridTemplateColumns;
+    const panels = () => [...frame.querySelectorAll('section.pd-panel')].map((el) => el.getAttribute('data-testid')).sort();
+    const preset = panels();
+    const menuOf = (testId: string) => {
+      act(() => host.querySelector<HTMLButtonElement>(`[data-testid="${testId}"] button[aria-haspopup="menu"]`)!.click());
+      return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    };
+    // A border moved, then the recent orders removed from their own menu.
+    const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
+    act(() => border.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
+    const remove = menuOf('perps-orders').find((el) => el.textContent === 'Remove panel')!;
+    act(() => remove.click());
+    expect(host.querySelector('[data-testid="perps-orders"]')).toBeNull();
+    // The menu's last item, the reset, can still act, and puts the preset's panels and borders back.
+    const reset = menuOf('perps-chart').at(-1)!;
+    expect(reset.getAttribute('aria-disabled')).not.toBe('true');
+    act(() => reset.click());
+    expect(panels()).toEqual(preset);
     expect(frame.style.gridTemplateColumns).toBe(start);
   });
 

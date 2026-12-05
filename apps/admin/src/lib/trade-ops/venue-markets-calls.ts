@@ -36,7 +36,7 @@ import { isRecord } from '@intafaced/contracts/guards';
  * approvals. Server only; nothing here is retried.
  */
 
-export const VENUE_MARKETS_POLICY_VERSION = 'trade-venue-markets-v1';
+const VENUE_MARKETS_POLICY_VERSION = 'trade-venue-markets-v1';
 
 export const readVenueMarkets = (ctx: TradeCtx): Promise<Outcome<VenueMarketsView>> =>
   edgeCall(ctx, trpcSpec('trade', 'admin.venueMarkets.list', 'query', {}, parseVenueMarketsView));

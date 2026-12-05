@@ -59,7 +59,7 @@ export function wordsAt(clone, ref) {
 }
 
 /** readOwnerRecord's `get`, served from a project-state clone's `ref` through git, so the owner's record needs no token. */
-export const ownerGetAt = (clone, ref) => {
+const ownerGetAt = (clone, ref) => {
   const git = (...a) =>
     execFileSync('git', ['-C', clone, ...a], { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] });
   const sha = git('rev-parse', `${ref}^{commit}`).trim();
