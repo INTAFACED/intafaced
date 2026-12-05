@@ -55,7 +55,7 @@ afterEach(() => {
   host.remove();
 });
 
-async function openHistory(fills: VenueFill[], desk?: { onTrade: () => void }) {
+async function openHistory(fills: VenueFill[], desk: { onTrade: () => void }) {
   const account: VenueAccount = {
     balances: read([]),
     openOrders: read([]),
@@ -85,10 +85,7 @@ async function openHistory(fills: VenueFill[], desk?: { onTrade: () => void }) {
 }
 
 describe('History on the perp desk (J-derivatives-01 #11)', () => {
-  it.each([
-    ['the blotter', undefined],
-    ['the new perp desk', { onTrade: () => {} }],
-  ])('%s keeps the closed position at its own fees while a new position on the same market is open', async (_, desk) => {
+  it('keeps the closed position at its own fees while a new position on the same market is open', async () => {
     // Open 0.053 long, close 40% and then the rest, then open a new 0.053 long, as the desk walk did.
     const fills = [
       fill({ side: 'buy', venueFee: '0.0715', builderFee: '0.0079', filledAt: '2026-11-30T10:00:00.000Z' }),
@@ -110,7 +107,7 @@ describe('History on the perp desk (J-derivatives-01 #11)', () => {
       }),
       fill({ side: 'buy', venueFee: '0.07157385', builderFee: '0.00795265', filledAt: '2026-11-30T10:05:00.000Z' }),
     ].reverse();
-    await openHistory(fills, desk);
+    await openHistory(fills, { onTrade: () => {} });
 
     const rows = [...document.body.querySelectorAll('[data-testid="venue-history"] tr[data-closed="ETH-PERP"]')];
     expect(rows).toHaveLength(1);

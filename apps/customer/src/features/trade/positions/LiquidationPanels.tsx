@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { ScrollTable, Waiting } from '../../more';
 import { usePolled } from '../../protocol';
+import { useFocusOn } from '../../../shared/focus-on';
 import type {
   AsOf,
   VenueAdlDisclosure,
@@ -56,9 +57,12 @@ export function LiquidationPanel({
   );
   const now = read.data?.data ?? null;
   const words = { symbol, venue: v.name };
+  const bringIntoView = useFocusOn<HTMLHeadingElement>(`${v.id}:${symbol}`);
   return (
     <section className="lt-stack" aria-label={t('liquidationTitle', words)} data-testid="position-liquidation">
-      <h3>{t('liquidationTitle', words)}</h3>
+      <h3 ref={bringIntoView} tabIndex={-1}>
+        {t('liquidationTitle', words)}
+      </h3>
       <p className="lt-hint">{t('liquidationLead', words)}</p>
       {read.data?.failure ? (
         <p className="lt-refusal" role="alert">

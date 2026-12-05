@@ -13,6 +13,7 @@ import { add, formatAmount, ZERO, type Amount } from '@intafaced/ledger-client';
 import { cancelOmsOrder, type OmsCancelFn } from './oms-cancel.js';
 import type { EmsOrderEvidence, EmsOrderStore } from './oms-ems-store.js';
 import type { AlgoKind, ApprovedAlgoParentStore } from './oms-start.js';
+import { VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
 
 export type OmsKillLiveChildOutcome = 'stopped' | 'unknown' | 'already_stopped';
 
@@ -49,7 +50,6 @@ export type OmsKillLiveRefuse =
 
 export type OmsKillLiveResult = OmsKillLiveOk | OmsKillLiveRefuse;
 
-const TERMINAL_STOPPED = new Set(['canceled', 'filled']);
 const LIVE_STATUS = new Set(['approved', 'running']);
 
 function isAlgoKind(kind: string): kind is AlgoKind {
@@ -170,7 +170,7 @@ export async function killLiveAlgoParent(input: {
       continue;
     }
 
-    if (TERMINAL_STOPPED.has(cancelled.order.status)) {
+    if (VENUE_ORDER_FINAL[cancelled.order.status]) {
       confirmed.push(cancelled.order);
       if (cancelled.order.status === 'canceled') {
         const evidence = input.emsStore.get(row.clientOrderId);
