@@ -10,6 +10,7 @@ import {
   PROTECTION_KINDS,
   PROTECTION_SOURCES,
   draftId,
+  heldReadSeconds,
   keys,
   walletTypedData,
   type OrderIntent,
@@ -199,6 +200,11 @@ export function ProtectDialog({
   const [outcome, setOutcome] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [sending, setSending] = useState(false);
+  const [waiting, setWaiting] = useState<number | null>(null);
+  const waitStop = useRef<AbortController | null>(null);
+  const leaves = useCallback((el: HTMLDivElement | null) => {
+    if (el === null) waitStop.current?.abort();
+  }, []);
   const busy = useRef(false);
   const counter = useRef(0);
   const list = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
@@ -236,8 +242,13 @@ export function ProtectDialog({
     busy.current = true;
     setSending(true);
     try {
-      const created = await connected(() => venue.createProtection(request));
-      if (!created.ok) return setRefusal({ message: created.message, code: created.code ?? null });
+      const created = await connected(() => createThroughHolds(request));
+      if (left()) return;
+      if (!created.ok)
+        return setRefusal({
+          message: heldReadSeconds(created) !== null ? t('Arm still waiting') : created.message,
+          code: created.code ?? null,
+        });
       if (created.data.restsOn !== 'venue') {
         setOutcome(t('Armed on engine'));
         return;
@@ -252,6 +263,16 @@ export function ProtectDialog({
       list.reload();
     }
   }
+
+  async function createThroughHolds(request: ProtectionRequest) {
+    waitStop.current?.abort();
+    const stop = new AbortController();
+    waitStop.current = stop;
+    const created = await venue.createProtection(request, { onWait: setWaiting, signal: stop.signal });
+    if (!stop.signal.aborted) setWaiting(null);
+    return created;
+  }
+  const left = () => waitStop.current?.signal.aborted === true;
 
   /**
    * Move a stop that rests on the venue to a new trigger (J-derivatives-35 #4): the venue holds a trigger order, so its old
@@ -293,7 +314,7 @@ export function ProtectDialog({
       if (notCancelled) return { refusal: notCancelled };
       const clientOrderId = protectionClientId(Date.now(), counter.current++);
       const created = await connected(() =>
-        venue.createProtection({
+        createThroughHolds({
           owner,
           symbol: p.symbol,
           kind: p.kind,
@@ -305,7 +326,11 @@ export function ProtectDialog({
           signer: chosen.signer,
         }),
       );
-      if (!created.ok) return { refusal: { message: t('Move unprotected', { detail: created.message }), code: created.code ?? null } };
+      if (left()) return { refusal: { message: t('Move unprotected', { detail: t('Arm still waiting') }), code: null } };
+      if (!created.ok) {
+        const detail = heldReadSeconds(created) !== null ? t('Arm still waiting') : created.message;
+        return { refusal: { message: t('Move unprotected', { detail }), code: created.code ?? null } };
+      }
       if (created.data.restsOn !== 'venue') return { moved: true };
       const placed = refusalOf(await sign(created.data), (r) => outcomeText(v, r));
       return placed ? { refusal: { message: t('Move unprotected', { detail: placed.message }), code: placed.code } } : { moved: true };
@@ -325,7 +350,7 @@ export function ProtectDialog({
       closeLabel={ui('closeDialog')}
       closeLang={uiLanguage('closeDialog')}
     >
-      <div className="lt-stack" data-testid="protect-dialog">
+      <div className="lt-stack" data-testid="protect-dialog" ref={leaves}>
         <div role="group" aria-label={t('Protection kind')}>
           {PROTECTION_KINDS.map((k) => (
             <Button key={k} tone={kind === k ? 'primary' : 'secondary'} aria-pressed={kind === k} onClick={() => setKind(k)}>
@@ -360,6 +385,11 @@ export function ProtectDialog({
         <Button tone="primary" disabled={sending} aria-busy={sending || undefined} onClick={() => void arm()}>
           {t('Arm protection')}
         </Button>
+        {waiting !== null ? (
+          <p className="lt-quiet" role="status" data-testid="protection-waiting">
+            {t('Arm waiting', { count: String(waiting) })}
+          </p>
+        ) : null}
         <RefusalAlert refusal={refusal} />
         {outcome ? (
           <p role="status" data-testid="protection-outcome">
