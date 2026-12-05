@@ -8,7 +8,21 @@ import * as React from 'react';
 import type { MoneyStatus } from '../contracts.js';
 import { asOfIso, formatAsOf, freshnessOf, type AsOf, type Freshness } from '../../components/freshness.js';
 import { useFreshnessClock } from '../../components/use-freshness-clock.js';
-import { blurDecimalValue, nextDecimalValue, pastedDecimalValue, stepValueForKey } from '../../components/input-logic.js';
+import {
+  blurDecimalValue,
+  decimalRefusalWords,
+  pastedDecimalValue,
+  readTypedDecimal,
+  stepValueForKey,
+  type DecimalRefusal,
+} from '../../components/input-logic.js';
+import {
+  draftAfterTyping,
+  finerThanPrecision,
+  keepCaretAfterRefusedKey,
+  useDecimalDraft,
+  type DecimalDraft,
+} from '../../components/decimal-draft.js';
 import { stepDecimal } from '../../components/amount-input-logic.js';
 import { moveFocusByArrow } from './arrow-focus.js';
 import type { DataMarks } from './b2-table.js';
@@ -827,9 +841,10 @@ export function nextOptionIndex(index: number, step: 'next' | 'previous' | 'firs
 }
 
 /**
- * A text box for an amount or a quantity: the value is a decimal string ("0.1", never a number). A keystroke that
- * would make it invalid or longer than `precision` decimals is refused, a paste is cleaned and cut down to it, and an
- * unfinished "." is dropped on blur. Put it in an `lt-field` with its label, or give it a `label` and it draws its own
+ * A text box for an amount or a quantity: the value is a decimal string ("0.1", never a number). A "," types the
+ * decimal point. Text that is not an amount it takes (more than `precision` decimals, a second mark, a letter) stays
+ * as typed, marks the box invalid and says why, and the value is "" until it is fixed: never a different number. A
+ * paste is cleaned and cut down to `precision`, and an unfinished "." is dropped on blur. Put it in an `lt-field` with its label, or give it a `label` and it draws its own
  * field: the label names the box, the `unit` sits after it (not part of its name), the hint and the error describe it.
  * With a `tick` (a market's tick size) the arrow keys step by it (Shift, PageUp and PageDown: ten ticks) and the field
  * draws two steppers; `onMax` and `onBbo` add the Max and BBO keys after the unit. Stepping is bigint work, never a float.
@@ -845,6 +860,7 @@ export function DecimalInput({
   maxLabel = 'Max',
   onBbo,
   bboLabel = 'BBO',
+  refusalWords = decimalRefusalWords,
   ...props
 }: DecimalBoxProps & {
   /** Draws the field around the box, this its label. */
@@ -860,12 +876,26 @@ export function DecimalInput({
   maxLabel?: string;
   onBbo?: () => void;
   bboLabel?: string;
+  /** The words for text the box does not take, when `error` gives none; English by default. */
+  refusalWords?: (refused: DecimalRefusal, precision: number) => string;
 }) {
   const auto = React.useId();
-  if (label === undefined) return <DecimalBox {...props} />;
+  const { draft, setDraft } = useDecimalDraft(props.value);
+  const refusal = draft?.refused ? refusalWords(draft.refused, props.precision) : undefined;
+  if (label === undefined)
+    return (
+      <DecimalBox
+        {...props}
+        draft={draft}
+        setDraft={setDraft}
+        aria-invalid={refusal ? true : props['aria-invalid']}
+        title={refusal ?? props.title}
+      />
+    );
   const id = props.id ?? auto;
+  const shownError = error ?? refusal;
   const describedBy =
-    [props['aria-describedby'], hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
+    [props['aria-describedby'], hint ? `${id}-hint` : null, shownError ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
   const { tick, value, onValueChange, precision, min, max, disabled, readOnly } = props;
   const showSteppers = (steppers ?? true) && tick !== undefined && !readOnly;
   const step = (direction: 1 | -1) => {
@@ -877,7 +907,15 @@ export function DecimalInput({
     <div className="lt-field" data-unit={unit ? '' : undefined}>
       <label htmlFor={id}>{label}</label>
       <div className="lt-field-row lt-field-row-decimal">
-        <DecimalBox {...props} id={id} dir="ltr" aria-invalid={error ? true : props['aria-invalid']} aria-describedby={describedBy} />
+        <DecimalBox
+          {...props}
+          draft={draft}
+          setDraft={setDraft}
+          id={id}
+          dir="ltr"
+          aria-invalid={shownError ? true : props['aria-invalid']}
+          aria-describedby={describedBy}
+        />
         {unit ? <span className="lt-field-unit">{unit}</span> : null}
         {showSteppers ? (
           <span className="lt-field-steps">
@@ -905,9 +943,9 @@ export function DecimalInput({
         ) : null}
       </div>
       {hint ? <small id={`${id}-hint`}>{hint}</small> : null}
-      {error ? (
+      {shownError ? (
         <small id={`${id}-error`} role="alert">
-          {error}
+          {shownError}
         </small>
       ) : null}
     </div>
@@ -925,7 +963,19 @@ type DecimalBoxProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value'
   max?: string;
 };
 
-function DecimalBox({ value, onValueChange, precision, tick, min, max, onBlur, onKeyDown, ...rest }: DecimalBoxProps) {
+function DecimalBox({
+  value,
+  onValueChange,
+  precision,
+  tick,
+  min,
+  max,
+  onBlur,
+  onKeyDown,
+  draft,
+  setDraft,
+  ...rest
+}: DecimalBoxProps & { draft: DecimalDraft | null; setDraft: (draft: DecimalDraft | null) => void }) {
   const ref = React.useRef<HTMLInputElement>(null);
   const caret = React.useRef<number | null>(null);
   // After a cleaned keystroke the value changes and the box draws again: put the caret back where the person typed.
@@ -950,20 +1000,32 @@ function DecimalBox({ value, onValueChange, precision, tick, min, max, onBlur, o
       inputMode="decimal"
       autoComplete="off"
       spellCheck={false}
-      value={value}
+      value={draft?.text ?? value}
       onChange={(e) => {
         const box = e.currentTarget;
         const raw = box.value;
-        const next = nextDecimalValue(value, raw, { precision });
+        const read = readTypedDecimal(raw, { precision });
+        const shown = draft?.text ?? value;
+        if (finerThanPrecision(read, raw, shown)) {
+          keepCaretAfterRefusedKey(box, raw, shown);
+          return;
+        }
+        const kept = draftAfterTyping(raw, read, { precision });
+        setDraft(kept);
+        if ('refused' in read) {
+          if (value !== '') onValueChange('');
+          return;
+        }
+        const next = read.value;
         // What was refused or cleaned away sat before the caret: the caret keeps its place in what stays.
-        const at = Math.max(0, (box.selectionStart ?? raw.length) - (raw.length - next.length));
+        const at = Math.max(0, (box.selectionStart ?? raw.length) - (raw.length - (kept?.text ?? next).length));
         if (next !== value) {
           caret.current = at;
           onValueChange(next);
           return;
         }
-        // A refused keystroke changes no value, so nothing draws again; React puts the old text back once this event
-        // is done, which sends the caret to the end. Put it back after that.
+        // A cleaned keystroke ("05" is 5) that changes no value draws nothing again; React puts the old text back once
+        // this event is done, which sends the caret to the end. Put it back after that.
         queueMicrotask(() => {
           if (box.isConnected && box.value === value) placeCaret(box, at);
         });
@@ -971,6 +1033,7 @@ function DecimalBox({ value, onValueChange, precision, tick, min, max, onBlur, o
       onPaste={(e) => {
         if (rest.readOnly || rest.disabled) return;
         e.preventDefault();
+        setDraft(null);
         const next = pastedDecimalValue(value, e.clipboardData.getData('text'), { precision });
         if (next !== value) onValueChange(next);
       }}
