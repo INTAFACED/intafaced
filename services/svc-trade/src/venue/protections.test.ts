@@ -414,7 +414,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
                 venueId: target.venue.id,
                 code: 'venue_down',
                 detail: "info clearinghouseState not sent: the venue's rate limit holds reads for 9 s more",
-                retryAfterMs: 9000,
+                retryAfterSeconds: 9,
               });
             }
             return (target as UserVenue).positions(account);
@@ -428,7 +428,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     // An engine stop: the held read refuses before anything is stored; the same press, asked again, arms one stop.
     const stop = base({ kind: 'stop_market', triggerSource: 'index', triggerPrice: '2900' });
     holds = 1;
-    await expect(p.create(person, stop, REGION)).rejects.toMatchObject({ refusal: { code: 'venue_down', retryAfterMs: 9000 } });
+    await expect(p.create(person, stop, REGION)).rejects.toMatchObject({ refusal: { code: 'venue_down', retryAfterSeconds: 9 } });
     expect((await store.listForOwner(USER, owner)).filter((r) => r.clientKey === stop.clientOrderId)).toHaveLength(0);
     const armed = await p.create(person, stop, REGION);
     if (armed.restsOn !== 'engine') throw new Error('expected the engine');
@@ -441,7 +441,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     // A stop the venue holds: the held read prepares nothing; asked again, one action, which the wallet signs once.
     const tp = base({ kind: 'take_profit', triggerPrice: '3300' });
     holds = 1;
-    await expect(p.create(person, tp, REGION)).rejects.toMatchObject({ refusal: { code: 'venue_down', retryAfterMs: 9000 } });
+    await expect(p.create(person, tp, REGION)).rejects.toMatchObject({ refusal: { code: 'venue_down', retryAfterSeconds: 9 } });
     const prepared = await p.create(person, tp, REGION);
     if (prepared.restsOn !== 'venue') throw new Error('expected the venue');
     expect(prepared.reused).toBe(false);

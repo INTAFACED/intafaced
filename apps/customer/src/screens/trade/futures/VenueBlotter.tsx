@@ -8,6 +8,8 @@ import { uiCopy } from '../../../shared/ui-copy';
 import { fmtPct, fmtPrice, useVenueTickers } from '../../../data';
 import { openResultRatio, orderTotal, positionValue } from './position-figures';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
+import { usePreferences, type Preferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   draftId,
@@ -46,6 +48,7 @@ import {
   type VenueAccount,
   useAsOfText,
   ReadProblem,
+  orderTypeWords,
 } from '../../../features/trade/venue/VenueKit';
 import { groupVenueFillsByOrder, type VenueFillGroup, type VenueOrderHistoryEntry } from '../../../features/trade/venue/venue-fill-groups';
 import { closedPositionsOf, type ClosedPosition } from './venue-history-logic';
@@ -67,6 +70,7 @@ import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
 import { useDeskPlace } from '../perps/places';
 import { usePanelKeys } from '../perps/panel-keys';
 import type { TicketFill } from './VenueTicket';
+import { isVenueOrderStatus, VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
 
 /** When a venue charges by tier and leaves `market.takerFeeBps` unknown on the public listing, fill from `/venue/fees` (new-account tier). */
 function VenueCalculatorWithFees({
@@ -330,7 +334,7 @@ export function Blotter({
             <VenueEditOrder
               key={editing.venueClientOrderId ?? ''}
               order={editing}
-              market={editing.symbol === market.symbol ? market : null}
+              market={perps.find((m) => m.symbol === editing.symbol) ?? null}
               status={status}
               owner={owner}
               run={run}
@@ -899,10 +903,8 @@ function recentOrderLimitPrice(order: VenueOrder): string | null {
   return order.type === 'limit' || order.type === 'stop_limit' ? order.price : null;
 }
 
-const FINISHED_ORDER_STATUSES: ReadonlySet<string> = new Set(['filled', 'canceled', 'expired', 'rejected']);
-
 function placeAgainFill(order: VenueOrder): TicketFill | null {
-  if (!FINISHED_ORDER_STATUSES.has(order.status)) return null;
+  if (!(isVenueOrderStatus(order.status) && VENUE_ORDER_FINAL[order.status])) return null;
   if (order.type !== 'market' && order.type !== 'limit') return null;
   if (order.trigger || order.reduceOnly) return null;
   if (order.origin !== undefined && order.origin !== 'user') return null;
@@ -981,7 +983,12 @@ export function RecentOrders({
             cell: (r) => word(v, 'side', r.order.side),
             cellMarks: (r) => ({ 'data-side': r.order.side }),
           },
-          { key: 'type', label: v('Type'), cell: (r) => word(v, 'type', r.order.type) },
+          {
+            key: 'type',
+            label: v('Type'),
+            cell: (r) => orderTypeWords(v, r.order, hideBalances),
+            cellMarks: () => ({ 'data-cell': 'type' }),
+          },
           {
             key: 'amount',
             label: v('Amount'),
@@ -1095,13 +1102,14 @@ const SETTLEMENTS_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
  * (J-derivatives-27 #9 #10): each as the venue records it, with its time and realised result.
  */
 function Settlements({ owner, test, arranged }: { owner: string; test: boolean; arranged: boolean }) {
+  const { timeZone } = usePreferences();
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
   const venue = useVenueApi();
   const since = useMemo(() => new Date(Date.now() - SETTLEMENTS_WINDOW_MS).toISOString(), []);
   const read = useVenueRead((signal) => venue.settlements(owner, since, signal), `settlements:${owner}`, VENUE_POLL_MS);
   const rows: VenueSettlement[] = read.data?.value ?? [];
-  const sorting = useDeskTable('settlements', rows, SETTLEMENT_SORT, arranged);
+  const sorting = useDeskTable('settlements', rows, settlementSortKeys(timeZone), arranged);
   if (rows.length === 0) return null;
   return (
     <div data-testid="venue-settlements">
@@ -1155,7 +1163,7 @@ function Settlements({ owner, test, arranged }: { owner: string; test: boolean; 
           {
             key: 'time',
             label: t('Settlement time'),
-            cell: (s) => <time dateTime={s.settledAt}>{s.settledAt}</time>,
+            cell: (s) => <time dateTime={s.settledAt}>{stamp(s.settledAt, timeZone)}</time>,
             cellMarks: () => ({ 'data-cell': 'time' }),
           },
         ])}
@@ -1168,10 +1176,10 @@ function Settlements({ owner, test, arranged }: { owner: string; test: boolean; 
 }
 
 /** The settlements' sortable and filterable columns on the new perp desk. */
-const SETTLEMENT_SORT: DeskColumnKeys<VenueSettlement> = {
+const settlementSortKeys = (zone: Preferences['timeZone']): DeskColumnKeys<VenueSettlement> => ({
   market: { type: 'text', value: (s) => s.symbol },
   why: { type: 'text', value: (s) => s.kind },
   price: { type: 'decimal', value: (s) => s.price },
   realised: { type: 'decimal', value: (s) => s.realisedPnl },
-  time: { type: 'text', value: (s) => s.settledAt },
-};
+  time: { type: 'text', value: (s) => `${s.settledAt} ${stamp(s.settledAt, zone)}` },
+});

@@ -11,7 +11,7 @@ import { ScrollTable, Waiting } from '../../more';
 import { useApi } from '../../session';
 import { TabList, usePolled } from '../../protocol';
 import { displayAmount } from '../../../shared/money';
-import { VENUE_POLL_MS } from '../venue/poll';
+import { JOURNAL_POLL_MS } from '../venue/poll';
 import { TestMark } from '../venue/volt/VoltVenue';
 import { useAsOfText } from '../venue/VenueKit';
 import { journalCopy } from './journal-copy';
@@ -49,7 +49,7 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
   const read = usePolled<TradeJournal>(
     (signal) => api.call(TRADE_JOURNAL_CLOSED_TRADES, { owner, since, limit: TRADE_JOURNAL_MAX_TRADES }, { signal }),
     `journal:${owner}:${since}`,
-    VENUE_POLL_MS,
+    JOURNAL_POLL_MS,
   );
   const journal = read.data;
   const choose = (next: View) => {

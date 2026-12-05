@@ -222,11 +222,22 @@ describe('shared venue reads', () => {
       await vi.advanceTimersByTimeAsync(READ_HOLD_MS);
       expect(await first).toEqual({ n: 2 });
       const twice = setup(true, [429, 429]);
+      // The refusal carries the venue's hold as a typed wait, not only in its words.
       const refused = expect(twice.venue.read({ type: 'userFees', user: '0xa' })).rejects.toMatchObject({
-        refusal: { code: 'venue_down' },
+        refusal: { code: 'venue_down', retryAfterSeconds: READ_HOLD_MS / 1000 },
       });
       await vi.advanceTimersByTimeAsync(READ_HOLD_MS);
       await refused;
+      // A read asked while the hold stands is not sent, and says how long is left.
+      twice.tick(1_000);
+      await expect(twice.venue.read({ type: 'openOrders', user: '0xa' })).rejects.toMatchObject({
+        refusal: {
+          code: 'venue_down',
+          detail: `info openOrders not sent: the venue's rate limit holds reads for ${READ_HOLD_MS / 1000 - 1} s more`,
+          retryAfterSeconds: READ_HOLD_MS / 1000 - 1,
+        },
+      });
+      expect(twice.calls).toHaveLength(2);
       // The second 429 holds reads again; once that hold has passed, the read goes and nothing was kept from before.
       twice.tick(READ_HOLD_MS);
       await twice.venue.read({ type: 'userFees', user: '0xa' });
@@ -249,13 +260,13 @@ describe('shared venue reads', () => {
       const limited = s.venue.read({ type: 'historicalOrders', user: '0xa' });
       await vi.advanceTimersByTimeAsync(0);
       // Inside the hold: another account's read, and the market-wide one every desk asks for, are refused without a send.
-      // Each says when the hold ends (`retryAfterMs`), so a caller can wait for it and ask again by itself.
+      // Each says when the hold ends (`retryAfterSeconds`, rounded up), so a caller can wait for it and ask again by itself.
       await expect(s.venue.read({ type: 'historicalOrders', user: '0xb' })).rejects.toMatchObject({
-        refusal: { code: 'venue_down', retryAfterMs: READ_HOLD_MS },
+        refusal: { code: 'venue_down', retryAfterSeconds: Math.ceil(READ_HOLD_MS / 1000) },
       });
       s.tick(1_500);
       await expect(s.venue.read({ type: 'metaAndAssetCtxs' })).rejects.toMatchObject({
-        refusal: { code: 'venue_down', retryAfterMs: READ_HOLD_MS - 1_500 },
+        refusal: { code: 'venue_down', retryAfterSeconds: Math.ceil((READ_HOLD_MS - 1_500) / 1000) },
       });
       expect(await s.venue.read({ type: 'clearinghouseState', user: '0xk' })).toEqual(kept);
       expect(s.calls).toEqual(['clearinghouseState', 'historicalOrders']);

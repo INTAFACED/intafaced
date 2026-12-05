@@ -19,7 +19,7 @@ async function answer(refusal: VenueRefusal) {
 describe('a venue read held for its request limit', () => {
   it('answers 503 with the hold’s end in whole seconds, as a header and in the body', async () => {
     const detail = "info clearinghouseState not sent: the venue's rate limit holds reads for 9 s more";
-    const res = await answer({ venueId: 'hyperliquid', code: 'venue_down', detail, retryAfterMs: 8_200 });
+    const res = await answer({ venueId: 'hyperliquid', code: 'venue_down', detail, retryAfterSeconds: 9 });
     expect(res.statusCode).toBe(503);
     expect(res.headers['retry-after']).toBe('9');
     expect(res.json()).toMatchObject({
@@ -38,7 +38,7 @@ describe('a venue read held for its request limit', () => {
   });
 
   it('a hold time on any other refusal is not a wait: 422, no time', async () => {
-    const res = await answer({ venueId: 'hyperliquid', code: 'venue_rejected', detail: 'TEST', retryAfterMs: 5_000 });
+    const res = await answer({ venueId: 'hyperliquid', code: 'venue_rejected', detail: 'TEST', retryAfterSeconds: 5 });
     expect(res.statusCode).toBe(422);
     expect(res.headers['retry-after']).toBeUndefined();
     expect(res.json()).not.toHaveProperty('retryAfterSeconds');

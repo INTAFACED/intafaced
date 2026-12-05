@@ -1,6 +1,8 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import http from 'node:http';
 import {
   USER_VENUE_READS,
+  VENUE_LANE_HEADER,
   VenueRefusalError,
   VenueWireError,
   decodeVenueWire,
@@ -10,6 +12,7 @@ import {
   type UserVenueDepositRoute,
   type VenueSignature,
 } from '@intafaced/venue-contracts';
+import { BOX_HISTORY_KEEP_MS, BOX_WEIGHT_BUDGET, type VenueLane } from './budget.js';
 import type { FetchLike, HyperliquidNonceSource, HyperliquidTestnetOptions, VenueWeightMinute } from './core.js';
 import { isJourneyRead, JOURNEY_READ_HEADER, journeyRead } from './journey-read.js';
 import { HL_TESTNET_API_URL } from './signing.js';
@@ -159,6 +162,11 @@ export async function answerUserVenue(
 /** How often an open `/book-stream` sends a comment line when quiet, so a dead link is noticed. */
 const BOOK_STREAM_KEEPALIVE_MS = 15_000;
 
+/** Every read a request makes runs in the lane its `VENUE_LANE_HEADER` names (`VenueLane`, budget.ts). */
+const lanes = new AsyncLocalStorage<VenueLane>();
+/** The lane of the request being answered now: background outside one, or where it named none. */
+export const requestLane = (): VenueLane => lanes.getStore() ?? 'background';
+
 /** An HTTP handler that serves one `UserVenue` (`answerUserVenue` plus `GET /book-stream` SSE). */
 export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): http.RequestListener {
   return (req, res) => {
@@ -212,19 +220,22 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
     }
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
+    const lane: VenueLane = req.headers[VENUE_LANE_HEADER] === 'person' ? 'person' : 'background';
     req.on('end', () => {
       const path = url.pathname;
       const answer = () =>
         answerUserVenue(venue, info, { method: req.method ?? 'GET', path, rawBody: Buffer.concat(chunks).toString('utf8') });
-      (req.headers[JOURNEY_READ_HEADER] === '1' ? journeyRead.run(true, answer) : answer())
-        .then(([status, payload]) => {
-          res.writeHead(status, { 'content-type': 'application/json' });
-          res.end(userVenueAnswerJson(payload));
-        })
-        .catch((err: unknown) => {
-          res.writeHead(500, { 'content-type': 'application/json' });
-          res.end(JSON.stringify({ error: messageOf(err) }));
-        });
+      lanes.run(lane, () =>
+        (req.headers[JOURNEY_READ_HEADER] === '1' ? journeyRead.run(true, answer) : answer())
+          .then(([status, payload]) => {
+            res.writeHead(status, { 'content-type': 'application/json' });
+            res.end(userVenueAnswerJson(payload));
+          })
+          .catch((err: unknown) => {
+            res.writeHead(500, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({ error: messageOf(err) }));
+          }),
+      );
     });
   };
 }
@@ -274,6 +285,9 @@ export async function startHyperliquidVenueServer(
     ...((opts.live ?? !opts.fetch)
       ? {
           shareReads: true,
+          budget: BOX_WEIGHT_BUDGET,
+          lane: requestLane,
+          keepMs: BOX_HISTORY_KEEP_MS,
           // On the live network, each viewed market's book, trades and candles come from one WebSocket, which weighs
           // nothing against the address's 1,200 a minute (by REST, five desks on five markets spent 1,330).
           ...(opts.marketStream !== undefined ? { marketStream: opts.marketStream } : opts.fetch ? {} : { marketStream: true as const }),
