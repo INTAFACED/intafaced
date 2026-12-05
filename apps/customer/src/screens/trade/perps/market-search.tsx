@@ -3,6 +3,7 @@ import { Check, Plus, Search, X } from 'lucide-react';
 import { Button, ButtonLink, PopoverContent, SearchField, ToggleChips } from '@intafaced/ui/lit';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import type { DeskKind } from './layouts';
+import { assetName, marketsCopy } from '../markets/copy';
 import { deskMarketsCopy } from './markets-copy';
 import { deskPathOf, searchGroups, type SearchFilter, type SearchHit } from './markets-logic';
 import './markets.css';
@@ -48,7 +49,8 @@ export function MarketSearch({
   const field = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<SearchFilter>('all');
-  const groups = searchGroups(listing, query, filter, recent);
+  const names = marketsCopy.useCopy();
+  const groups = searchGroups(listing, query, filter, recent, (base) => assetName(base, names));
   const typed = query.trim() !== '';
   const row = (hit: SearchHit) => (
     <li key={hit.symbol} className="pdm-hit" data-symbol={hit.symbol} data-kind={hit.kind}>

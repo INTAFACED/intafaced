@@ -8,7 +8,7 @@ import { openVenueDesk, venueForThisFile } from './venue.mjs';
 // the comma opens Settings) can be turned off. The switch is in Keyboard shortcuts (and Settings → Display), is kept
 // with the account (the `ui.view` record's `deskKeys`), and Keyboard shortcuts says the keys are off. Off, B, S and F
 // open nothing and send nothing; a reload keeps them off. Nothing here places an order.
-const DESK = '/trade/perps?symbol=BTC-PERP';
+const DESK = '/trade/futures?symbol=BTC-PERP';
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);

@@ -21,6 +21,7 @@ import { useSession } from '../../../features/session/session';
 import { useLocation } from '../../../app/location';
 import { barSlot } from '../../../shared/bar-slots';
 import { useEventListener, useMediaQuery, useWhenSet } from '../../../shared/outside';
+import { useVenueOrdersTitle, VenueOrdersPanel } from '../../../features/trade/orders/VenueOrders';
 import { useWhenNear } from '../../../shared/when-near';
 import { WithLayers, type DeskParts } from '../futures/VenueFuturesDesk';
 import { perpsCopy, presetNames } from './copy';
@@ -49,6 +50,7 @@ import { askedToOpen, usePopover } from './popover';
 import { PLACE_PANEL, useDeskPlace } from './places';
 import { PanelKeysProvider } from './panel-keys';
 import { dialogOpen, useSearchKey, useTradingKeys } from './trading-keys';
+import { holdsOrders, leavingOrders, ordersPlaceOf, showingOrders } from './orders-place';
 import {
   activeLayout,
   addPanel,
@@ -147,6 +149,17 @@ export function PerpsFrame(parts: DeskParts) {
   const accountAsked = accountSheetAsked(useLocation());
   const shown = accountAsked ? withAccountPanel(layout.desk, deskMarket) : layout.desk;
   const place = useDeskPlace();
+  const path = useLocation();
+  const ordersPlace = ordersPlaceOf(path);
+  const ordersTitle = useVenueOrdersTitle(path);
+  const beforeOrders = useRef<string | null>(null);
+  useWhenSet(ordersPlace ? 'orders' : place === null ? 'desk' : null, (where) =>
+    setState((held) => {
+      if (where === 'orders' && !holdsOrders(activeLayout(held).desk)) beforeOrders.current = held.active;
+      const next = where === 'orders' ? showingOrders(held, t('Orders layout'), markets) : leavingOrders(held, beforeOrders.current);
+      return next.active === held.active ? next : showing(moveTo(held, next, deskMarket).state, deskMarket);
+    }),
+  );
   const [positionsAsked] = useState(() => place === 'positions');
   const desk =
     positionsAsked && !shown.panels.some((panel) => panel.type === 'positions') ? addPanel(shown, 'positions', deskMarket) : shown;
@@ -270,12 +283,18 @@ export function PerpsFrame(parts: DeskParts) {
     drag,
     setDrag,
     openAlert: (symbol: string, price?: string) => setAlertDialog({ mode: 'create', symbol, price }),
+    ordersAt: ordersPlace ? path : null,
+    orderShown: ordersPlace?.order ?? null,
   };
   return (
     <RoomFrame
       template="desk"
       mode="pro"
-      title={t(place === 'journal' ? 'Place journal' : place === 'rules' ? 'Place rules' : parts.kind === 'spot' ? 'Spot' : 'Perpetuals')}
+      title={
+        ordersPlace
+          ? ordersTitle
+          : t(place === 'journal' ? 'Place journal' : place === 'rules' ? 'Place rules' : parts.kind === 'spot' ? 'Spot' : 'Perpetuals')
+      }
       state={{ kind: 'ready' }}
     >
       <ToastProvider stack closeLabel={t('Dismiss notice')}>
@@ -955,6 +974,10 @@ type PanelProps = {
   setDrag: (next: Drag | null) => void;
   /** Opens the alert dialog on the market of the chart whose alert control was pressed, at a price when one was named. */
   openAlert: (symbol: string, price?: string) => void;
+  /** The address, where it is the desk's Orders place (orders-place.ts): the Orders panel then holds every view and filter. */
+  ordersAt: string | null;
+  /** The venue order whose side sheet the address opens over the Orders panel. */
+  orderShown: string | null;
 };
 
 /** A panel held by its name: the panel it is over, and where on it it would land. */
@@ -1088,6 +1111,8 @@ function LayoutPanel({
   drag,
   setDrag,
   openAlert,
+  ordersAt,
+  orderShown,
   panel,
 }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
@@ -1111,7 +1136,9 @@ function LayoutPanel({
   ];
   const [bar, setBar] = useState<HTMLElement | null>(null);
   const [keys, setKeys] = useState<HTMLElement | null>(null);
-  const name = usePanelName(desk, panel);
+  const placeName = usePanelName(desk, panel);
+  const ordersHere = panel.type === 'orders' && ordersAt !== null;
+  const name = ordersHere ? t('Orders panel') : placeName;
   const shownContext = marketOf(desk, panel, deskMarket);
   const shown = parts.perps.find((m) => m.symbol === shownContext.symbol) ?? parts.market;
   const colour = desk.links?.members[panel.id];
@@ -1244,7 +1271,7 @@ function LayoutPanel({
       views={views}
       account={onAccount(panel)}
       title={TITLED.includes(panel.type) ? name : undefined}
-      mark={isRecent(desk, panel) ? <TestMark test={parts.status.test} /> : undefined}
+      mark={isRecent(desk, panel) || ordersHere ? <TestMark test={parts.status.test} /> : undefined}
       figures={panel.type === 'option-chain' ? <span ref={setBar} /> : undefined}
       tools={
         panel.type === 'account' ? (
@@ -1254,7 +1281,7 @@ function LayoutPanel({
         ) : undefined
       }
     >
-      <WhenNear always={panel.type === 'order-entry' || panel === totalsHost(desk)}>
+      <WhenNear always={panel.type === 'order-entry' || ordersHere || panel === totalsHost(desk)}>
         {panel.type === 'watchlist' ? (
           <PortalContainer container={layer}>
             <DeskMarkets
@@ -1316,6 +1343,11 @@ function LayoutPanel({
           />
         ) : panel.type === 'option-payoff' ? (
           <OptionPayoff options={options} />
+        ) : ordersHere ? (
+          <>
+            <VenueOrdersPanel path={ordersAt} owner={parts.owner} status={parts.status} order={orderShown} />
+            {totals}
+          </>
         ) : panel.type === 'orders' ? (
           <>
             {(isRecent(desk, panel) ? parts.recentOrders : parts.orders) ?? <p className="lt-note">{t('Orders no wallet')}</p>}
