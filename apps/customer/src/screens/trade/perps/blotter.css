@@ -210,8 +210,8 @@
 
 /* A panel narrower than a position's one line (93rem) wraps its figures into columns of at least 5.5rem, the header the
    same way above them, so every figure and its header shows whole without a sideways scroll, and none is cut mid-number.
-   The market takes two columns, so its name never breaks; the keys (three) and the close control (two) follow the figures,
-   on their last line where it has room. */
+   The market takes two columns, so its name never breaks; the keys and the close control (its last two columns) share the
+   line under the figures. */
 @container room (min-width: 600px) {
   @container blotter (width < 93rem) {
     .pd-blotter [data-testid='venue-positions'] .lt-table,
@@ -245,12 +245,19 @@
       overflow-wrap: normal;
       line-height: 1.25;
     }
+    /* A two-line heading's words stand a little over its 30px sort key, so the heading lines keep 4px apart and those
+       words never reach the heading under them ("Avg price" over "Liquidation price", issue 13839). */
+    .pd-blotter [data-testid='venue-positions'] .lt-table thead tr {
+      row-gap: 0.2857rem;
+    }
     .pd-blotter [data-testid='venue-positions'] .lt-table tr > :first-child {
       grid-column: span 2;
       overflow-wrap: normal;
     }
+    /* The keys (three on every open position) start a line of their own under the figures, the close control at its
+       end, so they sit on one line beside it instead of wrapping into a second one (issue 13839). */
     .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='keys'] {
-      grid-column: span 3;
+      grid-column: 1 / -3;
       white-space: normal;
     }
     .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='keys'] > bdi {
@@ -281,6 +288,12 @@
   }
   .pd-blotter .lt-table-scroll .lt-table thead th:first-child .lt-sort {
     padding-inline-start: 0.5714rem;
+  }
+  /* A wrapped position's line of keys starts where its market's name does. */
+  @container blotter (width < 93rem) {
+    .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td[data-cell='keys'] {
+      padding-inline-start: calc(1.1429rem - 1px);
+    }
   }
   /* With the table's settings key in the header's start corner, the first header keeps the redesign's start: its words,
      16px + 8px in, already clear the 1.375rem key, so the kit's wider room for the key is not needed here. */
