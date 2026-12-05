@@ -59,6 +59,8 @@ import { spotVenueCopy } from '../desk/venue-copy';
 import { ProtectDialog, ReverseDialog } from './VenueProtect';
 import { venueProtectCopy } from './venue-protect-copy';
 import { VenueCalculator } from './VenueCalculator';
+import { BreakevenAnswer } from './BreakevenAnswer';
+import type { BreakevenNote } from './use-breakeven';
 import { exitLinesCopy } from './exit-lines-copy';
 import { VenueFunding } from './VenueFunding';
 import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
@@ -166,6 +168,7 @@ export function Blotter({
   run,
   onBreakeven,
   breakevenBusy,
+  breakevenNote,
   desk,
   only,
 }: {
@@ -179,6 +182,7 @@ export function Blotter({
   /** Breakeven on a position's row (J-derivatives-32 #5). */
   onBreakeven: (symbol: string) => void;
   breakevenBusy: boolean;
+  breakevenNote: (symbol: string) => BreakevenNote | null;
   desk?: BlotterDesk;
   /** One list alone, with no tabs (the perp desk's orders panel). */
   only?: 'orders';
@@ -265,6 +269,7 @@ export function Blotter({
           onDone={account.reload}
           onBreakeven={onBreakeven}
           breakevenBusy={breakevenBusy}
+          breakevenNote={breakevenNote}
           desk={empty('positions', t('No positions'))}
         />
       ) : tab === 'orders' ? (
@@ -359,6 +364,7 @@ function PositionsTable({
   onDone,
   onBreakeven,
   breakevenBusy,
+  breakevenNote,
   desk,
 }: {
   positions: AsOf<VenuePosition[]> | null;
@@ -377,6 +383,7 @@ function PositionsTable({
   onDone: () => void;
   onBreakeven: (symbol: string) => void;
   breakevenBusy: boolean;
+  breakevenNote: (symbol: string) => BreakevenNote | null;
   /** The new perp desk's look: sortable headers, the side in the up or down colour, its own empty state. */
   desk?: { empty: React.ReactNode };
 }) {
@@ -429,6 +436,7 @@ function PositionsTable({
           </Button>
         </>
       ) : null}
+      <BreakevenAnswer note={breakevenNote(row.symbol)} />
     </>
   );
   const tickOf = (symbol: string) => perps.find((m) => m.symbol === symbol)?.tickSize ?? null;
