@@ -1,5 +1,5 @@
 import { Suspense, lazy, useState } from 'react';
-import { ButtonLink, Menu, Segmented } from '@intafaced/ui/lit';
+import { Button, ButtonLink, Segmented } from '@intafaced/ui/lit';
 import { TimeLine, subtractDecimals } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { loadTradingAccountSheet } from '../../../features/trade';
@@ -31,27 +31,27 @@ export const RANGES: readonly Range[] = ['day', 'week', 'month', 'all'];
 export const RANGE_WORD = { day: '1D', week: '1W', month: '1M', all: 'ALL' } as const;
 export const RANGE_NAME = { day: 'Range 1D name', week: 'Range 1W name', month: 'Range 1M name', all: 'Range ALL name' } as const;
 
-/** The account panel's pencil: a small menu that hides its figures, the desk's privacy mode. */
-export function AccountEdit({ container }: { container: React.RefObject<HTMLElement | null> }) {
+/**
+ * The account panel's eye key: one press flips the desk's privacy mode, the one `hideBalances` setting the top bar's
+ * Settings menu and the settings page show too. An open eye while the figures show, a crossed eye while they are hidden;
+ * its name says what a press does.
+ */
+export function AccountPrivacy() {
   const { t } = deskMarketsCopy.useCopy();
   const { hideBalances } = usePreferences();
+  const name = hideBalances ? t('Show figures') : t('Hide figures');
   return (
-    <Menu
+    <Button
       tone="bare"
       className="chrome-btn"
-      align="end"
-      triggerLabel={t('Edit account panel')}
-      label={<DeskIcon name="pencil" />}
-      container={container}
-      items={[
-        {
-          key: 'hide',
-          label: t('Hide balances'),
-          checked: hideBalances,
-          onSelect: (next) => savePreferences({ hideBalances: next ?? !hideBalances }),
-        },
-      ]}
-    />
+      data-testid="account-privacy"
+      aria-pressed={hideBalances}
+      aria-label={name}
+      title={name}
+      onClick={() => savePreferences({ hideBalances: !hideBalances })}
+    >
+      <DeskIcon name={hideBalances ? 'eye-off' : 'eye'} />
+    </Button>
   );
 }
 

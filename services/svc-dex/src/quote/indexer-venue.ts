@@ -22,9 +22,7 @@ import { getJson, parseLevels, trimBaseUrl, type HttpVenueOptions } from './wire
  *
  * This is the adapter that finally reads them.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHAT THIS RETURNS TODAY, STATED PLAINLY
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * **A refusal.** svc-indexer boots on `NullChainSource` — SOCKET §13
  * (`socket.evm-rpc`). There is no EVM RPC in this stack and no deployed CLOB
@@ -38,7 +36,7 @@ import { getJson, parseLevels, trimBaseUrl, type HttpVenueOptions } from './wire
  * `socket.evm-rpc` closes and svc-indexer projects a real book, this adapter
  * starts answering without a line of it changing.
  *
- * ── Two refusals that are not the same thing ────────────────────────────────
+ * ── Two refusals that are not the same thing
  *
  * · `halted` — the projection hit a reorg deeper than its retained history. It
  *   knows its book is wrong and cannot repair it. svc-indexer already leaves its
@@ -48,7 +46,7 @@ import { getJson, parseLevels, trimBaseUrl, type HttpVenueOptions } from './wire
  *   an empty index is not "no liquidity", it is "no data", and pricing against
  *   it would report a market with no bids as a market with no buyers.
  *
- * ── The freshness this adapter can and cannot enforce ───────────────────────
+ * ── The freshness this adapter can and cannot enforce
  *
  * It enforces observation age: `observedAt` is stamped when the read returns and
  * `quote-service.ts` refuses anything past `QUOTE_MAX_AGE_MS`.

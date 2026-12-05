@@ -7,9 +7,7 @@ import { ChainDataError, type ChainEvent } from '../source.js';
  * LOG → `ChainEvent`. The only place an EVM word becomes something this service
  * will project.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * MONEY: THE CONVERSION THAT ISN'T ONE
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * An on-chain `uint256` price with eighteen implied decimals and an
  * `@intafaced/ledger-client/money` `Amount` are THE SAME NUMBER in the same
@@ -30,9 +28,7 @@ import { ChainDataError, type ChainEvent } from '../source.js';
  * double at all — 2^53 is where a `number` stops counting, and a wei-scale price
  * passes that at 0.009 of a unit.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHAT AN UNRECOGNISED LOG DOES
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * It is skipped, and that is deliberate rather than lazy. A real venue address
  * emits events this adapter has never heard of — an ownership transfer, an

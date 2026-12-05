@@ -74,8 +74,6 @@ export function sourcesFrom(spaces: readonly SpaceRow[], nowMs: number): Source[
 /** How many saved recipients Send reads (the most `identity.recipients.list` answers in one page). */
 export const SAVED_PAGE = 100;
 
-// ── Look-alike handles (J-pay-01 #2) ────────────────────────────────────────────────────────────────────────────
-
 /** Characters people misread for one another in a handle: each is read as the letter it imitates. */
 const MISREAD: Record<string, string> = {
   '0': 'o',
@@ -143,8 +141,6 @@ export function checkAmount(amount: string, source: Pick<Source, 'balance'> | nu
   if (have === null) return { kind: 'empty' };
   return typed > have ? { kind: 'exceeds' } : { kind: 'ok' };
 }
-
-// ── "You haven't sent to them before": device memory until the service keeps recipients (U5) ────────────────────
 
 export interface MemoryStorage {
   getItem(key: string): string | null;

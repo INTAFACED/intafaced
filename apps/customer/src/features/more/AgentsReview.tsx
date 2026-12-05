@@ -155,8 +155,6 @@ function DashboardFigures({ data }: { data: ProcedureOutput<typeof AGENTS_ANALYT
   );
 }
 
-// ── Activity ────────────────────────────────────────────────────────────────
-
 type Outcome = '' | 'executed' | 'refused' | 'failed';
 const EXPORT_PAGE = ACTION_LOG_EXPORT_PAGE;
 /** How many of the newest rows the screen loads; the export always holds every row of the filter. */
@@ -312,8 +310,6 @@ function downloadFile(filename: string, text: string): boolean {
   }
 }
 
-// ── Usage ───────────────────────────────────────────────────────────────────
-
 const USAGE_PAGE = 500;
 
 export function AgentsUsage() {
@@ -378,8 +374,6 @@ export function AgentsUsage() {
     </Section>
   );
 }
-
-// ── A run's trace ───────────────────────────────────────────────────────────
 
 const STATE_KEYS = {
   admitted: 'state_admitted',
