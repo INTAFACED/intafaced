@@ -111,13 +111,16 @@ export async function routeDeskSettings(page, namespace = 'trade.desk.settings',
 
 /**
  * The venue's public chart reads, which the demo world leaves unanswered: the markets a chart may show or compare (the
- * demo world's perpetuals, marked TEST) and each one's candles, the venue's own as the demo world records them.
+ * demo world's perpetuals, marked TEST) and each one's candles, the venue's own as the demo world records them. With
+ * `more`, the simulator's perpetuals (MORE_PERPS) are listed after them too, each drawn from ETH-PERP's recorded candles.
  */
-export async function routeChartMarkets(page) {
+export async function routeChartMarkets(page, { more = false } = {}) {
   await page.route(/\/api\/v1\/venue\/chart-markets(\?|$)/, (route) => {
     const listed = demoAnswer(route.request().url().replace('chart-markets', 'markets'), 'GET', null, { signedIn: true, now: DEMO_NOW });
     if (!listed || listed.status !== 200) return route.fallback();
-    const value = listed.json.value.map(({ symbol, kind, baseAsset, quoteAsset, tickSize, lotSize, status }) => {
+    const template = listed.json.value.find((m) => m.symbol === 'ETH-PERP');
+    const extra = more && template ? MORE_PERPS.map((m) => ({ ...template, symbol: m.symbol, baseAsset: m.baseAsset })) : [];
+    const value = [...listed.json.value, ...extra].map(({ symbol, kind, baseAsset, quoteAsset, tickSize, lotSize, status }) => {
       return { symbol, kind, baseAsset, quoteAsset, tickSize, lotSize, status };
     });
     const intervals = ['1m', '5m', '15m', '1h', '4h', '1d'];
@@ -126,7 +129,10 @@ export async function routeChartMarkets(page) {
     });
   });
   await page.route(/\/api\/v1\/venue\/chart-candles\?/, (route) => {
-    const answer = demoAnswer(route.request().url().replace('chart-candles', 'candles'), 'GET', null, { signedIn: true, now: DEMO_NOW });
+    const url = new URL(route.request().url().replace('chart-candles', 'candles'));
+    for (const [name, symbol] of url.searchParams)
+      if (more && MORE_PERPS.some((m) => m.symbol === symbol)) url.searchParams.set(name, 'ETH-PERP');
+    const answer = demoAnswer(url.toString(), 'GET', null, { signedIn: true, now: DEMO_NOW });
     if (!answer) return route.fallback();
     return route.fulfill({ status: answer.status, json: { ...answer.json, depth: 720 } });
   });

@@ -115,5 +115,6 @@ export function useAccountRecord<T extends JsonValue>(options: AccountRecordKind
     [api, userId, namespace, schema, stored, adopt, empty, requestId],
   );
 
-  return { record, change };
+  // `reload` reads the record again: a second view of it in the same page (another chart's menu) sees what the first wrote.
+  return { record, change, reload };
 }
