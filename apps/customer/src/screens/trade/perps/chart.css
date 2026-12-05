@@ -489,14 +489,16 @@
   margin-inline-start: 0.5rem;
   font-variant-numeric: tabular-nums;
 }
-/* The ladder's order size between Long and Short, on their row: minus, the size, plus; the size 68 wide and 32 tall, as
-   the redesign's code draws it (issue 13770; 4.8571rem and 2.2857rem at the desk's 14px root). */
-.pdc-size {
+/* The book column's order size between Long and Short, on their row: minus, the size, plus; the size 68 wide and 32 tall,
+   as the redesign's code draws it (issue 13770; 4.8571rem and 2.2857rem at the desk's 14px root). A ladder panel's size
+   (data-lit-keys track) takes the kit's track instead, its value shrinking to its third of the row, so its + never
+   slides under Short (issue 13869). */
+.pdc-size[data-lit-keys='stepper'] {
   display: grid;
   grid-template-columns: auto 4.8571rem auto;
   align-items: center;
 }
-.pdc-size input {
+.pdc-size[data-lit-keys='stepper'] input {
   inline-size: 100%;
   min-inline-size: 0;
   block-size: 2.2857rem;
