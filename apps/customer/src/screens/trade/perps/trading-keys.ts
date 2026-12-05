@@ -20,7 +20,7 @@ const keysOff = (e: KeyEvent, doc: Document | null) =>
 /** The desk's Settings key: the comma, as the app's own settings shortcut is on most desktops (with no modifier here). */
 export function useSettingsKey(open: () => void): void {
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => {
-    if (e.key !== ',' || e.defaultPrevented || dialogOpen(e.target, document)) return;
+    if (e.key !== ',' || keysOff(e, document)) return;
     e.preventDefault();
     open();
   });
