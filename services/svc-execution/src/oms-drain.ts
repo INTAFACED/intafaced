@@ -11,6 +11,7 @@ import { cancelOmsOrder, type OmsCancelFn } from './oms-cancel.js';
 import { hasTerminalSliceEvidence } from './oms-slice-intent.js';
 import { venueOrderToExecution } from './oms-trade-submit.js';
 import type { EmsOrderEvidence, EmsOrderStore } from './oms-ems-store.js';
+import { VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
 
 export type OmsDrainInput = {
   readonly parentClientOrderId?: string;
@@ -48,8 +49,6 @@ export type OmsDrainRefuse =
   | { readonly ok: false; readonly reason: 'ems_store_unwired'; readonly detail: string };
 
 export type OmsDrainResult = OmsDrainOk | OmsDrainRefuse;
-
-const TERMINAL_STOPPED = new Set(['canceled', 'filled', 'expired', 'rejected']);
 
 type ResidualPiece = {
   readonly filled: Amount;
@@ -159,7 +158,7 @@ export async function drainInFlightAlgo(input: OmsDrainInput): Promise<OmsDrainR
       const stored = storedResidual(retained);
       if (stored) confirmed.push(stored);
       if (retained.drainedRemaining === undefined) unknown = true;
-      const terminalResponse = TERMINAL_STOPPED.has(cancelled.order.status);
+      const terminalResponse = VENUE_ORDER_FINAL[cancelled.order.status];
       children.push({
         clientOrderId: row.clientOrderId,
         venueId: row.venueId,
@@ -171,7 +170,7 @@ export async function drainInFlightAlgo(input: OmsDrainInput): Promise<OmsDrainR
       continue;
     }
 
-    if (TERMINAL_STOPPED.has(cancelled.order.status)) {
+    if (VENUE_ORDER_FINAL[cancelled.order.status]) {
       confirmed.push({ filled: cancelled.order.filled, remaining: cancelled.order.remaining });
       // Preserve the actual terminal fill before marking the child stopped.
       const evidence = input.emsStore.get(row.clientOrderId);

@@ -51,7 +51,7 @@ export interface AlgoFormValues {
   chase: string;
 }
 
-export const FORM_DEFAULTS: AlgoFormValues = {
+const FORM_DEFAULTS: AlgoFormValues = {
   symbol: '',
   side: 'buy',
   kind: 'twap',

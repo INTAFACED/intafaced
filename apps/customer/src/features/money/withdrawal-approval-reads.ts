@@ -10,10 +10,6 @@ import {
 
 // Published svc-pay `withdrawalApproval.*` requestView, from `@intafaced/contracts/pay-money-room`. A request is the ask and
 // its tally, not a balance and not proof that money was sent: only the withdrawal record says what happened to the funds.
-export {
-  PAY_APPROVAL_STATUSES as APPROVAL_STATUSES,
-  payApprovalRequestSchema as approvalRequestSchema,
-} from '@intafaced/contracts/pay-money-room';
 export type ApprovalRequest = z.infer<typeof payApprovalRequestSchema>;
 
 const requestIdSchema = z

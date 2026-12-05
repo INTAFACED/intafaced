@@ -101,7 +101,7 @@ export function BusinessCategoryView({
 }
 
 /** One category's class, what the class allows, and (for a high-risk one) its reserve and extra documents. */
-export function CategoryFacts({ category }: { category: CategoryTerms }) {
+function CategoryFacts({ category }: { category: CategoryTerms }) {
   const { t } = categoryCopy.useCopy();
   return (
     <dl data-testid="pp-facts" className="lt-kv">
