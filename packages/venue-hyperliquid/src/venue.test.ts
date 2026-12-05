@@ -1177,12 +1177,15 @@ describe('preview reads the venue and sends nothing', () => {
     fake.info.l2Book = book([], []);
     const v = venueWith(fake);
     const spot = order({ symbol: 'PURR-USDC', amount: a('1'), price: a('0.2'), reduceOnly: true });
-    await refusedWith(v.prepare(account, ownerSigner, spot), 'not_offered');
     const other = order({ symbol: 'PURR-USDC', amount: a('1'), price: a('0.2'), clientOrderKey: 'spot:b' });
-    await refusedWith(
-      v.prepare(account, ownerSigner, { kind: 'place_orders', actionKey: 'split:test-user:PURR-USDC:1', orders: [other, spot] }),
-      'not_offered',
-    );
+    const codeOf = (p: Promise<unknown>) =>
+      p.then(
+        () => 'signed',
+        (e: unknown) => (e instanceof VenueRefusalError ? e.refusal.code : String(e)),
+      );
+    expect(await codeOf(v.prepare(account, ownerSigner, spot))).toBe('not_offered');
+    const together: VenueIntent = { kind: 'place_orders', actionKey: 'split:test-user:PURR-USDC:1', orders: [other, spot] };
+    expect(await codeOf(v.prepare(account, ownerSigner, together))).toBe('not_offered');
     expect(fake.exchangeBodies).toHaveLength(0);
   });
 });
