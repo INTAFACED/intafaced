@@ -3,9 +3,17 @@ import { keccak256, toHex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck, StepUpCheckRequest } from '@intafaced/contracts';
-import { parseAmount } from '@intafaced/ledger-client/money';
-import { VenueRefusalError, type PlaceUserOrderIntent, type PreparedVenueAction } from '@intafaced/venue-contracts';
+import { parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import {
+  VenueRefusalError,
+  venueClientOrderId,
+  type PlaceUserOrderIntent,
+  type PlaceUserOrdersIntent,
+  type PreparedVenueAction,
+} from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
+import { DailyLossGuard } from './daily-loss-limit.js';
+import { InMemoryDailyLossLimitStore } from './daily-loss-limit-store.js';
 import { InMemoryPreparedActionStore, type PreparedActionStore } from './prepared-action-store.js';
 import { SESSION_KEY_NAME, SESSION_KEY_TTL_MS, SessionKeys } from './session-key.js';
 import { UserVenueDoor, UserVenueDoorError, type BuilderFeeValue } from './user-venue-door.js';
@@ -46,10 +54,22 @@ async function signWith(key: PrivateKeyAccount, prepared: PreparedVenueAction) {
 /** The venue's words when it still holds an ended key's removal. */
 const PENDING_REMOVAL = 'User has pending agent removal';
 
-function world(opts: { store?: PreparedActionStore; pendingRemovalSends?: number } = {}) {
+function world(
+  opts: {
+    store?: PreparedActionStore;
+    pendingRemovalSends?: number;
+    ordersPerAction?: number;
+    instantOrderMaxQuote?: Amount | null;
+    dailyLoss?: DailyLossGuard;
+  } = {},
+) {
   let now = new Date('2026-11-09T10:00:00.000Z');
   const clock = () => now;
-  const sim = new TestVenueSimulator({ clock, markets: TEST_VENUE_MARKETS });
+  const sim = new TestVenueSimulator({
+    clock,
+    markets: TEST_VENUE_MARKETS,
+    ...(opts.ordersPerAction !== undefined ? { ordersPerAction: opts.ordersPerAction } : {}),
+  });
   // After an End, the venue refuses the next `pendingRemovalSends` approvals while it holds the old key's removal.
   let pendingLeft = 0;
   const venueSends: string[] = [];
@@ -100,6 +120,8 @@ function world(opts: { store?: PreparedActionStore; pendingRemovalSends?: number
       now = new Date(now.getTime() + ms);
     },
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
+    ...(opts.instantOrderMaxQuote !== undefined ? { instantOrderMaxQuote: opts.instantOrderMaxQuote } : {}),
+    ...(opts.dailyLoss ? { dailyLoss: opts.dailyLoss } : {}),
   });
   const sessions = new SessionKeys({ door, store, now: clock });
   const account = { venueId: sim.venue.id, owner, subAccount: null };
@@ -655,5 +677,124 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
       state: 'live',
       agentAddress: third.key.address.toLowerCase(),
     });
+  });
+});
+
+// J-derivatives-03 #9: the person's own trading session key signs orders together (a split, a reverse), each order
+// still checked and counted on its own; every other agent key still signs one order at a time.
+describe("orders signed together by the person's own trading session key (#13121)", () => {
+  let n = 0;
+  const together = (parts = 2): PlaceUserOrdersIntent => {
+    const actionKey = `split:${USER}:together-${++n}`;
+    return {
+      kind: 'place_orders',
+      actionKey,
+      orders: Array.from({ length: parts }, (_, i) => ({ ...order(), clientOrderKey: `${actionKey}:${i + 1}` })),
+    };
+  };
+  const asAgent = (key: PrivateKeyAccount) => ({ role: 'agent' as const, address: key.address.toLowerCase() });
+
+  it('this sign-in’s session key signs a split once: one action, each order answered on its own, no owner prompt', async () => {
+    const w = world({ ordersPerAction: 10 });
+    await approveBuilderFee(w);
+    const { key, p } = await startSession(w);
+    const before = w.ownerPrompts();
+    const intent = together(3);
+    const prepared = await w.door.prepare(p, { owner, signer: asAgent(key), intent });
+    expect(prepared.prepared.signer).toEqual(asAgent(key));
+    expect((prepared.prepared.intent as PlaceUserOrdersIntent).orders.map((o) => o.clientOrderKey)).toEqual(
+      intent.orders.map((o) => o.clientOrderKey),
+    );
+    const sends = w.venueSends.length;
+    const sent = await w.door.submit(p, prepared.actionKey, await signWith(key, prepared.prepared));
+    expect(w.venueSends.slice(sends)).toEqual(['place_orders']);
+    expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
+    if (!sent.outcome.definite || !sent.outcome.accepted) throw new Error('not accepted');
+    expect(sent.outcome.legs).toHaveLength(3);
+    for (const l of sent.outcome.legs!) expect(l).toMatchObject({ accepted: true });
+    expect((await w.sim.openOrders(w.account)).value).toHaveLength(3);
+    expect(w.ownerPrompts()).toBe(before);
+  });
+
+  it('an AI agent’s key is still refused trade.venue_together_owner_only, before anything is stored or sent', async () => {
+    const w = world({ ordersPerAction: 10 });
+    await approveBuilderFee(w);
+    const p = person(SIGN_IN_A);
+    // The assistant's key (J-agents-21): an agent the owner approved by name, not a trading session.
+    const assistant = privateKeyToAccount(generatePrivateKey());
+    const named = await w.door.prepare(p, {
+      owner,
+      signer: { role: 'owner', address: owner },
+      intent: { kind: 'approve_agent', agentAddress: assistant.address.toLowerCase(), agentName: 'assistant', validUntil: null },
+      actionKey: `agent-approve:${USER}:assistant-together`,
+    });
+    await w.door.submit(p, named.actionKey, await signWith(ownerKey, named.prepared));
+    // It still signs one order on its own.
+    expect((await placeWithSessionKey(w, p, assistant)).outcome).toMatchObject({ accepted: true });
+    const sends = w.venueSends.length;
+    const intent = together();
+    const err = await w.door.prepare(p, { owner, signer: asAgent(assistant), intent }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UserVenueDoorError);
+    expect(err).toMatchObject({ code: 'trade.venue_together_owner_only', status: 403 });
+    // A key never approved at all is refused the same way.
+    const stranger = privateKeyToAccount(generatePrivateKey());
+    expect(await refusal(w.door.prepare(p, { owner, signer: asAgent(stranger), intent }))).toBe('trade.venue_together_owner_only');
+    expect(await w.store.find(USER, intent.actionKey)).toBeNull();
+    expect(w.venueSends.length).toBe(sends);
+  });
+
+  it('the session key through a server caller (an agent account, a run, a protection, Convert) is refused; so is another sign-in', async () => {
+    const w = world({ ordersPerAction: 10 });
+    await approveBuilderFee(w);
+    const { key, p } = await startSession(w);
+    for (const caller of [{ agentAccount: true }, { liveRun: true }, { protectionEngine: true }, { convert: true }]) {
+      expect(await refusal(w.door.prepare(p, { owner, signer: asAgent(key), intent: together() }, caller))).toBe(
+        'trade.venue_together_owner_only',
+      );
+    }
+    // A sign-in that did not start this session: its key signs nothing here, together or alone.
+    expect(await refusal(w.door.prepare(person(SIGN_IN_B), { owner, signer: asAgent(key), intent: together() }))).toBe(
+      'trade.venue_session_signed_out',
+    );
+    // A token with no sign-in (an API key) cannot use it either.
+    expect(await refusal(w.door.prepare(person(undefined), { owner, signer: asAgent(key), intent: together() }))).toBe(
+      'trade.venue_session_signed_out',
+    );
+  });
+
+  it('sent without review, each order is held to the largest instant order on its own', async () => {
+    // TEST owner value: 1.5 USDC. Each order here is worth 1 USDC (0.001 at 1000): alone each is under it, together 2.
+    const w = world({ ordersPerAction: 10, instantOrderMaxQuote: a('1.5') });
+    await approveBuilderFee(w);
+    const { key, p } = await startSession(w);
+    const fine = await w.door.prepare(p, { owner, signer: asAgent(key), intent: together(2), instant: true });
+    expect(fine.reused).toBe(false);
+    const big = together(2);
+    const over: PlaceUserOrdersIntent = { ...big, orders: [big.orders[0]!, { ...big.orders[1]!, amount: a('0.002') }] };
+    expect(await refusal(w.door.prepare(p, { owner, signer: asAgent(key), intent: over, instant: true }))).toBe('trade.instant_over_cap');
+    expect(await w.store.find(USER, over.actionKey)).toBeNull();
+  });
+
+  it('the daily loss limit counts each order on its own: blocking refuses the action, advisory keeps a warning per order', async () => {
+    const limits = new InMemoryDailyLossLimitStore();
+    const now = new Date('2026-11-09T10:00:00.000Z');
+    const w = world({ ordersPerAction: 10, dailyLoss: new DailyLossGuard({ store: limits, now: () => now }) });
+    await approveBuilderFee(w);
+    const { key, p } = await startSession(w);
+    const at = { userId: USER, venueId: w.sim.venue.id, owner };
+    // A limit of zero (TEST) stands reached with no loss at all.
+    const set = (mode: 'blocking' | 'advisory') =>
+      limits.update(at, () => ({ ...at, asset: 'USDC', active: { mode, limit: ZERO }, pending: null, createdAt: now, updatedAt: now }));
+    await set('blocking');
+    const blocked = together(2);
+    expect(await refusal(w.door.prepare(p, { owner, signer: asAgent(key), intent: blocked }))).toBe('trade.daily_loss_limit_reached');
+    expect(await w.store.find(USER, blocked.actionKey)).toBeNull();
+    await set('advisory');
+    const warned = together(2);
+    const prepared = await w.door.prepare(p, { owner, signer: asAgent(key), intent: warned });
+    expect(prepared.warnings).toMatchObject([{ code: 'trade.daily_loss_limit_reached' }]);
+    expect((await limits.warned(at)).map((o) => o.venueClientOrderId).sort()).toEqual(
+      warned.orders.map((o) => venueClientOrderId(w.sim.venue.id, o.clientOrderKey)).sort(),
+    );
   });
 });

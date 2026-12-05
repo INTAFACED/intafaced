@@ -999,11 +999,10 @@ function assertPlaceIntent(intent: PlaceUserOrderIntent): void {
 
 /**
  * Orders signed together (`place_orders`, J-derivatives-03 #9): at least two orders, each checked as an order alone, each
- * under a key of the action's own (`<actionKey>:<part>`) so a retry of the action is a retry of each order, and signed by
- * the owner's wallet only. An agent key's orders are counted one at a time against the person's cap (agent-cap.ts), so
- * an agent never signs them together.
+ * under a key of the action's own (`<actionKey>:<part>`) so a retry of the action is a retry of each order. Who may sign
+ * them together is `assertMaySignTogether`.
  */
-function assertTogetherIntent(intent: PlaceUserOrdersIntent, signer: { role?: unknown }): void {
+function assertTogetherIntent(intent: PlaceUserOrdersIntent): void {
   const orders = (intent as { orders?: unknown }).orders;
   if (!Array.isArray(orders) || orders.length < 2) invalid('orders signed together are a list of at least two orders');
   if (typeof intent.actionKey !== 'string') invalid('actionKey must be the business key of the orders signed together');
@@ -1016,22 +1015,23 @@ function assertTogetherIntent(intent: PlaceUserOrdersIntent, signer: { role?: un
     keys.add(order.clientOrderKey);
   }
   if (keys.size !== orders.length) invalid('each order signed together has its own key');
-  if (signer.role !== 'owner') {
-    throw new UserVenueDoorError(
-      "orders signed together are signed by the account owner's wallet; an agent key signs each order on its own, under its cap",
-      'trade.venue_together_owner_only',
-      403,
-    );
-  }
 }
 
+/** A caller that is not the person at their own desk: a server-held key signs for it (an agent, a run, a protection). */
+function isServerCaller(caller: DoorCaller | undefined): boolean {
+  return caller?.agentAccount === true || caller?.liveRun === true || caller?.convert === true || caller?.protectionEngine === true;
+}
+
+const TOGETHER_OWNER_ONLY =
+  "orders signed together are signed by the account owner's wallet or this sign-in's own trading session key; an agent's key signs each order on its own, under its cap";
+
 /**
- * How many orders the desk may sign together on `venue` (status `ordersPerAction`). Only the owner's wallet signs orders
- * together (`assertTogetherIntent`), so on a venue whose orders a trading session's key signs (Hyperliquid), the desk
- * signs each order on its own, whatever the venue takes in one action: it never offers what this door would refuse.
+ * How many orders the desk may sign together on `venue` (status `ordersPerAction`): as many as the venue takes in one
+ * signed action. On a venue whose orders a trading session's key signs (Hyperliquid), that key signs them together
+ * (`assertMaySignTogether`), each order still checked on its own.
  */
 function deskOrdersTogether(venue: UserVenueDescriptor): number {
-  return tradesSignedByOf(venue) === 'session_key' ? 1 : ordersTakenTogether(venue);
+  return ordersTakenTogether(venue);
 }
 
 const CLIENT_ID_RE = /^\S{1,128}$/;
@@ -2549,7 +2549,10 @@ export class UserVenueDoor {
     if (req.instant === true && intent.kind === 'place_order') {
       assertInstantOrderCap(intent, this.deps.instantOrderMaxQuote, req.instantMaxQuote);
     }
-    if (intent.kind === 'place_orders') assertTogetherIntent(intent, req.signer);
+    if (intent.kind === 'place_orders') assertTogetherIntent(intent);
+    if (req.instant === true && intent.kind === 'place_orders') {
+      for (const order of intent.orders) assertInstantOrderCap(order, this.deps.instantOrderMaxQuote, req.instantMaxQuote);
+    }
     if (intent.kind === 'amend_order' || intent.kind === 'replace_order') assertChangeIntent(intent);
     if (intent.kind === 'cancel_orders') assertCancelsIntent(intent);
     if (intent.kind === 'move_trigger') assertMoveTriggerIntent(intent);
@@ -2605,6 +2608,7 @@ export class UserVenueDoor {
       });
     }
     if (req.signer.role === 'agent') await this.assertSessionKeyOfThisSignIn(principal, req.signer.address);
+    if (intent.kind === 'place_orders') await this.assertMaySignTogether(principal, req.signer, caller);
     // An agent key is approved once, under one business key, and never again, on any venue account and by any route,
     // the session routes included (user-venue.ts:177-180: a venue that prunes nonces could accept a replay of an old
     // key's actions). The same key asked again is the same stored approval (`reuse` below), never a second one.
@@ -2943,6 +2947,40 @@ export class UserVenueDoor {
    * sign-in (`fam`), or a credential with none, before anything is stored or sent. Other agents (a named key the
    * owner approved through the plain door) are not session keys and are not bound to a sign-in.
    */
+  /**
+   * Who signs orders together (J-derivatives-03 #9): the account owner's wallet, or the person's own trading session key
+   * of this sign-in at their own desk (session-key.ts: approved by the owner's wallet under `session-key:` for this
+   * sign-in, made on their device). Each order in the action is still checked and counted on its own: the order checks,
+   * the largest instant order, the daily loss limit (`dailyLossAdmits` takes every order) and the venue's own count of
+   * actions. Every other agent key (an assistant's, an agent account's, a run's or a protection's, all held by us and
+   * counted one order at a time against the person's cap, agent-cap.ts) is refused `trade.venue_together_owner_only`.
+   */
+  private async assertMaySignTogether(
+    principal: Principal,
+    signer: { role?: unknown; address?: string },
+    caller: DoorCaller,
+  ): Promise<void> {
+    if (signer.role === 'owner') return;
+    if (signer.role === 'agent' && !isServerCaller(caller) && (await this.isOwnSessionKeyOfThisSignIn(principal, signer.address ?? '')))
+      return;
+    throw new UserVenueDoorError(TOGETHER_OWNER_ONLY, 'trade.venue_together_owner_only', 403);
+  }
+
+  /** True when `address` is a trading session key the owner's wallet approved in this sign-in, and nothing else. */
+  private async isOwnSessionKeyOfThisSignIn(principal: Principal, address: string): Promise<boolean> {
+    const fam = (principal.fam ?? '').trim();
+    if (!fam) return false;
+    const approvals = await this.deps.store.agentApprovals(principal.userId, address.toLowerCase());
+    if (approvals.length === 0) return false;
+    return approvals.every(
+      (row) =>
+        row.businessKey.startsWith(SESSION_KEY_PREFIX) &&
+        row.signature !== null &&
+        row.prepared.signer.role === 'owner' &&
+        /:([A-Za-z0-9_-]+)\.\d+$/.exec(row.businessKey)?.[1] === fam,
+    );
+  }
+
   private async assertSessionKeyOfThisSignIn(principal: Principal, signerAddress: string): Promise<void> {
     const address = (signerAddress ?? '').toLowerCase();
     const signIns = (await this.deps.store.agentApprovals(principal.userId, address))

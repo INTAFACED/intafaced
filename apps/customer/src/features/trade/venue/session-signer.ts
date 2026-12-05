@@ -9,11 +9,13 @@ import { preparedAnswerSchema, walletTypedData, type SubmitAnswer, type VenueInt
  * approval for a fresh key made on this device (the trading session, features/protocol trading-session.ts); that key
  * signs the person's orders, cancels, changes and leverage here with no wallet prompt. Approvals (our builder fee, the
  * session itself) and every move of funds stay with the owner's wallet: svc-trade refuses them from an agent key
- * (`OWNER_ONLY_INTENTS`), and this list never offers them to one. Orders signed together stay the owner's too
- * (svc-trade `assertTogetherIntent`: an agent signs each order on its own, under its cap).
+ * (`OWNER_ONLY_INTENTS`), and this list never offers them to one. Orders signed together (a split, a reverse) are the
+ * session key's too: svc-trade lets this sign-in's own session key sign them, each order checked on its own
+ * (`assertMaySignTogether`), and refuses every other agent's key.
  */
 export const SESSION_SIGNED_KINDS: ReadonlySet<VenueIntent['kind']> = new Set<VenueIntent['kind']>([
   'place_order',
+  'place_orders',
   'cancel_order',
   'amend_order',
   'replace_order',
