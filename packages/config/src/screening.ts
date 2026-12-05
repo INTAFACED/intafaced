@@ -63,7 +63,9 @@ import { hasLocalTestMarker } from './app-env.js';
  *
  *   1. `INTAFACED_SANCTIONS_REGIONS` set (non-blank) → the env value, as below.
  *      The operator's override: an env list REPLACES the rows, and `none` keeps
- *      its attribution rule.
+ *      its attribution rule. On APP_ENV `dev` or `test` the unsigned rows are
+ *      added to it (unless switched off, as in 3), so a TEST list on a test stack
+ *      never serves a country the launch default blocks.
  *   2. Otherwise, rows all signed                   → the rows, everywhere.
  *   3. Otherwise, APP_ENV exactly `dev` or `test`    → the unsigned rows, so a
  *      test stack screens with real content (unless
@@ -577,8 +579,9 @@ export function parseScreeningList(raw: string | undefined, source?: string): Sc
 
 /**
  * The list a process with this env screens with, from the rows or the env override. See the header, "THE
- * SANCTIONED LIST ROWS": an env value replaces the rows; signed rows apply everywhere; unsigned rows apply only when
- * APP_ENV is exactly `dev` or `test`; anything else is `unset`, which the boot guard refuses.
+ * SANCTIONED LIST ROWS": an env value replaces the rows, except that on `dev` or `test` the unsigned rows are added to
+ * it; signed rows apply everywhere; unsigned rows apply only when APP_ENV is exactly `dev` or `test`; anything else is
+ * `unset`, which the boot guard refuses.
  *
  * `rows` is the test seam for a signed or staged set; production callers pass nothing.
  */
@@ -587,11 +590,26 @@ export function configuredScreeningList(
   rows: readonly SanctionedRow[] = SANCTIONED_LIST_ROWS,
 ): ScreeningList {
   const raw = env[SANCTIONS_REGIONS_ENV];
-  if ((raw?.trim() ?? '') !== '') return parseScreeningList(raw, env[SANCTIONS_SOURCE_ENV]);
-  if (sanctionedRowsSigned(rows)) return screeningListFromRows(rows);
   const appEnv = env.APP_ENV;
-  if ((appEnv === 'dev' || appEnv === 'test') && !unsignedRowsSwitchedOff(env)) return screeningListFromRows(rows);
+  const unsignedRowsApply = (appEnv === 'dev' || appEnv === 'test') && !unsignedRowsSwitchedOff(env);
+  if ((raw?.trim() ?? '') !== '') {
+    const list = parseScreeningList(raw, env[SANCTIONS_SOURCE_ENV]);
+    // A dev or test stack (the hosted beta is one) screens with its env list AND the owner's unsigned rows, so a TEST
+    // stand-in list never serves a country the launch default blocks. Signed rows, and production, keep the operator's
+    // override as it is.
+    return unsignedRowsApply && !sanctionedRowsSigned(rows) ? withRows(list, rows) : list;
+  }
+  if (sanctionedRowsSigned(rows)) return screeningListFromRows(rows);
+  if (unsignedRowsApply) return screeningListFromRows(rows);
   return UNSET_SCREENING_LIST;
+}
+
+/** `list` with every row it does not already name added, each row keeping its own source. Its provenance is `list`'s. */
+function withRows(list: ScreeningList, rows: readonly SanctionedRow[]): ScreeningList {
+  const named = new Set(list.regions.map((r) => r.region));
+  const added = screeningListFromRows(rows).regions.filter((r) => !named.has(r.region));
+  if (added.length === 0) return list;
+  return { ...list, regions: [...list.regions, ...added], declaration: 'listed', configured: true };
 }
 
 /**
