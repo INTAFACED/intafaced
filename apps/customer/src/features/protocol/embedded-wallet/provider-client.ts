@@ -20,7 +20,10 @@ import { base64url } from '../../session';
  */
 
 export type ClientFailure =
-  /** The provider did not answer, or answered with a server error: nothing was signed or sent. */
+  /**
+   * The provider did not answer, or answered with a server error. Before the passkey (its challenge) nothing was signed or
+   * sent, and the result says so (`nothingSent`); after it, whether the provider signed or sent is not known.
+   */
   | 'down'
   /** The passkey check did not pass on this device: cancelled, timed out, or no passkey for this wallet here. */
   | 'passkey'
@@ -33,7 +36,12 @@ export type ClientFailure =
   /** The provider gives the key out once and already did (J-dex-protocol-08 #9): this request got no key. */
   | 'spent'
   /** The chain refused the transaction before it was sent (no gas, a failing call): nothing was sent (J-wallet-24 #4). */
-  | 'chain';
+  | 'chain'
+  /**
+   * An earlier transaction from this wallet on this chain got no answer, and this one would go out at another nonce: the
+   * earlier one may already be on the chain, so nothing more was sent.
+   */
+  | 'in_doubt';
 
 /** The chain reads a room makes through the provider's own connection. None of them signs or sends. */
 export type ChainReadMethod =
@@ -59,7 +67,10 @@ export interface WalletTransaction {
   nonce: number;
 }
 
-export type ClientResult<T> = { ok: true; data: T } | { ok: false; failure: ClientFailure };
+export type ClientResult<T> =
+  | { ok: true; data: T }
+  /** `nothingSent`: the failure came before the provider was asked to act, so nothing was signed or sent. */
+  | { ok: false; failure: ClientFailure; nothingSent?: true };
 
 export interface EmbeddedWalletClient {
   /** Makes the person's passkey on this device; answers its id and PUBLIC key only. */
@@ -185,6 +196,53 @@ export const TEST_PROVIDER_CLIENT_PATH = '/__test-wallet-provider/client';
 
 type Post = (path: string, body: unknown) => Promise<{ status: number; body: unknown } | null>;
 
+/**
+ * Transactions sent whose answer never came: `<walletId>:<chainId>` -> the nonce they went out at. The provider sends
+ * one transaction per nonce, so a send again at that nonce can never be a second transfer; one at another nonce could be,
+ * and is refused `in_doubt`. Kept for the page's life, across the room's renders.
+ */
+export type SendsInDoubt = Map<string, number>;
+const SENDS_IN_DOUBT: SendsInDoubt = new Map();
+
+type Act = <T>(walletId: string, action: 'sendtx', payload: unknown, beforeAct?: () => void) => Promise<ClientResult<T>>;
+
+/**
+ * One send, never a second transfer after a lost answer. With an earlier send in doubt, a
+ * send at another nonce is refused `in_doubt` and nothing is sent: the wallet's nonce moved on (the earlier one went
+ * out) or went back. The person is told once, and the next press is theirs to make knowingly. A send again at the held
+ * nonce goes to the provider, which answers the hash it sent for that nonce or sends it once. The nonce is kept before
+ * the provider is asked to act; an answer settles it; no answer again keeps it; a send that never reached the provider
+ * (no challenge, no passkey) leaves it as it was. A chain refusal of a send again at the held nonce may be that nonce
+ * already used by the earlier send, so it too is `in_doubt`, never "nothing was sent"; any other refusal there keeps it.
+ */
+async function sendOnce(
+  inDoubt: SendsInDoubt,
+  walletId: string,
+  transaction: WalletTransaction,
+  act: Act,
+): Promise<ClientResult<{ hash: string }>> {
+  const key = `${walletId}:${transaction.chainId}`;
+  const held = inDoubt.get(key);
+  const inDoubtNow = { ok: false, failure: 'in_doubt', nothingSent: true } as const;
+  if (held !== undefined && held !== transaction.nonce) {
+    inDoubt.delete(key);
+    return inDoubtNow;
+  }
+  const attempt = { asked: false };
+  const result = await act<{ hash: string }>(walletId, 'sendtx', { transaction }, () => {
+    attempt.asked = true;
+    inDoubt.set(key, transaction.nonce);
+  });
+  if (!attempt.asked || (!result.ok && result.failure === 'down')) return result;
+  if (result.ok || held === undefined) {
+    inDoubt.delete(key);
+    return result;
+  }
+  if (result.failure !== 'chain') return result;
+  inDoubt.delete(key);
+  return inDoubtNow;
+}
+
 const post: Post = async (path, body) => {
   try {
     const res = await fetch(`${TEST_PROVIDER_CLIENT_PATH}/${path}`, {
@@ -214,18 +272,20 @@ const isSpent = (r: { status: number; body: unknown }) =>
  * answering it, then the action. `deps` is for tests.
  */
 export function testProviderClient(
-  deps: { post?: Post; assert?: typeof assertWalletPasskey; create?: typeof createWalletPasskey } = {},
+  deps: { post?: Post; assert?: typeof assertWalletPasskey; create?: typeof createWalletPasskey; inDoubt?: SendsInDoubt } = {},
 ): EmbeddedWalletClient {
   const call = deps.post ?? post;
+  const inDoubt = deps.inDoubt ?? new Map<string, number>();
   const assert = deps.assert ?? assertWalletPasskey;
   const create = deps.create ?? createWalletPasskey;
   async function act<T>(
     walletId: string,
     action: 'sign' | 'signtyped' | 'sendtx' | 'export' | 'recovery',
     payload: unknown,
+    beforeAct?: () => void,
   ): Promise<ClientResult<T>> {
     const issued = await call('challenge', { walletId, action, payload });
-    if (!issued || issued.status >= 500) return { ok: false, failure: 'down' };
+    if (!issued || issued.status >= 500) return { ok: false, failure: 'down', nothingSent: true };
     if (issued.status === 429) return { ok: false, failure: 'busy' };
     if (isSpent(issued)) return { ok: false, failure: 'spent' };
     const ch = issued.body as { challenge?: unknown; allowCredentials?: unknown };
@@ -233,6 +293,7 @@ export function testProviderClient(
       return { ok: false, failure: 'refused' };
     const assertion = await assert(ch.challenge, ch.allowCredentials as string[]);
     if (!assertion.ok) return assertion;
+    beforeAct?.();
     const done = await call(action, { walletId, payload, challenge: ch.challenge, assertion: assertion.data });
     if (!done || done.status >= 500) return { ok: false, failure: 'down' };
     if (done.status === 429) return { ok: false, failure: 'busy' };
@@ -251,7 +312,7 @@ export function testProviderClient(
       if (!passkey.ok) return passkey;
       return act(walletId, 'recovery', { passkey: passkey.data });
     },
-    sendTransaction: (walletId, transaction) => act(walletId, 'sendtx', { transaction }),
+    sendTransaction: (walletId, transaction) => sendOnce(inDoubt, walletId, transaction, act),
     async read(method, params, chainId) {
       const answer = await call('rpc', { method, params, chainId });
       if (!answer || answer.status !== 200) return null;
@@ -405,7 +466,7 @@ export function embeddedWalletClient(
   provider: ProtocolEmbeddedWalletProvider | null,
   wallet: OwnerProviderWallet | null = null,
 ): EmbeddedWalletClient | null {
-  if (provider?.id === 'test' && provider.test) return testProviderClient();
+  if (provider?.id === 'test' && provider.test) return testProviderClient({ inDoubt: SENDS_IN_DOUBT });
   if (provider?.id === 'turnkey' && !provider.test) return ownerProviderClient({ wallet });
   return null;
 }
