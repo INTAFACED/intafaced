@@ -206,6 +206,7 @@ export function Blotter({
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const narrowed = usePanelMarket();
   const positions = onMarket(account.positions.data, narrowed?.symbol);
+  const shownOrders = onMarket(account.openOrders.data, narrowed?.symbol);
   const v = venueCopy.useCopy().t;
   const headKeys = usePanelKeys();
   const venuesKey = desk.allVenues ? (
@@ -274,7 +275,7 @@ export function Blotter({
       ) : tab === 'orders' ? (
         <>
           <OrdersTable
-            orders={onMarket(account.openOrders.data, narrowed?.symbol)}
+            orders={shownOrders}
             test={status.test}
             hidden={hideBalances}
             cancelled={[]}
@@ -319,7 +320,7 @@ export function Blotter({
             run={run}
             spotOnly={false}
             labelOf={tagOf}
-            selected={open.filter((o) => o.venueClientOrderId && selected.has(o.venueClientOrderId))}
+            selected={(shownOrders?.value ?? []).filter((o) => o.venueClientOrderId && selected.has(o.venueClientOrderId))}
             onDone={() => {
               setSelected(new Set());
               account.reload();
