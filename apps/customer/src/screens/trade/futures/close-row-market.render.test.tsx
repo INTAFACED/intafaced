@@ -252,6 +252,9 @@ describe('a position close is sent only after its review is confirmed', () => {
     expect(line('worst-price').textContent).toContain('USDC');
     expect(line('venue-fee').textContent).toContain('0.018837 USDC');
     expect(line('builder-fee').textContent).toContain('0.006279 USDC');
+    // The review about closing a position holds no key named just "Close": Cancel shuts it, Confirm close sends.
+    const keys = [...(review.closest('dialog') ?? review).querySelectorAll('button')].map((b) => b.textContent?.trim());
+    expect(keys).toEqual(['Cancel', 'Confirm close']);
 
     // Confirm close pressed twice in the same moment: the reviewed order, sent once.
     run.mockResolvedValue({ kind: 'outcome', outcome: { definite: true, accepted: true }, reused: false, clientOrderId: null, nonce: 1 });
