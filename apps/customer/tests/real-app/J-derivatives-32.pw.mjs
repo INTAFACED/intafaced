@@ -177,6 +177,30 @@ async function yOfPrice(price) {
   expect(Number(price), `${price} is on the chart's price scale (${lo} to ${hi})`).toBeLessThanOrEqual(hi);
   return box.y + top + ((hi - Number(price)) / (hi - lo)) * height;
 }
+/** The prices at the price pane's edges, as the overlay names them. */
+async function scaleNow() {
+  const o = overlay();
+  return { lo: Number(await o.getAttribute('data-price-bottom')), hi: Number(await o.getAttribute('data-price-top')) };
+}
+/**
+ * The price scale widened by dragging down its axis, as a person does, until `price` is on it: the scale fits the bars
+ * and the position's lines, not its liquidation price, so a stop far from the bars is first brought into view.
+ */
+async function bringOnScale(price) {
+  const box = await host().boundingBox();
+  const x = box.x + box.width - 20;
+  const y = box.y + box.height * 0.3;
+  for (let drag = 0; drag < 12; drag++) {
+    const { lo, hi } = await scaleNow();
+    if (Number(price) >= lo && Number(price) <= hi) return;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 300, { steps: 12 });
+    await page.mouse.up();
+    // The overlay reads the chart's scale once a second.
+    await expect.poll(async () => JSON.stringify(await scaleNow())).not.toBe(JSON.stringify({ lo, hi }));
+  }
+}
 /** Press a line's handle and drag it to the pixel of `price`, still held; answers a function that lets go. */
 async function holdAt(kind, price) {
   const handle = line(kind);
@@ -527,6 +551,7 @@ test(`${J} #7 switches the chart to the short and drags a new stop out from its 
   await expect(page.getByTestId('venue-contract-strip').getByRole('heading')).toContainText(SHORT, { timeout: 20_000 });
   await expect(line('entry')).toBeVisible({ timeout: 20_000 });
   await expect(line('stop')).toHaveCount(0);
+  await bringOnScale('104.18');
   const writes = doorWrites();
   const letGo = await holdAt('entry', '104.18');
   const entry = line('entry');

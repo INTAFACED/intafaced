@@ -130,16 +130,9 @@ export function ExitLines({
     return { net, r: rAt(net, riskNet) };
   };
 
-  // The entry, stop, target and liquidation price stay on the chart however far they sit from the bars, so each line can
-  // be read and dragged, and a new stop can be dragged out anywhere between the entry and liquidation.
   const liquidation = position?.liquidationPrice.known ? position.liquidationPrice.value : null;
   const inView: string[] = [];
-  for (const price of [
-    look.openPositions ? position?.entryPrice : null,
-    shownStop?.trigger?.price,
-    shownTarget?.trigger?.price,
-    liquidation,
-  ]) {
+  for (const price of [look.openPositions ? position?.entryPrice : null, shownStop?.trigger?.price, shownTarget?.trigger?.price]) {
     if (price && !hideBalances) inView.push(price);
   }
   useChartPricesInView(host, inView.map(chartValue), inView.join(','));
