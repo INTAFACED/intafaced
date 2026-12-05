@@ -14,7 +14,7 @@ test('desk at 390x844: phone market rows show Funding and Open interest figures 
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
   await publishLiveFigures(page, { 'XSTD-PERP': { openInterest: '0' } });
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
   await showPart(page, 'Markets');

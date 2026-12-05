@@ -43,7 +43,8 @@ name: Main trust
 # After each Real-app journeys run on main (`held`): an open, armed pull request red only on steps main was red on and is
 # no longer red on gets its branch updated from main, once per main recovery, so it runs again on its own and merges if it
 # is otherwise green; a red of its own stays red. After each Customer Money browser checks run on main, the same for a
-# pull request red only on that check's steps main was red on and has since recovered from (`held-checks`).
+# pull request red only on that check's steps main was red on and has since recovered from, and after each green CI run
+# on main, for one red only on CI test files main was red on and has since recovered from (`held-checks`).
 #
 # After each Real-app journeys run on main that finished green (`map`): start the touched-journeys map's build
 # (journey-reach-map.yml) on main. Until 24 Nov 2026 every journeys run on main started that workflow itself, and its
@@ -179,12 +180,16 @@ jobs:
   # INTAFACED_APP_KEY in `ci-review`, which allows main alone, as main-bisect.yml's revert-open. See
   # tooling/ci/journeys-revive.mjs heldTick. After each Customer Money browser checks run on main, the same by that check's
   # failed steps (heldChecksTick): main red on its perp desk step on 4 Dec held two armed pull requests an hour after main
-  # recovered, until a person updated them (project-state#2548).
+  # recovered, until a person updated them (project-state#2548). After each green CI run on main, the same by CI's failing
+  # test files: main red on the perp desk's live book test on 5 Dec held 11 armed pull requests after main fixed it
+  # (project-state#2548). Only a green one: main recovers on a green run, and CI runs on every merge, so a red one would
+  # spend the workflow token's hourly budget, shared with the seal, on a pass with nothing to find.
   held:
     name: Bring pull requests held by main's lost reds onto a fresh head
     if: >-
       (github.event.workflow_run.name == 'Real-app journeys' ||
-      github.event.workflow_run.name == 'Customer Money browser checks') &&
+      github.event.workflow_run.name == 'Customer Money browser checks' ||
+      (github.event.workflow_run.name == 'CI' && github.event.workflow_run.conclusion == 'success')) &&
       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch' ||
       github.event.workflow_run.event == 'schedule')
     runs-on: ubuntu-24.04
@@ -207,7 +212,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FACTORY_APP_KEY: ${{ secrets.INTAFACED_APP_KEY }}
           MODE: ${{ github.event.workflow_run.name == 'Real-app journeys' && 'held' || 'held-checks' }}
-        run: node tooling/ci/journeys-revive.mjs "$MODE"
+          CHECK: ${{ github.event.workflow_run.name }}
+        run: node tooling/ci/journeys-revive.mjs "$MODE" "$CHECK"
 
   # Also after each CI run on main (one per merge): GitHub's cron in this repository fires hours late or not at all
   # (no `schedule` run of this file from #8010's merge at 23:47 UTC on 11 Nov to 02:33 UTC on 12 Nov, three ticks due;
