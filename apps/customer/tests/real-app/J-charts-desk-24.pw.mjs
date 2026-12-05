@@ -285,23 +285,28 @@ test(`${J} #4 picks the P&L layout and the month range: the account's value over
   expect(history.accountValue.value.length).toBeGreaterThan(1);
   await expect(pnl.getByRole('img', { name: 'Account value over One month', exact: true })).toBeVisible();
   // Each drawn point is the venue's: the chart's keys read every point in turn (Home, then the right arrow), each its
-  // time and its value at two places, matched one for one against the venue's series.
+  // time and its value at two places. The venue's series is its value at each fill, then its value now, stamped at the
+  // moment of the read (venue-sim simulator.ts accountHistory): the fill points match one for one, and the line ends on
+  // one point after them, the page's own read of "now", with a figure.
   const line = pnl.locator('figure').filter({ has: page.getByRole('img', { name: 'Account value over One month', exact: true }) });
   const plot = line.getByRole('group', { name: 'Use the arrow keys to read each point', exact: true });
   const readout = line.getByRole('status');
-  const series = (await venueRecord(s.owner, '/account-history', { range: 'month' })).value.accountValue.value;
+  const atFills = (await venueRecord(s.owner, '/account-history', { range: 'month' })).value.accountValue.value.slice(0, -1);
+  expect(atFills.length, 'the month holds the Starts line fills').toBeGreaterThan(0);
+  const readAt = async () => Date.parse(await readout.getAttribute('data-at'));
   await plot.focus();
-  for (const [i, point] of series.entries()) {
+  for (const [i, point] of atFills.entries()) {
     await plot.press(i === 0 ? 'Home' : 'ArrowRight');
-    await expect
-      .poll(async () => Date.parse(await readout.getAttribute('data-at')), { message: `month point ${i}` })
-      .toBe(Date.parse(point.at));
+    await expect.poll(readAt, { message: `month point ${i}` }).toBe(Date.parse(point.at));
     await expect(readout, `month point ${i}`).toHaveText(new RegExp(`^${twoPlaces(point.value).replace(/[.]/g, '\\.')} USDC at `));
   }
-  // The venue's last point is the line's last.
-  const lastAt = await readout.getAttribute('data-at');
+  await plot.press('ArrowRight');
+  const now = await readAt();
+  expect(now, 'the value now comes after the last fill').toBeGreaterThan(Date.parse(atFills.at(-1).at));
+  expect(now).toBeLessThanOrEqual(Date.now());
+  await expect(readout).toHaveText(/^\d{1,3}(,\d{3})*\.\d{2} USDC at /);
   await plot.press('End');
-  await expect(readout).toHaveAttribute('data-at', lastAt);
+  await expect.poll(readAt, { message: "the value now is the line's last point" }).toBe(now);
   await expect
     .poll(async () => {
       const equity = (await venueRecord(s.owner, '/account-summary')).value.equity;
