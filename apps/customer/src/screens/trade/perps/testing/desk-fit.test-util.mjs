@@ -219,7 +219,7 @@ export function useDemoNode() {
 }
 
 /** The demo world's signed-in person, as its session answer names them. */
-export const DEMO_USER = '00000000-0000-4000-8000-000000000001';
+const DEMO_USER = '00000000-0000-4000-8000-000000000001';
 
 /**
  * The person's price alerts kept as svc-notify keeps them, in memory for one test: what the desk saves, edits and deletes
