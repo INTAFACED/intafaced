@@ -40,7 +40,7 @@ const commentLines = (c) =>
     .filter((line) => line !== '');
 
 /** Consecutive `//` comments at one indent, read as one comment. */
-export function commentGroups(comments) {
+function commentGroups(comments) {
   const groups = [];
   for (const c of comments) {
     const prev = groups.at(-1)?.comments.at(-1);
@@ -80,7 +80,7 @@ function removal(text, start, end) {
 }
 
 /** The fix for a group's finding: [from, to, replacement], or null when it needs words, not a script. */
-export function fixFor(group, message, text) {
+function fixFor(group, message, text) {
   const { comments } = group;
   const first = comments[0];
   const last = comments.at(-1);
@@ -135,7 +135,7 @@ export function fixFor(group, message, text) {
 }
 
 /** The finding's message for one comment group, or undefined when it is kept. */
-export function problem({ comments, lines }, { isTypeScript, nextLine }) {
+function problem({ comments, lines }, { isTypeScript, nextLine }) {
   const text = comments.map((c) => c.value).join('\n');
   if (lines.length === 0 || comments.some((c) => DIRECTIVE.test(c.value))) return undefined;
   const isLine = comments[0].type === 'Line';
