@@ -289,16 +289,16 @@ export async function finalize(
   reason?: string | null,
   evidence?: CancelEvidence,
 ): Promise<void> {
-  const event = CLOSE_EVENT[status];
-  if ((event === 'cancel' || event === 'expire') && evidence === undefined) {
-    // The overloads make this unreachable from typed code; refuse rather than release unguarded if it is reached.
-    throw new TradeError(`order ${orderId}: a ${status} close names no engine evidence`, 'trade.cancel_ahead_of_fill');
-  }
-  await finalizeOrder({ svc, orderId, event, reason, evidence });
+  await finalizeOrder({ svc, orderId, event: CLOSE_EVENT[status], reason, evidence });
 }
 
 async function finalizeOrder(params: FinalizeOrderParams): Promise<boolean> {
   const { svc, orderId, event, reason, evidence } = params;
+  if ((event === 'cancel' || event === 'expire') && evidence === undefined) {
+    // The overloads make this unreachable from typed code; refuse rather than release unguarded if it is reached.
+    const closing = event === 'expire' ? 'expired' : 'cancelled';
+    throw new TradeError(`order ${orderId}: a ${closing} close names no engine evidence`, 'trade.cancel_ahead_of_fill');
+  }
   // An engine OCO leg is not an order row: it closes its parent, and only once no leg is left resting.
   if (ocoLegParent(orderId) !== null) {
     const parent = await svc.findOrder(settlementOrderId(orderId));
