@@ -137,7 +137,8 @@
   padding: 0;
 }
 @container room (min-width: 1024px) {
-  [data-testid='if-buy'] .lt-grid-flow {
+  /* Outranks the kit's centred 40rem column for a flow with no side, so the desk keeps the page's width. */
+  [data-testid='if-buy'] .lt-grid-flow:has(> .lt-col-side:empty) {
     grid-template-columns: minmax(0, 1fr);
   }
   [data-testid='if-buy'] [data-testid='buy-desk'] {
