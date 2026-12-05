@@ -225,6 +225,15 @@ test('seal: the required jobs a classification needs', () => {
   );
   assert(sealNeeded({ full: true, affected: false }, { ...ok, 'tests-full': 'failure' }).length === 1, 'full run red');
   assert(sealNeeded({ full: true, affected: false }, { ...ok, build: 'failure', 'tests-full': 'success' }).length === 1, 'build red');
+  const rules = { full: false, affected: false, rules: true };
+  assert(sealNeeded(rules, { ...ok, rules: 'success' }).length === 0, 'Rules from main green');
+  for (const r of ['failure', 'skipped', undefined])
+    assert(
+      sealNeeded(rules, { ...ok, rules: r }).length === 1,
+      `Rules from main ${r ?? 'missing'} fails a pull request (project-state#4413)`,
+    );
+  assert(sealNeeded(none, { ...ok, rules: 'skipped' }).length === 0, 'a merge queue runs none of the guards');
+  assert(sealNeeded(none, { ...ok, rules: 'failure' }).length === 1, 'a Rules from main job that ran red stays red');
   const rust = { full: false, affected: false, rust: true };
   assert(sealNeeded(rust, { ...ok, rust: 'success' }).length === 0, 'Rust job green');
   assert(sealNeeded(rust, { ...ok, rust: 'failure' }).length === 1, 'Rust job red');
