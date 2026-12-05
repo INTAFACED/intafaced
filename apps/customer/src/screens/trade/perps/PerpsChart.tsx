@@ -728,14 +728,16 @@ export function BookColumn({
   }
   const book = useVenueBook(symbol, BOOK_DEPTH);
   const smallestAt = (price: string | null) => smallestSize(price, market.lotSize, market.minOrderNotional ?? null);
-  const size = ownSize ?? smallestAt(book.data?.value.bids[0]?.price ?? (market.mark.known ? market.mark.value : null));
+  const smallest = smallestAt(book.data?.value.bids[0]?.price ?? (market.mark.known ? market.mark.value : null));
+  const size = ownSize ?? smallest;
   const lot = parseAmount(market.lotSize);
+  const floor = parseAmount(smallest) > lot ? parseAmount(smallest) : lot;
   const typed = /^\d+(\.\d+)?$/.test(size.trim()) ? parseAmount(size.trim()) : null;
-  const atSmallest = typed !== null && typed <= lot;
+  const atSmallest = typed !== null && typed <= floor;
   const stepSize = (direction: 1 | -1) => {
     const now = typed ?? 0n;
     const next = now + BigInt(direction) * lot;
-    setSize(formatAmount(next < lot ? lot : next));
+    setSize(formatAmount(next < floor ? floor : next));
   };
   const pick = (price: string, side: 'ask' | 'bid') =>
     side === 'ask' ? layers.toTicket('buy', { price, size }) : layers.toTicket('sell', { price, size: ownSize ?? smallestAt(price) });

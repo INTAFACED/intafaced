@@ -189,18 +189,18 @@ const layers = (patch: Partial<ChartLayers> = {}): ChartLayers => ({
   toTicket: vi.fn(),
   ...patch,
 });
-const draw = (l: ChartLayers, hideBalances = false) =>
+const draw = (l: ChartLayers, hideBalances = false, market: VenueMarket = BTC) =>
   act(() =>
     root.render(
       <div data-palette="lime-a">
         <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
           <DeskViewProvider value={{ hideBalances }}>
             <PerpsChart
-              market={BTC}
+              market={market}
               test
               venueName="TEST Venue"
               layers={l}
-              head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+              head={{ market, perps: [market], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
             />
           </DeskViewProvider>
         </DeskSettingsProvider>
@@ -365,6 +365,21 @@ describe('the perp chart panel', () => {
     press(more);
     expect(less().disabled).toBe(false);
     press(less());
+    expect(less().disabled).toBe(true);
+  });
+
+  it('where the venue’s smallest order is above one lot, the minus is off at that order and steps down to it, never below', () => {
+    draw(layers(), false, { ...BTC, minOrderNotional: '1500' });
+    const less = () =>
+      [...byId('perps-book-size').querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Less BTC') as HTMLButtonElement;
+    const size = () => host.querySelector<HTMLInputElement>('[data-testid="perps-book-size"] input')!.value;
+    const smallest = size();
+    expect(Number(smallest)).toBeGreaterThan(0.01);
+    expect(less().disabled).toBe(true);
+    press([...byId('perps-book-size').querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'More BTC')!);
+    expect(less().disabled).toBe(false);
+    press(less());
+    expect(size()).toBe(smallest);
     expect(less().disabled).toBe(true);
   });
 

@@ -361,7 +361,12 @@ describe('the book’s starting size', () => {
 
   it('lowered one lot below it, the press is refused in words and nothing is asked or sent', async () => {
     draw();
-    await press(bookKey('Less BTC'));
+    // At the venue's smallest order the minus is off; a size typed one lot under it is what is refused.
+    expect(bookKey('Less BTC').disabled).toBe(true);
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(bookSize(), '0.00016');
+      bookSize().dispatchEvent(new Event('input', { bubbles: true }));
+    });
     expect(bookSize().value).toBe('0.00016');
     await press(price('62,499'));
     expect(ticket().querySelector('[data-code="trade.below_min_notional"]')?.textContent).toBe(
