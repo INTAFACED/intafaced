@@ -27,7 +27,7 @@ type StoredPrint = TradePrint & { readonly side?: 'buy' | 'sell' };
  * holds a balance, and never puts order ids on the wire — `tradePrintFromFill`
  * is the strip.
  *
- * ── Recent buffer, not a book ───────────────────────────────────────────────
+ * ── Recent buffer, not a book
  *
  * Depth needs a sequenced book. Trades do not: each print stands alone and
  * `sequence` is only a dedupe key. On connect we replay the last N prints for
@@ -36,7 +36,7 @@ type StoredPrint = TradePrint & { readonly side?: 'buy' | 'sell' };
  * Unwatched markets store nothing — otherwise every `orderFilled` on the bus
  * would pin memory forever for markets nobody opened.
  *
- * ── Empty ≠ zero ────────────────────────────────────────────────────────────
+ * ── Empty ≠ zero
  *
  * An unseeded tape, a matching 404, or a seed failure is **absence**. Emitting
  * `{ trades: [] }` (or a JSON `[]`) would let a client treat that as a live
@@ -44,7 +44,7 @@ type StoredPrint = TradePrint & { readonly side?: 'buy' | 'sell' };
  * real `TradePrint` exists. Unknown markets stay a typed close. Never invent
  * prints or mids.
  *
- * ── Backpressure ────────────────────────────────────────────────────────────
+ * ── Backpressure
  *
  * Same policy as depth, simpler: over the high-water mark a print is dropped
  * (a tape that misses a print is still a valid tape; the next one is not a

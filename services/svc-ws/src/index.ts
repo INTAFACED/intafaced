@@ -69,7 +69,7 @@ registerProcessHooks(
 /**
  * svc-ws — live public market data (§5.2 ws.gateway).
  *
- * ── Why this is its own service ─────────────────────────────────────────
+ * ── Why this is its own service
  *
  * The two other candidates both fail the same test.
  *

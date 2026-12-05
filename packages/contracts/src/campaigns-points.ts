@@ -5,8 +5,6 @@ import { asset, campaignDecimal, id, iso } from './campaigns-base.js';
 export const POINTS_TIER_OWNER_QUESTION =
   'Should a loyalty tier be reached on points, and with which thresholds and point values? Until the owner decides, tiers are reached on spend only.';
 
-// ── Points programme (CM-rewards-hub-04, J-campaigns-15) ───────────────────────────────────────────────────────────
-
 /**
  * The owner question the points programme waits on, in plain words. Until the owner answers it, every press that would
  * earn, spend, expire, release, redeem or convert points refuses `owner.decision` naming it, and no points are stored.

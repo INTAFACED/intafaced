@@ -26,6 +26,7 @@
  *   GET  /api/v1/venue/orders/by-client-id?owner=&clientOrderId=|clientOrderKey=   the venue's order, by its venue client id or
  *                                                      by the caller's own client id (the key it placed it under)
  *   GET  /api/v1/venue/fills?owner=&since=<ISO>
+ *   GET  /api/v1/venue/withdrawals?owner=              the withdrawals signed through this door, each as the venue reports it (J-wallet-08 #2)
  *   GET  /api/v1/venue/withdrawals/:nonce?owner=
  *   GET  /api/v1/venue/withdrawal-terms?owner=&asset=   the venue's published withdrawal fee, network fee and arrival time (J-bank-31 #3)
  *   GET  /api/v1/venue/deposits?owner=                 the on-chain deposits the venue has seen: confirming, credited or not (J-dex-protocol-05 #2)
@@ -912,6 +913,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no deposit list' });
       return venue.deposits(a);
     },
+    '/api/v1/venue/withdrawals': async (d, _q, { account: a, principal }) => signedWithdrawalsAsVenueReports(d, principal, a),
     // J-portfolio-06 #3: the credits into the account from outside it (deposits, transfers in); a venue that publishes none refuses not_offered.
     '/api/v1/venue/arrivals': async (d, _q, { account: a }) => {
       const venue = await d.venue();
@@ -1159,6 +1161,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     '/api/v1/venue/orders/by-client-id',
     '/api/v1/venue/fills',
     '/api/v1/venue/deposits',
+    '/api/v1/venue/withdrawals',
     '/api/v1/venue/arrivals',
     '/api/v1/venue/withdrawal-terms',
     '/api/v1/venue/deposit-routes',
@@ -1567,4 +1570,22 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       return (await r.doorOfAction(principal, key)).orderByKey(principal, key);
     });
   });
+}
+
+/**
+ * J-wallet-08 #1 #2: the person's withdrawals from the account, each as the venue reports it now (status, hash, the venue's
+ * fee and the network fee, or "not known"), newest first. The venue keeps no list of them: the withdrawals signed through
+ * the door are our record of which exist, and one the venue never took is left out. `askedAt` is when the person asked
+ * for it, for a venue that reports no time of its own. A venue read that fails fails the whole list, never a list with one
+ * missing; the list is as fresh as its oldest read.
+ */
+async function signedWithdrawalsAsVenueReports(d: UserVenueDoor, principal: Principal, account: UserVenueAccount) {
+  const venue = await d.venue();
+  const signed = await d.signedWithdrawals(principal, account);
+  const reads = await Promise.all(signed.map(async (w) => ({ askedAt: w.askedAt, read: await venue.withdrawal(account, w.nonce) })));
+  const value = reads
+    .flatMap(({ askedAt, read }) => (read.value ? [{ ...read.value, askedAt }] : []))
+    .sort((x, y) => (y.requestedAt ?? y.askedAt).getTime() - (x.requestedAt ?? x.askedAt).getTime());
+  const oldestRead = reads.reduce<Date | null>((oldest, { read }) => (oldest === null || read.asOf < oldest ? read.asOf : oldest), null);
+  return { venueId: venue.venue.id, asOf: oldestRead ?? new Date(), value };
 }

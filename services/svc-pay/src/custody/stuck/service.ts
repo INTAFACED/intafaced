@@ -111,8 +111,6 @@ export class CustodyStuckService {
     this.now = deps.now ?? (() => new Date());
   }
 
-  // ── links, thresholds, queue ─────────────────────────────────────────────────────────────────────────────
-
   /** Ties a withdrawal to the custody wallet (and nonce) it was signed with. The send path calls this; so can an operator. */
   async link(actor: string, input: { withdrawalId: string; walletId: string; nonce?: number }) {
     const [w] = await this.sql`SELECT 1 FROM pay.withdrawals WHERE id = ${input.withdrawalId}::uuid`;
@@ -223,8 +221,6 @@ export class CustodyStuckService {
       findings,
     };
   }
-
-  // ── boost, replace, drop ─────────────────────────────────────────────────────────────────────────────────
 
   private async actionRow(where: { id?: string; key?: string }): Promise<ActionRow | undefined> {
     const [r] = await this.sql<ActionRow[]>`
@@ -367,8 +363,6 @@ export class CustodyStuckService {
     return this.actionView(row);
   }
 
-  // ── cancel before broadcast ──────────────────────────────────────────────────────────────────────────────
-
   /**
    * An operator cancels a customer's withdrawal before any send attempt (W-withdraw-07), through the customer's own cancel: a
    * held one only when its dispatch journal proves nothing was sent; one that may have been sent, or was sent, is refused there.
@@ -388,8 +382,6 @@ export class CustodyStuckService {
       .sql`INSERT INTO pay.custody_tx_notes (withdrawal_id, note, author) VALUES (${withdrawalId}::uuid, 'Canceled by an operator before broadcast', ${actor})`;
     return { withdrawalId, canceled: true };
   }
-
-  // ── reverse after a dropped transaction ──────────────────────────────────────────────────────────────────
 
   async requestReverse(
     actor: string,
