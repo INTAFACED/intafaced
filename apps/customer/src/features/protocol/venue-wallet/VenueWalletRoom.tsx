@@ -80,7 +80,7 @@ export function depositStatusText(deposit: VenueDeposit, t: T): string {
  * once the venue says so, null while it confirms or isn't listed yet. Never from the free balance, which also moves
  * when an order locks or releases money, a fill lands or another deposit is credited.
  */
-export function depositOutcome(
+function depositOutcome(
   deposits: readonly VenueDeposit[],
   hash: string,
 ): { status: 'credited' } | { status: 'not_credited'; belowMinimum: boolean } | null {
