@@ -11,7 +11,7 @@ import { recordedVenueAccount, type RecordedVenueAccount } from '../../../shared
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const OWNER = '0x1111111111111111111111111111111111111111';
-const { preview, venue } = vi.hoisted(() => {
+const { preview, createSpotOrder, cancelSpotOrder, venue } = vi.hoisted(() => {
   // TEST: the venue takes every order asked of it; its fees read as not known; a buy carries no builder fee.
   const preview = vi.fn(async (_owner: string, intent: { symbol: string; amount: string }) => ({
     ok: true,
@@ -29,10 +29,15 @@ const { preview, venue } = vi.hoisted(() => {
     },
   }));
   const down = async () => ({ ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' });
+  const createSpotOrder = vi.fn(down);
+  const cancelSpotOrder = vi.fn(down);
+  const doors: Record<string, unknown> = { preview, createSpotOrder, cancelSpotOrder };
   return {
     preview,
+    createSpotOrder,
+    cancelSpotOrder,
     venue: new Proxy({} as Record<string, unknown>, {
-      get: (_, name) => (name === 'preview' ? preview : name === 'then' ? undefined : down),
+      get: (_, name) => (typeof name === 'string' && name in doors ? doors[name] : name === 'then' ? undefined : down),
     }),
   };
 });
@@ -114,14 +119,24 @@ afterEach(() => {
 });
 
 async function ticket(
-  over: { side?: 'buy' | 'sell'; type?: 'limit' | 'market'; worst?: string; bid?: string; ask?: string; sizeUnit?: 'base' | 'quote' } = {},
+  over: {
+    side?: 'buy' | 'sell';
+    type?: 'limit' | 'market';
+    tif?: 'GTC' | 'GTD';
+    expireAt?: string;
+    worst?: string;
+    bid?: string;
+    ask?: string;
+    sizeUnit?: 'base' | 'quote';
+  } = {},
 ) {
   await act(async () =>
     root.render(
       <VenueSideForm
         side={over.side ?? 'buy'}
         type={over.type ?? 'limit'}
-        tif="GTC"
+        tif={over.tif ?? 'GTC'}
+        expireAt={over.expireAt ?? null}
         protectionBps="500"
         market={market}
         status={status}
@@ -183,6 +198,35 @@ describe('the review is cancelled while Confirm asks the venue again', () => {
     });
     // Every step Confirm would take after the preview (signing, then the send) runs on promises: let them all settle.
     for (let turn = 0; turn < 10; turn += 1) await act(async () => undefined);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('withdraws a good-till-date order our engine took while Cancel was pressed, so it is not left listed', async () => {
+    run.mockClear();
+    cancelSpotOrder.mockClear();
+    await ticket({ tif: 'GTD', expireAt: '2099-01-01T00:00:00.000Z' });
+    await type('Price', '60000');
+    await type('Amount', '0.001');
+    await vi.waitFor(() => expect(go().disabled).toBe(false));
+    await act(async () => go().click());
+    await vi.waitFor(() => expect(button('Confirm buy')).toBeDefined());
+
+    // Our engine is slow to answer: it takes the order only after the trader pressed Cancel.
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    createSpotOrder.mockImplementationOnce(async () => {
+      await gate;
+      return { ok: true, data: { restsOn: 'engine', conditional: { id: 'TEST-gtd-1' }, reused: false, entry: null } } as never;
+    });
+    await act(async () => button('Confirm buy')!.click());
+    await vi.waitFor(() => expect(createSpotOrder).toHaveBeenCalledTimes(1));
+    await act(async () => button('Cancel')!.click());
+    await act(async () => {
+      release();
+      await gate;
+    });
+    for (let turn = 0; turn < 10; turn += 1) await act(async () => undefined);
+    expect(cancelSpotOrder).toHaveBeenCalledWith('TEST-gtd-1');
     expect(run).not.toHaveBeenCalled();
   });
 });
