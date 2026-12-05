@@ -88,23 +88,22 @@ export const mainSeries = (drawn) =>
   drawn.series.find((s) => s.pane === 0 && (s.type === 'Line' || s.type === 'Area'));
 
 /**
- * Whether two colours are the same colour as the browser paints them (`#a6d94e` and `rgb(166, 217, 78)` are), each painted
- * on one pixel and read back.
+ * Whether two colours are the same colour as the browser resolves them (`#a6d94e` and `rgb(166, 217, 78)` are).
  */
 export function sameColour(page, a, b) {
   return page.evaluate(
     ([x, y]) => {
-      const paint = (colour) => {
-        const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = 1;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        ctx.clearRect(0, 0, 1, 1);
-        ctx.fillStyle = 'rgba(1, 2, 3, 0.5)';
-        ctx.fillStyle = colour;
-        ctx.fillRect(0, 0, 1, 1);
-        return [...ctx.getImageData(0, 0, 1, 1).data].join(',');
+      // The colour as the browser resolves it on an element; a value it cannot read leaves the element's colour unset.
+      const resolve = (colour) => {
+        const probe = document.createElement('span');
+        probe.style.color = colour;
+        if (probe.style.color === '') return null;
+        document.body.append(probe);
+        const resolved = getComputedStyle(probe).color;
+        probe.remove();
+        return resolved;
       };
-      return paint(x) === paint(y);
+      return resolve(x) !== null && resolve(x) === resolve(y);
     },
     [a, b],
   );
