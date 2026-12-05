@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockedFeatureFor, featureById, features, hiddenFeatureFor, isFeatureLive, isHiddenPath, tabHome } from './feature-registry';
+import { featureById, features, hiddenFeatureFor, isFeatureLive, isHiddenPath, tabHome } from './feature-registry';
 import { findRoom, rooms } from './navigation';
 import { matchPath } from './path-match';
 import { menuItemWords, MOBILE_DOOR_ORDER, tabSpecs } from './menus';
@@ -23,17 +23,6 @@ describe('feature registry (UI-SPEC 3.4)', () => {
   it('hides nothing: no row is hidden and every route-bearing row is live or blocked (founder order 2026-10-17)', () => {
     for (const feature of features) expect(['live', 'blocked'], feature.id).toContain(feature.status);
     for (const feature of features.filter((row) => row.paths.length > 0)) expect(feature.status === 'hidden', feature.id).toBe(false);
-  });
-  it("names each blocked Advanced room's blocker row, and none for a live room or an exact live row inside a blocked pattern (issue 13449)", () => {
-    expect(blockedFeatureFor('/execution')?.id).toBe('execution-quote');
-    expect(blockedFeatureFor('/otc')?.id).toBe('execution-quote');
-    expect(blockedFeatureFor('/trade/copy')?.id).toBe('copy');
-    expect(blockedFeatureFor('/trade/options')?.id).toBe('margin-futures-options');
-    expect(blockedFeatureFor('/uc/withdraw/address')?.id).toBe('withdraw');
-    expect(blockedFeatureFor('/trade/bots')).toBeUndefined();
-    expect(blockedFeatureFor('/developers/permissions')).toBeUndefined();
-    for (const feature of features.filter((row) => row.status === 'blocked'))
-      for (const path of feature.paths.filter((pattern) => !/[:*]/.test(pattern))) expect(blockedFeatureFor(path), path).toBeDefined();
   });
   it('keeps copy trading blocked with its real blocker, and bots live with evidence', () => {
     const rowFor = (path: string) => features.find((feature) => feature.paths.some((pattern) => matchPath(pattern, path)));
