@@ -175,7 +175,7 @@ function plant(
   execFileSync('git', ['init', '-q', '-b', 'main', work]);
   git('config', 'user.email', 't@example.invalid');
   git('config', 'user.name', 't');
-  for (const f of ['.githooks/pre-push', 'tooling/scripts/pre-push-changed.mjs', ...copy]) {
+  for (const f of ['.githooks/pre-push', 'tooling/scripts/pre-push-changed.mjs', 'tooling/scripts/local-jobs.mjs', ...copy]) {
     mkdirSync(dirname(join(work, f)), { recursive: true });
     copyFileSync(join(ROOT, f), join(work, f));
   }
@@ -581,5 +581,117 @@ test('the recorded-calls check lets a push go when its test only timed out, and 
     } finally {
       red.done();
     }
+  }
+});
+
+// project-state#4355: the rest of t3code's check:changed. Over 3-5 Dec 2026, 19 first pushes failed CI's typecheck and 26
+// a unit test that the builder had not run, each a CI round.
+test("a push's changed packages are typechecked and the vitest files beside its changed files run, never a database one", () => {
+  const workspaces = [
+    { dir: 'services/svc-x', json: { name: '@intafaced/svc-x', scripts: { typecheck: 'tsc', test: 'vitest run' } } },
+    {
+      dir: 'apps/customer',
+      json: { name: '@intafaced/customer', scripts: { typecheck: 'tsc', test: 'node ../../tooling/vitest/run-all.mjs vite.config.ts' } },
+    },
+    { dir: 'packages/untouched', json: { name: '@intafaced/untouched', scripts: { typecheck: 'tsc', test: 'vitest run' } } },
+  ];
+  const folders = {
+    'services/svc-x/src': ['a.ts', 'a.test.ts', 'a.pg.test.ts', 'a.db.test.ts', 'ab.test.ts', 'b.ts'],
+    'apps/customer/src/screens': ['Row.tsx', 'Row.render.test.tsx', 'row-copy.ts'],
+  };
+  const changed = ['services/svc-x/src/a.ts', 'services/svc-x/src/b.ts', 'apps/customer/src/screens/Row.tsx', 'apps/customer/README.md'];
+  const checks = plan({
+    changed,
+    present: changed,
+    formatExts: [],
+    registries: [],
+    has: all,
+    workspaces,
+    siblings: (d) => folders[d] ?? [],
+    jobs: 2,
+  });
+  const typecheck = checks.find((c) => c.id === 'typecheck');
+  assert.deepEqual(typecheck.cmd, [
+    'node_modules/.bin/turbo',
+    'run',
+    'typecheck',
+    '--output-logs=errors-only',
+    '--concurrency=2',
+    '--filter=@intafaced/svc-x',
+    '--filter=@intafaced/customer',
+  ]);
+  assert.match(typecheck.fix, /^fix each type error named above; check again: pnpm turbo run typecheck --filter=@intafaced\/svc-x/);
+  const units = checks.filter((c) => c.id.startsWith('unit tests'));
+  assert.deepEqual(
+    units.map((c) => [c.id, c.cwd, c.build, ...c.cmd]),
+    [
+      ['unit tests (@intafaced/svc-x)', 'services/svc-x', '@intafaced/svc-x', 'node_modules/.bin/vitest', 'run', 'src/a.test.ts'],
+      [
+        'unit tests (@intafaced/customer)',
+        'apps/customer',
+        '@intafaced/customer',
+        'node_modules/.bin/vitest',
+        'run',
+        'src/screens/Row.render.test.tsx',
+      ],
+    ],
+  );
+  // A changed test file runs itself; a database one is CI's; without this worktree's install nothing runs; unset, turbo keeps its own concurrency.
+  const only = (files, has = all, jobs = null) =>
+    plan({ changed: files, present: files, formatExts: [], registries: [], has, workspaces, siblings: (d) => folders[d] ?? [], jobs });
+  assert.deepEqual(
+    only(['services/svc-x/src/ab.test.ts'])
+      .find((c) => c.id.startsWith('unit tests'))
+      .cmd.slice(2),
+    ['src/ab.test.ts'],
+  );
+  assert.ok(!only(['services/svc-x/src/a.pg.test.ts']).some((c) => c.id.startsWith('unit tests')));
+  assert.deepEqual(
+    only(['services/svc-x/src/a.ts'], (f) => !f.startsWith('node_modules/') && !f.includes('/node_modules/')),
+    [],
+  );
+  assert.ok(
+    !only(['services/svc-x/src/a.ts'])
+      .find((c) => c.id === 'typecheck')
+      .cmd.some((a) => a.startsWith('--concurrency')),
+  );
+  assert.ok(!only(['apps/customer/README.md']).some((c) => c.id === 'typecheck' || c.id.startsWith('unit tests')));
+});
+
+test('a push whose changed package fails its typecheck or a test beside the change is refused, each named with its fix; a clean one goes through', () => {
+  const plantWith = (turbo, vitest) =>
+    plant('exit 0', {
+      base: {
+        'services/svc-x/package.json': JSON.stringify({ name: '@intafaced/svc-x', scripts: { typecheck: 'tsc', test: 'vitest run' } }),
+        'services/svc-x/src/a.ts': 'export const a = 1;\n',
+        'services/svc-x/src/a.test.ts': "it('a', () => {});\n",
+      },
+      change: { 'services/svc-x/src/a.ts': "export const a = 'one';\n" },
+      bins: { 'node_modules/.bin/turbo': turbo, 'services/svc-x/node_modules/.bin/vitest': vitest },
+    });
+  const red = plantWith(
+    'case "$*" in *typecheck*) echo "@intafaced/svc-x:typecheck: src/a.ts(1,14): error TS2322: planted"; exit 1;; esac; exit 0',
+    'echo "FAIL  src/a.test.ts > a: planted"; exit 1',
+  );
+  try {
+    const r = red.push();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /✖ typecheck failed — push refused/);
+    assert.match(r.out, /error TS2322: planted/);
+    assert.match(r.out, /Fix: fix each type error named above; check again: pnpm turbo run typecheck --filter=@intafaced\/svc-x/);
+    assert.match(r.out, /✖ unit tests \(@intafaced\/svc-x\) failed — push refused/);
+    assert.match(r.out, /FAIL {2}src\/a\.test\.ts > a: planted/);
+    assert.match(r.out, /check again: pnpm --filter @intafaced\/svc-x exec vitest run src\/a\.test\.ts/);
+  } finally {
+    red.done();
+  }
+  const green = plantWith('exit 0', 'exit 0');
+  try {
+    const r = green.push();
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /typecheck pass/);
+    assert.match(r.out, /unit tests \(@intafaced\/svc-x\) pass/);
+  } finally {
+    green.done();
   }
 });
