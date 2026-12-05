@@ -4,8 +4,6 @@
  * inside (and the desk's dialogs, drawn in place) takes it. The volume bars are the same pair, dimmed.
  */
 .pd[data-accessible-colours='on'] {
-  --lit-down: var(--lit-link-2);
-  --lit-down-text: var(--lit-link-2);
   --if-vol-up: color-mix(in srgb, var(--if-up) 45%, var(--lit-page));
   --if-vol-down: color-mix(in srgb, var(--if-down) 45%, var(--lit-page));
 }

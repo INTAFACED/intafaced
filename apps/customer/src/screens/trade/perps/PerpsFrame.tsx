@@ -1521,7 +1521,7 @@ function TopBar({
           <Button
             tone="bare"
             className="topbar-icon"
-            aria-label={full ? t('Leave full screen') : t('Full screen')}
+            aria-label={t('Full screen')}
             title={full ? t('Leave full screen') : t('Full screen')}
             onClick={toggle}
           >
