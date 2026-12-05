@@ -384,6 +384,53 @@ test('a fix/<n> push for a bug issue that changes no test file is refused, named
   }
 });
 
+test('a fix/<n> push whose every changed test imports what only the fix adds is refused, named, with its fix; one test that loads on main lets it through', () => {
+  const copy = [...BUG_TEST, 'tooling/scripts/pre-push-bug-imports.mjs'];
+  const base = { 'src/a.mjs': 'export const a = 1;\n' };
+  const red = plant('exit 0', {
+    copy,
+    base,
+    branch: 'fix/123',
+    change: {
+      'src/a.mjs': "export const a = 2;\nexport { fresh } from './fresh.mjs';\n",
+      'src/fresh.mjs': 'export const fresh = 1;\n',
+      'src/a.test.mjs': "import { test } from 'node:test';\nimport { fresh } from './fresh.mjs';\n",
+    },
+    gh: issueAnswer(['bug']),
+  });
+  try {
+    const r = red.push();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /no test this fix for #123 changes loads on the code before the fix/);
+    assert.match(r.out, /`src\/a\.test\.mjs` imports `\.\/fresh\.mjs`, a module only this fix adds \(TS2307\)/);
+    assert.match(r.out, /Fix: at least one changed test must load on main/);
+    assert.match(r.out, /- bug test\n/);
+    assert.match(red.ghCalls(), /repos\/INTAFACED\/intafaced\/issues\/123/);
+  } finally {
+    red.done();
+  }
+  const green = plant('exit 0', {
+    copy,
+    base,
+    branch: 'fix/123',
+    change: {
+      'src/a.mjs': 'export const a = 2;\n',
+      'src/fresh.mjs': 'export const fresh = 1;\n',
+      'src/a.test.mjs': "import { test } from 'node:test';\nimport { fresh } from './fresh.mjs';\n",
+      'src/b.test.mjs': "import { test } from 'node:test';\nimport { a } from './a.mjs';\n",
+    },
+    gh: issueAnswer(['bug']),
+  });
+  try {
+    const r = green.push();
+    assert.equal(r.code, 0, r.out);
+    // Nothing found, so GitHub is not asked.
+    assert.equal(green.ghCalls(), '');
+  } finally {
+    green.done();
+  }
+});
+
 test('a fix/<n> push for a bug issue that only regenerates the journey list goes through without asking GitHub; with untested code it is refused', () => {
   const base = { 'docs/roadmap/journeys.json': '[]\n', 'docs/roadmap/slices.json': '[]\n' };
   const green = plant('exit 0', {
