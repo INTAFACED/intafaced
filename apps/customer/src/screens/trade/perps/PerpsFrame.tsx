@@ -154,13 +154,16 @@ export function PerpsFrame(parts: DeskParts) {
   const ordersPlace = ordersPlaceOf(path);
   const ordersTitle = useVenueOrdersTitle(path);
   const beforeOrders = useRef<string | null>(null);
-  useWhenSet(ordersPlace ? 'orders' : place === null ? 'desk' : null, (where) =>
+  useWhenSet(ordersPlace ? 'orders' : place === null ? 'desk' : null, (where) => {
     setState((held) => {
       if (where === 'orders' && !holdsOrders(activeLayout(held).desk)) beforeOrders.current = held.active;
       const next = where === 'orders' ? showingOrders(held, t('Orders layout'), markets) : leavingOrders(held, beforeOrders.current);
       return next.active === held.active ? next : showing(moveTo(held, next, deskMarket).state, deskMarket);
-    }),
-  );
+    });
+    const here = location.pathname + location.search + location.hash;
+    const shownId = book.view().layouts?.active;
+    if (where === 'orders' && shownId && layoutOf(here) !== null && layoutOf(here) !== shownId) navigate(layoutHref(here, shownId), true);
+  });
   const [positionsAsked] = useState(() => place === 'positions');
   const desk =
     positionsAsked && !shown.panels.some((panel) => panel.type === 'positions') ? addPanel(shown, 'positions', deskMarket) : shown;
@@ -184,13 +187,11 @@ export function PerpsFrame(parts: DeskParts) {
     setDesk(change.desk);
     if (change.order && change.order.symbol !== parts.market.symbol) parts.choose(change.order.symbol);
   };
-  const move = (update: (held: PerpLayouts) => PerpLayouts, how: 'push' | 'replace' | 'follow' = 'push') => {
+  const move = (update: (held: PerpLayouts) => PerpLayouts, how: 'push' | 'replace' = 'push') => {
     const left = state.active;
     const { state: moved, order } = moveTo(state, update(state), deskMarket);
-    const next = how === 'follow' ? showing(moved, deskMarket) : moved;
-    setState(next);
-    if (how === 'follow') return void setLost(false);
-    const shownId = book.view().layouts?.active ?? next.active;
+    setState(moved);
+    const shownId = book.view().layouts?.active ?? moved.active;
     const here = () => location.pathname + location.search + location.hash;
     if (shownId !== left && how === 'push' && layoutOf(here()) === null) navigate(layoutHref(here(), left), true);
     const chosen = order !== null && parts.perps.some((m) => m.symbol === order.symbol);
@@ -201,10 +202,16 @@ export function PerpsFrame(parts: DeskParts) {
   };
   const [lost, setLost] = useState(false);
   const asked = layoutOf(address);
-  useWhenSet(asked !== null && asked !== state.active ? asked : null, (id) => {
-    if (state.layouts.some((one) => one.id === id)) return move((held) => switchTo(held, id), 'follow');
+  useWhenSet(asked !== null && asked !== state.active ? asked : null, () => {
+    const here = location.pathname + location.search + location.hash;
+    const id = layoutOf(here);
+    const now = book.view().layouts ?? state;
+    if (id === null || id === now.active) return;
+    setLost(false);
+    if (now.layouts.some((one) => one.id === id))
+      return setState((held) => showing(moveTo(held, switchTo(held, id), deskMarket).state, deskMarket));
     setLost(!Object.values(drawnAs).includes(id));
-    navigate(layoutHref(location.pathname + location.search + location.hash, state.active), true);
+    navigate(layoutHref(here, now.active), true);
   });
   const [adding, setAdding] = useState(false);
   const keyed = useRef<Keyed>({ back: null, focusFirst: false, first: null });
