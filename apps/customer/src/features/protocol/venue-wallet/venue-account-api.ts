@@ -44,7 +44,6 @@ export function createVenueAccountApi(api: ApiClient) {
     status: (signal?: AbortSignal) => api.rest('/venue/status', venueStatusSchema, { signal }),
     balances: (owner: string, signal?: AbortSignal) => api.rest('/venue/balances', venueBalancesSchema, { query: { owner }, signal }),
     deposits: (owner: string, signal?: AbortSignal) => api.rest('/venue/deposits', venueDepositsSchema, { query: { owner }, signal }),
-    /** Every withdrawal the person signed from the account, as the venue reports each (J-wallet-08 #2). */
     withdrawals: (owner: string, signal?: AbortSignal) =>
       api.rest('/venue/withdrawals', venueWithdrawalsSchema, { query: { owner }, signal }),
     withdrawal: (owner: string, nonce: string, signal?: AbortSignal) =>

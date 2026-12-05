@@ -118,7 +118,7 @@ describe('Activity: venue withdrawals (#13167)', () => {
     // The venue reports no time and no hash yet: the time the person asked, its nonce as the reference, "not known".
     expect(pending!.getAttribute('data-ref')).toBe('1764550800000');
     expect(pending!.querySelector('[data-testid="money-act__sub"]')?.textContent).toBe(
-      `To ${DEST} · Hash not known yet · Venue fee not known · Network fee 0.2 USDC`,
+      `To ${DEST} · Hash not reported by the venue · Venue fee not known · Network fee 0.2 USDC`,
     );
     expect(pending!.querySelector('[data-testid="money-act__status"]')?.textContent).toBe('Pending');
     expect(pending!.querySelector('[data-testid="money-act__time"] time')?.getAttribute('datetime')).toBe('2026-12-01T01:00:00.000Z');

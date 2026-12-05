@@ -453,7 +453,7 @@ const WITHDRAWAL_STATE = { pending: 'pending', done: 'completed', failed: 'faile
 >;
 
 /**
- * The venue's withdrawals out of the account (J-wallet-08 #1 #2, #13167): one line each, at the time the venue took it, or
+ * The venue's withdrawals out of the account (J-wallet-08 #1 #2): one line each, at the time the venue took it, or
  * when the person asked for it where the venue reports none; its reference is the chain transaction that paid it, or the
  * signed withdrawal's nonce until the venue reports one.
  */

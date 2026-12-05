@@ -72,7 +72,7 @@ export const sourcesCopy = defineCopy('money.activity-sources', {
   'Network fee {amount} {asset}': 'Network fee {amount} {asset}',
   'Network fee not known': 'Network fee not known',
   'Hash {hash}': 'Hash {hash}',
-  'Hash not known': 'Hash not known yet',
+  'Hash not known': 'Hash not reported by the venue',
   Pending: 'Pending',
   Deposit: 'Deposit',
   Withdrawal: 'Withdrawal',

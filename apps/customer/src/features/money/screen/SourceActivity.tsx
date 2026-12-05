@@ -171,9 +171,7 @@ function Sources({
         data: {
           fills: fills.data.value,
           deposits: deposits.ok ? deposits.data.value : [],
-          // #13167: a venue with no deposit list says so beside the list, never reads as "no deposits".
           depositsOffered: deposits.ok,
-          // A failed withdrawals read keeps the fills on screen and says beside them that withdrawals weren't read.
           withdrawals: withdrawals.ok ? withdrawals.data.value : null,
           conversions: conversions.ok ? conversions.data.conversions : [],
           orders: orders.data,
@@ -489,7 +487,6 @@ function subOf(line: SourceLine, t: T): string | null {
     case 'confirming':
       return null;
     case 'withdrawal': {
-      // J-wallet-08 #2: where it went, the hash that paid it, the venue's fee and the network fee, or "not known".
       const parts: string[] = [];
       if (detail.destination) parts.push(t('To {address}', { address: detail.destination }));
       parts.push(detail.txHash ? t('Hash {hash}', { hash: detail.txHash }) : t('Hash not known'));
