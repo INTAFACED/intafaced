@@ -22,6 +22,10 @@ export function sizingPrice(type: 'limit' | 'market', side: 'buy' | 'sell', pric
   return bid !== null && best !== null && (worst === null || best > worst) ? bid : price;
 }
 
+export function smallestSize(price: string | null, lot: string, minNotional: string | null): string {
+  return price === null || positive(price) === null ? lot : smallestOrder(price, lot, positive(minNotional), price).minSize;
+}
+
 /**
  * The size a typed value buys at `price`. `worthAt` is the price the venue values the order at for its smallest order
  * (`valuedAt`: a buy above the best ask is worth what it fills at); it is `price` when not given. The smallest order is

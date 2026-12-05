@@ -108,6 +108,10 @@ const ABSTRACTION_MODE: Readonly<Record<string, VenueAccountMode>> = {
   portfolioMargin: 'portfolio_margin',
 };
 
+/** How many intervals one read of an older candle page covers at least. */
+const OLDER_CANDLES_SPAN = 720;
+/** The most reads one older page takes: together they span more than the 5,000 candles the venue keeps. */
+const OLDER_CANDLES_READS = 8;
 /** The candle intervals `candleSnapshot` takes among ours: it has no 6h. */
 const HL_CANDLE_INTERVALS: ReadonlySet<VenueCandleInterval> = new Set([
   '1m',
@@ -463,8 +467,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   /**
-   * `UserVenue.spotDays`: every listed spot pair's 24h volumes in its base asset (`dayBaseVlm`) and its quote asset
-   * (`dayNtlVlm`) from `spotMetaAndAssetCtxs`, the venue's own rolling day, in one read for every pair. Each context names
+   * `UserVenue.spotDays`: every listed spot pair's price 24 hours ago (`prevDayPx`) and its 24h volumes in its base asset
+   * (`dayBaseVlm`) and its quote asset (`dayNtlVlm`) from `spotMetaAndAssetCtxs`, the venue's own rolling day, in one read for every pair. Each context names
    * its own pair (`coin`); a pair we do not list is left out. The venue publishes no day's high or low, so none is sent
    * (`recentTrades` answers only the newest 10 trades, never a whole day).
    */
@@ -478,7 +482,11 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const ctx = obj(raw, 'spot asset ctx');
       const m = typeof ctx.coin === 'string' ? byCoin.get(ctx.coin) : undefined;
       if (!m || m.kind !== 'spot') continue;
-      const published = { baseVolume: optional(ctx.dayBaseVlm, 'dayBaseVlm'), volume: optional(ctx.dayNtlVlm, 'dayNtlVlm') };
+      const published = {
+        openPrice: optional(ctx.prevDayPx, 'prevDayPx'),
+        baseVolume: optional(ctx.dayBaseVlm, 'dayBaseVlm'),
+        volume: optional(ctx.dayNtlVlm, 'dayNtlVlm'),
+      };
       const day: VenueSpotDay = { symbol: m.symbol };
       for (const [key, value] of Object.entries(published)) if (value !== undefined) Object.assign(day, { [key]: value });
       list.push(day);
@@ -538,39 +546,50 @@ export abstract class HyperliquidReads extends HyperliquidCore {
 
   /**
    * `UserVenue.candles`: the venue's own candles on `symbol` (`candleSnapshot`), oldest first, the newest `limit` of them
-   * (from `since` when given). An interval the venue does not publish (6h) is refused `not_offered`; `unknown_market`
+   * (from `since` when given, opening before `openBefore` when given). An older page
+   * steps past intervals with no print until the venue holds nothing more. An interval the venue does not publish (6h) is refused `not_offered`; `unknown_market`
    * for a symbol it does not list.
    */
   async candles(
     symbol: string,
     interval: VenueCandleInterval,
-    query: number | { readonly limit: number; readonly since?: Date },
+    query: number | { readonly limit: number; readonly since?: Date; readonly openBefore?: Date },
   ): Promise<AsOf<readonly VenueCandle[]>> {
-    const { limit, since } = typeof query === 'number' ? { limit: query, since: undefined } : query;
+    const { limit, since, openBefore } = typeof query === 'number' ? { limit: query, since: undefined, openBefore: undefined } : query;
     if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError(`candle limit must be a whole number above 0, not ${limit}`);
     if (!HL_CANDLE_INTERVALS.has(interval)) throw refusal(this.venue.id, 'not_offered', `this venue publishes no ${interval} candles`);
     const m = await this.market(symbol);
     const stepMs = VENUE_CANDLE_INTERVALS[interval] * 1000;
     // The window ends where the current candle ends, not at this millisecond, so every desk asking within one candle asks
     // the same read and shares it (`shareReads`); the venue answers only candles that have opened.
-    const endTime = (Math.floor(this.clock().getTime() / stepMs) + 1) * stepMs - 1;
-    const startTime = since ? since.getTime() : endTime + 1 - limit * stepMs;
-    const rows = arr(
-      await this.info({ type: 'candleSnapshot', req: { coin: m.coin, interval, startTime, endTime } }),
-      'candleSnapshot',
-    ).flatMap((raw) => {
-      const c = obj(raw, 'candleSnapshot[]');
-      // An interval with no print is not a candle (`VenueCandle`): the venue sends one with n 0, which the chart carries over.
-      if (c.n === 0) return [];
-      return {
-        openAt: new Date(int(c.t, 't')),
-        openPrice: amt(c.o, 'o'),
-        highPrice: amt(c.h, 'h'),
-        lowPrice: amt(c.l, 'l'),
-        closePrice: amt(c.c, 'c'),
-        baseVolume: amt(c.v, 'v'),
-      };
-    });
+    const now = (Math.floor(this.clock().getTime() / stepMs) + 1) * stepMs;
+    let end = Math.min(openBefore?.getTime() ?? now, now);
+    const span = (openBefore ? Math.max(limit, OLDER_CANDLES_SPAN) : limit) * stepMs;
+    let rows: VenueCandle[] = [];
+    for (let reads = 0; reads < OLDER_CANDLES_READS; reads += 1) {
+      const startTime = since ? since.getTime() : Math.max(0, end - span);
+      const held = arr(
+        await this.info({ type: 'candleSnapshot', req: { coin: m.coin, interval, startTime, endTime: end - 1 } }),
+        'candleSnapshot',
+      );
+      rows = held.flatMap((raw) => {
+        const c = obj(raw, 'candleSnapshot[]');
+        // An interval with no print is not a candle (`VenueCandle`): the venue sends one with n 0, which the chart carries over.
+        if (c.n === 0) return [];
+        const openAt = new Date(int(c.t, 't'));
+        if (openBefore && openAt >= openBefore) return [];
+        return {
+          openAt,
+          openPrice: amt(c.o, 'o'),
+          highPrice: amt(c.h, 'h'),
+          lowPrice: amt(c.l, 'l'),
+          closePrice: amt(c.c, 'c'),
+          baseVolume: amt(c.v, 'v'),
+        };
+      });
+      if (rows.length > 0 || held.length === 0 || !openBefore || since) break;
+      end = startTime;
+    }
     rows.sort((x, y) => x.openAt.getTime() - y.openAt.getTime());
     return this.asOf(rows.slice(-limit));
   }

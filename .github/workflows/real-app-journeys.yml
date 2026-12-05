@@ -1245,10 +1245,12 @@ jobs:
           fi
           exit "$red"
 
-      # The verdict (tooling/ci/journey-verdict.mjs): every failing step must be on the list by the runbook's rules, and
-      # nothing that passed in the baseline's run may be skipped or missing. It reads the baseline's named run's report,
-      # every finished run on main since (a pass there means the step was built) and the regression issues, GET only; an
-      # input it can't read is red. On a targeted run it judges only the files the run named.
+      # The verdict (tooling/ci/journey-verdict.mjs): on main, every failing step must be on the list by the runbook's
+      # rules, and nothing that passed in the baseline's run may be skipped or missing. It reads the baseline's named
+      # run's report, every finished run on main since (a pass there means the step was built) and the regression issues,
+      # GET only; an input it can't read is red. Off main, it reads none of main's runs: red only for a step in
+      # tooling/ci/proven-steps.json that fails, is skipped or is missing, or a money step (judgeOwn, project-state #4385).
+      # On a targeted run it judges only the files the run named.
       - name: Verdict tests
         if: always() && env.NOTHING != 'true'
         run: node --test tooling/ci/journey-verdict.test.mjs
