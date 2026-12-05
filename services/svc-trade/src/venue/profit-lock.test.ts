@@ -41,6 +41,8 @@ describe('venue Profit lock (J-wallet-26)', () => {
   let now: Date;
   let fills: { realisedPnl: Amount | null; filledAt: Date }[];
   let free: Amount;
+  let spot: Amount;
+  let termsAsked: string[];
   let fee: MaybeKnown<Amount>;
   let down: boolean;
   let refused: boolean;
@@ -53,6 +55,8 @@ describe('venue Profit lock (J-wallet-26)', () => {
     now = new Date('2026-11-25T12:00:00.000Z'); // a Wednesday
     fills = [];
     free = a('5000');
+    spot = a('7');
+    termsAsked = [];
     fee = { known: true, value: a('1') };
     down = false;
     refused = false;
@@ -72,8 +76,18 @@ describe('venue Profit lock (J-wallet-26)', () => {
     const venue = {
       venue: { id: VENUE, displayName: 'TEST venue', proofLevel: 'simulator' },
       fills: async (_acc: unknown, since: Date) => read(fills.filter((f) => f.filledAt.getTime() >= since.getTime())),
-      balances: async () => read([{ asset: 'USDC', free, locked: a('0'), total: free }]),
-      withdrawalTerms: async () => read({ asset: 'USDC', fee, networkFee: { known: false }, arrivalSeconds: null }),
+      // Shaped like Hyperliquid: spot USDC is a balance of its own beside the perpetual account's USDC-PERP, the
+      // asset its account summary names and the one its withdrawals draw on.
+      balances: async () =>
+        read([
+          { asset: 'USDC', free: spot, locked: a('0'), total: spot },
+          { asset: 'USDC-PERP', free, locked: a('0'), total: free },
+        ]),
+      accountSummary: async () => read({ asset: 'USDC-PERP', equity: free, free, usedMargin: a('0'), maintenanceMargin: a('0') }),
+      withdrawalTerms: async (asset: string) => {
+        termsAsked.push(asset);
+        return read({ asset, fee, networkFee: { known: false }, arrivalSeconds: null });
+      },
     };
     locks = new VenueProfitLocks({
       door: { venue: async () => venue as never, account: async (owner: string) => ({ venueId: VENUE, owner, subAccount: null }) } as never,
@@ -141,6 +155,8 @@ describe('venue Profit lock (J-wallet-26)', () => {
     free = a('101');
     view = await locks.get(person, OWNER);
     expect(view.withdrawal).toMatchObject({ amount: '100', cut: true, withdrawable: '100' });
+    // The cap and the fee are the perpetual account's (USDC-PERP), never spot USDC's 7, which the venue won't withdraw.
+    expect(new Set(termsAsked)).toEqual(new Set(['USDC-PERP']));
     expect(filledIn(a('5'), a('0.5'), { known: true, value: a('1') })).toEqual({ amount: 0n, cut: true, withdrawable: 0n });
   });
 
