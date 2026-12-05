@@ -30,6 +30,7 @@ import {
   type VenuePosition,
   type VenueUp,
 } from '../../../features/trade/venue-api';
+import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import {
   AsOfLine,
   BalancesPanel,
@@ -77,7 +78,7 @@ import { BetaMoveQuestion } from '../../../app/BetaMoveQuestion';
 import { betaRooms } from '../../../app/beta-volt';
 import { EntryExits } from './EntryExits';
 import { Ticket, type TicketFill, type TicketHandle } from './VenueTicket';
-import { useDeskView, type DeskEvents } from './desk-view';
+import { limitTimeInForce, ticketTimeInForce, useDeskView, type DeskEvents } from './desk-view';
 import { Blotter, RecentOrders } from './VenueBlotter';
 import { DeskEmpty } from '../perps/desk-empty';
 import { VenueRiskRow, type VenueRiskRowProps } from './VenueRiskRow';
@@ -179,6 +180,11 @@ export interface ChartLayers {
   openOrders: number;
   /** Brings the ticket up on a side; with a fill, its size too, and with a price, a limit order there in review. */
   toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => void;
+  /**
+   * The time in force a limit on `shown` starts on, as Shift+B there would send it: the ticket's chosen one on its own
+   * market, else the saved default. The book's Long limit key shows the best bid under Post only, else the best ask.
+   */
+  limitTif: VenueTimeInForce;
 }
 
 /** The account's record the chart's layers are drawn from. */
@@ -487,7 +493,7 @@ function Contracts({
   const owner = unverified ? null : connected;
   const perps = useOwnRates(listedPerps, owner, status.venue.id);
   const market = perps.find((m) => m.symbol === shownSymbol) ?? perps[0]!;
-  const { hideBalances, events } = useDeskView();
+  const { hideBalances, events, orders: orderDefaults } = useDeskView();
   const reloadAccount = useCallback(() => reloadVenueAccount(owner, { positions: true }), [owner]);
   const entryExits = owner ? <EntryExits owner={owner} /> : null;
   useWhenSet(events ?? null, (desk) => desk.ready());
@@ -501,6 +507,12 @@ function Contracts({
   const needsSession = session.on && session.signing.live === null;
   const flattenKeys = useMemo(() => (owner ? heldKeys(owner) : null), [owner]);
   const [side, setSide] = useState<'buy' | 'sell'>('buy');
+  const [chosenTif, setChosenTif] = useState<VenueTimeInForce | null>(null);
+  const [tifFor, setTifFor] = useState(market.symbol);
+  if (tifFor !== market.symbol) {
+    setTifFor(market.symbol);
+    setChosenTif(null);
+  }
   const ticketRef = useRef<HTMLDivElement | null>(null);
   const openTicket = useRef<(() => void) | null>(null);
   const needTicket = () => flushSync(() => openTicket.current?.());
@@ -619,6 +631,10 @@ function Contracts({
       positionUnread: !positionsAnswered,
       openOrders: ordersNow.filter((o) => o.symbol === shown.symbol).length,
       toTicket: toTicketOn(shown),
+      limitTif:
+        shown.symbol === market.symbol
+          ? ticketTimeInForce(chosenTif, orderDefaults, shown.timeInForce)
+          : limitTimeInForce(orderDefaults, shown.timeInForce),
     };
   };
   const ticket = unverified ? (
@@ -646,6 +662,8 @@ function Contracts({
           side={side}
           setSide={setSide}
           disabled={needsSession}
+          chosenTif={chosenTif}
+          chooseTif={setChosenTif}
           handle={takeTicket}
         />
       ) : null}
