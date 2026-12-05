@@ -18,10 +18,10 @@ import { TradeError, type Market } from './types.js';
  * cancel or an expiry closes the order row and the hold is gone with it: there is no separate release to strand.
  */
 
-export const PAPER_OPTIONS_BALANCE_UNSET = 'trade.paper_options_balance_unset' as const;
-export const PAPER_OPTIONS_BUYING_POWER = 'trade.paper_options_buying_power' as const;
-export const PAPER_OPTION_NO_POSITION = 'trade.paper_option_no_position' as const;
-export const PAPER_OPTION_TERMS_INCOMPLETE = 'trade.paper_option_terms_incomplete' as const;
+const PAPER_OPTIONS_BALANCE_UNSET = 'trade.paper_options_balance_unset' as const;
+const PAPER_OPTIONS_BUYING_POWER = 'trade.paper_options_buying_power' as const;
+const PAPER_OPTION_NO_POSITION = 'trade.paper_option_no_position' as const;
+const PAPER_OPTION_TERMS_INCOMPLETE = 'trade.paper_option_terms_incomplete' as const;
 
 /** Where the underlying's mark at an expiry comes from. Null: not known (yet); the position waits, nothing is invented. */
 export interface PaperOptionMarkSource {
@@ -148,7 +148,7 @@ export interface PaperOptionPlace {
 }
 
 /** A paper option contract's terms, or a refusal by name: a half-listed contract never takes a paper order. */
-export function paperOptionTerms(market: Market): Terms {
+function paperOptionTerms(market: Market): Terms {
   if (!market.paper || market.kind !== 'options' || !market.option || market.contractSize == null || market.contractSize <= 0n) {
     throw new TradeError(`${market.symbol} is not a complete paper option contract`, PAPER_OPTION_TERMS_INCOMPLETE);
   }
@@ -163,7 +163,7 @@ export function paperOptionTerms(market: Market): Terms {
 }
 
 /** The cost of `qty` contracts at `price`: price × qty × contract size, rounded up so a hold never falls short. */
-export function paperOptionCost(price: Amount, qty: Amount, contractSize: Amount): Amount {
+function paperOptionCost(price: Amount, qty: Amount, contractSize: Amount): Amount {
   return mul(mul(price, qty, 'ceil'), contractSize, 'ceil');
 }
 

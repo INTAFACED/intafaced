@@ -45,7 +45,7 @@ export const TRADE_OPTIONS_CATALOGUE = defineProcedure({
 
 const decimalString = z.string().regex(/^-?\d+(\.\d{1,18})?$/, 'a decimal string');
 
-/** The caller's paper options balance (#13806): paper figures only, never a real balance. */
+/** The caller's paper options balance: paper figures only, never a real balance. */
 export const paperOptionsAccountAnswer = z
   .object({
     asset: z.string(),
