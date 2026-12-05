@@ -674,7 +674,7 @@ function VenueExecutions({ ctx }: { ctx: VenueRoomContext }) {
                     <td className="lt-num" data-cell="venue-fee">{`${row.fill.venueFee} ${row.fill.feeAsset}`}</td>
                     <td className="lt-num" data-cell="builder-fee">{`${row.fill.builderFee} ${row.fill.feeAsset}`}</td>
                     <td className="lt-num" data-cell="realised">
-                      {row.fill.realisedPnl === null ? v('Not known') : row.fill.realisedPnl}
+                      {row.fill.realisedPnl ?? '—'}
                     </td>
                     <td>
                       {row.fill.venueClientOrderId ? (

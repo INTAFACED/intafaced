@@ -29,7 +29,7 @@ import { DeskNews } from './DeskNews';
 import { useNewsUnseen } from './desk-news';
 import { collateralOf } from './day-results';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
-import { AccountDailyLoss, AccountEdit, AccountInfo, AccountSheet } from './DeskAccount';
+import { AccountDailyLoss, AccountInfo, AccountPrivacy, AccountSheet } from './DeskAccount';
 import { accountSheetAsked } from './account-sheet-address';
 import { DeskIcon, type DeskIconName } from './desk-icons';
 import { DeskMarkets } from './DeskMarkets';
@@ -1240,7 +1240,7 @@ function LayoutPanel({
       figures={panel.type === 'option-chain' ? <span ref={setBar} /> : undefined}
       tools={
         panel.type === 'account' ? (
-          <AccountEdit container={layer} />
+          <AccountPrivacy />
         ) : panel.type === 'watchlist' || panel.type === 'scanner' || panel.type === 'option-chain' || panel.type === 'positions' ? (
           <span ref={setKeys} />
         ) : undefined
