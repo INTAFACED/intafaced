@@ -313,27 +313,41 @@ export function DailyLossConfirm({
   );
 }
 
-/** What the review shows when svc-trade refused an opening order on a blocking limit: the limit, today's loss and the reset. */
-export function DailyLossRefused({ view }: { view: CountedDailyLoss | null }) {
+/** The two codes svc-trade refuses an opening order with on a blocking daily loss limit; any other refusal is not this sheet's. */
+export type DailyLossRefusalCode = 'trade.daily_loss_limit_reached' | 'trade.daily_loss_unreadable';
+
+export function dailyLossRefusal(code: string | undefined): DailyLossRefusalCode | null {
+  return code === 'trade.daily_loss_limit_reached' || code === 'trade.daily_loss_unreadable' ? code : null;
+}
+
+/**
+ * What the review shows when svc-trade refused an opening order on a blocking limit: the limit, today's loss and the reset;
+ * when today's loss could not be counted (`trade.daily_loss_unreadable`), the limit and that it could not be checked.
+ */
+export function DailyLossRefused({ view, code }: { view: CountedDailyLoss | null; code: DailyLossRefusalCode }) {
   const { t } = dailyLossCopy.useCopy();
   const when = useWhen();
   if (!view || !view.active) return null;
+  const limit = amount(view.active.limit);
   return (
     <section
       role="alert"
       aria-label={t('refusedHeading')}
       data-testid="daily-loss-refused"
+      data-code={code}
       data-resets-at={view.today.resetsAt}
       className="lt-callout lt-stack-tight"
     >
       <h3 className="lt-strong">{t('refusedHeading')}</h3>
       <p>
-        {t('refusedBody', {
-          loss: view.today.loss === null ? '—' : amount(view.today.loss),
-          asset: view.asset,
-          limit: amount(view.active.limit),
-          time: when(view.today.resetsAt),
-        })}
+        {code === 'trade.daily_loss_unreadable'
+          ? t('refusedUnreadable', { limit, asset: view.asset })
+          : t('refusedBody', {
+              loss: view.today.loss === null ? '—' : amount(view.today.loss),
+              asset: view.asset,
+              limit,
+              time: when(view.today.resetsAt),
+            })}
       </p>
     </section>
   );

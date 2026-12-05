@@ -11,7 +11,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { chartValue } from '../../../shared/chart-value';
 import { usePreferences } from '../../../shared/preferences';
-import { useChartOptionsInPlace } from '../../../shared/chart-stage';
+import { removeAfterItsPartsLetGo, useChartOptionsInPlace } from '../../../shared/chart-stage';
 import type { Candle } from '../../../data/types';
 import type { ChartInterval } from './candles';
 import type { ChartApi, ChartHost, ChartSeries } from '../../charts/chart-host';
@@ -31,6 +31,7 @@ import {
   type Marker,
 } from './chart-data';
 import { boxColours } from '../../../shared/box-colours';
+import { tickClearance } from '../../charts/tick-clearance';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 // The library's own objects, as the chart seam types them (charts/chart-host.ts): the same ones `onHost` hands out.
@@ -154,6 +155,10 @@ export interface PriceChartProps {
   bare?: boolean;
   /** How many of the newest candles it opens on; absent, all of them. */
   opensOn?: number;
+  /** Set while the newest bar is out of view: the library's label would show an older bar's price, so it is not drawn. */
+  behind?: boolean;
+  /** Set once no candle is older than the first: a drag back stops there. */
+  stopsAtFirst?: boolean;
 }
 
 /** The price pane's share of the chart's height against the volume pane's 1: three to one, or almost all of it while folded. */
@@ -176,8 +181,8 @@ const VOLUME_OVER = { priceScaleId: 'volume' };
 const VOLUME_FOOT = { scaleMargins: { top: 0.75, bottom: 0 } };
 /** The empty bars after the newest candle. */
 const RIGHT_OFFSET = 6;
-
-const removeAfterItsPartsLetGo = (api: ChartApiLike) => queueMicrotask(() => api.remove());
+/** The axes' type size, as the redesign draws them; the price scale's tick labels keep clear of its tags at it. */
+const AXIS_TYPE = 13;
 
 interface Zone {
   language: string;
@@ -216,6 +221,8 @@ export function PriceChart({
   showVolume = true,
   bare = false,
   opensOn,
+  behind = false,
+  stopsAtFirst = false,
 }: PriceChartProps) {
   const { upColor, accessibleColours, language } = usePreferences();
   const host = useRef<HTMLDivElement>(null);
@@ -278,7 +285,7 @@ export function PriceChart({
           background: { type: 'solid', color: c.bg },
           textColor: c.text,
           fontFamily: getComputedStyle(host.current).fontFamily,
-          fontSize: 13,
+          fontSize: AXIS_TYPE,
           attributionLogo: true,
           panes: { separatorColor: c.line, separatorHoverColor: c.line, enableResize: false },
         },
@@ -343,16 +350,28 @@ export function PriceChart({
     const api = chart.current;
     if (!lib || !api) return;
     const c = readColors(host.current);
-    if (main.current) api.removeSeries(main.current);
+    const replaced = main.current;
+    main.current = null;
+    if (replaced) api.removeSeries(replaced);
     markers.current = null;
     lines.current = [];
     shown.current = null;
-    main.current = api.addSeries(lib[SERIES_KIND[mode]], {
+    const format = priceFormat(tickSize, language);
+    let own: SeriesApi | null = null;
+    const clearance = tickClearance(
+      () => (own && main.current === own ? own : null),
+      AXIS_TYPE,
+      format.formatter,
+      (tickmarksFormatter) => own?.applyOptions({ priceFormat: { ...format, tickmarksFormatter } }),
+    );
+    const clearOfTags = { ...format, tickmarksFormatter: clearance.formatter };
+    own = main.current = api.addSeries(lib[SERIES_KIND[mode]], {
       ...seriesColours(mode, c, ownColour()),
-      priceFormat: priceFormat(tickSize, language),
+      priceFormat: clearOfTags,
     });
+    own.attachPrimitive(clearance.primitive);
     // The axis follows the first series on it (the averages were added first), so they carry the price format too.
-    averages.current.forEach((s) => s.applyOptions({ visible: !closesOnly(mode), priceFormat: priceFormat(tickSize, language) }));
+    averages.current.forEach((s) => s.applyOptions({ visible: !closesOnly(mode), priceFormat: clearOfTags }));
     if (host.current) handHost.current?.({ lib, chart: api, main: main.current, element: host.current, tickSize, symbol });
     setReady((n) => n + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -432,6 +451,7 @@ export function PriceChart({
   const lookKey = JSON.stringify(look);
   const { priceScale, timeScale: timeScaleOn, logScale, gridLines } = view;
   const lookOptions = chartLookOptions(look, gridLines);
+  useChartOptionsInPlace(chart, ready > 0, { timeScale: { fixLeftEdge: stopsAtFirst } }, String(stopsAtFirst));
   useChartOptionsInPlace(
     chart,
     ready > 0,
@@ -452,9 +472,10 @@ export function PriceChart({
       return {
         ...(mode === 'candles' ? {} : seriesColours(mode, mode === 'bars' && !own ? { ...c, ...parts.other } : c, own)),
         ...mainSeriesLook(look, symbol, mode === 'candles' ? { up: c.up, down: c.down, parts } : null),
+        ...(behind ? { lastValueVisible: false, title: '' } : {}),
       };
     },
-    JSON.stringify([ready, mode, colourToken, symbol, lookKey, accessibleColours]),
+    JSON.stringify([ready, mode, colourToken, symbol, lookKey, accessibleColours, behind]),
   );
 
   useChartOptionsInPlace(

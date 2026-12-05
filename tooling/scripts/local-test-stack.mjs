@@ -78,7 +78,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { apiSecurityHeaders, securityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
+import { apiSecurityHeaders, securityHeaders, signingSecurityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
 import { APEX_DESCRIPTOR_PATH, APEX_PRODUCT } from '../../apps/customer/deployment/host-dispatch.mjs';
 import {
   anvilBin,
@@ -1958,6 +1958,8 @@ function testChain() {
     venue: record.venue ?? null,
     // The P2P escrow (SovereignEscrow) a contract-escrow P2P order opens its deal in (J-p2p-21).
     p2pEscrow: record.p2pEscrow ?? null,
+    // The post-quantum account's factory (J-wallet-27).
+    pqFactory: record.pqFactory ?? null,
     liquidityRouter: record.liquidityRouter ?? null,
     // The smart account factory and implementation (J-dex-protocol-08's session keys).
     accountFactory: record.accountFactory ?? null,
@@ -3738,6 +3740,20 @@ function indexWithBanner(dist, site) {
   return site === SITES.customer ? html : withTestBanner(html, {});
 }
 
+/** The signing page's host: `/` is the page, `/assets/` its files, anything else 404 (apps/customer/nginx.conf). */
+function serveSigningPage(site, req, res) {
+  const { pathname } = new URL(req.url, 'http://sign.localhost');
+  const name = pathname === '/' ? 'sign.html' : /^\/assets\/[\w.-]+$/.test(pathname) ? pathname.slice(1) : null;
+  const { dir, error } = site.dist();
+  const file = name && !error ? path.join(dir, name) : null;
+  if (!['GET', 'HEAD'].includes(req.method) || !file || !fs.existsSync(file)) {
+    res.writeHead(404, signingSecurityHeaders());
+    return void res.end();
+  }
+  res.writeHead(200, { ...signingSecurityHeaders(), 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream' });
+  res.end(req.method === 'HEAD' ? undefined : fs.readFileSync(file));
+}
+
 /** What nginx's /api/ location adds to Edge's answers (security-headers-api.conf). */
 const API_SECURITY = apiSecurityHeaders();
 /** The Hyperliquid test network's API origin (packages/venue-hyperliquid `HL_TESTNET_API_URL`), its public `info` reads. */
@@ -3851,6 +3867,8 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
   };
   const server = http.createServer((req, res) => {
     const host = req.headers.host ?? '';
+    // The separate signing page on its own host, as apps/customer/nginx.conf serves it (J-wallet-27): that page and its files.
+    if (site === SITES.customer && host === `sign.localhost:${port}`) return serveSigningPage(site, req, res);
     if (host !== `${HOST}:${port}` && host !== `localhost:${port}`) {
       // Refuse foreign Host headers (DNS rebinding). Only the two local names are served.
       res.writeHead(403);
@@ -3966,7 +3984,7 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
     // (a symlink inside the build pointing elsewhere).
     if (rel.split(path.sep).some((seg) => seg.startsWith('.'))) return send(res, 404, 'text/plain; charset=utf-8', 'not found');
     let target = null;
-    if (insideDir(dist, file) && rel !== '' && rel !== 'index.html') {
+    if (insideDir(dist, file) && rel !== '' && rel !== 'index.html' && rel !== 'sign.html') {
       try {
         const real = fs.realpathSync(file);
         if (!insideDir(dist, real)) return send(res, 404, 'text/plain; charset=utf-8', 'not found');

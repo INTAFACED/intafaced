@@ -72,7 +72,7 @@
   min-block-size: 0;
 }
 /* A panel's place, and the box it is drawn in: both the size of the cell. While a panel is dragged over it, the part it
-   would take is lit. */
+   would take is lit (.pd-drop). While panels settle into a new layout (desk-settle.ts), each is drawn whole. */
 .pd-slot {
   position: relative;
   min-inline-size: 0;
@@ -101,27 +101,36 @@
 .pd-column-window + .pd-column-window {
   margin-block-start: 0.285714286rem;
 }
-.pd-slot[data-drop]::after {
-  content: '';
-  position: absolute;
-  inset: 0;
+/* A panel the widget keys (Shift with an arrow) moved to holds the focus itself: its ring is drawn inside its edge, which
+   the cell would clip. */
+.pd-slot .pd-panel:focus-visible {
+  outline: 0.1429rem solid var(--lit-focus);
+  outline-offset: -0.1429rem;
+}
+.pd-slot .pd-panel:focus:not(:focus-visible) {
+  outline: none;
+}
+.pd-room[data-settling] .lt-split-cell {
+  overflow: visible;
+}
+/* Where a dragged panel would land (PerpsFrame's DropTarget): one lit box over the desk, at the place or the half of it
+   the pointer is over (--pd-drop-x, -y, -w, -h, the window's pixels), gliding from one place to the next in 100ms on the
+   long curve (0 under reduced motion). */
+.pd-drop {
+  position: fixed;
+  inset: 0 auto auto 0;
   z-index: 20;
+  box-sizing: border-box;
+  inline-size: calc(var(--pd-drop-w) * 1px);
+  block-size: calc(var(--pd-drop-h) * 1px);
+  translate: calc(var(--pd-drop-x) * 1px) calc(var(--pd-drop-y) * 1px);
   border: 1px solid var(--lit-up);
   background: var(--lit-header-tint);
   opacity: 0.7;
   pointer-events: none;
-}
-.pd-slot[data-drop='start']::after {
-  inset-inline-end: 50%;
-}
-.pd-slot[data-drop='end']::after {
-  inset-inline-start: 50%;
-}
-.pd-slot[data-drop='top']::after {
-  inset-block-end: 50%;
-}
-.pd-slot[data-drop='bottom']::after {
-  inset-block-start: 50%;
+  transition-property: translate, inline-size, block-size;
+  transition-duration: var(--if-dur-100);
+  transition-timing-function: var(--if-ease-long);
 }
 
 /* The layout tabs (S10): their look is frame.css's; + opens the new-layout popover.
@@ -321,6 +330,16 @@
 .pd-panel-search [data-part='before'] {
   display: flex;
 }
+/* The magnifier is the field's label, so a press opens the field. */
+.pd-panel-search [data-part='before'] label {
+  display: flex;
+  cursor: pointer;
+}
+/* A list panel narrowed to one market by its search key: "BTC ×", which shows every market again. */
+.pd .pd-head-search .pd-narrowed {
+  flex: none;
+  margin-inline-start: 0.3571rem;
+}
 .pd-panel-search svg {
   flex: none;
   inline-size: 1rem;
@@ -398,6 +417,12 @@
   }
   .pd-phone-part[hidden] {
     display: none !important;
+  }
+  /* The spot desk's market strip (its pair, mode and session lines) above every part, so the part shown names it. */
+  .pd-room > .pd-phone-ticker {
+    flex: none;
+    padding-block: 0.5rem;
+    padding-inline: 1rem;
   }
   .pd-room:has(> .pd-foot-pair) {
     padding-block-end: 5rem;
