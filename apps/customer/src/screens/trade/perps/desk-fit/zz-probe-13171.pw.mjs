@@ -1,5 +1,6 @@
 import { openDesk, routeDeskSettings, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
+import { DEMO_NOW, demoAnswer } from '../../../../../tests/demo-world/index.mjs';
 
 useDemoNode();
 
@@ -32,7 +33,7 @@ const lines = (all) => all.filter((t) => /Buy|Sell|Long|Short|Limit|Stop|Target|
 let userId = null;
 
 test.setTimeout(180000);
-test('probe 13171', async ({ page }) => {
+test.only('probe 13171', async ({ page }) => {
   page.setDefaultTimeout(15000);
   page.on('console', (m) =>
     m.type() === 'error' && !m.text().includes('Failed to load resource') ? console.log('PAGEERR', m.text().slice(0, 200)) : null,
@@ -126,12 +127,16 @@ test('probe 13171', async ({ page }) => {
   console.log('SNAP ON', JSON.stringify(await at()));
 
   // Alerts
-  alertPrice = '70000';
+  alertPrice = '58000';
   await page.reload();
   await expect(plot.locator('canvas').first()).toBeAttached();
   await page.waitForLoadState('networkidle');
   await paint(page);
   console.log('USERID2', userId);
+  await expect
+    .poll(() => page.getByTestId('chart-alert-line').count(), { timeout: 8000 })
+    .toBeGreaterThan(0)
+    .catch(() => console.log('NO ALERT LINE'));
   console.log('ALERT LINES ON', await page.getByTestId('chart-alert-line').count(), JSON.stringify(lines(await grab(page, mid))));
   await openSettings('chart-display');
   await flip('alertLevels');
@@ -139,6 +144,34 @@ test('probe 13171', async ({ page }) => {
   await paint(page);
   console.log('ALERT LINES OFF', await page.getByTestId('chart-alert-line').count(), JSON.stringify(lines(await grab(page, mid))));
   console.log('ORDERS AFTER RELOAD', JSON.stringify(lines(await grab(page, mid))));
+
+  await page.route('**/api/v1/venue/positions*', (r) => {
+    const answer = demoAnswer(r.request().url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
+    return r.fulfill({ status: answer.status, json: { ...answer.json, value: [] } });
+  });
+  await page.reload();
+  await expect(plot.locator('canvas').first()).toBeAttached();
+  await page.waitForLoadState('networkidle');
+  await paint(page);
+  console.log('NO POSITION, ORDERS OFF', JSON.stringify(lines(await grab(page, mid))));
+  await openSettings('chart-trading');
+  await flip('openOrders');
+  await page.keyboard.press('Escape');
+  await paint(page);
+  console.log('NO POSITION, ORDERS ON', JSON.stringify(lines(await grab(page, mid))));
+  await openSettings('chart-trading');
+  await flip('openOrders');
+  await page.keyboard.press('Escape');
+  await paint(page);
+  console.log('NO POSITION, ORDERS OFF AGAIN', JSON.stringify(lines(await grab(page, mid))));
+  console.log(
+    'OVERLAY',
+    JSON.stringify(
+      await page
+        .locator('.ct-line, [class*="line"]')
+        .evaluateAll((els) => els.map((e) => e.className + ':' + (e.textContent || '').slice(0, 40)).slice(0, 30)),
+    ),
+  );
 
   // Position tools
   await chart.getByTestId('perps-chart-drawings').click();
