@@ -80,7 +80,9 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
     'The mark price could not be read to check the new trigger: {detail}. Nothing was cancelled: your {kind} at {from} still rests.',
   'Move unjudged':
     "The venue reports no {source} for this market, so the new trigger can't be checked. Nothing was cancelled: your {kind} at {from} still rests; cancel it and arm a new one to change it.",
-  'Move unprotected': 'The old stop was cancelled, and the new one was not placed: {detail}. The position has no stop until you arm one.',
+  'Move not placed': 'The new {kind} at {to} was not placed: {detail}. Nothing was cancelled: your {kind} at {from} still rests.',
+  'Move old kept':
+    'The new {kind} at {to} rests, and the old one at {from} was not cancelled: {detail}. Both rest on the venue until you cancel the one at {from}.',
   side_long: 'long',
   side_short: 'short',
   // The ticket's protections attached to its entry order.
