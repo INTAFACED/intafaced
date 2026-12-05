@@ -11,7 +11,7 @@ import { formatAmount, parseAmount } from '../../shared/money';
  * (svc-bank `dailyInterest`); the interest goes to the main balance, so nothing compounds. Scaled integers only.
  * It holds while the rate stays as it is: a new rate pays from the first full UTC day after it is recorded.
  */
-export const DAYS_PER_YEAR = 365;
+const DAYS_PER_YEAR = 365;
 export const CALCULATOR_MAX_DAYS = 3650;
 
 export type EarnCalculation = { perDay: string; total: string; days: number };

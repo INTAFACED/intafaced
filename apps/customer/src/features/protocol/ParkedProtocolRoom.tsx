@@ -21,11 +21,6 @@ import { AuditRoom } from './audit/AuditRoom';
 
 export { Answer, NoAnswerNote } from './volt/answer';
 
-const slugs: readonly Slug[] = ['chain', 'dex', 'protocol'];
-export function isProtocolSlug(value: string | undefined): value is Slug {
-  return slugs.includes(value as Slug);
-}
-
 /**
  * The /chain, /dex and /protocol rooms while INTACHAIN is parked. Parked means "blocked with a named reason you can open
  * and inspect": every section reads the live service where one answers, every service that does not answer shows a typed
@@ -175,10 +170,4 @@ export function ParkedProtocolRoom({ slug, subPath }: { slug: Slug; subPath?: st
       </Page>
     </div>
   );
-}
-
-/** Same room from a pathname such as `/chain/validators`. Returns nothing for any other path. */
-export function ParkedProtocolRoomAt({ path }: { path: string }) {
-  const [, slug, ...rest] = path.split('/');
-  return isProtocolSlug(slug) ? <ParkedProtocolRoom slug={slug} subPath={rest.join('/')} /> : null;
 }

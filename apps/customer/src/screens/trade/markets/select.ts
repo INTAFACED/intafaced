@@ -24,7 +24,7 @@ export interface Sort {
   dir: SortDir;
 }
 
-export const isUsdQuote = (quote: string) => quote === 'USDT' || quote === 'USDC' || quote === 'USD';
+const isUsdQuote = (quote: string) => quote === 'USDT' || quote === 'USDC' || quote === 'USD';
 
 /** Compare two nullable decimals; unknown values sort last in either direction. */
 function byDecimal(a: Decimal | null | undefined, b: Decimal | null | undefined, dir: SortDir): number {
