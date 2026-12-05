@@ -1625,11 +1625,12 @@ button.lt-menu-item:focus-visible {
 }
 
 /* Toast: a short confirmation at the top of the screen, under the top bar; an opaque raised panel, never glass. The
-   region lets taps through where no toast is. */
+   region lets taps through where no toast is. A room whose head reaches lower than the top bar (the perp desk's bar of
+   parts on a phone) sets --toasts-start to where its head ends, so a toast never covers the keys under the top bar. */
 .lit-toasts {
   position: fixed;
   z-index: 60;
-  inset-block-start: calc(var(--lit-topbar-h) + 0.75rem);
+  inset-block-start: calc(var(--toasts-start, var(--lit-topbar-h)) + 0.75rem);
   inset-inline: 0;
   display: flex;
   flex-direction: column;
