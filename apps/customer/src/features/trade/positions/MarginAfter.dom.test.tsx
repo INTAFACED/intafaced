@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { venueIsolatedMarginSchema } from '../venue-api';
 
 // The margin-change line in All venues positions: the liquidation price the venue reads back after the change is worded
-// as the review and the Positions row word it (#13678): "none at this size" where the account's money covers the
+// as the review and the Positions row word it: "none at this size" where the account's money covers the
 // position, "not known" where the venue gives none, never a dash or 0; a price is shown as the venue gives it.
 
 vi.mock('../../../shared/preferences', async (original) => {

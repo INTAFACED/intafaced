@@ -33,7 +33,7 @@ import { useDeskView } from '../../../screens/trade/futures/desk-view';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
 export { VENUE_POLL_MS, fillTotal, readAllVenueOrders };
-export { SETTLED_STATUSES, knownText, outcomeText, unknownText, useAsOfText, useVenueApi, word } from './venue-words';
+export { SETTLED_STATUSES, knownText, outcomeText, useAsOfText, useVenueApi, word } from './venue-words';
 export { OutcomeLine, ReadBack } from './volt/VoltVenue';
 
 /** The TEST label every venue figure carries while the venue is a TEST one. */
