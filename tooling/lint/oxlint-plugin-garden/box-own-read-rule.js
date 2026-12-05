@@ -10,7 +10,7 @@ const VENUE_API = /\/apps\/customer\/src\/features\/trade\/venue-api\.ts$/u;
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__|e2e|testing|__fixtures__)\/)/u;
 
 /** The door reads naming an owner that stay on the box, and why. A line goes when its read moves to `ownRead`. */
-export const STAY_ON_THE_BOX = {
+const STAY_ON_THE_BOX = {
   '/orders': "the door's own record of the orders it kept",
   '/orders/record': "the door's own record of one order's amendments and our builder fee",
   '/builder-fees': "the ledger's record of our builder fee on each fill",

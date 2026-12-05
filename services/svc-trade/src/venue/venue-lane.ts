@@ -9,7 +9,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 const personLane = new AsyncLocalStorage<true>();
 
 /** Runs `fn`, and everything it starts, in the person lane: the request hook (`installPersonLane`) does this for each request. */
-export function asPerson<T>(fn: () => T): T {
+function asPerson<T>(fn: () => T): T {
   return personLane.run(true, fn);
 }
 
