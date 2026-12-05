@@ -75,6 +75,7 @@ async function openHistory(fills: VenueFill[], desk?: { onTrade: () => void }) {
         run={() => Promise.resolve({ kind: 'rejected' })}
         onBreakeven={() => {}}
         breakevenBusy={false}
+        breakevenNote={() => null}
         desk={desk}
       />,
     ),

@@ -139,7 +139,7 @@ export const JOURNEY_CI = [
   // The hosted beta's rule the verdict runs (notOnBeta).
   'tooling/ci/beta-hides.mjs',
   'tooling/ci/beta-proof-held.json',
-  // The scoreboard's shard download ("Merge the shards").
+  // The shard download's retry rule (step-pictures.mjs reads the run's shards by it).
   'tooling/ci/shard-download.mjs',
   // Each shard's service logs around its failed attempts ("Stack logs on failure", #13083).
   'tooling/ci/stack-log-window.mjs',
