@@ -32,7 +32,7 @@ export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
       <AccountRoutes path={path} />
     );
   return (
-    <div className={area === 'pay' ? 'if-business' : 'legacy-room'}>
+    <div className={area === 'pay' ? 'if-business' : 'legacy-room'} data-legacy-room="">
       <Suspense fallback={<RoomLoading label={t('Opening room')} />}>{view}</Suspense>
     </div>
   );
