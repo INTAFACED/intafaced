@@ -32,7 +32,11 @@
 # falls back to a source build or to a slower JS path, and svc-identity's
 # readiness endpoint reports argon2 availability — a service that silently
 # starts without it is a service quietly hashing passwords the wrong way.
-FROM node:22-bookworm-slim AS base
+# Node 24: its OpenSSL 3.5 offers the hybrid post-quantum key exchange
+# X25519MLKEM768 first on every outgoing TLS call, with X25519 beside it for a
+# far end that lacks it, and it reports the group a connection agreed, which
+# services/svc-trade/src/venue/pq-tls.test.ts checks (intafaced#12935).
+FROM node:24-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \
     CI=true

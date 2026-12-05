@@ -19,7 +19,7 @@ import { RESULTS_ENV } from '../ci/test-results-reporter.mjs';
  * --localstorage-file its global `localStorage` is undefined, it stands in place of the DOM environment's (happy-dom,
  * jsdom), and every test that reads storage fails. On Node 26 the Customer render records failed 203 of 204 at
  * `localStorage.clear()` and the pre-push hook refused every push until the builder set
- * NODE_OPTIONS=--no-experimental-webstorage by hand (PR #9819, 23 Nov; #10218 the first time). CI runs Node 22
+ * NODE_OPTIONS=--no-experimental-webstorage by hand (PR #9819, 23 Nov; #10218 the first time). CI runs Node 24
  * (.node-version), where it is off already: there this is nothing, and CI's runs are unchanged.
  */
 export function nodeStorageOff(version = process.versions.node) {
