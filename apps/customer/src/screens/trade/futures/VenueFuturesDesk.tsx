@@ -1013,13 +1013,21 @@ function MarginStep({
   const [problem, setProblem] = useState<string | null>(null);
   const draft = useRef(draftId());
 
+  const cap = market.maxLeverageBps;
+  const typed = Number(times);
+  const typedBps = Number.isInteger(typed) && typed >= 1 ? leverageBpsOf(typed) : null;
+
   async function sign() {
     setProblem(null);
-    const n = Number(times);
-    // Only the shape is checked here. The cap is the venue's: a leverage above it is sent to the venue's prepare, which
-    // refuses it on its face, naming its cap, before the wallet is asked (nothing is signed or changed).
-    if (!Number.isInteger(n) || n < 1) return setProblem(t('Leverage whole'));
-    const bps = leverageBpsOf(n);
+    setResult(null);
+    if (typedBps === null) return setProblem(t('Leverage whole'));
+    const bps = typedBps;
+    // Above the cap the venue publishes for this market: refused here, naming the cap, before a session, the wallet or
+    // the venue is asked. The venue's prepare still refuses it on its face if the cap moved since it was read.
+    if (cap !== null && bps > cap)
+      return setProblem(
+        t('Leverage above cap', { times: String(leverageTimes(bps)), cap: String(leverageTimes(cap)), symbol: market.symbol }),
+      );
     const answer = await run(
       { kind: 'update_leverage', symbol: market.symbol, leverageBps: bps, marginMode: mode },
       { actionKey: keys.leverage(owner, market.symbol, mode, bps, draft.current) },
@@ -1067,6 +1075,14 @@ function MarginStep({
         <span>{t('Leverage x')}</span>
         <input inputMode="numeric" aria-label={t('Leverage x')} value={times} onChange={(e) => setTimes(e.target.value)} />
       </label>
+      <p className="lt-hint" data-line="cap" data-testid="venue-leverage-cap">
+        {cap === null
+          ? t('Leverage cap none', { symbol: market.symbol })
+          : t('Leverage cap', { times: String(leverageTimes(cap)), symbol: market.symbol })}
+      </p>
+      {typedBps !== null && (cap === null || typedBps <= cap) ? (
+        <MarginDifference owner={owner} symbol={market.symbol} leverageBps={typedBps} mode={mode} />
+      ) : null}
       <Button tone="secondary" disabled={disabled} onClick={() => void sign()}>
         {t('Sign leverage')}
       </Button>
@@ -1077,6 +1093,61 @@ function MarginStep({
       ) : null}
       <OutcomeLine result={result} owner={owner} />
     </section>
+  );
+}
+
+/**
+ * What signing this leverage would do to the open position's margin on this market, by the venue's own rule, stated
+ * before anything is signed (J-derivatives-05 #4). With no open position no margin moves, and nothing is shown; a venue
+ * that states no difference says so.
+ */
+function MarginDifference({
+  owner,
+  symbol,
+  leverageBps,
+  mode,
+}: {
+  owner: string;
+  symbol: string;
+  leverageBps: number;
+  mode: VenueMarginMode;
+}) {
+  const { t } = futuresVenueCopy.useCopy();
+  const venue = useVenueApi();
+  const read = useVenueRead(
+    (signal) => venue.leverageChange(owner, { symbol, leverageBps, marginMode: mode }, signal),
+    `levchg:${owner}:${symbol}:${mode}:${leverageBps}`,
+    VENUE_POLL_MS,
+  );
+  if (read.failure)
+    return read.failure.code === 'trade.venue.not_offered' ? (
+      <p className="lt-hint" data-testid="venue-leverage-difference" data-line="no-difference">
+        {t('Leverage no difference', { symbol })}
+      </p>
+    ) : null;
+  const change = read.data?.value;
+  if (!change || /^0(\.0*)?$/.test(change.positionSize)) return null;
+  const diff = change.difference;
+  return (
+    <div data-testid="venue-leverage-difference">
+      <dl>
+        <dt>{t('Leverage margin now')}</dt>
+        <dd className="lt-num" data-line="margin-now">
+          {change.marginNow}
+        </dd>
+        <dt>{t('Leverage margin after', { times: String(leverageTimes(change.leverageBps)) })}</dt>
+        <dd className="lt-num" data-line="margin-after">
+          {change.marginAfter}
+        </dd>
+      </dl>
+      <p data-line="difference" data-difference={diff}>
+        {/^0(\.0*)?$/.test(diff)
+          ? t('Leverage margin same')
+          : diff.startsWith('-')
+            ? t('Leverage margin released', { amount: diff.slice(1) })
+            : t('Leverage margin posted', { amount: diff })}
+      </p>
+    </div>
   );
 }
 

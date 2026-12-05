@@ -222,6 +222,15 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Leverage not set': 'None set on the venue: sign a setting before your first order.',
   'Sign leverage': 'Sign this leverage setting',
   'Leverage whole': 'Leverage is a whole number of times, 1 or more.',
+  'Leverage cap': 'Up to {times}x: the cap the venue publishes for {symbol}.',
+  'Leverage cap none': 'The venue publishes no leverage cap for {symbol}; it checks the setting when you sign.',
+  'Leverage above cap': '{times}x is above the venue’s cap: {symbol} allows at most {cap}x. Nothing was signed or sent.',
+  'Leverage margin now': 'Margin now',
+  'Leverage margin after': 'Margin at {times}x',
+  'Leverage margin posted': 'Posted from your free balance when you sign: {amount}',
+  'Leverage margin released': 'Released to your free balance when you sign: {amount}',
+  'Leverage margin same': 'No margin moves.',
+  'Leverage no difference': 'The venue states no margin difference for a leverage change on {symbol}.',
   // The margin account a market's deployer keeps for it, apart from the main account (J-derivatives-27 #7).
   'Market margin': 'This market’s own margin account',
   'Market margin note':
