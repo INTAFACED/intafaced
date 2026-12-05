@@ -35,8 +35,6 @@ import {
 import { TradeError, type OrderSide } from '../types.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 
-// ── Algo TWAP (D-S-04) — schedule emits children; parent holds no value ─────
-
 /** Levels read to size one side of the book (the engine's depth ceiling). */
 export const OPPOSITE_BOOK_LEVELS = 500;
 

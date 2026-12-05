@@ -8,7 +8,7 @@ import { VenueUnavailableError } from './venue.js';
  * Shared by every adapter, because every adapter has the same two jobs and the
  * same two ways of getting them wrong.
  *
- * ── 1 · A JSON number is never a price ──────────────────────────────────────
+ * ── 1 · A JSON number is never a price
  *
  * The wire between two of our own services is still a wire. `30000.000000000001`
  * as a JSON number is already a float by the time `JSON.parse` returns it, and
@@ -16,7 +16,7 @@ import { VenueUnavailableError } from './venue.js';
  * a pair of decimal STRINGS is a rejected response, not a coerced one — a
  * coercion is invisible until the eighteenth decimal place decides a fill.
  *
- * ── 2 · Order is not taken on trust ─────────────────────────────────────────
+ * ── 2 · Order is not taken on trust
  *
  * A sweep walks levels in order and stops when it is filled. Hand it asks that
  * are not ascending and it fills against the wrong prices and returns a cost

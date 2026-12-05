@@ -50,8 +50,6 @@ export const PROTOCOL_OPS_REFUSALS = [
 ] as const;
 export const protocolOpsRefusalSchema = z.enum(PROTOCOL_OPS_REFUSALS);
 
-// ---------------------------------------------------------------- pool and market control (four-eyes)
-
 export const listingStateSchema = z.enum(['visible', 'hidden', 'applying']);
 export type ListingState = z.infer<typeof listingStateSchema>;
 const hidden = z.object({
@@ -94,8 +92,6 @@ export const protocolOpsPoolRestoreInputSchema = z
   .strict();
 export const protocolOpsMarketDelistInputSchema = z.object({ symbol, ...decisionFields, operationId }).strict();
 export const protocolOpsMarketRestoreInputSchema = z.object({ symbol, approvalId: decisionFields.approvalId, operationId }).strict();
-
-// ---------------------------------------------------------------- reason codes (admin-editable)
 
 /** A reason code is lower snake case so a list reads the same everywhere and a typo cannot pass as a second code. */
 export const PROTOCOL_OPS_REASON_CODE_PATTERN = /^[a-z][a-z0-9_]{1,63}$/;

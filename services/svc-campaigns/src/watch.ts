@@ -452,8 +452,6 @@ export class WatchService {
     };
   }
 
-  // ── Code batches ─────────────────────────────────────────────────────────────────────────────────────────────────
-
   private batchLimit(n: number): void {
     const max = this.limits().codeBatchMax;
     if (max === null) {
@@ -647,8 +645,6 @@ export class WatchService {
       return toWatchVoucher(done!);
     });
   }
-
-  // ── Exports ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
   /** Asks for an export; the same one while its job is open or its link valid returns that job. A new job runs now. */
   async requestExport(input: {

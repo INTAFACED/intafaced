@@ -44,7 +44,7 @@ const typingTarget = (target: EventTarget | null) =>
  * Header search (UI-SPEC 3.1): coins, markets, pages and Help articles, and in a Business profile a merchant payment by its full id
  * (svc-pay `payment.get`, with the session). Ctrl or Cmd K, or `/` outside a field, opens the results. Enter on a coin opens its page;
  * Enter on a market opens the desk in Pro and the coin page in Simple.
- * The markets are the one market catalogue's, spot and perpetual (intafaced issue 12318); a perpetual opens the futures desk. TODO(B1): swap the hand-built list to the kit Autocomplete.
+ * The markets are the one market catalogue's, spot and perpetual (intafaced issue 12318); a perpetual opens the futures desk.
  */
 export function TopSearch({ compact, helpCap }: { compact?: boolean; helpCap?: number | null }) {
   const { t, requestedLocale } = shellCopy.useCopy();
