@@ -61,6 +61,18 @@ test.only('probe 13171', async ({ page }) => {
     status: 'active',
     firedAt: null,
     createdAt: '2026-10-09T01:00:00Z',
+    name: null,
+    message: null,
+    expiresAt: null,
+    updatedAt: '2026-10-09T01:00:00Z',
+    extras: [],
+    frequency: 'once',
+    source: 'mark',
+    fireCount: 0,
+    stopReason: null,
+    lastFiredAt: null,
+    channels: null,
+    webhookUrl: null,
   });
   let alertPrice = null;
   await openDesk(page, 1440, 900, async () => {
