@@ -1154,10 +1154,10 @@
 
 /* A phone, or a narrow window. */
 @container room (max-width: 1023px) {
-  /* The ticket stands along the window's foot, over the app's dock. */
+  /* The ticket stands along the window's foot, under the desk's head and its bar of parts. */
   .pd .lo-ticket {
-    --pdt-foot: calc(var(--lit-dock-h, 0rem) + env(safe-area-inset-bottom, 0rem) + 0.5rem);
-    --pdt-room: calc(100dvh - var(--if-banner-offset, 0rem) - var(--pdt-foot) - 4.5rem);
+    --pdt-foot: calc(var(--pdt-dock, 0rem) + env(safe-area-inset-bottom, 0rem) + 0.5rem);
+    --pdt-room: calc(100dvh - var(--if-banner-offset, 0rem) - var(--pdt-foot) - 5.75rem);
     position: fixed;
     inset-block: auto var(--pdt-foot) !important;
     inset-inline: 0.5rem !important;
@@ -1205,6 +1205,12 @@
     inset-inline: auto 0.5rem;
     max-block-size: calc(100dvh - 22rem);
     max-inline-size: calc(100% - 1rem);
+  }
+}
+/* The app's dock is drawn only at this width (shell.css, .mobile-doors): the ticket stands over it. */
+@media (max-width: 47.9375rem) {
+  .pd .lo-ticket {
+    --pdt-dock: var(--lit-dock-h, 0rem);
   }
 }
 @media (max-width: 40rem) {

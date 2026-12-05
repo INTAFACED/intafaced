@@ -43,7 +43,7 @@ export async function loadNoticesDesk(ctx: FounderCallContext): Promise<NoticesD
  * The draft's key is its content and the newest announcement the founder saw when writing it (`basis`): a lost reply
  * sent again finds the same draft, while the same words written again after the desk moved on are a new draft.
  */
-export function announcementDraftKey(founder: string, input: AnnouncementDraftInput & { basis: string | null }): string {
+function announcementDraftKey(founder: string, input: AnnouncementDraftInput & { basis: string | null }): string {
   // An announcement for everyone keeps the key it had before audiences, so a lost reply sent again finds its draft.
   const fields = [
     input.basis,
