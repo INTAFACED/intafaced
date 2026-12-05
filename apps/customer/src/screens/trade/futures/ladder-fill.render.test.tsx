@@ -187,6 +187,11 @@ afterEach(() => {
 });
 
 let parts: DeskParts | null = null;
+async function press(b: HTMLButtonElement) {
+  await act(async () => {
+    b.click();
+  });
+}
 function render() {
   root = createRoot(host);
   const mounted = root;
