@@ -157,7 +157,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
   const equity = summary.data?.value ?? null;
   const day = useAccountHistory(owner, 'day');
   const all = useAccountHistory(owner, 'all');
-  const ranged = useAccountHistory(owner, READ_OF[range]);
+  const ranged = useAccountHistory(owner, READ_OF[range] && 'day');
   const today = todayChange(day.data?.value.pnl ?? null);
   const history = ranged.data?.value ?? null;
   const now = new Date();
