@@ -1,21 +1,32 @@
 /**
  * The perp desk's trading keys (the redesign's Trading shortcuts): B buys and S sells at market, Shift+B buys a
  * limit at the ask, Shift+S sells a limit at the bid, Shift+Q puts focus on the size field, F starts the flatten hold.
+ * B, S and F act on the market of the chart, ladder or asset panel last pointed at or focused, else the desk's (the frame
+ * passes it in): F closes and cancels open on that market alone, never the whole account as the Flatten button does.
  * Each only fills the ticket and opens its review, or starts the same 0.65 s hold as the Flatten button, which letting go
  * of F ends: no key sends an order. Keys do nothing while focus is in a text field or a dialog is open, nor with Ctrl,
- * ⌘ or Option held (the browser's and the layouts' own keys).
+ * ⌘ or Option held (the browser's and the layouts' own keys), nor at all once the person turns the desk's single keys off
+ * (Settings → Display, or Keyboard shortcuts: the account's `deskKeys`, WCAG 2.1.4).
  */
 import type { RefObject } from 'react';
 import type { DeskKeys } from '../futures/VenueFuturesDesk';
 import { useEventListener } from '../../../shared/outside';
+import { currentPreferences } from '../../../shared/preferences';
 
 export type TradingKey = { kind: 'trade'; side: 'buy' | 'sell'; type: 'market' | 'limit' } | { kind: 'size' } | { kind: 'flatten' };
 
 type KeyEvent = Pick<KeyboardEvent, 'code' | 'shiftKey' | 'altKey' | 'ctrlKey' | 'metaKey' | 'repeat' | 'defaultPrevented' | 'target'>;
 
-/** Whether the desk's single keys are off for this press: typing, a dialog open, a modifier held, or already handled. */
+/** Whether the desk's single keys are off for this press: turned off, typing, a dialog open, a modifier held, or already handled. */
 const keysOff = (e: KeyEvent, doc: Document | null) =>
-  e.defaultPrevented || e.repeat || e.altKey || e.ctrlKey || e.metaKey || typing(e.target) || dialogOpen(e.target, doc);
+  !currentPreferences().deskKeys ||
+  e.defaultPrevented ||
+  e.repeat ||
+  e.altKey ||
+  e.ctrlKey ||
+  e.metaKey ||
+  typing(e.target) ||
+  dialogOpen(e.target, doc);
 
 /** The desk's Settings key: the comma, as the app's own settings shortcut is on most desktops (with no modifier here). */
 export function useSettingsKey(open: () => void): void {

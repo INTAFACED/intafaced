@@ -11,6 +11,7 @@ import {
   keys,
   walletTypedData,
   type AsOf,
+  type LiquidationPrice,
   type MaybeKnown,
   preparedStep,
   type KeptSignature,
@@ -46,10 +47,20 @@ export function TestMark({ test }: { test: boolean }) {
   );
 }
 
-/** A figure the venue may not publish: its value, or "not known", never 0. */
-export function Known({ value, render = (v) => displayAmount(v) }: { value: MaybeKnown<string>; render?: (v: string) => ReactNode }) {
+/**
+ * A figure the venue may not publish: its value, or "not known", never 0. A liquidation price the venue gives none of,
+ * because the account's money covers the position at this size, says so in words.
+ */
+export function Known({
+  value,
+  render = (v) => displayAmount(v),
+}: {
+  value: MaybeKnown<string> | LiquidationPrice;
+  render?: (v: string) => ReactNode;
+}) {
   const { t } = venueCopy.useCopy();
-  return <>{value.known ? render(value.value) : t('Not known')}</>;
+  if (value.known) return <>{render(value.value)}</>;
+  return <>{'none' in value && value.none ? t('Liquidation none') : t('Not known')}</>;
 }
 
 /**
@@ -843,7 +854,7 @@ const ORDER_SORT: DeskColumnKeys<VenueOrder> = {
  * An order's kind in words. A trigger order is named by its trigger, its state and the price it is judged on, never by
  * the order the venue sends when it fires (a stop-loss rests as a market sell whose price is only its worst fill).
  */
-function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: VenueOrder, hidden: boolean): string {
+export function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: VenueOrder, hidden: boolean): string {
   return o.trigger
     ? t(`trigger_${o.trigger.state}`, {
         kind: word(t, 'type', o.trigger.role),
