@@ -40,6 +40,7 @@ import { formatAmount, parseAmount, type Amount, type LedgerClient, POST_IN_FLIG
 import { holdAccountOf } from './buyback-order.js';
 import type { CounterpartOrder, EngineMarketList, ReconcileFinding, ReconcileReport } from './matching-client.js';
 import type { OrderStatus } from './types.js';
+import { spotOrderMove } from './order-status.js';
 
 /** Wire state for matching — three values, not trade's six-status enum. */
 export function mapOrderStatusToCounterpartState(status: OrderStatus): CounterpartOrder['state'] {
@@ -306,7 +307,7 @@ export async function runEngineLedgerReconcileTick(deps: EngineLedgerReconcileTi
       ? []
       : await deps.sql<{ id: string }[]>`
     UPDATE trade.orders
-       SET status = 'recovery_required',
+       SET status = ${spotOrderMove('recovery_needed', ['pending', 'open'])},
            recovery_reason = 'RECONCILIATION_REQUIRED',
            reconciliation_key = 'trade.order.reconcile:' || id::text || ':RECONCILIATION_REQUIRED',
            updated_at = now()
