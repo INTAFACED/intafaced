@@ -6,7 +6,7 @@ import { stepUpRefusalText } from './step-up-words';
 /** How the owner confirms: the authenticator's 6 digits, or a passkey asked of the browser. */
 export type DestinationProof = { code: string } | { passkey: true };
 
-export const isSixDigits = (code: string): boolean => /^\d{6}$/.test(code.trim());
+const isSixDigits = (code: string): boolean => /^\d{6}$/.test(code.trim());
 
 /**
  * Saving where payouts go asks for a fresh confirmation first. svc-pay consumes a same-person approval minted for

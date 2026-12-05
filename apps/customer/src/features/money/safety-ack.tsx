@@ -35,7 +35,7 @@ type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const newKey = (kind: SupportSafetyCaseKind) => `${kind}-${crypto.randomUUID()}`;
 
 /** A refusal in the room's own words; the service's sentence is never shown. */
-export function safetyRefusal(failure: Failed, t: T): Refusal {
+function safetyRefusal(failure: Failed, t: T): Refusal {
   const reference = failure.code ?? failure.reason;
   if (failure.code === SUPPORT_SAFETY_KEY_REUSED)
     return { variant: 'refused', title: t('refusedTitle'), body: t('keyReusedBody'), reference };

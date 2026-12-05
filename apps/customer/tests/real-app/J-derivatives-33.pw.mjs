@@ -452,7 +452,8 @@ test(`${J} #3 waits for every leg to finish: "All clear" only after the venue's 
   const ownClock = await page.evaluate((iso) => {
     const at = new Date(iso);
     const month = at.toLocaleString('en-GB', { month: 'short' });
-    return `${at.getDate()} ${month}, ${[at.getHours(), at.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':')}`;
+    const year = at.getFullYear() === new Date().getFullYear() ? '' : ` ${at.getFullYear()}`;
+    return `${at.getDate()} ${month}${year}, ${[at.getHours(), at.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':')}`;
   }, expectedReadAt);
   await expect(verdict.locator('time')).toHaveText(ownClock);
   // The venue's own record agrees: nothing open.

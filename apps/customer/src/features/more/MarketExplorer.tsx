@@ -23,7 +23,7 @@ import { dateTimeFormatter } from '@intafaced/i18n/display';
  * The Market's four doors to what the copy room runs (MC-market-01): spot and futures copy trading, the bot marketplace
  * and the signal marketplace. Each opens its own section of `/trade/copy`, which owns the machinery; nothing is ranked.
  */
-export const MARKET_DOORS = [
+const MARKET_DOORS = [
   { key: 'doorSpot', note: 'doorSpotNote', href: '/trade/copy?tab=spot' },
   { key: 'doorFutures', note: 'doorFuturesNote', href: '/trade/copy?tab=futures' },
   { key: 'doorBots', note: 'doorBotsNote', href: '/trade/copy?tab=bots' },
@@ -52,7 +52,7 @@ export function MarketDoors() {
 }
 
 /** A category's words: the known slugs are written in every language; an unknown one shows as the service names it. */
-export function useCategoryLabel() {
+function useCategoryLabel() {
   const { t } = marketListingCopy.useCopy();
   return (slug: string) => {
     const key = `cat_${slug}`;
