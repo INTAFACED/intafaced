@@ -360,7 +360,7 @@
       "name": "Cancel ${named.length} orders",
       "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"]
     },
-    { "kind": "role", "role": "button", "name": "Cancel 1 orders", "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"] },
+    { "kind": "role", "role": "button", "name": "Cancel 1 order", "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "Cancel 2 orders", "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"] },
     {
       "kind": "role",

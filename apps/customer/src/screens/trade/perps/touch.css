@@ -2,7 +2,8 @@
  * A phone, or a narrow window: every control on the desk takes a press 44px tall and 44px wide (3.1429rem at the desk's
  * 14px root) round its centre, drawn at its own size (issues 13112, 13376). A key drawn smaller takes it in an unseen box
  * over itself, and the rows and gaps below stand such keys 44px apart, so no two boxes meet. A menu's and a dialog's rows
- * touch each other, so they take the height itself and no box; so do the order book's price rows. The chart library's own mark is no control of the desk's.
+ * touch each other, so they take the height itself and no box (the floating order ticket aside); so do the order book's
+ * price rows. The chart library's own mark is no control of the desk's.
  */
 .pd {
   --pd-touch: 3.1429rem;
@@ -16,7 +17,7 @@
         .has-dot,
         .lt-row-link,
         #tv-attr-logo,
-        :is([role='menu'], [role='listbox'], [role='dialog'], dialog, .lo-panel, .lo-root, .pdc-book) *
+        :is([role='menu'], [role='listbox'], [role='dialog']:not(.lo-ticket), dialog, .lo-panel:not(.lo-ticket), .lo-root, .pdc-book) *
       )
     )::after {
     content: '';
@@ -125,21 +126,35 @@
     border-end-end-radius: var(--pdt-radius);
   }
 
+  /* The floating order ticket stands clear of the head's two rows. */
+  .pd .lo-ticket {
+    --pdt-room: calc(100dvh - var(--if-banner-offset, 0rem) - var(--pdt-foot) - 2 * var(--pd-touch) - 1rem);
+  }
+
   /* The positions, orders and account panels. A position's keys that fold onto a second line sit as far apart. */
-  .pd-blotter td[data-cell='actions'] > bdi {
+  .pd-blotter td:is([data-cell='actions'], [data-cell='keys']) > bdi {
     row-gap: calc(var(--pd-touch) - 2rem);
+  }
+  /* A position's Close row stands as far under its keys; its percent field takes the press in a clear border round the
+     box it is drawn in. */
+  .pd-blotter td[data-cell='keys'] + td[data-cell='actions'] {
+    margin-block-start: 0.5rem;
   }
   .pd-blotter td[data-cell='actions'] input {
     block-size: var(--pd-touch);
-  }
-  /* The table's own key stands in from the edge, so its box makes no list scroll sideways. */
-  .pd .lt-table-tools {
-    min-block-size: var(--pd-touch);
-    padding-inline-end: calc((var(--pd-touch) - 1.75rem) / 2);
+    border-block: calc((var(--pd-touch) - 2rem) / 2) solid transparent;
+    background-clip: padding-box;
   }
   .pd .lt-market-sorts {
     row-gap: calc(var(--pd-touch) - 2rem);
     padding-block-end: 0.7143rem;
+  }
+  .pd .pdm-tabs {
+    margin-block-start: 0.2857rem;
+  }
+  .pd .pdm-tabs button {
+    min-inline-size: var(--pd-touch);
+    min-block-size: var(--pd-touch);
   }
   .pd .scan-chips {
     row-gap: calc(var(--pd-touch) - 1.7143rem);
@@ -197,5 +212,13 @@
 @container room (min-width: 600px) and (max-width: 1023px) {
   .pd .chart-panel .order-bar {
     padding-block-start: 0.7143rem;
+  }
+}
+/* A phone: a table's settings key has a row of its own, as tall as its press, so the table's scroll box cuts none of it,
+   and it stands in from the edge, so its box makes no list scroll sideways. Wider, the key sits in the header's corner. */
+@container room (max-width: 599px) {
+  .pd .lt-table-tools {
+    min-block-size: var(--pd-touch);
+    padding-inline-end: calc((var(--pd-touch) - 1.75rem) / 2);
   }
 }
