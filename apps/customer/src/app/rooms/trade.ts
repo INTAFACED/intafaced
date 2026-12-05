@@ -169,6 +169,15 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
   { path: '/trade', title: 'Markets', description: 'Prices for every market', door: 'Trade', area: 'trade', screen: 'trade/markets' },
   { path: '/exchange', title: 'Trade', description: 'Spot trading terminal', door: 'Trade', area: 'trade', alias: '/trade' },
   {
+    path: '/trade/spot',
+    title: 'Trade',
+    description: 'Linked chart, book and order ticket',
+    door: 'Trade',
+    area: 'trade',
+    hidden: true,
+    screen: 'trade/desk',
+  },
+  {
     path: '/trade/spot/:pair',
     title: 'Trade',
     description: 'Linked chart, book and order ticket',
@@ -236,6 +245,14 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     area: 'trade',
     alias: '/trade/futures?symbol=:pair',
     hidden: true,
+  },
+  {
+    path: '/trade/perp',
+    title: 'Futures',
+    description: 'Perpetual and dated contracts',
+    door: 'Trade',
+    area: 'trade',
+    alias: '/trade/futures',
   },
   {
     path: '/trade/perps',
