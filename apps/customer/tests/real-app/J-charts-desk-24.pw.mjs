@@ -180,7 +180,8 @@ test(`${J} #1 opens Trade, then Futures, and presses Add panel: a gallery of the
   await page.getByRole('button', { name: 'Add panel', exact: true }).click();
   const gallery = page.getByRole('dialog', { name: 'Add panel', exact: true });
   await expect(gallery).toBeVisible();
-  // chart, order, positions, orders, markets, depth, trades and account, each a card by its name.
+  // chart, order, positions, orders, markets, depth, trades and account, each a card by its name. A card for a panel the
+  // desk already shows, or has no room for, adds its state after the name (PanelGallery.tsx: "On the desk", "No room").
   for (const [type, name] of [
     ['chart', 'Chart'],
     ['order-entry', 'Order'],
@@ -191,7 +192,7 @@ test(`${J} #1 opens Trade, then Futures, and presses Add panel: a gallery of the
     ['tape', 'Trades'],
     ['account', 'Account'],
   ])
-    await expect(gallery.getByTestId(`perps-gallery-${type}`)).toHaveAccessibleName(name);
+    await expect(gallery.getByTestId(`perps-gallery-${type}`)).toHaveAccessibleName(new RegExp(`^${name}( (On the desk|No room))?$`));
   await stepPicture(page);
 });
 
