@@ -1,0 +1,6 @@
+@layer components {
+  /* A portal section is one row, the desk's row height: its link at the start, its state (or an arrow to its page) at the end. */
+  .dev-sections > li {
+    min-block-size: var(--lit-row-h);
+  }
+}
