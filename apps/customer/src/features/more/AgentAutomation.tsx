@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { usePolled } from '../protocol';
 import { useApi } from '../session';
 import type { ApiResult } from '../../shared/api';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Select } from '@intafaced/ui/lit';
 import { DataTable, Failure, Field, Panel } from './agent-room/parts';
 import { agentAutomationCopy, hasAutomationWords } from './agent-automation-copy';
 import {
@@ -162,20 +162,19 @@ function Schedules({ agent, held, onChanged }: { agent: OwnAgent; held: OwnAgent
         }}
       >
         <h3>{t('newSchedule')}</h3>
-        <label className="lt-field" htmlFor={`schedule-repeat-${agent.id}`}>
-          <span>{t('repeat')}</span>
-          <select
-            id={`schedule-repeat-${agent.id}`}
-            value={repeat}
-            onChange={(event) => {
-              edited();
-              setRepeat(event.target.value === 'once' ? 'once' : 'repeat');
-            }}
-          >
-            <option value="repeat">{t('repeat_repeat')}</option>
-            <option value="once">{t('repeat_once')}</option>
-          </select>
-        </label>
+        <Select
+          id={`schedule-repeat-${agent.id}`}
+          label={t('repeat')}
+          value={repeat}
+          options={[
+            { value: 'repeat', label: t('repeat_repeat') },
+            { value: 'once', label: t('repeat_once') },
+          ]}
+          onChange={(value) => {
+            edited();
+            setRepeat(value === 'once' ? 'once' : 'repeat');
+          }}
+        />
         {repeat === 'repeat' ? (
           <Field
             label={t('interval')}
@@ -331,24 +330,19 @@ function Triggers({ agent, held, onChanged }: { agent: OwnAgent; held: OwnAgentT
         }}
       >
         <h3>{t('newTrigger')}</h3>
-        <label className="lt-field" htmlFor={`trigger-subject-${agent.id}`}>
-          <span>{t('when')}</span>
-          <select
-            id={`trigger-subject-${agent.id}`}
-            value={subject}
-            onChange={(event) => {
-              edited();
-              setSubject(event.target.value);
-            }}
-          >
-            <option value="">{t('whenPick')}</option>
-            {OWN_AGENT_TRIGGER_SUBJECTS.map((s) => (
-              <option key={s} value={s}>
-                {t(`subject_${s.replaceAll('.', '_') as 'trade_fill_settled'}`)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          id={`trigger-subject-${agent.id}`}
+          label={t('when')}
+          value={subject}
+          options={[
+            { value: '', label: t('whenPick') },
+            ...OWN_AGENT_TRIGGER_SUBJECTS.map((s) => ({ value: s, label: t(`subject_${s.replaceAll('.', '_') as 'trade_fill_settled'}`) })),
+          ]}
+          onChange={(value) => {
+            edited();
+            setSubject(value);
+          }}
+        />
         <Field
           label={t('cap')}
           hint={t('capHint')}
