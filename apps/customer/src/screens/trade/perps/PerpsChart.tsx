@@ -66,6 +66,26 @@ import './chart.css';
 const NO_MARKETS: readonly DeskMarket[] = [];
 const NO_BARS: readonly never[] = [];
 
+/**
+ * The candles to draw: the read's own, or, while a new range or interval is read with nothing in it yet, the last ones drawn
+ * on this market with the interval and view they were drawn at, marked `reading`, so the plot never goes empty in between.
+ * A refused read keeps nothing, and another market's candles are never kept.
+ */
+function useKeptCandles<B extends readonly unknown[]>(
+  read: B | null,
+  refused: boolean,
+  interval: ChartInterval,
+  key: string,
+  symbol: string,
+) {
+  const last = useRef<{ bars: B; interval: ChartInterval; key: string; symbol: string } | null>(null);
+  if (read !== null) last.current = { bars: read, interval, key, symbol };
+  const kept = last.current;
+  if (read === null && !refused && kept !== null && kept.symbol === symbol && kept.bars.length > 0)
+    return { reading: true, chart: kept.bars, interval: kept.interval, key: kept.key };
+  return { reading: false, chart: read, interval, key };
+}
+
 /** The perp market as the chart workbench's parts name it: the venue's chart listing when it has one, else its own. */
 function deskMarketOf(market: VenueMarket, listed: readonly DeskMarket[]): DeskMarket {
   return (
@@ -227,10 +247,17 @@ export function PerpsChart({
   const clockOffsetMs = useReadClock(candles.data?.asOf ?? null);
   const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
   const candleNow = useFreshStep(candles.data, stepOf(interval));
-  const chart = useMemo(
+  const read = useMemo(
     () => (candles.data && candleNow !== null ? venueChartCandles(candles.data.value, interval, candleNow, limit) : null),
     [candles.data, candleNow, interval, limit],
   );
+  const readKey = `${symbol}:${interval}:${limit}:${range ?? ''}`;
+  const {
+    reading,
+    chart,
+    interval: chartInterval,
+    key: chartKey,
+  } = useKeptCandles(read, candles.failure !== null, interval, readKey, symbol);
   const labels = useMemo(
     () => ({
       buy: t('Side buy'),
@@ -332,22 +359,24 @@ export function PerpsChart({
         <span className="pd-head-cell pd-head-search">
           <ChartSearch head={head} />
         </span>
-        <span className="chart-price" aria-label={t('Last price')} data-testid="perps-chart-last" data-trade-id={last?.tradeId}>
-          {lastPrice ? displayAmount(lastPrice) : t('No print')}
-        </span>
-        {change ? (
-          <span className="chart-change" data-direction={change.direction} title={t('Change name')} data-testid="perps-chart-change">
-            {change.direction === 'flat' ? null : <RdTriangle />}
-            <span>
-              {change.diff === null
-                ? fmtPct(change.pct)
-                : change.pct === null
-                  ? t('Change no pct', { diff: signed(change.diff) })
-                  : t('Change', { diff: signed(change.diff), pct: fmtPct(change.pct) })}
-            </span>{' '}
-            <span className="chart-since">{t('Day window')}</span>
+        <span className="chart-figures">
+          <span className="chart-price" aria-label={t('Last price')} data-testid="perps-chart-last" data-trade-id={last?.tradeId}>
+            {lastPrice ? displayAmount(lastPrice) : t('No print')}
           </span>
-        ) : null}
+          {change ? (
+            <span className="chart-change" data-direction={change.direction} title={t('Change name')} data-testid="perps-chart-change">
+              {change.direction === 'flat' ? null : <RdTriangle />}
+              <span>
+                {change.diff === null
+                  ? fmtPct(change.pct)
+                  : change.pct === null
+                    ? t('Change no pct', { diff: signed(change.diff) })
+                    : t('Change', { diff: signed(change.diff), pct: fmtPct(change.pct) })}
+              </span>{' '}
+              <span className="chart-since">{t('Day window')}</span>
+            </span>
+          ) : null}
+        </span>
         <TestMark test={test} />
         <span className="pd-panel-name chart-grip" data-grip={head.grip ? '' : undefined} {...head.grip}>
           <span className="sr-only">{name ?? p('Chart')}</span>
@@ -413,7 +442,7 @@ export function PerpsChart({
               <div className="ohlc" ref={setReadout} />
             </div>
             <ReadProblem failure={candles.failure ?? (unverified ? null : tape.failure)} venueName={venueName} />
-            <div className="chart-body">
+            <div className="chart-body" aria-busy={reading || undefined}>
               {chart === null && candles.failure ? (
                 <StateBlock kind="empty" title={t('No chart from venue', { venue: venueName })} body={candles.failure.message} />
               ) : chart === null ? (
@@ -427,8 +456,8 @@ export function PerpsChart({
                   candles={chart}
                   mode={look.mode}
                   colourToken={chartColourToken(look)}
-                  interval={interval}
-                  resetKey={`${symbol}:${interval}:${limit}:${range ?? ''}`}
+                  interval={chartInterval}
+                  resetKey={chartKey}
                   tickSize={market.tickSize}
                   orderLines={chartLines}
                   fills={[]}
@@ -459,7 +488,12 @@ export function PerpsChart({
                   </Button>
                 </div>
               ) : null}
-              <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={interval} offsetMs={clockOffsetMs} />
+              {reading ? (
+                <p className="lt-note chart-reading" role="status">
+                  {t('Reading the venue')}
+                </p>
+              ) : null}
+              <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} />
               {hideBalances || optionLines.length === 0 ? null : (
                 <ul className="sr-only" aria-label={t('Option order lines')} data-testid="chart-option-lines">
                   {optionLines.map((line, n) => (
@@ -478,7 +512,7 @@ export function PerpsChart({
               bars={chart ?? NO_BARS}
               market={deskMarketOf(market, compareMarkets)}
               markets={compareMarkets}
-              interval={interval}
+              interval={chartInterval}
               open={menu}
               onClose={closeMenu}
             />
@@ -750,7 +784,13 @@ export function BookColumn({
       {only === 'tape' ? null : (
         <>
           <PnlHead market={market} layers={layers} />
-          <div className="pdc-sides" role="group" aria-label={t('Book and trades')} data-testid="perps-book-sides" data-lit-keys="tight">
+          <div
+            className="pdc-sides"
+            role="group"
+            aria-label={t('Book and trades')}
+            data-testid="perps-book-sides"
+            data-lit-keys={only ? 'ladder' : 'tight'}
+          >
             <Button
               tone="up"
               size="sm"
@@ -760,7 +800,7 @@ export function BookColumn({
             >
               {t('Long')}
             </Button>
-            <span className="pdc-size" data-testid="perps-book-size" data-lit-keys="stepper">
+            <span className="pdc-size" data-testid="perps-book-size" data-lit-keys={only ? 'track' : 'stepper'}>
               <Button tone="quiet" size="sm" aria-label={t('Less size', { base: market.baseAsset })} onClick={() => stepSize(-1)}>
                 <Minus aria-hidden="true" />
               </Button>
@@ -821,7 +861,7 @@ export function BookColumn({
           <span className="lt-note" data-testid="perps-book-as-of">
             {bookAt ? t('As of', { time: asOf(bookAt) }) : null}
           </span>
-          <span className="pdc-zoom">
+          <span className="pdc-zoom" data-lit-keys="joined">
             <Button
               tone="quiet"
               size="sm"
@@ -896,8 +936,12 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: ChartLayers 
         </div>
       </dl>
       <p className="pdc-orders lt-num" data-testid="perps-book-orders">
-        {layers.position ? null : layers.positionUnread ? t('Position not read') : t('No position')}{' '}
-        {t('Open orders', { count: String(layers.openOrders) })}
+        {layers.position ? null : (
+          <>
+            <span>{layers.positionUnread ? t('Position not read') : t('No position')}</span>{' '}
+          </>
+        )}
+        <span>{t('Open orders', { count: String(layers.openOrders) })}</span>
       </p>
     </div>
   );
