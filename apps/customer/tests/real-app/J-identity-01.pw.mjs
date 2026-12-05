@@ -184,6 +184,18 @@ test(`${J} #1 fills the form with channel, country, birth date and account type;
   expect((await gainedSince(page, first)).filter((line) => line.includes(who.email) || line.includes(who.handle))).toEqual([]);
   await noAccount(who);
 
+  // A sanctioned country on the owner's launch default (North Korea): refused at the first press with its own code, and
+  // no code is mailed, whatever TEST list the stack was started with.
+  first = outbox();
+  const sanctioned = await signUpStart(who, { country: 'KP' });
+  expect(sanctioned.status).toBe(403);
+  expect(sanctioned.code).toBe('identity.region_blocked');
+  await details(page, who, { country: 'KP' });
+  await expect(notice(page).locator('small')).toHaveText('Reference · identity.region_blocked');
+  await expect(page.getByRole('heading', { name: /Check your email/i })).toHaveCount(0);
+  expect((await gainedSince(page, first)).filter((line) => line.includes(who.email) || line.includes(who.handle))).toEqual([]);
+  await noAccount(who);
+
   // A country that is not on the list at all is refused by its own code and in plain words, and nothing is made. The
   // page's list holds only real countries, so this is a page whose list is out of date: it offers one more code (XQ),
   // the person picks it, and the page shows identity's refusal in words.
