@@ -53,7 +53,7 @@ const schema = baseEnvSchema
        * `INTAFACED_REGION_FAIL_CLOSED=true` if a deployment must refuse instead
        * of falling open. Do not read `XX` as "safe default / locked down".
        *
-       * ── READ THIS BEFORE TRUSTING ANY REGION-BASED CONTROL ─────────────────
+       * ── READ THIS BEFORE TRUSTING ANY REGION-BASED CONTROL
        * IT IS ONE CONSTANT FOR EVERY REQUEST. The value is read once and stamped
        * onto the principal of every caller in the platform (`index.ts`, the
        * `exchangePrincipal` call). No geo-IP resolution exists anywhere in this

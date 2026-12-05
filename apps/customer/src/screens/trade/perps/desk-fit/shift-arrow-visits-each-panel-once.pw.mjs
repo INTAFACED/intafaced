@@ -41,7 +41,7 @@ test('desk at 1440x900: on each preset Shift with ↓ visits every panel once an
     node: node.url,
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
   const layouts = page.getByRole('navigation', { name: 'Layouts' });

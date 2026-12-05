@@ -99,7 +99,7 @@ test('desk at 1440x900: a top-bar icon, a positions row, a menu item and a ticke
     node: node.url,
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDemoWallet(page, { signedIn: true });
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
   const text1 = await textOne(page);
