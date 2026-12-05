@@ -78,7 +78,8 @@ pub fn terms_row(c: &mut impl GenericClient, asset_id: &str) -> Result<Option<Te
 
 /// `spentToday`: posted since `start`, plus what is reserved since `reserved_since` (a send passes `start`; a quote
 /// passes the stale cutoff, so it does not count a reservation the next send would release), plus every standing-order
-/// run to another person settled since `start`: a scheduled payment to someone else spends the same daily limit.
+/// run to another person settled since `start`, or attempted since `start` and still pending (its post may have landed):
+/// a scheduled payment to someone else spends the same daily limit.
 pub fn spent_today(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -98,7 +99,8 @@ pub fn spent_today(
                      JOIN bank.scheduled_transfers s ON s.id = e.schedule_id
                      JOIN bank.spaces t ON t.id = s.to_space_id
                     WHERE s.user_id = $1 AND s.asset_id = $2 AND t.user_id <> s.user_id
-                      AND e.status = 'settled' AND e.settled_at >= {start}
+                      AND ((e.status = 'settled' AND e.settled_at >= {start})
+                        OR (e.status = 'pending' AND e.post_attempted_at >= {start}))
                  ) spent",
                 start = at("$3"),
                 reserved = at("$4")
