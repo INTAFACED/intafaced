@@ -93,7 +93,7 @@ const market: DeskMarket = {
 let prints: VenuePrint[];
 beforeAll(async () => {
   // From the customer app's folder, where its tests run.
-  const file = join(process.cwd(), '..', '..', 'packages', 'venue-hyperliquid', 'recordings', 'J-derivatives-01-hl-venue.json');
+  const file = join(process.cwd(), '..', '..', 'packages', 'venue-hyperliquid', 'recordings', 'frozen-2026-12-04-J-derivatives-01.json');
   const recording = parseRecording(JSON.parse(readFileSync(file, 'utf8')));
   const venue = new HyperliquidTestnetUserVenue({
     appEnv: 'test',
