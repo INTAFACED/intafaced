@@ -84,6 +84,7 @@ import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
 import { REPORT_REPO, ghDeps } from './beta-reports.mjs';
 import { JOURNEYS_ARTIFACT, shardsWithoutReport } from '../ci/post-merge-trust.mjs';
+import { runJobsSync } from '../ci/run-jobs.mjs';
 import { LAUNCH_CUSTODY_LAYER } from '../scripts/launch-custody.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
@@ -986,14 +987,14 @@ export function decide({ screening, head, target, due = true, refused = null }) 
  * Where the beta moves: the head of main's newest finished Real-app journeys run, the run the count reads (success or
  * failure, never cancelled; its merged report and a report from every shard, post-merge-trust.mjs). Main's own head
  * rarely has one, since a newer merge cancels its run, so the beta served builds no run had judged and testers tested
- * another build than the one counted. `runs` newest first, `reportsOf(id)` { jobs, artifacts } (names); { sha, run, why },
- * sha null when no run qualifies.
+ * another build than the one counted. `runs` newest first, `reportsOf(id)` { jobs (null: unread), artifacts } (names);
+ * { sha, run, why }, sha null when no run qualifies.
  */
 export function provenHead(runs, reportsOf) {
   const done = runs.filter((r) => r.status === 'completed' && ['success', 'failure'].includes(r.conclusion)).slice(0, 5);
   for (const r of done) {
     const { jobs, artifacts } = reportsOf(r.id);
-    if (artifacts.includes(JOURNEYS_ARTIFACT) && !shardsWithoutReport(jobs, artifacts).length)
+    if (jobs && artifacts.includes(JOURNEYS_ARTIFACT) && !shardsWithoutReport(jobs, artifacts).length)
       return { sha: r.head_sha, run: r.run_number, why: `the head of run ${r.run_number}, main's newest finished journeys run` };
   }
   return { sha: null, why: `none of main's ${done.length} newest finished journeys runs holds every report, so the beta stays` };
@@ -1001,20 +1002,24 @@ export function provenHead(runs, reportsOf) {
 
 /** provenHead read from GitHub with gh; unread, { sha: null, why }. */
 function provenNow() {
-  const api = (p) => {
-    const r = spawnSync('gh', ['api', `repos/${REPORT_REPO}/actions/${p}`], { encoding: 'utf8', timeout: 60_000 });
+  const gh = (...args) => {
+    const r = spawnSync('gh', ['api', ...args], { encoding: 'utf8', timeout: 60_000, maxBuffer: 1 << 26 });
     if (r.status !== 0)
       throw new Error(
         String(r.stderr || r.error?.message || '')
           .trim()
           .slice(0, 200),
       );
-    return JSON.parse(r.stdout);
+    return r.stdout;
   };
+  const at = (p) => `repos/${REPORT_REPO}/actions/${p}`;
   try {
-    return provenHead(api('workflows/real-app-journeys.yml/runs?branch=main&status=completed&per_page=30').workflow_runs, (id) => ({
-      jobs: api(`runs/${id}/jobs?filter=latest&per_page=100`).jobs,
-      artifacts: api(`runs/${id}/artifacts?per_page=100`).artifacts.map((a) => a.name),
+    const runs = JSON.parse(gh(at('workflows/real-app-journeys.yml/runs?branch=main&status=completed&per_page=30'))).workflow_runs;
+    return provenHead(runs, (id) => ({
+      jobs: runJobsSync(at(`runs/${id}/jobs?filter=latest`), (p) => JSON.parse(gh(p))),
+      artifacts: gh('--paginate', '--jq', '.artifacts[].name', at(`runs/${id}/artifacts?per_page=100`))
+        .split('\n')
+        .filter(Boolean),
     }));
   } catch (e) {
     return { sha: null, why: `main's finished journeys runs are unread (${e.message}), so the beta stays` };

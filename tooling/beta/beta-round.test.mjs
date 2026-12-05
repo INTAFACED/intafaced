@@ -579,6 +579,7 @@ test("provenHead: a cancelled run, one without its merged report, or one missing
   const got = provenHead(runs, (id) => ({ jobs, artifacts: reports[id] }));
   assert.deepEqual([got.sha, got.run], ['b', 20]);
   assert.equal(provenHead(runs.slice(0, 2), (id) => ({ jobs, artifacts: reports[id] ?? [] })).sha, null);
+  assert.equal(provenHead(runs, (id) => ({ jobs: null, artifacts: reports[id] })).sha, null, 'jobs unread: not whole');
 });
 
 // ── While testers are on: a daily slot, on demand, and back to the last good commit (#11029) ──────────────
