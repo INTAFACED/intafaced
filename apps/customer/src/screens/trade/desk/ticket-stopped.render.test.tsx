@@ -184,6 +184,29 @@ describe('J-cex-spot-02 #8', () => {
     }
   });
 
+  it('once the venue refuses the typed order, its own words name the state, and the Buy key stays off', async () => {
+    market = { ...base, status: 'halted', listing: { routing: 'show', delisted: false } };
+    preview.mockImplementation(
+      async () =>
+        ({
+          ok: false,
+          reason: 'refused',
+          code: 'trade.venue.market_halted',
+          message: 'BTC-USDC is halted on TEST venue.',
+        }) as never,
+    );
+    try {
+      await typedOrder();
+      // The venue's answer, once the ticket asks for its preview.
+      await vi.waitFor(() => expect(reason().querySelector('[data-testid="venue-ticket-refused"]')).not.toBeNull());
+      expect(go().disabled).toBe(true);
+      expect(reason().querySelector('[data-testid="venue-ticket-stopped"]')).toBeNull();
+      expect(reason().querySelector('[data-testid="venue-ticket-refused"]')?.textContent).toContain('BTC-USDC is halted on TEST venue.');
+    } finally {
+      preview.mockReset();
+    }
+  });
+
   it('an open market says none of it', async () => {
     market = { ...base, status: 'trading', listing: { routing: 'show', delisted: false } };
     await typedOrder();

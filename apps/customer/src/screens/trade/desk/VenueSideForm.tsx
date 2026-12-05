@@ -648,7 +648,8 @@ export function VenueSideForm({
         </Button>
       </div>
       <div className="lt-stack-tight lt-tight" id={`dk-reason-${side}`} aria-live="polite">
-        {stopped ? (
+        {/* The venue's own refusal of a typed order names the state in its words; until then the ticket names it. */}
+        {stopped && !refusedNow ? (
           <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-stopped" data-stopped={stopped}>
             {t(STOPPED_WORDS[stopped], { symbol: market.symbol, venue: status.venue.displayName })}
           </p>
