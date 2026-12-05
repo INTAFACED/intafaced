@@ -46,7 +46,7 @@ describe('venue risk figures', () => {
     expect(roomLeft(market({ openInterest: { known: false } }))).toBeNull();
   });
 
-  it("offers the settle asset and every held asset, never the market's own margin balance a second time (#13148)", () => {
+  it("offers the settle asset and every held asset, never the market's own margin balance a second time", () => {
     // Hyperliquid: the perp account's USDC is listed as USDC-PERP and margins the order when USDC is chosen.
     const hl = { quoteAsset: 'USDC', marginBalance: 'USDC-PERP' };
     expect(marginAssetChoices(hl, ['USDC', 'USDC-PERP', 'PURR'])).toEqual(['USDC', 'PURR']);

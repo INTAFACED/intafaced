@@ -72,7 +72,7 @@ describe('/trade/perps, the ticket’s cost and margin warning at the account’
     expect(short()?.textContent).toBe('Not enough margin for this order: it needs 3,154.90 USDC more. Add money');
     expect(button('Review long')!.disabled).toBe(true);
     // The recorded account holds spot USDC and the perp account's USDC, USDC-PERP: the perp account is the money USDC
-    // margins draws on, so the ticket offers it once, as USDC, never a second time under its own name (#13148).
+    // margins draws on, so the ticket offers it once, as USDC, never a second time under its own name.
     press('More order options');
     const asset = [...ticket().querySelectorAll<HTMLSelectElement>('select')].find((el) => labelOf(el) === 'Margin asset')!;
     expect(venue.balances.map((b) => b.asset)).toEqual(['USDC', 'USDC-PERP']);
