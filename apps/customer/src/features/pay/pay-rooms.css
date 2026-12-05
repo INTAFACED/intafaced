@@ -114,6 +114,10 @@
 .pay-p2p .p2p-toolbar > button {
   flex: 0 0 auto;
 }
+/* The toolbar's fields are dates and words, not figures: they read from the start, as before. */
+.pay-p2p .p2p-toolbar input {
+  text-align: start;
+}
 
 /* The offer board's rows at the desk's density: one row per offer on a hairline, its columns side by side, the
    Inspect key at the row's end; on a phone the columns stack. */

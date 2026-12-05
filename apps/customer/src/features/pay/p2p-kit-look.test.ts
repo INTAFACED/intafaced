@@ -28,6 +28,7 @@ describe("person-to-person trading draws from the desk's kit (#13330)", () => {
   it("the board's filters and the order export are one toolbar row; offers are dense rows on a hairline", () => {
     const rooms = sheet('src/features/pay/pay-rooms.css');
     expect(rooms).toMatch(/\.pay-p2p \.p2p-toolbar\s*\{\s*align-items: flex-end;/);
+    expect(rooms).toMatch(/\.pay-p2p \.p2p-toolbar input\s*\{\s*text-align: start;/);
     expect(rooms).toMatch(
       /\.pay-p2p \.p2p-offers > li\s*\{[^}]*min-block-size: var\(--lit-row-h\);[^}]*border-block-end: 1px solid var\(--lit-line\);/,
     );
