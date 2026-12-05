@@ -42,6 +42,7 @@ export function IndicatorDialog({
   onOpenChange,
   onAdd,
   groupSize = 0,
+  leftOut,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -49,11 +50,16 @@ export function IndicatorDialog({
   onAdd: (kind: StudyKind, toGroup: boolean) => void;
   /** Charts in this chart's sync group, this one included; the group option shows only above one. */
   groupSize?: number;
+  /** The studies this chart does not offer: left out of the list. */
+  leftOut?: readonly StudyKind[];
 }) {
   const { t, word } = useWords();
   const [query, setQuery] = useState('');
   const [toGroup, setToGroup] = useState(false);
-  const groups = useMemo(() => groupByCategory(searchStudies(query)), [query]);
+  const groups = useMemo(
+    () => groupByCategory(searchStudies(query).filter((def) => !(leftOut ?? []).includes(def.kind))),
+    [query, leftOut],
+  );
   return open ? (
     <Dialog title={t('Add an indicator')} closeLabel={t('Cancel')} onClose={() => onOpenChange(false)}>
       <div className="st-dialog">
