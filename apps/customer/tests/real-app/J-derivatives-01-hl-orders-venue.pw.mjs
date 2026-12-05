@@ -130,6 +130,16 @@ const line = (sheet, name) => sheet.locator(`[data-line="${name}"]`);
 const symbolFills = async (owner) => (await venueRecord(owner, '/fills', { since: since() })).value.filter((f) => f.symbol === SYMBOL);
 
 const SCALE = toUnits('1');
+/** A tick's decimal places, trailing zeros aside. */
+const digitsOf = (tick) => (tick.split('.')[1] ?? '').replace(/0+$/, '').length;
+/** `exact` rounded half away from zero to `tick`'s decimal places. */
+function onTick(exact, tick) {
+  const step = 10n ** BigInt(18 - digitsOf(tick));
+  const units = toUnits(exact);
+  const abs = units < 0n ? -units : units;
+  const rounded = ((abs + step / 2n) / step) * step;
+  return fromUnits(units < 0n ? -rounded : rounded);
+}
 /**
  * `units` (scaled) put on the venue's price rule: a multiple of the tick and at most 5 significant figures, as
  * Hyperliquid takes a price (and the simulator's ticks already are), rounded up.
@@ -339,29 +349,35 @@ test(`${J} #8 confirms Open long and signs: the venue opens one position; a doub
   await stepPicture();
 });
 
-test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, leverage and liquidation price as exact decimals as the venue reports them, with an as-of time, on Hyperliquid's test network`, async ({
+test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, leverage and liquidation price as the venue reports them, each price at its market's own digits with the exact figure on hover, with an as-of time, on Hyperliquid's test network`, async ({
   page,
   stepPicture,
 }) => {
   test.setTimeout(240_000);
-  const { owner } = await desk(page);
+  const { owner, market } = await desk(page);
   const room = page.getByTestId('venue-positions');
   await expect(row(page)).toBeVisible({ timeout: 20_000 });
+  // A price: at the market's own digits (its tick), the venue's exact figure on hover.
+  const price = async (name, exact) => {
+    const cell = row(page).locator(`[data-cell="${name}"]`);
+    await expect(cell.locator('[title]')).toHaveAttribute('title', exact, { timeout: 2_000 });
+    const shown = (await cell.innerText()).replace(/,/g, '').trim();
+    expect(shown, `${name} has the ${market.tickSize} tick's digits`).toMatch(
+      new RegExp(`^\\d+${digitsOf(market.tickSize) ? `\\.\\d{${digitsOf(market.tickSize)}}` : ''}$`),
+    );
+    expect(sameDecimal(shown, onTick(exact, market.tickSize)), `${name} ${shown} is ${exact} at the market's digits`).toBe(true);
+  };
   // The mark moves between two reads: read the venue and the room together until one poll agrees.
   await expect(async () => {
     const p = await positionOf(owner);
     expect(p, `the ${SYMBOL} position #8 opened`).not.toBeNull();
     await expect(row(page).locator('[data-cell="size"]')).toHaveText(p.size, { timeout: 2_000 });
-    await expect(row(page).locator('[data-cell="entry"]')).toHaveText(p.entryPrice, { timeout: 2_000 });
-    await expect(row(page).locator('[data-cell="mark"]')).toHaveText(p.markPrice, { timeout: 2_000 });
+    await price('entry', p.entryPrice);
+    await price('mark', p.markPrice);
     await expect(row(page).locator('[data-cell="unrealised"]')).toHaveText(p.unrealisedPnl, { timeout: 2_000 });
     await expect(row(page).locator('[data-cell="margin"]')).toHaveText(p.margin, { timeout: 2_000 });
-    await expect(row(page).locator('[data-cell="liquidation"]')).toHaveText(
-      p.liquidationPrice.known ? p.liquidationPrice.value : 'not known',
-      {
-        timeout: 2_000,
-      },
-    );
+    if (p.liquidationPrice.known) await price('liquidation', p.liquidationPrice.value);
+    else await expect(row(page).locator('[data-cell="liquidation"]')).toHaveText('not known', { timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   // The leverage and margin mode as the venue reports them: isolated at LEVERAGE times, set in #6.
   const p = await positionOf(owner);
