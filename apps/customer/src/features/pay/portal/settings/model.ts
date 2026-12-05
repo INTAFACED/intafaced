@@ -102,8 +102,6 @@ export function destinationShapeOk(kind: 'crypto' | 'bank', ref: string): boolea
 
 export const railKind = (railId: string): 'crypto' | 'bank' => (railId.startsWith('crypto') ? 'crypto' : 'bank');
 
-// ---- team ----------------------------------------------------------------------------------------------
-
 export const memberActions = (me: MemberRole | null, member: Member) => {
   const manage = me === 'owner' || me === 'admin';
   const self = member.role === 'owner';

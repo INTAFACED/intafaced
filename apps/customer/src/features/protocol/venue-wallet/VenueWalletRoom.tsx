@@ -21,7 +21,6 @@ import {
   createVenueAccountApi,
   doorAtPress,
   plainDecimal,
-  scaledDecimal,
   toTokenUnits,
   venueWithdrawalKey,
   withdrawalAfter,
@@ -74,6 +73,21 @@ export function depositStatusText(deposit: VenueDeposit, t: T): string {
   if (deposit.status === 'not_credited')
     return deposit.reason === 'below_minimum' ? t('depositRowBelowMinimum') : t('depositRowNotCredited');
   return t('depositRowConfirming', { n: String(deposit.confirmations), of: String(deposit.required) });
+}
+
+/**
+ * This deposit's outcome from the venue's own record of it, found by its transfer hash: 'credited' or 'not_credited'
+ * once the venue says so, null while it confirms or isn't listed yet. Never from the free balance, which also moves
+ * when an order locks or releases money, a fill lands or another deposit is credited.
+ */
+function depositOutcome(
+  deposits: readonly VenueDeposit[],
+  hash: string,
+): { status: 'credited' } | { status: 'not_credited'; belowMinimum: boolean } | null {
+  const row = deposits.find((deposit) => deposit.txHash.toLowerCase() === hash.toLowerCase());
+  if (row?.status === 'credited') return { status: 'credited' };
+  if (row?.status === 'not_credited') return { status: 'not_credited', belowMinimum: row.reason === 'below_minimum' };
+  return null;
 }
 
 /** The deposit's terms as the venue publishes them: each one it does not publish says so, never a made-up figure. */
@@ -308,7 +322,6 @@ export function VenueWalletRoom() {
       setClock(Date.now());
     });
 
-  // ── the person's venue account (svc-trade's user-venue door) ──────────────────────────────────────────────────────
   const account = useMemo(() => createVenueAccountApi(api), [api]);
   const live = connection !== null && !expired && !blocked;
   /** A withdrawal the venue has not settled (or whose answer is not known): no second one starts until it is read back. */
@@ -433,32 +446,31 @@ export function VenueWalletRoom() {
     return checked.ok;
   }
 
-  /** Reads the venue's figure until it holds the deposit on top of `before` (the venue credited it), or the wait ends. */
-  async function followDeposit(before: string, sent: string, hash: string) {
+  /**
+   * Reads the venue's own record of this deposit, by its hash, until the venue credits it or says it won't, or the wait
+   * ends; the figure shown is the venue's, read each round.
+   */
+  async function followDeposit(hash: string) {
     if (!owner) return;
-    const from = scaledDecimal(before);
-    const added = scaledDecimal(sent);
     const until = Date.now() + FOLLOW_MS;
-    while (mounted.current && Date.now() < until && from !== null && added !== null) {
+    while (mounted.current && Date.now() < until) {
       await pause(FOLLOW_EVERY_MS);
       const next = await readVenueFigure(account, owner);
       if (!mounted.current) return;
       if (next) setFigure(next);
-      const now = next ? scaledDecimal(next.free) : null;
-      if (now !== null && now >= from + added) {
+      const listed = await account.deposits(owner);
+      if (!mounted.current) return;
+      if (!listed.ok) continue;
+      setDeposits(listed.data.value);
+      const outcome = depositOutcome(listed.data.value, hash);
+      if (outcome?.status === 'credited') {
         setDepositNote((note) => (note ? { ...note, credited: true } : note));
         return;
       }
       // The venue's own list says it will not credit this transfer (below its minimum): the room says so and stops.
-      const listed = await account.deposits(owner);
-      if (!mounted.current) return;
-      if (listed.ok) {
-        setDeposits(listed.data.value);
-        const row = listed.data.value.find((deposit) => deposit.txHash.toLowerCase() === hash.toLowerCase());
-        if (row?.status === 'not_credited') {
-          setDepositNote((note) => (note ? { ...note, credited: false, belowMinimum: row.reason === 'below_minimum' } : note));
-          return;
-        }
+      if (outcome?.status === 'not_credited') {
+        setDepositNote((note) => (note ? { ...note, credited: false, belowMinimum: outcome.belowMinimum } : note));
+        return;
       }
     }
     if (mounted.current) setDepositNote((note) => (note ? { ...note, credited: false } : note));
@@ -477,7 +489,7 @@ export function VenueWalletRoom() {
       const units = toTokenUnits(amount, route.tokenDecimals);
       const sentAmount = canonicalAmount(amount);
       if (units === null || sentAmount === null) return setRefusal(amountRefusal(route.tokenDecimals));
-      // The figure before, so a credit is known by the venue's own record: unread, nothing is asked of the wallet.
+      // The venue must answer before anything is asked of the wallet: unread, nothing is signed.
       const before = await readVenueFigure(account, owner);
       if (!before) return setRefusal({ variant: 'unreachable', title: t('venueDownTitle'), body: t('venueDownBody') });
       // The person's own transfer, from their wallet to the venue's deposit address. INTAFACED sends nothing.
@@ -488,7 +500,7 @@ export function VenueWalletRoom() {
       if (sent.status !== 'sent') return setRefusal(walletRefusal('failed', 'wallet_error'));
       setDepositNote({ amount: sentAmount, hash: sent.hash, credited: null });
       setFollowDepositsUntil(Date.now() + FOLLOW_MS);
-      void followDeposit(before.free, sentAmount, sent.hash);
+      void followDeposit(sent.hash);
     });
 
   /**
@@ -853,7 +865,7 @@ export function VenueWalletRoom() {
                   </div>
                 ) : null}
                 {withdrawal ? <WithdrawalView amount={withdrawal.amount} record={withdrawal.record} t={t} /> : null}
-                {owner && live ? (
+                {owner && !blocked ? (
                   <ProfitLock
                     owner={owner}
                     busy={busy || withdrawAsk !== null || unsettled}

@@ -512,8 +512,6 @@ export class VenueGrid {
     }
   }
 
-  // ── one pass ────────────────────────────────────────────────────────────────────────────────────────────────────
-
   private async step(bot0: VenueGridBot, tier: Principal['tier']): Promise<void> {
     let bot = bot0;
     const actor = engineActor(bot.userId, tier);
@@ -780,8 +778,6 @@ export class VenueGrid {
     if (!outcome.definite) return 'pending';
     return outcome.accepted ? 'done' : 'refused';
   }
-
-  // ── the view ────────────────────────────────────────────────────────────────────────────────────────────────────
 
   private async view(principal: Principal, bot: VenueGridBot, mode: NextMode = 'strict'): Promise<VenueGridView> {
     const { venue, account } = await this.venueOf(bot.owner);

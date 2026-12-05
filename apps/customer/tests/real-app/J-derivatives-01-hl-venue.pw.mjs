@@ -43,7 +43,7 @@ test.beforeAll(async ({ browser }) => {
   }
 });
 
-recordPerpDesk(test, venue, run, '/trade/perps');
+recordPerpDesk(test, venue, run, '/trade/futures');
 
 /** The desk on BTC-PERP with the wallet connected, and the contract as the venue's own record lists it. */
 async function desk(page) {

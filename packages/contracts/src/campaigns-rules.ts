@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import { iso } from './campaigns-base.js';
 
-// ── Rule trees (CM-eligibility-rules-02, ENGINE EL-4) ─────────────────────────────────────────────────────────────
-
 /**
  * A condition on one field of the account svc-identity describes (the campaign participant read): its type, its region,
  * its verification tier and its status. A closed list: no outside code runs, and no field is read from anywhere else.

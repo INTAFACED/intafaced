@@ -5,7 +5,7 @@
  * separate catalogue from the session scopes in `scopes.ts`: a scope says what class of action a token may call at
  * all, a staff permission says what one staff member may do inside the console. Neither is derived from the other.
  *
- * ── The rules, stated once ──────────────────────────────────────────────────
+ * ── The rules, stated once
  *
  *   1. The three lists below are closed. A string outside them is not a permission and every function here refuses
  *      it rather than skipping it, so an audit trail never claims a grant no check recognises.
@@ -21,14 +21,14 @@
  *   7. Business users never get staff roles (ORD-013).
  *   8. Nobody changes their own roles or their own status (`assertNotSelfChange`, `identity.staff_self_grant`).
  *
- * ── Founders ────────────────────────────────────────────────────────────────
+ * ── Founders
  *
  * Staff permissions govern non-founder staff only. Founders keep today's authority unchanged: the `admin:*` session
  * scopes (`FOUNDER_SESSION_SCOPE_ALLOWLIST` in `scopes.ts`) plus identity's live founder entitlement, checked on every
  * request. Nothing here narrows or replaces that, so nothing breaks for founders when this lands. The built-in
  * `founder` role is a name only: its mapping stays null like the other four, and no owner-reserved mapping is invented.
  *
- * ── Environment ─────────────────────────────────────────────────────────────
+ * ── Environment
  *
  * `hasStaffPermission` takes the environment as an argument so it stays pure. That environment MUST come from the
  * deployment's own configuration, read once with `parseStaffEnv`, and NEVER from the request (a header, a body field,
@@ -106,8 +106,6 @@ export const STAFF_PERMISSIONS: readonly StaffPermission[] = STAFF_AREAS.flatMap
   STAFF_VERBS.flatMap((verb) => STAFF_ENVS.map((env) => staffPermission(area, verb, env))),
 );
 
-// ── Refusals ────────────────────────────────────────────────────────────────
-
 export const STAFF_ROLE_GRANT_EXCEEDS_HOLDER = 'identity.role_grant_exceeds_holder' as const;
 export const STAFF_ROLE_MAPPING_UNSET = 'identity.role_mapping_unset' as const;
 export const STAFF_BUSINESS_USER_NOT_STAFF = 'identity.business_user_not_staff' as const;
@@ -134,8 +132,6 @@ export class StaffPermissionError extends Error {
     this.detail = detail;
   }
 }
-
-// ── Roles ───────────────────────────────────────────────────────────────────
 
 export const STAFF_ROLE_KINDS = ['builtin', 'custom'] as const;
 export type StaffRoleKind = (typeof STAFF_ROLE_KINDS)[number];
@@ -254,8 +250,6 @@ function assertHolderHolds(holderEffective: StaffEffectivePermissions, wanted: r
   if (missing.length > 0) throw new StaffPermissionError(STAFF_ROLE_GRANT_EXCEEDS_HOLDER, missing);
 }
 
-// ── The token snapshot (one environment) ────────────────────────────────────
-
 /** `<area>:<verb>`: a permission with its environment taken off, as the token claim carries it. */
 export type StaffAreaVerb = `${StaffArea}:${StaffVerb}`;
 
@@ -292,8 +286,6 @@ export function staffPermissionsFromClaim(
   const allow = new Set<StaffPermission>(claims.staffPermissions.map((entry) => `staff:${entry}:${configEnv}` as StaffPermission));
   return { allow, deny: new Set() };
 }
-
-// ── Built-in roles ──────────────────────────────────────────────────────────
 
 /** The INTAFACED role set. Names only: what each may do is the owner's decision and is not published. */
 export const BUILTIN_STAFF_ROLE_NAMES = ['founder', 'compliance', 'support', 'finance', 'developer'] as const;
@@ -336,8 +328,6 @@ export function builtinStaffRoleForAssignment(
   assertCataloguePermissions(role);
   return role;
 }
-
-// ── Who may hold a staff role ───────────────────────────────────────────────
 
 /** The account type chosen at sign-up, as identity stores it. */
 export type StaffCandidate = { readonly accountType: 'individual' | 'business' };

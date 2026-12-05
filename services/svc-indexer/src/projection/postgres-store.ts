@@ -84,8 +84,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     readonly chainId: number,
   ) {}
 
-  // ── Chain of record ───────────────────────────────────────────────────────
-
   async head(): Promise<StoredBlock | null> {
     const [row] = await this.sql<BlockRow[]>`
       SELECT chain_id, hash, parent_hash, height, status, block_time, event_count
@@ -112,10 +110,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     `;
     return row?.min == null ? null : Number(row.min);
   }
-
-  // ── Projection ────────────────────────────────────────────────────────────
-
-  // ── Explorer (D-explorer-01) ─────────────────────────────────────────────
 
   /** WHERE height < cursor ORDER BY height DESC LIMIT limit + 1 (canonical first). */
   async explorerBlocks(q: { cursor?: number; limit: number }): Promise<ExplorerBlockFact[]> {
@@ -225,8 +219,6 @@ export class PostgresProjectionStore implements ProjectionStore {
       orphaned: orphaned ? { reason: 'reorg' } : null,
     };
   }
-
-  // ── Explorer (D-explorer-03) ─────────────────────────────────────────────
 
   /**
    * Transactions the address sent, received, or is a party to through an ERC-20 Transfer log, newest first.
@@ -838,8 +830,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     }) as Promise<number>;
   }
 
-  // ── Reads ─────────────────────────────────────────────────────────────────
-
   async book(market: string, depth: number, atHeight?: number): Promise<BookView> {
     // Pinned read: the as-of block must be a canonical block we hold. Without
     // one there is nothing to name, so the book is empty with a null as-of.
@@ -986,8 +976,6 @@ export class PostgresProjectionStore implements ProjectionStore {
     return rows.map((r) => r.market);
   }
 }
-
-// ── Row shapes and conversions ──────────────────────────────────────────────
 
 interface BlockRow {
   chain_id: number;

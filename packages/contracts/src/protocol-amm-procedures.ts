@@ -161,8 +161,6 @@ const B = '0x2222222222222222222222222222222222222222';
 const C = '0x3333333333333333333333333333333333333333';
 const NOT_ADDRESS = '';
 
-// ── Pools, prices and the swap's settings ─────────────────────────────────────────────────────────────────────────
-
 /** Every pool the configured factory lists and the tokens they trade, read from the chain (D-swap-01). */
 export const PROTOCOL_AMM_PAIRS = defineProcedure({
   ...base,
@@ -272,8 +270,6 @@ export const PROTOCOL_AMM_BUILD_SWAP_EXACT_IN = defineProcedure({
   ],
 });
 
-// ── Approvals ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
 /** The live allowances `owner` has given for the tokens the factory's pools trade, read at one block (D-swap-09). */
 export const PROTOCOL_AMM_ALLOWANCES = defineProcedure({
   ...base,
@@ -333,8 +329,6 @@ export const PROTOCOL_AMM_BUILD_REVOKE = defineProcedure({
     { verdict: 'refuse', by: 'evmAddress', input: { token: A, spender: NOT_ADDRESS } },
   ],
 });
-
-// ── The network fee paid in a token (RC-dex-protocol-02) ──────────────────────────────────────────────────────────
 
 /** The tokens the fee relay lists, its published markup and the gas a relayed swap is priced for. */
 export const PROTOCOL_AMM_FEE_TOKENS = defineProcedure({
@@ -461,8 +455,6 @@ export const PROTOCOL_AMM_RELAY_FEE_SWAP = defineProcedure({
     { verdict: 'refuse', input: { signature: `0x${'ab'.repeat(65)}`, permits: [], maxFeePerGasWei: '1', maxPriorityFeePerGasWei: '1' } },
   ],
 });
-
-// ── Router v2 (D-swap-03, D-swap-intents-01, -02) ─────────────────────────────────────────────────────────────────
 
 /** Router v2's deployment on this network and the owner's permit lifetime cap. */
 export const PROTOCOL_AMM_V2_SETTINGS = defineProcedure({
@@ -604,8 +596,6 @@ export const PROTOCOL_AMM_BUILD_SWAP_V2 = defineProcedure({
     },
   ],
 });
-
-// ── Liquidity (D-liquidity-01..04, J-dex-protocol-12) ─────────────────────────────────────────────────────────────
 
 /** The owner's fee tiers for a new pool. Blank refuses `amm.fee_tiers_unset`; the form then offers a custom fee only. */
 export const PROTOCOL_AMM_FEE_TIERS = defineProcedure({
@@ -826,8 +816,6 @@ export const PROTOCOL_AMM_EXPLAIN_LIQUIDITY_CALL = defineProcedure({
     { verdict: 'refuse', input: { from: A, to: B, data: '0xabc' } },
   ],
 });
-
-// ── Pool fees (D-fees-governance-04) ──────────────────────────────────────────────────────────────────────────────
 
 /** A factory pool's own fee fields, read from the chain at one block: the swap fee and who gets it. */
 export const PROTOCOL_AMM_POOL_FEES = defineProcedure({
