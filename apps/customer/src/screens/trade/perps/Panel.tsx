@@ -1,9 +1,11 @@
 import { useId, useState } from 'react';
 import { Search } from 'lucide-react';
-import { Menu, SearchField, type MenuItemSpec } from '@intafaced/ui/lit';
+import { Menu, PortalContainer, SearchField, type MenuItemSpec } from '@intafaced/ui/lit';
+import { TableViewsProvider, type TableViews } from '../../../features/trade/venue/table-view';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
+import type { ResetState } from './layouts';
 
 /** What a panel's header acts on: the market it shows and how a market chosen in it travels, and the frame for its menu. */
 export type PanelHead = {
@@ -13,36 +15,37 @@ export type PanelHead = {
   listing?: readonly VenueMarket[];
   choose: (symbol: string) => void;
   restore: () => void;
-  /** Whether the layout still holds its preset's panels, so its borders have a place to go back to; absent, yes. */
-  canRestore?: boolean;
+  /** Whether Reset layout can put the layout back as its preset, or why not (`resetStateOf`); absent, it can. */
+  reset?: ResetState;
   /** What drags the panel by its name; absent, it stays where it is. */
   grip?: React.HTMLAttributes<HTMLElement>;
   /** The room's root inside the palette scope, where the menu's list is drawn so it keeps Lime A. */
   layer: React.RefObject<HTMLDivElement | null>;
   /** The panel's link group: its square's number (`none` when in no group) and spoken name; absent, group 1. */
   link?: { group: string; label: string };
-  /** The menu's own items, before putting the borders back (joining a link group). */
+  /** The menu's own items, before Reset layout (joining a link group). */
   items?: readonly MenuItemSpec[];
 };
 
-/** What every panel's menu holds: the panel's own items, then putting the borders back. */
+const RESET_LABEL = { can: 'Reset layout', 'at-preset': 'Reset layout at preset', scratch: 'Reset layout scratch' } as const;
+
+/** What every panel's menu holds: the panel's own items, then Reset layout, saying why when there is nothing to reset. */
 export function usePanelItems(head: PanelHead): MenuItemSpec[] {
   const { t } = perpsCopy.useCopy();
-  return [
-    ...(head.items ?? []),
-    { key: 'restore', label: t('Put the borders back'), disabled: head.canRestore === false, onSelect: head.restore },
-  ];
+  const reset = head.reset ?? 'can';
+  return [...(head.items ?? []), { key: 'restore', label: t(RESET_LABEL[reset]), disabled: reset !== 'can', onSelect: head.restore }];
 }
 
 /**
- * One panel in the redesign's chrome: a thin row with its link group's square, the market it follows behind a search key,
- * its own keys and a ⋮ menu, then its title; its body scrolls. The row drags the panel.
+ * One panel in the redesign's chrome: a thin row with its link group's square and the market it follows behind a search
+ * key, each in a cell of its own closed by a divider, then its own keys and a ⋮ menu, then its title; its body scrolls. The row drags the panel.
  */
 export function Panel({
   name,
   head,
   testId,
   type,
+  views,
   title,
   mark,
   account = false,
@@ -55,6 +58,8 @@ export function Panel({
   testId: string;
   /** The layout's panel type (`chart`, `watchlist` ...), for the styles every panel of a type shares. */
   type?: string;
+  /** Where the panel's tables keep how the person arranged them; absent, the panel has none. */
+  views?: TableViews;
   /** The title under the row; absent, the panel's body brings its own. */
   title?: string;
   /** The TEST mark of what the panel lists, on the title's line. */
@@ -91,14 +96,20 @@ export function Panel({
         }}
       >
         {account ? null : (
-          <span
-            className="color-chip"
-            role="img"
-            aria-label={head.link?.label ?? t('Link group', { symbol, n: 1 })}
-            data-group={head.link?.group ?? '1'}
-          />
+          <span className="pd-head-cell pd-head-link">
+            <span
+              className="color-chip"
+              role="img"
+              aria-label={head.link?.label ?? t('Link group', { symbol, n: 1 })}
+              data-group={head.link?.group ?? '1'}
+            />
+          </span>
         )}
-        {account || type === 'watchlist' || type === 'scanner' ? null : <MarketSearch head={head} />}
+        {account || type === 'watchlist' || type === 'scanner' ? null : (
+          <span className="pd-head-cell pd-head-search">
+            <MarketSearch head={head} />
+          </span>
+        )}
         {figures}
         <span className="chrome-actions">
           {tools}
@@ -118,7 +129,15 @@ export function Panel({
           {title} {mark}
         </h2>
       ) : null}
-      <div className="pd-panel-body">{children}</div>
+      <div className="pd-panel-body">
+        {views ? (
+          <TableViewsProvider value={views}>
+            <PortalContainer container={head.layer}>{children}</PortalContainer>
+          </TableViewsProvider>
+        ) : (
+          children
+        )}
+      </div>
     </section>
   );
 }

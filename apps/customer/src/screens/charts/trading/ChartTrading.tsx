@@ -34,7 +34,7 @@ import { ChartLookContext, drawsOrderKind } from '../chart-look';
 import { onTick, protectionCheck, samePrice, snapToTick } from './chart-orders';
 import './chart-trading.css';
 import { boxColours } from '../../../shared/box-colours';
-import { useChartOverlay } from '../../../shared/chart-overlay';
+import { pricePane, useChartOverlay, type PricePaneHost } from '../../../shared/chart-overlay';
 
 type Side = 'buy' | 'sell';
 type Note = { tone: 'good' | 'bad'; text: string; code?: string };
@@ -65,26 +65,7 @@ const DRAG_MIN_PX = 4;
 const isLineOrder = (order: Order, symbol: string): order is Order & { price: string } =>
   order.symbol === symbol && order.type === 'limit' && order.price !== null && order.price !== undefined;
 
-export interface PricePaneHost {
-  chart: { panes(): ReadonlyArray<{ paneIndex(): number; getHeight(): number }> };
-  main: { getPane(): { paneIndex(): number } };
-}
-
-/**
- * Where the price pane sits in the chart, from the host's top: the panes above it (a study moved up) and their separators.
- * The library measures a pane's coordinates from that pane's own top, and the overlay is laid over the whole host.
- */
-export function pricePane(host: PricePaneHost): { index: number; top: number; height: number } {
-  const index = host.main.getPane().paneIndex();
-  const panes = host.chart.panes();
-  let top = 0;
-  for (const pane of panes) if (pane.paneIndex() < index) top += pane.getHeight() + PANE_SEPARATOR_PX;
-  const height = panes.find((pane) => pane.paneIndex() === index)?.getHeight() ?? 0;
-  return { index, top, height };
-}
-
-/** The library draws one pixel between panes. */
-const PANE_SEPARATOR_PX = 1;
+export { pricePane, type PricePaneHost };
 
 export function ChartTrading({
   host,

@@ -8,6 +8,8 @@ import {
   EMPTY_DESK_LAYOUTS,
   type DeskLayoutsValue,
   type DeskLinkContext,
+  type DeskPanelSetting,
+  type DeskWorkspaceV2,
 } from '@intafaced/contracts/desk-layouts-preferences';
 import { CONFLICT, type RecordIo } from '../../../features/watchlists';
 import { REPLY_UNKNOWN } from '../../../features/preferences/account-record';
@@ -24,6 +26,7 @@ import {
   renameLayout,
   showing,
   withDesk,
+  withSettings,
   type PerpLayouts,
 } from './layouts';
 
@@ -294,6 +297,79 @@ describe("the perp desk's layouts, kept with the account", () => {
     expect(names(again)).toContain('Scalp');
     expect(leftOn(shown(again)!)).toBe('SOL-PERP');
     expect(again.view().opening).toBe('SOL-PERP');
+  });
+});
+
+describe('a table arranged in a layout’s panel', () => {
+  const VIEW = { order: ['mark', 'size'], hide: ['margin'], sort: ['side', '-mark'], filter: { side: { has: 'long' } } };
+  /** The Trade layout's positions panel with one table arranged in it. */
+  const arrange = (table: string, view: DeskPanelSetting) => (held: PerpLayouts) => {
+    const desk = activeLayout(held).desk;
+    const panel = desk.panels.find((one) => one.type === 'positions')!;
+    const kept = panel.settings.tables;
+    const tables = kept && typeof kept === 'object' && !Array.isArray(kept) ? kept : {};
+    return withDesk(held, withSettings(desk, panel.id, { tables: { ...tables, [table]: view } }));
+  };
+  const tableIn = (desk: DeskWorkspaceV2, table: string) =>
+    (desk.panels.find((one) => one.type === 'positions')!.settings.tables as Record<string, unknown> | undefined)?.[table];
+  const viewIn = (book: LayoutsBook, table: string) => tableIn(activeLayout(shown(book)!).desk, table);
+
+  it('opens arranged on a second device: its columns, their order, two sort keys and a filter', async () => {
+    const a = account();
+    await change(await device().open('a', a.io), arrange('positions', VIEW));
+    expect(viewIn(await device().open('a', a.io), 'positions')).toEqual(VIEW);
+  });
+
+  it('signed out, stays on this device and reaches no account', async () => {
+    const a = account();
+    const laptop = device();
+    await change(await laptop.open(null, null), arrange('positions', VIEW));
+    expect(viewIn(await laptop.open(null, null), 'positions')).toEqual(VIEW);
+    expect(a.held.writes).toBe(0);
+  });
+
+  it('a preset whose only change is a table joins the account at the first sign-in, not dropped as untouched', async () => {
+    const a = account();
+    await change(await device().open('a', a.io), make('Scalp'));
+    const laptop = device();
+    laptop.kept.set(LAYOUTS_KEY, JSON.stringify(arrange('positions', VIEW)(first())));
+    const book = await laptop.open('a', a.io);
+    const trades = shown(book)!.layouts.filter((one) => one.desk.preset === 'trade');
+    const kept = trades.map((one) => tableIn(one.desk, 'positions'));
+    expect(kept).toContainEqual(VIEW);
+  });
+});
+
+describe('a Trade the account kept as it shipped before issue 13097', () => {
+  it("opens in Trade's arrangement now, its ticket on the first screen, with nothing written; one arranged since stays", async () => {
+    // Trade as accounts kept it before: the order ticket a window high below the last column.
+    const BEFORE: Record<string, { x: number; y: number; w: number; h: number }> = {
+      account: { x: 0, y: 0, w: 6, h: 10 },
+      markets: { x: 0, y: 10, w: 6, h: 14 },
+      chart: { x: 6, y: 0, w: 12, h: 24 },
+      orders: { x: 18, y: 0, w: 6, h: 11 },
+      positions: { x: 18, y: 11, w: 6, h: 13 },
+      order: { x: 18, y: 24, w: 6, h: 24 },
+    };
+    const savedAt = '2026-12-01T00:00:00.000Z';
+    const shipped = first().layouts.map(({ id, name, desk }) => ({
+      id,
+      name,
+      savedAt,
+      desk: id === 'trade' ? { ...desk, panels: desk.panels.map((p) => ({ ...p, grid: BEFORE[p.id]! })) } : desk,
+    }));
+    const theirs = { ...shipped[0]!, id: 'mine', name: 'Mine', desk: moveBorder(shipped[0]!.desk, '', 17) };
+    const a = account(deskLayoutsValueSchema.parse({ ...EMPTY_DESK_LAYOUTS, perps: { layouts: [...shipped, theirs], active: 'trade' } }));
+    const book = await device().open('a', a.io);
+    const trade = named(book, 'Trade').desk;
+    for (const one of trade.panels) expect(one.grid, one.id).toEqual(first().layouts[0]!.desk.panels.find((p) => p.id === one.id)!.grid);
+    expect(trade.panels.find((p) => p.id === 'order')!.grid).toMatchObject({ y: 0 });
+    // Theirs, arranged since, as they left it: its ticket still below the window.
+    expect(named(book, 'Mine').desk).toEqual(theirs.desk);
+    expect(named(book, 'Mine').desk.panels.find((p) => p.id === 'orders')!.grid).toMatchObject({ x: 17, y: 0 });
+    expect(named(book, 'Mine').desk.panels.find((p) => p.id === 'order')!.grid).toMatchObject({ y: 24 });
+    // Read, not rewritten: the account keeps what it had.
+    expect(a.held.writes).toBe(0);
   });
 });
 

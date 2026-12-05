@@ -76,7 +76,7 @@ export const USER_VENUE_READS = {
   deleverages: { path: '/deleverages', args: ['account', 'since'] },
   liquidationAlerts: { path: '/liquidation-alerts', args: ['symbol', 'limit'] },
   marketMargin: { path: '/market-margin', args: ['account', 'symbol'] },
-  scheduledCancel: { path: '/scheduled-cancel', args: ['account'] },
+  scheduledCancel: { path: '/scheduled-cancel', args: ['account', 'signed'] },
   settlements: { path: '/settlements', args: ['account', 'since'] },
   fundingPayments: { path: '/funding-payments', args: ['account', 'since'] },
   subAccounts: { path: '/sub-accounts', args: ['account'] },

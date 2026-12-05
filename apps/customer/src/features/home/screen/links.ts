@@ -7,6 +7,8 @@ export const HOME_LINKS = {
   verification: '/verification',
   security: '/uc/safe',
   deposit: '/uc/recharge',
+  /** Where a person funds their own trading account: Add money leads here in a build without the Deposit room. */
+  fundVenue: '/wallet/venue',
   firstTrade: '/trade/buy',
   academy: '/academy',
   activity: '/money/activity',
