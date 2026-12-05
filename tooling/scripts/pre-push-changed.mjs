@@ -503,11 +503,6 @@ const ghIssue = (repo) => (n) =>
   );
 
 /**
- * The bug test's check, ready-refused, or null: a `fix/<n>` (or `fix/<n>-<words>`) branch whose change holds no test
- * file, for an issue that is a `bug` (or can't be read: CI's Bug test then runs too, bug-test-base.mjs bugOf). No GitHub
- * call when a test is there.
- */
-/**
  * The bug test's other refusal known from git alone (pre-push-bug-imports.mjs): every changed test the job runs imports a
  * module or an export only the fix adds, so none loads on the code before the fix. Read against origin/main, the base CI
  * merges onto; GitHub is asked whether the issue is a bug only once such a refusal is found.
@@ -560,6 +555,11 @@ async function importsCheck({ git, has, from, changedStatus, candidates, base })
   };
 }
 
+/**
+ * The bug test's check, ready-refused, or null: a `fix/<n>` (or `fix/<n>-<words>`) branch whose change holds no test
+ * file, for an issue that is a `bug` (or can't be read: CI's Bug test then runs too, bug-test-base.mjs bugOf). No GitHub
+ * call when a test is there.
+ */
 async function bugCheck({ git, has, from, changedStatus, branches }) {
   if (!has('tooling/ci/bug-test-base.mjs')) return null;
   let names = String(branches ?? '')
