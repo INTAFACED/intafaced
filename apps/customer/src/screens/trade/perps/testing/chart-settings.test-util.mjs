@@ -1,11 +1,11 @@
 import { expect } from '@playwright/test';
 import { connectDeskWallet, openDesk, routeChartMarkets, routeDeskSettings } from './desk-fit.test-util.mjs';
-import { drawnChart, mainSeries, spyOnCharts } from '../../../../../tests/chart-drawn.mjs';
+import { drawnChart, mainSeries, spyOnCharts } from './chart-drawn.test-util.mjs';
 
 /**
  * The perp desk's chart and its settings pages on the demo world, for the browser tests that press each chart setting
  * (intafaced#13831): the desk opened with every chart the app makes read back from the chart library itself
- * (tests/chart-drawn.mjs), the account's desk settings answered in memory so a change is kept across a reload, and the
+ * (testing/chart-drawn.test-util.mjs), the account's desk settings answered in memory so a change is kept across a reload, and the
  * settings opened at a page, set and read.
  */
 export const chart = (page) => page.getByTestId('perps-chart');

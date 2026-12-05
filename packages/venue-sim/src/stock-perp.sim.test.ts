@@ -125,6 +125,7 @@ describe('TEST venue simulator: the TEST stock perpetual (J-derivatives-27)', ()
       'XRPY-PERP',
       'XCRB-PERP',
       'XCDK-PERP',
+      'XCST-PERP',
     ]);
     const m = markets.find((x) => x.symbol === XSTK)!;
     expect(m).toMatchObject({

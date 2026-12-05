@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { closeSettings, deskAt, drawn, host, kept, main, reload, set, settingsAt } from '../testing/chart-settings.test-util.mjs';
-import { crosshairMoves, crosshairsSet, sameColour, tokenIn } from '../../../../../tests/chart-drawn.mjs';
+import { crosshairMoves, crosshairsSet, sameColour, tokenIn } from '../testing/chart-drawn.test-util.mjs';
 
 useDemoNode();
 
 // Issue 13831: the chart settings pages (Display, Price, Data, Trading) hold about thirty switches, and only two were ever
 // pressed in a browser. At a 1440x900 computer the person turns each switch and choice on the Display page: the chart
-// draws the change (read back from the chart library's own objects, tests/chart-drawn.mjs), the change is kept across a
+// draws the change (read back from the chart library's own objects, testing/chart-drawn.test-util.mjs), the change is kept across a
 // reload (the account's desk settings record, answered in memory), and turned back the chart draws as before. The Price
 // and Data pages: chart-price-data-pages-draw-keep.pw.mjs; the Trading page's lines are the person's own orders and
 // position, pressed on a real TEST position and resting orders on the stack's TEST venue

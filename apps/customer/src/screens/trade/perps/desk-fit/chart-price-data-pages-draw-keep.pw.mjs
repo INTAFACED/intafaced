@@ -1,14 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { chart, closeSettings, deskAt, drawn, kept, main, reload, set, settingsAt } from '../testing/chart-settings.test-util.mjs';
-import { mainSeries } from '../../../../../tests/chart-drawn.mjs';
+import { mainSeries } from '../testing/chart-drawn.test-util.mjs';
 
 useDemoNode();
 
 // Issue 13831: at a 1440x900 computer the person turns each switch and choice on the chart Price and Data pages: high and
 // low, the main market's price line, label and name, the candle countdown, a compared market's line, label and name, an
 // indicator's last value line and label, the price and log scales, the readout's time and change, and the time scale. The
-// chart draws each change (read back from the chart library's own objects, tests/chart-drawn.mjs), keeps it across a
+// chart draws each change (read back from the chart library's own objects, testing/chart-drawn.test-util.mjs), keeps it across a
 // reload, and draws as before once it is turned back. The symbol name, which the desk's chart does not draw, is shown off
 // with why. The Display page: chart-display-page-draws-keeps.pw.mjs.
 
