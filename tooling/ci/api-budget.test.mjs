@@ -183,8 +183,42 @@ test('the merge seal job allows the wait, and its time limit holds it', () => {
   const seal = yml.slice(yml.indexOf('\n  seal:'));
   assert.ok(waitOf(seal) >= 60, 'any reset is at most an hour away');
   assert.ok(limitOf(seal) >= 60 + 20 + waitOf(seal), 'the inputs, the review and one wait');
-  // The job before it never waits: an edit's earlier green App check would stand meanwhile. It fails, and the seal opens a new one.
+  // The job before it waits only on a push or an open, whose head is new (below); an edit's never.
   assert.ok(Number.isNaN(waitOf(yml.slice(yml.indexOf('\n  now:'), yml.indexOf('\n  seal:')))));
+});
+
+// project-state#4332: at 00:28 UTC on 5 Dec 42 of the 45 seals waiting got there because this job failed on a spent budget,
+// which runs the seal at once; each then polled its inputs for up to an hour and spent the next hour's budget. On a push or
+// an open it waits for the reset and decides then. An edit, a reopen or an arming still fails at once: an earlier App
+// verdict on the head would stand while it waited, so the seal opens a new check.
+test('#4332: the seal-now step waits for a reset on a push or an open alone, inside its time limit', async () => {
+  const yml = readFileSync(new URL('../../.github/workflows/merge-seal.yml', import.meta.url), 'utf8');
+  const now = yml.slice(yml.indexOf('\n  now:'), yml.indexOf('\n  seal:'));
+  const env = /\n {10}API_BUDGET_WAIT_MIN: \$\{\{ (.+) \}\}\n {8}run: node tooling\/ci\/journey-seal\.mjs --seal-now\n/.exec(now)?.[1];
+  assert.equal(env, "(github.event.action == 'opened' || github.event.action == 'synchronize') && '61' || ''");
+  // Every action the workflow runs on is one the expression names as new (waits) or not (never waits).
+  assert.deepEqual(
+    /types: \[([^\]]+)\]/
+      .exec(yml)[1]
+      .split(',')
+      .map((t) => t.trim()),
+    ['opened', 'synchronize', 'reopened', 'edited', 'auto_merge_enabled'],
+  );
+  assert.ok(limitOf(now) >= 61 + 5, 'one wait and the decision');
+  // What each value does in the step's reads: empty (an edit) never waits; 61 waits for a reset 57 minutes away.
+  const { resetWait } = await import('./api-budget.mjs');
+  const env0 = process.env.API_BUDGET_WAIT_MIN;
+  try {
+    const reset = Date.parse('2026-12-05T00:42:00Z') / 1000;
+    const at = Date.parse('2026-12-04T23:45:00Z');
+    process.env.API_BUDGET_WAIT_MIN = '';
+    assert.equal(resetWait(reset, { now: at }), null);
+    process.env.API_BUDGET_WAIT_MIN = '61';
+    assert.equal(resetWait(reset, { now: at }), 57 * 60_000 + 5_000);
+  } finally {
+    if (env0 === undefined) delete process.env.API_BUDGET_WAIT_MIN;
+    else process.env.API_BUDGET_WAIT_MIN = env0;
+  }
 });
 
 test('every Start the seal, and CI jobs, waits for any reset, inside its time limit', () => {
