@@ -106,7 +106,8 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Price label': 'Price label',
   'Name on label': 'Name beside the price label',
   Countdown: 'Countdown to the next candle',
-  'Countdown note': 'The time left until the current candle closes, under the main market’s price label.',
+  'Countdown note':
+    'The time left until the current candle closes, under the main market’s price label, or in its place with the label off.',
   'Last value line': 'Last value line',
   'Last value label': 'Last value label',
   'Show open orders': 'Show open orders',
