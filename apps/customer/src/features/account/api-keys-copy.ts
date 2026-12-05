@@ -111,6 +111,9 @@ const messages = {
   ends: 'Expires on (optional)',
   endsHint: 'The key stops working at the end of this day, UTC.',
   confirmTitle: 'Confirm it is you',
+  needsPasskey:
+    'This account has no passkey yet. Only an account with a passkey can hold API keys, so add one on Security before you make a key.',
+  needsPasskeyLink: 'Add a passkey on Security',
   otp: '6-digit code from your authenticator app',
   submit: 'Create key',
   submitPasskey: 'Create with a passkey',
