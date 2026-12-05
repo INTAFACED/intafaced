@@ -115,7 +115,7 @@ export function parseQueue(raw: unknown): LeadQueue | null {
   return { applications, criteria };
 }
 
-export function parseListing(raw: unknown): LeadListing | null {
+function parseListing(raw: unknown): LeadListing | null {
   const r = obj(raw);
   if (!r || !str(r.leaderRef) || !str(r.displayName) || !str(r.stateChangedAt) || !strOrNull(r.listedAt)) return null;
   if (!str(r.state) || !STATES.includes(r.state)) return null;
@@ -130,7 +130,7 @@ export function parseListing(raw: unknown): LeadListing | null {
 
 export const parseListings = (raw: unknown) => all(raw, parseListing);
 
-export function parseAuditRow(raw: unknown): LeadAuditRow | null {
+function parseAuditRow(raw: unknown): LeadAuditRow | null {
   const r = obj(raw);
   if (!r || !str(r.id) || !str(r.at) || !str(r.action) || !str(r.operatorId) || !str(r.subject) || !strOrNull(r.reason)) return null;
   const key = strOrNull(r.key) ? (r.key as string | null) : null;

@@ -29,8 +29,8 @@ export function bySoonestDue<T extends Pick<Dispute, 'responseDueAt'>>(rows: rea
 }
 
 /** Evidence files the service accepts as bytes, and the ceiling it stores. */
-export const EVIDENCE_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/plain'] as const;
-export const EVIDENCE_MAX_BYTES = 1_048_576;
+const EVIDENCE_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/plain'] as const;
+const EVIDENCE_MAX_BYTES = 1_048_576;
 export type FileProblem = 'type' | 'size' | 'empty';
 export function fileProblem(file: { contentType: string; sizeBytes: number }): FileProblem | null {
   if (file.sizeBytes === 0) return 'empty';

@@ -19,7 +19,7 @@ const parseRecord = (raw: unknown): ServiceGetOutput | null => {
   return parsed.success ? parsed.data : null;
 };
 
-export async function loadServiceRecord(ctx: FounderCallContext, module: ModuleId) {
+async function loadServiceRecord(ctx: FounderCallContext, module: ModuleId) {
   const result = await founderRecordRead(ctx, OPS_SERVICES_GET, { module }, parseRecord);
   return opsReadOf(result, SERVICE_STORAGE_UNCONFIGURED, 'service records');
 }

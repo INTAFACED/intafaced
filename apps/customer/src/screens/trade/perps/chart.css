@@ -54,10 +54,59 @@
 .chart-header > .pd-head-search {
   margin-inline-start: -0.714285714rem;
 }
+/* A part of the row with no room for all of it goes on to a second line, which is not shown: the figures give way first
+   (the change, then the price), then the keys come closer together, and the market's name last, to its magnifier alone.
+   Each shrinks by so much more than the next that the next keeps its whole width until the one before has none to give. */
 .chart-header .pd-panel-search {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+  block-size: 1.75rem;
+  min-inline-size: 1rem;
+  overflow: hidden;
+}
+.chart-header > .pd-head-search:focus-within {
+  flex: none;
+}
+.chart-header .pd-panel-search:focus-within {
+  flex-wrap: nowrap;
+  overflow: visible;
+}
+.chart-header > .chart-figures {
+  flex: 0 100000000 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  gap: 0.714285714rem;
+  min-inline-size: 0;
+  block-size: 1.75rem;
+  /* Empty, it takes no gap of its own. */
+  margin-inline-start: -0.714285714rem;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* The first line's own start, so the price too can go on to the second. */
+.chart-figures::before {
+  content: '';
+  block-size: 1.75rem;
+}
+.chart-figures > .chart-price {
+  flex: none;
+}
+.chart-figures > .chart-change {
+  min-inline-size: 0;
+  overflow: hidden;
+}
+/* Its five keys and the gaps between them, each key a whole 24px target at the least. */
+.chart-header > .chart-tools {
+  flex: 0 10000 auto;
+  min-inline-size: 8.857142857rem;
+}
+.chart-header .chart-tool {
+  flex: 0 1 2.071428571rem;
+  min-inline-size: 1.714285714rem;
 }
 .chart-header .chart-symbol {
   field-sizing: content;
@@ -71,13 +120,6 @@
 }
 .chart-header .search-item[aria-selected='true'] {
   background: var(--hover);
-}
-/* The change gives way first: its "since" ends in an ellipsis rather than push a tool past the panel. */
-.chart-header > .chart-change {
-  flex: 0 1 auto;
-  min-inline-size: 0;
-  white-space: nowrap;
-  overflow: hidden;
 }
 .chart-change[data-direction='down'] {
   color: var(--lit-down-text);
@@ -101,6 +143,7 @@
   flex: 1 1 0;
   align-self: stretch;
   min-inline-size: 0.5rem;
+  margin-inline-start: -0.714285714rem;
 }
 
 .order-bar > :not(.ohlc) {
@@ -390,7 +433,7 @@
   text-align: center;
 }
 /* Prices sit in the ladder's middle, on either side of the spread. */
-.pdc-book [data-testid='perps-book-price'] {
+.pdc-book .lt-book [data-testid='perps-book-price'] {
   text-align: center;
 }
 .pdc-book-foot {
@@ -409,9 +452,66 @@
   inline-size: 1rem;
   block-size: 1rem;
 }
-.pdc-zoom {
+
+/*
+ * The ladder panel, as the redesign's ladder picture (S18) measures it: a 16px inset with its P&L lines 8 under the
+ * head's rule, each 13px on 18 with its figure before its name, the position and the open orders stacked at the end;
+ * Long, the size and Short in three equal columns 8 apart, a rule 12 under them from edge to edge; a price every 28px,
+ * centred in the body font; the last price in a 21px bold pill. The keys' look is the kit's (ladder, track, joined).
+ */
+[data-type='depth'] > .pd-panel-body {
+  padding-inline: 1.1429rem;
+}
+.pdc-book[data-only='book'] {
+  padding-block-start: 0.5714rem;
+}
+.pdc-book[data-only='book'] .pdc-pnl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0 0.5714rem;
+  font-size: 0.9286rem;
+  line-height: 1.2857rem;
+}
+.pdc-book[data-only='book'] .pdc-pnl-figures {
+  gap: 0;
+}
+.pdc-book[data-only='book'] .pdc-pnl-figures > div {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+}
+.pdc-book[data-only='book'] .pdc-orders {
+  color: var(--lit-text-2);
+  text-align: end;
+}
+.pdc-book[data-only='book'] .pdc-orders > span {
+  display: block;
+}
+.pdc-book[data-only='book'] .pdc-sides {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5714rem;
+  margin-inline: -1.1429rem;
+  padding-inline: 1.1429rem;
+  padding-block-end: 0.8571rem;
+  border-block-end: 1px solid var(--lit-line);
+}
+.pdc-book[data-only='book'] .lt-book {
+  font-family: var(--lit-font-ui);
+  font-size: 0.9286rem;
+}
+.pdc-book[data-only='book'] .lt-book th:first-child {
+  text-align: center;
+}
+.pdc-book[data-only='book'] .lt-book-pick {
+  line-height: 2rem;
+}
+.pdc-book[data-only='book'] .lt-book-last-price {
   display: inline-flex;
-  gap: 0.1rem;
+  align-items: center;
+  block-size: 1.5rem;
+  padding-inline: 0.5714rem;
+  border-radius: 0.2857rem;
+  font-weight: 700;
 }
 
 /* A phone, or a narrow window: the book column goes under the chart, and the plot keeps a readable height. */
@@ -431,6 +531,13 @@
   }
   .chart-header > .chart-grip {
     display: none;
+  }
+  /* The row wraps here, so the figures are parts of it and nothing is left out. */
+  .chart-header > .chart-figures {
+    display: contents;
+  }
+  .chart-figures::before {
+    content: none;
   }
   /* Large text: a row that no longer fits goes on to the next line. */
   .chart-header > .chart-tools,
@@ -457,8 +564,12 @@
     flex: 1 0 100%;
     block-size: auto;
   }
-  .chart-body > .lt-stack-tight {
+  /* The plot's height and the readout's two lines are held while the candles are read, so nothing below them jumps. */
+  .pdc-main > .chart-body {
     min-block-size: 20.5rem;
+  }
+  .order-bar > .ohlc:empty {
+    min-block-size: 3rem;
   }
   .chart-footer {
     flex: none;
