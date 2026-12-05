@@ -466,7 +466,9 @@ describe('the perp desk alerts panel', () => {
   });
 
   it('groups fired alerts under a heading for each day in the person’s zone, newest day first, each row its market, rule, price and time (#13289)', async () => {
-    const at = (day: string, time: string) => `2026-${day}T${time}:00.000Z`;
+    // This year's days, so each heading names no year whenever the test runs.
+    const year = new Date().getUTCFullYear();
+    const at = (day: string, time: string) => `${year}-${day}T${time}:00.000Z`;
     const trig = (seq: number, symbol: string, firedAt: string, targetPrice: string) => ({
       alertId: `${seq}`.padStart(8, '0') + '-1111-4111-8111-111111111111',
       seq: 1,
