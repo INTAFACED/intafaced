@@ -637,7 +637,7 @@ export function judge({
 }
 
 /**
- * THE PROVEN LIST (project-state #4385, decided 5 Dec 2026): the steps main's proof count holds proven, kept in this
+ * THE PROVEN LIST (project-state decision PR #4389, on issue #4385, 5 Dec 2026): the steps main's proof count holds proven, kept in this
  * repository at PROVEN_PATH and rewritten from that count (tooling/ci/proven-steps.mjs). A pull request's run is judged
  * on its own report against it (judgeOwn), never against main's pass history: main's own reds landed on pull requests
  * that didn't cause them (about 15 in the 7 days to 5 Dec, against about 5 real catches; #4355, row T2).
