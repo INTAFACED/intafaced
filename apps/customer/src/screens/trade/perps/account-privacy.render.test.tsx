@@ -20,8 +20,8 @@ describe('/trade/perps, the account panel’s eye key', () => {
   it('one press masks every figure in the Account panel and turns the Settings menu’s Privacy mode on; a second shows them again', () => {
     savePreferences({ hideBalances: false });
     render(perps());
-    expect(eye().closest('[data-testid="perps-account"]')).toBe(panel());
     expect(host.querySelectorAll('[data-testid="account-privacy"]')).toHaveLength(1);
+    expect(eye().closest('[data-testid="perps-account"]')).toBe(panel());
     expect(eye().getAttribute('aria-pressed')).toBe('false');
     expect(eye().getAttribute('aria-label')).toBe('Hide the account’s figures');
     expect(eye().querySelector('svg path[d^="m2.4 13.6"]')).toBeNull();
@@ -46,6 +46,7 @@ describe('/trade/perps, the account panel’s eye key', () => {
   it('follows Privacy mode when it is changed from the Settings menu', () => {
     savePreferences({ hideBalances: false });
     render(perps());
+    expect(host.querySelectorAll('[data-testid="account-privacy"]')).toHaveLength(1);
     pick(host.querySelector('[data-testid="perps-settings-key"]'), 'perps-menu-privacy');
     expect(eye().getAttribute('aria-pressed')).toBe('true');
     expect(eye().getAttribute('aria-label')).toBe('Show the account’s figures');
