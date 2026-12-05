@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import type http from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
+import { div, formatAmount, parseAmount, sub } from '@intafaced/ledger-client/money';
 import { parseRecording, replayRecording, startHyperliquidVenueServer, type HlRecording } from '@intafaced/venue-hyperliquid';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
@@ -97,14 +98,36 @@ describe('a spot market on the venue tickers: the day as the venue publishes it 
     expect(row?.last).toBe(trades[0]!.px);
   });
 
-  it('where the venue answers no day figures, the volumes are unknown (null), never a part of a day', async () => {
+  it("PURR-USDC's 24h move is its last price against the venue's own price 24 hours ago (#13386)", async () => {
+    const recording = loadRecording();
+    const [, ctxs] = recorded(recording, 'spotMetaAndAssetCtxs') as [unknown, { coin: string; prevDayPx: string }[]];
+    const open = parseAmount(ctxs.find((c) => c.coin === 'PURR/USDC')!.prevDayPx);
+    const last = parseAmount((recorded(recording, 'recentTrades') as { px: string }[])[0]!.px);
+
+    const { row } = await tickers(recording);
+    expect(row).toMatchObject({
+      open: formatAmount(open),
+      change: formatAmount(sub(last, open)),
+      changePct: formatAmount(div(sub(last, open), open)),
+    });
+  });
+
+  it('where the venue answers no day figures, the move and the volumes are unknown (null), never a part of a day', async () => {
     const full = loadRecording();
     const without: HlRecording = {
       ...full,
       calls: full.calls.filter((c) => (c.request as { type?: string }).type !== 'spotMetaAndAssetCtxs'),
     };
     const { row } = await tickers(without);
-    expect(row).toMatchObject({ symbol: 'PURR-USDC', high: null, low: null, baseVolume: null, quoteVolume: null });
+    expect(row).toMatchObject({
+      symbol: 'PURR-USDC',
+      high: null,
+      low: null,
+      baseVolume: null,
+      quoteVolume: null,
+      change: null,
+      changePct: null,
+    });
     expect(row?.last).not.toBeNull();
   });
 });

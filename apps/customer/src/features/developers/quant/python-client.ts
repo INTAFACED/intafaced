@@ -1,7 +1,7 @@
 // The strategy API Python client, as served on /developers/quant for download (J-algo-dev-16 #1). It is the text of
 // sdks/python/intafaced_quant/client.py, line for line; python-client.test.ts fails when the two differ. Regenerate it with
 // node -e from that file rather than editing it here.
-export const QUANT_PYTHON_CLIENT_LINES: readonly string[] = [
+const QUANT_PYTHON_CLIENT_LINES: readonly string[] = [
   '"""Strategy API client (J-algo-dev-14, J-algo-dev-16).',
   '',
   "An API key reaches svc-quant's strategy procedures over tRPC (a query as `?input=<JSON>`, a mutation as a JSON body)",

@@ -1069,6 +1069,8 @@ fn refuses_standing_order_to_a_dest_user_with_no_primary_no_row_nothing_posted()
 fn schedules_to_a_member_who_has_never_held_the_asset_the_run_pays_the_account_the_schedule_opened()
 {
     let Some(b) = bank() else { return };
+    // A run to another person is a send to them, and asks the published limits as a one-off send does.
+    publish_terms(&b, "1000", "10000");
     let a = primary(&b, USER_A, "USDT");
     b.ledger.fund(USER_A, "USDT", "100");
     assert_eq!(find_primary(&b, USER_B), 0);
@@ -2788,4 +2790,160 @@ fn with_the_custody_layer_off_an_occurrence_is_rejected_no_partner_bank_before_s
     let again = run_bounded_at(&b, "2026-01-01T11:00:00Z", 200.0, 12, "on");
     assert_eq!((again.rejected, again.settled), (0, 0));
     assert_eq!(b.ledger.posts(), posts);
+}
+
+// ── A standing order to another person asks what a one-off send asks ─────────────────────────────────────────────
+
+/// The per-transfer and daily limits, as an owner publishes them (TEST values).
+fn publish_terms(b: &Bank, per_transfer: &str, daily: &str) {
+    b.sql(&format!(
+        "INSERT INTO bank.personal_transfer_terms (asset_id, per_transfer_limit, daily_limit, fee) \
+         VALUES ('USDT', {per_transfer}, {daily}, 0)"
+    ))
+    .unwrap();
+}
+
+fn to_user(b: &Bank, user: &str, id: &str, from: &str, to: &str, amount: &str) -> Answer {
+    call(
+        b,
+        user,
+        "transfers.toUser",
+        &format!(
+            r#"{{"transferId":"{id}","fromSpaceId":"{from}","toUserId":"{to}","amount":"{amount}"}}"#
+        ),
+    )
+}
+
+fn schedule_to_user(b: &Bank, from: &str, to_user: &str, amount: &str) -> String {
+    let made = call(
+        b,
+        USER_A,
+        "transfers.scheduleToUser",
+        &format!(
+            r#"{{"scheduleId":"{}","fromSpaceId":"{from}","toUserId":"{to_user}","amount":"{amount}","cadence":"daily","startsAt":"2026-01-01T09:00:00Z"}}"#,
+            uuid()
+        ),
+    )
+    .ok();
+    text(&made, "id")
+}
+
+#[test]
+fn a_standing_order_to_another_person_above_the_per_transfer_limit_is_rejected_and_moves_nothing() {
+    let Some(b) = bank() else { return };
+    publish_terms(&b, "10", "10");
+    let a = primary(&b, USER_A, "USDT");
+    primary(&b, USER_B, "USDT");
+    b.ledger.fund(USER_A, "USDT", "1000");
+    set_now(at("2026-01-01T08:00:00Z"));
+    // The one-off send of 500 is refused by the per-transfer limit.
+    let direct = to_user(&b, USER_A, &uuid(), &a, USER_B, "500");
+    assert_eq!(direct.code(), "bank.personal_transfer_limit_exceeded");
+    // The same 500 as a standing order: its run is refused with the same code and consumed, never paid.
+    let id = schedule_to_user(&b, &a, USER_B, "500");
+    run_at(&b, "2026-01-01T10:00:00Z", 200);
+    assert_eq!(b.ledger.available(USER_B), "0");
+    assert_eq!(b.ledger.available(USER_A), "1000");
+    let ex = executions(&b, USER_A, &id);
+    assert_eq!(ex.len(), 1);
+    assert_eq!(text(&ex[0], "status"), "rejected");
+    // A second pass does not try the consumed occurrence again.
+    run_at(&b, "2026-01-01T10:00:00Z", 200);
+    assert_eq!(executions(&b, USER_A, &id).len(), 1);
+    assert_eq!(b.ledger.available(USER_B), "0");
+}
+
+#[test]
+fn standing_order_runs_to_another_person_count_toward_the_daily_limit() {
+    let Some(b) = bank() else { return };
+    publish_terms(&b, "10", "10");
+    let a = primary(&b, USER_A, "USDT");
+    primary(&b, USER_B, "USDT");
+    b.ledger.fund(USER_A, "USDT", "1000");
+    schedule_to_user(&b, &a, USER_B, "6");
+    run_at(&b, "2026-01-01T10:00:00Z", 200);
+    assert_eq!(b.ledger.available(USER_B), "6");
+    // 6 of today's 10 is spent by the run, so a one-off send of 6 the same day passes the daily limit.
+    set_now(at("2026-01-01T11:00:00Z"));
+    let direct = to_user(&b, USER_A, &uuid(), &a, USER_B, "6");
+    assert_eq!(direct.code(), "bank.personal_transfer_daily_limit_exceeded");
+    assert_eq!(b.ledger.available(USER_B), "6");
+    // A standing order to the person's own pot is no send to someone else and spends no limit.
+    let (_, rent, _) = standing_order(&b, "100", "daily", "2026-01-01T09:00:00Z");
+    run_at(&b, "2026-01-01T12:00:00Z", 200);
+    assert_eq!(b.ledger.pot(&rent), "100");
+}
+
+struct InactiveTransfer;
+
+impl svc_bank::kyc_gates::KycGates for InactiveTransfer {
+    fn read(
+        &self,
+        _user_id: &str,
+    ) -> Result<svc_bank::kyc_gates::KycGatesState, svc_bank::errors::Refusal> {
+        let mut caps = BTreeMap::new();
+        for c in svc_bank::kyc_gates::CAPABILITIES {
+            caps.insert(
+                c.to_owned(),
+                svc_bank::kyc_gates::KycCapabilityState::Active,
+            );
+        }
+        caps.insert(
+            "transfer_crypto".to_owned(),
+            svc_bank::kyc_gates::KycCapabilityState::Inactive,
+        );
+        Ok(svc_bank::kyc_gates::KycGatesState {
+            mapped: true,
+            capabilities: caps,
+        })
+    }
+}
+
+#[test]
+fn a_standing_order_to_another_person_stops_paying_once_compliance_switches_the_sender_off() {
+    let Some(b) = bank() else { return };
+    publish_terms(&b, "1000", "10000");
+    let a = primary(&b, USER_A, "USDT");
+    primary(&b, USER_B, "USDT");
+    b.ledger.fund(USER_A, "USDT", "100");
+    set_now(at("2026-01-01T08:00:00Z"));
+    // Made while the capability is active (the default wiring has no gate); then compliance switches it off.
+    let id = schedule_to_user(&b, &a, USER_B, "25");
+    let partner = partner_wiring();
+    let spaces = spaces_wiring(&b.ledger);
+    let mut w = transfers_wiring(&b.identity, &b.owner);
+    w.kyc_gates = Some(Box::new(InactiveTransfer));
+    let store = b.store();
+    let custody = partner.custody(&store);
+    let d = transfers::Deps {
+        store: &store,
+        ledger: &b.ledger,
+        custody: &custody,
+        partner: &partner,
+        spaces: &spaces,
+        w: &w,
+        now: Instant(at("2026-01-01T10:00:00Z")),
+    };
+    // The one-off send is refused by the gate ...
+    let refused = transfers::personal::send(
+        &d,
+        &transfers::personal::SendInput {
+            actor_user_id: USER_A,
+            transfer_id: "standing-order-gate-direct-1",
+            from_space_id: &a,
+            to_user_id: USER_B,
+            amount: amt("25"),
+            note: None,
+            reference: None,
+            request_id: None,
+            reviewed: false,
+        },
+    );
+    assert!(refused.is_err(), "the gate refuses the one-off send");
+    // ... and so is the standing order's run, consumed as rejected.
+    schedules::run_due(&d, Some(200.0), 10).unwrap();
+    assert_eq!(b.ledger.available(USER_B), "0");
+    assert_eq!(b.ledger.available(USER_A), "100");
+    let ex = executions(&b, USER_A, &id);
+    assert_eq!(text(&ex[0], "status"), "rejected");
 }

@@ -111,7 +111,7 @@ function paymentToken(chain) {
  * which the cap in TEST ETH measures one for one. With no chain, or with the signer off, all three stay blank, as in
  * production, and a trade ask refuses by name.
  */
-export function navigatorTrading(chain) {
+function navigatorTrading(chain) {
   if (process.env.LOCAL_STACK_AGENTS_NAVIGATOR_SIGNER === 'off') return {};
   if (!chain?.router || !chain.wrappedNative || !chain.navigatorPool) return {};
   return {
