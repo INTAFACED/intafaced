@@ -307,6 +307,9 @@ test(`${J} #4 picks the P&L layout and the month range: the account's value over
   await expect(readout).toHaveText(/^\d{1,3}(,\d{3})*\.\d{2} USDC at /);
   await plot.press('End');
   await expect.poll(readAt, { message: "the value now is the line's last point" }).toBe(now);
+  // Leaving the chart clears its readout, so the step's picture shows the line itself.
+  await plot.blur();
+  await expect(readout).toHaveText('');
   await expect
     .poll(async () => {
       const equity = (await venueRecord(s.owner, '/account-summary')).value.equity;
