@@ -6,7 +6,12 @@ const OTHER = '0x2222222222222222222222222222222222222222';
 const LISTED = '0x00000000000000000000000000000000000a11ce';
 const DROP = '0x00000000000000000000000000000000000d7090';
 const hash = (n: number) => `0x${n.toString(16).padStart(64, '0')}`;
-const words = { sent: 'You sent', received: 'You received', call: 'Contract call' };
+const words = {
+  sent: 'You sent',
+  received: 'You received',
+  call: 'Contract call',
+  rawUnits: (amount: string) => `${amount} base units of`,
+};
 const row = (n: number, over: Partial<Parameters<typeof isSpam>[0]> = {}) => ({
   chainId: 84532,
   hash: hash(n),

@@ -821,9 +821,10 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
    * TEST: whether the descriptor declares a scheduled cancel, and the least time ahead it takes one (J-cex-spot-07 #1:
    * "not offered by this venue" where it has none). `null` declares none. A door reads it when it connects.
    */
-  declareScheduledCancel(minLeadMs: number | null): void {
+  declareScheduledCancel(minLeadMs: number | null, firesPerDay?: number): void {
     const { scheduledCancel: _dropped, ...rest } = this.venue;
-    this.venue = minLeadMs === null ? rest : { ...rest, scheduledCancel: { minLeadMs } };
+    this.venue =
+      minLeadMs === null ? rest : { ...rest, scheduledCancel: { minLeadMs, ...(firesPerDay !== undefined ? { firesPerDay } : {}) } };
   }
 
   /**

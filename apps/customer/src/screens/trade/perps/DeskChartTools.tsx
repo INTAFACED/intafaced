@@ -15,7 +15,7 @@ import type { DrawingsApi } from '../../charts/drawings/useDrawings';
 import { FEATURESETS } from '../../charts/featureset';
 import { ownerValue, useChartOwnerCounts } from '../../charts/owner-values';
 import { StudiesBar } from '../../charts/studies/StudiesBar';
-import { EMPTY_STORE, storeKey } from '../../charts/studies/model';
+import { storeKey } from '../../charts/studies/model';
 import { TemplatesMenu } from '../../charts/TemplatesMenu';
 import { planTemplate, readStudies, type ChartTemplate, type TemplateRefusal } from '../../charts/templates';
 import { ChartLookContext, withChartLook } from '../../charts/chart-look';
@@ -24,7 +24,7 @@ import { templatesCopy } from '../../charts/templates-copy';
 import type { ChartInterval } from '../chart/candles';
 import type { DeskMarket } from '../desk/market';
 import { perpsChartCopy } from './chart-copy';
-import { comparisonsOf, drawingsOf, withComparisons, withDrawings, withDrawingSnap, withStudies } from './desk-chart-record';
+import { comparisonsOf, deskStudies, drawingsOf, withComparisons, withDrawings, withDrawingSnap, withStudies } from './desk-chart-record';
 import { keptSettings, useDeskSettingsRecord } from './desk-settings';
 import { useDeskStudies } from './desk-studies';
 import { useLeaving } from './leaving';
@@ -200,7 +200,7 @@ export function DeskChartTools({
                 bars={bars}
                 workbench={STUDIES_AT}
                 account={studies}
-                fresh={EMPTY_STORE}
+                read={deskStudies}
                 leftOut={PERP_DESK.studiesLeftOut}
                 menu={{
                   managing,
@@ -229,7 +229,7 @@ export function DeskChartTools({
               <div className="pdc-fly-more" hidden={!managing}>
                 <TemplatesMenu
                   current={() => ({
-                    studies: studies?.store ?? readStudies(studiesKey, EMPTY_STORE),
+                    studies: studies?.store ?? deskStudies(readStudies(studiesKey)),
                     style: mode,
                     scheme: 'standard',
                     drawings: kept ? { symbol, doc: drawingsOf(kept, symbol) } : undefined,

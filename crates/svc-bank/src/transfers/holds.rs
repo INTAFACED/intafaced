@@ -228,30 +228,8 @@ pub fn decide(
     let Some(days) = hold_days else {
         return Ok(false);
     };
-    if i.request_id.is_some() || i.payer_user_id == i.recipient_user_id {
-        return Ok(false);
-    }
-    let rule = tx
-        .query(
-            "SELECT strangers FROM bank.receive_rules WHERE user_id = $1",
-            &[&i.recipient_user_id],
-        )
-        .map_err(|e| pg(&e))?;
-    let strangers = rule
-        .first()
-        .map(|r| r.try_get::<_, String>(0).map_err(|e| pg(&e)))
-        .transpose()?;
-    if strangers.as_deref() != Some("hold") {
-        return Ok(false);
-    }
-    let known = tx
-        .query(
-            "SELECT 1 AS one FROM bank.personal_transfers \
-              WHERE from_user_id = $1 AND to_user_id = $2 AND status = 'posted' LIMIT 1",
-            &[&i.recipient_user_id, &i.payer_user_id],
-        )
-        .map_err(|e| pg(&e))?;
-    if !known.is_empty() {
+    if i.request_id.is_some() || !holds_from(tx, Some(days), i.payer_user_id, i.recipient_user_id)?
+    {
         return Ok(false);
     }
     let release_at = i.now.0 + days * DAY_MS;
@@ -276,6 +254,41 @@ pub fn decide(
     )
     .map_err(|e| pg(&e))?;
     Ok(true)
+}
+
+/// Whether a payment from `payer` to `recipient` (paying no request of theirs) is one the recipient chose to hold: a
+/// payer they have never paid, while they chose `hold` and a release period is published. [`decide`] holds such a
+/// one-off send; a standing order's run, which has no send row to hold, is refused instead (`schedules::fire`).
+pub fn holds_from(
+    tx: &mut impl GenericClient,
+    hold_days: Option<i64>,
+    payer_user_id: &str,
+    recipient_user_id: &str,
+) -> Result<bool, Refusal> {
+    if hold_days.is_none() || payer_user_id == recipient_user_id {
+        return Ok(false);
+    }
+    let rule = tx
+        .query(
+            "SELECT strangers FROM bank.receive_rules WHERE user_id = $1",
+            &[&recipient_user_id],
+        )
+        .map_err(|e| pg(&e))?;
+    let strangers = rule
+        .first()
+        .map(|r| r.try_get::<_, String>(0).map_err(|e| pg(&e)))
+        .transpose()?;
+    if strangers.as_deref() != Some("hold") {
+        return Ok(false);
+    }
+    let known = tx
+        .query(
+            "SELECT 1 AS one FROM bank.personal_transfers \
+              WHERE from_user_id = $1 AND to_user_id = $2 AND status = 'posted' LIMIT 1",
+            &[&recipient_user_id, &payer_user_id],
+        )
+        .map_err(|e| pg(&e))?;
+    Ok(known.is_empty())
 }
 
 fn find(c: &mut impl GenericClient, transfer_id: &str) -> Result<Option<Hold>, Refusal> {

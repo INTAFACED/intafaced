@@ -49,6 +49,8 @@ export const venueCopy = defineCopy('trade.venue', {
 
   // Orders and history
   'Open orders': 'Open orders',
+  'Finished orders': 'Finished orders',
+  Perpetual: 'Perpetual',
   'Trade history': 'Trade history',
   Positions: 'Positions',
   Market: 'Market',

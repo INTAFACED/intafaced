@@ -838,7 +838,7 @@ export function VenueWalletRoom() {
                   </div>
                 ) : null}
                 {withdrawal ? <WithdrawalView amount={withdrawal.amount} record={withdrawal.record} t={t} /> : null}
-                {owner && live ? (
+                {owner && !blocked ? (
                   <ProfitLock
                     owner={owner}
                     busy={busy || withdrawAsk !== null || unsettled}
