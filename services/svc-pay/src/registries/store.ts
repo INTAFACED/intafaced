@@ -113,7 +113,6 @@ export function walletRouteState(r: StoredWalletRoute): WalletRouteState {
   };
 }
 
-// ── venues ──────────────────────────────────────────────────────────────────
 export async function listVenues(sql: Sql): Promise<Array<Stored<VenueState>>> {
   const rows = await sql<VenueRow[]>`SELECT * FROM pay.venue_registry ORDER BY priority ASC, venue_id ASC`;
   return rows.map(venueOf);
@@ -143,7 +142,6 @@ export async function updateVenue(sql: Queryable, s: VenueState, actorId: string
   return venueOf(rows[0]!);
 }
 
-// ── networks ────────────────────────────────────────────────────────────────
 export async function listNetworks(sql: Sql): Promise<Array<Stored<NetworkState>>> {
   const rows = await sql<NetworkRow[]>`SELECT * FROM pay.network_registry ORDER BY network_id ASC`;
   return rows.map(networkOf);
@@ -175,7 +173,6 @@ export async function updateNetwork(sql: Queryable, s: NetworkState, actorId: st
   return networkOf(rows[0]!);
 }
 
-// ── wallet routes ───────────────────────────────────────────────────────────
 export async function listWalletRoutes(sql: Sql): Promise<StoredWalletRoute[]> {
   const rows = await sql<WalletRouteRow[]>`SELECT * FROM pay.wallet_routes ORDER BY network_id ASC, asset_code ASC`;
   return rows.map(routeOf);
@@ -212,7 +209,6 @@ export async function updateWalletRoute(sql: Queryable, s: WalletRouteState, act
   return routeOf(rows[0]!);
 }
 
-// ── audit ───────────────────────────────────────────────────────────────────
 export interface EventRow {
   id: string;
   seq: string;

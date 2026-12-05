@@ -63,7 +63,7 @@ export interface TradableOptions {
 /**
  * MAY THIS MARKET TAKE AN ORDER AT ALL?
  *
- * ── The futures arm, and why it used to be a flat refusal ────────────────────
+ * ── The futures arm, and why it used to be a flat refusal
  *
  * This function refused every non-spot market outright, and that refusal was
  * load-bearing far outside its own file. `futures/mark-from-depth.ts` said so in
@@ -78,7 +78,7 @@ export interface TradableOptions {
  * that can be filled with two dust orders no longer mints a payout-grade mark,
  * and the accident this refusal was standing in for has a real control behind it.
  *
- * ── Off is an answer, not an outage ─────────────────────────────────────────
+ * ── Off is an answer, not an outage
  *
  * `futuresEnabled` false refuses with `trade.futures_disabled` — its own code, a
  * 403, and a message that names the market and the switch. It is deliberately
@@ -93,7 +93,7 @@ export interface TradableOptions {
  * orders; on, it trades. Nothing about the flag being off stops the service
  * booting, stops spot, or stops a cancellation.
  *
- * ── What permitting an order does NOT unlock ────────────────────────────────
+ * ── What permitting an order does NOT unlock
  *
  * It says nothing about leverage. A futures order is funded by the same `holdFor`
  * as a spot order — quote for buys, base for sells, in full — so this arm creates

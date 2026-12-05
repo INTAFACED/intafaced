@@ -20,7 +20,7 @@ async function prepareDesk(page, width, height) {
 }
 
 async function deskReady(page) {
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 }

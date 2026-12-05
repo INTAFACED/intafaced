@@ -154,8 +154,6 @@ export function explainHold(reason: string | null): HoldExplanation {
   }
 }
 
-// ── CSV (client side, only the selected rows) ───────────────────────────────
-
 const CSV_COLUMNS = [
   'id',
   'account',

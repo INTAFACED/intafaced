@@ -55,8 +55,6 @@ export function signerOfSignature(owner: string, signedBy: string): DeskSigner {
   return by === owner.toLowerCase() ? { role: 'owner', address: by } : { role: 'agent', address: by };
 }
 
-// ── The session as the desk shows it ───────────────────────────────────────────────────────────────────────────────
-
 /** The desk's one line about the session, and the one control it offers. */
 export type SessionLine =
   | { readonly line: 'live'; readonly offer: 'end'; readonly validUntil: string | null }
@@ -84,8 +82,6 @@ export function sessionLine(current: SessionView | null, held: HeldKey | null): 
     return { line: current.state, offer: 'start' };
   return { line: 'none', offer: 'start' };
 }
-
-// ── Starting a session ──────────────────────────────────────────────────────────────────────────────────────────────
 
 export type SessionStartResult =
   /** The session is live under a key another of the person's tabs holds: this tab now holds it too, with no approval. */
