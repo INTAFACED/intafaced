@@ -15,9 +15,7 @@ import { loadArtifact } from '../src/chain/artifacts.js';
  * stays true of the shipped service because the only key in this repository
  * sits in a file the service cannot reach.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * THE MNEMONIC BELOW IS PUBLIC. IT IS SUPPOSED TO BE.
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `test test test test test test test test test test test junk` is the phrase
  * Foundry, Hardhat and Ganache all print to the terminal on every start. It is
@@ -194,9 +192,7 @@ export function devChainClients(rpcUrl = devRpcUrl(), chainId = DEV_CHAIN_ID, ac
 }
 
 /**
- * ═══════════════════════════════════════════════════════════════════════════
  * PER-SUITE SENDERS — WHY A HAND-PICKED ACCOUNT INDEX IS NOT A FIX
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * Vitest runs test files in parallel workers, and `pnpm verify` runs packages
  * in parallel on top of that. Two files that send from the SAME account both
@@ -227,7 +223,7 @@ export function devChainClients(rpcUrl = devRpcUrl(), chainId = DEV_CHAIN_ID, ac
  *     they are the same suite, and running one repo twice at once against one
  *     dev chain is not a thing this promises to support.
  *
- * ── Why a whole other HD branch ────────────────────────────────────────────
+ * ── Why a whole other HD branch
  *
  * anvil's ten pre-funded accounts are `m/44'/60'/0'/0/{0..9}`. Suite senders
  * live at `m/44'/60'/1'/0/{i}` — a different BIP-44 account, so the subtrees
@@ -238,7 +234,7 @@ export function devChainClients(rpcUrl = devRpcUrl(), chainId = DEV_CHAIN_ID, ac
  * addresses svc-pay derives from this same public mnemonic, which use the
  * default account branch.
  *
- * ── Why funding is a state write, not a transfer ───────────────────────────
+ * ── Why funding is a state write, not a transfer
  *
  * `m/44'/60'/1'/0/{i}` holds nothing at genesis, so it has to be funded. A
  * faucet TRANSFER would re-introduce exactly the bug being fixed: every suite

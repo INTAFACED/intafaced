@@ -17,7 +17,7 @@ test('desk at 1440x900: the Markets list keeps a hidden column, a moved one, two
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
   await publishLiveFigures(page);
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDemoWallet(page, { signedIn: true });
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 

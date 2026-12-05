@@ -5,7 +5,6 @@ import { userCopy } from './user-copy.js';
 /**
  * BROWSER ORIGINS — the door `apps/web` has been knocking on since it was built.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHY THIS FILE EXISTS
  *
  * svc-edge sent no CORS headers at all. Not a permissive set — none. There is no
@@ -32,7 +31,6 @@ import { userCopy } from './user-copy.js';
  * same-origin, so no `Origin` header is sent and none of this applies to it.
  * Nothing in this file changes that path, and there is a test saying so.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE SHAPE, AND WHY EACH PART IS SHAPED THAT WAY
  *
  * **An allowlist from configuration, never a wildcard.** The origin we echo is
@@ -70,7 +68,6 @@ import { userCopy } from './user-copy.js';
  * UI say "unreachable" instead of "switched off by the operator". The status
  * code is the message; it has to survive.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT IS DELIBERATELY LEFT CLOSED
  *
  *   · `/admin/*` is not a CORS surface. `apps/admin` reaches the edge only from
@@ -136,7 +133,6 @@ export const CORS_ENFORCED_ENVS = ['staging', 'prod'] as const;
  * same-origin and proxies `/api` to this service by service name, so its browser
  * never makes a cross-origin request at all.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE :3000 PAIR IS GONE, with `apps/web` — taken in the deletion commit exactly
  * as the note that stood here required.
  *
@@ -313,7 +309,6 @@ export function parseOriginList(raw: string | undefined): readonly string[] {
 /**
  * The allowlist for this process.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE DECISION: an enforced environment with no configured origins serves a
  * CLOSED DOOR. It does not refuse to boot.
  *

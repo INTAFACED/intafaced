@@ -32,7 +32,6 @@ import {
  *                        the asset, so there is nothing to verify.
  *   custody === true   → tiered verification per this matrix.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * OPERATOR NOTE — the seed entries below are a STRUCTURE, not legal advice.
  * Every `status` and `minTier` value must be signed off by counsel for the
  * relevant jurisdiction before that market is switched on. `reviewedBy` and
@@ -47,7 +46,6 @@ import {
  * `assertScreeningConfigured()` refuses to let a production-like process boot
  * without one.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THIS FILE IS BUSINESS CONFIGURATION. IT IS NOT THE SANCTIONS AUTHORITY.
  *
  * Everything in `JURISDICTION_MATRIX` — `status`, `minTier`, `limitMultiplier`,
@@ -77,7 +75,6 @@ import {
  * Where the two cannot be told apart — a `blocked: true` entry whose reason
  * nobody wrote down — the ambiguous case refuses in both directions: the region
  * stays blocked, and the boot guard stays unsatisfied.
- * ─────────────────────────────────────────────────────────────────────────────
  */
 
 export const KYC_TIERS = ['none', 'basic', 'full', 'institutional'] as const;
@@ -253,8 +250,6 @@ export const JURISDICTION_MATRIX: readonly JurisdictionEntry[] = [
 
 const BY_REGION = new Map(JURISDICTION_MATRIX.map((e) => [e.region.toUpperCase(), e]));
 
-// ── The two authorities, wired separately ───────────────────────────────────
-//
 // BUSINESS BLOCKS (below) — `blocked: true` in the matrix. Commercial and
 // licensing decisions, edited here in ordinary PRs. They refuse regions.
 //
@@ -890,7 +885,6 @@ export function checkAccess(q: AccessQuery): AccessDecision {
   const blockedBy: BlockAuthority | undefined = screened ? 'screening' : businessBlock ? 'business' : undefined;
   const regionBlockReason = screened?.reason ?? businessBlock?.reason;
 
-  // ── Sovereignty law ──────────────────────────────────────────────────────
   // Protocol plane + non-custodial module = there is nothing to KYC.
   // Region blocks still apply at the hosted front end (sanctions screening,
   // §24 Lane A) but the protocol itself is permissionless infrastructure.
@@ -925,7 +919,6 @@ export function checkAccess(q: AccessQuery): AccessDecision {
     };
   }
 
-  // ── Fiat plane / custodial path ──────────────────────────────────────────
   if (regionBlocked) {
     return {
       allowed: false,
@@ -1055,8 +1048,6 @@ export function assertReviewed(launchMarkets: readonly RegionCode[]): void {
 export function regionsWithEntries(): RegionCode[] {
   return JURISDICTION_MATRIX.map((e) => e.region).filter((r) => r !== '*');
 }
-
-// ── The screening control, made visible and made mandatory ──────────────────
 
 export interface ScreeningStatus {
   /** `false` = nothing was screened. Not "clear". Never render this as a tick. */

@@ -1,7 +1,6 @@
 /**
  * A REGEX ENGINE THAT CANNOT BACKTRACK.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHY THIS FILE EXISTS
  *
  * `instruments.ts` runs an OPERATOR-SUPPLIED regular expression against a value
@@ -23,7 +22,6 @@
  * A cap that bounds length bounds nothing at all about runtime when the runtime
  * is exponential in the length.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHY THIS AND NOT ONE OF THE OTHER THREE ANSWERS
  *
  * **RE2 (the `re2` npm binding).** The strongest control on the shelf, and
@@ -33,7 +31,6 @@
  * case about a vendored jar and reached the same answer: a money service does
  * not take a binary dependency it cannot read.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * OWNER LOCK (Nitro 2026-08-05) — KEEP THIS FILE FOR OPERATOR PATTERNS
  *
  * The native-`re2` dependency objection above is only half the story.
@@ -44,7 +41,7 @@
  * It was deliberately NOT swapped into `compilePattern` because the engines
  * accept different languages.
  *
- * ── THE MEASUREMENT, RE-RUN 2026-08-06 ──────────────────────────────────────
+ * ── THE MEASUREMENT, RE-RUN 2026-08-06
  *
  * The table that used to sit here was wrong in three cells, so it is restated
  * with the corpus named. That matters because this table IS the evidence the
@@ -125,7 +122,6 @@
  * at the price of a worker pool and an async boundary in the middle of pure
  * validation. Both are mitigations of a hazard this file removes outright.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT THIS IS
  *
  * Thompson's construction plus a Pike-style simulation: the pattern becomes an
@@ -146,7 +142,6 @@
  * every user's first save. Nothing here does string surgery on a pattern. `^`
  * and `$` are parsed as the assertions they are, and are simply redundant.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT IT DELIBERATELY DOES NOT SUPPORT
  *
  * Backreferences (`\1`), lookahead and lookbehind (`(?=` `(?!` `(?<=` `(?<!`),
@@ -161,7 +156,6 @@
  * matched as literal characters — either of which would turn a validation the
  * operator believes in into one that does not hold.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * A STRAY QUANTIFIER BRACE IS A SYNTAX ERROR, NOT A LITERAL
  *
  * The paragraph above states the rule; for two years the brace path broke it.
@@ -195,7 +189,6 @@
  * already broken. A stored `[0-9]{3}{2}` matched nothing before this change
  * either; it now says why, and says it to the operator rather than to the user.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT IT DOES SUPPORT THAT IT USED TO REFUSE
  *
  * A negated shorthand inside a character class — `[\S]`, `[\D]`, `[\W]`,
@@ -236,8 +229,6 @@ export const MAX_NFA_STATES = 2_000;
 /** No value longer than `MAX_VALUE_LENGTH` can match, so nothing above this is meaningful. */
 const MAX_REPEAT = 1_000;
 
-// ── the instruction set ──────────────────────────────────────────────────────
-//
 // Every instruction carries its own successor in `x`. Nothing falls through by
 // position, which is what makes the compiler below free to emit fragments in
 // any order and patch them afterwards.
@@ -279,8 +270,6 @@ function inSet(set: CharSet, cp: number): boolean {
   return set.negated ? !hit : hit;
 }
 
-// ── character sets, matching JavaScript's own definitions ────────────────────
-
 const DIGIT: readonly number[] = [0x30, 0x39];
 const WORD: readonly number[] = [0x30, 0x39, 0x41, 0x5a, 0x5f, 0x5f, 0x61, 0x7a];
 /** JS `\s`: whitespace and line terminators, including the Unicode ones. */
@@ -293,8 +282,6 @@ const DOT_EXCLUDED: readonly number[] = [0x0a, 0x0a, 0x0d, 0x0d, 0x2028, 0x2029]
 
 const SYNTAX_ESCAPABLE = new Set('^$\\.*+?()[]{}|/-'.split('').map((c) => c.codePointAt(0)!));
 
-// ── the syntax tree ──────────────────────────────────────────────────────────
-//
 // Parsing produces a tree and emits nothing. Expansion of `{n,m}` then happens
 // in the compiler, where the state budget can stop it mid-way — which is the
 // only place it CAN be stopped, since the tree for `(a{1000}){1000}` is four
@@ -809,8 +796,6 @@ const CP_v = 0x76;
 const CP_w = 0x77;
 const CP_x = 0x78;
 
-// ── the compiler ─────────────────────────────────────────────────────────────
-
 /** A piece of program with its entry point and its unwired exits. */
 interface Fragment {
   readonly start: number;
@@ -954,8 +939,6 @@ class Compiler {
     return { start: split, out: [...rest.out, [split, 'y']] };
   }
 }
-
-// ── the matcher ──────────────────────────────────────────────────────────────
 
 /**
  * A compiled operator pattern. Whole-string, linear time, no backtracking.

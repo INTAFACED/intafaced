@@ -30,14 +30,6 @@
     cursor: ns-resize;
     touch-action: none;
   }
-  .ct-line--alert {
-    inset-inline-start: auto;
-    inset-inline-end: 4.5rem;
-    border-style: dotted;
-    pointer-events: auto;
-    cursor: ns-resize;
-    touch-action: none;
-  }
   .ct-alerts {
     display: flex;
     flex-wrap: wrap;
