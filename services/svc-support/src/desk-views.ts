@@ -19,12 +19,12 @@ import { SUPPORT_VIEW_PERSONAL_CAP_KEY, SUPPORT_VIEW_SHARED_CAP_KEY, supportTick
 import { ticketQueueScore } from './operator-queue.js';
 
 export const VIEW_CAP_UNSET = 'support.view_cap_unset' as const;
-export const VIEW_CAP_REACHED = 'support.view_cap_reached' as const;
-export const FILTER_INVALID = 'support.filter_invalid' as const;
-export const SORT_INVALID = 'support.sort_invalid' as const;
-export const VIEW_NOT_OWNER = 'support.view_not_owner' as const;
-export const VIEW_REVISION_STALE = 'support.view_revision_stale' as const;
-export const VIEW_CONFLICT = 'support.idempotency_conflict' as const;
+const VIEW_CAP_REACHED = 'support.view_cap_reached' as const;
+const FILTER_INVALID = 'support.filter_invalid' as const;
+const SORT_INVALID = 'support.sort_invalid' as const;
+const VIEW_NOT_OWNER = 'support.view_not_owner' as const;
+const VIEW_REVISION_STALE = 'support.view_revision_stale' as const;
+const VIEW_CONFLICT = 'support.idempotency_conflict' as const;
 
 /** Transport bound on one filter tree. Not an owner limit and never shown as one. */
 const MAX_FILTER_NODES = 32;
@@ -161,7 +161,7 @@ function viewDeleteKey(viewId: string, revision: number): string {
   return `view-delete:${viewId}:r${revision}`;
 }
 
-export function viewFingerprint(input: Pick<ViewSave, 'shared' | 'filter' | 'sort' | 'layout' | 'favourite' | 'reason'>): string {
+function viewFingerprint(input: Pick<ViewSave, 'shared' | 'filter' | 'sort' | 'layout' | 'favourite' | 'reason'>): string {
   return createHash('sha256')
     .update(
       canonical({

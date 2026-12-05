@@ -413,7 +413,7 @@ export function createPayMutationGuard(storage?: JournalStorage, requirePersiste
 }
 export type PayMutationGuard = ReturnType<typeof createPayMutationGuard>;
 let browserGuard: PayMutationGuard | undefined;
-export function payMutationGuard() {
+function payMutationGuard() {
   if (!browserGuard)
     browserGuard = createPayMutationGuard(undefined, true, {
       durable: () => globalThis.localStorage,
@@ -472,7 +472,7 @@ function shareLinkRefusal<T>(result: ApiResult<T>): ApiResult<T> {
 }
 
 /** P-ads-merchant-08: how many to-do items the console reads at once (svc-p2p's most is 200). */
-export const TODOS_SHOWN = 100;
+const TODOS_SHOWN = 100;
 /** P-ads-merchant-06: closed ads My Ads lists, most recently closed first. */
 export const CLOSED_OFFERS_SHOWN = 50;
 
