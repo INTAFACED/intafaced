@@ -21,6 +21,11 @@ const fields = z.object({
   /** Sounds while a screen loads and on a trading event (the account's `ui.view.sounds`). Off until the person turns one on. */
   soundLoading: z.boolean().default(false),
   soundTrading: z.boolean().default(false),
+  /**
+   * The trading desk's single-key shortcuts (B, S, F, Shift+Q, `,` and `/`; the account's `ui.view.deskKeys`). On until the
+   * person turns them off, so speech input or a stray press can't open an order review or start the flatten hold (WCAG 2.1.4).
+   */
+  deskKeys: z.boolean().default(true),
   displayCurrency: z.enum(UI_DISPLAY_CURRENCIES).default('USD'),
   phoneChart: z.enum(['top', 'bottom', 'hidden']).default('top'),
   upColor: z.enum(['green', 'red']).default('green'),

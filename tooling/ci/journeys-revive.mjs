@@ -34,8 +34,8 @@
  *   - main is back (mainBack): no main run's re-run attempt is still going, the baseline's named run has its report, every
  *     other main run a row names has finished (with no report it is skipped by the verdict since 12 Nov, run 4084), and,
  *     when a row says the API rate limit was hit, the budget has VERDICT_CALLS left.
- * It runs after each Real-app journeys run on main ends (main-trust.yml post-merge, `prs`), so it follows main's
- * report coming back within minutes, and on the hourly `revive` tick after the main pass, for any other input outage.
+ * It runs on the hourly `revive` tick after the main pass (main-trust.yml); until 5 Dec 2026 it also ran after each
+ * journeys run on main, about 240 calls an hour of the workflow token's budget (intafaced#13595).
  *
  * A refused request (403, 429) stops the tick, never retried, and opens one issue (REFUSED_TITLE) when GitHub still takes it;
  * a spent hourly budget (remaining 0, with its reset: refusal.mjs budgetSpentUntil) stops it too, with no issue, since the
@@ -43,7 +43,6 @@
  *
  *   node tooling/ci/journeys-revive.mjs        main runs, then pull requests (GITHUB_REPOSITORY; DRY_RUN=1 writes nothing;
  *                                              CI sets GH_TOKEN, by hand it reads through gh: github-fetch.mjs)
- *   node tooling/ci/journeys-revive.mjs prs    pull requests only
  *   node tooling/ci/journeys-revive.mjs main   main runs only (after each CI run on main: GitHub's cron here runs late or never)
  *   node tooling/ci/journeys-revive.mjs held   open armed pull requests held only by main's reds that main has since lost
  *                                              get a fresh head (heldTick; FACTORY_APP_KEY, after each journeys run on main)
@@ -785,8 +784,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit(1);
   }
   const mode = process.argv[2] ?? 'all';
-  if (!['all', 'main', 'prs', 'held', 'held-checks'].includes(mode)) {
-    console.error(`✖ journeys-revive: unknown mode ${mode} (all, main, prs, held or held-checks)`);
+  if (!['all', 'main', 'held', 'held-checks'].includes(mode)) {
+    console.error(`✖ journeys-revive: unknown mode ${mode} (all, main, held or held-checks)`);
     process.exit(1);
   }
   // The held pass updates branches with an App token (a branch updated with GITHUB_TOKEN starts no workflow, so its
@@ -817,10 +816,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       );
       return;
     }
-    if (mode !== 'prs') {
-      const lines = await tick({ repo, now: Date.now(), io, lazy: mode === 'main' });
-      console.log(lines.length ? lines.join('\n') : 'every finished journeys run on main in the window has a report');
-    }
+    const main = await tick({ repo, now: Date.now(), io, lazy: mode === 'main' });
+    console.log(main.length ? main.join('\n') : 'every finished journeys run on main in the window has a report');
     if (mode === 'main') return;
     const lines = await prTick({ repo, now: Date.now(), io });
     console.log(lines.length ? lines.join('\n') : 'no pull request journeys run in the window is red only on the verdict');

@@ -4,13 +4,14 @@
  * nothing; Convert now signs one venue order in the person's wallet; Recent conversions reads the venue's own fills. The
  * room keeps the Convert layout (card, pickers, review, recent list); every figure is the venue's, with its TEST label.
  */
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { AssetIcon, Button } from '@intafaced/ui/lit';
 import { DecimalInput, Table, TabList, type Column } from '@intafaced/ui/lit/templates';
 import { AssetPicker, type PickerItem } from '../buy/AssetPicker';
 import { KitDialog, KitState } from '../kit-parts';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { useNow } from '../../../shared/use-now';
 import { useDeviceStored } from '../../../shared/device-stored';
 import { useSession } from '../../../features/session/session';
@@ -52,7 +53,6 @@ import { convertCopy } from './copy';
 import { venueConvertCopy } from './venue-convert-copy';
 import { OTC_DESK_ID } from './OtcConvert';
 import { FundLine, needsFunding } from './fund-line';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type T = ReturnType<typeof venueConvertCopy.useCopy>['t'];
 const POLL_MS = 5_000;
@@ -64,16 +64,7 @@ function useConvertApi() {
 
 function useTimeText(): (iso: string) => string {
   const { timeZone } = usePreferences();
-  return useCallback(
-    (iso: string) => {
-      try {
-        return dateTimeFormatter({ timeZone, dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(new Date(iso));
-      } catch {
-        return iso;
-      }
-    },
-    [timeZone],
-  );
+  return (iso) => stamp(iso, timeZone, undefined, true);
 }
 
 const units = (v: string): bigint | null => {

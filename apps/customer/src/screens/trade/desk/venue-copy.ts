@@ -125,6 +125,9 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Amount in': 'Type the amount in',
   Spend: 'Spend',
   Total: 'Total',
+  'Sized limit': '{size} {base} comes to {value} {quote}, rounded down to the market’s step.',
+  'Sized market buy': '{size} {base} costs at most {value} {quote}, rounded down to the market’s step.',
+  'Sized market sell': '{size} {base} comes to about {value} {quote}, rounded down to the market’s step.',
   'Tag label': 'Tag (optional)',
   'Tag bad': 'A tag is up to 32 letters, digits, spaces, dots, dashes or underscores.',
   'Tag note': 'Your tag is kept on this device beside the order; the venue doesn’t store it.',
@@ -217,7 +220,10 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
     one: '{count} open order in {symbol} is cancelled in one request you sign once. Orders in other markets stay.',
     other: '{count} open orders in {symbol} are cancelled in one request you sign once. Orders in other markets stay.',
   },
-  'Cancel spot intro': '{count} open spot orders are cancelled in one request you sign once. Other products’ orders stay.',
+  'Cancel spot intro': {
+    one: '{count} open spot order is cancelled in one request you sign once. Other products’ orders stay.',
+    other: '{count} open spot orders are cancelled in one request you sign once. Other products’ orders stay.',
+  },
   'Cancel many intro': {
     one: '{count} open order is cancelled in one request you sign once.',
     other: '{count} open orders are cancelled in one request you sign once.',

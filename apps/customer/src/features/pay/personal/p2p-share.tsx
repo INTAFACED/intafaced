@@ -12,7 +12,7 @@ import { shareCopy } from './p2p-share-copy';
 const LINK_HOURS_MAX = 8760;
 
 /** The link a share token opens: this ad in the P2P room, with the token. */
-export const shareUrl = (offerId: string, token: string) =>
+const shareUrl = (offerId: string, token: string) =>
   `${location.origin}/p2p?offerId=${encodeURIComponent(offerId)}&share=${encodeURIComponent(token)}`;
 
 /**

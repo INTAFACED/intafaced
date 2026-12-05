@@ -22,7 +22,7 @@ import {
 } from './trade-math';
 
 /** Coins are paid for in these, best first. USDT and USDC count as one US dollar (UI-SPEC 1.2). */
-export const PAY_ASSETS = ['USDT', 'USDC'] as const;
+const PAY_ASSETS = ['USDT', 'USDC'] as const;
 export type PayAsset = (typeof PAY_ASSETS)[number];
 export const isPayAsset = (asset: string): asset is PayAsset => (PAY_ASSETS as readonly string[]).includes(asset);
 
