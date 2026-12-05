@@ -30,6 +30,7 @@ import {
 } from '../buyback-order.js';
 import { MM_MATCHING_ACCOUNT_ID } from '../../mm/fill-account.js';
 import { TradeError, type Market, type OrderRecord, type OrderStatus, type RecoveryReason } from '../types.js';
+import { CLOSE_EVENT, decideSpotOrder, spotOrderMove } from '../order-status.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 import { fillsProveNoFill } from './internal.js';
 import { assertFillsPaid, isCloseWait } from './fill-booking.js';
@@ -263,10 +264,9 @@ export type CancelEvidence =
 interface FinalizeOrderParams {
   readonly svc: TradeServiceInternal;
   readonly orderId: string;
-  readonly status: Extract<OrderStatus, 'cancelled' | 'filled' | 'expired' | 'rejected'>;
+  readonly event: (typeof CLOSE_EVENT)[keyof typeof CLOSE_EVENT] | 'booked_hold_refused';
   readonly reason?: string | null;
   readonly evidence?: CancelEvidence;
-  readonly onlyFromHoldUnknown?: boolean;
 }
 
 export async function finalize(
@@ -289,20 +289,21 @@ export async function finalize(
   reason?: string | null,
   evidence?: CancelEvidence,
 ): Promise<void> {
-  await finalizeOrder({ svc, orderId, status, reason, evidence });
-}
-
-async function finalizeOrder(params: FinalizeOrderParams): Promise<boolean> {
-  const { svc, orderId, status, reason, evidence, onlyFromHoldUnknown } = params;
-  if ((status === 'cancelled' || status === 'expired') && evidence === undefined) {
+  const event = CLOSE_EVENT[status];
+  if ((event === 'cancel' || event === 'expire') && evidence === undefined) {
     // The overloads make this unreachable from typed code; refuse rather than release unguarded if it is reached.
     throw new TradeError(`order ${orderId}: a ${status} close names no engine evidence`, 'trade.cancel_ahead_of_fill');
   }
+  await finalizeOrder({ svc, orderId, event, reason, evidence });
+}
+
+async function finalizeOrder(params: FinalizeOrderParams): Promise<boolean> {
+  const { svc, orderId, event, reason, evidence } = params;
   // An engine OCO leg is not an order row: it closes its parent, and only once no leg is left resting.
   if (ocoLegParent(orderId) !== null) {
     const parent = await svc.findOrder(settlementOrderId(orderId));
     if (parent) {
-      await svc.finalizeOcoWhenNoLegLive(parent.marketId, orderId, reason, status === 'expired' ? 'expired' : 'cancelled');
+      await svc.finalizeOcoWhenNoLegLive(parent.marketId, orderId, reason, event === 'expire' ? 'expired' : 'cancelled');
     }
     return false;
   }
@@ -316,10 +317,8 @@ async function finalizeOrder(params: FinalizeOrderParams): Promise<boolean> {
           if (!row) return null;
 
           const order = toOrder(row);
-          const allowed = onlyFromHoldUnknown
-            ? order.status === 'hold_unknown'
-            : order.status === 'open' || order.status === 'pending' || order.status === 'recovery_required';
-          if (!allowed) return null;
+          const decided = decideSpotOrder(order.status, event);
+          if (decided === null) return null;
 
           if (evidence && 'engineLeftQty' in evidence) {
             const engineFilled = sub(order.qty, evidence.engineLeftQty);
@@ -408,7 +407,8 @@ async function finalizeOrder(params: FinalizeOrderParams): Promise<boolean> {
             await svc.ledger.postRecipe(withCallAttribution(release, attributionFromOrder(order)));
           }
 
-          const finalStatus: OrderStatus = order.filledQty > 0n && order.filledQty >= order.qty ? 'filled' : status;
+          const finalStatus: OrderStatus =
+            order.filledQty > 0n && order.filledQty >= order.qty ? spotOrderMove('close_fully_filled', [order.status]) : decided;
           const reasonCode = reason && reason.length > 0 ? reason : null;
           await lockedTx`
             UPDATE trade.orders
@@ -499,7 +499,7 @@ export async function deleteAbsentHoldUnknownPastBound(svc: TradeServiceInternal
 /** Absent-hold cancel, with the same read-time bound predicate as the delete. */
 export async function cancelAbsentHoldUnknownPastBound(svc: TradeServiceInternal, orderId: string, readStartedAt: string): Promise<number> {
   const cancelled = await svc.sql<Array<{ id: string }>>`
-    UPDATE trade.orders SET status = 'cancelled', updated_at = now()
+    UPDATE trade.orders SET status = ${spotOrderMove('hold_absent_past_bound', ['hold_unknown'])}, updated_at = now()
      WHERE id = ${orderId}
        AND status = 'hold_unknown'
        AND updated_at <= ${readStartedAt}::timestamptz - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})
@@ -583,8 +583,7 @@ export async function rejectBookedHoldUnknown(svc: TradeServiceInternal, order: 
   const transitioned = await finalizeOrder({
     svc,
     orderId: order.id,
-    status: 'rejected',
-    onlyFromHoldUnknown: true,
+    event: 'booked_hold_refused',
   });
   if (transitioned) {
     svc.noteHoldUnknown({ orderId: order.id, resolution: 'booked', detail });
@@ -638,7 +637,7 @@ export async function submitBookedHoldUnknown(svc: TradeServiceInternal, order: 
     if (heldNow !== order.holdAmount) {
       const marked = await svc.sql`
         UPDATE trade.orders
-           SET status = 'recovery_required',
+           SET status = ${spotOrderMove('hold_mismatch', ['hold_unknown'])},
                recovery_reason = 'RECONCILIATION_REQUIRED',
                reconciliation_key = ${`trade.order.reconcile:${order.id}:RECONCILIATION_REQUIRED`},
                updated_at = now()
@@ -766,7 +765,7 @@ export async function openAndSubmit(
   request: EngineSubmitRequest,
 ): Promise<OrderRecord> {
   const opened = await svc.sql<Array<{ id: string }>>`
-    UPDATE trade.orders SET status = 'open', updated_at = now()
+    UPDATE trade.orders SET status = ${spotOrderMove('hold_booked', ['pending', 'hold_unknown'])}, updated_at = now()
      WHERE id = ${orderId} AND status IN ('pending', 'hold_unknown')
      RETURNING id
   `;
@@ -857,7 +856,7 @@ export async function sweepHoldUnknown(svc: TradeServiceInternal, limit: number)
   const capped = Math.min(Math.max(Math.floor(limit), 1), 100);
   await svc.sql`
     UPDATE trade.orders
-       SET status = 'hold_unknown'
+       SET status = ${spotOrderMove('hold_reply_lost', ['pending'])}
      WHERE id IN (
        SELECT id FROM trade.orders
         WHERE user_id = ${HOUSE_BUYBACK_USER_UUID}
@@ -981,7 +980,7 @@ export async function markRecoveryRequired(svc: TradeServiceInternal, orderId: s
   const reconciliationKey = `trade.order.reconcile:${orderId}:${reason}`;
   await svc.sql`
     UPDATE trade.orders
-       SET status = 'recovery_required',
+       SET status = ${spotOrderMove('recovery_needed', ['pending', 'open', 'recovery_required'])},
            recovery_reason = ${reason},
            reconciliation_key = ${reconciliationKey},
            updated_at = now()
