@@ -75,11 +75,11 @@ const VENUE_MAX_SAFETY_MS = 60 * 60 * 1000;
 /** Venue hard ceiling when a descriptor does not state a shorter one (Hyperliquid & TEST simulator: 180 days). */
 const VENUE_AGENT_MAX_DEFAULT_MS = 180 * DAY_MS;
 /** How far before `validUntil` the customer is asked to renew onto a new key generation. */
+export const SERVER_AGENT_RENEW_BEFORE_MS = 14 * DAY_MS;
+
 export type NextMode = 'strict' | 'ifConnected' | 'none';
 
 const WALLET_NOT_CONNECTED: ReadonlySet<string> = new Set(['trade.wallet_connection_none', 'trade.wallet_connection_expired']);
-
-export const SERVER_AGENT_RENEW_BEFORE_MS = 14 * DAY_MS;
 
 /** An approval end date strictly inside the venue's limit (180 days max, 90 days default). */
 export function agentValidUntil(now: Date, venueMaxMs?: number): Date {
