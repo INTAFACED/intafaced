@@ -26,6 +26,7 @@ import {
   type FillPartKind,
   partnerAccount,
   venueLines,
+  venueWithdrawalLines,
   walletLines,
   type SourceKind,
   type SourceLine,
@@ -41,6 +42,12 @@ type T = ReturnType<typeof sourcesCopy.useCopy>['t'];
 
 /** A figure exactly as its source reports it, to every place it has: a source's fee of 0.000000175 is never shown rounded. */
 const exact = (value: string) => fmtAmount(value, { places: 18 });
+
+/** A line's amount with its asset; base units a token did not scale are said as base units, never as the amount. */
+export const lineAmount = (line: SourceLine, t: T, sign = '') =>
+  line.baseUnits
+    ? t('{amount} base units of {asset}', { amount: `${sign}${exact(line.amount)}`, asset: line.asset })
+    : `${sign}${exact(line.amount)} ${line.asset}`;
 
 /** The kit's colour for an amount, by the way the money went. */
 const AMOUNT_TONE = { in: 'lt-up', out: 'lt-down' } as const;
@@ -152,9 +159,10 @@ function Sources({
   const venueRead = usePolled(
     async (signal) => {
       if (!owner) return null;
-      const [fills, deposits, conversions, orders] = await Promise.all([
+      const [fills, deposits, withdrawals, conversions, orders] = await Promise.all([
         venue.fills(owner, ALL_FILLS_SINCE, signal),
         venueAccount.deposits(owner, signal),
+        venueAccount.withdrawals(owner, signal),
         converts.history(owner, signal),
         includeOrders ? readAllVenueOrders(venue, owner, signal) : Promise.resolve({ ok: true as const, data: [] }),
       ]);
@@ -169,6 +177,8 @@ function Sources({
         data: {
           fills: fills.data.value,
           deposits: deposits.ok ? deposits.data.value : [],
+          depositsOffered: deposits.ok,
+          withdrawals: withdrawals.ok ? withdrawals.data.value : null,
           conversions: conversions.ok ? conversions.data.conversions : [],
           orders: orders.data,
           asOf: fills.data.asOf,
@@ -194,8 +204,17 @@ function Sources({
     : { state: 'off' };
   const venuePart: Part = owner
     ? partOf(venueRead, (read) => ({
-        lines: venueLines(read.fills, read.deposits, venueName, read.conversions, read.orders, { includeOrders }),
-        note: t('Venue read', { name: venueName, time: asOfText(read.asOf) }),
+        lines: [
+          ...venueLines(read.fills, read.deposits, venueName, read.conversions, read.orders, { includeOrders }),
+          ...venueWithdrawalLines(read.withdrawals ?? [], venueName),
+        ],
+        note: [
+          t('Venue read', { name: venueName, time: asOfText(read.asOf) }),
+          read.depositsOffered ? null : t('Venue no deposit list', { name: venueName }),
+          read.withdrawals ? null : t('Venue withdrawals unread', { name: venueName }),
+        ]
+          .filter((sentence) => sentence !== null)
+          .join(' '),
       }))
     : { state: 'off' };
   const partnerItems = bank.status === 'ready' ? bank.data.items : [];
@@ -415,6 +434,7 @@ function titleOf(line: SourceLine, t: T): string {
     if (line.detail?.kind === 'trade' && line.detail.convert)
       return t('Converted {from} to {to}', { from: line.detail.convert.from, to: line.detail.convert.to });
     if (line.detail?.kind === 'trade') return t(line.detail.side === 'buy' ? 'Bought {asset}' : 'Sold {asset}', { asset: line.asset });
+    if (line.kind === 'withdrawal') return t('Withdrawal from your venue account');
     return t('Deposit to your venue account');
   }
   switch (line.kind) {
@@ -472,6 +492,22 @@ function subOf(line: SourceLine, t: T): string | null {
       return t('To {address}', { address: detail.address });
     case 'confirming':
       return null;
+    case 'withdrawal': {
+      const parts: string[] = [];
+      if (detail.destination) parts.push(t('To {address}', { address: detail.destination }));
+      parts.push(detail.txHash ? t('Hash {hash}', { hash: detail.txHash }) : t('Hash not known'));
+      parts.push(
+        detail.fee.known
+          ? t('Venue fee {amount} {asset}', { amount: exact(detail.fee.value), asset: line.asset })
+          : t('Venue fee not known'),
+      );
+      parts.push(
+        detail.networkFee.known
+          ? t('Network fee {amount} {asset}', { amount: exact(detail.networkFee.value), asset: line.asset })
+          : t('Network fee not known'),
+      );
+      return parts.join(' · ');
+    }
   }
 }
 
@@ -488,6 +524,7 @@ const STATE_TONE = {
   failed: 'down',
   set_aside: 'neutral',
   cancelled: 'neutral',
+  pending: 'warn',
 } as const satisfies Record<SourceLine['state'], 'up' | 'warn' | 'down' | 'neutral'>;
 
 /** A line's state in words, as the full list's status column says it. */
@@ -501,6 +538,8 @@ function stateWord(line: SourceLine, t: T): string {
       return t('Cancelled');
     case 'failed':
       return t('Failed');
+    case 'pending':
+      return t('Pending');
     case 'confirming':
       return line.detail?.kind === 'confirming'
         ? t('Confirming {count} of {required}', { count: String(line.detail.confirmations), required: String(line.detail.required) })
@@ -525,7 +564,7 @@ function RecentRow({
   test: boolean;
 }) {
   const signed = line.state === 'completed' || line.state === 'set_aside';
-  const amount = `${signed ? (line.direction === 'in' ? '+' : '−') : ''}${exact(line.amount)} ${line.asset}`;
+  const amount = lineAmount(line, t, signed ? (line.direction === 'in' ? '+' : '−') : '');
   return (
     <ActivityRow
       icon={<AssetIcon asset={line.asset} />}
@@ -570,7 +609,6 @@ function LineRow({
   const counted = line.state === 'completed';
   const holding = line.state === 'set_aside';
   const sub = subOf(line, t);
-  const amount = exact(line.amount);
   const [open, setOpen] = useState(false);
   const fill = line.source === 'venue' && line.detail?.kind === 'trade' ? line.detail : null;
   const orderId = line.detail?.kind === 'trade' || line.detail?.kind === 'order' ? (line.detail.order ?? undefined) : undefined;
@@ -640,7 +678,7 @@ function LineRow({
         </td>
         <td data-testid="money-act__amount" data-label={t('Amount')} className="lt-end">
           <Amount
-            value={counted || holding ? `${up ? '+' : '−'}${amount} ${line.asset}` : `${amount} ${line.asset}`}
+            value={lineAmount(line, t, counted || holding ? (up ? '+' : '−') : '')}
             hidden={hidden}
             className={counted ? AMOUNT_TONE[line.direction] : undefined}
             data-direction={line.direction}
@@ -663,7 +701,7 @@ function LineRow({
               {t('Confirming {count} of {required}', { count: String(line.detail.confirmations), required: String(line.detail.required) })}
             </span>
           ) : (
-            <span>{line.state === 'failed' ? t('Failed') : t('Not credited')}</span>
+            <span>{stateWord(line, t)}</span>
           )}
         </td>
       </tr>

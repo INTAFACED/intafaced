@@ -20,8 +20,6 @@ import { attemptSchema, isoDate, enrolmentRow } from '@intafaced/contracts/custo
 
 type Failure = Extract<ApiResult<never>, { ok: false }>;
 
-// ---------------------------------------------------------------- assessments
-
 /** One attempt, as the attempts list returns it: scored, or with its result hidden until a date (AC-progress-02). */
 function attemptFor(slug: string) {
   return attemptSchema.refine((attempt) => attempt.slug === slug && (attempt.score === null || attempt.score <= attempt.maxScore!));
@@ -41,8 +39,6 @@ export const readQuiz = (api: ApiClient, slug: string, signal?: AbortSignal) =>
 export const readAttempts = (api: ApiClient, slug: string, signal?: AbortSignal) =>
   callAs(api, ACADEMY_ASSESSMENT_ATTEMPTS, { slug }, attemptsFor(slug), { signal });
 
-// ------------------------------------------------------------ certificate check
-
 export type VerifiedCertificate = ProcedureOutput<typeof ACADEMY_CERT_VERIFY>;
 
 /** The public check. It needs no sign-in on the service; the code is the only input. */
@@ -50,8 +46,6 @@ export const verifyCertificate = (api: ApiClient, code: string, signal?: AbortSi
   if (!publicCertCode.safeParse(code).success) throw new Error('A verification code is 32 lowercase hex characters');
   return api.call(ACADEMY_CERT_VERIFY, { publicId: code }, { signal });
 };
-
-// ----------------------------------------------------------------- enrolments
 
 export type Enrolment = z.infer<typeof enrolmentRow>;
 
@@ -87,8 +81,6 @@ export async function settleByReading(
   if (!rows.ok) return result;
   return landed(rows.data) ? { ok: true, data: { settledBy: 'enrolments' } } : notRecorded();
 }
-
-// ------------------------------------------------------------------- refusals
 
 const pathCopyKeys: Record<AcademyPath, 'pathFoundations' | 'pathMarkets' | 'pathBuilder' | 'pathSovereign'> = {
   foundations: 'pathFoundations',

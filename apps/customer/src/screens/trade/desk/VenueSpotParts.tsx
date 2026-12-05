@@ -39,18 +39,21 @@ interface SpotOrders {
   account: VenueAccount;
   run: RunAction;
   cancel: (order: VenueOrder) => Promise<CancelOutcome>;
-  /** Orders this page cancelled and the filled orders behind the account's fills, listed as the venue reads them. */
-  cancelled: VenueOrder[];
-  filled: VenueOrder[];
+  /** The spot orders that filled or that this page cancelled, as the venue reads them: Trade history lists them. */
+  finished: VenueOrder[];
   tagOf: (clientOrderId: string) => string | undefined;
 }
+
+/** Whether an order's market is a perpetual: the account's open orders are one list, and the spot desk names those. */
+const perpetualIn = (markets: readonly VenueMarket[]) => (symbol: string) =>
+  markets.some((m) => m.symbol === symbol && m.kind === 'perpetual');
 
 /**
  * The spot desk's tables: Open orders (with the dead man's switch, Cancel many and Edit), Trade history and Positions,
  * the last action's outcome, the order history link and the statement.
  */
 export function SpotTables({
-  orders: { status, market, markets, owner, account, run, cancel, cancelled, filled, tagOf },
+  orders: { status, market, markets, owner, account, run, cancel, finished, tagOf },
   tab,
   setTab,
   lastResult,
@@ -94,8 +97,7 @@ export function SpotTables({
           orders={account.openOrders.data}
           test={status.test}
           onCancel={(o) => void cancel(o)}
-          cancelled={cancelled}
-          filled={filled}
+          isPerpetual={perpetualIn(markets)}
           tagOf={tagOf}
           onEdit={owner ? setEditing : undefined}
           select={{
@@ -140,6 +142,7 @@ export function SpotTables({
       </TabPanel>
       <TabPanel id="venue-bottom" value="history" current={tab}>
         <FillsTable fills={account.fills.data} test={status.test} symbol={market.symbol} tagOf={tagOf} />
+        <OrdersTable orders={null} test={status.test} onCancel={(o) => void cancel(o)} finished={finished} tagOf={tagOf} />
       </TabPanel>
       <TabPanel id="venue-bottom" value="positions" current={tab}>
         <p data-testid="venue-positions-na">{t('Positions not applicable')}</p>
@@ -276,8 +279,7 @@ export function SpotDeskFrame({
         orders={orders.account.openOrders.data}
         test={status.test}
         onCancel={(o) => void orders.cancel(o)}
-        cancelled={orders.cancelled}
-        filled={orders.filled}
+        isPerpetual={perpetualIn(markets)}
         tagOf={orders.tagOf}
       />
     ) : null,

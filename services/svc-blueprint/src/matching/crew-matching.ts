@@ -9,14 +9,14 @@ import { deterministicUuid, digest, pick } from '../deterministic.js';
  *
  *     the same user, scored against the same crews, is placed in the same crew.
  *
- * ── Why complementary and not similar ───────────────────────────────────────
+ * ── Why complementary and not similar
  * A crew of four people who all decide analytically, all wake at dawn and all
  * learn by reading is a crew with one perspective and four voices. The whole
  * value of a crew is that someone in it sees what you do not. So the score
  * rewards *difference* — a candidate scores highest against the crew that
  * shares least with them.
  *
- * ── Why categorical axes and integer basis points ───────────────────────────
+ * ── Why categorical axes and integer basis points
  * The axes are categories, not positions on a line: 'intuitive' is not
  * two-thirds of the way to 'decisive', and pretending otherwise would invent a
  * geometry the engine never claimed. So "difference" means "not equal", and the
@@ -188,8 +188,6 @@ export function chooseCrew(
   if (!best || best.score < formThreshold) return null;
   return { crewId: best.crewId, score: best.score, ranked };
 }
-
-// ── Naming a new crew ────────────────────────────────────────────────────────
 
 /**
  * Crew name vocabulary.

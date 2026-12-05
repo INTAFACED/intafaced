@@ -52,7 +52,7 @@ const TYPE_OF: Record<LineKind, LineType> = {
 };
 
 export const typeOf = (kind: LineKind): LineType => TYPE_OF[kind];
-export type LineState = 'completed' | 'confirming' | 'not_credited' | 'failed' | 'set_aside' | 'cancelled';
+export type LineState = 'completed' | 'confirming' | 'not_credited' | 'failed' | 'set_aside' | 'cancelled' | 'pending';
 
 /** One individual fill inside a grouped multi-fill venue trade line (J-portfolio-03 #3 #4). */
 export interface VenueFillLeg {
@@ -73,6 +73,11 @@ export interface SourceLine {
   asset: string;
   /** Unsigned decimal string. */
   amount: string;
+  /**
+   * Set when `amount` is the chain's base units, not the asset's own unit: a wallet token that did not answer
+   * `decimals()`. Such an amount is said as base units (`lineAmount`), never shown as if it were the amount.
+   */
+  baseUnits?: true;
   /** ISO time the source gives the movement. */
   at: string;
   /** The source's own reference: a transaction hash, a fill id, an order id, a deposit reference, a partner move id. */
@@ -103,6 +108,15 @@ export interface SourceLine {
         status: 'open' | 'cancelled';
       }
     | { kind: 'confirming'; confirmations: number; required: number }
+    /** A venue withdrawal (J-wallet-08 #2): where it went, the chain transaction that paid it, and the venue's fee and the
+     * network fee, each as the venue reports it or not known (never 0). */
+    | {
+        kind: 'withdrawal';
+        destination: string | null;
+        txHash: string | null;
+        fee: { known: true; value: string } | { known: false };
+        networkFee: { known: true; value: string } | { known: false };
+      }
     | { kind: 'space'; name: string }
     /** A partner's send out to an outside address: where it went. */
     | { kind: 'sent_to'; address: string }
@@ -136,16 +150,17 @@ const shortAddress = (address: string) => (address.length > 12 ? `${address.slic
 /**
  * The wallet's lines: one per token transfer in or out of the address. A transfer to itself moves nothing and a
  * transaction with no token transfer (a call that only spent gas) is not a movement of what the person holds; both are
- * left out, and the list says the wallet's lines are its token transfers. A token with no decimals published shows its
- * raw amount and a token with no symbol its address, as the indexer reports them.
+ * left out, and the list says the wallet's lines are its token transfers. A token with no decimals published keeps its
+ * base units, marked `baseUnits` so they are said as base units, and a token with no symbol shows its address, as the
+ * indexer reports them.
  */
 export function walletLines(rows: readonly IndexedTx[], network: string): SourceLine[] {
   const out: SourceLine[] = [];
   for (const row of rows) {
     row.transfers.forEach((transfer, index) => {
       if (transfer.direction === 'self') return;
-      const amount =
-        transfer.token.decimals === null ? transfer.amount : trimZeros(formatUnits(BigInt(transfer.amount), transfer.token.decimals));
+      const decimals = transfer.token.decimals;
+      const amount = decimals === null ? transfer.amount : trimZeros(formatUnits(BigInt(transfer.amount), decimals));
       const incoming = transfer.direction === 'in';
       out.push({
         id: `wallet:${row.hash.toLowerCase()}:${index}`,
@@ -155,6 +170,7 @@ export function walletLines(rows: readonly IndexedTx[], network: string): Source
         direction: incoming ? 'in' : 'out',
         asset: transfer.token.symbol ?? shortAddress(transfer.token.address),
         amount,
+        ...(decimals === null ? { baseUnits: true as const } : {}),
         at: new Date(row.timestamp * 1000).toISOString(),
         ref: row.hash.toLowerCase(),
         state: row.status === 'success' ? 'completed' : 'failed',
@@ -423,6 +439,46 @@ export function venueLines(
     });
   }
   return out;
+}
+
+/** A venue withdrawal as the venue reports it (svc-trade `/venue/withdrawals`), with when the person asked for it. */
+export interface VenueWithdrawalRead {
+  nonce: string;
+  asset: string;
+  amount: string;
+  destination: string | null;
+  status: 'pending' | 'done' | 'failed';
+  fee: { known: true; value: string } | { known: false };
+  networkFee: { known: true; value: string } | { known: false };
+  txHash?: string;
+  requestedAt?: string;
+  askedAt: string;
+}
+
+const WITHDRAWAL_STATE = { pending: 'pending', done: 'completed', failed: 'failed' } as const satisfies Record<
+  VenueWithdrawalRead['status'],
+  LineState
+>;
+
+/**
+ * The venue's withdrawals out of the account (J-wallet-08 #1 #2): one line each, at the time the venue took it, or
+ * when the person asked for it where the venue reports none; its reference is the chain transaction that paid it, or the
+ * signed withdrawal's nonce until the venue reports one.
+ */
+export function venueWithdrawalLines(withdrawals: readonly VenueWithdrawalRead[], venue: string): SourceLine[] {
+  return withdrawals.map((w) => ({
+    id: `venue:withdrawal:${w.nonce}`,
+    source: 'venue',
+    sourceName: venue,
+    kind: 'withdrawal',
+    direction: 'out',
+    asset: w.asset,
+    amount: w.amount,
+    at: w.requestedAt ?? w.askedAt,
+    ref: w.txHash ?? w.nonce,
+    state: WITHDRAWAL_STATE[w.status],
+    detail: { kind: 'withdrawal', destination: w.destination, txHash: w.txHash ?? null, fee: w.fee, networkFee: w.networkFee },
+  }));
 }
 
 const PARTNER_KIND: Partial<Record<ActivityItem['kind'], LineKind>> = {

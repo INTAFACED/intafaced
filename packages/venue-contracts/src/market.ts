@@ -4,7 +4,7 @@ import type { Amount } from '@intafaced/ledger-client/money';
  * THE UNIFIED INSTRUMENT — §27's "one typed contract … normalised across CEXs,
  * DEXs/chains, and FX/CFD rails".
  *
- * ── Why normalisation is the whole product ──────────────────────────────────
+ * ── Why normalisation is the whole product
  *
  * Every venue describes the same instrument differently, and the differences
  * are not cosmetic: one publishes a tick size, another a number of decimal
@@ -13,7 +13,7 @@ import type { Amount } from '@intafaced/ledger-client/money';
  * venues means comparing prices for the same thing, and "the same thing" has to
  * be a decision somebody made in code rather than a coincidence of naming.
  *
- * ── Precision is a size, not a count ────────────────────────────────────────
+ * ── Precision is a size, not a count
  *
  * `pricePrecision` is a TICK — the smallest price increment, as an `Amount`.
  * Not "8 decimal places". Two reasons:
@@ -25,7 +25,7 @@ import type { Amount } from '@intafaced/ledger-client/money';
  *     rounding an order to a tick is one `div`/`mul` in the same scale rather
  *     than a `toFixed` — which returns a string via a float.
  *
- * ── What is NOT here ────────────────────────────────────────────────────────
+ * ── What is NOT here
  *
  * There is no `info` field carrying the venue's raw payload. CCXT has one and
  * it is how venue-specific behaviour leaks into supposedly-unified callers: the

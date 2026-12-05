@@ -23,6 +23,9 @@ const maybeKnown = z.union([z.object({ known: z.literal(true), value: decimal })
 
 export const PROFIT_LOCK_OFFER_STATES = ['ready', 'declined', 'signed'] as const;
 
+/** Why the week could not be read: the venue limits how often it is read, refused this read, or did not answer. */
+export const PROFIT_LOCK_UNREAD = ['rate_limited', 'refused', 'no_answer'] as const;
+
 /** One week's offer: what the message named, and where it stands. */
 export const profitLockOfferSchema = z.object({
   /** The business key the one message is filed under: `profit-lock:<user>:<venue>:<owner>:<week start>`. */
@@ -74,6 +77,8 @@ export const profitLockViewSchema = z.object({
   week: z.object({
     from: z.string(),
     readable: z.boolean(),
+    /** Why the venue could not be read; `null` when it was. */
+    unread: z.enum(PROFIT_LOCK_UNREAD).nullable(),
     /** The week's realised profit from the venue's fills; `null` when the venue could not be read. */
     profit: decimal.nullable(),
     asOf: z.string().nullable(),
