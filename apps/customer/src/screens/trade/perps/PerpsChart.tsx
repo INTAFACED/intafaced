@@ -297,7 +297,7 @@ export function PerpsChart({
   const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? [], look, ft);
   const { hideBalances } = useDeskView();
   const optionLines = useOptionOrderLines(market.baseAsset, look.optionOrders);
-  const accountLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines, ...optionLines];
+  const accountLines = [...layers.lines, ...layers.orderLines, ...engineLines, ...optionLines];
   const chartLines = [...accountLines, ...extremeLines];
   const last = tape.data?.value[0];
   const tickerRead = useVenueTickers();
