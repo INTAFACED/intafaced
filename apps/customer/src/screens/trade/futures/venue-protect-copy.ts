@@ -33,6 +33,11 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Arm protection': 'Arm exit order',
   'Armed on venue': 'Armed on the venue.',
   'Armed on engine': 'Armed on our engine.',
+  'Arm waiting': {
+    one: 'Waiting {count} second for the venue’s request limit. The exit order is armed by itself once it passes.',
+    other: 'Waiting {count} seconds for the venue’s request limit. The exit order is armed by itself once it passes.',
+  },
+  'Arm still waiting': 'The venue’s request limit still holds its reads. Nothing was armed; press Arm exit order to ask again.',
   'Arm refused': 'Not armed: {detail}',
   'Size invalid': 'Enter a size to close above 0.',
   'Field invalid': 'Enter the {field} above 0.',

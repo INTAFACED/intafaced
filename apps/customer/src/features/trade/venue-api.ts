@@ -445,8 +445,10 @@ function pauseUnlessStopped(ms: number, signal?: AbortSignal): Promise<void> {
 
 /**
  * One call asked again by itself each time the venue's request limit holds its reads, after the hold the door names,
- * until it answers otherwise, `signal` stops it, or `PREVIEW_HOLD_WAIT_MAX_MS` has passed. Only for a call that
- * changes nothing (a preview): a hold is never a reason to send a write twice.
+ * until it answers otherwise, `signal` stops it, or `PREVIEW_HOLD_WAIT_MAX_MS` has passed. Only for a call that a
+ * held read leaves undone and that is asked again under the same business key: a preview, a prepare (stored under its
+ * `actionKey`), and a protection create (svc-trade reads every market, position and agent before it stores anything,
+ * and stores once per `clientOrderId`). A hold is never a reason to send a submit twice.
  */
 export async function throughHeldReads<T>(call: () => Promise<ApiResult<T>>, wait: HoldWait = {}): Promise<ApiResult<T>> {
   let answer = await call();
@@ -674,7 +676,8 @@ export function venueApi(api: ApiClient) {
     /** The person's protections: the venue's trigger orders our door sent and our engine's stops (J-derivatives-03). */
     protections: (owner: string, signal?: AbortSignal) => read('/protections', protectionListSchema, { owner }, signal),
     entryExits: (owner: string, signal?: AbortSignal) => api.call(ENTRY_EXITS_LIST, { owner }, { signal }),
-    createProtection: (input: ProtectionRequest) => write('/protections', protectionCreatedSchema, input),
+    createProtection: (input: ProtectionRequest, wait?: HoldWait) =>
+      throughHeldReads(() => write('/protections', protectionCreatedSchema, input), wait),
     cancelProtection: (id: string) => api.rest(`/venue/protections/${encodeURIComponent(id)}`, protectionViewSchema, { method: 'DELETE' }),
     protectionAgent: (owner: string, signal?: AbortSignal) => read('/protection-agent', protectionAgentSchema, { owner }, signal),
     prepareProtectionAgent: (owner: string) => write('/protection-agent/prepare', preparedAnswerSchema, { owner }),
