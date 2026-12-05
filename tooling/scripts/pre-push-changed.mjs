@@ -16,12 +16,15 @@
  *   tooling tests       each changed tooling test file, each changed tooling/**\/x.mjs's own x.test.mjs and its folder's  the tooling-tests gate
  *   bug test            a fix/<n> push for a `bug` issue that adds or changes no test file (file names only), unless every
  *                       file is a generated list its own check proves (bug-test-base.mjs GENERATED_LISTS) or only
- *                       comments change (its commentOnly)  Bug test on the base
+ *                       comments change (its commentOnly); and one whose every changed test imports a module or export only
+ *                       the fix adds, so none loads on the code before it (pre-push-bug-imports.mjs, git only)  Bug test on the base
  *   typecheck           turbo's typecheck of each package whose code the push changes (no dependents)  Typecheck & build
  *   unit tests          each changed vitest file, and those beside a changed file (x.ts: x.test.ts, x.render.test.tsx),
  *                       in its package's vitest; never a database one (*.pg.test.*, *.db.test.*)   the Tests job
  * The bug test and tooling tests are #11485: over 24 hours to 29 Nov, 19 PR runs failed the tooling-tests gate and 8
- * failed the bug test for want of a test file, each a CI round for what is known here in seconds.
+ * failed the bug test for want of a test file, each a CI round for what is known here in seconds. The import half is
+ * project-state#4355: over 28 Nov-5 Dec 2026, 45 first pushes failed the Bug test with a test that "does not load on the
+ * code before this fix".
  * The typecheck and unit tests are the rest of t3code's check:changed ("typecheck of the affected packages and their
  * dependents, the test files beside the changed files", pingdotgg/t3code@992fc07 scripts/check-changed.ts), which #9599
  * had left out for the box's CPU (project-state#4355). Over 3-5 Dec 2026, 180 of 473 first pushes failed CI; in 120 the
@@ -513,6 +516,59 @@ const ghIssue = (repo) => (n) =>
   );
 
 /**
+ * The bug test's other refusal known from git alone (pre-push-bug-imports.mjs): every changed test the job runs imports a
+ * module or an export only the fix adds, so none loads on the code before the fix. Read against origin/main, the base CI
+ * merges onto; GitHub is asked whether the issue is a bug only once such a refusal is found.
+ */
+async function importsCheck({ git, has, from, changedStatus, candidates, base }) {
+  if (!has('tooling/scripts/pre-push-bug-imports.mjs')) return null;
+  const { refusal } = await import('./pre-push-bug-imports.mjs');
+  let main;
+  try {
+    main = git('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main^{commit}').trim();
+  } catch {
+    main = from;
+  }
+  const texts = new Map();
+  const read = (rev, path) => {
+    const key = `${rev}:${path}`;
+    if (!texts.has(key)) {
+      let text = null;
+      try {
+        text = git('show', key);
+      } catch {}
+      texts.set(key, text);
+    }
+    return texts.get(key);
+  };
+  const packages = new Map();
+  for (const top of ['apps', 'services', 'packages'])
+    if (has(top))
+      for (const d of readdirSync(join(ROOT, top))) {
+        try {
+          const name = JSON.parse(readFileSync(join(ROOT, top, d, 'package.json'), 'utf8')).name;
+          if (name) packages.set(name, `${top}/${d}`);
+        } catch {}
+      }
+  const packageOf = (path) => {
+    for (let dir = dirname(path); dir !== '.' && dir !== '/'; dir = dirname(dir))
+      if (has(`${dir}/package.json`)) return JSON.parse(readFileSync(join(ROOT, dir, 'package.json'), 'utf8'));
+    return null;
+  };
+  const found = (issue) => refusal({ issue, changedStatus, read, base: main, head: 'HEAD', packages, packageOf });
+  if (!found(candidates[0])) return null;
+  const issue = await base.bugOf(candidates, ghIssue(repoOf(git)), (line) =>
+    console.log(`changed-file checks: bug test: ${line} (as CI's Bug test on the base does)`),
+  );
+  if (!issue) return null;
+  return {
+    id: 'bug test',
+    refused: found(issue),
+    fix: `at least one changed test must load on main and fail there by its own expect or assert: in it, import only modules and exports main already has and reach the fix through them, so the Bug test on the base can run it. Check again: node tooling/scripts/pre-push-changed.mjs`,
+  };
+}
+
+/**
  * The bug test's check, ready-refused, or null: a `fix/<n>` (or `fix/<n>-<words>`) branch whose change holds no test
  * file, for an issue that is a `bug` (or can't be read: CI's Bug test then runs too, bug-test-base.mjs bugOf). No GitHub
  * call when a test is there.
@@ -536,7 +592,7 @@ async function bugCheck({ git, has, from, changedStatus, branches }) {
     kindOf: base.kindOf,
     generatedProof: base.generatedProof,
   });
-  if (!seen) return null;
+  if (!seen) return importsCheck({ git, has, from, changedStatus, candidates, base });
   if (base.commentOnly(from, changedStatus)) {
     console.log('changed-file checks: bug test: this push changes only comments or blank space, so no test can show it and none is needed');
     return null;
