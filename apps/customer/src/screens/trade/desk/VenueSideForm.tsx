@@ -250,8 +250,9 @@ export function VenueSideForm({
     }
     setLive({ signature, state: 'checking' });
     let gone = false;
+    const stop = new AbortController();
     const timer = setTimeout(() => {
-      void venue.preview(owner, intent).then((answer) => {
+      void venue.preview(owner, intent, { signal: stop.signal }).then((answer) => {
         if (gone) return;
         setLive(
           answer.ok
@@ -262,6 +263,7 @@ export function VenueSideForm({
     }, PREVIEW_DEBOUNCE_MS);
     return () => {
       gone = true;
+      stop.abort();
       clearTimeout(timer);
     };
     // The signature names every part of the intent.

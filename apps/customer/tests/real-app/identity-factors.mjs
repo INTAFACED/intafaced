@@ -7,8 +7,11 @@ import { traceSession } from './session-trace.mjs';
 // customer app at http://localhost:3210 and Chromium's virtual authenticator in place of a device.
 export const PASSKEY_ORIGIN = stackUrl('customer', 'localhost');
 
-/** Chromium allows one built-in authenticator; `transport: 'usb'` adds a security key beside it. */
-export async function virtualAuthenticator(page, transport = 'internal') {
+/**
+ * Chromium allows one built-in authenticator; `transport: 'usb'` adds a security key beside it. `prf`: its passkeys give the
+ * WebAuthn PRF extension.
+ */
+export async function virtualAuthenticator(page, transport = 'internal', { prf = false } = {}) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('WebAuthn.enable');
   const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
@@ -19,6 +22,7 @@ export async function virtualAuthenticator(page, transport = 'internal') {
       hasUserVerification: true,
       isUserVerified: true,
       automaticPresenceSimulation: true,
+      ...(prf ? { ctap2Version: 'ctap2_1', hasPrf: true } : {}),
     },
   });
   return { cdp, authenticatorId };
