@@ -2903,9 +2903,20 @@ button.lt-tab:focus-visible {
   grid-row: 1 / span 2;
   justify-self: end;
 }
+/* A row's select sizes to its chosen words, never clipping them (issue 13335's review); on a phone it moves under the
+   setting's words and takes the row's whole width, so a long choice in any language still shows in full. */
 .lt-field[data-layout='row'] > select {
   inline-size: auto;
-  max-inline-size: 14rem;
+  max-inline-size: none;
+}
+@container room (max-width: 599px) {
+  .lt-field[data-layout='row'] > select {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: stretch;
+    inline-size: 100%;
+    margin-block-start: var(--if-space-1);
+  }
 }
 .lt-field[data-layout='row'] + .lt-field[data-layout='row'] {
   border-block-start: 1px solid var(--lit-line);

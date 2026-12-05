@@ -137,6 +137,9 @@ describe('a settings row (issue 13335)', () => {
     const block = css.slice(at, css.indexOf('/* ---- the browser', at));
     expect(block).toMatch(/grid-template-columns: minmax\(0, 1fr\) auto/);
     expect(block).toMatch(/> input\[type='checkbox'\]:checked::before/);
+    // A row's select is never capped below its chosen words (the CI review's clipped "Green for up, red for dow").
+    expect(block).not.toMatch(/> select \{[^}]*max-inline-size: \d/);
+    expect(block).toMatch(/@container room \(max-width: 599px\) \{\s*\.lt-field\[data-layout='row'\] > select \{[^}]*inline-size: 100%/);
     expect(block).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|\bpx\b/i);
     expect(block).not.toMatch(/\b(left|right|top|bottom)\s*:/);
   });
