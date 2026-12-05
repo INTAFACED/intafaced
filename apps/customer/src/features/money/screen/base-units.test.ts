@@ -4,7 +4,7 @@ import { walletLines } from './activity-sources';
 import { sourcesCopy } from './activity-sources-copy';
 import { lineAmount } from './SourceActivity';
 
-// #13756: a wallet token that did not answer decimals() has its amount in base units. They are said as base units,
+// A wallet token that did not answer decimals() has its amount in base units. They are said as base units,
 // never shown as the amount (25 of a 6-decimal token is 25000000 base units, not "+25000000 USDC").
 const ME = '0x00000000000000000000000000000000000000aa';
 const OTHER = '0x00000000000000000000000000000000000000bb';
