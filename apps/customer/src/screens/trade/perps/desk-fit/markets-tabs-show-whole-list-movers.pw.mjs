@@ -13,6 +13,7 @@ for (const [width, height] of [
     page,
   }) => {
     await openDesk(page, width, height, () => publishLiveFigures(page));
+    // A phone shows one part of the desk at a time, the chart first: the Markets part is pressed to show the list.
     if (width < 1024) await showPart(page, 'Markets');
     const panel = page.getByTestId('perps-watchlist');
     const tabs = panel.getByRole('group', { name: 'Which markets to list', exact: true });

@@ -17,10 +17,20 @@
  *   bug test            a fix/<n> push for a `bug` issue that adds or changes no test file (file names only), unless every
  *                       file is a generated list its own check proves (bug-test-base.mjs GENERATED_LISTS) or only
  *                       comments change (its commentOnly)  Bug test on the base
- * The last two are #11485: over 24 hours to 29 Nov, 19 PR runs failed the tooling-tests gate and 8 failed the bug test
- * for want of a test file, each a CI round for what is known here in seconds.
- * The lint ratchet, the wire replay, the journey-file scans and the size count stay in the hook itself. No typecheck and
- * no full test run: the box's CPU is why #9599 took them out, and CI's Typecheck and Tests jobs run them.
+ *   typecheck           turbo's typecheck of each package whose code the push changes (no dependents)  Typecheck & build
+ *   unit tests          each changed vitest file, and those beside a changed file (x.ts: x.test.ts, x.render.test.tsx),
+ *                       in its package's vitest; never a database one (*.pg.test.*, *.db.test.*)   the Tests job
+ * The bug test and tooling tests are #11485: over 24 hours to 29 Nov, 19 PR runs failed the tooling-tests gate and 8
+ * failed the bug test for want of a test file, each a CI round for what is known here in seconds.
+ * The typecheck and unit tests are the rest of t3code's check:changed ("typecheck of the affected packages and their
+ * dependents, the test files beside the changed files", pingdotgg/t3code@992fc07 scripts/check-changed.ts), which #9599
+ * had left out for the box's CPU (project-state#4355). Over 3-5 Dec 2026, 180 of 473 first pushes failed CI; in 120 the
+ * failure was the builder's own (not a red main, not CI's API budget): 19 a typecheck and 26 a unit test, 7 of those
+ * beside a changed file. Measured on the box at load 60-71: a changed package's typecheck 21-42 s at 0.44-0.66 GB, a
+ * Customer render test 40 s at 0.19 GB. They run one after another with the other test checks, under the limit, and
+ * turbo takes INTAFACED_LOCAL_JOBS tasks at once; dependents, the import graph (vitest's `related` ran past 10 minutes on
+ * one Customer file) and the full suites stay CI's. The lint ratchet, the wire replay, the journey-file scans and the size
+ * count stay in the hook itself.
  *
  *   exit 0  every check that ran passed, or the checks ran past the limit (TIMEOUT: stopped; CI judges them), or a test
  *           check's only failures were tests past vitest's own per-test limit (TIMEOUT too, #13254: on a loaded box the
@@ -38,8 +48,9 @@
  */
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { localJobs } from './local-jobs.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LIMIT_SECONDS = 90;
@@ -55,6 +66,30 @@ const VITEST = ['node_modules/.bin/vitest'];
 
 const CODE = /\.(?:ts|tsx|mts|cts|mjs|cjs|js|jsx)$/;
 const TEST = /\.(?:test|spec|node-test|compare)\.[cm]?[jt]sx?$/;
+/** A file a package's vitest runs, and one of those that needs a database (CI's Tests job has Postgres; a push does not). */
+const VITEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+const DATABASE_TEST = /\.(?:pg|db)\.(?:test|spec)\./;
+
+/**
+ * The vitest files a push's changed files call for in one package (its folder `dir`), relative to that folder: each
+ * changed one, and each beside a changed file (`x.ts`: `x.test.ts`, `x.render.test.tsx`), never a database one.
+ * `siblings(folder)` lists a folder's file names.
+ */
+function besideTests(dir, present, siblings) {
+  const out = new Set();
+  for (const f of present) {
+    if (!f.startsWith(`${dir}/`) || !CODE.test(f)) continue;
+    if (VITEST_FILE.test(f)) out.add(f);
+    else {
+      const prefix = `${basename(f).replace(/\.[^.]+$/, '')}.`;
+      for (const e of siblings(dirname(f))) if (e.startsWith(prefix) && VITEST_FILE.test(e)) out.add(`${dirname(f)}/${e}`);
+    }
+  }
+  return [...out]
+    .filter((f) => !DATABASE_TEST.test(f))
+    .map((f) => f.slice(dir.length + 1))
+    .sort();
+}
 
 /** The extensions `pnpm format:check` checks, from package.json's format:check (`prettier --check "**\/*.{ts,...}"`). */
 export function formatExtensions(script) {
@@ -79,7 +114,19 @@ const under = (files, re) => files.some((f) => re.test(f));
  * The checks this push's changed files call for, each with what it runs and the command that fixes it. Pure: the
  * caller gives the files (all changed, and those still present) and what the repo holds.
  */
-export function plan({ changed, present, formatExts, registries, has, base, needsBuild = {}, runsAlone = () => false }) {
+export function plan({
+  changed,
+  present,
+  formatExts,
+  registries,
+  has,
+  base,
+  needsBuild = {},
+  runsAlone = () => false,
+  workspaces = [],
+  siblings = () => [],
+  jobs = null,
+}) {
   const checks = [];
   const fmt = new RegExp(`\\.(?:${formatExts.join('|')})$`);
   const toFormat = present.filter((f) => fmt.test(f));
@@ -167,6 +214,39 @@ export function plan({ changed, present, formatExts, registries, has, base, need
       render: true,
       fix: 'pnpm --filter @intafaced/customer render:record, then commit the recordings it changes (they are the change in what people see)',
     });
+  // The packages whose code the push changes (`workspaces`: each package's folder and package.json): their typecheck, and
+  // the vitest files beside the changed files, each after the others in the test checks' one-at-a-time line.
+  const touched = workspaces.filter((w) => changed.some((f) => f.startsWith(`${w.dir}/`) && CODE.test(f)));
+  const typed = touched.filter((w) => w.json.scripts?.typecheck);
+  if (tests && typed.length) {
+    const filters = typed.map((w) => `--filter=${w.json.name}`);
+    checks.push({
+      id: 'typecheck',
+      heavy: true,
+      cmd: [
+        'node_modules/.bin/turbo',
+        'run',
+        'typecheck',
+        '--output-logs=errors-only',
+        ...(jobs ? [`--concurrency=${jobs}`] : []),
+        ...filters,
+      ],
+      fix: `fix each type error named above; check again: pnpm turbo run typecheck ${filters.join(' ')}`,
+    });
+  }
+  for (const w of touched) {
+    if (!/\bvitest\b|run-all\.mjs/.test(w.json.scripts?.test ?? '') || !has(`${w.dir}/node_modules/.bin/vitest`)) continue;
+    const files = besideTests(w.dir, present, siblings);
+    if (tests && files.length)
+      checks.push({
+        id: `unit tests (${w.json.name})`,
+        vitest: true,
+        build: w.json.name,
+        cwd: w.dir,
+        cmd: VITEST.concat('run', ...files),
+        fix: `make each failing test named above pass (fix the code it checks, or the test if the test is wrong); check again: pnpm --filter ${w.json.name} exec vitest run ${files.join(' ')}`,
+      });
+  }
   const tooling = toolingTestsOf(changed, has, needsBuild).filter((f) => !runsAlone(f));
   if (tooling.length)
     checks.push({
@@ -505,6 +585,21 @@ async function main() {
     base,
     needsBuild: toolingGate?.NEEDS_BUILD ?? {},
     runsAlone: (f) => Boolean(toolingGate?.runsAlone(readFileSync(join(ROOT, f), 'utf8'))),
+    workspaces: ['apps', 'services', 'packages'].flatMap((top) =>
+      has(top)
+        ? readdirSync(join(ROOT, top))
+            .filter((d) => has(`${top}/${d}/package.json`))
+            .map((d) => ({ dir: `${top}/${d}`, json: readJson(`${top}/${d}/package.json`) }))
+        : [],
+    ),
+    siblings: (dir) => {
+      try {
+        return readdirSync(join(ROOT, dir));
+      } catch {
+        return [];
+      }
+    },
+    jobs: localJobs(),
   });
   const bug = await bugCheck({ git, has, from: base, changedStatus, branches: flag('--branches') });
   if (bug) checks.push(bug);
@@ -522,22 +617,29 @@ async function main() {
   const builds = [...new Set(checks.map((c) => c.build).filter(Boolean))];
   const gate = flag('--build-after');
   let buildDeadline = deadline;
-  const built = builds.length
+  // The checks that start turbo (the builds, the typecheck, which builds what it reads) wait for the gate.
+  const opened = checks.some((c) => c.build || c.heavy)
     ? (async () => {
         // A hook stopped before it opens the gate (Ctrl-C) leaves no waiter behind: it gives up a minute after the limit.
         while (gate && !existsSync(gate) && Date.now() < deadline + 60_000) await new Promise((r) => setTimeout(r, 200));
         buildDeadline = Date.now() + limitSeconds * 1000;
-        return run(['pnpm', 'turbo', 'run', 'build', '--output-logs=errors-only', ...builds.map((p) => `--filter=${p}^...`)], {
+      })()
+    : Promise.resolve();
+  const built = builds.length
+    ? opened.then(() =>
+        run(['pnpm', 'turbo', 'run', 'build', '--output-logs=errors-only', ...builds.map((p) => `--filter=${p}^...`)], {
           deadline: buildDeadline,
           env,
-        });
-      })()
+        }),
+      )
     : Promise.resolve({ verdict: 'pass', out: '' });
   let tests = Promise.resolve();
   const results = await Promise.all(
     checks.map(async (c) => {
       const t0 = Date.now();
       if (c.refused) return { c, verdict: 'fail', out: c.refused, took: 0 };
+      // The typecheck builds what it reads with turbo too: after the gate and after the test checks' build, never beside them.
+      if (c.heavy) await Promise.all([opened, built]);
       if (c.build) {
         const b = await built;
         if (b.verdict !== 'pass') return { c, ...b, out: `the packages its test reads did not build:\n${b.out}`, took: 0 };
@@ -550,10 +652,11 @@ async function main() {
         c.cwd = PACKAGE_DIR['@intafaced/customer'];
         cmd = VITEST.concat('run', '--config', 'vitest.render.config.ts', '-t', renderPattern(parts));
       }
-      // The test checks run one after another: each is a vitest with its own workers, and side by side with knip they
-      // took a push past 1.4 GB (project-state#3674). The checks that build nothing still run beside them.
-      const go = () => run(cmd, { cwd: c.cwd, deadline: c.build ? buildDeadline : deadline, env });
-      const r = c.build ? await (tests = tests.then(go, go)) : await go();
+      // The test checks and the typecheck run one after another: each is a vitest or tsc with its own workers, and side by
+      // side with knip they took a push past 1.4 GB (project-state#3674). The checks that build nothing run beside them.
+      const line = c.build || c.heavy;
+      const go = () => run(cmd, { cwd: c.cwd, deadline: line ? buildDeadline : deadline, env });
+      const r = line ? await (tests = tests.then(go, go)) : await go();
       // A test check whose only failures are vitest's own per-test timeouts found nothing: a timeout, as the limit's is.
       if (c.vitest && r.verdict === 'fail' && onlyTimedOut(r.out)) Object.assign(r, { verdict: 'timeout', testLimit: true });
       return { c, ...r, took: Math.round((Date.now() - t0) / 1000) };
