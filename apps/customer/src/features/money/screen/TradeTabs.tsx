@@ -263,7 +263,7 @@ function OwnerVenueOrders({ owner, status }: { owner: string; status: Extract<Ve
         </a>
       </div>
       <OutcomeLine result={cancelResult} owner={owner} />
-      <VenueOrdersTable orders={account.openOrders.data} test={test} onCancel={(o) => void cancel(o)} cancelled={[]} />
+      <VenueOrdersTable orders={account.openOrders.data} test={test} onCancel={(o) => void cancel(o)} />
       <h2 data-testid="money-trade-tab__head" className="lt-heading">
         {t('Order history')}
       </h2>
