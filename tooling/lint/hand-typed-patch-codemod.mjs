@@ -141,7 +141,7 @@ function runPackage(pkgArg, write, dir) {
   return { name, findings: found.length, kept, files: changed.length, putBack };
 }
 
-export function main(argv = process.argv.slice(2)) {
+function main(argv = process.argv.slice(2)) {
   const write = argv.includes('--write');
   const pkgs = argv.filter((a) => !a.startsWith('--'));
   if (!pkgs.length) {

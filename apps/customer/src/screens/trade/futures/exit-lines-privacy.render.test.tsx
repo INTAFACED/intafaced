@@ -49,7 +49,7 @@ function fakeHost(): ChartOrderHost {
   const main = fake<ChartOrderHost['main']>({
     priceToCoordinate: (price: number) => 4000 - price,
     coordinateToPrice: (y: number) => 4000 - y,
-    getPane: () => ({ paneIndex: () => 0 }),
+    getPane: () => ({ paneIndex: () => 0, getHeight: () => 2000, getSeries: () => [] }),
     applyOptions: () => undefined,
   });
   return { chart, main, element, tickSize: '0.1' };
