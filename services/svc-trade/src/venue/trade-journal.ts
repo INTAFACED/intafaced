@@ -238,7 +238,7 @@ function stopsOf(r: UserVenueOrderRecord, moves: readonly TriggerMove[], closedA
 }
 
 /** A resting stop or target moved in place through our door (protections.ts `move`), as the venue took it. */
-export interface TriggerMove {
+interface TriggerMove {
   /** The order's venue client id, lower case. */
   readonly venueClientOrderId: string;
   /** Its trigger before this move: where our door placed it for its first move, else the move before; null when not known. */
@@ -252,7 +252,7 @@ export interface TriggerMove {
  * The trigger moves of one venue account the venue took, oldest first, from the door's own record of the actions it
  * prepared (`trigger-move:<owner>:` keys): a venue that moves triggers in place keeps no trace of where they stood.
  */
-export async function triggerMovesOf(
+async function triggerMovesOf(
   store: Pick<PreparedActionStore, 'listByPrefix' | 'placedOrder'>,
   userId: string,
   owner: string,
@@ -541,10 +541,11 @@ export interface TradeJournalDeps {
    */
   readonly warned?: (key: { userId: string; venueId: string; owner: string }) => Promise<readonly DailyLossWarnedOrder[]>;
   /**
-   * The stops and targets this person moved in place through our door on the account (`triggerMovesOf`), for where the
-   * stop stood: the venue reports a moved trigger only where it stands now. Absent: no move is known, and none is guessed.
+   * The door's own record of the actions it prepared (prepared-action-store.ts), for the stops and targets this person
+   * moved in place (`triggerMovesOf`): the venue reports a moved trigger only where it stands now. Absent: no move is
+   * known, and none is guessed.
    */
-  readonly triggerMoves?: (key: { userId: string; owner: string }) => Promise<readonly TriggerMove[]>;
+  readonly doorActions?: Pick<PreparedActionStore, 'listByPrefix' | 'placedOrder'>;
 }
 
 export interface TradeJournalInput {
@@ -623,7 +624,7 @@ export async function workTradeJournal(
     historyOf(account),
     fundingOrUnknown(fundingOf, account, since),
     deps.warned ? deps.warned({ userId, venueId: venue.venue.id, owner: account.owner }) : Promise.resolve([]),
-    deps.triggerMoves ? deps.triggerMoves({ userId, owner: account.owner }) : Promise.resolve([]),
+    deps.doorActions ? triggerMovesOf(deps.doorActions, userId, account.owner) : Promise.resolve([]),
   ]);
   const warnedBy = new Map(warnings.map((w) => [w.venueClientOrderId.toLowerCase(), w]));
   const perps = new Set(markets.value.filter((m) => m.kind === 'perpetual').map((m) => m.symbol));
