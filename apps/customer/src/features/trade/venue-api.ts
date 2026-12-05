@@ -445,8 +445,8 @@ function pauseUnlessStopped(ms: number, signal?: AbortSignal): Promise<void> {
 
 /**
  * One call asked again by itself each time the venue's request limit holds its reads, after the hold the door names,
- * until it answers otherwise, `signal` stops it, or `PREVIEW_HOLD_WAIT_MAX_MS` has passed. Only for a call that
- * changes nothing (a preview): a hold is never a reason to send a write twice.
+ * until it answers otherwise, `signal` stops it, or `PREVIEW_HOLD_WAIT_MAX_MS` has passed. Only for a preview, which
+ * changes nothing: a prepare (which may spend a step-up approval) and a submit are never asked again by themselves.
  */
 export async function throughHeldReads<T>(call: () => Promise<ApiResult<T>>, wait: HoldWait = {}): Promise<ApiResult<T>> {
   let answer = await call();
@@ -652,19 +652,17 @@ export function venueApi(api: ApiClient) {
       retryRefused?: boolean;
       instant?: boolean;
     }) =>
-      throughHeldReads(() =>
-        write('/prepare', preparedAnswerSchema, {
-          ...(input.venueId ? { venueId: input.venueId } : {}),
-          ...(input.subAccount ? { subAccount: input.subAccount } : {}),
-          owner: input.owner,
-          signer: input.signer ?? { role: 'owner', address: input.owner },
-          intent: input.intent,
-          actionKey: input.actionKey ?? null,
-          stepUpApprovalId: input.stepUpApprovalId ?? null,
-          ...(input.retryRefused ? { retryRefused: true } : {}),
-          ...(input.instant ? { instant: true } : {}),
-        }),
-      ),
+      write('/prepare', preparedAnswerSchema, {
+        ...(input.venueId ? { venueId: input.venueId } : {}),
+        ...(input.subAccount ? { subAccount: input.subAccount } : {}),
+        owner: input.owner,
+        signer: input.signer ?? { role: 'owner', address: input.owner },
+        intent: input.intent,
+        actionKey: input.actionKey ?? null,
+        stepUpApprovalId: input.stepUpApprovalId ?? null,
+        ...(input.retryRefused ? { retryRefused: true } : {}),
+        ...(input.instant ? { instant: true } : {}),
+      }),
     submit: async (actionKey: string, signature: { digest: string; signature: string; signedBy: string }) => {
       const answer = await write('/submit', submitAnswerSchema, { actionKey, signature });
       // The person's own action changed their fills, balances and positions: the next read from this browser is fresh.
