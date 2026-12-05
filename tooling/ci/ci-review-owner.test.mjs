@@ -14,6 +14,7 @@ import {
   ownerItems,
   ownerRecordSection,
   readOwnerRecord,
+  OWNER_TAG,
   writeReviewInputs,
   readVerdicts,
 } from './ci-review.mjs';
@@ -64,13 +65,13 @@ test("an item's text runs from its number to the next item or heading; a missing
   assert.equal(items.get(278), '278. A third item about the quarterly treasury float schedule.');
   assert.equal(items.get(404), null);
   const block = ownerRecordSection({ items, ref: REF });
-  assert.match(block, new RegExp(`OWNER.md at ${REF}`));
+  assert.match(block, new RegExp(`OWNER.md \\(tag ${OWNER_TAG}\\) at ${REF}`));
   assert.match(block, /OWNER.md has no item 404\./);
   assert.match(block, /\nBEGIN OWNER RECORD\n[\s\S]*\nEND OWNER RECORD$/);
   assert.doesNotMatch(block, /Prose that belongs to no item/);
 });
 
-test("the owner's record is read from project-state's main, at the commit it names, and fails closed", async () => {
+test("the owner's record is read at its attic tag, the rows at project-state main's commit, and fails closed", async () => {
   const calls = [];
   const get = (status) => async (path, accept, token) => {
     assert.equal(token, 't', 'every read carries the project-state token');
@@ -80,7 +81,7 @@ test("the owner's record is read from project-state's main, at the commit it nam
   const got = await readOwnerRecord('t', get(200));
   assert.equal(got.ref, REF);
   assert.equal(got.text, OWNER);
-  assert.ok(calls.some((p) => p === `/repos/INTAFACED/project-state/contents/OWNER.md?ref=${REF}`));
+  assert.ok(calls.some((p) => p === `/repos/INTAFACED/project-state/contents/OWNER.md?ref=attic-2026-11-15`));
   await assert.rejects(readOwnerRecord('t', get(404)), /could not read project-state OWNER.md: HTTP 404/);
   await assert.rejects(
     readOwnerRecord('t', async () => ({ status: 500, text: '' })),
