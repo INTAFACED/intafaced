@@ -14,7 +14,7 @@ import { trace, SpanStatusCode, type Span } from '@opentelemetry/api';
  * here carries `intafaced.stage`, so the p95 of each stage is a dashboard panel
  * and a regression in the engine call is visible before it is a missed target.
  *
- * ── The rule that matters more than any of that ─────────────────────────────
+ * ── The rule that matters more than any of that
  * **No profile content ever reaches a span.** Not an axis, not a guardrail, not
  * a curriculum path, and above all not a session response or birth data. A span
  * attribute is exported to a collector, retained, and searchable — which makes

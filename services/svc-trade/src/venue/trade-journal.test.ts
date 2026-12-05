@@ -4,6 +4,8 @@ import { tradeJournalSchema } from '@intafaced/contracts/trade-journal-procedure
 import { partial } from '@intafaced/service-kit/testing';
 import {
   VenueRefusalError,
+  decodeVenueWire,
+  encodeVenueWire,
   type UserVenueDescriptor,
   type UserVenueFill,
   type UserVenueFundingPayment,
@@ -376,6 +378,15 @@ describe('trade journal: pairing from the position the venue names on each fill 
     // The same start with fills that name no position: the shift this fixes, pinned so the guard above stays needed.
     const unnamed = lagged.map(({ positionBefore: _p, ...f }) => f);
     expect(rowsOf(roundTrips(unnamed, new Map([['ETH-PERP', a('0.02')]])))).not.toEqual(wanted.slice(0, 2));
+  });
+
+  it('the same lagged reads over the HTTP venue door pair the same rows: the position on each fill arrives as an Amount (#13794)', () => {
+    // svc-trade reads the venue through its HTTP door (http-user-venue.ts), so each fill crosses the wire. A fill's
+    // position before it once arrived as text: on the read taken while the position read already showed ETH flat, the
+    // journal took that text for the position and its next sum threw "Cannot mix BigInt and other types".
+    const overWire = decodeVenueWire<UserVenueFill[]>(JSON.parse(JSON.stringify(encodeVenueWire(pairing.slice(0, -1)))));
+    expect(overWire.map((f) => typeof f.positionBefore)).toEqual(overWire.map(() => 'bigint'));
+    expect(rowsOf(roundTrips(overWire, new Map([['ETH-PERP', a('0.02')]])))).toEqual(wanted.slice(0, 2));
   });
 
   it('a fill the read left out drops only the trade it falls in, never pairs across the gap', () => {
@@ -792,6 +803,60 @@ describe('trade journal: the read and its own record', () => {
     ]);
     expect(after.trades.map((t) => t.realisedPnl)).toEqual(['1.02', '1', '0.48']);
     expect(after.totals.count).toBe(after.trades.length);
+  });
+
+  it('a trade closed by a flipping fill stays kept when a later read starts after its opening fill', async () => {
+    const store = new InMemoryTradeJournalStore();
+    const asOf = at('05:20:00');
+    const flat = { venueId: 'hl-test', asOf, value: [] };
+    // ETH long 1 (buy at 05:00), a sell of 3 at 05:05 closes it and opens a short 2, a buy of 2 at 05:10 closes that.
+    const all = sequence(
+      fill({ fillId: 'l1', symbol: 'ETH-PERP', side: 'buy', price: a('2000'), amount: a('1'), filledAt: at('05:00:00') }),
+      fill({
+        fillId: 'x',
+        symbol: 'ETH-PERP',
+        side: 'sell',
+        price: a('2010'),
+        amount: a('3'),
+        realisedPnl: a('10'),
+        filledAt: at('05:05:00'),
+      }),
+      fill({
+        fillId: 'k2',
+        symbol: 'ETH-PERP',
+        side: 'buy',
+        price: a('2005'),
+        amount: a('2'),
+        realisedPnl: a('10'),
+        filledAt: at('05:10:00'),
+      }),
+    );
+    const read = (since: string) =>
+      readTradeJournal(
+        deps(
+          venue({
+            fills: async (_account, from) => ({ venueId: 'hl-test', asOf, value: all.filter((f) => f.filledAt >= from) }),
+            positions: async () => flat,
+            candles: async () => flat,
+          }),
+          store,
+        ),
+        { ...input, since },
+        'user-1',
+      );
+    const whole = (await read('2026-11-20T04:00:00.000Z')).trades.map((t) => [t.tradeId, t.side, t.fillIds]);
+    expect(whole).toEqual([
+      ['x', 'short', ['x', 'k2']],
+      ['l1', 'long', ['l1', 'x']],
+    ]);
+    // Read from after the long's opening fill: the flip is the short's opening fill alone in this read, and the long it
+    // closed still lists whole, from the record.
+    const later = await read('2026-11-20T05:01:00.000Z');
+    expect(later.trades.map((t) => [t.tradeId, t.side, t.fillIds, t.source])).toEqual([
+      ['x', 'short', ['x', 'k2'], 'venue'],
+      ['l1', 'long', ['l1', 'x'], 'record'],
+    ]);
+    expect((await read('2026-11-20T04:00:00.000Z')).trades.map((t) => [t.tradeId, t.side, t.fillIds])).toEqual(whole);
   });
 
   it('limit keeps the newest closed trades', async () => {

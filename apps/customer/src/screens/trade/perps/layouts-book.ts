@@ -16,7 +16,6 @@
 import { createContext, useContext, useMemo, useRef, useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import {
-  DESK_PERP_PRESETS,
   DESK_PERP_PRESET_IDS,
   DESK_SPOT_PRESET_IDS,
   EMPTY_DESK_LAYOUTS,
@@ -24,6 +23,7 @@ import {
   type DeskPerpPresetId,
   type DeskPerpsValue,
   type DeskWorkspaceV2,
+  shippedPresetOf,
 } from '@intafaced/contracts/desk-layouts-preferences';
 import { accountRecordIo, REPLY_UNKNOWN } from '../../../features/preferences/account-record';
 import { useSession } from '../../../features/session/session';
@@ -103,13 +103,8 @@ function mergeLayouts(stored: DeskPerpsValue | undefined, copy: DeviceCopy): Des
  * intervals it shows are no arrangement.
  */
 function untouched({ name, desk }: PerpLayout, names: Record<DeskPerpPresetId, string>, presets: readonly DeskPerpPresetId[]): boolean {
-  const preset = presets.find((one) => one === desk.preset);
-  if (!preset || name !== names[preset]) return false;
-  const arranged = (one: DeskWorkspaceV2) => [
-    one.panels.map((panel) => [panel.id, panel.type, panel.grid, panel.settings.tables ?? null]),
-    one.links?.members,
-  ];
-  return same(arranged(desk), arranged(DESK_PERP_PRESETS[preset]));
+  const preset = shippedPresetOf(desk, presets);
+  return preset !== null && name === names[preset];
 }
 
 export interface LayoutsView {

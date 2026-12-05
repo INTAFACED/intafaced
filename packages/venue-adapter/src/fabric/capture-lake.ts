@@ -10,9 +10,7 @@ import {
 /**
  * CAPTURE LAKE HONESTY — §27:762 / D-S-18 (connect.data-lake residual).
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHAT IS DECIDED HERE, AND WHAT IS NOT
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * Decided (D-S-18 + tracker `connect.data-lake`): capture only, and a venue that
  * is not connected is ABSENT in the record — never an empty book. A hole in
@@ -23,9 +21,7 @@ import {
  * normalised capture facts. It is the honesty boundary a future store must
  * preserve — not the store itself.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * THE FAILURE THIS SHAPE EXISTS TO MAKE IMPOSSIBLE
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * The tempting substitute for "we did not capture" is an empty book. An empty
  * book is a market condition (quiet). A missing adapter, a transport failure,

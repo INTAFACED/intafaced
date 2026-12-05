@@ -420,7 +420,6 @@ const messages = {
   'Residual unreconciled': 'Some coins have left your account another way since you bought them, so which cost applies is not known.',
   'Residual incomplete': 'Part of your trade history could not be read, so earlier trades may be missing.',
 
-  // Activity
   Activity: 'Activity',
   'Profit and loss hint': 'What your trades have made or lost',
   All: 'All',
