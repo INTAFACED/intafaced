@@ -449,7 +449,8 @@ export function Ticket({
       follows?: boolean;
     } = onTicket,
   ) {
-    const { side, type, price, size, sized, value, follows = false } = asked;
+    const { side, type, price, value, follows = false } = asked;
+    let { size, sized } = asked;
     const id = ++request.current;
     writesOfThePress.current = true;
     const ticketChangedSincePress = () => id !== request.current;
@@ -497,6 +498,14 @@ export function Ticket({
       setPrice(typed);
     }
     if (!typed.trim()) return setProblem(v('Enter price'));
+    if (sized && type === 'market' && follows) {
+      sized = riskSized(side, typed);
+      size = sizeOf(sized);
+      if (!sized.ok) {
+        setProblemCode(`trade.risk_size.${sized.reason}`);
+        return setProblem(riskSizeText(t, sized, market, side));
+      }
+    }
     if (value === null && !onStep(size, market.lotSize)) return setProblem(v('Not a step', { field: v('Amount'), step: market.lotSize }));
     if (!onStep(typed, market.tickSize)) return setProblem(v('Not a step', { field: v('Price'), step: market.tickSize }));
 

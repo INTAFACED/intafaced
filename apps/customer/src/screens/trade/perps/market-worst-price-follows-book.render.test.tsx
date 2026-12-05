@@ -128,6 +128,7 @@ const BTC: VenueMarket = {
 };
 
 let host: HTMLDivElement;
+let deskStatus: VenueUp = STATUS;
 let root: Root | null = null;
 
 beforeEach(() => {
@@ -136,6 +137,7 @@ beforeEach(() => {
   mockState.markets = [BTC];
   mockState.best = { bid: '89990', ask: '90000' };
   mockState.unpolled = [];
+  deskStatus = STATUS;
   held.positions = [];
   preview.mockReset();
   run.mockReset();
@@ -183,7 +185,7 @@ function render(orders: DeskOrderDefaults = {}) {
   act(() =>
     mounted.render(
       <DeskViewProvider value={{ hideBalances: false, orders }}>
-        <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />
+        <VenueFuturesDesk mode={{ mode: 'on', status: deskStatus, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />
       </DeskViewProvider>,
     ),
   );
@@ -314,5 +316,42 @@ describe('an untouched Market worst price follows the book', () => {
     await press(review()!, 'Back');
     bookAt('92990', '93000');
     expect(priceBox().value).toBe('95000');
+  });
+
+  it('a size from risk on an untouched Market worst price is worked out at the bound sent, so the loss at the stop stays within the risk', async () => {
+    // A TEST builder fee of 0.5 bps, so the size can be worked out after every fee.
+    deskStatus = { ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0.5' } };
+    mockState.markets = [{ ...BTC, triggerSources: ['mark'] }];
+    render();
+    await pickMarket();
+    await act(async () =>
+      [...ticket().querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('More order options'))!.click(),
+    );
+    await act(async () => ticket().querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Size from my risk"]')!.click());
+    const riskField = () =>
+      document.getElementById(
+        [...ticket().querySelectorAll('label')].find((l) => l.textContent?.includes('Loss at the stop (USDC)'))!.htmlFor,
+      ) as HTMLInputElement;
+    const risked = () => ticket().querySelector<HTMLElement>('[data-testid="venue-risk-size"]')!.dataset;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      set.call(riskField(), '12');
+      riskField().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await type('Stop loss (optional)', '89000');
+    const atPolled = risked().size!;
+    // The ask rises before the next poll answers: only the read at the press knows the bound is now 92460.
+    mockState.best = { bid: '91990', ask: '92000' };
+    await press(ticket(), 'Review long');
+    expect(ticket().querySelector('[role="alert"]')).toBeNull();
+    const asked = preview.mock.calls[0]![1] as { price: string; amount: string };
+    expect(asked.price).toBe('92460');
+    // The size the ticket works out once its poll reads that same book: from the bound sent, never the polled one.
+    render();
+    expect(priceBox().value).toBe('92460');
+    const atSent = risked();
+    expect(asked.amount).toBe(atSent.size);
+    expect(asked.amount).not.toBe(atPolled);
+    expect(Number(atSent.loss)).toBeLessThanOrEqual(12);
   });
 });
