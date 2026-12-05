@@ -47,6 +47,7 @@ import {
   type VenueAccount,
   useAsOfText,
   ReadProblem,
+  orderTypeWords,
 } from '../../../features/trade/venue/VenueKit';
 import { groupVenueFillsByOrder, type VenueFillGroup, type VenueOrderHistoryEntry } from '../../../features/trade/venue/venue-fill-groups';
 import { closedPositionsOf, type ClosedPosition } from './venue-history-logic';
@@ -961,7 +962,12 @@ export function RecentOrders({
             cell: (r) => word(v, 'side', r.order.side),
             cellMarks: (r) => ({ 'data-side': r.order.side }),
           },
-          { key: 'type', label: v('Type'), cell: (r) => word(v, 'type', r.order.type) },
+          {
+            key: 'type',
+            label: v('Type'),
+            cell: (r) => orderTypeWords(v, r.order, hideBalances),
+            cellMarks: () => ({ 'data-cell': 'type' }),
+          },
           {
             key: 'amount',
             label: v('Amount'),
