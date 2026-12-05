@@ -111,8 +111,6 @@ export function snapshotOf(counters: ReputationCounters): ReputationSnapshot {
   return { ...base, badges: badgesFor(base) };
 }
 
-// ── XP (§6.2 → §4.1) ─────────────────────────────────────────────────────────
-
 /**
  * What a P2P outcome is worth in the one XP graph.
  *
@@ -159,8 +157,6 @@ export function xpFor(action: P2pXpAction, policy: XpPolicy = DEFAULT_XP_POLICY)
 export function xpKey(tradeId: string, userId: string, action: P2pXpAction): string {
   return `p2p:${action}:${tradeId}:${userId}`;
 }
-
-// ── Counter transitions ──────────────────────────────────────────────────────
 
 export type TradeOutcome = 'escrowed' | 'completed' | 'cancelled' | 'disputed' | 'dispute_lost';
 

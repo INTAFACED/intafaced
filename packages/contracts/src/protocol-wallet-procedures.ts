@@ -101,8 +101,6 @@ const ID = '00000000-0000-4000-8000-000000000001';
 const SIGNATURE = `0x${'ab'.repeat(65)}`;
 const SESSION = 'TEST-session';
 
-// ── walletSession / addressBook (`addressBookTrpcError`) ─────────────────────────────────────────────────────────
-
 const SESSION_UNSET = refuse('PRECONDITION_FAILED', 'protocol.wallet_session_unset');
 /** Every `addressBook.*` call turns its token into the owning address first. */
 const BOOK_SESSION = join(SESSION_UNSET, refuse('UNAUTHORIZED', 'protocol.wallet_session_invalid'));
@@ -254,8 +252,6 @@ export const PROTOCOL_ADDRESS_BOOK_REMOVE_GROUP = defineProcedure({
   ],
 });
 
-// ── addressRisk / addressReports ─────────────────────────────────────────────────────────────────────────────────
-
 export const PROTOCOL_ADDRESS_RISK_READ = defineProcedure({
   ...base,
   name: 'protocol.addressRisk.read',
@@ -290,8 +286,6 @@ export const PROTOCOL_ADDRESS_REPORTS_SUBMIT = defineProcedure({
     { verdict: 'refuse', input: { kind: 'scam' } },
   ],
 });
-
-// ── compliance (`complianceTrpc`: an unknown item is NOT_FOUND, every other refusal CONFLICT) ─────────────────────────
 
 export const PROTOCOL_COMPLIANCE_REPORTS_LIST = defineProcedure({
   ...base,
@@ -522,8 +516,6 @@ export const PROTOCOL_COMPLIANCE_NAME_TAGS_APPROVE = defineProcedure({
   ],
 });
 
-// ── venueWallet (`venueWalletTrpcError`) ─────────────────────────────────────────────────────────────────────────
-
 const VENUE_SANCTIONS = join(
   refuse('PRECONDITION_FAILED', 'protocol.wallet_sanctions_unset'),
   refuse('FORBIDDEN', 'protocol.wallet_sanctioned'),
@@ -652,8 +644,6 @@ export const PROTOCOL_VENUE_WALLET_SCREEN = defineProcedure({
     { verdict: 'refuse', input: { address: '0x12' } },
   ],
 });
-
-// ── embeddedWallet (`embeddedWalletTrpcError`) ───────────────────────────────────────────────────────────────────
 
 export const PROTOCOL_EMBEDDED_WALLET_STATUS = defineProcedure({
   ...base,

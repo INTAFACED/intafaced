@@ -169,8 +169,6 @@ function dataOf<T>(r: { status: string; data?: T }): T | null {
   return r.status === 'ready' ? (r.data as T) : null;
 }
 
-// ---- /bank/loans/overdraft (BK-loan-08: overdraft and credit bureau) ---------------------------------------------
-
 export function OverdraftPreviewRoom() {
   const c = creditPreviewCopy.useCopy();
   const { resource } = useBankRecord(BANK_CREDIT_PREVIEWS_OVERVIEW);
@@ -243,8 +241,6 @@ export function OverdraftPreviewRoom() {
   );
 }
 
-// ---- /bank/loans/personal (BK-loan-08: unsecured personal loan) ---------------------------------------------------
-
 export function PersonalLoanPreviewRoom() {
   const c = creditPreviewCopy.useCopy();
   const { resource } = useBankRecord(BANK_CREDIT_PREVIEWS_OVERVIEW);
@@ -310,8 +306,6 @@ export function PersonalLoanPreviewRoom() {
   );
 }
 
-// ---- /bank/business/loan (BK-loan-08: business term loan) ---------------------------------------------------------
-
 export function BusinessLoanPreviewRoom() {
   const c = creditPreviewCopy.useCopy();
   const { resource } = useBankRecord(BANK_CREDIT_PREVIEWS_OVERVIEW);
@@ -366,8 +360,6 @@ export function BusinessLoanPreviewRoom() {
     />
   );
 }
-
-// ---- /bank/loans/schedule (BK-loan-09: unsecured loan servicing) --------------------------------------------------
 
 export function LoanSchedulePreviewRoom() {
   const c = creditPreviewCopy.useCopy();
@@ -442,8 +434,6 @@ export function LoanSchedulePreviewRoom() {
     />
   );
 }
-
-// ---- /bank/cards/credit-card (BK-loan-10: credit card application and rules) --------------------------------------
 
 export function CreditCardPreviewRoom() {
   const c = creditPreviewCopy.useCopy();
@@ -524,8 +514,6 @@ export function CreditCardPreviewRoom() {
     />
   );
 }
-
-// ---- /bank/cards/credit (BK-cops-09: revolving card credit) -------------------------------------------------------
 
 export function RevolvingCreditPreviewRoom() {
   const c = creditPreviewCopy.useCopy();

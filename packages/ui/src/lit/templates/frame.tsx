@@ -205,8 +205,6 @@ function Locked({ shape, label }: { shape: GhostShape; label?: string }) {
   );
 }
 
-// ---- state views -------------------------------------------------------------------------------------------
-
 function pressOf(action: NonNullable<Refusal['action']>): React.MouseEventHandler<HTMLAnchorElement> | undefined {
   const { onPress } = action;
   if (!onPress) return undefined;

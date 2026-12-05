@@ -11,7 +11,7 @@ import { resolve } from './routes.js';
  * edit. What lives HERE is the Fastify-shaped part: when to observe, what to
  * call the module, and the route that serves the text.
  *
- * ── Why the edge is where an SLO gets measured ──────────────────────────────
+ * ── Why the edge is where an SLO gets measured
  *
  * §20 calls its targets "engineering SLOs, not slogans". An SLO is a promise to
  * a USER, so it is measured where the user is — the front door, with every hop
@@ -19,7 +19,7 @@ import { resolve } from './routes.js';
  * in front of it, and would report health during exactly the incident an SLO
  * exists to catch.
  *
- * ── Why this is not on the rate limiter's exempt list ───────────────────────
+ * ── Why this is not on the rate limiter's exempt list
  *
  * `/health` and `/ready` are exempt in `hardening.ts` because throttling a load
  * balancer's probe turns a busy edge into an outage. `/metrics` is NOT added to

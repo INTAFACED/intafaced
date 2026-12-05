@@ -3355,6 +3355,55 @@ test('OWNER 262: a re-check leaves a seal still waiting for its inputs alone, an
   assert.equal(recheckStep([run], J([sealJob(undefined)]), e).act, 'wait', 'a seal with no steps listed is waited out');
 });
 
+test("B-52: CI's end leaves a seal judging CI's jobs alone, so the CI run it re-ran a job of can finish", async () => {
+  const { CI_JOBS_STEP, rerunSealJob } = await import('./journey-seal.mjs');
+  const yml = readFileSync(new URL('../../.github/workflows/merge-seal.yml', import.meta.url), 'utf8');
+  assert.ok(yml.includes(`- name: ${CI_JOBS_STEP}\n`), 'merge-seal.yml names the step this reads');
+  const run = { id: 5, event: 'pull_request_target', status: 'in_progress' };
+  const J = (jobs) => new Map([['5', jobs]]);
+  const e = 'pull_request_target';
+  const sealJob = (steps) => ({ id: 9, name: SEAL, status: 'in_progress', steps });
+  const judgingCi = sealJob([
+    { name: 'Wait for CI, the CI review and the journeys this change needs', status: 'completed', conclusion: 'success' },
+    { name: CI_JOBS_STEP, status: 'in_progress' },
+    { name: 'Require the named journey steps on this exact head', status: 'queued' },
+  ]);
+  assert.equal(recheckStep([run], J([judgingCi]), e, { finished: 'CI' }).act, 'done');
+  // Planted: the journeys or the CI review ending is read by the seal's later steps, which may already have read them,
+  // so those still wait the seal out; as does an end with no name, and ci.yml's own seal.
+  for (const finished of ['Real-app journeys', 'CI review', ''])
+    assert.equal(recheckStep([run], J([judgingCi]), e, { finished }).act, 'wait', finished || 'no name');
+  assert.equal(recheckStep([run], J([judgingCi]), e).act, 'wait', 'no option: as before');
+  const pastCi = sealJob([
+    { name: CI_JOBS_STEP, status: 'completed', conclusion: 'success' },
+    { name: 'Require the named journey steps on this exact head', status: 'in_progress' },
+  ]);
+  assert.equal(recheckStep([run], J([pastCi]), e, { finished: 'CI' }).act, 'wait', 'past CI: it may have read CI before');
+  const ciRun = { id: 5, event: 'pull_request', status: 'in_progress' };
+  assert.equal(recheckStep([ciRun], J([judgingCi])).act, 'wait', "ci.yml's seal");
+  // The replay (CI run 47304765203, 4 Dec): the seal re-ran its Doctrine gates job, which ended at 10:50:48; its Start the
+  // seal job then waited out the running seal until 10:55:23, while the seal waited 180 s for that run to finish and ended
+  // red at 10:55:02. Now the job reads the seal once (2 calls) and ends, posting nothing; it waited 12 polls of 2 calls before.
+  const asked = [];
+  const get = async (path) => {
+    asked.push(path);
+    return path.includes('/jobs') ? { total_count: 1, jobs: [judgingCi] } : { workflow_runs: [run] };
+  };
+  const post = async () => assert.fail('nothing is re-run');
+  const said = await rerunSealJob({
+    repo: 'o/r',
+    sha: 'a'.repeat(40),
+    get,
+    post,
+    workflow: 'merge-seal.yml',
+    event: e,
+    finished: 'CI',
+    sleep: async () => assert.fail('no wait'),
+  });
+  assert.match(said, /judging CI's jobs and reads them again itself/);
+  assert.equal(asked.length, 2, asked.join('\n'));
+});
+
 test('#7996: a deferred journeys run counts as going, never as a finished run that reports no step', async () => {
   const { readGoing } = await import('./journey-seal.mjs');
   const { DEFER_MARK, TOUCH_JOB } = await import('./main-first.mjs');

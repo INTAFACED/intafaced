@@ -26,8 +26,6 @@ import { fundsHeldOf, heldClearingOf } from './funds.js';
 import { PayError, appendEvent, lockPayment, publishedDefaultFeeBps, toSettlement, totalsFor, windowBounds } from './internal.js';
 import { moveSettlement } from './settlement-status.js';
 
-// ── Settlement (§6.1) ──────────────────────────────────────────────────────
-
 /**
  * Settle a window: merchant net posts to their ledger account — "the same
  * balance graph they trade and spend from — the doc's promise, kept".

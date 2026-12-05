@@ -14,7 +14,7 @@ import { isPublishedMaxLagTicks } from '../max-lag-ticks.js';
  * no I/O: the caller drives `ingest` and `flush` with a clock, so every rule
  * below is reachable from a test without waiting.
  *
- * ── The throttle ────────────────────────────────────────────────────────────
+ * ── The throttle
  *
  * A market's row is sent at most once per `throttleMs` (about one a second).
  * The throttle is trailing-edge and per market: a market that changes ten times
@@ -23,13 +23,13 @@ import { isPublishedMaxLagTicks } from '../max-lag-ticks.js';
  * eligible together travel in ONE frame, so thirty markets are one message, not
  * thirty.
  *
- * ── Absence is not zero ─────────────────────────────────────────────────────
+ * ── Absence is not zero
  *
  * A field the source did not publish (a market that never traded has no 24 h
  * high) is `null` on the wire, never `"0"`. A market svc-trade omitted from the
  * map (matching holds no book for it) gets no row at all.
  *
- * ── Backpressure ────────────────────────────────────────────────────────────
+ * ── Backpressure
  *
  * Same policy as depth, adapted to a latest-state feed: over the high-water mark
  * the update is dropped (a ticker row is state, so the next full snapshot

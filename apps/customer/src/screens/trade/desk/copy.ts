@@ -47,7 +47,6 @@ const messages = {
   'No markets open': 'No markets are open right now.',
   'Couldn’t load markets': 'Couldn’t load markets.',
 
-  // Chart
   Chart: 'Chart',
   Info: 'Info',
   'Chart intervals': 'Chart intervals',
