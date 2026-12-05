@@ -63,6 +63,7 @@ import {
   IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
 } from '@intafaced/contracts/identity-auth-procedures';
 import { IDENTITY_ACCOUNT_STATUS_MINE } from '@intafaced/contracts/identity-account-status-procedures';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Original = {
   api: ApiClient;
@@ -885,7 +886,7 @@ export function AuthForm({ register }: { register: boolean }) {
                     ) : (
                       <FailureNote result={result} />
                     )}
-                    {result.code && <small lang="zxx">{result.code}</small>}
+                    {result.code && <RefusalReference code={result.code} />}
                   </div>
                 )}
                 <p className="lt-muted" data-testid="auth-form-links">

@@ -7,7 +7,8 @@ import { Button, Dialog } from '../deps';
 import { ALL_INTERVALS, intervalLabel } from '../workbench';
 import type { ChartInterval } from '../../trade/chart/candles';
 import {
-  PALETTE,
+  COLOUR_NAMES,
+  colourVar,
   RATING_SIGNALS,
   weightKey,
   groupByCategory,
@@ -41,6 +42,7 @@ export function IndicatorDialog({
   onOpenChange,
   onAdd,
   groupSize = 0,
+  leftOut,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -48,11 +50,16 @@ export function IndicatorDialog({
   onAdd: (kind: StudyKind, toGroup: boolean) => void;
   /** Charts in this chart's sync group, this one included; the group option shows only above one. */
   groupSize?: number;
+  /** The studies this chart does not offer: left out of the list. */
+  leftOut?: readonly StudyKind[];
 }) {
   const { t, word } = useWords();
   const [query, setQuery] = useState('');
   const [toGroup, setToGroup] = useState(false);
-  const groups = useMemo(() => groupByCategory(searchStudies(query)), [query]);
+  const groups = useMemo(
+    () => groupByCategory(searchStudies(query).filter((def) => !(leftOut ?? []).includes(def.kind))),
+    [query, leftOut],
+  );
   return open ? (
     <Dialog title={t('Add an indicator')} closeLabel={t('Cancel')} onClose={() => onOpenChange(false)}>
       <div className="st-dialog">
@@ -194,10 +201,15 @@ export function StudySettings({
           })}
           <label className="st-field">
             <span>{t('Colour')}</span>
-            <select value={color} onChange={(event) => setColor(event.target.value as PaletteToken)}>
-              {PALETTE.map((token, n) => (
-                <option key={token} value={token}>
-                  {t('Colour {n}', { n: String(n + 1) })}
+            <select
+              className="st-colours"
+              style={{ color: `var(${colourVar(color)})` }}
+              value={color === 'lime' ? 'fg' : color}
+              onChange={(event) => setColor(event.target.value as PaletteToken)}
+            >
+              {Object.entries(COLOUR_NAMES).map(([token, name]) => (
+                <option key={token} value={token} style={{ color: `var(${colourVar(token)})` }}>
+                  {t(name)}
                 </option>
               ))}
             </select>

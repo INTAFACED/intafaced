@@ -153,12 +153,19 @@ test('test paths stay at the head; everything else goes back to the base', () =>
     'services/svc-fix/src/test/java/io/intafaced/fix/FixAcceptorSessionTest.java',
     'packages/a/src/__snapshots__/x.test.ts.snap',
     'tooling/ci/fixtures/case.json',
+    // Shared helpers only tests import (#13448's fix renamed an export in one): kept at the head, never run.
+    'apps/customer/src/screens/trade/perps/testing/desk-render.test-util.tsx',
+    'apps/customer/src/screens/trade/perps/testing/desk-fit.test-util.mjs',
+    'apps/customer/src/shared/recorded-venue.testkit.ts',
   ])
     assert.equal(isTestPath(p), true, p);
+  assert.equal(kindOf('apps/customer/src/shared/recorded-venue.testkit.ts', "import { it } from 'vitest';", {}), null);
   for (const p of [
     'packages/a/src/x.ts',
     'packages/venue-hyperliquid/recordings/order.json',
     'packages/ledger-client/src/testing/conformance.ts',
+    'services/svc-identity/src/ledger-door-fake.ts',
+    'packages/a/src/testkit.ts',
     '.github/workflows/ci.yml',
   ])
     assert.equal(isTestPath(p), false, p);
