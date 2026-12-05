@@ -124,6 +124,7 @@ export function venueMarketRow(m: VenueMarketState): MarketRow {
     listing,
     delistsAt: m.listing.delistsAt,
     assetClass: m.assetClass ?? null,
+    venue: true,
   };
 }
 

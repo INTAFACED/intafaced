@@ -145,11 +145,21 @@ export async function testVenueInfoAt(base) {
   return { id: body.venue.id, displayName: body.venue.displayName, base };
 }
 
+/**
+ * A journey prices its orders from its own `/best-prices` read, so on Hyperliquid that read is marked as the journey's
+ * (packages/venue-hyperliquid/src/journey-read.ts, `JOURNEY_READ_HEADER`): recorded live as the answer it got, and
+ * answered so again in a replay, not with the last book its epoch recorded. The simulator ignores the mark.
+ */
+const JOURNEY_READS = new Set(['/best-prices']);
+
 /** One call to either TEST venue by its base URL. */
 export async function testVenueAt(base, path, body) {
   const res = await venueFetch(`${base}${path}`, {
     method: body === undefined ? 'GET' : 'POST',
-    headers: body === undefined ? {} : { 'content-type': 'application/json' },
+    headers: {
+      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      ...(JOURNEY_READS.has(path) ? { 'x-hl-journey-read': '1' } : {}),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return { status: res.status, body: await res.json() };
@@ -425,3 +435,11 @@ function canonical(value) {
 }
 /** The payload hash svc-trade binds an operator's two-person change to (`sha256:` over the canonical body). */
 export const tradePayloadHash = (body) => `sha256:${createHash('sha256').update(canonical(body)).digest('hex')}`;
+
+/**
+ * An action signed by what signs it: on the simulator (`sessionVenue` false) the wallet's "Check before you sign" sheet
+ * is passed; on Hyperliquid (live or replayed) the trading session key signed it already, so no sheet opens.
+ */
+export async function signedByWhatSigns(page, sessionVenue) {
+  if (!sessionVenue) await continueInWallet(page);
+}

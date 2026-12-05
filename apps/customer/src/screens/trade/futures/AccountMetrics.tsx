@@ -24,7 +24,7 @@ export function blankReasons(summary: MarginSummary): { mixed: boolean; equityNo
 }
 
 /** Why a figure is blank, in words. The haircut belongs to buying power, which this panel doesn't show. */
-export function waitingFor(summary: MarginSummary, t: T): string | null {
+function waitingFor(summary: MarginSummary, t: T): string | null {
   const reasons = blankReasons(summary);
   if (reasons.mixed) return t('Metrics mixed');
   const words: Record<KnownInput | 'other', string> = {

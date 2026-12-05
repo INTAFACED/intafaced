@@ -1235,6 +1235,7 @@ import {
   IDENTITY_AUTH_SIGN_UP_RESEND,
   IDENTITY_AUTH_OAUTH_START,
   IDENTITY_AUTH_SUB_ACCOUNT_SESSION,
+  IDENTITY_AUTH_OWNER_PROOF_OPTIONS,
   IDENTITY_AUTH_STEP_UP_OPTIONS,
   IDENTITY_AUTH_LOGOUT_ALL,
   IDENTITY_AUTH_LOGIN,
@@ -2313,6 +2314,8 @@ import {
   PROTOCOL_CLAIM_LINK_LIST,
   PROTOCOL_TX_BUILD_REPLACEMENT,
 } from './protocol-chain-procedures.js';
+
+import { PROTOCOL_PQ_ACCOUNT_STATUS, PROTOCOL_PQ_ACCOUNT_PREPARE, PROTOCOL_PQ_ACCOUNT_TURN_ON } from './protocol-pq-account-procedures.js';
 
 import {
   PROTOCOL_HEALTH,
@@ -4153,6 +4156,7 @@ const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   IDENTITY_AUTH_SIGN_UP_RESEND,
   IDENTITY_AUTH_OAUTH_START,
   IDENTITY_AUTH_SUB_ACCOUNT_SESSION,
+  IDENTITY_AUTH_OWNER_PROOF_OPTIONS,
   IDENTITY_AUTH_STEP_UP_OPTIONS,
   IDENTITY_AUTH_LOGOUT_ALL,
   IDENTITY_AUTH_LOGIN,
@@ -5284,6 +5288,12 @@ const part_protocol_chain_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_TX_BUILD_REPLACEMENT,
 ];
 
+const part_protocol_pq_account_procedures: readonly ProcedureRecord[] = [
+  PROTOCOL_PQ_ACCOUNT_STATUS,
+  PROTOCOL_PQ_ACCOUNT_PREPARE,
+  PROTOCOL_PQ_ACCOUNT_TURN_ON,
+];
+
 const part_protocol_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_HEALTH,
   PROTOCOL_AUDIT_STATUS,
@@ -6159,6 +6169,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_pay_withdrawal_procedures,
   ...part_protocol_amm_procedures,
   ...part_protocol_chain_procedures,
+  ...part_protocol_pq_account_procedures,
   ...part_protocol_procedures,
   ...part_protocol_wallet_procedures,
   ...part_quant_alert_procedures,

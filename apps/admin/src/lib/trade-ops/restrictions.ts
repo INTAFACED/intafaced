@@ -11,7 +11,7 @@ import type { AccountControlResult, AccountControlState } from '@intafaced/contr
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
 
-export const HISTORY_LIMIT_MAX = 200;
+const HISTORY_LIMIT_MAX = 200;
 
 export type Validated<T> =
   { readonly ok: true; readonly value: T } | { readonly ok: false; readonly code: string; readonly message: string };

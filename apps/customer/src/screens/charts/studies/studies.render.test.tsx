@@ -18,7 +18,7 @@ vi.mock('../../trade/chart/candles', async (original) => ({
   ...(await original<typeof import('../../trade/chart/candles')>()),
   useChartCandles: () => world.higher,
 }));
-import { StudiesBar, type StudyGroupLink } from './StudiesBar';
+import { StudiesBar, type StudiesBarProps, type StudyGroupLink } from './StudiesBar';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -106,6 +106,7 @@ async function render(
     replaying?: boolean;
     group?: StudyGroupLink;
     treeSlot?: HTMLElement | null;
+    menu?: StudiesBarProps['menu'];
   } = {},
 ) {
   root ??= createRoot(host);
@@ -122,6 +123,7 @@ async function render(
         replaying={props.replaying}
         group={props.group}
         treeSlot={props.treeSlot}
+        menu={props.menu}
       />,
     ),
   );
@@ -231,6 +233,36 @@ describe('settings', () => {
     const expected = highs.slice(0, 50).reduce((a, b) => a + b, 0) / 50;
     expect(overlay?.data[49]?.value).toBeCloseTo(Number(expected.toFixed(2)), 10);
     expect(overlay?.data[48]?.value).toBeUndefined();
+  });
+
+  it('each indicator added takes a colour of its own, and the settings name the colours (#13389)', async () => {
+    await render();
+    await addStudy('sma', 'Simple moving average');
+    await addStudy('ema', 'Exponential moving average');
+    await addStudy('vwap', 'Volume-weighted average price');
+    await addStudy('bollinger', 'Bollinger Bands');
+    const colours = store().studies.map((s: { color: string }) => s.color);
+    expect(colours).toHaveLength(4);
+    expect(new Set(colours).size).toBe(4);
+    await click(buttonNamed('Settings for Simple moving average 20'));
+    const offered = [...(field('Colour') as HTMLSelectElement).options];
+    expect(offered.slice(0, 3).map((o) => o.textContent)).toEqual(['Amber', 'Yellow', 'Pink']);
+    expect(offered[0]!.style.color).toBe('var(--if-ma-1)');
+  });
+
+  it("the desk's price chart names each indicator with its value, in its line's colour, with no setting turned on (#13389)", async () => {
+    await render();
+    await addStudy('sma', 'Simple moving average');
+    await addStudy('ema', 'Exponential moving average');
+    await render({ menu: { managing: false, rows: () => null } });
+    const labels = [...fake.host.element.querySelectorAll<HTMLElement>('[data-testid="study-price-labels"] > p')];
+    expect(labels.map((p) => p.querySelector('.st-pane-label-name')?.textContent)).toEqual(['SMA 20', 'EMA 20']);
+    expect(labels[0]!.querySelector('.st-pane-label-value')?.textContent).toBe('104.50');
+    const colours = labels.map((p) => [...p.querySelectorAll('span')].map((span) => span.style.color));
+    expect(colours).toEqual([
+      ['var(--if-ma-1)', 'var(--if-ma-1)'],
+      ['var(--if-ma-3)', 'var(--if-ma-3)'],
+    ]);
   });
 
   it('a blank period keeps Apply disabled and says so, and fills nothing in', async () => {

@@ -87,7 +87,9 @@ jobs:
   gates:
     name: Doctrine gates
     runs-on: ubuntu-24.04
-    timeout-minutes: 10 # healthy run: about 4 min, the tooling tests (four files at once) about 3 of it (22 Nov)
+    # healthy run: about 4 min, the tooling tests (four files at once) about 3 of it (22 Nov); up to 61 more when the
+    # Test-diff guard waits for a spent API budget's reset (tooling/ci/api-budget.mjs)
+    timeout-minutes: 75
     permissions:
       contents: read
       actions: read # the journey baseline guard downloads the journeys runs' reports on main
@@ -172,6 +174,7 @@ jobs:
       # does not stop at the first failure, so every broken gate shows up in one
       # run rather than one per push.
       - name: Doctrine gates (the same list `pnpm verify` runs)
+        timeout-minutes: 10 # the job's own limit holds the Test-diff guard's wait, so a hung gate stops here
         run: pnpm gates
 
       # Runs main's copy of the guard, never the PR's, so a PR cannot loosen
@@ -184,6 +187,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           # Check 7 reads this pull request's earlier heads' failed Tests jobs (actions: read above).
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
         # Main's copy runs in a worktree of main, so every import it has is main's too (rules-from-main.test.mjs).
         # The event holds the description as it was at the push, so a re-run reads today's: a Test-change line added after
         # a red counts on a re-run, with no empty commit (the event's copy stays if the read fails).
@@ -378,7 +382,7 @@ jobs:
           POSTGRES_DB: intafaced
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U intafaced"
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
@@ -470,7 +474,7 @@ jobs:
           POSTGRES_DB: intafaced_test
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U intafaced"
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
@@ -774,7 +778,7 @@ jobs:
           POSTGRES_DB: intafaced
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U intafaced"
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
@@ -1123,6 +1127,24 @@ jobs:
           while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
           pnpm turbo run build "${filters[@]}" '--filter=!./apps/*'
 
+      # Maven Central's TLS certificate reads as expired on a clock a year ahead, so what sbe-codec fetches from it is
+      # fetched here on today's clock: its jar when this job tests svc-ws or sbe-codec, and its test phase's plugins
+      # when it tests sbe-codec, so the run below fetches nothing.
+      - name: Fetch sbe-codec's Maven needs on today's clock
+        run: |
+          set -o pipefail
+          filters=()
+          while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
+          names=$(pnpm ls -r --depth -1 --json "${filters[@]}" | jq -r '.[].name')
+          if grep -xE '@intafaced/(sbe-codec|svc-ws)' <<< "$names" > /dev/null; then
+            pnpm --filter @intafaced/sbe-codec run build:jar
+          else
+            echo "no sbe-codec or svc-ws tests in this job"
+          fi
+          if grep -x '@intafaced/sbe-codec' <<< "$names" > /dev/null; then
+            node packages/sbe-codec/scripts/run-mvn.mjs test -DskipTests
+          fi
+
       - name: Run pnpm test a year ahead
         env:
           CLOCK_AHEAD_SYSTEM: '1'
@@ -1154,8 +1176,11 @@ jobs:
     # sealNow). `CI merge seal` on a merge queue's commit, which merge-seal.yml never reaches.
     name: ${{ github.event_name == 'merge_group' && 'CI merge seal' || 'CI jobs' }}
     runs-on: ubuntu-24.04
-    # healthy run: seconds; up to 20 minutes when it waits for the CI review (tooling/ci/review-marker.mjs)
-    timeout-minutes: 25
+    # healthy run: seconds; up to 20 minutes when it waits for the CI review (tooling/ci/review-marker.mjs), and up to 61
+    # for a spent API budget's reset (tooling/ci/api-budget.mjs)
+    timeout-minutes: 85
+    env:
+      API_BUDGET_WAIT_MIN: 61
     if: always()
     permissions:
       contents: read
@@ -1272,7 +1297,7 @@ jobs:
     needs: [changes, gates, build, test-full, ahead, rust-parts, rust, rust-ahead, look, bug-test, merge-seal]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.base_ref, 'volt/') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 6 # healthy run: seconds; waiting out a seal that is already running takes up to 4 minutes
+    timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset
     permissions:
       contents: read
       actions: write # start or re-run merge-seal.yml's seal on this head through the Actions API
@@ -1284,6 +1309,7 @@ jobs:
           persist-credentials: false
       - name: Start the seal
         env:
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.event.pull_request.head.sha }}

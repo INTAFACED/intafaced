@@ -64,8 +64,16 @@ export function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Pro
 
 // ---- Tooltip -------------------------------------------------------------------------------------------------
 
-export function TooltipProvider({ delay = 300, ...props }: TooltipPrimitive.Provider.Props) {
-  return <TooltipPrimitive.Provider delay={delay} {...props} />;
+/** A tooltip opens after 500ms and closes after 200ms, as the redesign's do. */
+const TOOLTIP_OPEN_DELAY_MS = 500;
+const TOOLTIP_CLOSE_DELAY_MS = 200;
+
+export function TooltipProvider({
+  delay = TOOLTIP_OPEN_DELAY_MS,
+  closeDelay = TOOLTIP_CLOSE_DELAY_MS,
+  ...props
+}: TooltipPrimitive.Provider.Props) {
+  return <TooltipPrimitive.Provider delay={delay} closeDelay={closeDelay} {...props} />;
 }
 
 export function Tooltip(props: TooltipPrimitive.Root.Props) {

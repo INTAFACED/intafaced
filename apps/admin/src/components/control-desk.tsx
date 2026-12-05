@@ -38,7 +38,7 @@ export interface RequestFormViewProps {
   readonly onSubmit: () => void;
 }
 
-export function RequestFormView(props: RequestFormViewProps) {
+function RequestFormView(props: RequestFormViewProps) {
   const { action, gate } = props;
   // A page can hold more than one desk (an account's unfreeze, close and tier desks), so each form's ids are its own.
   const uid = useId();

@@ -30,6 +30,7 @@ const messages = {
   individualHint: 'In your own name',
   business: 'Business',
   businessHint: 'For a company, verified after the code',
+  businessHintNotHere: 'For a company, which cannot be verified in this beta',
   channel: 'Sign up with',
   email: 'Email',
   phone: 'Phone',

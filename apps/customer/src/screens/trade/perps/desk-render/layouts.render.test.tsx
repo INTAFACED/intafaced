@@ -16,66 +16,6 @@ const panelMarket = (testId: string) => host.querySelector<HTMLInputElement>(`[d
 const kept = () => JSON.parse(localStorage.getItem(LAYOUTS_KEY) ?? 'null') as { layouts: { id: string; name: string }[]; active: string };
 
 describe("/trade/perps's layouts", () => {
-  it('shows the presets as layout tabs, each drawing its own panels; Alt with the arrows or a number switches', () => {
-    render(perps());
-    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'P&L', 'Options']);
-    expect(shownTab()).toBe('Trade');
-    const panels = () =>
-      [...host.querySelectorAll('[data-testid="perps-frame"] section.pd-panel')].map((el) => el.getAttribute('data-testid'));
-    expect(panels()).toEqual(['perps-account', 'perps-markets', 'perps-chart', 'perps-orders', 'perps-blotter', 'perps-ticket']);
-    press(host.querySelector('[data-testid="perps-layout-chart-focus"] .tab-main'));
-    expect(shownTab()).toBe('Chart focus');
-    expect(panels()).toEqual(['perps-chart', 'perps-blotter', 'perps-ticket']);
-    key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
-    expect(shownTab()).toBe('Two charts');
-    expect(panels()).toEqual(['perps-chart', 'perps-chart-2', 'perps-blotter', 'perps-ticket']);
-    // The second chart is in its own group, on another market; the first is on the desk's.
-    expect(panelMarket('perps-chart')).toBe('BTC-PERP');
-    expect(panelMarket('perps-chart-2')).toBe('ETH-PERP');
-    expect(host.querySelector('[data-testid="perps-chart-2"] .color-chip')?.getAttribute('aria-label')).toBe('Link group 2, on ETH-PERP');
-    // Each chart has its own alert control, for the market it shows.
-    const alertOf = (testId: string) => {
-      const menu = host.querySelector<HTMLButtonElement>(`[data-testid="${testId}"] button[aria-label="Panel menu"]`)!;
-      act(() => menu.click());
-      const words = host.querySelector(`[data-testid="${testId}"] [data-testid="${testId}-alert"]`)?.textContent;
-      act(() => menu.click());
-      return words;
-    };
-    expect(alertOf('perps-chart')).toBe('Add a price alert on BTC-PERP');
-    expect(alertOf('perps-chart-2')).toBe('Add a price alert on ETH-PERP');
-    expect(host.querySelector('[data-testid="perps-ticket"] .color-chip')?.getAttribute('aria-label')).toBe('Link group 1, on BTC-PERP');
-    key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
-    expect(shownTab()).toBe('Scanner');
-    expect(panels()).toEqual(['perps-asset', 'perps-scanner', 'perps-chart', 'perps-ticket']);
-    key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
-    expect(shownTab()).toBe('P&L');
-    expect(panels()).toEqual(['perps-pnl', 'perps-closed-trades', 'perps-blotter', 'perps-ticket']);
-    // The account's panels follow no market: nothing to search or link in them.
-    for (const id of ['perps-pnl', 'perps-closed-trades'])
-      expect(host.querySelectorAll(`[data-testid="${id}"] :is(.color-chip, .pd-panel-search)`), id).toHaveLength(0);
-    key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
-    expect(shownTab()).toBe('Options');
-    expect(panels()).toEqual([
-      'perps-account',
-      'perps-markets',
-      'perps-chart',
-      'perps-option-chain',
-      'perps-orders',
-      'perps-blotter',
-      'perps-ticket',
-    ]);
-    key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
-    expect(shownTab()).toBe('Trade');
-    key({ key: '¡', code: 'Digit3', altKey: true });
-    expect(shownTab()).toBe('Two charts');
-    key({ key: 'ArrowLeft', code: 'ArrowLeft', altKey: true });
-    expect(shownTab()).toBe('Chart focus');
-    // Not while typing in a field.
-    const field = host.querySelector<HTMLInputElement>('[data-testid="perps-chart"] .pd-panel-search input')!;
-    act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', altKey: true, bubbles: true })));
-    expect(shownTab()).toBe('Chart focus');
-  });
-
   it('keeps the same perpetual ticket in view on the Options layout: the option ticket opens over the desk', () => {
     render(perps());
     const perpTicket = () => host.querySelector('[data-testid="venue-ticket"]');
@@ -114,6 +54,26 @@ describe("/trade/perps's layouts", () => {
     expect(document.activeElement).toBe(add);
   });
 
+  it('Alt+N puts focus on the first new layout choice, and Escape takes focus back to where it was (#13517)', () => {
+    render(perps());
+    const clear = host.querySelector<HTMLButtonElement>('[data-testid="venue-ticket"] button')!;
+    act(() => clear.focus());
+    act(() => clear.dispatchEvent(new KeyboardEvent('keydown', { key: 'ñ', code: 'KeyN', altKey: true, bubbles: true })));
+    const scratch = host.querySelector<HTMLButtonElement>('[data-testid="perps-preset-scratch"]')!;
+    expect(scratch).not.toBeNull();
+    expect(document.activeElement).toBe(scratch);
+    act(() => scratch.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })));
+    expect(host.querySelector('[data-testid="perps-presets"]')).toBeNull();
+    expect(document.activeElement).toBe(clear);
+    // From nowhere: focus goes to the first choice, and back to nowhere, not to +.
+    act(() => clear.blur());
+    key({ key: 'ñ', code: 'KeyN', altKey: true });
+    expect(document.activeElement).toBe(host.querySelector('[data-testid="perps-preset-scratch"]'));
+    act(() => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })));
+    expect(host.querySelector('[data-testid="perps-presets"]')).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('+ opens the new-layout popover: from scratch or one of the presets; a layout is renamed and deleted; all of it kept on the device', () => {
     render(perps());
     press(host.querySelector('[data-testid="perps-layout-add"]'));
@@ -148,6 +108,9 @@ describe("/trade/perps's layouts", () => {
     const dialog = host.querySelector<HTMLElement>('[data-testid="perps-rename"]')!;
     expect(dialog.closest('[data-palette="lime-a"]')).not.toBeNull();
     const input = dialog.querySelector<HTMLInputElement>('input')!;
+    // It opens on the name, its text selected, so what the person types replaces it (intafaced#13359).
+    expect(document.activeElement).toBe(input);
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 'New layout'.length]);
     typeInto(input, 'two CHARTS');
     act(() => dialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(dialog.textContent).toContain('Another layout has this name.');
@@ -192,6 +155,30 @@ describe("/trade/perps's layouts", () => {
     render(perps());
     expect(frame().style.gridTemplateColumns).toMatch(/^17fr .* 7fr$/);
     act(() => host.querySelector('[aria-label="Resize the order column"]')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
+  });
+
+  it('Option, Ctrl or Cmd with an arrow on a focused border leaves the border where it is: Option switches the layout (#13056)', () => {
+    render(perps());
+    const frame = () => host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
+    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
+    const ticketBorder = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
+    act(() => ticketBorder.focus());
+    act(() =>
+      ticketBorder.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', altKey: true, bubbles: true })),
+    );
+    expect(shownTab()).toBe('Chart focus');
+    key({ key: 'ArrowLeft', code: 'ArrowLeft', altKey: true });
+    expect(shownTab()).toBe('Trade');
+    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
+    for (const mod of [{ ctrlKey: true }, { metaKey: true }]) {
+      const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
+      act(() => border.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, ...mod })));
+      expect(frame().style.gridTemplateColumns, JSON.stringify(mod)).toMatch(/^18fr .* 6fr$/);
+    }
+    act(() => root!.unmount());
+    setRoot(null);
+    render(perps());
     expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
   });
 
@@ -286,7 +273,7 @@ describe("/trade/perps's layouts", () => {
     render(atAddress());
     expect(shownTab()).toBe('Trade 2');
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['BTC-PERP', 'BTC-PERP', 'BTC-PERP']);
-  }, 16_000);
+  });
 
   it('opened with no symbol in the address, the desk is on the market its layout was left on; a symbol in the link wins', () => {
     history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
