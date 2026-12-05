@@ -21,8 +21,7 @@ import './pnl.css';
 
 /**
  * The perp desk /trade/futures opens with the venue on, built around the futures widgets in Desk 1's docked columns and
- * Lime A's colours, which its root scopes (`data-palette='lime-a'`). /trade/perps opens it too, hidden from the beta build
- * and from the menus. Venue gating as /trade/futures: while the venue door is read, a skeleton that takes
+ * Lime A's colours, which its root scopes (`data-palette='lime-a'`). /trade/perps forwards there. Venue gating as /trade/futures: while the venue door is read, a skeleton that takes
  * no order, as while the account's layouts are; on, the venue desk; off, an honest refusal. There is no house desk here. The desk's settings (DeskSettings.tsx)
  * reach the venue widgets through `DeskViewProvider`: privacy mode masks their balances, and the account's perpetual
  * order defaults set the ticket's time in force and size unit; each table's columns, sort and filters are kept with the layout (table-views.ts). Accessible colours re-value the loss colour (desk-settings.css).
