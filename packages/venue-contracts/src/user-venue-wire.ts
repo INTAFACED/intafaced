@@ -30,6 +30,8 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'venueFee',
   'builderFee',
   'realisedPnl',
+  // UserVenueFill's position before it, the venue's own (#13682); once missing here it reached svc-trade as text (#13794)
+  'positionBefore',
   'size',
   'entryPrice',
   'markPrice',
