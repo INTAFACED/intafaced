@@ -13,8 +13,9 @@
  * The check still fails closed, and only its words change, except in a step that allows a wait (resetWait).
  *
  * The wait: a step that sets API_BUDGET_WAIT_MIN (the merge seal's job, and each `Start the seal`) waits for a reset at most that
- * many minutes away and asks once more, through github-fetch.mjs and journey-verdict.mjs's `gh` reads. The answer after
- * the wait is used as it is, so a budget still spent, or a reset further off, fails closed with the same words as before.
+ * many minutes away (never less than an hour: RESET_MAX_MIN) and asks once more, through github-fetch.mjs and
+ * journey-verdict.mjs's `gh` reads. The answer after the wait is used as it is, so a budget still spent, or a reset
+ * further off, fails closed with the same words as before.
  * Why: run 44981346475's third attempt (#9601, 22 Nov 2026 04:11 UTC) failed on the budget 11 minutes before its reset,
  * and an agent had to re-run it.
  *
@@ -61,13 +62,18 @@ export const WAIT_ENV = 'API_BUDGET_WAIT_MIN';
 /** Past the reset GitHub names, so the next ask lands in the new hour. */
 export const RESET_SLACK_MS = 5_000;
 
+/** The least a step that allows a wait waits for: GitHub's hourly reset is never further off. A re-run runs its first
+ *  attempt's workflow file, so a seal run made before 4 Dec 2026 15:44 UTC still sets 15 (project-state #2548: run 47357735758,
+ *  attempt 4 at 20:46, failed on a reset 50 minutes away while main's file said 61). Its scripts are main's, so this holds it. */
+export const RESET_MAX_MIN = 61;
+
 /** Milliseconds to wait for the reset at `resetSec` (epoch seconds), or null: no wait allowed here, no reset named, or it
- *  is more than `maxMin` minutes away. A reset already past waits only the slack. */
+ *  is more than `maxMin` minutes (at least RESET_MAX_MIN) away. A reset already past waits only the slack. */
 export function resetWait(resetSec, { now = Date.now(), maxMin = Number(process.env[WAIT_ENV]) } = {}) {
   const reset = Number(resetSec) * 1000;
   if (!(maxMin > 0) || !Number.isFinite(reset) || reset <= 0) return null;
   const left = Math.max(0, reset - now);
-  return left <= maxMin * 60_000 ? left + RESET_SLACK_MS : null;
+  return left <= Math.max(maxMin, RESET_MAX_MIN) * 60_000 ? left + RESET_SLACK_MS : null;
 }
 
 /** The line a step prints when it waits. */
@@ -75,6 +81,26 @@ export const waitLine = (ms, resetSec) => {
   const at = hhmm(Number(resetSec));
   return `${BUDGET_MARK}${at ? ` until ${at} UTC` : ''}: waiting ${Math.ceil(ms / 1000)}s for the reset, then asking once more`;
 };
+
+/**
+ * A GitHub read's answer `res`, or, when it says the hourly budget is spent and the step allows a wait (resetWait), the
+ * answer of `again()` asked once after the reset, with a line saying so. The last answer is returned as it is, so a caller
+ * still fails closed on a budget that stays or a reset too far off. github-fetch.mjs's githubFetch, and ci-review.mjs's
+ * and test-judge.mjs's reads, use it (intafaced #13395: `ci-review.mjs diff` failed on a spent budget the seal waits out).
+ */
+export async function afterReset(
+  res,
+  again,
+  { sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, log = console.log } = {},
+) {
+  if (!isBudgetResponse(res)) return res;
+  const reset = res.headers.get('x-ratelimit-reset');
+  const ms = resetWait(reset, { now: now() });
+  if (ms === null) return res;
+  log(`::notice title=${BUDGET_TITLE}::${waitLine(ms, reset)}`);
+  await sleep(ms);
+  return again();
+}
 
 /** The core budget's reset (epoch seconds) as `gh` reads it: `gh api rate_limit` spends no call of the budget. */
 export const ghReset = () =>
