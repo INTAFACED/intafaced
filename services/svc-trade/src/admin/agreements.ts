@@ -161,8 +161,6 @@ function normalizeTexts(kind: AgreementKind, version: number, texts: readonly Ag
 export class AgreementsAdmin {
   constructor(private readonly deps: AgreementsAdminDeps) {}
 
-  // ── Agreement text ─────────────────────────────────────────────────────────
-
   async agreementGet(principal: Principal, kindInput: unknown): Promise<AgreementAdminView> {
     requireOperator(principal);
     const kind = requireKind(kindInput);
@@ -303,8 +301,6 @@ export class AgreementsAdmin {
     return row?.version ?? 0;
   }
 
-  // ── Compliance view ────────────────────────────────────────────────────────
-
   async list(
     principal: Principal,
     input: {
@@ -419,8 +415,6 @@ export class AgreementsAdmin {
       nextCursor: more && last ? encodeCursor(last.acceptedAt, `${last.userId}|${last.kind}|${last.version}`) : null,
     };
   }
-
-  // ── Eligibility rules ──────────────────────────────────────────────────────
 
   async eligibilityRulesGet(principal: Principal): Promise<EligibilityRulesView> {
     requireOperator(principal);

@@ -14,7 +14,7 @@
  * `swap` call by name); that is fixed via private `_swap`. The suite now
  * `expect: 'compiles'` and artefacts are committed under `contracts/out/`.
  *
- * ── Why solc-js and not Foundry/Hardhat ─────────────────────────────────────
+ * ── Why solc-js and not Foundry/Hardhat
  *
  * `solc` is the Solidity compiler itself, published to npm as the emscripten
  * build the Solidity team release alongside every native binary. That buys
@@ -33,7 +33,7 @@
  *      bytecode. Keeping those jobs separate is why the local chain can be
  *      swapped without touching how contracts are built.
  *
- * ── Why the output is committed ─────────────────────────────────────────────
+ * ── Why the output is committed
  *
  * `contracts/out/` is in git. A reviewer can see the exact bytecode a
  * deployment will push, `deploy-dev.ts` and the test suite do not each pay a

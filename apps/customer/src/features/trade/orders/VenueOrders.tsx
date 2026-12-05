@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { navigate } from '../../../app/location';
 import { compare, dec, ratio, str, sub, times, toFixedString } from '../../../data/decimal';
 import type { ApiResult } from '../../../shared/api';
@@ -18,16 +18,14 @@ import {
   type VenueOrder,
   type VenueOrderOrigin,
   type VenueOrderRecord,
+  type VenueUp,
 } from '../venue-api';
 import {
   AsOfLine,
   OutcomeLine,
   TestMark,
   VENUE_POLL_MS,
-  VenueFrame,
-  WalletBar,
   heldKeys,
-  useOwner,
   useVenueActions,
   useVenueApi,
   word,
@@ -35,11 +33,12 @@ import {
 } from '../venue/VenueKit';
 import { useVenueRead } from '../venue/shared-read';
 import { venueCopy } from '../venue/venue-copy';
-import { DeskSessionLine, DeskSessionProvider } from '../venue/VenueSession';
 import { ProductSwitch } from './FuturesOrdersRoom';
 import { venueOrdersCopy } from './venue-orders-copy';
+import { ordersCopy } from './orders-copy';
+import { AssistantOrders } from './AssistantOrders';
 import './orders.css';
-import { DateInput, Field, Segmented } from '@intafaced/ui/lit';
+import { ButtonLink, DateInput, Field, Segmented } from '@intafaced/ui/lit';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -146,28 +145,17 @@ interface VenueRoomContext {
   readonly cancelsPerAction: number;
 }
 
-/** Venue mode, the wallet and the TEST label around a venue orders page; the body gets the connected owner and venue info. */
-function VenueOrdersFrame({
-  title,
-  actions,
-  noWallet,
-  after,
-  children,
-}: {
-  title: ReactNode;
-  actions?: ReactNode;
-  /** What stands where the list goes before a wallet is connected; by default one line asking for it. */
-  noWallet?: ReactNode;
-  /** Shown under the body whether or not a wallet is connected. */
-  after?: ReactNode;
-  children: (ctx: VenueRoomContext) => ReactNode;
-}) {
+/**
+ * What `/trade/orders` and a venue order's address say while the desk can't open: signed out, the venue door still being
+ * read, or connected-wallet trading off. With the door on, the desk's Orders panel holds the orders instead.
+ */
+export function VenueOrdersRefusal() {
   const { t } = venueOrdersCopy.useCopy();
   const mode = useVenueMode();
   const { userId } = useSession();
   if (!userId)
     return (
-      <Page eyebrow={t('eyebrow')} title={title}>
+      <Page eyebrow={t('eyebrow')} title={t('historyTitle')}>
         <EmptyState
           title={t('signedOutTitle')}
           action={
@@ -182,49 +170,22 @@ function VenueOrdersFrame({
     );
   if (mode.mode === 'checking')
     return (
-      <Page eyebrow={t('eyebrow')} title={title}>
+      <Page eyebrow={t('eyebrow')} title={t('historyTitle')}>
         <Loading label={t('historyTitle')} />
       </Page>
     );
-  if (mode.mode === 'off')
-    return (
-      <Page eyebrow={t('eyebrow')} title={title} actions={actions}>
-        <EmptyState title={t('historyTitle')}>{t('venueOff')}</EmptyState>
-      </Page>
-    );
-  const test = mode.status.available ? mode.status.test : false;
-  const venueName = mode.status.available ? mode.status.venue.displayName : '';
-  const cancelsPerAction = mode.status.available ? (mode.status.cancelsPerAction ?? 0) : 0;
   return (
-    <VenueFrame mode={mode}>
-      <Page eyebrow={t('eyebrow')} title={title} actions={actions}>
-        <TestMark test={test} />
-        <WalletBar />
-        <Owned noWallet={noWallet}>
-          {(owner) =>
-            mode.status.available ? (
-              // A venue whose orders a trading session's key signs (status `tradesSignedBy`): cancels and changes here
-              // sign with this tab's session key, and the session panel says its state.
-              <DeskSessionProvider owner={owner} status={mode.status}>
-                <DeskSessionLine />
-                {children({ owner, test, venueName, cancelsPerAction })}
-              </DeskSessionProvider>
-            ) : (
-              children({ owner, test, venueName, cancelsPerAction })
-            )
-          }
-        </Owned>
-        {after}
-      </Page>
-    </VenueFrame>
+    <Page eyebrow={t('eyebrow')} title={t('historyTitle')}>
+      <EmptyState title={t('historyTitle')}>{t('venueOff')}</EmptyState>
+    </Page>
   );
 }
 
-function Owned({ noWallet, children }: { noWallet?: ReactNode; children: (owner: string) => ReactNode }) {
+/** The desk's title on the orders address: the view shown, as the orders page's own title was. */
+export function useVenueOrdersTitle(path: string): string {
   const { t } = venueOrdersCopy.useCopy();
-  const owner = useOwner();
-  if (!owner) return noWallet ?? <p className="lt-muted">{t('connectFirst')}</p>;
-  return <>{children(owner)}</>;
+  const view = readVenueParams(new URL(path, location.origin).search).view;
+  return view === 'open' ? t('viewOpen') : view === 'executions' ? t('viewExecutions') : t('historyTitle');
 }
 
 type HistoryState =
@@ -234,36 +195,36 @@ type HistoryState =
   | { status: 'ready'; rows: VenueHistoryPage['orders']; next: string | null; asOf: string; venueName?: string; loadingMore: boolean };
 
 /**
- * The venue orders room (`/trade/orders?product=venue`, J-cex-spot-06 #1 #7; J-derivatives-04 #1 #2): open orders,
- * order history and trades & executions on the person's own venue account, naming each order's venue, origin and label,
- * with the same status words as the trading desks. Defaults to Order history when `?view` is absent.
+ * The desk's Orders panel where the address is `/trade/orders` (J-cex-spot-06 #1 #7; J-derivatives-04 #1 #2): open
+ * orders, order history and trades & executions on the person's own venue account, naming each order's venue, origin and
+ * label, with the same status words as the trading desks; the history filtered by side, state, origin, label and dates.
+ * Defaults to Order history when `?view` is absent. A row's link opens the order's side sheet (`VenueOrderSheet`). The
+ * wallet, its connect and the trading session are the desk's own. The plain address also lists the assistant's orders.
  */
-export function VenueOrdersRoom({ path, assistant }: { path: string; assistant?: ReactNode }) {
+export function VenueOrdersPanel({
+  path,
+  owner,
+  status,
+  order = null,
+}: {
+  path: string;
+  owner: string | null;
+  status: VenueUp;
+  order?: string | null;
+}) {
   const { t } = venueOrdersCopy.useCopy();
-  const search = new URL(path, location.origin).search;
-  const params = useMemo(() => readVenueParams(search), [search]);
-  const title = params.view === 'open' ? t('viewOpen') : params.view === 'executions' ? t('viewExecutions') : t('historyTitle');
-  return (
-    <VenueOrdersFrame
-      title={title}
-      actions={
-        <a className="lt-link" href="/trade/spot/BTC-USDC">
-          {t('deskLink')}
-        </a>
-      }
-      // Before a wallet is connected there is no venue order of this person's to list: the list says so in one plain
-      // line, under the wallet bar, and the other halves of the room stay one click away.
-      noWallet={
-        <div className="lt-stack">
-          <ProductSwitch product="venue" />
-          <EmptyState title={t('noneYet')}>{t('connectFirst')}</EmptyState>
-        </div>
-      }
-      after={assistant}
-    >
-      {(ctx) => (
-        <div className="lt-stack">
-          <ProductSwitch product="venue" />
+  const o = ordersCopy.useCopy().t;
+  const url = new URL(path, location.origin);
+  const params = useMemo(() => readVenueParams(url.search), [url.search]);
+  const plain = !url.searchParams.has('product');
+  const ctx: VenueRoomContext | null = owner
+    ? { owner, test: status.test, venueName: status.venue.displayName, cancelsPerAction: status.cancelsPerAction ?? 0 }
+    : null;
+  const panel = (
+    <div className="lt-stack orders-panel" data-testid="venue-orders-panel">
+      <ProductSwitch product="venue" />
+      {ctx ? (
+        <>
           <Segmented
             options={[
               { value: 'open', label: t('viewOpen') },
@@ -281,9 +242,19 @@ export function VenueOrdersRoom({ path, assistant }: { path: string; assistant?:
           ) : (
             <VenueHistory path={path} ctx={ctx} />
           )}
-        </div>
+        </>
+      ) : (
+        // Before a wallet is connected there is no venue order of this person's to list: the panel says so in one plain
+        // line, and the desk's own Connect is beside it.
+        <EmptyState title={t('noneYet')}>{t('connectFirst')}</EmptyState>
       )}
-    </VenueOrdersFrame>
+      {plain ? <AssistantOrders t={o} revision={0} /> : null}
+    </div>
+  );
+  return order === null ? (
+    panel
+  ) : (
+    <VenueOrderSheet key={order.toLowerCase()} clientOrderId={order} owner={owner} status={status} list={panel} />
   );
 }
 
@@ -726,27 +697,53 @@ function percentOf(a: string, b: string): string | null {
 }
 
 /**
- * One venue order (`/trade/orders/<venue client order id>`, J-cex-spot-06 #2 #4 #5 #6 #9 #10; J-derivatives-04 #2):
- * its venue, origin (you, stop, take profit, liquidation) and any label, its state, its fills with each fill's price,
+ * One venue order, in a side sheet over the desk's Orders panel (`/trade/orders/<venue client order id>`, J-cex-spot-06
+ * #2 #4 #5 #6 #9 #10; J-derivatives-04 #2): its venue, origin (you, stop, take profit, liquidation) and any label, its state, its fills with each fill's price,
  * size, role, the venue's fee and our builder fee as separate lines, the fee asset and any rank discount on our fee;
  * why a trigger order fired, its trigger price against its execution price and the slippage between them; and every
  * amendment the venue accepted, with its time. Every figure is the venue's, as it reports it now: an amendment still
  * waiting for the venue's answer leaves the old amount here. An order the venue has no record of on this account
- * (another person's, or none) reads "Order not found", the same either way.
+ * (another person's, or none) reads "Order not found", the same either way. The sheet sits beside the desk, never over
+ * the order ticket and its wallet, and its Close goes back to the order list.
  */
-export function VenueOrderDetail({ clientOrderId }: { clientOrderId: string }) {
+function VenueOrderSheet({
+  clientOrderId,
+  owner,
+  status,
+  list,
+}: {
+  clientOrderId: string;
+  owner: string | null;
+  status: VenueUp;
+  list: ReactNode;
+}) {
   const { t } = venueOrdersCopy.useCopy();
+  const titleId = useId();
+  const sheet = (body: ReactNode) => (
+    <>
+      {list}
+      <section className="orders-sheet" role="dialog" aria-labelledby={titleId} data-testid="venue-order-sheet">
+        <header className="orders-sheet-head">
+          <h2 id={titleId} className="orders-sheet-title">
+            {t('detailTitle')}
+          </h2>
+          <ButtonLink tone="quiet" size="sm" href="/trade/orders?product=venue" data-testid="venue-order-sheet-close">
+            {t('detailClose')}
+          </ButtonLink>
+        </header>
+        <div className="orders-sheet-body">{body}</div>
+      </section>
+    </>
+  );
+  if (!owner) return sheet(<p className="lt-muted">{t('connectFirst')}</p>);
   return (
-    <VenueOrdersFrame
-      title={t('historyTitle')}
-      actions={
-        <a className="lt-link" href="/trade/orders?product=venue">
-          {t('historyTitle')}
-        </a>
-      }
-    >
-      {(ctx) => <VenueOrderBody owner={ctx.owner} clientOrderId={clientOrderId.toLowerCase()} test={ctx.test} venueName={ctx.venueName} />}
-    </VenueOrdersFrame>
+    <VenueOrderBody
+      owner={owner}
+      clientOrderId={clientOrderId.toLowerCase()}
+      test={status.test}
+      venueName={status.venue.displayName}
+      sheet={sheet}
+    />
   );
 }
 
@@ -755,11 +752,13 @@ function VenueOrderBody({
   clientOrderId,
   test,
   venueName,
+  sheet,
 }: {
   owner: string;
   clientOrderId: string;
   test: boolean;
   venueName: string;
+  sheet: (body: ReactNode) => ReactNode;
 }) {
   const { t } = venueOrdersCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -782,14 +781,19 @@ function VenueOrderBody({
   const markets = useResource((signal) => api.markets(signal), `venue-markets:${round}`).resource;
   const retry = () => setRound((n) => n + 1);
   const missing = (
-    <EmptyState title={t('notFoundTitle')}>
-      <p>{t('notFoundBody')}</p>
-    </EmptyState>
+    <div className="lt-stack orders-panel" data-testid="venue-orders-panel">
+      <EmptyState title={t('notFoundTitle')}>
+        <p>{t('notFoundBody')}</p>
+        <ButtonLink tone="quiet" size="sm" href="/trade/orders?product=venue" data-testid="venue-order-history-link">
+          {t('historyTitle')}
+        </ButtonLink>
+      </EmptyState>
+    </div>
   );
-  if (order.status === 'loading' || record.status === 'loading') return <Loading label={t('historyTitle')} />;
-  if (order.status === 'failed') return <Failure result={order.failure} retry={retry} />;
+  if (order.status === 'loading' || record.status === 'loading') return sheet(<Loading label={t('historyTitle')} />);
+  if (order.status === 'failed') return sheet(<Failure result={order.failure} retry={retry} />);
   if (!order.data.value || (record.status === 'failed' && record.failure.code === 'trade.venue_order_not_found')) return missing;
-  if (record.status === 'failed') return <Failure result={record.failure} retry={retry} />;
+  if (record.status === 'failed') return sheet(<Failure result={record.failure} retry={retry} />);
   const o = order.data.value;
   const { ours, fills } = record.data;
   const market = markets.status === 'ready' ? markets.data.value.find((m) => m.symbol === o.symbol) : undefined;
@@ -812,7 +816,7 @@ function VenueOrderBody({
             : o.status === 'rejected' && o.trigger?.failure
               ? t('reasonRejected', { failure: o.trigger.failure })
               : t('reasonNotRecorded');
-  return (
+  return sheet(
     <article data-testid="venue-order">
       <h2 data-testid="venue-order-heading">
         {t('detailHeading', { side: word(v, 'side', o.side), symbol: o.symbol })}{' '}
@@ -887,7 +891,7 @@ function VenueOrderBody({
       <Button variant="secondary" onClick={retry}>
         {t('refresh')}
       </Button>
-    </article>
+    </article>,
   );
 }
 

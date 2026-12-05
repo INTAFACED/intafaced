@@ -1,6 +1,6 @@
 /**
  * THE PERP DESK'S SPEED, base against head (#12065). A trading desk that stutters under a busy feed is broken, and the
- * look gate counts blurs and canvases, not time. This measures /trade/perps at a computer's size (1440x900) on the demo
+ * look gate counts blurs and canvases, not time. This measures the perp desk at /trade/futures at a computer's size (1440x900) on the demo
  * world (apps/customer/tests/demo-world: the recorded TEST venue, the seeded trader, the clock frozen, no service):
  *
  *   1. first data: from navigation until every panel has painted its first data: the desk's frame is drawn, nothing is
@@ -184,7 +184,7 @@ async function deskFiles(browser, origin) {
       if (u.origin === origin && u.pathname.startsWith('/assets/')) files.add(u.pathname);
     });
     await page.route('**/api/**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }));
-    await page.goto(`${origin}/trade/perps`);
+    await page.goto(`${origin}/trade/futures`);
     await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
     return [...files].sort();
   } finally {
@@ -227,7 +227,7 @@ async function trial(browser, origin, { plant = false } = {}) {
       const busy = busyAnswer(url.pathname, answer, n);
       return route.fulfill({ status: busy.status, contentType: 'application/json', body: JSON.stringify(busy.json) });
     });
-    await page.goto(`${origin}/trade/perps`);
+    await page.goto(`${origin}/trade/futures`);
     const firstDataMs = await page
       .waitForFunction(() => window.__deskPerf.ready, null, { timeout: 30_000, polling: 100 })
       .then((h) => h.jsonValue());
