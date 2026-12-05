@@ -51,7 +51,7 @@ export type CardholderDetail = BankCardholderDetail;
 const obj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): v is string => typeof v === 'string';
 
-export const REFUSAL_WORDS: Readonly<Record<string, string>> = {
+const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   'bank.card_programme_viewer': 'Your card programme role is Viewer: you can read the programme but not change it. Nothing was changed.',
   'bank.card_programme_invalid': 'That was not accepted as written. Nothing was changed.',
   'bank.card_programme_staff_self': 'You cannot change your own card programme role.',

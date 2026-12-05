@@ -17,7 +17,7 @@ const READ_EVERY_MS = 3_000;
 
 /** The ones the profit and loss view links. */
 const PNL_CONVENTIONS = ['pnl', 'drawdown', 'prices', 'entry'] as const;
-export const holdingPath = (token: string) => `/wallet/tokens/${token.toLowerCase()}`;
+const holdingPath = (token: string) => `/wallet/tokens/${token.toLowerCase()}`;
 
 /** The connected wallet's portfolio, read again every few seconds; null with no wallet on this network. */
 export function usePortfolio() {

@@ -906,6 +906,12 @@ export interface UserVenueFill {
   /** Realised result the venue reports for a closing fill; `null` on an opening fill or spot. */
   readonly realisedPnl: Amount | null;
   readonly filledAt: Date;
+  /**
+   * The signed position on the fill's market just before it, as the venue reports it on the fill (above zero: long).
+   * Absent where the venue names none. The trade journal pairs fills from it (svc-trade trade-journal.ts), so a
+   * position read taken at another moment than the fills never shifts the pairing.
+   */
+  readonly positionBefore?: Amount;
 }
 
 export interface UserVenueOrder {
