@@ -13,6 +13,7 @@ import { useApi } from '../../session';
 import { TestMark } from '../venue/volt/VoltVenue';
 import { useAsOfText } from '../venue/VenueKit';
 import { journalCopy } from './journal-copy';
+import { tradePrice } from './journal-model';
 import { marksShown, replayPlan, stopLine, stopOn, type ReplayMark, type ReplayPlan } from './replay-model';
 import type { Candle } from '../../../data/types';
 
@@ -57,8 +58,8 @@ export function TradeReplay({ owner, tradeId }: { owner: string; tradeId: string
       <h2 id="trade-replay-title">{t('replayTitle', { side: trade.side === 'long' ? t('long') : t('short'), market: trade.symbol })}</h2>
       <p className="lt-hint" data-testid="replay-trade">
         {t('replayTrade', {
-          entry: displayAmount(trade.entryPrice),
-          exit: displayAmount(trade.exitPrice),
+          entry: displayAmount(tradePrice(trade.entryPrice, trade)),
+          exit: displayAmount(tradePrice(trade.exitPrice, trade)),
           size: displayAmount(trade.size),
           net: trade.netPnl === null ? t('replayNetUnknown') : `${displayAmount(trade.netPnl)} ${trade.feeAsset}`,
         })}
