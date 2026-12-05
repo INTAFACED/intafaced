@@ -34,6 +34,8 @@
 // partner that delivers a purchase to the buyer's own wallet. svc-bank's pay-in stand-in calls it once the payer
 // approved; it sends TEST USD (the TEST chain's USDC) from the TEST partner's own address, impersonated on this anvil and
 // minted only what it delivers, and answers the mined transfer's hash.
+// `serve` also runs the TEST post-quantum account relayer at /pq-relay (J-wallet-27): it sends one call, the seeded
+// PqAccountFactory's turnOn(), from the same seeded TEST relayer, and pays its gas. The factory checks the person's signature.
 // `serve` also runs the TEST bridge attester at /bridge-attestation (D-bridge-chain-03, J-dex-protocol-05 #6): a stand-in
 // for a bridge provider's attestation service. For a burn of the TEST bridge token (TestBridgeToken, installed at
 // BRIDGE_TOKEN on both TEST chains by `installTestBridge`) with BRIDGE_CONFIRMATIONS blocks on top, it answers the
@@ -79,6 +81,10 @@ const EXECUTE_WITH_SESSION_SELECTOR = '0xbd210fed';
 const PAYIN_PARTNER = '0x0000000000000000000000000000000000ba1d01';
 /** The TEST chain's TEST USD (services/svc-protocol/scripts/seed-test-chain.ts TEST_TOKENS.USD): the USDC it delivers. */
 const PAYIN_TOKENS = { USDC: { address: '0x000000000000000000000000000000000000d011', decimals: 6 } };
+/** The TEST relayer for the post-quantum account (svc-protocol's PROTOCOL_PQ_RELAY_URL on the stack; J-wallet-27). */
+export const PQ_RELAY_URL = `http://${HOST}:${CHAIN_PORTS.relay}/pq-relay`;
+/** PqAccountFactory.turnOn's selector: the one call that relayer sends. */
+const PQ_TURN_ON_SELECTOR = '0x12dec501';
 /** FeeTokenRelay.swap's selector: the one call the TEST relayer sends. */
 const RELAY_SWAP_SELECTOR = '0xff292559';
 /**
@@ -247,7 +253,9 @@ function serve() {
             ? academyRefund(req, res)
             : at === '/bridge-attestation'
               ? bridgeAttestation(req, res)
-              : relay(req, res));
+              : at === '/pq-relay'
+                ? pqRelay(req, res)
+                : relay(req, res));
     })
     .listen(CHAIN_PORTS.relay, HOST);
   // A gate that cannot listen (its port taken after the stack's check) stops the chains with its error, never unhandled.
@@ -366,6 +374,39 @@ async function relay(req, res) {
     return answer(200, { hash, relayer: record.feeRelayer });
   } catch (err) {
     return answer(502, { error: `relay.send_failed: ${err.message}` });
+  }
+}
+
+/** POST /pq-relay {to, data} (hex): sent from the seeded TEST relayer when it is the seeded factory's turnOn(). Answers {hash} or {error}. */
+async function pqRelay(req, res) {
+  const answer = (status, body) => {
+    res.statusCode = status;
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify(body));
+  };
+  if (req.method !== 'POST') return answer(404, { error: 'pq_relay.not_found: POST /pq-relay only' });
+  let raw = '';
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > 8_000) return answer(413, { error: 'pq_relay.too_large' });
+  }
+  let call;
+  try {
+    call = JSON.parse(raw);
+  } catch {
+    return answer(400, { error: 'pq_relay.bad_json' });
+  }
+  const record = fs.existsSync(chainRecordPath()) ? JSON.parse(fs.readFileSync(chainRecordPath(), 'utf8')) : null;
+  if (!record?.pqFactory || !record?.feeRelayer) return answer(503, { error: 'pq_relay.unseeded' });
+  const { to, data } = call ?? {};
+  if (typeof to !== 'string' || to.toLowerCase() !== record.pqFactory.toLowerCase())
+    return answer(400, { error: 'pq_relay.wrong_target: only the seeded factory is called' });
+  if (typeof data !== 'string' || !HEX.test(data) || !data.toLowerCase().startsWith(PQ_TURN_ON_SELECTOR))
+    return answer(400, { error: 'pq_relay.wrong_call: only turnOn() is sent' });
+  try {
+    return answer(200, { hash: await anvilRpc('eth_sendTransaction', [{ from: record.feeRelayer, to, data }]) });
+  } catch (err) {
+    return answer(502, { error: `pq_relay.send_failed: ${err.message}` });
   }
 }
 
