@@ -1,3 +1,4 @@
+// Plant 3 of 3, issue 13596 proof: harmless.
 // Plant 1 of 3, issue 13596 proof: harmless.
 /**
  * The numbers on the coin page, all from decimal strings in exact arithmetic (`data/decimal.ts`): nothing here turns a
