@@ -164,6 +164,16 @@ jobs:
           path: packages/venue-hyperliquid/recordings
           retention-days: 7
           if-no-files-found: error
+      # A failed step's screenshot and page snapshot (error-context.md) say what the desk showed; without them a step that
+      # stops on a missing sheet or row cannot be read (#13608: Review pressed, no sheet, no word why). Traces stay off.
+      - name: Keep the failed steps' pictures
+        if: failure() && steps.plan.outputs.files != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hl-venue-results
+          path: /tmp/intafaced-real-app/results
+          if-no-files-found: warn
+          retention-days: 7
       - name: Stack logs
         if: failure() && steps.plan.outputs.files != ''
         run: |
