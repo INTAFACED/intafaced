@@ -50,14 +50,26 @@
  * branch with the bug and the merged pull request: `--merged` ties them only by records nobody can edit later (the
  * bug's last close names the pull request or its merge commit), and the same run then judges the merge commit against
  * its first parent, the code before the fix, installing it with `--install` so that nothing of the fix's runs outside
- * this script's fenced output:
+ * this script's fenced output. There each test shown failing on the base runs again on the merge commit, and only one
+ * that passes there is shown: "`<test>` fails on the code before this fix and passes on the fix" (a test that has
+ * rotted since its merge fails on both and shows nothing):
  *
  *   node tooling/ci/bug-test-base.mjs --merged <pr> --issue <n>       (CI: the merge commit a merged fix replays)
  *   node tooling/ci/bug-test-base.mjs --issue <n> --base HEAD^1 --install
  */
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
@@ -74,6 +86,12 @@ export const TEST_NAME = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const JOURNEY = /\.pw\.[cm]?[jt]s$/;
 /** A Java test in a Maven layout (`services/svc-fix/src/test/java/...Test.java`, #7232). */
 const JAVA_TEST = /(?:^|\/)src\/test\/java\/.+\.java$/;
+/**
+ * A shared helper only tests import, by its name (`desk-render.test-util.tsx`, `recorded-venue.testkit.ts`): kept at the
+ * head with the tests, never run as one (#13448's test-only fix renamed an export in one and failed here). No product
+ * file imports either kind; a `testing/` folder is not one, as product fakes and published subpaths import from it.
+ */
+const TEST_HELPER = /\.(?:test-util|testkit)\.[cm]?[jt]sx?$/;
 const TEST_DIRS = new Set(['__tests__', '__fixtures__', '__snapshots__', 'fixtures', 'tests', 'test']);
 /** The errors that are a test's own check failing. */
 export const OWN_CHECK = /^(?:AssertionError|TestingLibraryElementError)\b/;
@@ -87,7 +105,7 @@ export const IMPORT_CODES = new Set([2305, 2307, 2459, 2460, 2614, 2724, 2792]);
 
 /** A path that is part of the tests: kept at the head while every other changed file goes back to the base. */
 export function isTestPath(path) {
-  if (TEST_NAME.test(path) || JOURNEY.test(path) || path.endsWith('.snap')) return true;
+  if (TEST_NAME.test(path) || TEST_HELPER.test(path) || JOURNEY.test(path) || path.endsWith('.snap')) return true;
   if (/^crates\/[^/]+\/tests\//.test(path)) return true;
   return path
     .split('/')
@@ -300,7 +318,7 @@ export function importProblems(output, relFile, text = '') {
  * is a test, so `results` are the test files found, not run on the base (there is no code before the fix to run them on).
  * `generated`: every file the change touches is a generated list, `{ files, checks }` (generatedProof's checks).
  */
-export function verdict({ issue, results, testOnly = false, generated = null }) {
+export function verdict({ issue, results, testOnly = false, generated = null, onFix = false }) {
   const lines = [];
   const say = (level, text) => lines.push({ level, text });
   const ran = results.filter((r) => r.state !== 'gap');
@@ -326,7 +344,14 @@ export function verdict({ issue, results, testOnly = false, generated = null }) 
     return { ok: true, lines };
   }
   for (const r of results) {
-    if (r.state === 'caught') say('notice', `\`${r.file}\` fails on the code before this fix, by its own check (${r.why}).`);
+    if (r.state === 'caught' && onFix && r.onFix !== 'passes')
+      say(
+        'error',
+        `\`${r.file}\` fails on the code before this fix by its own check (${r.why}), but it does not pass on the fix either (${r.onFix ?? 'not run'}), so it does not show the fix.`,
+      );
+    else if (r.state === 'caught' && onFix)
+      say('notice', `\`${r.file}\` fails on the code before this fix and passes on the fix, by its own check (${r.why}).`);
+    else if (r.state === 'caught') say('notice', `\`${r.file}\` fails on the code before this fix, by its own check (${r.why}).`);
     else if (r.state === 'passes')
       say('error', `\`${r.file}\` passes on the code before this fix, so it does not catch #${issue}. Make it fail on the base.`);
     else if (r.state === 'not-loaded')
@@ -344,7 +369,7 @@ export function verdict({ issue, results, testOnly = false, generated = null }) 
     else say('warning', `\`${r.file}\` is not run on the base here: ${r.why}. This job does not show it catches #${issue}.`);
   }
   if (!ran.length) return { ok: true, lines };
-  const ok = ran.some((r) => r.state === 'caught');
+  const ok = ran.some((r) => r.state === 'caught' && (!onFix || r.onFix === 'passes'));
   // With one test shown failing, the others' lines are only told, never a red of their own.
   if (ok) for (const l of lines) if (l.level === 'error') l.level = 'warning';
   return { ok, lines };
@@ -702,7 +727,7 @@ export function commentOnly(base, changedStatus) {
   });
 }
 
-function check(issue, base) {
+function check(issue, base, { onFix = false } = {}) {
   if (git(['status', '--porcelain', '--untracked-files=no']).trim())
     throw new Error('the checkout has changes of its own; run this on a clean checkout of the change');
   const changed = git(['diff', '--name-status', '--no-renames', base, 'HEAD'])
@@ -752,9 +777,15 @@ function check(issue, base) {
       else git(['checkout', 'HEAD', '--', c.path]);
     }
     git(['reset', '--quiet']);
+  }
+  try {
+    // A replay (--install) runs each test shown failing again on the fix itself: one that fails there too has rotted
+    // since its merge (a date, a runtime, a setup it no longer gets) and shows nothing about the fix.
+    if (onFix) runOnFix(results, out);
+  } finally {
     rmSync(out, { recursive: true, force: true });
   }
-  const v = verdict({ issue, results, testOnly, generated: proof && { files: changed.map((c) => c.path), checks: proof } });
+  const v = verdict({ issue, results, testOnly, onFix, generated: proof && { files: changed.map((c) => c.path), checks: proof } });
   const summary = [`### A test for #${issue}, run on the code before the fix`, ''];
   for (const l of v.lines) {
     console.log(`::${l.level}::${commandData(l.text)}`);
@@ -774,6 +805,26 @@ function check(issue, base) {
   // The summary holds test names and errors: fenced, so none of their lines is read as a command (#4322).
   process.stdout.write(fenced(summary.join('\n')));
   return v.ok;
+}
+
+/** Each test shown failing on the base, run again on the head (the fix), its outcome kept as `onFix`. */
+function runOnFix(results, out) {
+  const caught = results.filter((r) => r.state === 'caught');
+  // The base run's reports go first, so a head run that writes none can't be read as the base's.
+  for (const f of readdirSync(out)) if (f !== 'reporter.mjs') rmSync(join(out, f), { force: true });
+  const again = [];
+  const vitest = new Map();
+  for (const r of caught) {
+    const pkg = packageOf(r.file);
+    const kind = kindOf(r.file, readFileSync(join(ROOT, r.file), 'utf8'), pkg.json);
+    if (kind === 'node') again.push(runNode(r.file, out));
+    else if (kind === 'vitest') vitest.set(pkg.dir, { pkg, files: [...(vitest.get(pkg.dir)?.files ?? []), r.file] });
+  }
+  for (const { pkg, files } of vitest.values()) again.push(...runVitestPackage(pkg, files, out));
+  for (const r of caught) {
+    const h = again.find((a) => a.file === r.file);
+    r.onFix = h?.state === 'passes' ? 'passes' : h ? `${h.state}: ${h.why}` : 'not run';
+  }
 }
 
 async function main(argv) {
@@ -801,7 +852,7 @@ async function main(argv) {
     if (deps.length) throw new Error(`the fix changes ${deps.join(', ')}: the code before it would run on the fix's dependencies`);
     if (run('pnpm', ['install', '--frozen-lockfile'], ROOT).status !== 0) throw new Error("the fix's merge commit does not install");
   }
-  if (!check(Number(issue), arg('--base') ?? 'HEAD^1')) process.exitCode = 1;
+  if (!check(Number(issue), arg('--base') ?? 'HEAD^1', { onFix: argv.includes('--install') })) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {

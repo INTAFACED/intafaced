@@ -5,6 +5,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chooseType, ticketField } from './ticket.test-util';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
@@ -186,10 +187,8 @@ function render(status: VenueUp = STATUS) {
 }
 
 const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
-const field = (label: string) => ticket().querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
 const button = (scope: HTMLElement, text: string) =>
   [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!;
-const typesGroup = () => ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
 const review = () => document.querySelector<HTMLElement>('[data-testid="venue-review"]');
 const shown = (text: string) => document.body.textContent?.includes(text) ?? false;
 
@@ -213,17 +212,17 @@ async function answer(held: { answer: (value: unknown) => void }, value: unknown
 
 /** Limit, 58000, 0.01: the ticket the issue's repro pressed Review long on. */
 async function limitLong() {
-  await press(button(typesGroup(), 'Limit'));
-  type(field('Price'), '58000');
-  type(field('Size (BTC)'), '0.01');
+  await chooseType('Limit');
+  type(ticketField('Price'), '58000');
+  type(ticketField('Size (BTC)'), '0.01');
 }
 
 // Each change the person can make between pressing Review and the venue's answer.
 const changes: Array<[string, () => Promise<void> | void]> = [
   ['side', () => press(button(ticket(), 'Short'))],
-  ['type', () => press(button(typesGroup(), 'Market'))],
-  ['size', () => type(field('Size (BTC)'), '0.02')],
-  ['price', () => type(field('Price'), '57000')],
+  ['type', () => chooseType('Market')],
+  ['size', () => type(ticketField('Size (BTC)'), '0.02')],
+  ['price', () => type(ticketField('Price'), '57000')],
 ];
 
 describe('a review answers only the ticket it was pressed on (#12938)', () => {

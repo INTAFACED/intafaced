@@ -175,7 +175,7 @@ export function fromDerived(summary: PortfolioSummary): MoneyView {
 /** The refusal code a fetcher sets when this bank has no `portfolio.summary`, so the screen can use the fallback. */
 export const SERVER_SUMMARY_MISSING = 'money.server_summary_missing';
 const PRICES_DOWN = 'bank.prices_unavailable';
-export const SERVER_SUMMARY_KEY = 'bank-portfolio-summary';
+const SERVER_SUMMARY_KEY = 'bank-portfolio-summary';
 /** How often the screen asks the bank for a new valuation; the valuation note names it. */
 export const SUMMARY_INTERVAL = 30_000;
 
@@ -223,7 +223,7 @@ const RATE_PROBE_INTERVAL = 3_600_000;
  */
 export type DisplayRate = { state: 'usd_or_btc' } | { state: 'pending' } | { state: 'no_rate'; code: string } | { state: 'unchecked' };
 
-export const FX_RATE_UNSET = 'bank.fx_rate_unset';
+const FX_RATE_UNSET = 'bank.fx_rate_unset';
 
 export function useDisplayRate(code: string): DisplayRate {
   const env = useDataEnv();
@@ -421,7 +421,7 @@ export function lockSplits(answer: z.input<typeof breakdownSchema>): Record<stri
   return out;
 }
 
-export function breakdownFetcher(env: DataEnv): Fetcher<Record<string, LockSplit>> {
+function breakdownFetcher(env: DataEnv): Fetcher<Record<string, LockSplit>> {
   return async (signal) => {
     const result = await env.api.call(BANK_PORTFOLIO_BALANCE_BREAKDOWN, { scope: 'main' }, { signal });
     if (!result.ok) return result;

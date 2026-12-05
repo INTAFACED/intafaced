@@ -19,7 +19,7 @@ import { ACADEMY_VIDEO_PLAYBACK } from '@intafaced/contracts/academy-video-playb
 import { ACADEMY_VIDEO_PROGRESS_GET, ACADEMY_VIDEO_PROGRESS_SET } from '@intafaced/contracts/academy-video-progress-procedures';
 import { ACADEMY_ITEM_VIDEO } from '@intafaced/contracts/academy-item-video-procedures';
 
-export { VIDEO_SPEEDS, activeCue, clock, cuePlainText, cuesToVtt } from './academy-video-state';
+export { activeCue, clock, cuePlainText, cuesToVtt } from './academy-video-state';
 
 /**
  * The player (AC-videos-01): Academy's signed file with our own controls, captions by language, a transcript that
