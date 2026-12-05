@@ -3,10 +3,11 @@
  * panels watch however many markets. svc-ws reads the venue once for everybody (its book is pushed to it as the venue
  * moves, its candles are one read per market and interval), so a desk on the stream costs the venue nothing more.
  *
- * A panel watches a channel (a market's book, or its candles at one interval) through `useVenueRead`'s `live` option
+ * A panel watches a channel (a market's book, its venue trades, or its candles at one interval) through `useVenueRead`'s `live` option
  * (`shared-read.ts`), which stops its poll while the channel is live and polls again the moment it is `down`. `down` is
  * told when the socket closes or errs, the door refuses the channel, svc-ws says the venue's book is unavailable, or a
- * book delta does not follow the one before it (a resync is asked for, and the next snapshot brings it back).
+ * book delta does not follow the one before it (a resync is asked for, and the next snapshot brings it back). A market's
+ * trades are live once svc-ws says the venue's push is (`trades.live`) or sends a print, and down at `trades.unavailable`.
  */
 import { isRecord } from '@intafaced/contracts/guards';
 import { openLiveStream, type OpenSocket } from '../../../shared/live-socket';
@@ -19,7 +20,18 @@ const LIVE_RECONNECT_MS = 2_000;
 const LIVE_LINGER_MS = 5_000;
 
 export type LiveChannel =
-  { readonly ch: 'book'; readonly market: string } | { readonly ch: 'candles'; readonly market: string; readonly interval: string };
+  | { readonly ch: 'book'; readonly market: string }
+  | { readonly ch: 'trades'; readonly market: string }
+  | { readonly ch: 'candles'; readonly market: string; readonly interval: string };
+
+/** One of the venue's public prints as svc-ws pushes it (its trade id the venue's own). */
+export interface LivePrint {
+  readonly tradeId: string;
+  readonly price: string;
+  readonly amount: string;
+  readonly takerSide: 'buy' | 'sell' | null;
+  readonly tradedAt: string;
+}
 
 export interface LiveCandle {
   readonly t: number;
@@ -38,7 +50,9 @@ export type LiveUpdate =
       readonly asks: readonly (readonly [string, string])[];
       readonly at: number;
     }
-  | { readonly ch: 'candles'; readonly candle: LiveCandle; readonly at: number };
+  | { readonly ch: 'candles'; readonly candle: LiveCandle; readonly at: number }
+  /** New prints, newest first; none when svc-ws says the venue's trades push is live (a quiet market is live, not missing). */
+  | { readonly ch: 'trades'; readonly prints: readonly LivePrint[]; readonly at: number };
 
 export interface LiveWatcher {
   update(update: LiveUpdate): void;
@@ -51,9 +65,9 @@ export interface LiveMarket {
 }
 
 const DECIMAL = /^\d+(\.\d+)?$/;
-const keyOf = (c: LiveChannel) => (c.ch === 'book' ? `book:${c.market}` : `candles:${c.market}:${c.interval}`);
+const keyOf = (c: LiveChannel) => (c.ch === 'candles' ? `candles:${c.market}:${c.interval}` : `${c.ch}:${c.market}`);
 const wireOf = (c: LiveChannel) =>
-  c.ch === 'book' ? { ch: 'book', market: c.market } : { ch: 'candles', market: c.market, interval: c.interval };
+  c.ch === 'candles' ? { ch: 'candles', market: c.market, interval: c.interval } : { ch: c.ch, market: c.market };
 
 interface Sub {
   readonly channel: LiveChannel;
@@ -71,6 +85,14 @@ function candleOf(data: Record<string, unknown>): LiveCandle | null {
   if (typeof t !== 'number' || !Number.isSafeInteger(t) || t < 0) return null;
   for (const x of [o, h, l, c, v]) if (typeof x !== 'string' || !DECIMAL.test(x)) return null;
   return { t, o: o as string, h: h as string, l: l as string, c: c as string, v: v as string };
+}
+
+/** A venue print on svc-ws's trades channel; our engine's prints carry no trade id and are not the venue's tape. */
+function printOf(data: Record<string, unknown>): LivePrint | null {
+  const { tradeId, price, quantity, side, ts } = data;
+  if (typeof tradeId !== 'string' || tradeId === '' || typeof ts !== 'string' || Number.isNaN(Date.parse(ts))) return null;
+  if (typeof price !== 'string' || !DECIMAL.test(price) || typeof quantity !== 'string' || !DECIMAL.test(quantity)) return null;
+  return { tradeId, price, amount: quantity, takerSide: side === 'buy' || side === 'sell' ? side : null, tradedAt: ts };
 }
 
 /**
@@ -112,12 +134,13 @@ export function createLiveMarket(
     for (const w of sub.watchers) w.down();
   };
   const tell = (sub: Sub, update: LiveUpdate) => {
-    sub.last = update.ch === 'book' ? update : null;
+    sub.last = update.ch === 'book' ? update : update.ch === 'trades' ? { ...update, prints: [] } : null;
     for (const w of sub.watchers) w.update(update);
   };
-  const found = (ch: 'book' | 'candles', market: unknown, interval?: unknown): Sub | undefined => {
+  const found = (ch: LiveChannel['ch'], market: unknown, interval?: unknown): Sub | undefined => {
     for (const sub of subs.values())
-      if (sub.channel.ch === ch && sub.marketId === market && (sub.channel.ch === 'book' || sub.channel.interval === interval)) return sub;
+      if (sub.channel.ch === ch && sub.marketId === market && (sub.channel.ch !== 'candles' || sub.channel.interval === interval))
+        return sub;
     return undefined;
   };
 
@@ -162,6 +185,18 @@ export function createLiveMarket(
         down(sub);
         write({ op: 'resync', id: 'live-resync', channels: [wireOf(sub.channel)] });
       }
+      return;
+    }
+    if (body.ch === 'trades') {
+      const sub = found('trades', body.market);
+      if (!sub) return;
+      if (data.type === 'status') {
+        if (data.code === 'trades.live') tell(sub, { ch: 'trades', prints: [], at: now() });
+        else down(sub);
+        return;
+      }
+      const print = data.type === 'trade' ? printOf(data) : null;
+      if (print) tell(sub, { ch: 'trades', prints: [print], at: now() });
       return;
     }
     if (body.ch === 'candles' && data.type === 'candle') {
