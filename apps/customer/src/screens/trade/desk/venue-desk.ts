@@ -129,7 +129,7 @@ export function valueOf(amount: string, price: string | null): string | null {
 }
 
 /** A client tag: 1 to 32 letters, digits, spaces, dots, dashes or underscores. Blank is no tag. */
-export const TAG_PATTERN = /^[A-Za-z0-9 ._-]{1,32}$/;
+const TAG_PATTERN = /^[A-Za-z0-9 ._-]{1,32}$/;
 export function tagProblem(tag: string): boolean {
   return tag.trim() !== '' && !TAG_PATTERN.test(tag.trim());
 }

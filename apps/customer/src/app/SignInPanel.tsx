@@ -5,7 +5,7 @@ import { useReturnLocation, currentReturnLocation } from './location';
 import { appCopy } from './app-copy';
 
 /** The sign-in link that brings the visitor back to `returnTo`, or to the address they were on. */
-export function RoomSignIn({ children, returnTo }: { children: ReactNode; returnTo?: string }) {
+function RoomSignIn({ children, returnTo }: { children: ReactNode; returnTo?: string }) {
   const current = useReturnLocation();
   return (
     <a

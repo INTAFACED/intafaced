@@ -181,7 +181,7 @@ export async function assertWalletPasskey(challenge: string, allowCredentials: r
 }
 
 /** Where the TEST stack passes the TEST provider's client routes, on this page's own origin. */
-export const TEST_PROVIDER_CLIENT_PATH = '/__test-wallet-provider/client';
+const TEST_PROVIDER_CLIENT_PATH = '/__test-wallet-provider/client';
 
 type Post = (path: string, body: unknown) => Promise<{ status: number; body: unknown } | null>;
 

@@ -8,7 +8,7 @@ export type SignUpAccepted = z.infer<typeof signUpAcceptedSchema>;
 /** `auth.signUpConfirm`: the first session, and which account type was chosen so business accounts go to verification. */
 export const signUpConfirmedSchema = sessionSchema.extend({ accountType: z.enum(['individual', 'business']) });
 
-export const ACCOUNT_TYPES = ['individual', 'business'] as const;
+const ACCOUNT_TYPES = ['individual', 'business'] as const;
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
 export type Channel = 'email' | 'phone';
 
@@ -57,7 +57,7 @@ export function todayIso(now = new Date()): string {
 }
 
 /** The refusals the sign-up page words itself. Anything else falls back to the shared failure card. */
-export const SIGN_UP_CODES = [
+const SIGN_UP_CODES = [
   'identity.registration_closed',
   'identity.registration_open_unset',
   'identity.signup_unwired',
