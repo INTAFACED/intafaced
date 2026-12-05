@@ -22,6 +22,8 @@ import {
   renderPattern,
   toolingTestsOf,
 } from './pre-push-changed.mjs';
+// Read off the module, not imported by name, so this file loads on the code before #13254 and its tests fail there by assert.
+import * as prePushChanged from './pre-push-changed.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const readJson = (f) => JSON.parse(readFileSync(join(ROOT, f), 'utf8'));
@@ -164,7 +166,7 @@ test('the parts picked are those that show what the change touches, rarer pieces
 const BUILDER = Object.fromEntries(Object.entries(process.env).filter(([k]) => !['CI', 'GITHUB_ACTIONS', 'NODE_TEST_CONTEXT'].includes(k)));
 function plant(
   prettier,
-  { copy = [], base = {}, change = { 'notes.md': '# notes\n' }, branch = 'feat', gh, worktree = false, parser = false } = {},
+  { copy = [], base = {}, change = { 'notes.md': '# notes\n' }, branch = 'feat', gh, worktree = false, parser = false, bins = {} } = {},
 ) {
   const dir = mkdtempSync(join(tmpdir(), 'pre-push-changed-'));
   const work = join(dir, 'work');
@@ -173,7 +175,7 @@ function plant(
   execFileSync('git', ['init', '-q', '-b', 'main', work]);
   git('config', 'user.email', 't@example.invalid');
   git('config', 'user.name', 't');
-  for (const f of ['.githooks/pre-push', 'tooling/scripts/pre-push-changed.mjs', ...copy]) {
+  for (const f of ['.githooks/pre-push', 'tooling/scripts/pre-push-changed.mjs', 'tooling/scripts/local-jobs.mjs', ...copy]) {
     mkdirSync(dirname(join(work, f)), { recursive: true });
     copyFileSync(join(ROOT, f), join(work, f));
   }
@@ -196,6 +198,11 @@ function plant(
   mkdirSync(join(work, 'node_modules', '.bin'), { recursive: true });
   writeFileSync(join(work, 'node_modules', '.bin', 'prettier'), `#!/bin/sh\n${prettier}\n`);
   chmodSync(join(work, 'node_modules', '.bin', 'prettier'), 0o755);
+  for (const [f, text] of Object.entries(bins)) {
+    mkdirSync(dirname(join(work, f)), { recursive: true });
+    writeFileSync(join(work, f), `#!/bin/sh\n${text}\n`);
+    chmodSync(join(work, f), 0o755);
+  }
   if (parser) symlinkSync(realpathSync(join(ROOT, 'node_modules/oxc-parser')), join(work, 'node_modules/oxc-parser'));
   git('checkout', '-q', '-b', branch);
   put(change);
@@ -210,6 +217,13 @@ function plant(
     writeFileSync(join(dir, 'bin', 'gh'), `#!/bin/sh\necho "$*" >> "${join(dir, 'gh-calls')}"\n${gh}\n`);
     chmodSync(join(dir, 'bin', 'gh'), 0o755);
     env.PATH = `${join(dir, 'bin')}:${process.env.PATH}`;
+  }
+  // A planted `pnpm` (the test checks' turbo build), first on the PATH: the packages build from nothing here.
+  if (bins['node_modules/.bin/turbo'] !== undefined) {
+    mkdirSync(join(dir, 'pnpm-bin'));
+    writeFileSync(join(dir, 'pnpm-bin', 'pnpm'), '#!/bin/sh\nexit 0\n');
+    chmodSync(join(dir, 'pnpm-bin', 'pnpm'), 0o755);
+    env.PATH = `${join(dir, 'pnpm-bin')}:${env.PATH ?? process.env.PATH}`;
   }
   const push = () => {
     const r = spawnSync('git', ['push', 'origin', `HEAD:refs/heads/${branch}`], { cwd: work, encoding: 'utf8', env });
@@ -486,6 +500,197 @@ test('a push that changes a tooling file runs its own test, and a red one refuse
     const r = green.push();
     assert.equal(r.code, 0, r.out);
     assert.match(r.out, /tooling tests pass/);
+  } finally {
+    green.done();
+  }
+});
+
+// vitest 4's own reports, as `vitest run` prints them (a 100 ms limit standing in for the 5 s one), each cut to what is read.
+const VITEST_HEAD = ' RUN  v4.1.12 /work/apps/customer\n\n';
+const timedOut = (name) =>
+  ` FAIL  src/app/recorded-calls.test.ts > recorded calls > ${name}\nError: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".\n ❯ src/app/recorded-calls.test.ts:3:3\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n`;
+const found = (name) =>
+  ` FAIL  src/app/recorded-calls.test.ts > recorded calls > ${name}\nAssertionError: expected [ Array(1) ] to deeply equal []\n\n- Expected\n+ Received\n\n- []\n+ [\n+   "src/pay/x.ts names bank spaces.list",\n+ ]\n\n ❯ src/app/recorded-calls.test.ts:4:112\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯\n\n`;
+const report = (failed, passed, blocks) =>
+  `${VITEST_HEAD}⎯⎯⎯⎯⎯⎯⎯ Failed Tests ${failed} ⎯⎯⎯⎯⎯⎯⎯\n\n${blocks.join('')}\n Test Files  1 failed (1)\n      Tests  ${failed} failed${passed ? ` | ${passed} passed` : ''} (${failed + passed})\n   Duration  247ms\n`;
+const NAMES = 'no app source names one by its module and path';
+const VITEST_REPORTS = {
+  timeout: report(1, 1, [timedOut(NAMES)]),
+  twoTimeouts: report(2, 0, [timedOut(NAMES), timedOut('no hand schema')]),
+  found: report(1, 0, [found(NAMES)]),
+  timeoutAndFound: report(2, 0, [timedOut('slow'), found(NAMES)]),
+  // A test that throws vitest's words itself: no hint follows.
+  thrownTimeoutWords: report(1, 0, [
+    ` FAIL  src/app/recorded-calls.test.ts > throws\nError: Test timed out in 5000ms.\n ❯ src/app/recorded-calls.test.ts:2:54\n\n`,
+  ]),
+  hookTimeout: `${VITEST_HEAD}⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/app/recorded-calls.test.ts > recorded calls\nError: Hook timed out in 100ms.\nIf this is a long-running hook, pass a timeout value as the last argument or configure it globally with "hookTimeout".\n\n Test Files  1 failed (1)\n      Tests  1 skipped (1)\n`,
+  loadFailed: `${VITEST_HEAD}⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/app/recorded-calls.test.ts [ src/app/recorded-calls.test.ts ]\nError: Cannot find module '@intafaced/contracts/procedure-registry'\n\n Test Files  1 failed (1)\n      Tests  no tests\n`,
+  timeoutAndUnhandled: `${report(1, 1, [timedOut(NAMES)])}\n⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯\nTypeError: x is not a function\n`,
+  timeoutButMiscounted: report(2, 0, [timedOut(NAMES)]),
+  noReport: 'Error: ENOMEM: not enough memory\n',
+};
+
+test("a test check that failed only by vitest's per-test timeout found nothing; any other failure is a finding (#13254)", () => {
+  const { onlyTimedOut } = prePushChanged;
+  assert.equal(typeof onlyTimedOut, 'function', 'pre-push-changed.mjs reads no vitest report for a timeout alone');
+  assert.equal(onlyTimedOut(VITEST_REPORTS.timeout), true);
+  assert.equal(onlyTimedOut(VITEST_REPORTS.twoTimeouts), true);
+  assert.equal(onlyTimedOut(`\u001b[31m${VITEST_REPORTS.timeout}\u001b[39m`), true);
+  for (const real of [
+    'found',
+    'timeoutAndFound',
+    'thrownTimeoutWords',
+    'hookTimeout',
+    'loadFailed',
+    'timeoutAndUnhandled',
+    'timeoutButMiscounted',
+    'noReport',
+  ])
+    assert.equal(onlyTimedOut(VITEST_REPORTS[real]), false, real);
+  assert.equal(onlyTimedOut(''), false);
+  assert.equal(onlyTimedOut(undefined), false);
+});
+
+test('the recorded-calls check lets a push go when its test only timed out, and still refuses one when it finds a call (#13254)', () => {
+  const plantWith = (report) =>
+    plant('exit 0', {
+      base: { 'apps/customer/src/app/recorded-calls.test.ts': "it('scans', () => {});\n", 'apps/customer/src/x.ts': 'export {};\n' },
+      change: { 'apps/customer/src/x.ts': "export const x = 'a comment-only change';\n" },
+      bins: {
+        'node_modules/.bin/turbo': 'exit 0',
+        'apps/customer/node_modules/.bin/vitest': `cat <<'REPORT'\n${report}REPORT\nexit 1`,
+      },
+    });
+  const late = plantWith(VITEST_REPORTS.timeout);
+  try {
+    const r = late.push();
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /recorded calls TIMEOUT — its only failures were tests past vitest's own time limit/);
+    assert.doesNotMatch(r.out, /recorded calls failed — push refused/);
+    assert.doesNotMatch(r.out, /Fix: make each call named above/);
+  } finally {
+    late.done();
+  }
+  for (const name of ['found', 'timeoutAndFound', 'loadFailed']) {
+    const red = plantWith(VITEST_REPORTS[name]);
+    try {
+      const r = red.push();
+      assert.equal(r.code, 1, `${name}: ${r.out}`);
+      assert.match(r.out, /✖ recorded calls failed — push refused/, name);
+      assert.match(r.out, /Fix: make each call named above with api\.call\(RECORD, input\)/, name);
+    } finally {
+      red.done();
+    }
+  }
+});
+
+// project-state#4355: the rest of t3code's check:changed. Over 3-5 Dec 2026, 19 first pushes failed CI's typecheck and 26
+// a unit test that the builder had not run, each a CI round.
+test("a push's changed packages are typechecked and the vitest files beside its changed files run, never a database one", () => {
+  const workspaces = [
+    { dir: 'services/svc-x', json: { name: '@intafaced/svc-x', scripts: { typecheck: 'tsc', test: 'vitest run' } } },
+    {
+      dir: 'apps/customer',
+      json: { name: '@intafaced/customer', scripts: { typecheck: 'tsc', test: 'node ../../tooling/vitest/run-all.mjs vite.config.ts' } },
+    },
+    { dir: 'packages/untouched', json: { name: '@intafaced/untouched', scripts: { typecheck: 'tsc', test: 'vitest run' } } },
+  ];
+  const folders = {
+    'services/svc-x/src': ['a.ts', 'a.test.ts', 'a.pg.test.ts', 'a.db.test.ts', 'ab.test.ts', 'b.ts'],
+    'apps/customer/src/screens': ['Row.tsx', 'Row.render.test.tsx', 'row-copy.ts'],
+  };
+  const changed = ['services/svc-x/src/a.ts', 'services/svc-x/src/b.ts', 'apps/customer/src/screens/Row.tsx', 'apps/customer/README.md'];
+  const checks = plan({
+    changed,
+    present: changed,
+    formatExts: [],
+    registries: [],
+    has: all,
+    workspaces,
+    siblings: (d) => folders[d] ?? [],
+    jobs: 2,
+  });
+  const typecheck = checks.find((c) => c.id === 'typecheck');
+  assert.deepEqual(typecheck.cmd, [
+    'node_modules/.bin/turbo',
+    'run',
+    'typecheck',
+    '--output-logs=errors-only',
+    '--concurrency=2',
+    '--filter=@intafaced/svc-x',
+    '--filter=@intafaced/customer',
+  ]);
+  assert.match(typecheck.fix, /^fix each type error named above; check again: pnpm turbo run typecheck --filter=@intafaced\/svc-x/);
+  const units = checks.filter((c) => c.id.startsWith('unit tests'));
+  assert.deepEqual(
+    units.map((c) => [c.id, c.cwd, c.build, ...c.cmd]),
+    [
+      ['unit tests (@intafaced/svc-x)', 'services/svc-x', '@intafaced/svc-x', 'node_modules/.bin/vitest', 'run', 'src/a.test.ts'],
+      [
+        'unit tests (@intafaced/customer)',
+        'apps/customer',
+        '@intafaced/customer',
+        'node_modules/.bin/vitest',
+        'run',
+        'src/screens/Row.render.test.tsx',
+      ],
+    ],
+  );
+  // A changed test file runs itself; a database one is CI's; without this worktree's install nothing runs; unset, turbo keeps its own concurrency.
+  const only = (files, has = all, jobs = null) =>
+    plan({ changed: files, present: files, formatExts: [], registries: [], has, workspaces, siblings: (d) => folders[d] ?? [], jobs });
+  assert.deepEqual(
+    only(['services/svc-x/src/ab.test.ts'])
+      .find((c) => c.id.startsWith('unit tests'))
+      .cmd.slice(2),
+    ['src/ab.test.ts'],
+  );
+  assert.ok(!only(['services/svc-x/src/a.pg.test.ts']).some((c) => c.id.startsWith('unit tests')));
+  assert.deepEqual(
+    only(['services/svc-x/src/a.ts'], (f) => !f.startsWith('node_modules/') && !f.includes('/node_modules/')),
+    [],
+  );
+  assert.ok(
+    !only(['services/svc-x/src/a.ts'])
+      .find((c) => c.id === 'typecheck')
+      .cmd.some((a) => a.startsWith('--concurrency')),
+  );
+  assert.ok(!only(['apps/customer/README.md']).some((c) => c.id === 'typecheck' || c.id.startsWith('unit tests')));
+});
+
+test('a push whose changed package fails its typecheck or a test beside the change is refused, each named with its fix; a clean one goes through', () => {
+  const plantWith = (turbo, vitest) =>
+    plant('exit 0', {
+      base: {
+        'services/svc-x/package.json': JSON.stringify({ name: '@intafaced/svc-x', scripts: { typecheck: 'tsc', test: 'vitest run' } }),
+        'services/svc-x/src/a.ts': 'export const a = 1;\n',
+        'services/svc-x/src/a.test.ts': "it('a', () => {});\n",
+      },
+      change: { 'services/svc-x/src/a.ts': "export const a = 'one';\n" },
+      bins: { 'node_modules/.bin/turbo': turbo, 'services/svc-x/node_modules/.bin/vitest': vitest },
+    });
+  const red = plantWith(
+    'case "$*" in *typecheck*) echo "@intafaced/svc-x:typecheck: src/a.ts(1,14): error TS2322: planted"; exit 1;; esac; exit 0',
+    'echo "FAIL  src/a.test.ts > a: planted"; exit 1',
+  );
+  try {
+    const r = red.push();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /✖ typecheck failed — push refused/);
+    assert.match(r.out, /error TS2322: planted/);
+    assert.match(r.out, /Fix: fix each type error named above; check again: pnpm turbo run typecheck --filter=@intafaced\/svc-x/);
+    assert.match(r.out, /✖ unit tests \(@intafaced\/svc-x\) failed — push refused/);
+    assert.match(r.out, /FAIL {2}src\/a\.test\.ts > a: planted/);
+    assert.match(r.out, /check again: pnpm --filter @intafaced\/svc-x exec vitest run src\/a\.test\.ts/);
+  } finally {
+    red.done();
+  }
+  const green = plantWith('exit 0', 'exit 0');
+  try {
+    const r = green.push();
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /typecheck pass/);
+    assert.match(r.out, /unit tests \(@intafaced\/svc-x\) pass/);
   } finally {
     green.done();
   }
