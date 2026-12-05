@@ -514,6 +514,12 @@ export async function countJobs(runs, jobsOf) {
  * A touched file no finished run on the head ran fails the seal and is named, with the runs by hand on `branch`
  * (the pull request's head branch) that run just those and each start (dispatchCommands). A run still going holds it, a
  * cancelled or skipped run says nothing, and a report or verdict that can't be read fails closed.
+ * A touched run file with no journey steps (a look sweep, `registry-blockers.pw.mjs`) is covered only by a run that ran
+ * it clean, or by runs whose every red test in it fails the same way on main's newest finished full run that this head
+ * contains (`mainRunTests()`: sameFailure, sealPull): a test main's own run already fails the same way holds no pull request
+ * (project-state decision PR #3859).
+ * A test that passes there, isn't there (new), or fails another way (changed) still holds the file. (#13228's seal run
+ * 47496144452 held it on registry-blockers.pw.mjs, whose 12 red tests main's run 47491344458 failed the same way.)
  */
 export async function judgeTouchedRun({
   sha,
@@ -528,6 +534,7 @@ export async function judgeTouchedRun({
   named = null,
   branch = null,
   carried = [],
+  mainRunTests = null,
 }) {
   const why = `it touches ${files.length} journey file(s) (${files.slice(0, 5).join(', ')}${files.length > 5 ? `, ${files.length - 5} more` : ''})${reach?.length ? `, by the touched-journeys map (${reach.slice(0, 3).join('; ')}${reach.length > 3 ? `; ${reach.length - 3} more` : ''})` : ''}${named ? `, because ${named}` : ''}`;
   // Only the files no finished run on the head ran, in runs that each start (dispatchBatches: GitHub refuses a run whose
@@ -663,6 +670,53 @@ export async function judgeTouchedRun({
     for (const f of covered) left.delete(f);
     if (covered.length) read.push(`${where} ran ${covered.join(', ')} clean`);
   }
+  // A step-less run file every run here ran with only reds main has too (judgeTouchedRun's doc).
+  const own = [];
+  const stepLess = [...left].filter((f) => reps.some(({ rep }) => rep.runTests?.[f]));
+  if (stepLess.length) {
+    let ref;
+    try {
+      ref = mainRunTests ? await mainRunTests() : { none: 'no run on main was read' };
+    } catch (e) {
+      ref = { none: `main's run couldn't be read (${e.message})` };
+    }
+    for (const f of stepLess) {
+      const onMain = ref.runTests?.[f];
+      if (!onMain) {
+        read.push(`${f}'s red tests count: ${ref.none ?? `main's run ${ref.at} didn't run ${f}`}`);
+        continue;
+      }
+      const mine = [];
+      const inherited = new Set();
+      for (const { rep, where } of reps)
+        for (const [title, x] of Object.entries(rep.runTests?.[f] ?? {}))
+          if (x === 'passed') continue;
+          else if (sameFailure(onMain[title], x)) inherited.add(title);
+          else
+            mine.push(
+              `${title} (${where}: ${printable(x.first).slice(0, 160)}; ${onMain[title] === undefined ? 'not on main' : onMain[title] === 'passed' ? 'passes on main' : 'fails another way on main'})`,
+            );
+      if (mine.length) {
+        own.push(`${f}: ${mine.slice(0, 5).join('; ')}${mine.length > 5 ? `; ${mine.length - 5} more` : ''}`);
+        continue;
+      }
+      left.delete(f);
+      read.push(
+        `${f} ran, and each of its ${inherited.size} red test(s) fails the same way on main's run ${ref.at}, which this head contains, so it is inherited: ${[...inherited].slice(0, 5).join('; ')}${inherited.size > 5 ? `; ${inherited.size - 5} more` : ''}`,
+      );
+    }
+  }
+  if (own.length)
+    return {
+      ok: false,
+      state: 'fail',
+      kinds: ['yours'],
+      lines: [
+        `touched journeys: ${why}; tests in run files with no journey steps fail on this head and not the same way on main's newest finished full run it contains: ${own.join(' / ')}`,
+        ...read.map((l) => `touched journeys: ${l}`),
+        ...passedOver,
+      ],
+    };
   if (!left.size) return { ok: true, state: 'pass', lines: [`touched journeys: ${why}; ${read.join('; ')}`, ...passedOver] };
   return {
     ok: false,
@@ -824,8 +878,8 @@ export function makeIo(repo, token) {
       const names = execFileSync('unzip', ['-Z1', zip], { maxBuffer: 16 * 2 ** 20, encoding: 'utf8' }).split('\n');
       if (!names.includes('report.json')) return { none: `artifact ${art.id} holds no report.json` };
       const text = execFileSync('unzip', ['-p', zip, 'report.json'], { maxBuffer: 256 * 2 ** 20, encoding: 'utf8' });
-      const { states, files, ran } = readReport(JSON.parse(text));
-      return { states, files, ran, artifact: art.id, beta: betaOfArtifact(zip) };
+      const { states, files, ran, runTests } = readReport(JSON.parse(text));
+      return { states, files, ran, runTests, artifact: art.id, beta: betaOfArtifact(zip) };
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -1639,7 +1693,7 @@ export async function mainReference({ repo, mainRuns, contains, reportOf, verdic
     const v = await verdictOf(rep, r);
     if (v.missing?.length) continue;
     const problems = v.red.filter((x) => x.step === '(input)').map((x) => x.why);
-    return { run: r, red: new Map(v.red.map((x) => [x.step, x.why])), lastPass: v.lastPass ?? {}, problems };
+    return { run: r, red: new Map(v.red.map((x) => [x.step, x.why])), lastPass: v.lastPass ?? {}, problems, runTests: rep.runTests ?? {} };
   }
   return null;
 }
@@ -1852,6 +1906,17 @@ async function splitOrAll(inherited, red, run) {
     return { blocking: red, passed: [], notes: [`which reds main already had couldn't be read (${e.message}), so every red counts`] };
   }
 }
+/**
+ * Whether a head's failed test in a run file with no journey steps (`head`, journey-verdict.mjs failureOf) fails the same
+ * way on main (`main`, the same test there): main failed it too, with the same status and first error line, and every
+ * changed line of its expect diff is one main's has, so a head that fails it no worse matches and one that adds a line
+ * (a new blocked registry row with no entry) does not.
+ */
+export const sameFailure = (main, head) =>
+  Boolean(main && main !== 'passed' && head && head !== 'passed') &&
+  main.status === head.status &&
+  main.first === head.first &&
+  head.diff.every((l) => main.diff.includes(l));
 /** The lines that name each red passed over as inherited, and the main run it was read against. */
 export const inheritedLines = (split) => [
   ...split.notes,
@@ -2205,18 +2270,32 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
   let issues;
   // `full`: the pull request runs its bounded set (pullPick's `bounded`, where a full run stood before 20 Nov 2026), the
   // only case where a red main tracks as its own is passed (mainsOwn).
+  // Main's newest finished full run that this head contains (mainReference), read once.
+  const inHistory = async () =>
+    (main ??= mainReference({
+      repo,
+      mainRuns: await io.mainRuns(),
+      contains: (sha) => io.contains(sha, head),
+      reportOf,
+      verdictOf,
+    }));
+  // What that run's run files with no journey steps did, for the touched ones this head ran red (judgeTouchedRun). A pull
+  // request that changes the journey stack's shared setup reaches every test, so every red counts, as splitInherited says.
+  const mainRunTests = async () => {
+    if (touches.shared) return { none: "this pull request changes the journey stack's shared setup, so every red counts" };
+    if (!io.mainRuns) return { none: "main's runs can't be read here" };
+    const ref = await inHistory();
+    if (!ref) return { none: "no finished full run on main is in this head's history" };
+    const at = `${ref.run.id} on ${String(ref.run.head_sha).slice(0, 10)}`;
+    if (ref.problems.length) return { none: `main's run ${at} has unreadable inputs (${ref.problems[0]})` };
+    return { at, runTests: ref.runTests ?? {} };
+  };
   const inheritedFor = (full) =>
     io.mainRuns
       ? async (red) =>
           splitInherited({
             red,
-            main: await (main ??= mainReference({
-              repo,
-              mainRuns: await io.mainRuns(),
-              contains: (sha) => io.contains(sha, head),
-              reportOf,
-              verdictOf,
-            })),
+            main: await inHistory(),
             // Only when none of main's runs is in the head's history (splitInherited).
             latest: (await main)
               ? null
@@ -2266,6 +2345,7 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
           named: reach.named,
           branch: pull.head?.ref ?? null,
           carried: carry.heads,
+          mainRunTests,
         })
       : { ok: true, state: 'none', lines: [] };
   // An automatic revert merges only while main still needs it (revertSpent), whatever its own runs say.
