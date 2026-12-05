@@ -99,7 +99,7 @@ const sign = (a: Amount): -1 | 0 | 1 => compare(a, ZERO);
  * A fill that names the position before it (`positionBefore`, the venue's own) is believed over `startPosition` and
  * over what the fills before it added up to: where they differ (a position read taken at another moment than the fills,
  * or a fill the read left out), the market is set to the venue's position, and a trade then in progress is dropped
- * rather than paired across the gap; it is recorded again from the next time the market is flat (#13682).
+ * rather than paired across the gap; it is recorded again from the next time the market is flat .
  */
 export function roundTrips(fills: readonly UserVenueFill[], startPosition: ReadonlyMap<string, Amount>): RoundTrip[] {
   const ordered = [...fills].sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime());

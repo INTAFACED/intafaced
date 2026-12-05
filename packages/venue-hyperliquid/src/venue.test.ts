@@ -1794,7 +1794,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       [`${NOW}:ETH:9001`, 'taker', a('0.35'), a('0.05'), null, '0xaa'],
       [`${NOW + 1}:ETH:9002`, 'maker', a('0.1'), ZERO, a('50'), null],
     ]);
-    // The venue's signed position before each fill, which the trade journal pairs from (#13682).
+    // The venue's signed position before each fill, which the trade journal pairs from.
     expect(fills.map((f) => f.positionBefore)).toEqual([ZERO, a('0.5')]);
   });
 

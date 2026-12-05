@@ -265,7 +265,7 @@ describe('trade journal: round trips from the venue fills', () => {
 });
 
 /*
- * #13682, as seen on the hosted beta: one market, several positions in a row, each opened and closed across several
+ * As seen on the hosted beta: one market, several positions in a row, each opened and closed across several
  * fills, beside a trade on another market; a short closed by its own take-profit in two pieces. Each fill names the
  * venue's position before it (`positionBefore`), as the venue's own fills do.
  *   ETH long 0.05: buy 0.02 @ 2000 (04:32), buy 0.03 @ 2001 (04:33), sell 0.05 @ 2010 (04:40, realised 0.48)

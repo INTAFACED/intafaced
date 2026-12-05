@@ -58,7 +58,7 @@ export interface TradeJournalStore {
    * Keep each trade once, keyed by its first fill. A trade kept with its candles or its funding missing is replaced when
    * `trades` holds it complete (`journalTradeComplete`); a complete one is never changed while its fills stay the same.
    * A kept trade that shares a fill with one of `trades` but is not it, fill for fill, was paired wrongly when it was
-   * kept: it is replaced by the one in `trades` (same first fill) or dropped, with its replay (#13682).
+   * kept: it is replaced by the one in `trades` (same first fill) or dropped, with its replay.
    */
   keep(book: JournalBook, trades: readonly JournalTradeFigures[], at: Date): Promise<void>;
   /** The kept trades closed at or after `since`, newest closed first, at most `limit`. */
@@ -76,7 +76,7 @@ const sameFills = (a: readonly string[], b: readonly string[]) => a.length === b
  * fill. A fill belongs to one closed trade (a flipping fill to the two it splits between, each named in both), so a kept
  * trade overlapping a newly worked one under another pairing is the wrong one.
  */
-export function supersededBy(
+function supersededBy(
   trades: readonly Pick<JournalTradeFigures, 'tradeId' | 'fillIds'>[],
   kept: readonly Pick<JournalTradeFigures, 'tradeId' | 'fillIds'>[],
 ): string[] {
