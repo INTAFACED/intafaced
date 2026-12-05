@@ -728,7 +728,7 @@ async function main() {
   for (const r of late)
     console.log(
       r.testLimit
-        ? `changed-file checks: ${r.c.id} TIMEOUT — its only failures were tests past vitest's own time limit (a busy machine), not a finding; the push goes on and CI judges it`
+        ? `changed-file checks: ${r.c.id} TIMEOUT — its only failures were tests past their time limit (a busy machine), not a finding; the push goes on and CI judges it`
         : `changed-file checks: ${r.c.id} TIMEOUT after ${limitSeconds}s — stopped; the push goes on and CI judges it`,
     );
   console.log(`changed-file checks: ${results.map((r) => `${r.c.id} ${r.verdict}${r.took ? ` ${r.took}s` : ''}`).join(', ')} (${took}s)`);

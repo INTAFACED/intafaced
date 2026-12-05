@@ -579,7 +579,7 @@ test('the recorded-calls check lets a push go when its test only timed out, and 
   try {
     const r = late.push();
     assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /recorded calls TIMEOUT — its only failures were tests past vitest's own time limit/);
+    assert.match(r.out, /recorded calls TIMEOUT — its only failures were tests past their time limit/);
     assert.doesNotMatch(r.out, /recorded calls failed — push refused/);
     assert.doesNotMatch(r.out, /Fix: make each call named above/);
   } finally {
