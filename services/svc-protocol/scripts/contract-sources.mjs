@@ -347,6 +347,15 @@ export const SUITES = [
     sources: ['test/TestBridgeToken.sol'],
   },
   {
+    name: 'pq-account',
+    expect: 'compiles',
+    /**
+     * J-wallet-27 — the person's own post-quantum account and the factory that makes one per wallet from that wallet's
+     * signature. Own suite so no other suite's change stales this bytecode.
+     */
+    sources: ['pq/PqAccount.sol'],
+  },
+  {
     name: 'rwa',
     expect: 'compiles',
     /**

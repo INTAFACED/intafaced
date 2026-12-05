@@ -44,6 +44,7 @@ import { PANEL_WORDS, PanelGallery } from './PanelGallery';
 import { useLayoutsDesk } from './layouts-book';
 import { dropBox, measurePanels, settlePanels } from './desk-settle';
 import { BookColumn, PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from './PerpsChart';
+import { useLeaving } from './leaving';
 import { askedToOpen, usePopover } from './popover';
 import { PLACE_PANEL, useDeskPlace } from './places';
 import { PanelKeysProvider } from './panel-keys';
@@ -232,9 +233,25 @@ export function PerpsFrame(parts: DeskParts) {
     }),
   );
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => panelKey(e, layer.current));
-  useTradingKeys(parts.keys);
+  const [inUse, setInUse] = useState<string | null>(null);
+  const markInUse = (e: Event) => {
+    const box = e.target instanceof Element ? e.target.closest<HTMLElement>('.pd-box[data-box]') : null;
+    const panel = box ? desk.panels.find((one) => boxKey(one) === box.dataset.box) : undefined;
+    if (panel && KEY_PANELS.includes(panel.type)) setInUse(boxKey(panel));
+  };
+  useEventListener(typeof window === 'undefined' ? null : window, 'pointerover', markInUse);
+  useEventListener(typeof window === 'undefined' ? null : window, 'focusin', markInUse);
+  const inUsePanel = desk.panels.find((one) => boxKey(one) === inUse && KEY_PANELS.includes(one.type));
+  const keyMarket = inUsePanel
+    ? (parts.perps.find((m) => m.symbol === marketOf(desk, inUsePanel, deskMarket).symbol) ?? parts.market)
+    : parts.market;
+  useTradingKeys({
+    ...parts.keys,
+    trade: (side, type) => parts.keys.trade(side, type, keyMarket),
+    holdFlatten: () => parts.keys.holdFlatten(keyMarket.symbol),
+  });
   useSearchKey(layer);
-  const placeOf = (panel: DeskPanel) => boxOf(ticket.open && panel === order ? 'ticket-away' : boxKey(panel));
+  const placeOf = (panel: DeskPanel) => boxOf(ticket.drawn && panel === order ? 'ticket-away' : boxKey(panel));
   const settle = (next: DeskWorkspaceV2) => {
     const before = measurePanels(layer.current);
     flushSync(() => setDesk(next));
@@ -300,6 +317,7 @@ export function PerpsFrame(parts: DeskParts) {
                 />
               }
               layer={layer}
+              keyMarket={keyMarket.symbol}
             />
             {!wide && tree ? (
               <div className="pd-phone-tabs" data-lit-segmented="tabs">
@@ -359,6 +377,7 @@ export function PerpsFrame(parts: DeskParts) {
               </Button>
             </p>
           ) : null}
+          {tree && !wide && parts.ticker ? <div className="pd-phone-ticker">{parts.ticker}</div> : null}
           {tree && !wide ? (
             <div className="pd-frame pd-phone" data-testid="perps-frame" data-tab={tab}>
               {tabs.map((one) => (
@@ -460,6 +479,7 @@ function usePanelBoxes() {
   return (key: string) => {
     const box = boxes.get(key) ?? document.createElement('div');
     box.className = 'pd-box';
+    box.dataset.box = key;
     boxes.set(key, box);
     return box;
   };
@@ -499,24 +519,32 @@ type Keyed = { back: HTMLElement | null; focusFirst: boolean; first: HTMLButtonE
  * The widget keys (S08): Shift with an arrow moves the focus to the next panel on the desk (↓ or →) or the one before
  * (↑ or ←), in reading order, round from the last to the first. It only moves the focus and presses nothing; not with
  * Alt, Ctrl or ⌘ held, nor while the person is typing in a field.
+ *
+ * The focus lands on the panel itself (its labelled section), never on a control inside it: a panel whose first control
+ * was a text field (the chart's market search) kept every later press, since a key in a field is the field's, and one
+ * whose first control was a menu key (the account panel's ⋮) opened its menu on the next press (issue 13363). Tab goes on
+ * from the panel into its controls. The order is each panel's place with its column unscrolled, since moving to the panel
+ * below a column's window scrolls that column.
  */
 export function panelKey(e: KeyboardEvent, room: HTMLElement | null) {
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
   if (!step || !e.shiftKey || e.altKey || e.metaKey || e.ctrlKey || typing(e.target) || !room) return;
   const panels = [...room.querySelectorAll<HTMLElement>('[data-panel]')]
-    .map((el) => ({ el, at: el.getBoundingClientRect() }))
-    .sort((a, b) => a.at.top - b.at.top || a.at.left - b.at.left)
+    .map((el) => ({
+      el,
+      at: el.getBoundingClientRect(),
+      unscrolledTop: el.getBoundingClientRect().top + (el.closest('.pd-column')?.scrollTop ?? 0),
+    }))
+    .sort((a, b) => a.unscrolledTop - b.unscrolledTop || a.at.left - b.at.left)
     .map(({ el }) => el);
   if (panels.length === 0) return;
   e.preventDefault();
   const now = panels.findIndex((el) => el.contains(document.activeElement));
-  const next = panels[now === -1 ? (step > 0 ? 0 : panels.length - 1) : (now + step + panels.length) % panels.length]!;
-  const inside = next.querySelector<HTMLElement>(FOCUSABLE);
-  if (inside) return inside.focus();
+  const slot = panels[now === -1 ? (step > 0 ? 0 : panels.length - 1) : (now + step + panels.length) % panels.length]!;
+  const next = slot.querySelector<HTMLElement>('section[aria-label]') ?? slot;
   next.tabIndex = -1;
   next.focus();
 }
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
 
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
@@ -539,6 +567,56 @@ function fitToWindow(el: HTMLDivElement | null) {
   const watch = new ResizeObserver(fit);
   watch.observe(document.documentElement);
   return () => watch.disconnect();
+}
+
+/**
+ * The layout strip uses the bar's free room before it hides a tab, and a mouse wheel reaches the hidden ones (issue
+ * 13360). The bar centres the venue's name between two equal columns while the tabs and the bar's keys each fit their
+ * half; when either needs more, `data-tabs-first` gives the tabs every pixel the name and the keys leave (frame.css).
+ * Centred, the tabs need more when the strip runs past its edge; given the room first, they take their whole width (a
+ * fit-content column) plus whatever still runs past, so the choice never flips back and forth. A wheel turned up or down
+ * over a strip that runs past its edge moves it sideways.
+ */
+function fitLayoutStrip(strip: HTMLElement | null) {
+  const bar = strip?.closest<HTMLElement>('.topbar');
+  const left = strip?.closest<HTMLElement>('.topbar-left');
+  if (!strip || !bar || !left || typeof window === 'undefined') return;
+  const spanOfParts = (box: Element) => {
+    const parts = [...box.children].filter((part) => part.getClientRects().length > 0).map((part) => part.getBoundingClientRect());
+    return parts.length ? Math.max(...parts.map((one) => one.right)) - Math.min(...parts.map((one) => one.left)) : 0;
+  };
+  const fit = () => {
+    const style = getComputedStyle(bar);
+    if (style.display !== 'grid') return void bar.removeAttribute('data-tabs-first');
+    const name = bar.querySelector<HTMLElement>('.market-closed')?.offsetWidth ?? 0;
+    const keys = bar.querySelector<HTMLElement>('.topbar-right');
+    const gap = parseFloat(style.columnGap) || 0;
+    const half = (bar.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd) - name - 2 * gap) / 2;
+    const past = strip.scrollWidth - strip.clientWidth;
+    const tabs = bar.hasAttribute('data-tabs-first') ? left.getBoundingClientRect().width + past > half + 0.5 : past > 0.5;
+    bar.toggleAttribute('data-tabs-first', tabs || (keys ? spanOfParts(keys) : 0) > half + 0.5);
+  };
+  const wheel = (e: WheelEvent) => {
+    if (e.ctrlKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY) || strip.scrollWidth <= strip.clientWidth) return;
+    const unit = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? strip.clientWidth : 1;
+    const before = strip.scrollLeft;
+    strip.scrollLeft += e.deltaY * unit * (getComputedStyle(strip).direction === 'rtl' ? -1 : 1);
+    if (strip.scrollLeft !== before) e.preventDefault();
+  };
+  fit();
+  strip.addEventListener('wheel', wheel, { passive: false });
+  const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+  resized?.observe(bar);
+  const changed = typeof MutationObserver === 'undefined' ? null : new MutationObserver(fit);
+  changed?.observe(bar, { childList: true, subtree: true, characterData: true });
+  document.fonts?.addEventListener?.('loadingdone', fit);
+  return () => {
+    strip.removeEventListener('wheel', wheel);
+    resized?.disconnect();
+    changed?.disconnect();
+    document.fonts?.removeEventListener?.('loadingdone', fit);
+    bar.removeAttribute('data-tabs-first');
+  };
 }
 
 function scrollShownTabIntoStrip(key: HTMLButtonElement | null) {
@@ -618,9 +696,10 @@ function LayoutTabs({
     if (back === document.body || !back.isConnected) (document.activeElement as HTMLElement | null)?.blur();
     else back.focus();
   });
+  const presetsLeave = useLeaving(adding || null);
   return (
     <div className="pd-layouts">
-      <nav className="workspace-tabs lt-scroll-row" aria-label={t('Layouts')} data-testid="perps-layouts">
+      <nav className="workspace-tabs lt-scroll-row" aria-label={t('Layouts')} data-testid="perps-layouts" ref={fitLayoutStrip}>
         {state.layouts.map((one, i) => {
           const shown = one.id === state.active;
           return (
@@ -676,8 +755,16 @@ function LayoutTabs({
         >
           <DeskIcon name="plus" />
         </Button>
-        {adding ? (
-          <div id={popover} className="lo-panel lo-menu lo-presets" role="dialog" aria-label={t('New layout')} data-testid="perps-presets">
+        {presetsLeave.shown ? (
+          <div
+            id={popover}
+            className="lo-panel lo-menu lo-presets"
+            role="dialog"
+            aria-label={t('New layout')}
+            data-testid="perps-presets"
+            ref={presetsLeave.ref}
+            {...presetsLeave.marks}
+          >
             <Button
               ref={(el) => {
                 keyed.current.first = el;
@@ -783,6 +870,7 @@ function RenameDialog({ layout, close, rename }: { layout: PerpLayout; close: ()
           label={t('Layout name')}
           value={name}
           autoComplete="off"
+          data-autofocus
           error={words}
           onChange={(e) => {
             setName(e.target.value);
@@ -1001,6 +1089,7 @@ function LayoutPanel({
   panel,
 }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
+  const wide = useMediaQuery(WIDE);
   const tables = panel.settings.tables;
   const views: TableViews = {
     of: (table) => readTableView(tables, table),
@@ -1197,6 +1286,7 @@ function LayoutPanel({
             {parts.blotter}
             {totalsHere}
             {parts.header}
+            {wide ? parts.ticker : null}
             {parts.specs}
           </PanelKeysProvider>
         ) : panel.type === 'pnl' ? (
@@ -1263,6 +1353,9 @@ function LayoutPanel({
     </Panel>
   );
 }
+
+/** The panels whose market the trading keys act on while one is in use: the chart, the ladder and the asset panel. */
+const KEY_PANELS: readonly string[] = ['chart', 'depth', 'asset'];
 
 /**
  * The desk with an Account panel, for an address that asks for the trading account (`?open=account`, where `/trade/account`
@@ -1451,7 +1544,10 @@ function TopBar({
   tabs,
   gallery,
   layer,
+  keyMarket,
 }: {
+  /** The market the trading keys act on now, which the shortcuts sheet names. */
+  keyMarket: string;
   parts: DeskParts;
   alertsOpen: boolean;
   galleryOpen: boolean;
@@ -1517,7 +1613,7 @@ function TopBar({
           </Button>
           <DeskNews open={newsOpen} setOpen={setNewsOpen} />
           <span className="topbar-place" ref={barSlot.notices} />
-          <DeskSettingsKey container={layer} owner={parts.owner} />
+          <DeskSettingsKey container={layer} owner={parts.owner} keyMarket={keyMarket} />
           <Button
             tone="bare"
             className="topbar-icon"
