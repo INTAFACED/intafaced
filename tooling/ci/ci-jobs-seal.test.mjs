@@ -27,6 +27,7 @@ import {
   GATES_WAIT_POLLS,
   awaitGatesRerun,
   judgeWaitingOnGates,
+  RERUN_ROUNDS,
   rerunStaleGates,
   gateScripts,
   mainRuleScripts,
@@ -512,6 +513,27 @@ test('project-state#3820: the seal waits in its own job for the Doctrine gates j
   });
   assert.equal(waits, 0);
   assert.equal(refused.rules.ok, false);
+  // B-52: main changes a rule again during every re-run. RERUN_ROUNDS re-runs are waited for; one more is posted without
+  // waiting, so the seal ends red and that job's end starts it again. Before, the seal ended red with nothing re-run, and
+  // only a person re-running a job moved the pull request (CI run 47304765203's attempt 4, 50 minutes later).
+  let n = 0;
+  const posted = [];
+  const said = [];
+  const restless = await judgeWaitingOnGates({
+    judge: async () => ({
+      ci: pass,
+      money: pass,
+      model: pass,
+      rules: rulesVerdict({ run: ci, jobs: [first], changes: [{ ...later, sha: String(++n).padEnd(40, '0'), path: 'tooling/lint/' }] }),
+    }),
+    rerun: async (step) => (posted.push(step), `${RERAN} ${step.jobId} of CI run ${step.runId}`),
+    wait: async () => (waits++, { done: true, line: 'ended' }),
+    log: (l) => said.push(l),
+  });
+  assert.equal(restless.rules.ok, false);
+  assert.equal(posted.length, RERUN_ROUNDS + 1, said.join('\n'));
+  assert.equal(waits, RERUN_ROUNDS, 'the last re-run is not waited for');
+  assert.match(said.at(-1), /this seal ends here and that job's end starts it again/);
 });
 
 test('project-state#3820: awaitGatesRerun waits for the newest Doctrine gates job to be another job and finished', async () => {
