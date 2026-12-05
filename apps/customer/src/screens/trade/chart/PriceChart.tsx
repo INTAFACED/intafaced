@@ -225,7 +225,6 @@ export function PriceChart({
   const engine = useRef<Engine | null>(null);
   const chart = useRef<ChartApiLike | null>(null);
   const main = useRef<SeriesApi | null>(null);
-  const tickClearanceWatch = useRef<unknown>(null);
   const volume = useRef<SeriesApi | null>(null);
   const averages = useRef<SeriesApi[]>([]);
   const markers = useRef<{ setMarkers(markers: Marker[]): void } | null>(null);
@@ -276,14 +275,6 @@ export function PriceChart({
       // A colour token that reads empty (the page's styles not applied, as under a test DOM) would make the library throw
       // "Failed to parse color" outside any caller; with no colours there is nothing honest to draw, so the frame stays empty.
       if (hasEmptyColour(c)) return;
-      const clearance = tickClearance(
-        () => main.current,
-        AXIS_TYPE,
-        (formatter) => {
-          if (!closed) api?.applyOptions({ localization: { tickmarksPriceFormatter: formatter } });
-        },
-      );
-      tickClearanceWatch.current = clearance.primitive;
       api = lib.createChart(host.current, {
         autoSize: true,
         layout: {
@@ -296,10 +287,7 @@ export function PriceChart({
         },
         grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
         rightPriceScale: { borderVisible: false },
-        localization: {
-          timeFormatter: (seconds: number) => axisTime(seconds, zone.current),
-          tickmarksPriceFormatter: clearance.formatter,
-        },
+        localization: { timeFormatter: (seconds: number) => axisTime(seconds, zone.current) },
         timeScale: {
           borderVisible: false,
           timeVisible: true,
@@ -364,13 +352,22 @@ export function PriceChart({
     markers.current = null;
     lines.current = [];
     shown.current = null;
-    main.current = api.addSeries(lib[SERIES_KIND[mode]], {
+    const format = priceFormat(tickSize, language);
+    let own: SeriesApi | null = null;
+    const clearance = tickClearance(
+      () => (own && main.current === own ? own : null),
+      AXIS_TYPE,
+      format.formatter,
+      (tickmarksFormatter) => own?.applyOptions({ priceFormat: { ...format, tickmarksFormatter } }),
+    );
+    const clearOfTags = { ...format, tickmarksFormatter: clearance.formatter };
+    own = main.current = api.addSeries(lib[SERIES_KIND[mode]], {
       ...seriesColours(mode, c, ownColour()),
-      priceFormat: priceFormat(tickSize, language),
+      priceFormat: clearOfTags,
     });
-    if (tickClearanceWatch.current) main.current.attachPrimitive(tickClearanceWatch.current);
+    own.attachPrimitive(clearance.primitive);
     // The axis follows the first series on it (the averages were added first), so they carry the price format too.
-    averages.current.forEach((s) => s.applyOptions({ visible: !closesOnly(mode), priceFormat: priceFormat(tickSize, language) }));
+    averages.current.forEach((s) => s.applyOptions({ visible: !closesOnly(mode), priceFormat: clearOfTags }));
     if (host.current) handHost.current?.({ lib, chart: api, main: main.current, element: host.current, tickSize, symbol });
     setReady((n) => n + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps

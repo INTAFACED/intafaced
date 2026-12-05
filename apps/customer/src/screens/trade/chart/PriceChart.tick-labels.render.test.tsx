@@ -57,7 +57,7 @@ const CANDLES: Candle[] = Array.from({ length: 41 }, (_, i) => {
     h: String(close + 30),
     l: String(close - 30),
     c: String(close),
-    v: '1',
+    v: String(1_000 + i * 100),
     filled: false,
   };
 });
@@ -66,7 +66,7 @@ const frames = async (n = 6) => {
 };
 
 /** Draws the desk chart at 800 × 400 and returns the texts of one full paint after it settles. */
-async function drawn(orderLines: readonly ChartOrderLine[]) {
+async function drawn(orderLines: readonly ChartOrderLine[], withVolume = false) {
   let host: ChartHost | null = null;
   await act(async () =>
     root.render(
@@ -79,8 +79,8 @@ async function drawn(orderLines: readonly ChartOrderLine[]) {
         orderLines={orderLines}
         fills={[]}
         timeZone="UTC"
-        showVolume={false}
-        bare
+        showVolume={withVolume}
+        bare={!withVolume}
         labels={{ buy: 'Buy', sell: 'Sell', open: 'O', high: 'H', low: 'L', close: 'C', change: 'Chg', volume: 'Vol', chart: 'TEST chart' }}
         symbol="BTC-PERP"
         onHost={(next) => (host = next ?? host)}
@@ -115,5 +115,11 @@ describe('the desk chart price scale', () => {
     const clear = count(texts, '58,000.0');
     expect(clear).toBeGreaterThan(0);
     expect(count(texts, '57,600.0')).toBe(clear);
+  });
+
+  it('leaves the volume pane its own short labels, never written as prices', async () => {
+    const texts = await drawn([], true);
+    expect(texts.filter((text) => /^\d+K$/.test(text)).length).toBeGreaterThan(0);
+    expect(texts.filter((text) => /^\d,\d{3}\.0$/.test(text))).toEqual([]);
   });
 });

@@ -1,12 +1,14 @@
 /**
  * A price-scale tick label is never drawn under a price tag. The chart library (Lightweight Charts 5.2.1, the
  * vendored build) draws its tick labels first and its tags (the last price, each price line's label) over them, and hides
- * no tick label a tag covers, so a tag cut tick labels in half. The library's own seam for tick labels,
- * `localization.tickmarksPriceFormatter`, writes them here: each one is the series' own label, or blank where a tag sits.
+ * no tick label a tag covers, so a tag cut tick labels in half. The main series' own seam for its scale's tick labels,
+ * `priceFormat.tickmarksFormatter` (a custom price format's), writes them here: each one is the series' own price format,
+ * or blank where a tag sits. It is the series' own, not the chart-wide `localization.tickmarksPriceFormatter`, so every
+ * other scale (the volume's) keeps its own labels.
  *
  * The library writes tick labels again only when the scale moves, not when a tag does (a new last price, an order line
  * added). A primitive on the main series is told of every redraw; when the labels a tag covers have changed since they
- * were written, it has the library write them again.
+ * were written, it has the library write them again (applying the price format once more does).
  */
 import type { ChartSeries } from './chart-host';
 import { stackLabels, type StackedLabel } from './label-stack';
@@ -24,10 +26,7 @@ export function ticksUnderTags(ticks: readonly (number | null)[], tags: readonly
 }
 
 /** The parts of a series this reads, as the library hands them out. */
-export type TaggedSeries = Pick<
-  ChartSeries,
-  'options' | 'priceToCoordinate' | 'priceLines' | 'lastValueData' | 'priceFormatter' | 'getPane'
->;
+export type TaggedSeries = Pick<ChartSeries, 'options' | 'priceToCoordinate' | 'priceLines' | 'lastValueData' | 'getPane'>;
 
 /**
  * Where each of the main series' tags is drawn (its last price, each price line with an axis label), after the library
@@ -54,13 +53,15 @@ function tagRows(main: TaggedSeries, fontSize: number): number[] {
 }
 
 /**
- * The tick formatter to hand the chart (`localization.tickmarksPriceFormatter`) and the primitive to attach to each main
- * series it shows. `main` reads the series whose labels and tags the price scale shows; `rewrite` has the library write
- * its tick labels again (applying the formatter once more does), on the next frame, never inside the library's own redraw.
+ * The tick formatter for the main series' custom price format (`priceFormat.tickmarksFormatter`, on every series that
+ * shares its scale) and the primitive to attach to it. `main` reads the series whose tags the price scale shows; `format`
+ * writes one price as the series' price format does; `rewrite` has the library write the tick labels again (applying the
+ * price format once more does), on the next frame, never inside the library's own redraw.
  */
 export function tickClearance(
   main: () => TaggedSeries | null,
   fontSize: number,
+  format: (price: number) => string,
   rewrite: (formatter: (prices: number[]) => string[]) => void,
 ) {
   let written: { prices: readonly number[]; covered: string } | null = null;
@@ -70,9 +71,9 @@ export function tickClearance(
     return ticksUnderTags(rows, tagRows(series, fontSize), fontSize);
   };
   const formatter = (prices: number[]): string[] => {
+    const labels = prices.map(format);
     const series = main();
-    if (!series) return prices.map(String);
-    const labels = series.priceFormatter().formatTickmarks(prices);
+    if (!series) return labels;
     const under = covered(series, prices);
     written = { prices: [...prices], covered: under.join() };
     return labels.map((label, i) => (under[i] ? '' : label));

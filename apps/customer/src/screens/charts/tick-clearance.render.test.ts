@@ -32,15 +32,19 @@ interface Lib {
   };
   CandlestickSeries: unknown;
   LineSeries: unknown;
+  HistogramSeries: unknown;
 }
 
 let lib: Lib;
 let element: HTMLDivElement | null = null;
 let remove: (() => void) | null = null;
+/** Every text the library writes on a canvas. */
+let written: string[] = [];
 beforeAll(async () => {
-  // The test DOM has no canvas to draw on; what is read back needs none, so drawing goes nowhere.
+  // The test DOM has no canvas to draw on: each text written is kept, and every other drawing call goes nowhere.
   const nowhere: Record<string, unknown> = {
     measureText: () => ({ width: 10, actualBoundingBoxAscent: 5, actualBoundingBoxDescent: 5 }),
+    fillText: (text: string) => void written.push(text),
   };
   HTMLCanvasElement.prototype.getContext = function () {
     return new Proxy(nowhere, { get: (t, k: string) => (k in t ? t[k] : () => undefined), set: () => true });
@@ -58,6 +62,8 @@ const hex = (colour: string) => {
   const n = parseInt(/^#([0-9a-f]{6})$/i.exec(colour)?.[1] ?? '000000', 16);
   return [n >> 16, (n >> 8) & 255, n & 255, 1];
 };
+/** The main series' own price format: one decimal, as a market with a 0.1 tick. */
+const FORMAT = (price: number) => price.toFixed(1);
 const frames = async (n = 4) => {
   for (let i = 0; i < n; i += 1) await new Promise((done) => requestAnimationFrame(() => done(null)));
 };
@@ -68,11 +74,13 @@ async function deskChart() {
   document.body.append(element);
   let series: ReturnType<ReturnType<Lib['createChart']>['addSeries']> | null = null;
   let drawn: { prices: number[]; labels: string[] } = { prices: [], labels: [] };
+  const format = { type: 'custom', formatter: FORMAT, minMove: 0.1 };
   const { formatter, primitive } = tickClearance(
     () => series,
     13,
+    FORMAT,
     // Written again through the recording, so what the chart draws after a rewrite is read too.
-    () => chart.applyOptions({ localization: { tickmarksPriceFormatter: recording } }),
+    () => series?.applyOptions({ priceFormat: { ...format, tickmarksFormatter: recording } }),
   );
   const recording = (prices: number[]) => {
     const labels = formatter(prices);
@@ -83,10 +91,9 @@ async function deskChart() {
     width: 800,
     height: 400,
     layout: { colorParsers: [hex], fontSize: 13 },
-    localization: { tickmarksPriceFormatter: recording },
   });
   remove = () => chart.remove();
-  series = chart.addSeries(lib.CandlestickSeries, { priceFormat: { type: 'price', precision: 1, minMove: 0.1 } });
+  series = chart.addSeries(lib.CandlestickSeries, { priceFormat: { ...format, tickmarksFormatter: recording } });
   series.attachPrimitive(primitive);
   const start = 1_700_000_000;
   series.setData(
@@ -101,15 +108,20 @@ async function deskChart() {
 }
 
 describe('the price scale on the real chart', () => {
-  it('keeps drawing while an indicator line is added to the chart, on the price scale and in a pane of its own', async () => {
+  it('keeps drawing while an indicator line and a volume pane are added, and the volume scale keeps its own labels', async () => {
     const { chart, series, read, start } = await deskChart();
     const points = Array.from({ length: 41 }, (_, i) => ({ time: start + i * 60, value: 57_500 + i * 10 }));
+    const volumes = Array.from({ length: 41 }, (_, i) => ({ time: start + i * 60, value: 1_000 + i * 100 }));
     expect(() => chart.addSeries(lib.LineSeries, { lastValueVisible: true }).setData(points)).not.toThrow();
-    expect(() => chart.addSeries(lib.LineSeries, { lastValueVisible: true }, 1).setData(points)).not.toThrow();
+    expect(() => chart.addSeries(lib.HistogramSeries, { priceFormat: { type: 'volume' } }, 1).setData(volumes)).not.toThrow();
+    written = [];
     await frames();
+    // The volume scale writes its own short figures (4K), never the price format's (4000.0).
+    expect(written.filter((text) => /^\d+K$/.test(text)).length).toBeGreaterThan(0);
+    expect(written.filter((text) => /^[1-5]\d{3}\.0$/.test(text))).toEqual([]);
     const { prices, labels } = read();
     expect(prices.length).toBeGreaterThan(1);
-    const own = series.priceFormatter().formatTickmarks(prices);
+    const own = prices.map(FORMAT);
     const lastRow = series.priceToCoordinate(58_800)!;
     labels.forEach((label, i) => {
       const covered = Math.abs(series.priceToCoordinate(prices[i]!)! - lastRow) < tagHeight(13) / 2 + 13 / 2;
@@ -121,7 +133,7 @@ describe('the price scale on the real chart', () => {
     const { series, read } = await deskChart();
     const { prices, labels } = read();
     expect(prices.length).toBeGreaterThan(3);
-    const own = series.priceFormatter().formatTickmarks(prices);
+    const own = prices.map(FORMAT);
     const lastRow = series.priceToCoordinate(58_800)!;
     // 58,800.0 is a tick and the last price: its label is under the last-price tag.
     expect(labels[prices.indexOf(58_800)]).toBe('');
@@ -138,7 +150,7 @@ describe('the price scale on the real chart', () => {
     // A tick far from the last price, so only the order line can cover it.
     const index = before.prices.findIndex((price) => Math.abs(series.priceToCoordinate(price)! - lastRow) > 60);
     const price = before.prices[index]!;
-    expect(before.labels[index]).toBe(series.priceFormatter().formatTickmarks([price])[0]);
+    expect(before.labels[index]).toBe(FORMAT(price));
 
     const line = series.createPriceLine({ price: price + 1, axisLabelVisible: true, title: 'Sell 0.05' });
     await frames();
@@ -148,6 +160,6 @@ describe('the price scale on the real chart', () => {
     series.removePriceLine(line);
     await frames();
     const after = read();
-    expect(after.labels[after.prices.indexOf(price)]).toBe(series.priceFormatter().formatTickmarks([price])[0]);
+    expect(after.labels[after.prices.indexOf(price)]).toBe(FORMAT(price));
   });
 });
