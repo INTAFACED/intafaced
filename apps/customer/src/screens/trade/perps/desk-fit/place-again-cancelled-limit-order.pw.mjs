@@ -1,6 +1,6 @@
-import { node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { node, showPart, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
+import { LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../tests/demo-world/index.mjs';
 
 useDemoNode();
@@ -43,7 +43,7 @@ test('desk at 1440x900: Place again on a cancelled limit order fills the ticket 
     else sent.push(`${r.method()} ${new URL(r.url()).pathname}`);
   });
   await page.goto('/trade/perps');
-  await connectDemoWallet(page, { signedIn: true });
+  await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
   const recent = page.getByTestId('perps-recent-orders');
@@ -136,9 +136,10 @@ test('desk at 390x844: a Recent orders card with no Place again draws no empty l
     return route.fulfill({ status: answer.status, json: { ...answer.json, orders } });
   });
   await page.goto('/trade/perps');
-  await connectDemoWallet(page, { signedIn: true });
+  await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
+  await showPart(page, 'Positions');
   const recent = page.getByTestId('perps-recent-orders');
   const card = (id) => recent.locator(`tr[data-client-order-id="0x${id.padStart(32, '0')}"]`);
   const lastDrawn = (row) =>
