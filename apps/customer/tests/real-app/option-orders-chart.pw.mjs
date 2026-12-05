@@ -11,7 +11,7 @@ import { openVenueDesk, sameDecimal, testVenue, venueForThisFile } from './venue
 // underlying" is on by default; off removes the line, and the choice is kept with the account across a reload. The line
 // only draws: nothing here places, changes or cancels an order from the chart. Every figure is TEST.
 const CONTRACT = 'TESTBTC55000C/USDC';
-const DESK = '/trade/perps?symbol=BTC-PERP';
+const DESK = '/trade/futures?symbol=BTC-PERP';
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);

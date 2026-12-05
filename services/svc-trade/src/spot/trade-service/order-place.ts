@@ -43,7 +43,6 @@ import type { PlaceOrderInput, TradeServiceInternal } from '../trade-service.js'
 import { assertSamePlaceCommand } from './internal.js';
 import { assertAdmittedUnderOverload } from '../../futures/overload.js';
 
-// ── The order flow (§5.2) ──────────────────────────────────────────────────
 export async function placeOrder(svc: TradeServiceInternal, principal: Principal, input: PlaceOrderInput): Promise<OrderRecord> {
   return withMoneySpan(
     'trade.placeOrder',
@@ -75,7 +74,6 @@ export async function placeOrderInner(
   kind: TradingOperationKind,
   parentBusinessId?: string,
 ): Promise<OrderRecord> {
-  // ── 1 · AUTH + SCOPE ────────────────────────────────────────────────────
   // First, before anything is read and long before anything is held. The
   // tRPC router applies the same check as a `scopedProcedure`; it is repeated
   // here so that every caller of this service — router, event consumer,
@@ -115,7 +113,6 @@ export async function placeOrderInner(
     throw new TradeError('seed/mm place is disabled by the operator kill-switch', 'trade.seed_disabled');
   }
 
-  // ── 2 · RISK CHECKS ─────────────────────────────────────────────────────
   const market = await svc.requireMarket(input);
 
   // Retry identity is resolved before mutable market/operator/dependency
@@ -484,8 +481,6 @@ export async function executeAdmittedOrder(svc: TradeServiceInternal, evidence: 
       ? evidence.tierVolume
       : !seeded && input.subAccountId == null && !isPlacedForThem(input.clientOrderId);
   const feeIfc = readFeeIfc(evidence.feeIfc);
-  // ── 2b · THE INTENT ROW ─────────────────────────────────────────────────
-  //
   // If this crashes exactly here, whose funds are stranded? Nobody's. A
   // `pending` row is an order with no ledger post behind it and no engine
   // presence, so the only correct recovery is to delete it, and that is the
@@ -539,8 +534,6 @@ export async function executeAdmittedOrder(svc: TradeServiceInternal, evidence: 
     throw err;
   }
 
-  // ── 3 · THE HOLD ────────────────────────────────────────────────────────
-  //
   // Quote for buys, base for sells (§5.2). Keyed `order.hold:<orderId>` — a
   // business key, never a random one, so a retry finds the original post.
   try {

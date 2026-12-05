@@ -40,7 +40,6 @@ export const venueCopy = defineCopy('trade.venue', {
   'Read stale': 'The venue hasn’t answered for a while, so its figures are hidden until it does.',
   'Reading markets': 'Reading the venue’s markets…',
 
-  // Balances
   Balances: 'Venue balances',
   Asset: 'Asset',
   Free: 'Free',
@@ -167,7 +166,6 @@ export const venueCopy = defineCopy('trade.venue', {
   'Enter amount': 'Enter an amount.',
   'Enter price': 'Enter a price.',
 
-  // Withdraw
   Withdraw: 'Withdraw to your wallet',
   'Withdraw amount': 'Amount to withdraw',
   'Withdraw asset': 'Asset',

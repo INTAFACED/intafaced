@@ -13,7 +13,7 @@ import type { VenueBookPush } from './venue-push.js';
  * Everything with a timer in it lives here, so `DepthHub` has none and every
  * one of its behaviours is reachable from a test in a single tick.
  *
- * ── Why this polls ──────────────────────────────────────────────────────────
+ * ── Why this polls
  *
  * §5.1 gives the engine no outbound depth feed, and the events it does publish
  * cannot rebuild a book: `intafaced.matching.order.accepted` carries
@@ -28,14 +28,14 @@ import type { VenueBookPush } from './venue-push.js';
  * and legible — one GET per SUBSCRIBED market per tick. A market nobody is
  * watching is not polled, which is what keeps this from becoming a recorder.
  *
- * ── A venue market is pushed, not polled ────────────────────────────
+ * ── A venue market is pushed, not polled
  *
  * With `push`, a venue market's book arrives from svc-trade's stream as it moves (`venue-push.ts`) and is ingested
  * then. The tick reads nothing upstream for it: it only repeats the newest pushed book to the hub, for the lag repair
  * below. Only a market whose book is our own engine's (the venue door off, or a market the venue does not list) is
  * still read here, from `engine`.
  *
- * ── Why a tick with no change still calls `ingest` ──────────────────────────
+ * ── Why a tick with no change still calls `ingest`
  *
  * The hub's lag repair rides on the tick, not on the delta. A client that
  * dropped a frame and then watched the market go quiet must still be repaired,

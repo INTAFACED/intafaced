@@ -79,4 +79,51 @@
   .orders-fill .orders-list {
     padding: var(--if-space-2) 0 var(--if-space-2) var(--if-space-4);
   }
+
+  /* One order's side sheet (VenueOrderSheet), over the end of the desk's Orders panel, never over the order ticket and
+     its wallet beside it; on a phone, the whole screen, scrolled on its own. Not modal: the desk stays in reach. */
+  .pd-panel[data-type='orders']:has(.orders-sheet) {
+    position: relative;
+  }
+  .orders-sheet {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    z-index: 25;
+    inline-size: min(34rem, 100%);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    color: var(--lit-text-1);
+    background: var(--lit-solid-bg);
+    border-inline-start: 1px solid var(--lit-line);
+    box-shadow: var(--lit-solid-shadow);
+  }
+  .orders-sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--if-space-3);
+    padding: var(--if-space-3) var(--if-space-4);
+    border-block-end: 1px solid var(--lit-line);
+  }
+  .orders-sheet-title {
+    margin: 0;
+    font-size: var(--if-text-lg);
+  }
+  .orders-sheet-body {
+    flex: 1;
+    min-block-size: 0;
+    overflow-y: auto;
+    padding: var(--if-space-4);
+  }
+  @media (max-width: 1023px) {
+    .orders-sheet {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      inline-size: 100%;
+      border-inline-start: 0;
+    }
+  }
 }
