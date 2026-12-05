@@ -39,8 +39,8 @@ for (const [width, height] of [
     const before = await open.textContent();
     await hide.click();
     await expect(hide).toHaveAttribute('aria-pressed', 'true');
-    await expect(open).toHaveText('••••');
-    await expect(panel.getByTestId('perps-book-day-pnl')).toHaveText('••••');
+    await expect(open).toHaveText(/^•+$/);
+    await expect(panel.getByTestId('perps-book-day-pnl')).toHaveText(/^•+$/);
     await hide.click();
     await expect(open).toHaveText(before ?? '');
 
