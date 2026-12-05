@@ -5,8 +5,10 @@ import { nextCode } from './identity-factors.mjs';
 import { businessReadyPerson, openBusiness, uuidOf, verifiedBusiness } from './merchant.mjs';
 import { DEVICE_KEY, EDGE, ORIGIN } from './stack.mjs';
 import { chooseLayout, pageRow, search, searchGroup, settledSearch } from './header-search.mjs';
-import { rooms } from '../../src/app/navigation.ts';
-import { isHiddenPath } from '../../src/app/feature-registry.ts';
+import { findRoom, rooms } from '../../src/app/navigation.ts';
+import { tableIn } from './tables.mjs';
+import { features, isHiddenPath } from '../../src/app/feature-registry.ts';
+import { matchPath } from '../../src/app/path-match.ts';
 
 // J-home-ia-13, in the running app (docs/roadmap/journeys.json): I reach a parked or blocked room and read its blocker.
 // Tests titled "J-home-ia-13 #<n>" prove a whole step, on the full app (the stack's build, not the hosted beta's): the
@@ -51,7 +53,7 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
   page,
   stepPicture,
 }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(600_000);
   // Every row of each door's dropdown for a signed-in person, in order (the app's menu table, apps/customer/src/app/menus.ts);
   // `true` marks a row that sits under the Advanced heading in Simple.
   const MENUS = {
@@ -131,6 +133,7 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
   // Simple: the same rows in every door, the advanced ones under their own Advanced heading.
   await chooseLayout(page, 'Simple');
   const advanced = [];
+  const every = [];
   for (const door of Object.keys(MENUS)) {
     const simple = await dropdown(page, door);
     expect(simple.map((row) => row.href).sort(), `${door} in Simple`).toEqual([...hrefs(door)].sort());
@@ -139,26 +142,117 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
       `${door}'s Advanced group`,
     ).toEqual(advancedOf(door));
     advanced.push(...simple.filter((row) => row.advanced));
+    every.push(...simple);
   }
 
-  // Every room in Simple is still reachable by its address and by the header search, the advanced ones included. A
-  // Business-only room (Business approvals, /bank/business) is the exception for search in Personal mode, as #5 says; it
-  // is still reached by its address here.
-  const BUSINESS_ONLY = new Set(['/bank/business']);
-  // Search lists a room by its name in the route table (apps/customer/src/app/navigation.ts). Two rows carry a menu label of
-  // their own: the room they open is named here.
-  const ROOM_NAME = { '/quant/editor': 'Code editor', '/trade/orders': 'Order history' };
+  // Every room in Simple, in every door, is reachable by its address and by the header search. Search offers a room under
+  // its name in the route table (apps/customer/src/app/navigation.ts, searchRooms) and opens it. Two rows open a room that
+  // search leaves out by the app's own rule, and only those: the Spot desk (/trade/spot/:pair is a detail route, hidden
+  // from search; a pair's desk is found as a market) and Business approvals, a Business-only room that search offers in
+  // Business mode only (#5 proves it is offered there and absent here). Both are still reached by their address here.
+  const roomOf = (href) => findRoom(href.split('?')[0]);
+  const unsearchable = (room) => room.hidden || room.alias || (room.business && room.path !== '/pay/merchant');
+  expect(every.length, 'menu rows in Simple').toBe(Object.values(MENUS).flat().length);
+  for (const { href } of every) expect(roomOf(href), `${href} opens a room of the route table`).toBeDefined();
+  expect(
+    every.filter(({ href }) => unsearchable(roomOf(href))).map(({ href }) => href),
+    "the rows search leaves out by the app's rule",
+  ).toEqual(['/bank/business', '/trade/spot/BTC-USDT']);
   const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  for (const { href, title } of advanced) {
+  // Each blocked Advanced row (its feature-registry row is `blocked`, apps/customer/src/app/feature-registry.ts) opens to its
+  // own room, which says what it waits for. The words are the room's own copy, for this person: signed in, not verified.
+  // `heading` is the room's h1; `says` is each sentence it shows, in `table` under `tab` when the room keeps its blocker
+  // on a tab of its own.
+  // None of these rooms carries a `data-blocker` mark (only the Web3 rooms and More's tiles do), so the words are checked.
+  const BLOCKED = {
+    // Its reads need a verified person, so it opens to the verification refusal (apps/customer/src/shared/verify-first.tsx).
+    '/uc/withdraw/address': { heading: 'Withdrawal addresses', says: ['Verify your identity first'], verify: true },
+    '/bank/ramps': { heading: 'Ramps', says: ['No payment provider is connected.'] },
+    // It waits for the person to hold an asset, and names the one step that fills it (features/money/transfer-depth-copy.ts).
+    '/bank/analytics': {
+      heading: 'Analytics',
+      says: ['Nothing to analyse yet', 'Once you hold an asset, the money in and out of it shows here by category and by day.'],
+    },
+    '/bank/business': {
+      heading: 'Business approvals',
+      says: ['Accounts for a registered company need business verification, which isn’t offered.'],
+    },
+    '/trade/options': { heading: 'Options', says: ['The rule for which asset settles an option is not published.'] },
+    '/trade/copy': { heading: 'Copy trading', says: ['Verify your identity first'], verify: true },
+    '/otc': {
+      heading: 'Quote desk',
+      says: ['Verify your identity first', 'The desk status couldn’t be read, so the desk is treated as closed.'],
+      verify: true,
+    },
+    // Routing, arbitrage and market making are blocked, each on an authorised venue submit port (screens/trade/execution).
+    '/execution': { heading: 'Execution', tab: 'Routing', table: 'Capabilities', says: ['Blocked', 'venue submit port'] },
+    // Nothing in Algo dev trades live: every figure is a simulation (features/quant/algo-copy.ts).
+    '/quant': {
+      heading: 'Algo dev',
+      says: ['Nothing here trades live.', 'Simulated only. Every figure here is a simulation, never live performance.'],
+    },
+    '/quant/editor': { heading: 'Code editor', says: ['The engines behind these rooms are not built in this build.'] },
+  };
+  const blockedRow = (href) =>
+    features.find(
+      (feature) =>
+        feature.status === 'blocked' && feature.paths.some((pattern) => pattern === href || matchPath(pattern, href) !== undefined),
+    );
+  // The table is every Advanced row the registry marks blocked, and only those.
+  expect(
+    advanced
+      .map(({ href }) => href.split('?')[0])
+      .filter((href) => blockedRow(href))
+      .sort(),
+    'the blocked Advanced rows',
+  ).toEqual(Object.keys(BLOCKED).sort());
+  for (const { href, title } of every) {
     expect(title, `${href} has a title in its row`).not.toBe('');
     await page.goto(href);
     await expect(page, `${href} by address`).toHaveURL(new RegExp(`${escape(href.split('?')[0])}(\\?|$)`));
-    await expect(page.locator('main'), `${href} by address`).not.toBeEmpty();
-    if (BUSINESS_ONLY.has(href)) continue;
+    const heading = page.locator('main h1').first();
+    await expect(heading, `${href} opens a room of its own`).toBeVisible();
+    await expect(heading, `${href} opens a room of its own`).not.toHaveText(/page not found/i);
+    await expect(page.locator('main'), `${href}: never "coming soon"`).not.toContainText(/coming soon/i);
+  }
+  for (const room of every.map(({ href }) => roomOf(href)).filter((room) => !unsearchable(room))) {
     await page.goto('/home');
-    const name = ROOM_NAME[href] ?? title;
-    const panel = await search(page, name);
-    await expect(panel.getByRole('option', { name: new RegExp(escape(name)) }).first(), `${name} (${href}) by search`).toBeVisible();
+    const panel = await settledSearch(page, room.title);
+    const row = searchGroup(panel, 'Pages')
+      .getByRole('option')
+      .filter({ has: page.getByText(room.title, { exact: true }) })
+      .first();
+    await expect(row, `${room.title} (${room.path}) offered by search`).toBeVisible();
+    await row.click();
+    await expect(page, `${room.title} opens ${room.path} from search`).toHaveURL(new RegExp(`${escape(room.path)}(\\?|$)`));
+  }
+
+  // Each blocked Advanced row, by its address, opens its own room and says what it waits for.
+  for (const [href, { heading, says }] of Object.entries(BLOCKED).filter(([, room]) => !room.tab)) {
+    await page.goto(href);
+    await expect(page.locator('main h1').first(), `${href} opens its own room`).toHaveText(heading);
+    for (const words of says)
+      await expect(page.locator('main').getByText(words, { exact: false }).first(), `${href} says "${words}"`).toBeVisible();
+  }
+  // A room that keeps its blocker on a tab of its own says it there, in the table named.
+  for (const [href, { heading, says, tab, table }] of Object.entries(BLOCKED).filter(([, room]) => room.tab)) {
+    await page.goto(href);
+    await expect(page.locator('main h1').first(), `${href} opens its own room`).toHaveText(heading);
+    await page.locator('main').getByRole('tab', { name: tab, exact: true }).click();
+    const where = tableIn(page.locator('main'), table);
+    for (const words of says)
+      await expect(where.getByText(words, { exact: false }).first(), `${href} says "${words}" on ${tab}`).toBeVisible();
+  }
+  // Spending's one step that fills it: Add money, which opens Deposit.
+  await page.goto('/bank/analytics');
+  await expect(
+    page.locator('main a[href="/uc/recharge"]').filter({ hasText: 'Add money' }).first(),
+    '/bank/analytics names the step it waits for',
+  ).toBeVisible();
+  // The rooms that wait for a verified person say so in the verification refusal itself.
+  for (const href of Object.keys(BLOCKED).filter((path) => BLOCKED[path].verify)) {
+    await page.goto(href);
+    await expect(page.locator('main [data-refusal="verify"]').first(), `${href} names verification as what it waits for`).toBeVisible();
   }
 
   // Rooms Trade's dropdown no longer lists stay reachable by address and by search. The trading account is a panel of the
@@ -185,8 +279,9 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
   await phoneBar.getByRole('link', { name: 'More', exact: true }).click();
   await expect(page).toHaveURL(/\/more$/);
 
-  // Back on the computer, in Simple: the five doors, and Trade's dropdown open with its Advanced group under its heading.
-  await page.setViewportSize({ width: 1440, height: 900 });
+  // Back on the computer, in Simple: the five doors, and Trade's dropdown open with its Advanced group under its heading. A
+  // screen tall enough for Trade's every row: the menu scrolls on a shorter one, and the picture shows it whole.
+  await page.setViewportSize({ width: 1440, height: 1200 });
   await page.goto('/home');
   await expect(mainNav(page).getByTestId('tb-tab')).toHaveText(DOORS);
   const trade = await dropdown(page, 'Trade');
@@ -197,6 +292,9 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
   await expect(
     mainNav(page).getByRole('group', { name: 'Trade', exact: true }).getByRole('list', { name: 'Advanced', exact: true }),
   ).toBeVisible();
+  const tradeMenu = mainNav(page).getByRole('group', { name: 'Trade', exact: true });
+  expect(await tradeMenu.evaluate((menu) => menu.scrollHeight <= menu.clientHeight), "Trade's every row shown, unscrolled").toBe(true);
+  await expect(tradeMenu.getByRole('link').last(), "Trade's last row in full").toBeInViewport({ ratio: 1 });
   await stepPicture();
 });
 
