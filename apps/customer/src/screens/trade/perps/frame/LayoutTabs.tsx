@@ -16,6 +16,7 @@ import {
   type PerpLayouts,
 } from '../layouts';
 import { RenameDialog } from './RenameDialog';
+import type { Keyed } from './frame-keys';
 import { PresetArt, ScratchArt } from './preset-art';
 
 function scrollShownTabIntoStrip(key: HTMLButtonElement | null) {
@@ -46,6 +47,7 @@ export function LayoutTabs({
   move,
   adding,
   setAdding,
+  keyed,
   create,
   presets,
   names,
@@ -57,6 +59,7 @@ export function LayoutTabs({
   move: (update: (held: PerpLayouts) => PerpLayouts) => void;
   adding: boolean;
   setAdding: (open: boolean) => void;
+  keyed: React.RefObject<Keyed>;
   create: (from: DeskPerpPresetId | 'scratch') => void;
   /** The presets the desk's kind offers (`presetIdsOf`). */
   presets: readonly DeskPerpPresetId[];
@@ -68,7 +71,14 @@ export function LayoutTabs({
   const { userId } = useSession();
   const [renaming, setRenaming] = useState<PerpLayout | null>(null);
   const [deleting, setDeleting] = useState<PerpLayout | null>(null);
-  const { id: popover, key: add } = usePopover(adding, () => setAdding(false));
+  const { id: popover, key: add } = usePopover(adding, () => {
+    const { back } = keyed.current;
+    keyed.current.back = null;
+    setAdding(false);
+    if (back === null) return;
+    if (back === document.body || !back.isConnected) (document.activeElement as HTMLElement | null)?.blur();
+    else back.focus();
+  });
   return (
     <div className="pd-layouts">
       <nav className="workspace-tabs lt-scroll-row" aria-label={t('Layouts')} data-testid="perps-layouts">
@@ -119,14 +129,29 @@ export function LayoutTabs({
           title={t('New layout key')}
           aria-expanded={adding}
           aria-controls={adding ? popover : undefined}
-          onClick={() => setAdding(!adding)}
+          onClick={() => {
+            keyed.current.back = null;
+            setAdding(!adding);
+          }}
           data-testid="perps-layout-add"
         >
           <DeskIcon name="plus" />
         </Button>
         {adding ? (
           <div id={popover} className="lo-panel lo-menu lo-presets" role="dialog" aria-label={t('New layout')} data-testid="perps-presets">
-            <Button tone="bare" className="lo-preset-card" onClick={() => create('scratch')} data-testid="perps-preset-scratch">
+            <Button
+              ref={(el) => {
+                keyed.current.first = el;
+                if (el && keyed.current.focusFirst) {
+                  keyed.current.focusFirst = false;
+                  el.focus();
+                }
+              }}
+              tone="bare"
+              className="lo-preset-card"
+              onClick={() => create('scratch')}
+              data-testid="perps-preset-scratch"
+            >
               <span className="lo-preset-title">{t('Start from scratch')}</span>
               <span className="lo-preset-art">
                 <ScratchArt />

@@ -125,8 +125,9 @@ export function AmountField({
             const raw = e.currentTarget.value;
             const at = e.currentTarget.selectionStart ?? raw.length;
             const read = readTypedDecimal(raw, { precision, decimalSeparator });
-            if (finerThanPrecision(read)) {
-              keepCaretAfterRefusedKey(e.currentTarget, raw, display);
+            const shown = display;
+            if (finerThanPrecision(read, raw, shown)) {
+              keepCaretAfterRefusedKey(e.currentTarget, raw, shown);
               return;
             }
             const kept = draftAfterTyping(raw, read, { precision, decimalSeparator });

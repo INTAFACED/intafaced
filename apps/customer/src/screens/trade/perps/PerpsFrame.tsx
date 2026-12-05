@@ -46,7 +46,7 @@ import {
 } from './layouts';
 import { Node, usePanelBoxes } from './frame/DeskGrid';
 import { WIDE, fitToWindow } from './frame/frame-fit';
-import { layoutKey, panelKey } from './frame/frame-keys';
+import { layoutKey, panelKey, type Keyed } from './frame/frame-keys';
 import { LayoutPanel } from './frame/LayoutPanel';
 import { LayoutTabs } from './frame/LayoutTabs';
 import type { Drag } from './frame/panel-drag';
@@ -127,6 +127,7 @@ export function PerpsFrame(parts: DeskParts) {
     if (order && parts.perps.some((m) => m.symbol === order.symbol)) parts.choose(order.symbol);
   };
   const [adding, setAdding] = useState(false);
+  const keyed = useRef<Keyed>({ back: null, focusFirst: false, first: null });
   const [gallery, setGallery] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
   const boxOf = usePanelBoxes();
@@ -165,6 +166,7 @@ export function PerpsFrame(parts: DeskParts) {
     return fitToWindow(el);
   }, []);
   const create = (from: DeskPerpPresetId | 'scratch') => {
+    keyed.current.back = null;
     setAdding(false);
     move((held) => {
       const next = createLayout(held, from, from === 'scratch' ? t('New layout') : names[from], markets);
@@ -172,7 +174,15 @@ export function PerpsFrame(parts: DeskParts) {
     });
     if (from === 'scratch') setGallery(true);
   };
-  useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => layoutKey(e, move, setAdding));
+  useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) =>
+    layoutKey(e, move, () => {
+      const now = keyed.current;
+      if (!adding) now.back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      if (adding && now.first) return now.first.focus();
+      now.focusFirst = true;
+      setAdding(true);
+    }),
+  );
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => panelKey(e, layer.current));
   useTradingKeys(parts.keys);
   useSearchKey(layer);
@@ -212,6 +222,7 @@ export function PerpsFrame(parts: DeskParts) {
                 move={move}
                 adding={adding}
                 setAdding={setAdding}
+                keyed={keyed}
                 create={create}
                 presets={presets}
                 names={names}

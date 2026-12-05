@@ -184,8 +184,9 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
         const raw = e.currentTarget.value;
         const caret = e.currentTarget.selectionStart ?? raw.length;
         const read = readTypedDecimal(raw, opts);
-        if (finerThanPrecision(read)) {
-          keepCaretAfterRefusedKey(e.currentTarget, raw, draft?.text ?? displayDecimal(value, decimalSeparator));
+        const before = draft?.text ?? displayDecimal(value, decimalSeparator);
+        if (finerThanPrecision(read, raw, before)) {
+          keepCaretAfterRefusedKey(e.currentTarget, raw, before);
           return;
         }
         const kept = draftAfterTyping(raw, read, opts);

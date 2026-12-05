@@ -6,11 +6,7 @@ import { cycle, jump, type PerpLayouts } from '../layouts';
  * new one. Not while the person is typing in a field, nor while a dialog is open over the desk: an order review open
  * would otherwise lose its place as the layout moved the order panel under it, and with it its modality.
  */
-export function layoutKey(
-  e: KeyboardEvent,
-  move: (update: (held: PerpLayouts) => PerpLayouts) => void,
-  setAdding: (open: boolean) => void,
-) {
+export function layoutKey(e: KeyboardEvent, move: (update: (held: PerpLayouts) => PerpLayouts) => void, openAdding: () => void) {
   if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || typing(e.target) || dialogOpen(e.target, document)) return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault();
@@ -25,9 +21,15 @@ export function layoutKey(
   }
   if (e.code === 'KeyN') {
     e.preventDefault();
-    setAdding(true);
+    openAdding();
   }
 }
+
+/**
+ * The new-layout choices opened by Alt+N: the element focus was on when they opened (to take it back to when they close),
+ * whether the first choice is still to take the focus, and that first choice once drawn.
+ */
+export type Keyed = { back: HTMLElement | null; focusFirst: boolean; first: HTMLButtonElement | null };
 
 /**
  * The widget keys (S08): Shift with an arrow moves the focus to the next panel on the desk (↓ or →) or the one before
