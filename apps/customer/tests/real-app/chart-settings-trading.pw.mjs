@@ -39,7 +39,7 @@ const BASE = 'XCST';
 const DESK = `/trade/futures?symbol=${SYMBOL}`;
 const LEVERAGE = '5';
 const POSITION = '1';
-const PART = '0.25';
+const PART = '0.2';
 const STOP_LOSS = '99.8';
 const STOP_MARKET = '95';
 const STOP_LIMIT = '94';
