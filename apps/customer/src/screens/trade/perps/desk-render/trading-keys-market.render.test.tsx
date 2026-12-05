@@ -78,6 +78,49 @@ describe('the trading keys act on the market of the chart, ladder or asset panel
     ).toBe(true);
   });
 
+  it('holding the ETH ladder’s Flatten cancels and closes ETH alone, as F over it does; let go early, nothing is sent (#12900)', async () => {
+    signed.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
+    mockState.positions = [mockState.positions[0]!, ethLong()];
+    mockState.orders = [mockState.orders[0]!, ethOrder()];
+    history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
+    render(perps());
+    press(host.querySelector('[data-testid="perps-panel-add"]'));
+    press(host.querySelector('[data-testid="perps-gallery-depth"]'));
+    const search = host.querySelector<HTMLInputElement>('[data-testid="perps-depth"] .pd-panel-search input')!;
+    act(() => search.dispatchEvent(new FocusEvent('focus')));
+    typeInto(search, 'eth');
+    act(() => search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    act(() => search.blur());
+    const flatten = () => host.querySelector<HTMLButtonElement>('[data-testid="perps-depth"] [data-testid="perps-book-flatten"]')!;
+    expect(flatten().getAttribute('aria-label')).toBe('Hold to close and cancel open on ETH-PERP');
+    vi.useFakeTimers();
+    try {
+      // Let go before the hold is done: nothing is sent.
+      await act(async () => {
+        flatten().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        await vi.advanceTimersByTimeAsync(300);
+        flatten().dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+        await vi.advanceTimersByTimeAsync(700);
+      });
+      expect(legs()).toEqual([]);
+      expect(signed).not.toHaveBeenCalled();
+      await act(async () => {
+        flatten().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        await vi.advanceTimersByTimeAsync(700);
+      });
+      await act(async () => {
+        flatten().dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(legs()).toEqual(['cancel ETH-PERP', 'close ETH-PERP']);
+    expect(signed.mock.calls.map(([intent]) => intent)).toEqual([
+      expect.objectContaining({ kind: 'place_order', symbol: 'ETH-PERP', side: 'sell', amount: '2', reduceOnly: true }),
+    ]);
+  });
+
   it('the shortcuts sheet’s F line names the market it acts on', () => {
     ethChartInUse();
     key({ key: '/', code: 'Slash', ctrlKey: true });

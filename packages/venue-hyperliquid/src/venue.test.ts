@@ -4,9 +4,10 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { OrderRequest } from '@nktkas/hyperliquid/api/exchange';
 import { createL1ActionHash } from '@nktkas/hyperliquid/signing';
-import { abs, mul, parseAmount, sub, ZERO } from '@intafaced/ledger-client/money';
+import { abs, formatAmount, mul, parseAmount, sub, ZERO } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
+  encodeVenueWire,
   venueClientOrderId,
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
@@ -44,6 +45,7 @@ import {
   type HyperliquidNonceSource,
 } from './venue.js';
 import type { MsgpackValue } from './msgpack.js';
+import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID } from './http-server.js';
 import type { VenueWeightMinute } from './core.js';
 
 const a = parseAmount;
@@ -2169,6 +2171,75 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       });
     },
   );
+
+  // J-charts-desk-01 #6: the full chart's Mark price source on BTC-PERP draws the venue's mark, the one the desk shows.
+  // the venue's mark. The venue publishes its mark and oracle only as they are now; the adapter keeps what it read.
+  describe("priceHistory: a perpetual's mark and index as the venue published them while this adapter read them", () => {
+    function moving(fake: Fake) {
+      const clock = { now: NOW };
+      const prices = { mark: '62620', oracle: '62600' as string | undefined };
+      fake.info.metaAndAssetCtxs = () => [
+        META,
+        [{ markPx: prices.mark, ...(prices.oracle === undefined ? {} : { oraclePx: prices.oracle }) }, { markPx: '2010' }, { markPx: '1' }],
+      ];
+      const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(clock.now), timeoutMs: 50 });
+      return { venue, clock, prices };
+    }
+    const series = (read: Awaited<ReturnType<HyperliquidTestnetUserVenue['priceHistory']>>) =>
+      read.value.known ? read.value.value.map((x) => [x.sampledAt.getTime() - NOW, formatAmount(x.price)]) : read.value.reason;
+
+    it('the mark BTC-PERP shows now is served, and each minute after keeps the newest mark read in it, oldest first', async () => {
+      const { venue, clock, prices } = moving(fakeVenue());
+      expect(series(await venue.priceHistory('BTC-PERP', 'mark', new Date(0)))).toEqual([[0, '62620']]);
+      clock.now = NOW + 20_000;
+      prices.mark = '62650';
+      await venue.markets(null);
+      clock.now = NOW + 70_000;
+      prices.mark = '62700';
+      await venue.perpetualPrices();
+      clock.now = NOW + 130_000;
+      prices.mark = '62710';
+      expect(series(await venue.priceHistory('BTC-PERP', 'mark', new Date(0)))).toEqual([
+        [20_000, '62650'],
+        [70_000, '62700'],
+        [130_000, '62710'],
+      ]);
+      expect(series(await venue.priceHistory('BTC-PERP', 'mark', new Date(NOW + 60_000)))).toEqual([
+        [70_000, '62700'],
+        [130_000, '62710'],
+      ]);
+      expect(series(await venue.priceHistory('BTC-PERP', 'index', new Date(0)))).toEqual([
+        [20_000, '62600'],
+        [70_000, '62600'],
+        [130_000, '62600'],
+      ]);
+    });
+
+    it('an index the venue does not publish is not known, with its reason; spot is not offered; an unlisted symbol is unknown', async () => {
+      const { venue, prices } = moving(fakeVenue());
+      prices.oracle = undefined;
+      expect(series(await venue.priceHistory('BTC-PERP', 'index', new Date(0)))).toBe(
+        `${venue.venue.displayName} publishes no index for BTC-PERP`,
+      );
+      await expect(venue.priceHistory('PURR-USDC', 'mark', new Date(0))).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
+      await expect(venue.priceHistory('NOPE-PERP', 'mark', new Date(0))).rejects.toMatchObject({ refusal: { code: 'unknown_market' } });
+    });
+
+    it('served over the venue protocol, /price-history answers 200 with the mark, not 422 not_offered', async () => {
+      const { venue } = moving(fakeVenue());
+      const [status, body] = await answerUserVenue(
+        venue,
+        { chainId: HL_TESTNET_WALLET_CHAIN_ID, deposit: null },
+        {
+          method: 'POST',
+          path: '/price-history',
+          rawBody: JSON.stringify(encodeVenueWire({ symbol: 'BTC-PERP', kind: 'mark', since: new Date(0) })),
+        },
+      );
+      expect(status).toBe(200);
+      expect(body).toMatchObject({ value: { known: true, value: [{ price: '62620' }] } });
+    });
+  });
 
   // The desk's watchlist and asset panel show open interest: the venue publishes it with the mark, in
   // base units, on `metaAndAssetCtxs`. The main DEX publishes no cap, so none is named; spot has none.
