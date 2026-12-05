@@ -1,5 +1,7 @@
 import { defineProcedure, NO_INPUT, type Refusals } from './procedure.js';
 import {
+  protocolPqAccountOfInputSchema,
+  protocolPqAccountOfOutputSchema,
   protocolPqAccountPrepareInputSchema,
   protocolPqAccountPrepareOutputSchema,
   protocolPqAccountSchema,
@@ -79,5 +81,25 @@ export const PROTOCOL_PQ_ACCOUNT_TURN_ON = defineProcedure({
   samples: [
     { verdict: 'accept', input: { mainKey: MAIN, backupKey: BACKUP, deadline: '1800000000', signature: `0x${'ab'.repeat(65)}` } },
     { verdict: 'refuse', input: { mainKey: MAIN, backupKey: BACKUP, deadline: '0', signature: '0x' } },
+  ],
+});
+
+/**
+ * svc-trade asks, as an authenticated service, which post-quantum account a wallet owns: the venue door sends money only
+ * to the person's own account (J-wallet-27 #3). The chain is the record; nothing is kept.
+ */
+export const PROTOCOL_PQ_ACCOUNT_OF = defineProcedure({
+  service: 'svc-protocol',
+  transport: 'trpc',
+  access: { caller: 'service', callers: ['svc-trade'] },
+  name: 'protocol.pqAccount.of',
+  kind: 'query',
+  path: 'pqAccount.of',
+  refusals: {},
+  input: protocolPqAccountOfInputSchema,
+  output: protocolPqAccountOfOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { owner: '0x00000000000000000000000000000000000000a1' } },
+    { verdict: 'refuse', input: { owner: '0x12' } },
   ],
 });

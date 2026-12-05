@@ -96,6 +96,7 @@ import {
   type UserVenueSession,
   type UserVenueSubAccountReads,
   type UserVenueTransfer,
+  type UsdSendIntent,
   type UserVenueWithdrawal,
   type UserVenueMarginChange,
   type VenueAssetAmount,
@@ -475,6 +476,13 @@ const ALERTS_KEPT = 500;
  * declares its own; this TEST value stands in on test stacks only.
  */
 export const TEST_VENUE_FIGURE_STALE_AFTER_MS = 60_000;
+
+/**
+ * TEST: the one-time fee the TEST venue takes from a `usd_send` that opens an account which has never held anything, as
+ * Hyperliquid charges 1 USDC to open one (J-wallet-27 #3). It comes out of what is sent, so the new account holds the
+ * rest; an account already open pays nothing.
+ */
+export const TEST_VENUE_ACCOUNT_FEE = '1';
 
 /**
  * TEST: the longest an agent permission with an end date may last on the TEST venue (J-agents-21 #19), 180 days. A real
@@ -2309,6 +2317,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       case 'sub_account_transfer':
         this.subAccountOf(account.owner, intent.subAccount);
         return;
+      case 'usd_send':
+        this.checkSend(state, intent);
+        return;
       case 'spot_perps_transfer': {
         if (state.mode !== 'standard')
           refuse(
@@ -3807,6 +3818,39 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return this.asOf([...this.account(account).subAccounts.values()]);
   }
 
+  /** An account has been opened once anything reached it: a deposit, a credit, or a balance it holds. */
+  private isOpen(state: AccountState): boolean {
+    if (state.deposits.size > 0 || state.arrivals.length > 0) return true;
+    for (const b of state.balances.values()) if (b.free !== ZERO || b.locked !== ZERO) return true;
+    return false;
+  }
+
+  /** Why the TEST venue refuses this send, or null: only USDC, more than an unopened account's fee, within free USDC. */
+  private sendProblem(
+    state: AccountState,
+    intent: UsdSendIntent,
+  ): { code: 'venue_rejected' | 'insufficient_balance'; detail: string } | null {
+    if (intent.asset !== 'USDC') return { code: 'venue_rejected', detail: 'only USDC is sent between accounts' };
+    const free = state.balances.get(intent.asset)?.free ?? ZERO;
+    if (compare(intent.amount, free) > 0)
+      return {
+        code: 'insufficient_balance',
+        detail: `this account holds ${formatAmount(free)} ${intent.asset} free; ${formatAmount(intent.amount)} is more than that`,
+      };
+    const to = this.accounts.get(accountKey({ venueId: this.venue.id, owner: intent.destination.toLowerCase(), subAccount: null }));
+    if ((!to || !this.isOpen(to)) && compare(intent.amount, parseAmount(TEST_VENUE_ACCOUNT_FEE)) <= 0)
+      return {
+        code: 'venue_rejected',
+        detail: `the account it goes to is not open yet, and opening it takes a one-time fee of ${TEST_VENUE_ACCOUNT_FEE} ${intent.asset}: send more than that`,
+      };
+    return null;
+  }
+
+  private checkSend(state: AccountState, intent: UsdSendIntent): void {
+    const problem = this.sendProblem(state, intent);
+    if (problem) refuse(this.venue.id, problem.code, problem.detail);
+  }
+
   async transfer(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueTransfer | null>> {
     this.up();
     this.mainOnly(account);
@@ -4698,6 +4742,26 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         state.subAccounts.set(id, { subAccount: id, name: intent.name.trim() });
         this.account({ venueId: this.venue.id, owner: state.owner, subAccount: id });
         return accepted(id, null);
+      }
+      case 'usd_send': {
+        const problem = this.sendProblem(state, intent);
+        if (problem) return refused(problem.code, problem.detail);
+        const to = this.account({ venueId: this.venue.id, owner: intent.destination.toLowerCase(), subAccount: null });
+        const fee = this.isOpen(to) ? ZERO : parseAmount(TEST_VENUE_ACCOUNT_FEE);
+        const arrivedAmount = sub(intent.amount, fee);
+        const from = this.balance(state, intent.asset);
+        from.free = sub(from.free, intent.amount);
+        const into = this.balance(to, intent.asset);
+        into.free = add(into.free, arrivedAmount);
+        to.arrivals.push({
+          arrivalId: `send:${state.owner}:${prepared.nonce}`,
+          kind: 'transfer_in',
+          asset: intent.asset,
+          amount: arrivedAmount,
+          arrivedAt: this.clock(),
+          ...(fee === ZERO ? {} : { accountFee: fee }),
+        });
+        return accepted(prepared.nonce, null);
       }
       case 'sub_account_transfer': {
         const subState = this.account({ venueId: this.venue.id, owner: state.owner, subAccount: intent.subAccount });

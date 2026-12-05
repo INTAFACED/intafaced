@@ -67,6 +67,7 @@ import {
   triggerChangeRule,
   type VenueOrderType,
   VENUE_ORDER_FINAL,
+  withdrawalAssetOf,
 } from '@intafaced/venue-contracts';
 import { requireMarketSlippageCapBps } from '../spot/risk.js';
 import { TradeError, type PublicTapePrint } from '../spot/types.js';
@@ -370,6 +371,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_session_signed_out'
   | 'trade.venue_own_key_misused'
   | 'trade.venue_sub_account_not_own'
+  | 'trade.venue_send_not_own'
   // J-derivatives-12 #4 #5: the eligibility level for the venue's perpetuals (venue-eligibility.ts), and the builder-fee read.
   | 'trade.venue_eligibility_level_unset'
   | 'trade.venue_eligibility_level_insufficient'
@@ -2383,6 +2385,7 @@ export class UserVenueDoor {
     if (intent.kind === 'place_order') key = intent.clientOrderKey;
     else if (intent.kind === 'place_orders') key = intent.actionKey;
     else if (intent.kind === 'withdraw') key = intent.withdrawalKey;
+    else if (intent.kind === 'usd_send') key = intent.sendKey;
     else if (intent.kind === 'cancel_order') key = actionKey ?? `cancel:${intent.clientOrderKey}`;
     else if (intent.kind === 'sub_account_transfer' || intent.kind === 'market_margin_transfer') key = intent.moveKey;
     else if (intent.kind === 'create_sub_account') key = intent.subAccountKey;
@@ -2406,6 +2409,31 @@ export class UserVenueDoor {
       );
     }
     return k;
+  }
+
+  /** The send's destination when it is the owner's own post-quantum account; refused otherwise, before anything is prepared. */
+  private async ownPqAccount(owner: string, rawDestination: string): Promise<string> {
+    const destination = (rawDestination ?? '').trim().toLowerCase();
+    if (!ADDRESS_RE.test(destination)) invalid('destination must be the address of your post-quantum account (0x and 40 hex)');
+    const gate = this.deps.walletConnection;
+    if (!gate) {
+      throw new UserVenueDoorError(
+        'the post-quantum account check is not configured (PROTOCOL_URL is unset), so nothing was prepared or sent',
+        'trade.wallet_connection_unavailable',
+        503,
+      );
+    }
+    const own = await gate.ownPqAccount(owner);
+    if (own === null || own.toLowerCase() !== destination) {
+      throw new UserVenueDoorError(
+        own === null
+          ? 'this wallet has no post-quantum account, and money is sent only to your own; nothing was prepared or sent'
+          : `${destination} is not your post-quantum account (${own.toLowerCase()}); money is sent only to your own, so nothing was prepared or sent`,
+        'trade.venue_send_not_own',
+        403,
+      );
+    }
+    return destination;
   }
 
   private async assertWalletConnectionLive(req: {
@@ -2632,6 +2660,7 @@ export class UserVenueDoor {
       intent = { ...intent, destination };
     }
     await this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, caller });
+    if (intent.kind === 'usd_send') intent = { ...intent, destination: await this.ownPqAccount(ownerAddress, intent.destination) };
 
     // A withdrawal spends identity's step-up first: nothing is read, prepared or stored before it passes.
     if (intent.kind === 'withdraw') {
@@ -2661,6 +2690,7 @@ export class UserVenueDoor {
     const venue = await this.venue();
     const account = await this.account(req.owner, req.subAccount);
     const signer: VenueSigner = { role: req.signer.role, address: req.signer.address.toLowerCase() };
+    if (intent.kind === 'usd_send') intent = { ...intent, asset: withdrawalAssetOf(venue.venue, intent.asset) };
     // A move between spot and perps and a mode switch depend on the account's mode (J-derivatives-29 #11): while the venue
     // does not report it, each is refused here, naming the unknown mode, before anything is signed.
     if (intent.kind === 'spot_perps_transfer' || intent.kind === 'set_account_mode') {
