@@ -604,7 +604,17 @@ test(`${J} #8 a deep link while signed out: public rooms open, private rooms ask
   await expect(main.getByRole('heading', { level: 1, name: 'How can we help?', exact: true })).toBeVisible();
   await expect(main.getByRole('textbox', { name: 'Search answers', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toHaveCount(0);
-  // The landing page's own Markets door opens the Markets list, not "Page not found".
+  await page.goto('/trade');
+  await expect(page).toHaveURL(/\/trade$/);
+  const markets = page.getByRole('grid', { name: 'Markets', exact: true });
+  const marketRow = markets
+    .getByRole('row')
+    .filter({ has: page.getByTestId('mkt-name__ticker') })
+    .first();
+  await expect(markets).toBeVisible();
+  await expect(marketRow).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toHaveCount(0);
+  // The landing page's own Markets door opens the same Markets list, not "Page not found".
   await page.goto('/');
   await page
     .getByRole('navigation', { name: 'Public navigation', exact: true })
@@ -613,14 +623,8 @@ test(`${J} #8 a deep link while signed out: public rooms open, private rooms ask
     .click();
   await expect(page).toHaveURL(/\/trade$/);
   await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toHaveCount(0);
-  const markets = page.getByRole('grid', { name: 'Markets', exact: true });
   await expect(markets).toBeVisible();
-  await expect(
-    markets
-      .getByRole('row')
-      .filter({ has: page.getByTestId('mkt-name__ticker') })
-      .first(),
-  ).toBeVisible();
+  await expect(marketRow).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toHaveCount(0);
   // A private room, with its query, asks to sign in and then opens exactly that room.
   const target = '/money?asset=BTC';
