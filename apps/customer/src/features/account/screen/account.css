@@ -68,7 +68,7 @@
   .acct-nav a {
     display: flex;
     align-items: center;
-    height: var(--lit-row-h);
+    height: 2.25rem;
     padding: 0 var(--if-space-3);
     border-inline-start: 2px solid transparent;
     border-radius: var(--lit-radius-control);
