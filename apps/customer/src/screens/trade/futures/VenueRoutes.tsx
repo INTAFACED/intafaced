@@ -57,7 +57,7 @@ function useHealthText() {
       : t('Venue down since', { since: asOf(v.health.since), reason: v.health.reason ?? t('No reason given') });
 }
 
-export function useMarketVenues(owner: string, symbol: string, side: 'buy' | 'sell') {
+function useMarketVenues(owner: string, symbol: string, side: 'buy' | 'sell') {
   const venue = useVenueApi();
   return useVenueRead((signal) => venue.marketVenues(symbol, owner, side, signal), `routes:${owner}:${symbol}:${side}`, VENUE_POLL_MS);
 }
@@ -267,7 +267,7 @@ function VenueLeverage({
 /** "Why this venue", in words, from the router's reason and the figures it ranked on (J-derivatives-28 #2). */
 type RoutesT = ReturnType<typeof futuresRoutesCopy.useCopy>['t'];
 
-export function routeWhy(t: RoutesT, route: RoutePreview): string {
+function routeWhy(t: RoutesT, route: RoutePreview): string {
   const chosen = route.chosen;
   if (!chosen) return t('Why none');
   const next = route.others[0];

@@ -136,6 +136,9 @@ export const JOURNEY_CI = [
   'tooling/ci/journey-carry.test.mjs',
   'tooling/ci/journey-verdict.mjs',
   'tooling/ci/journey-verdict.test.mjs',
+  // The proven list a run off main is judged against (journey-verdict.mjs judgeOwn), and its writer.
+  'tooling/ci/proven-steps.json',
+  'tooling/ci/proven-steps.mjs',
   // The hosted beta's rule the verdict runs (notOnBeta).
   'tooling/ci/beta-hides.mjs',
   'tooling/ci/beta-proof-held.json',
@@ -403,6 +406,7 @@ export const STACK_HELPERS = [
   'desk.mjs',
   'dex.mjs',
   'fail-fast-once.mjs',
+  'futures-desk.mjs',
   'journey.mjs',
   'market.mjs',
   'merchant.mjs',

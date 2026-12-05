@@ -85,10 +85,6 @@ export interface NeuralEngineClient {
   profile(request: BlueprintRequest): Promise<EngineProfileResult>;
 }
 
-export function supports(engine: NeuralEngineClient, capability: EngineCapability): boolean {
-  return engine.capabilities.includes(capability);
-}
-
 /**
  * An engine is usable only when it is healthy AND answered recently.
  *

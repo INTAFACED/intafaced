@@ -219,6 +219,18 @@
   flex: 1;
   min-block-size: 12rem;
 }
+/* What the chart says at its oldest candle, over the plot's top, clear of the Volume line. */
+.chart-body > .older-note {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 0.428571429rem;
+  inset-inline: 6rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.857142857rem;
+  text-align: center;
+  pointer-events: none;
+}
 /* A new range or interval being read: the last candles stay, dimmed, under a line at the plot's top that says so. */
 .chart-body[aria-busy='true'] > .lt-stack-tight {
   opacity: 0.55;
@@ -564,8 +576,12 @@
     flex: 1 0 100%;
     block-size: auto;
   }
-  .chart-body > .lt-stack-tight {
+  /* The plot's height and the readout's two lines are held while the candles are read, so nothing below them jumps. */
+  .pdc-main > .chart-body {
     min-block-size: 20.5rem;
+  }
+  .order-bar > .ohlc:empty {
+    min-block-size: 3rem;
   }
   .chart-footer {
     flex: none;
