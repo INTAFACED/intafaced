@@ -536,7 +536,8 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
   await expect(ticket.getByRole('button', { name: 'Review order', exact: true })).toBeEnabled();
   // The payoff is drawn from what the ticket holds: buy 2 contracts at 1,830 TEST each, on a 65,000 strike call of
   // contract size 1 (`TEST_OPTION_LISTINGS`).
-  await ticket.getByRole('group', { name: 'Buy or sell', exact: true }).getByRole('button', { name: 'Buy', exact: true }).click();
+  // A ticket opens on Buy: the payoff below is a bought call.
+  await expect(ticket.getByRole('group', { name: 'Buy or sell', exact: true }).getByRole('button', { pressed: true })).toHaveText('Buy');
   await ticket.getByLabel('Size in contracts', { exact: true }).fill('2');
   await ticket.getByLabel('Limit price', { exact: true }).fill('1830');
   await chain.getByRole('button', { name: 'Simulated returns', exact: true }).click();
