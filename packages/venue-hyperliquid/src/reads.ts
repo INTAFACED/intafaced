@@ -35,6 +35,7 @@ import {
   type VenueCandle,
   type VenueCandleInterval,
   type VenuePrint,
+  type VenueFundingRow,
   type VenueFeeStatus,
   type VenueFeeTier,
   type VenueOrderStatus,
@@ -508,6 +509,31 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     });
     rows.sort((x, y) => y.tradedAt.getTime() - x.tradedAt.getTime());
     return this.asOf(rows.slice(0, limit), rows[0]?.tradedAt.getTime());
+  }
+
+  /**
+   * `UserVenue.fundingHistory`: the funding the venue published on the perpetual `symbol` at each settled interval since
+   * `since` (`fundingHistory`), oldest first: `fundingRate` the period's signed rate, `premium` the period's premium as it
+   * published it. One page: the venue answers at most `FUNDING_PAGE_CAP` rows from `since`, so a window wider than that
+   * (some 20 days of hourly rows) ends early, never filled with rows of ours. `not_offered` for a spot market (it pays no funding),
+   * `unknown_market` for a symbol it does not list.
+   */
+  async fundingHistory(symbol: string, since: Date): Promise<AsOf<readonly VenueFundingRow[]>> {
+    const m = await this.market(symbol);
+    if (m.kind !== 'perpetual') throw refusal(this.venue.id, 'not_offered', `${symbol} is not a perpetual: it pays no funding`);
+    const sinceMs = since.getTime();
+    const rows = arr(await this.info({ type: 'fundingHistory', coin: m.coin, startTime: sinceMs }), 'fundingHistory').flatMap((raw) => {
+      const r = obj(raw, 'fundingHistory[]');
+      const at = int(r.time, 'funding time');
+      if (at < sinceMs) return [];
+      return {
+        fundingAt: new Date(at),
+        rate: amt(r.fundingRate, 'fundingRate'),
+        premium: typeof r.premium === 'string' ? amt(r.premium, 'premium') : null,
+      };
+    });
+    rows.sort((x, y) => x.fundingAt.getTime() - y.fundingAt.getTime());
+    return this.asOf(rows);
   }
 
   /**
