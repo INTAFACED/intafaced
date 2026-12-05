@@ -310,7 +310,7 @@ export function PerpsChart({
   const { hideBalances } = useDeskView();
   const optionLines = useOptionOrderLines(market.baseAsset, look.optionOrders);
   const ownLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
-  const accountLines = [...layers.lines, ...layers.orderLines, ...engineLines, ...optionLines];
+  const accountLines = hideBalances ? [] : [...ownLines, ...optionLines];
   const chartLines = [...accountLines, ...extremeLines];
   const last = tape.data?.value[0];
   const tickerRead = useVenueTickers();
