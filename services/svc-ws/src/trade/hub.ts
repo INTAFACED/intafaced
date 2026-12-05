@@ -17,7 +17,11 @@ export function takerSideOf(fill: { readonly takerSide?: unknown }): 'buy' | 'se
   return fill.takerSide === 'buy' || fill.takerSide === 'sell' ? fill.takerSide : undefined;
 }
 
-type StoredPrint = TradePrint & { readonly side?: 'buy' | 'sell' };
+/** A public print as the hub keeps it; a venue's print carries the venue's own `tradeId` (the client keys its tape by it). */
+export type StoredPrint = TradePrint & { readonly side?: 'buy' | 'sell'; readonly tradeId?: string };
+
+/** What a venue market's trades push says about itself (`trade/venue-push.ts`): live, or not to be relied on. */
+export type VenueTradesStatus = 'trades.live' | 'trades.unavailable';
 
 /**
  * TRADE TAPE FAN-OUT (§5.2 ws.gateway).
@@ -75,6 +79,8 @@ export interface TradeHubOptions {
    * is absence — never stored as `[]`, never flushed as `{ trades: [] }`.
    */
   readonly seedRecent?: (marketId: string) => Promise<readonly TradePrint[]>;
+  /** Told the markets somebody watches each time that set changes: a venue market's trades push opens for each. */
+  readonly onWatched?: (markets: readonly string[]) => void;
 }
 
 /**
@@ -109,6 +115,8 @@ interface Subscription {
   closed: boolean;
 }
 
+const statusFrame = (marketId: string, code: VenueTradesStatus) => JSON.stringify({ type: 'status', code, marketId });
+
 const NO_LOG: HubLogger = { info: () => undefined, warn: () => undefined };
 
 export class TradeHub {
@@ -122,6 +130,10 @@ export class TradeHub {
   readonly #seen = new Map<string, Set<number>>();
   /** In-flight cold-start fetches — N connections cost one seed. */
   readonly #seeding = new Map<string, Promise<void>>();
+  /** A venue market's push status, sent after the replay to each new watcher and to every watcher as it changes. */
+  readonly #status = new Map<string, VenueTradesStatus>();
+  /** The watched markets last told to `onWatched`. */
+  #watched = '';
 
   #droppedFrames = 0;
   #evictions = 0;
@@ -210,6 +222,7 @@ export class TradeHub {
 
     const sub: Subscription = { marketId, sink, mux, pending: true, lagTicks: 0, closed: false };
     this.#subscriptions.add(sub);
+    this.#noteWatched();
     void this.#open(sub);
 
     return () => {
@@ -217,6 +230,36 @@ export class TradeHub {
       this.#subscriptions.delete(sub);
       this.#forgetIdleMarket(marketId);
     };
+  }
+
+  /** Tells `onWatched` the markets somebody watches, when that set changed. */
+  #noteWatched(): void {
+    if (!this.#options.onWatched) return;
+    const markets = [...new Set([...this.#subscriptions].filter((s) => !s.closed).map((s) => s.marketId))].sort();
+    const key = markets.join('\n');
+    if (key === this.#watched) return;
+    this.#watched = key;
+    this.#options.onWatched(markets);
+  }
+
+  /**
+   * A venue's public print, pushed (`trade/venue-push.ts`): stored and fanned out as a fill's is. The push has already
+   * dropped a print it told before and numbered each one, so `sequence` stays the dedupe key here.
+   */
+  ingestVenue(print: StoredPrint): StoredPrint | null {
+    return this.#acceptPrint(print);
+  }
+
+  /**
+   * A venue market's push status: `trades.live` once its push is open (a quiet market is then live, not missing), and
+   * `trades.unavailable` while it is not. Sent as `{ type: 'status', code, marketId }` to every watcher past its replay,
+   * and after the replay to each new one. Nothing is kept for a market nobody watches.
+   */
+  status(marketId: string, code: VenueTradesStatus): void {
+    if (!this.#hasWatcher(marketId) || this.#status.get(marketId) === code) return;
+    this.#status.set(marketId, code);
+    const frame = statusFrame(marketId, code);
+    for (const sub of this.#subscriptions) if (!sub.closed && !sub.pending && sub.marketId === marketId) this.#write(sub, frame);
   }
 
   /**
@@ -231,6 +274,8 @@ export class TradeHub {
     }
     this.#recent.delete(marketId);
     this.#seen.delete(marketId);
+    this.#status.delete(marketId);
+    this.#noteWatched();
   }
 
   async #open(sub: Subscription): Promise<void> {
@@ -299,6 +344,8 @@ export class TradeHub {
         this.#write(sub, JSON.stringify(print));
       }
     }
+    const status = this.#status.get(sub.marketId);
+    if (status && !sub.closed) this.#write(sub, statusFrame(sub.marketId, status));
     sub.pending = false;
   }
 
