@@ -573,7 +573,6 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     // A trigger order rests unseen until its price is crossed: what it would fill now is not what it will do.
     if (intent.trigger) throw refusal(venueId, 'not_offered', 'a trigger order is not previewed: it fills only once its price is crossed');
     const perp = m.kind === 'perpetual';
-    if (!perp && intent.reduceOnly) throw refusal(venueId, 'not_offered', 'reduce-only is for perpetuals');
 
     const user = this.user(account);
     const dex: Record<string, Json> = m.dex ? { dex: m.dex.name } : {};
@@ -1066,6 +1065,8 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     if (sizeIssue) throw refusal(venueId, 'venue_rejected', `${m.symbol}: ${sizeIssue}`);
     const priceIssue = priceProblem(intent.price, m.szDecimals, m.kind);
     if (priceIssue) throw refusal(venueId, 'venue_rejected', `${m.symbol}: ${priceIssue}`);
+    if (m.kind !== 'perpetual' && intent.reduceOnly && !intent.trigger)
+      throw refusal(venueId, 'not_offered', 'reduce-only is for perpetuals');
     // Key order is the SDK's (order_request_to_order_wire, order_type_to_wire): the hash depends on it.
     return {
       a: m.asset,

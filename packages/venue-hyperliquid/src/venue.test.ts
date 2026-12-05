@@ -1171,6 +1171,20 @@ describe('preview reads the venue and sends nothing', () => {
     expect(fake.infoTypes).not.toContain('l2Book');
     expect(fake.exchangeBodies).toHaveLength(0);
   });
+
+  it('a reduce-only spot order is refused by prepare as by preview: nothing is signed (#13301)', async () => {
+    const fake = fakeVenue();
+    fake.info.l2Book = book([], []);
+    const v = venueWith(fake);
+    const spot = order({ symbol: 'PURR-USDC', amount: a('1'), price: a('0.2'), reduceOnly: true });
+    await refusedWith(v.prepare(account, ownerSigner, spot), 'not_offered');
+    const other = order({ symbol: 'PURR-USDC', amount: a('1'), price: a('0.2'), clientOrderKey: 'spot:b' });
+    await refusedWith(
+      v.prepare(account, ownerSigner, { kind: 'place_orders', actionKey: 'split:test-user:PURR-USDC:1', orders: [other, spot] }),
+      'not_offered',
+    );
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
 });
 
 describe('submit verifies before anything is sent', () => {
