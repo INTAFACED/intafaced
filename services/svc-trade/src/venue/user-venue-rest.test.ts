@@ -1361,3 +1361,49 @@ describe('/api/v1/venue/submit refused before anything is sent (#13001)', () => 
     expect(unknown.json()).not.toHaveProperty('sent');
   });
 });
+
+describe('/api/v1/venue/preview while the venue is busy (#13613)', () => {
+  const intent = {
+    kind: 'place_order',
+    symbol: 'BTC-USDC',
+    side: 'buy',
+    type: 'limit',
+    amount: '0.001',
+    price: '1000',
+    timeInForce: 'GTC',
+    reduceOnly: false,
+    clientOrderKey: `order:${USER.userId}:rest:busy`,
+    builderFee: null,
+  };
+  /** A door whose venue refuses every preview with `refusal`, as a venue whose rate limit holds reads does. */
+  function busyDoor(refusal: { detail: string; retryAfterSeconds?: unknown }) {
+    return new UserVenueDoor({
+      ...doorDeps(),
+      connect: async () => {
+        const v = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+        return Object.assign(Object.create(v) as typeof v, {
+          preview: () => Promise.reject(new VenueRefusalError({ venueId: v.venue.id, code: 'venue_down', ...refusal } as never)),
+        });
+      },
+    });
+  }
+
+  it("sends the venue's own wait as a typed field and the Retry-After header, not only in its words", async () => {
+    await mount(busyDoor({ detail: "TEST info userFees not sent: the venue's rate limit holds reads for 8 s more", retryAfterSeconds: 8 }));
+    const res = await app.inject({ method: 'POST', url: '/api/v1/venue/preview', payload: { owner, intent } });
+    expect(res.statusCode, res.body).toBe(503);
+    expect(res.json()).toMatchObject({ intafacedCode: 'trade.venue.venue_down', retryAfterSeconds: 8 });
+    expect(res.headers['retry-after']).toBe('8');
+  });
+
+  it('a venue_down with no wait named, or one that is not a whole positive number, sends no wait', async () => {
+    for (const retryAfterSeconds of [undefined, 0, 2.5, '8']) {
+      await mount(busyDoor({ detail: 'TEST no answer', retryAfterSeconds }));
+      const res = await app.inject({ method: 'POST', url: '/api/v1/venue/preview', payload: { owner, intent } });
+      expect(res.statusCode, res.body).toBe(503);
+      expect(res.json()).not.toHaveProperty('retryAfterSeconds');
+      expect(res.headers['retry-after']).toBeUndefined();
+      await app.close();
+    }
+  });
+});

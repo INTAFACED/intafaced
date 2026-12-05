@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
 import { formatAmount, parseAmount } from '../../../shared/money';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import { useNow } from '../../../shared/outside';
 import type { VenueFundingPayment, VenueMarket } from '../../../features/trade/venue-api';
@@ -120,6 +122,7 @@ function FundingNow({ market, test }: { market: VenueMarket; test: boolean }) {
 const unsigned = (amount: string) => (amount.startsWith('-') ? amount.slice(1) : amount);
 
 function Payments({ payments }: { payments: readonly VenueFundingPayment[] }) {
+  const { timeZone } = usePreferences();
   const { t } = venueFundingCopy.useCopy();
   const shown = useBalance();
   const { hideBalances } = useDeskView();
@@ -148,7 +151,7 @@ function Payments({ payments }: { payments: readonly VenueFundingPayment[] }) {
             >
               <td>{p.symbol}</td>
               <td data-cell="period">
-                <time dateTime={p.periodAt}>{p.periodAt}</time>
+                <time dateTime={p.periodAt}>{stamp(p.periodAt, timeZone)}</time>
               </td>
               <td className="lt-num" data-cell="position">
                 {t('Position value', { side: t(`side_${p.side}`), size: shown(p.size) })}
@@ -173,6 +176,7 @@ function Payments({ payments }: { payments: readonly VenueFundingPayment[] }) {
 
 /** The payments grouped by position (contract and side), each period on its own line, with each position's sum and the total by asset. */
 function Statement({ payments, venueName, test }: { payments: readonly VenueFundingPayment[]; venueName: string; test: boolean }) {
+  const { timeZone } = usePreferences();
   const { t } = venueFundingCopy.useCopy();
   const shown = useBalance();
   const { hideBalances } = useDeskView();
@@ -211,7 +215,7 @@ function Statement({ payments, venueName, test }: { payments: readonly VenueFund
                 {rows.map((r) => (
                   <tr key={r.paymentId} data-statement-period={r.periodAt} data-position={key}>
                     <td>
-                      <time dateTime={r.periodAt}>{r.periodAt}</time>
+                      <time dateTime={r.periodAt}>{stamp(r.periodAt, timeZone)}</time>
                     </td>
                     <td className="lt-num" data-cell="amount">
                       {t('Amount value', { amount: shown(r.amount), asset: r.asset })}

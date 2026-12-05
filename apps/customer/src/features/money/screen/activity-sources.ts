@@ -1,4 +1,5 @@
 import { formatUnits } from 'viem';
+import { isVenueOrderStatus, type VenueOrderStatus } from '@intafaced/venue-contracts';
 import { formatAmount, parseAmount } from '../../../shared/money';
 import type { ActivityItem } from '../../../data/activity';
 import type { Preferences } from '../../../shared/preferences';
@@ -139,7 +140,7 @@ export interface IndexedTx {
   }[];
 }
 
-export const shortAddress = (address: string) => (address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address);
+const shortAddress = (address: string) => (address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address);
 
 /**
  * The wallet's lines: one per token transfer in or out of the address. A transfer to itself moves nothing and a
@@ -385,7 +386,7 @@ export function venueLines(
             status: 'open',
           },
         });
-      } else if (CANCELLED.has(order.status)) {
+      } else if (order.status === 'canceled') {
         const heldAmount = buy ? product(order.price, order.amount) : order.amount;
         out.push({
           id: `venue:order-cancelled:${ref}`,
@@ -589,9 +590,9 @@ export interface FillPart {
   fromHold: boolean;
 }
 
-/** An order the venue kept on its book: it held funds for it until it filled or was cancelled. */
-const RESTED = new Set(['open', 'partially_filled', 'canceled', 'cancelled']);
-const CANCELLED = new Set(['canceled', 'cancelled']);
+/** An order the venue kept on its book: it held funds for it until it filled or was cancelled. Spelled as the venue spells them. */
+const RESTED: ReadonlySet<VenueOrderStatus> = new Set<VenueOrderStatus>(['open', 'partially_filled', 'canceled']);
+const restedOnBook = (status: string): boolean => isVenueOrderStatus(status) && RESTED.has(status);
 
 /**
  * The parts of one venue order, as one group (J-portfolio-03 #4 on the launch model): each of its fills' legs and fees,
@@ -602,7 +603,7 @@ const CANCELLED = new Set(['canceled', 'cancelled']);
  * two legs alone. `fills` are the order's own venue trade lines.
  */
 export function fillParts(fills: readonly SourceLine[], order: VenueOrderRead | null): FillPart[] {
-  const rested = order !== null && RESTED.has(order.status);
+  const rested = order !== null && restedOnBook(order.status);
   const out: FillPart[] = [];
   for (const line of fills) {
     if (line.detail?.kind !== 'trade') continue;
@@ -646,7 +647,7 @@ export function fillParts(fills: readonly SourceLine[], order: VenueOrderRead | 
       fill: null,
       fromHold: false,
     });
-    if (CANCELLED.has(order.status) && parseAmount(order.remaining) > 0n)
+    if (order.status === 'canceled' && parseAmount(order.remaining) > 0n)
       out.push({
         part: 'released',
         up: true,

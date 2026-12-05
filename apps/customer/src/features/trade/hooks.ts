@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { TradeApi } from './trade-api';
+import { useCallback, useEffect, useState } from 'react';
 
 export function useDeviceSetting<T>(key: string, initial: T, validate: (value: unknown) => value is T) {
   const read = (k: string): T => {
@@ -32,7 +31,4 @@ export function useDeviceSetting<T>(key: string, initial: T, validate: (value: u
     [],
   );
   return [current.value, setValue] as const;
-}
-export function useTradeApi(factory: () => TradeApi, dependency: unknown) {
-  return useMemo(factory, [dependency]);
 }
