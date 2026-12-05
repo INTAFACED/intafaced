@@ -292,7 +292,9 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
         },
     }
     let edge = service_kit::env::edge(&mut f);
-    early.push(("EDGE_PRINCIPAL_SECRET".into(), Json::str(edge.secret)));
+    if let Some(s) = edge.secret {
+        early.push(("EDGE_PRINCIPAL_SECRET".into(), Json::str(s)));
+    }
     if let Some(k) = edge.public_key {
         early.push(("EDGE_PRINCIPAL_PUBLIC_KEY".into(), Json::str(k)));
     }

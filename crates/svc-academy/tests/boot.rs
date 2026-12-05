@@ -67,11 +67,12 @@ fn compose_runs_the_rust_binary_on_4016_after_its_own_migrations() {
             "svc-academy's block holds `{line}` once"
         );
     }
-    // The fleet's shared env and both secrets, as every service gets them; never the Node image or its entry point.
+    // The fleet's shared env, edge verification (no shared HMAC secret) and internal secret; never the Node image.
     assert_eq!(
-        count(&b, "<<: [*service-env, *edge-secret, *internal-secret]"),
+        count(&b, "<<: [*service-env, *edge-verify, *internal-secret]"),
         1
     );
+    assert!(!b.contains("*edge-secret"));
     assert!(!b.contains("<<: *app"), "svc-academy is not the Node image");
     assert!(!b.contains("services/svc-academy"), "no TypeScript entry");
     // It starts after its schema is migrated and the bus is up.

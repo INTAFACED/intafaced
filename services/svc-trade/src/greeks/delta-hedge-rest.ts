@@ -15,7 +15,7 @@ import { privateWrite } from '../route-inventory.js';
 export { DELTA_HEDGE_PATH };
 
 export interface DeltaHedgeRestDeps {
-  edgeSecret: string;
+  edgeSecret?: string | undefined;
   edgeTrust?: EdgeTrust;
   serviceName: string;
   /** Owner sockets from boot env. Blank refuses. */

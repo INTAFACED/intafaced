@@ -32,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 import {
   LOCAL_TEST_SECRET_SLOTS,
   PLAN_SECRETS,
+  edgePrincipalPublicKeyFromPrivate,
   localTestAdminEnv,
   localTestServiceEnvs,
   mintLocalTestSecret,
@@ -42,6 +43,8 @@ export const BETA_SETTINGS = Object.freeze({
   APP_ENV: 'staging',
   INTAFACED_BETA_POSTURE: 'test-networks',
   INTERNAL_SERVICE_BODY_BIND: 'require',
+  EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '30',
+  EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: '5',
 });
 
 /** A secret the stack uses for itself, read by no service's environment. */
@@ -72,8 +75,17 @@ function minted() {
 /** The encoding and byte length of a value the stack minted. */
 export function shapeOf(value) {
   if (/^(?:[0-9a-f]{2})+$/.test(value)) return { encoding: 'hex', bytes: value.length / 2 };
-  if (/^[A-Za-z0-9_-]+$/.test(value) && Buffer.from(value, 'base64url').toString('base64url') === value)
-    return { encoding: 'base64url', bytes: Buffer.from(value, 'base64url').length };
+  if (/^[A-Za-z0-9_-]+$/.test(value) && Buffer.from(value, 'base64url').toString('base64url') === value) {
+    const bytes = Buffer.from(value, 'base64url').length;
+    try {
+      if (crypto.createPrivateKey({ key: Buffer.from(value, 'base64url'), format: 'der', type: 'pkcs8' }).asymmetricKeyType === 'ed25519') {
+        return { encoding: 'ed25519-pkcs8', bytes };
+      }
+    } catch {
+      // Not a PKCS8 Ed25519 key; treat as plain base64url bytes.
+    }
+    return { encoding: 'base64url', bytes };
+  }
   if (/^[A-Za-z0-9+/]+={0,2}$/.test(value) && Buffer.from(value, 'base64').toString('base64') === value)
     return { encoding: 'base64', bytes: Buffer.from(value, 'base64').length };
   return null;
@@ -82,7 +94,10 @@ export function shapeOf(value) {
 /** A fresh value of a shape. The only place a value is made. Never one that reads as a TEST secret. */
 export function makeValue(shape) {
   for (;;) {
-    const value = crypto.randomBytes(shape.bytes).toString(shape.encoding);
+    const value =
+      shape.encoding === 'ed25519-pkcs8'
+        ? crypto.generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url')
+        : crypto.randomBytes(shape.bytes).toString(shape.encoding);
     if (!LOOKS_TEST.test(value)) return value;
   }
 }
@@ -102,6 +117,10 @@ function findUses() {
   const a = minted();
   const b = minted();
   const slotOf = new Map(LOCAL_TEST_SECRET_SLOTS.map((s) => [a[s], s]));
+  const pubSlotOf = new Map();
+  for (const s of LOCAL_TEST_SECRET_SLOTS) {
+    if (shapeOf(a[s])?.encoding === 'ed25519-pkcs8') pubSlotOf.set(edgePrincipalPublicKeyFromPrivate(a[s]), s);
+  }
   const envsA = stackEnvs(a);
   const envsB = stackEnvs(b);
   const uses = [];
@@ -113,6 +132,10 @@ function findUses() {
       if (typeof value !== 'string') throw new Error(`${service} ${key} moved with the secrets but is not text`);
       if (slotOf.has(value)) {
         uses.push({ service, key, slot: slotOf.get(value), form: 'plain' });
+        continue;
+      }
+      if (pubSlotOf.has(value)) {
+        uses.push({ service, key, slot: pubSlotOf.get(value), form: 'ed25519-public' });
         continue;
       }
       if (slotOf.has(unmarked(value))) {
@@ -193,7 +216,13 @@ export function betaSecretPlan(uses = secretUses()) {
     const read = `${u.service} ${u.key}`;
     if (u.form === 'db') add(dbSecretName(u.role), shapeOfSlot(u.slot), read, `the database role ${u.role}'s password`);
     else if (u.form === 'derived') add(u.key, u.shape, read, 'the stack makes it from another secret; the beta mints its own');
-    else {
+    else if (u.form === 'ed25519-public') {
+      const own = [...(shared.get(u.slot) ?? [])].filter((k) => slotsOfKey.get(k)?.size === 1).sort();
+      if (own.length === 0) throw new Error(`no setting carries the Ed25519 private key for ${u.slot}`);
+      add(own[0], shapeOfSlot(u.slot), read, `Ed25519 signing key; receivers verify with its derived ${u.key}`);
+      const row = secrets.get(own[0]);
+      row.publicKeyVariable = u.key;
+    } else {
       const own = [...shared.get(u.slot)].filter((k) => slotsOfKey.get(k).size === 1).sort();
       if (own.length === 0) throw new Error(`no setting carries only the stack secret ${u.slot}; name its GitHub secret here`);
       add(own[0], shapeOfSlot(u.slot), read, u.form === 'marked' ? 'the stack marks it TEST; the beta value carries no marker' : undefined);
@@ -233,6 +262,8 @@ export function betaEnvs(values, uses = secretUses(), plan = betaSecretPlan(uses
         const url = new URL(env[u.key]);
         url.password = value;
         out[u.key] = url.href;
+      } else if (u.form === 'ed25519-public') {
+        out[u.key] = edgePrincipalPublicKeyFromPrivate(value);
       } else out[u.key] = value;
     }
     return { name: service, env: out };
@@ -277,11 +308,18 @@ export function writeToGitHub({ env, repo = DEFAULT_REPO, rotate = false, plan =
       say(`kept   ${s.name} (already set; --rotate replaces it)`);
       continue;
     }
-    const r = gh(['secret', 'set', s.name, ...where], makeValue(s.shape));
+    const value = makeValue(s.shape);
+    const r = gh(['secret', 'set', s.name, ...where], value);
     if (r.status !== 0)
       throw new Error(`gh refused to set ${s.name} (exit ${r.status}); ${set.length} set before it: ${set.join(', ') || 'none'}`);
     set.push(s.name);
     say(`set    ${s.name}`);
+    if (s.publicKeyVariable) {
+      const pub = edgePrincipalPublicKeyFromPrivate(value);
+      const vr = gh(['variable', 'set', s.publicKeyVariable, ...where, '--body', pub]);
+      if (vr.status !== 0) throw new Error(`gh refused to set the variable ${s.publicKeyVariable} (exit ${vr.status})`);
+      say(`set    ${s.publicKeyVariable} (public key variable paired with ${s.name})`);
+    }
   }
   for (const [k, v] of Object.entries(plan.settings)) {
     const r = gh(['variable', 'set', k, ...where, '--body', v]);

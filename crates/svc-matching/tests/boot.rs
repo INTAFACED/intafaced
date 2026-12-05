@@ -173,9 +173,10 @@ fn the_snapshot_cadence_passes_through_blank_and_is_never_invented() {
 fn the_founder_door_takes_the_edge_secret_and_no_jwt_secret() {
     let b = block("svc-matching");
     assert_eq!(
-        count(&b, "<<: [*service-env, *internal-secret, *edge-secret]"),
+        count(&b, "<<: [*service-env, *internal-secret, *edge-verify]"),
         1
     );
+    assert!(!b.contains("*edge-secret"));
     assert!(!b.contains("JWT_ACCESS_SECRET"));
 }
 

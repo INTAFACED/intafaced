@@ -18,7 +18,16 @@ export default ({ c, secrets, urlOf, PORTS, FIX_SOCKET_PORTS }) => ({
   env: () => {
     // svc-fix holds no database and no bus; the fleet secret signs its matching submits and verifies drop-copy fills.
     const shared = c('svc-fix', PORTS.fix);
-    for (const key of ['DATABASE_URL', 'NATS_URL', 'EDGE_PRINCIPAL_SECRET', 'JWT_ACCESS_SECRET']) delete shared[key];
+    for (const key of [
+      'DATABASE_URL',
+      'NATS_URL',
+      'EDGE_PRINCIPAL_SECRET',
+      'EDGE_PRINCIPAL_PUBLIC_KEY',
+      'EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS',
+      'EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS',
+      'JWT_ACCESS_SECRET',
+    ])
+      delete shared[key];
     return {
       ...shared,
       FIX_BEGIN_STRING: 'FIX.4.4',

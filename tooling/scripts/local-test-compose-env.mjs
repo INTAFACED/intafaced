@@ -245,7 +245,6 @@ export function testerServiceEnv(stackEnv, composeKeys, { root, state, mountsSta
 export function sharedSecrets(secrets) {
   const out = {
     INTERNAL_SERVICE_SECRET: secrets?.internal,
-    EDGE_PRINCIPAL_SECRET: secrets?.edgePrincipal,
     JWT_ACCESS_SECRET: secrets?.jwt,
   };
   for (const [key, value] of Object.entries(out))

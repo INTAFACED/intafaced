@@ -350,20 +350,24 @@ pub fn http(f: &mut Fields<'_>, default_port: i64) -> HttpEnv {
 /// `edgeEnvSchema`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EdgeEnv {
-    pub secret: String,
+    pub secret: Option<String>,
     pub public_key: Option<String>,
     pub max_lifetime_seconds: Option<i64>,
     pub clock_skew_seconds: Option<i64>,
 }
 
-/// `edgeEnvSchema`'s fields: the shared secret has no default.
+/// `edgeEnvSchema`'s fields: receivers may boot on `EDGE_PRINCIPAL_PUBLIC_KEY` alone without
+/// `EDGE_PRINCIPAL_SECRET`; when both are absent, boot refuses.
 pub fn edge(f: &mut Fields<'_>) -> EdgeEnv {
-    let v = f
-        .get("EDGE_PRINCIPAL_SECRET")
-        .map_or(Err(REQUIRED_STRING.to_owned()), |v| min_len(v, 32));
-    let secret = f.field("EDGE_PRINCIPAL_SECRET", v, String::new());
-    let v = f
-        .get("EDGE_PRINCIPAL_PUBLIC_KEY")
+    let raw_secret = f.get("EDGE_PRINCIPAL_SECRET");
+    let raw_public = f.get("EDGE_PRINCIPAL_PUBLIC_KEY");
+    let v = match raw_secret {
+        Some(s) => min_len(s, 32).map(Some),
+        None if raw_public.is_none() => Err(REQUIRED_STRING.to_owned()),
+        None => Ok(None),
+    };
+    let secret = f.field("EDGE_PRINCIPAL_SECRET", v, None);
+    let v = raw_public
         .map(|v| {
             let ok = v.len() == 43
                 && v.bytes()
@@ -524,5 +528,22 @@ mod tests {
             err.message
                 .starts_with("Invalid environment for svc-x:\n  - HTTP_PORT")
         );
+    }
+
+    #[test]
+    fn edge_slice_boots_on_public_key_alone_without_shared_secret() {
+        let key = "A".repeat(43);
+        let env = source(&[
+            ("EDGE_PRINCIPAL_PUBLIC_KEY", key.as_str()),
+            ("EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS", "30"),
+            ("EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS", "5"),
+        ]);
+        let mut f = Fields::new(&env);
+        let loaded = edge(&mut f);
+        assert!(f.finish().is_ok());
+        assert_eq!(loaded.secret, None);
+        assert_eq!(loaded.public_key.as_deref(), Some(key.as_str()));
+        assert_eq!(loaded.max_lifetime_seconds, Some(30));
+        assert_eq!(loaded.clock_skew_seconds, Some(5));
     }
 }

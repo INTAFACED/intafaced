@@ -17,7 +17,7 @@ import { privateRead, privateWrite } from '../route-inventory.js';
 export const RISK_STOP_PATH = '/api/v1/positions/:id/risk-stop';
 
 export interface RiskStopRestDeps {
-  readonly edgeSecret: string;
+  readonly edgeSecret?: string | undefined;
   readonly edgeTrust?: EdgeTrust;
   readonly serviceName: string;
   readonly stops: Pick<RiskStopService, 'get' | 'set'>;

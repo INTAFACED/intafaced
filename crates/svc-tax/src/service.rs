@@ -161,18 +161,21 @@ pub fn wire(env: &TaxEnv, ports: &Ports) -> Result<Wire, String> {
         venue: ports.as_venue(),
     })
     .map_err(|e| format!("{}: {}", e.code, e.message))?;
-    let wire = Wire::new(WireConfig {
-        edge_secret: env.edge_secret.clone(),
-        env: env.raw.clone(),
-        tax,
-    })?;
-    Ok(match &env.edge_public_key {
-        None => wire,
-        Some(key) => wire.with_edge_key(EdgeKey::from_env(
+    let edge_key = match &env.edge_public_key {
+        None => None,
+        Some(key) => Some(EdgeKey::from_env(
             &env.service_name,
             key,
             env.edge_max_lifetime_seconds,
             env.edge_clock_skew_seconds,
         )?),
-    })
+    };
+    Wire::new_with_edge_key(
+        WireConfig {
+            edge_secret: env.edge_secret.clone().unwrap_or_default(),
+            env: env.raw.clone(),
+            tax,
+        },
+        edge_key,
+    )
 }

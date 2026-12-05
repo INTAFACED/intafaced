@@ -11,7 +11,7 @@
  * svc-identity gets an https origin. The roles file rotates each role to its new password, since the database's init
  * SQL creates them with the published one. Only names are printed, never a value: the Actions log is public.
  */
-import { randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -38,6 +38,8 @@ export const POSTURE = {
  * `--profile ai`, which the rehearsal does not start; compose still reads its settings, so they point at nothing.
  */
 export const TEST_STAND_INS = {
+  EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '30',
+  EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: '5',
   EDGE_RATE_LIMIT_MAX: '6000',
   EDGE_RATE_LIMIT_WINDOW_MS: '60000',
   EDGE_BODY_LIMIT_BYTES: '1048576',
@@ -115,6 +117,11 @@ export function rehearsalEnv({ example, compose, random = () => randomBytes(32).
     env.set(name, random());
     generated.push(name);
   }
+  // Fresh Ed25519 key pair for forwarded principals: private key masked on the runner, matching public key to receivers.
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  env.set('EDGE_PRINCIPAL_PRIVATE_KEY', privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url'));
+  env.set('EDGE_PRINCIPAL_PUBLIC_KEY', publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url'));
+  generated.push('EDGE_PRINCIPAL_PRIVATE_KEY');
   const standIns = [];
   for (const [name, value] of Object.entries(TEST_STAND_INS)) {
     if (env.get(name)) continue;

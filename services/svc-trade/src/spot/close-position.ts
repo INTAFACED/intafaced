@@ -145,7 +145,7 @@ export function withClosePosition(Base: typeof TradeService): typeof TradeServic
 }
 
 export interface ClosePositionRestDeps {
-  edgeSecret: string;
+  edgeSecret?: string | undefined;
   edgeTrust?: EdgeTrust;
   serviceName: string;
   closeSpotPosition: (principal: Principal, input: CloseSpotPositionInput) => Promise<OrderRecord>;
