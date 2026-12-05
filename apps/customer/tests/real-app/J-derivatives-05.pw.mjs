@@ -188,14 +188,18 @@ async function cellLayout(table) {
     const box = region.getBoundingClientRect();
     const out = [];
     for (const cell of root.querySelectorAll('tbody [data-cell]')) {
+      // A figure's line boxes, or a row of keys' own boxes (a key's icon and label sit at different heights inside it):
+      // a box that starts below the first one's foot is a second line.
       const range = document.createRange();
       range.selectNodeContents(cell);
-      const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+      const parts = cell.children.length > 0 ? [...cell.children].map((c) => c.getBoundingClientRect()) : [...range.getClientRects()];
+      const boxes = parts.filter((b) => b.width > 0 && b.height > 0).sort((a, b) => a.top - b.top);
+      const lines = boxes.length === 0 ? 0 : 1 + boxes.filter((b) => b.top >= boxes[0].bottom - 1).length;
       const r = cell.getBoundingClientRect();
       out.push({
         cell: cell.getAttribute('data-cell'),
         text: cell.textContent.trim(),
-        lines: tops.size,
+        lines,
         inView: r.left >= box.left - 1 && r.right <= box.right + 1 && r.left >= 0 && r.right <= window.innerWidth,
       });
     }
