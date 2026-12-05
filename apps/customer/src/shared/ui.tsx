@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes } from 'react';
-import { BrandIris, DateOrInput, PanelHead } from '@intafaced/ui/lit';
+import { BrandIris, Button as KitButton, DateOrInput, PanelHead, type ButtonProps as KitButtonProps } from '@intafaced/ui/lit';
 import { isServiceNotConnected, isVerifyFirst, type ApiResult } from './api';
 import { VerifyFirstNote } from './verify-first';
 import { uiCopy, uiMessage } from './ui-copy';
@@ -26,12 +26,16 @@ export function Panel({
 }
 export { canTryAgain };
 
-export function Button({
-  variant = 'primary',
-  className = '',
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'chrome' }) {
-  return <button type="button" className={`button button--${variant} ${className}`} {...props} />;
+const KIT_TONE: Record<ButtonVariant, NonNullable<KitButtonProps['tone']>> = {
+  primary: 'primary',
+  secondary: 'secondary',
+  ghost: 'quiet',
+  danger: 'down',
+  chrome: 'primary',
+};
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'chrome';
+export function Button({ variant = 'primary', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant }) {
+  return <KitButton tone={KIT_TONE[variant]} {...props} />;
 }
 export function Field({
   label,
@@ -53,7 +57,7 @@ export function Field({
         aria-describedby={describedBy}
       />
       {(hint || error) && (
-        <small id={`${id}-help`} className={error ? 'error-text' : ''}>
+        <small id={`${id}-help`} data-part={error ? 'error' : undefined}>
           {error ?? hint}
         </small>
       )}
@@ -89,12 +93,9 @@ export function Page({
 }
 export function EmptyState({ title, children, action }: { title: ReactNode; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="empty-state">
-      <span className="empty-mark" aria-hidden="true">
-        ↗
-      </span>
-      <h3>{title}</h3>
-      {children && <p>{children}</p>}
+    <div className="lt-empty">
+      <h3 className="lt-empty-title">{title}</h3>
+      {children && <p className="lt-empty-body">{children}</p>}
       {action}
     </div>
   );
@@ -105,10 +106,10 @@ export function Failure({ result, retry }: { result: Extract<ApiResult<unknown>,
     // The gateway's own text is never shown for this answer: say plainly that the service is not connected here.
     return (
       <div data-testid="failure" className="lt-refusal" role="status">
-        <h3>
+        <h3 className="lt-refusal-title">
           <Copy k="not_mounted" />
         </h3>
-        <p>
+        <p className="lt-refusal-body">
           <Copy k="serviceNotConnected" />
         </p>
       </div>
@@ -123,8 +124,8 @@ export function Failure({ result, retry }: { result: Extract<ApiResult<unknown>,
     const uncertain = result.reason === 'uncertain';
     return (
       <div data-testid="failure" className="lt-refusal" role={uncertain ? 'alert' : 'status'}>
-        <h3>{uncertain ? <Copy k="uncertain" /> : words.title}</h3>
-        <p>{uncertain ? <Copy k="gatewayUncertain" /> : words.body}</p>
+        <h3 className="lt-refusal-title">{uncertain ? <Copy k="uncertain" /> : words.title}</h3>
+        <p className="lt-refusal-body">{uncertain ? <Copy k="gatewayUncertain" /> : words.body}</p>
         {!uncertain && words.action && (
           <a className="lt-link" href={words.action.href}>
             {words.action.label}
@@ -141,10 +142,10 @@ export function Failure({ result, retry }: { result: Extract<ApiResult<unknown>,
   }
   return (
     <div data-testid="failure" className="lt-refusal" role={result.reason === 'uncertain' ? 'alert' : 'status'}>
-      <h3>
+      <h3 className="lt-refusal-title">
         <Copy k={result.reason} />
       </h3>
-      <p lang={result.messageCopy ? languageFor(result.messageCopy.key) : undefined}>
+      <p className="lt-refusal-body" lang={result.messageCopy ? languageFor(result.messageCopy.key) : undefined}>
         {result.messageCopy ? uiMessage(result.messageCopy, requestedLocale) : result.message}
       </p>
       {result.reason === 'unauthorized' ? (
@@ -216,7 +217,7 @@ export function Dialog({ title, children, onClose }: { title: ReactNode; childre
   }, []);
   return (
     <dialog
-      className="dialog"
+      className="lt-dialog"
       ref={ref}
       aria-labelledby={titleId}
       onCancel={(event) => {
@@ -227,20 +228,28 @@ export function Dialog({ title, children, onClose }: { title: ReactNode; childre
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <header>
-        <h2 id={titleId}>{title}</h2>
-        <Button variant="ghost" aria-label={t('closeDialog')} lang={languageFor('closeDialog')} onClick={onClose}>
+      <header className="lt-sheet-head">
+        <h2 id={titleId} className="lt-sheet-title">
+          {title}
+        </h2>
+        <KitButton
+          tone="bare"
+          className="lt-button lt-button-secondary"
+          aria-label={t('closeDialog')}
+          lang={languageFor('closeDialog')}
+          onClick={onClose}
+        >
           ×
-        </Button>
+        </KitButton>
       </header>
-      {children}
+      <div className="lt-sheet-body">{children}</div>
     </dialog>
   );
 }
 export function DataTable({ headers, children, label }: { headers: readonly ReactNode[]; children: ReactNode; label: string }) {
   return (
-    <div className="table-scroll" tabIndex={0} role="region" aria-label={label}>
-      <table>
+    <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={label}>
+      <table className="lt-table">
         <thead>
           <tr>
             {headers.map((head, index) => (
