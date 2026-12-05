@@ -250,8 +250,7 @@ test(`${J} #9 with nothing to do, the list says nothing needs you`, async ({ bro
   await page.goto('/');
   await settled();
   await expect(rows).toHaveCount(0);
-  // PLANTED BREAK: a proven step that fails here turns this pull request's own journeys run red.
-  await expect(work.getByText(/Nothing needs you right now\. PLANTED BREAK/)).toBeVisible({ timeout: 5_000 });
+  await expect(work.getByText(/Nothing needs you right now\./)).toBeVisible();
   await stepPicture(page);
   await context.close();
 });
