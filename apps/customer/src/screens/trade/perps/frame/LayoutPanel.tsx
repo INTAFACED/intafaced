@@ -13,7 +13,7 @@ import { useMediaQuery } from '../../../../shared/outside';
 import { WithLayers, type DeskParts } from '../../futures/VenueFuturesDesk';
 import { readTableView, withTableView } from '../table-views';
 import { perpsCopy } from '../copy';
-import { AccountEdit } from '../DeskAccount';
+import { AccountPrivacy } from '../DeskAccount';
 import { ContractChart } from '../ContractChart';
 import type { DeskOptions } from '../DeskOptions';
 import { Panel, type PanelHead } from '../Panel';
@@ -241,7 +241,7 @@ export function LayoutPanel({
       figures={panel.type === 'option-chain' ? <span ref={setBar} /> : undefined}
       tools={
         panel.type === 'account' ? (
-          <AccountEdit container={layer} />
+          <AccountPrivacy />
         ) : panel.type === 'watchlist' || panel.type === 'scanner' || panel.type === 'option-chain' || panel.type === 'positions' ? (
           <span ref={setKeys} />
         ) : undefined

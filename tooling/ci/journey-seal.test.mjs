@@ -28,6 +28,7 @@ import {
   moneyAt,
   moneyInput,
   splitInherited,
+  sameFailure,
   kindOfLine,
   mainsOwn,
   trackingIssue,
@@ -2400,6 +2401,29 @@ const PR_READ_STEPS_LIST = ['Require the named journey steps on this exact head'
 
 // ---- One verdict once the inputs finish: the first attempt waits with no check on the head (#1574) -----------------
 
+// project-state#4332: at 00:28 UTC on 5 Dec 2026, 28 of the 34 seals waiting in their job were drafts', each polling its
+// inputs for up to an hour. A draft can't merge; the CI review that `gh pr ready` starts starts its seal (sealedOnReview).
+test('#4332 sealNow: a draft with no verdict on its head waits with no job while the App alone seals; with one, it is re-judged', async () => {
+  const { sealNow, sealedOnReview, REVIEWED } = await import('./journey-seal.mjs');
+  const files = ['services/a.ts'];
+  const headCi = null;
+  assert.equal(
+    sealNow({ files, headCi, going: [], appOnly: true, draft: true }).now,
+    false,
+    'every input finished: still no seal on a draft',
+  );
+  assert.match(sealNow({ files, headCi, going: [], appOnly: true, draft: true }).why, /gh pr ready/);
+  assert.equal(sealNow({ files, headCi, going: ['CI run 1 (in_progress)'], appOnly: true, draft: true }).now, false);
+  // Planted, each seals as before: an edit on a draft with a verdict on its head, a ready one, and any draft while a
+  // pull request's own job could stand in for the seal.
+  assert.equal(sealNow({ files, headCi, going: [], appOnly: true, draft: true, verdict: true }).now, true, 'a verdict to re-judge');
+  assert.equal(sealNow({ files, headCi, going: [], appOnly: true, draft: false }).now, true, 'ready');
+  assert.equal(sealNow({ files, headCi, going: [], appOnly: false, draft: true }).now, true, 'not the App alone');
+  // What starts it later: the CI review's end on the pull request once ready, never while a draft.
+  assert.equal(sealedOnReview(REVIEWED, { draft: false }), true);
+  assert.equal(sealedOnReview(REVIEWED, { draft: true }), false);
+});
+
 test('#1574 sealNow: a first attempt waits only when nothing could stand in for the seal and an input is still going', async () => {
   const { sealNow, CI_JOBS_NAME } = await import('./journey-seal.mjs');
   const newCi = `jobs:\n  merge-seal:\n    name: ${CI_JOBS_NAME}\n`;
@@ -4400,4 +4424,141 @@ test("project-state #4385: a pull request head's run is judged on its own report
   assert.equal(kindOfLine('passed in run 1719, skipped now'), 'skipped');
   assert.equal(kindOfLine('passed in run 1719, missing now'), 'missing');
   assert.equal(kindOfLine("called unbuilt, but passed on main in run 5, after the baseline's run 1"), 'failed');
+});
+
+// ---- A run file with no journey steps whose only reds main already has (#13228) ----
+
+test("touched journeys: a step-less run file whose every red fails the same way on main's run in the head's history is covered; a new red holds it", async () => {
+  // The #13228 shape on f18f613ed2: registry-blockers.pw.mjs (silent entries fail by name until their room names its
+  // blocker) ran on the head with the 12 reds main's run 47491344458 has, plus a new entry that passes; its seal run
+  // 47496144452 held the file as never run. Messages are cut from those two runs' reports.
+  const F = 'registry-blockers.pw.mjs';
+  const C = '\u001b[2m';
+  const coverage = (rows) =>
+    `Error: ${C}expect(${C}received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + ${rows.length}\n\n@@ -1,19 +1,24 @@\n  Array [\n${rows.map((r) => `+   "${r}",`).join('\n')}\n    "copy",\n-   "supported-assets",\n  ]`;
+  const silent =
+    'Error: repeat-buy: its room names no blocker where the person sees it: the room does not say that scheduled transfers are switched off';
+  const spec = (title, status, message) => ({
+    title,
+    file: F,
+    tests: [{ status, results: status === 'expected' ? [{ status: 'passed' }] : [{ status: 'failed', error: { message } }] }],
+  });
+  const rep = (...specs) => readReport({ suites: [{ file: F, specs }] });
+  const MAIN_ROWS = ['bank-account', 'bank-salary'];
+  const mainRep = rep(
+    spec('every blocked registry row has a sweep entry, and every entry is a blocked row', 'unexpected', coverage(MAIN_ROWS)),
+    spec('registry blocker: repeat-buy', 'unexpected', silent),
+    spec('registry blocker: deposit', 'expected'),
+  );
+  assert.deepEqual(Object.keys(mainRep.runTests), [F]);
+  assert.equal(mainRep.runTests[F]['registry blocker: deposit'], 'passed');
+  assert.deepEqual(mainRep.runTests[F]['registry blocker: repeat-buy'], { status: 'unexpected', first: silent, diff: [] });
+  assert.deepEqual(mainRep.ran, [], 'a red file is still never "ran"');
+  const ref = async () => ({ at: '47491344458 on 73636ac90c', runTests: mainRep.runTests });
+  const touched = (head, mainRunTests = ref) =>
+    judgeTouchedRun({
+      sha: HEAD,
+      repo: REPO,
+      files: [F],
+      runs: [run(1)],
+      reportOf: reports({ 1: head }),
+      verdictOf: async () => clean,
+      mainRunTests,
+    });
+  const headOf = (...extra) =>
+    rep(
+      spec('every blocked registry row has a sweep entry, and every entry is a blocked row', 'unexpected', coverage(MAIN_ROWS)),
+      spec('registry blocker: repeat-buy', 'unexpected', silent),
+      spec('registry blocker: deposit', 'expected'),
+      ...extra,
+    );
+  // Known good: main's reds alone, and a new entry that passes.
+  const good = await touched(headOf(spec('registry blocker: mining', 'expected')));
+  assert.equal(good.ok, true, good.lines.join('\n'));
+  assert.match(
+    good.lines.join('\n'),
+    /registry-blockers\.pw\.mjs ran, and each of its 2 red test\(s\) fails the same way on main's run 47491344458 on 73636ac90c, which this head contains, so it is inherited/,
+  );
+  // Fewer missing rows than main (an entry added for one): no worse, still inherited.
+  const fewer = headOf();
+  fewer.runTests[F]['every blocked registry row has a sweep entry, and every entry is a blocked row'] = rep(
+    spec('every blocked registry row has a sweep entry, and every entry is a blocked row', 'unexpected', coverage(['bank-account'])),
+  ).runTests[F]['every blocked registry row has a sweep entry, and every entry is a blocked row'];
+  assert.equal((await touched(fewer)).ok, true);
+  // Planted: a test main passes fails here.
+  const broke = await touched(
+    rep(
+      spec('every blocked registry row has a sweep entry, and every entry is a blocked row', 'unexpected', coverage(MAIN_ROWS)),
+      spec('registry blocker: repeat-buy', 'unexpected', silent),
+      spec('registry blocker: deposit', 'unexpected', 'Error: deposit at /deposit'),
+    ),
+  );
+  assert.equal(broke.ok, false, broke.lines.join('\n'));
+  assert.deepEqual(broke.kinds, ['yours']);
+  assert.match(broke.lines[0], /registry blocker: deposit \(run 1 \(attempt 1\): Error: deposit at \/deposit; passes on main\)/);
+  // Planted: a new test that fails.
+  const fresh = await touched(headOf(spec('registry blocker: mining', 'unexpected', 'Error: mining at /mining')));
+  assert.equal(fresh.ok, false);
+  assert.match(fresh.lines[0], /registry blocker: mining \(.*not on main\)/);
+  // Planted: a red main has, failing another way here (its entry changed).
+  const changed = await touched(
+    rep(
+      spec('every blocked registry row has a sweep entry, and every entry is a blocked row', 'unexpected', coverage(MAIN_ROWS)),
+      spec('registry blocker: repeat-buy', 'unexpected', `${silent}, changed`),
+    ),
+  );
+  assert.equal(changed.ok, false);
+  assert.match(changed.lines[0], /registry blocker: repeat-buy \(.*fails another way on main\)/);
+  // Planted: a new blocked row with no entry adds a line to the coverage test's diff.
+  const unlisted = await touched(
+    rep(
+      spec(
+        'every blocked registry row has a sweep entry, and every entry is a blocked row',
+        'unexpected',
+        coverage([...MAIN_ROWS, 'new-row']),
+      ),
+      spec('registry blocker: repeat-buy', 'unexpected', silent),
+    ),
+  );
+  assert.equal(unlisted.ok, false, unlisted.lines.join('\n'));
+  assert.match(unlisted.lines[0], /every blocked registry row has a sweep entry.*fails another way on main/);
+  // Fails closed: no run on main to compare with, main's run that didn't run the file, or one that can't be read.
+  for (const none of [
+    null,
+    async () => ({ none: "no finished full run on main is in this head's history" }),
+    async () => ({ at: '1 on cccccccccc', runTests: {} }),
+    async () => {
+      throw new Error('HTTP 500');
+    },
+  ]) {
+    const held = await touched(headOf(), none);
+    assert.equal(held.ok, false, held.lines.join('\n'));
+    assert.match(held.lines[0], /no finished Real-app journeys run on this exact head ran registry-blockers\.pw\.mjs/);
+  }
+  // A look sweep run clean is covered as before, without reading main.
+  const sweep = readReport({
+    suites: [
+      { file: 'rooms-fit.pw.mjs', specs: [{ title: 'rooms fit: /home', file: 'rooms-fit.pw.mjs', tests: [{ status: 'expected' }] }] },
+    ],
+  });
+  const swept = await judgeTouchedRun({
+    sha: HEAD,
+    repo: REPO,
+    files: ['rooms-fit.pw.mjs'],
+    runs: [run(1)],
+    reportOf: reports({ 1: sweep }),
+    verdictOf: async () => clean,
+    mainRunTests: async () => assert.fail('main is read only for a red step-less file'),
+  });
+  assert.equal(swept.ok, true, swept.lines.join('\n'));
+  // sameFailure: status, first line and a diff no wider than main's.
+  const f = (first, diff = [], status = 'unexpected') => ({ status, first, diff });
+  assert.equal(sameFailure(f('x', ['+ a', '+ b']), f('x', ['+ a'])), true);
+  assert.equal(sameFailure(f('x', ['+ a']), f('x', ['+ a', '+ b'])), false);
+  assert.equal(sameFailure(f('x'), f('x', [], 'timedOut')), false);
+  assert.equal(sameFailure('passed', f('x')), false);
+  assert.equal(sameFailure(undefined, f('x')), false);
+  // A test that never ran on either side is not inherited: it covers nothing.
+  assert.equal(sameFailure(f('', [], 'skipped'), f('', [], 'skipped')), false);
+  assert.equal(sameFailure(f('', [], 'none'), f('', [], 'none')), false);
 });

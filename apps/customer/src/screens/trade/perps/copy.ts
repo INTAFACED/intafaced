@@ -96,6 +96,7 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Unlink panel': 'Unlink this panel',
   'Panel numbered': '{name} {n}',
   'Search markets': 'Search markets',
+  'Narrowed to market': 'Showing {asset} only. Show every market',
   'Panel menu': 'Panel menu',
   'Reset layout': 'Reset layout',
   'Reset layout at preset': 'Reset layout (already as its preset)',
