@@ -18,7 +18,7 @@ import { useUnverified } from '../../../features/trade/venue/public-reads';
 import { useRunning } from '../../../shared/running';
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { useSession } from '../../../features/session/session';
-import { useLocation } from '../../../app/location';
+import { navigate, useLocation } from '../../../app/location';
 import { barSlot } from '../../../shared/bar-slots';
 import { useEventListener, useMediaQuery, useWhenSet } from '../../../shared/outside';
 import { useVenueOrdersTitle, VenueOrdersPanel } from '../../../features/trade/orders/VenueOrders';
@@ -47,7 +47,7 @@ import { dropBox, measurePanels, settlePanels } from './desk-settle';
 import { BookColumn, PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from './PerpsChart';
 import { useLeaving } from './leaving';
 import { askedToOpen, usePopover } from './popover';
-import { PLACE_PANEL, useDeskPlace } from './places';
+import { PLACE_PANEL, layoutHref, layoutOf, useDeskPlace } from './places';
 import { PanelKeysProvider } from './panel-keys';
 import { dialogOpen, useSearchKey, useTradingKeys } from './trading-keys';
 import { holdsOrders, leavingOrders, ordersPlaceOf, showingOrders } from './orders-place';
@@ -146,20 +146,24 @@ export function PerpsFrame(parts: DeskParts) {
     ),
   );
   const layout = activeLayout(state);
-  const accountAsked = accountSheetAsked(useLocation());
+  const address = useLocation();
+  const accountAsked = accountSheetAsked(address);
   const shown = accountAsked ? withAccountPanel(layout.desk, deskMarket) : layout.desk;
   const place = useDeskPlace();
   const path = useLocation();
   const ordersPlace = ordersPlaceOf(path);
   const ordersTitle = useVenueOrdersTitle(path);
   const beforeOrders = useRef<string | null>(null);
-  useWhenSet(ordersPlace ? 'orders' : place === null ? 'desk' : null, (where) =>
+  useWhenSet(ordersPlace ? 'orders' : place === null ? 'desk' : null, (where) => {
     setState((held) => {
       if (where === 'orders' && !holdsOrders(activeLayout(held).desk)) beforeOrders.current = held.active;
       const next = where === 'orders' ? showingOrders(held, t('Orders layout'), markets) : leavingOrders(held, beforeOrders.current);
       return next.active === held.active ? next : showing(moveTo(held, next, deskMarket).state, deskMarket);
-    }),
-  );
+    });
+    const here = location.pathname + location.search + location.hash;
+    const shownId = book.view().layouts?.active;
+    if (where === 'orders' && shownId && layoutOf(here) !== null && layoutOf(here) !== shownId) navigate(layoutHref(here, shownId), true);
+  });
   const [positionsAsked] = useState(() => place === 'positions');
   const desk =
     positionsAsked && !shown.panels.some((panel) => panel.type === 'positions') ? addPanel(shown, 'positions', deskMarket) : shown;
@@ -167,7 +171,7 @@ export function PerpsFrame(parts: DeskParts) {
     showHolding(
       wanted,
       desk,
-      move,
+      (update) => move(update, 'replace'),
       (held) => {
         const preset = wanted === 'asset' ? 'scanner' : 'pnl';
         const next = createLayout(held, preset, names[preset], markets);
@@ -183,11 +187,32 @@ export function PerpsFrame(parts: DeskParts) {
     setDesk(change.desk);
     if (change.order && change.order.symbol !== parts.market.symbol) parts.choose(change.order.symbol);
   };
-  const move = (update: (held: PerpLayouts) => PerpLayouts) => {
-    const { state: next, order } = moveTo(state, update(state), deskMarket);
-    setState(next);
-    if (order && parts.perps.some((m) => m.symbol === order.symbol)) parts.choose(order.symbol);
+  const move = (update: (held: PerpLayouts) => PerpLayouts, how: 'push' | 'replace' = 'push') => {
+    const left = state.active;
+    const { state: moved, order } = moveTo(state, update(state), deskMarket);
+    setState(moved);
+    const shownId = book.view().layouts?.active ?? moved.active;
+    const here = () => location.pathname + location.search + location.hash;
+    if (shownId !== left && how === 'push' && layoutOf(here()) === null) navigate(layoutHref(here(), left), true);
+    const chosen = order !== null && parts.perps.some((m) => m.symbol === order.symbol);
+    if (chosen) parts.choose(order.symbol);
+    if (shownId === left) return;
+    setLost(false);
+    navigate(layoutHref(here(), shownId), how === 'replace' || chosen);
   };
+  const [lost, setLost] = useState(false);
+  const asked = layoutOf(address);
+  useWhenSet(asked !== null && asked !== state.active ? asked : null, () => {
+    const here = location.pathname + location.search + location.hash;
+    const id = layoutOf(here);
+    const now = book.view().layouts ?? state;
+    if (id === null || id === now.active) return;
+    setLost(false);
+    if (now.layouts.some((one) => one.id === id))
+      return setState((held) => showing(moveTo(held, switchTo(held, id), deskMarket).state, deskMarket));
+    setLost(!Object.values(drawnAs).includes(id));
+    navigate(layoutHref(here, now.active), true);
+  });
   const [adding, setAdding] = useState(false);
   const keyed = useRef<Keyed>({ back: null, focusFirst: false, first: null });
   const [gallery, setGallery] = useState(false);
@@ -378,6 +403,11 @@ export function PerpsFrame(parts: DeskParts) {
             : null}
           {parts.alerts}
           {parts.question}
+          {lost ? (
+            <p className="pd-unkept" role="status" data-testid="perps-layout-lost">
+              {t('Layout not found')}
+            </p>
+          ) : null}
           {unkept ? (
             <p className="pd-unkept" role="status" data-testid="perps-layouts-unkept">
               {t('Layouts not kept')}
@@ -711,7 +741,7 @@ function LayoutTabs({
 }: {
   state: PerpLayouts;
   setState: (update: PerpLayouts | ((held: PerpLayouts) => PerpLayouts)) => void;
-  move: (update: (held: PerpLayouts) => PerpLayouts) => void;
+  move: (update: (held: PerpLayouts) => PerpLayouts, how?: 'push' | 'replace') => void;
   adding: boolean;
   setAdding: (open: boolean) => void;
   keyed: React.RefObject<Keyed>;
@@ -860,7 +890,7 @@ function LayoutTabs({
               tone="down"
               onClick={() => {
                 const next = deleteLayout(state, deleting.id);
-                if (typeof next !== 'string') move(() => next);
+                if (typeof next !== 'string') move(() => next, 'replace');
                 setDeleting(null);
               }}
               data-testid="perps-delete-confirm"

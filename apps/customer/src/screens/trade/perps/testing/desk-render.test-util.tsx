@@ -425,8 +425,8 @@ afterEach(() => {
     root = null;
     act(() => mounted.unmount());
   }
-  host.remove();
   document.body.innerHTML = '';
+  history.replaceState(null, '', '/');
 });
 
 export function render(node: React.ReactElement) {
