@@ -5,7 +5,8 @@ import { LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.m
 useDemoNode();
 
 // The ladder panel as the redesign's ladder picture (S18) measures it: a 16px inset with the P&L lines 8 under the head's
-// rule, each line 13px on 18, its figure before its name, the position and order lines in their own column at the end;
+// rule, each line 13px on 18, its figure before its name, the position and order lines in their own column at the end
+// before the Hide P&L key;
 // Long, the size and Short in three equal 32px columns 8 apart, the side keys raised with their words bold in the side's
 // colour, the size a raised track with 24px − and +; the limit key on a 32px row of its own 8 under them; a rule 12 under it; price rows every 28px, the price centred in
 // the body font at 13px; the last-price pill 21 tall and bold; the zoom keys two joined 33px boxes.
@@ -38,6 +39,7 @@ test('desk at 1710x985: the ladder panel takes the redesign ladder picture measu
     const pnl = q('perps-book-pnl');
     const openRow = q('perps-book-open-pnl').parentElement;
     const orders = q('perps-book-orders');
+    const hide = q('perps-book-hide-pnl');
     const ordersLines = [...orders.children].map((el) => box(el).top);
     const sides = q('perps-book-sides');
     const long = q('perps-book-long');
@@ -64,7 +66,9 @@ test('desk at 1710x985: the ladder panel takes the redesign ladder picture measu
       pnlFromRule: box(pnl).top - box(head).bottom,
       pnlType: [parseFloat(css(pnl).fontSize), parseFloat(css(pnl).lineHeight)],
       figureBeforeName: box(openRow.querySelector('dd')).right <= box(openRow.querySelector('dt')).left,
-      ordersAtEnd: Math.abs(box(orders).right - (box(body).right - parseFloat(css(body).paddingRight))),
+      hideAtEnd: Math.abs(box(hide).right - (box(body).right - parseFloat(css(body).paddingRight))),
+      ordersBeforeHide: box(hide).left - box(orders).right,
+      hideTop: box(hide).top - box(pnl).top,
       ordersBesideFigures: box(orders).top < box(pnl.querySelector('dl')).bottom && box(orders).left > box(openRow).left,
       ordersLines,
       position: !/No position|Position not read/.test(orders.textContent),
@@ -102,7 +106,10 @@ test('desk at 1710x985: the ladder panel takes the redesign ladder picture measu
   expect(m.pnlType[0], at).toBeCloseTo(13, 1);
   expect(m.pnlType[1], at).toBeCloseTo(18, 1);
   expect(m.figureBeforeName, at).toBe(true);
-  expect(m.ordersAtEnd, at).toBeLessThanOrEqual(1);
+  // The Hide P&L key at the end, the position and order lines just before it, as the picture draws them.
+  expect(m.hideAtEnd, at).toBeLessThanOrEqual(1);
+  expect(m.ordersBeforeHide, at).toBeCloseTo(8, 0);
+  expect(m.hideTop, at).toBeCloseTo(0, 0);
   expect(m.ordersBesideFigures, at).toBe(true);
   // "No position" (when there is none) over the open orders, each its own 18px line.
   expect(m.ordersLines.length, at).toBe(m.position ? 1 : 2);

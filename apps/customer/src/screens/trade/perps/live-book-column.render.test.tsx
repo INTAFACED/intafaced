@@ -57,7 +57,15 @@ class FakeWebSocket {
   }
 }
 
-const MARKET = { symbol: 'BTC-PERP', baseAsset: 'BTC', quoteAsset: 'USDC', tickSize: '1', lotSize: '0.001', mark: { known: false } };
+const MARKET = {
+  symbol: 'BTC-PERP',
+  baseAsset: 'BTC',
+  quoteAsset: 'USDC',
+  tickSize: '1',
+  lotSize: '0.001',
+  mark: { known: false },
+  timeInForce: ['GTC'],
+};
 let root: Root;
 let host: HTMLDivElement;
 const realSocket = globalThis.WebSocket;
