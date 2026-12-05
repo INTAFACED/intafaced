@@ -232,8 +232,8 @@ function readLimit(body: Record<string, unknown>): number {
   return limit;
 }
 
-/** A candle read's `limit` and optional `since`: either a plain limit (1..720) or `{ limit, since? }`. */
-function readCandleQuery(body: Record<string, unknown>): { readonly limit: number; readonly since?: Date } {
+/** A candle read's `limit` and optional times: either a plain limit (1..720) or `{ limit, since?, openBefore? }`. */
+function readCandleQuery(body: Record<string, unknown>): { readonly limit: number; readonly since?: Date; readonly openBefore?: Date } {
   const raw = 'query' in body ? body.query : body;
   if (typeof raw === 'number') {
     if (!Number.isInteger(raw) || raw < 1 || raw > 720) throw new VenueWireError('limit is a whole number from 1 to 720');
@@ -243,10 +243,16 @@ function readCandleQuery(body: Record<string, unknown>): { readonly limit: numbe
   const limit = 'limit' in raw ? raw.limit : undefined;
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 720)
     throw new VenueWireError('limit is a whole number from 1 to 720');
-  const rawSince = 'since' in raw ? raw.since : undefined;
-  if (rawSince === undefined) return { limit };
-  if (!(rawSince instanceof Date)) throw new VenueWireError('since is required (an ISO time)');
-  return { limit, since: rawSince };
+  const time = (name: 'since' | 'openBefore', value: unknown) => {
+    if (value === undefined) return {};
+    if (!(value instanceof Date)) throw new VenueWireError(`${name} must be an ISO time`);
+    return { [name]: value };
+  };
+  return {
+    limit,
+    ...time('since', 'since' in raw ? raw.since : undefined),
+    ...time('openBefore', 'openBefore' in raw ? raw.openBefore : undefined),
+  };
 }
 
 /** A decoded wire amount (the request's `amount` fields arrive as bigints): required. */
