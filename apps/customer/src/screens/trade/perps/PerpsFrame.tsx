@@ -279,7 +279,7 @@ export function PerpsFrame(parts: DeskParts) {
     >
       <ToastProvider stack closeLabel={t('Dismiss notice')}>
         <div className="pd-room rd" ref={fit}>
-          <div className="pd-head" data-obscures={wide ? undefined : 'top'}>
+          <div className="pd-head" data-obscures={wide ? undefined : 'top'} ref={wide ? undefined : noticesBelowHead}>
             <TopBar
               parts={parts}
               alertsOpen={alertsOpen}
@@ -557,6 +557,25 @@ function fitToWindow(el: HTMLDivElement | null) {
   const watch = new ResizeObserver(fit);
   watch.observe(document.documentElement);
   return () => watch.disconnect();
+}
+
+/**
+ * On a phone the desk's head (its top bar and the bar of its parts) stays at the top, and its order notices come in just
+ * under it, never over the keys a trader presses next (issue 13316): the head's foot, in the window, is set on the box the
+ * notices' region shares with the room, for the stylesheet.
+ */
+function noticesBelowHead(head: HTMLDivElement | null) {
+  const shared = head?.parentElement?.parentElement;
+  if (!head || !shared || typeof window === 'undefined') return;
+  const place = () => shared.style.setProperty('--pd-head-end', `${Math.max(0, head.getBoundingClientRect().bottom)}px`);
+  place();
+  if (typeof ResizeObserver === 'undefined') return;
+  const watch = new ResizeObserver(place);
+  watch.observe(head);
+  return () => {
+    watch.disconnect();
+    shared.style.removeProperty('--pd-head-end');
+  };
 }
 
 function scrollShownTabIntoStrip(key: HTMLButtonElement | null) {

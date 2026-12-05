@@ -391,6 +391,10 @@
     position: relative;
     inset-block-start: auto;
   }
+  /* The desk's order notices come in under the head, never over its bar of parts (PerpsFrame noticesBelowHead). */
+  .pd-room ~ .lit-toasts {
+    inset-block-start: calc(var(--pd-head-end, var(--lit-topbar-h)) + 0.75rem);
+  }
   /* A layout with more parts than the window is wide scrolls its bar, never the page. */
   .pd-phone-tabs {
     overflow-x: auto;
