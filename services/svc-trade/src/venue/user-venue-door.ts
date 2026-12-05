@@ -372,6 +372,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_own_key_misused'
   | 'trade.venue_sub_account_not_own'
   | 'trade.venue_send_not_own'
+  | 'trade.pq_account_check_unavailable'
   // J-derivatives-12 #4 #5: the eligibility level for the venue's perpetuals (venue-eligibility.ts), and the builder-fee read.
   | 'trade.venue_eligibility_level_unset'
   | 'trade.venue_eligibility_level_insufficient'
@@ -739,6 +740,11 @@ export interface UserVenueDoorDeps {
    * stops), before the venue is asked or anything is stored. Outside APP_ENV dev/test, an absent gate fails closed.
    */
   readonly walletConnection?: VenueWalletConnectionGate;
+  /**
+   * svc-protocol's answer to which post-quantum account a wallet owns: a `usd_send` goes only there (J-wallet-27 #3).
+   * Separate from `walletConnection`, so the send's check is on wherever svc-protocol is reachable; absent, every send refuses.
+   */
+  readonly pqAccounts?: Pick<VenueWalletConnectionGate, 'ownPqAccount'>;
 }
 
 /**
@@ -2415,11 +2421,11 @@ export class UserVenueDoor {
   private async ownPqAccount(owner: string, rawDestination: string): Promise<string> {
     const destination = (rawDestination ?? '').trim().toLowerCase();
     if (!ADDRESS_RE.test(destination)) invalid('destination must be the address of your post-quantum account (0x and 40 hex)');
-    const gate = this.deps.walletConnection;
+    const gate = this.deps.pqAccounts;
     if (!gate) {
       throw new UserVenueDoorError(
-        'the post-quantum account check is not configured (PROTOCOL_URL is unset), so nothing was prepared or sent',
-        'trade.wallet_connection_unavailable',
+        'the post-quantum account check is not configured (PROTOCOL_PQ_ACCOUNT_URL and PROTOCOL_URL are unset), so nothing was prepared or sent',
+        'trade.pq_account_check_unavailable',
         503,
       );
     }

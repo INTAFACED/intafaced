@@ -97,7 +97,7 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
   function door(
     gate: MemoryWalletConnectionGate,
     store = new InMemoryPreparedActionStore(),
-    opts: { onVenuePrepare?: () => void } = {},
+    opts: { onVenuePrepare?: () => void; noPqAccounts?: true } = {},
   ): UserVenueDoor {
     const deps = {
       connect: async () => {
@@ -125,6 +125,7 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
       slippageCapBps: 50,
       closeSlippageBps: 1000,
       walletConnection: gate,
+      ...(opts.noPqAccounts ? {} : { pqAccounts: gate }),
     };
     return new UserVenueDoor(deps);
   }
@@ -490,7 +491,7 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
   });
 
   // J-wallet-27 #3: a send leaves the account for another, so the door sends only to the owner's own post-quantum account.
-  it('sends to the owner’s own post-quantum account and refuses any other address, a wallet with none, and a check that is down, before the venue is asked', async () => {
+  it('sends to the owner’s own post-quantum account and refuses any other address, a wallet with none, and a check that is down or unset, before the venue is asked', async () => {
     const gate = new MemoryWalletConnectionGate();
     gate.connect(USER, LIVE);
     const pq = privateKeyToAccount(keccak256(toHex('intafaced TEST pq account #13453'))).address.toLowerCase();
@@ -524,7 +525,12 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
       code: 'trade.wallet_connection_unavailable',
     });
     gate.down = false;
-    for (const key of [1, 2, 3]) expect(await store.find(USER, `pq-send:${LIVE}:${key}`)).toBeNull();
+    // No svc-protocol address for the check: refused, nothing sent.
+    await expect(door(gate, store, { noPqAccounts: true }).prepare(principal, send(pq, `pq-send:${LIVE}:5`))).rejects.toMatchObject({
+      code: 'trade.pq_account_check_unavailable',
+      status: 503,
+    });
+    for (const key of [1, 2, 3, 5]) expect(await store.find(USER, `pq-send:${LIVE}:${key}`)).toBeNull();
     expect(venuePrepareCalls).toBe(0);
 
     // The owner's own account: prepared, signed by the owner's wallet, applied once by the venue.
