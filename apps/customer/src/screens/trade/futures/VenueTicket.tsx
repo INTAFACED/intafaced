@@ -118,6 +118,8 @@ export function Ticket({
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const view = useDeskView();
+  const tellRefused = (code: string | undefined, message: string) =>
+    view.events?.answered({ kind: 'refused', code, message, beforeWallet: true });
   const here = useLocation();
   const [chosenTif, setChosenTif] = useState<VenueTimeInForce | null>(null);
   const limitTif =
@@ -623,6 +625,7 @@ export function Ticket({
       const route = await venue.routePreview(owner, intent);
       if (ticketChangedSincePress()) return;
       if (!route.ok) {
+        tellRefused(route.code, route.message);
         setProblemCode(route.code ?? null);
         return setProblem(v('Outcome refused', { detail: route.message }));
       }
@@ -632,6 +635,7 @@ export function Ticket({
     const preview = await venue.preview(owner, intent);
     if (ticketChangedSincePress()) return;
     if (!preview.ok) {
+      tellRefused(preview.code, preview.message);
       // Past the open-interest cap: the venue's reason, and the room left where the venue reports both figures (J-derivatives-02 #7).
       // The figures are read fresh from the venue, so the room is the venue's now, not the desk's last poll.
       const fresh = preview.code === 'trade.venue.open_interest_above_cap' ? await venue.markets() : null;
@@ -689,6 +693,7 @@ export function Ticket({
       const answered = await venue.preview(owner, order);
       if (ticketChangedSincePress()) return;
       if (!answered.ok) {
+        tellRefused(answered.code, answered.message);
         setProblemCode(answered.code ?? null);
         return setProblem(v('Outcome refused', { detail: answered.message }));
       }
