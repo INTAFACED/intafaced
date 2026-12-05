@@ -16,7 +16,7 @@ const today = Math.floor(DEMO_NOW / DAY_MS) * DAY_MS;
 
 /**
  * Each market's TEST candles: 100 days, each opening at `open` and swinging between `low` and `high` (BTC 4% of its
- * open, ETH 3%), one closing up at `rise` and one down at `fall`; and 24 hours flat at `open`, one reaching
+ * open, ETH 3%), one closing up at `rise` and one down at `fall`; and 24 hours flat at `hour`, one reaching
  * `hourHigh` and one `hourLow`.
  */
 const CANDLES = {
@@ -28,6 +28,7 @@ const CANDLES = {
     rise: '55000',
     fall: '47500',
     volume: '1200',
+    hour: '59500',
     hourLow: '58000',
     hourHigh: '61000',
   },
@@ -39,6 +40,7 @@ const CANDLES = {
     rise: '3090',
     fall: '2940',
     volume: '25000',
+    hour: '3000',
     hourLow: '2900',
     hourHigh: '3100',
   },
@@ -56,9 +58,10 @@ function candlesOf(symbol, interval) {
   if (interval === '1h')
     return Array.from({ length: 24 }, (_, i) =>
       candle(DEMO_NOW - (24 - i) * HOUR_MS, c, {
-        high: i === 3 ? c.hourHigh : c.open,
-        low: i === 9 ? c.hourLow : c.open,
-        close: c.open,
+        open: c.hour,
+        high: i === 3 ? c.hourHigh : c.hour,
+        low: i === 9 ? c.hourLow : c.hour,
+        close: c.hour,
       }),
     );
   return Array.from({ length: 100 }, (_, i) =>
