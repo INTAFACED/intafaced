@@ -1,6 +1,8 @@
 import { useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../shared/money';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { draftId, keys, type VenueMarket, type VenueOrder, type VenuePosition } from '../../../features/trade/venue-api';
 import { outcomeText, useDeskSigning, useVenueApi, type RunAction } from '../../../features/trade/venue/VenueKit';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
@@ -19,6 +21,15 @@ import {
 
 /** How long Flatten is held before it sends: long enough that a stray click never closes anything, and no longer. */
 const FLATTEN_HOLD_MS = 650;
+
+/**
+ * A flatten's cancel is an action of its own, keyed by the flatten's draft and the try: under the desk's own cancel key, a
+ * cancel that got no definite answer elsewhere (the spot room's Cancel) is only read back by the door and never reaches
+ * the venue again. A cancel sent twice is harmless: the venue cancels the order once and refuses the other.
+ */
+function flattenCancelKey(base: string, draft: string, tries: number): string {
+  return `${base}:flat${draft}${tries > 1 ? `:${tries}` : ''}`;
+}
 
 export interface FlattenHoldHandle {
   /** With a market (the F key over that market's chart, ladder or asset panel), its orders and position alone. */
@@ -71,6 +82,7 @@ export function FlattenHold({
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
+  const { timeZone } = usePreferences();
   const venue = useVenueApi();
   const signing = useDeskSigning();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -86,6 +98,7 @@ export function FlattenHold({
   const unanswered = useRef(new Map<string, string>());
   const closeId = (p: VenuePosition) => `${p.symbol}:${p.side}:${p.size}`;
   const exitDoorKeys = useRef(new Map<string, string>());
+  const flatDraft = useRef('');
   const onlyMarket = useRef<string | null>(null);
   const [scoped, setScoped] = useState<string | null>(null);
 
@@ -124,12 +137,12 @@ export function FlattenHold({
       const answer = key
         ? await run(
             { kind: 'cancel_order', symbol: leg.symbol, clientOrderKey: key },
-            tries > 1 ? { actionKey: `${keys.cancel(key)}:${tries}`, onSigned } : { onSigned },
+            { actionKey: flattenCancelKey(keys.cancel(key), flatDraft.current, tries), onSigned },
           )
         : (cancelsPerAction ?? 0) >= 1
           ? await run(
               { kind: 'cancel_orders', orders: [{ symbol: leg.symbol, venueClientOrderId: id }] },
-              { actionKey: keys.cancelBatch(owner, `flatten-${id.slice(2)}-${tries}`), onSigned },
+              { actionKey: keys.cancelBatch(owner, flattenCancelKey(`flatten-${id.slice(2)}`, flatDraft.current, tries)), onSigned },
             )
           : null;
       if (answer === null) return update(leg.id, { state: 'failed', reason: t('Flatten cancel not offered', { venue: venueName }), tries });
@@ -207,6 +220,7 @@ export function FlattenHold({
       if ('failed' in read && positions === null) return;
       const nowPositions = 'failed' in read ? (positions ?? []) : read.positions;
       const draft = draftId();
+      flatDraft.current = draft;
       const plan = planLegs(
         nowOrders,
         nowPositions,
@@ -331,7 +345,7 @@ export function FlattenHold({
           {verdict.kind === 'clear' ? (
             <>
               {scoped === null ? t('All clear', { venue: venueName }) : t('All clear on', { venue: venueName, symbol: scoped })}{' '}
-              <time dateTime={verdict.readAt}>{verdict.readAt}</time>
+              <time dateTime={verdict.readAt}>{stamp(verdict.readAt, timeZone)}</time>
             </>
           ) : verdict.readFailed ? (
             t('Not all clear read failed', { venue: venueName, detail: verdict.readFailed })
@@ -346,7 +360,7 @@ export function FlattenHold({
                   .join('; '),
                 venue: venueName,
               })}{' '}
-              {verdict.readAt ? <time dateTime={verdict.readAt}>{verdict.readAt}</time> : null}
+              {verdict.readAt ? <time dateTime={verdict.readAt}>{stamp(verdict.readAt, timeZone)}</time> : null}
             </>
           )}
         </p>
