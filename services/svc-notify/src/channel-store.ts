@@ -66,7 +66,7 @@ export const BUS_ACK_WAIT_MS = 30_000;
  * the bus parks the message. Production lease is
  * `min(gatewayTimeoutMs * 2, BUS_ACK_WAIT_MS - CLAIM_LEASE_ACK_SLACK_MS)`.
  */
-export const CLAIM_LEASE_ACK_SLACK_MS = 5_000;
+const CLAIM_LEASE_ACK_SLACK_MS = 5_000;
 
 /**
  * Hard ceiling on `NOTIFY_GATEWAY_TIMEOUT_MS`.
