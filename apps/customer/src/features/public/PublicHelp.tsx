@@ -334,6 +334,7 @@ export function PublicHelp() {
       <ActionRequired />
       <form
         className="lt-field-row"
+        role="search"
         data-testid="help-search"
         onSubmit={(event) => {
           event.preventDefault();

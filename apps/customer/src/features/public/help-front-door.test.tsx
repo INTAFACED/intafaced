@@ -314,6 +314,8 @@ describe('the help centre on the desk kit (#13332)', () => {
     await mount();
     const search = host.querySelector<HTMLFormElement>('form[data-testid="help-search"]')!;
     expect(search.className).toBe('lt-field-row');
+    // A search row: the kit reads its words from the start, not the end it gives amounts.
+    expect(search.getAttribute('role')).toBe('search');
     expect(search.querySelector(':scope > button[type="submit"]')).not.toBeNull();
     expect(search.querySelector(':scope > .lt-field input[name="help-search"]')).not.toBeNull();
   });
