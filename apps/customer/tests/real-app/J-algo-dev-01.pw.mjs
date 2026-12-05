@@ -633,7 +633,8 @@ test(`${J} #7 opens the Metrics tab: net, drawdown, run-up, profit factor and tr
   await expect
     .poll(async () => {
       const value = await factor.getAttribute('data-value');
-      return { value: value === null ? null : fourPlaces(value), reason: await factor.getAttribute('data-reason') };
+      // An undefined figure renders an empty value, a defined one an empty reason (result-words.ts metricView).
+      return { value: value ? fourPlaces(value) : null, reason: (await factor.getAttribute('data-reason')) || null };
     })
     .toEqual(
       lost > 0n
