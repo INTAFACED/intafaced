@@ -811,23 +811,23 @@ export async function buildInputs({ src, base, head, pr, brief, loadWords, lead 
   const fileBlock = (when, path, text) => `\nBEGIN UNTRUSTED FILE ${when} ${path}\n${fence(text)}\nEND UNTRUSTED FILE`;
   const sharedFirst = [...judged].sort((a, b) => Number(Boolean(JOURNEY_FILE.test(a.path))) - Number(Boolean(JOURNEY_FILE.test(b.path))));
   const ownFiles = new Set([...own].map((s) => `${REAL_APP}/${s.split(' #')[0]}.pw.mjs`));
-  const order = [
-    ...sharedFirst.filter((f) => !JOURNEY_FILE.test(f.path)),
-    ...sharedFirst.filter((f) => JOURNEY_FILE.test(f.path) && ownFiles.has(f.path)),
-  ];
-  for (const f of order) {
+  const whole = (f, must) => {
     const b = before.get(f.path);
     const a = after.get(f.path);
-    const must = !JOURNEY_FILE.test(f.path);
     if (b != null) add(fileBlock(`before (merge base ${mergeBase.slice(0, 10)})`, f.oldPath, b), { label: `${f.path} before`, must });
     if (a != null) add(fileBlock(`after (head ${head.slice(0, 10)})`, f.newPath, a), { label: `${f.path} after`, must });
-  }
+  };
+  // Everything the prompt must hold goes in before anything optional, so optional files never fill the room a must
+  // needs (#13269: its own journey files filled the prompt to the optional cap, then the set-aside's readers pushed it
+  // over MAX_PROMPT_BYTES and the test part failed as too large).
+  for (const f of sharedFirst.filter((f) => !JOURNEY_FILE.test(f.path))) whole(f, true);
   // The set-aside and its readers, whole: the judge reads its conditions there.
   if (/\bSET_ASIDE_DAYS\b/.test(setAsideText ?? '') || files.some((f) => SET_ASIDE_READERS.includes(f.path)))
     for (const r of SET_ASIDE_READERS) {
       const t = r === SET_ASIDE_CODE ? setAsideText : await src.read(head, r);
       if (t != null) add(fileBlock(`after (head ${head.slice(0, 10)})`, r, t), { must: true });
     }
+  for (const f of sharedFirst.filter((f) => JOURNEY_FILE.test(f.path) && ownFiles.has(f.path))) whole(f, false);
   for (const h of HARNESS) {
     if (after.has(h)) continue;
     const t = await src.read(head, h);
