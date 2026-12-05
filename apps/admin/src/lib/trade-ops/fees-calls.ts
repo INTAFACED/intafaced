@@ -39,29 +39,29 @@ import {
  */
 
 /** How many rows each finance list shows: recent history, not an export. */
-export const FEES_DESK_ROWS = 50;
+const FEES_DESK_ROWS = 50;
 
 export const readFeeHistory = (ctx: TradeCtx): Promise<Outcome<FeeHistory>> =>
   edgeCall(ctx, trpcSpec('trade', 'admin.fees.get', 'query', undefined, parseFeeHistory));
 
-export const readSnapshotRuns = (ctx: TradeCtx): Promise<Outcome<SnapshotRun[]>> =>
+const readSnapshotRuns = (ctx: TradeCtx): Promise<Outcome<SnapshotRun[]>> =>
   edgeCall(ctx, trpcSpec('trade', 'admin.fees.snapshots', 'query', { limit: 20 }, parseSnapshotRuns));
 
-export const readConvertSettings = (ctx: TradeCtx): Promise<Outcome<ConvertSettings>> =>
+const readConvertSettings = (ctx: TradeCtx): Promise<Outcome<ConvertSettings>> =>
   edgeCall(ctx, trpcSpec('trade', 'admin.convertDesk.settings', 'query', undefined, parseConvertSettings));
 
-export const readSellQuotes = (ctx: TradeCtx): Promise<Outcome<ConvertQuote[]>> =>
+const readSellQuotes = (ctx: TradeCtx): Promise<Outcome<ConvertQuote[]>> =>
   edgeCall(ctx, trpcSpec('trade', 'admin.convertDesk.quotes', 'query', { side: 'sell', limit: FEES_DESK_ROWS }, parseConvertQuotes));
 
 /** The sells the venue priced on customers' own venue accounts, exactly as the venue gave them (J-cex-spot-17 #8). */
-export const readVenueSellQuotes = (ctx: TradeCtx): Promise<Outcome<VenueSellQuote[]>> =>
+const readVenueSellQuotes = (ctx: TradeCtx): Promise<Outcome<VenueSellQuote[]>> =>
   edgeCall(ctx, trpcSpec('trade', 'admin.convertDesk.venueSellQuotes', 'query', { limit: FEES_DESK_ROWS }, parseVenueSellQuotes));
 
-export const readOnrampQuotes = (ctx: TradeCtx): Promise<Outcome<OnrampQuote[]>> =>
+const readOnrampQuotes = (ctx: TradeCtx): Promise<Outcome<OnrampQuote[]>> =>
   edgeCall(ctx, trpcSpec('bank', 'ops.onrampQuotes', 'query', { limit: FEES_DESK_ROWS }, parseOnrampQuotes));
 
 /** The buy asks the partner's ramp gave no fee for: "not known", never 0. */
-export const readOnrampFeesNotKnown = (ctx: TradeCtx): Promise<Outcome<OnrampFeesNotKnown>> =>
+const readOnrampFeesNotKnown = (ctx: TradeCtx): Promise<Outcome<OnrampFeesNotKnown>> =>
   edgeCall(ctx, trpcSpec('bank', 'ops.onrampFeesNotKnown', 'query', { limit: FEES_DESK_ROWS }, parseOnrampFeesNotKnown));
 
 export interface FeesDeskView {

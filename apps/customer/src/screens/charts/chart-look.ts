@@ -95,10 +95,10 @@ export const DEFAULT_CHART_LOOK: ChartLook = {
   compareMarkers: true,
   comparePriceLine: false,
   comparePriceLabel: true,
-  compareName: true,
+  compareName: false,
   studyMarkers: false,
   studyLastLine: false,
-  studyLastLabel: true,
+  studyLastLabel: false,
   openOrders: true,
   orderKinds: { market: true, limit: true, stopMarket: true, stopLimit: true, trailingStop: true },
   openPositions: true,
@@ -106,7 +106,7 @@ export const DEFAULT_CHART_LOOK: ChartLook = {
   pnlUnit: 'amount',
   stackLabels: true,
   candleBody: true,
-  candleBorder: false,
+  candleBorder: true,
   candleWick: true,
   candleColours: {
     body: { up: 'up', down: 'down' },
@@ -273,8 +273,11 @@ export function mainSeriesLook(
   return options;
 }
 
-/** Whether the countdown to the next candle is drawn: it sits under the main market's price label, so only with it. */
-export const showsCountdown = (look: ChartLook): boolean => look.countdown && look.mainMarkers && look.mainPriceLabel;
+/**
+ * Whether the countdown to the next candle is drawn: its own setting, as in the redesign. It sits under the main market's
+ * price label, or in that label's place when the label is off.
+ */
+export const showsCountdown = (look: ChartLook): boolean => look.countdown;
 
 /** A compared market's line: its price line, its last-price label and its name. */
 export function compareSeriesLook(look: ChartLook, symbol: string): Record<string, unknown> {

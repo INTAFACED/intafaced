@@ -100,3 +100,10 @@ export function userVenueReads(call: (path: `/${string}`, body: Record<string, u
   // the answer's type is the venue's own (the transport decodes it, as each hand-written method did).
   return reads as UserVenueReads;
 }
+
+/**
+ * The request header a caller names a read's lane in, on our HTTP venue protocol: `person` when a person's request is
+ * waiting on the read, anything else or none background. A venue whose one address is limited by weight (Hyperliquid's
+ * test network, packages/venue-hyperliquid budget.ts) lets a person's read go first and holds background reads to a share.
+ */
+export const VENUE_LANE_HEADER = 'x-venue-lane';

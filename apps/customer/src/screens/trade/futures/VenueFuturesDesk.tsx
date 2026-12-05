@@ -106,13 +106,19 @@ export interface DeskParts {
   choose: (symbol: string) => void;
   /** The venue's header: its name, trading mode and the email notice. */
   header: React.ReactNode;
+  /**
+   * The market's own strip, where the desk's chart does not name it (the spot desk: its pair, its trading mode and
+   * session lines). On a phone the frame draws it above the part it shows, so every part names the market; wide, under
+   * the header (intafaced issue 13564).
+   */
+  ticker?: React.ReactNode;
   /** The action limit warning and a markets read problem, above the desk. */
   alerts: React.ReactNode;
   /** Every market the venue lists, spot included (the new desk's market search and watchlists). */
   listing: VenueMarket[];
   /** The connected wallet the venue account belongs to, or null with none. */
   owner: string | null;
-  /** The risk strip, the breakeven note and the flatten hold (VenueRiskRow): the account panel's totals. */
+  /** The risk strip and the flatten hold (VenueRiskRow): the account panel's totals. */
   totals: React.ReactNode;
   /**
    * The desk's own account panel, drawn with the totals: on a layout with no account panel, the panel that holds the
@@ -211,10 +217,14 @@ export function WithLayers({
 }
 
 export interface DeskKeys {
-  /** A market order, or a limit at the best price it meets, on the ticket with its review open. */
-  trade: (side: 'buy' | 'sell', type: 'market' | 'limit') => void;
+  /**
+   * A market order, or a limit at the best price it meets, on the ticket with its review open; with `on`, on that market
+   * (the chart, ladder or asset panel in use), the desk moving to it first as the ladder's prices do.
+   */
+  trade: (side: 'buy' | 'sell', type: 'market' | 'limit', on?: VenueMarket) => void;
   focusSize: () => void;
-  holdFlatten: () => void;
+  /** The flatten hold; with a market, that market's open orders and position alone. */
+  holdFlatten: (only?: string) => void;
   letGoFlatten: () => void;
 }
 
@@ -499,13 +509,13 @@ function Contracts({
   };
   const breakeven = useBreakeven(owner ?? '', reloadAccount);
   const ticketHandle = useRef<TicketHandle | null>(null);
-  const pendingFill = useRef<{ side: 'buy' | 'sell'; fill: TicketFill } | null>(null);
+  const pendingTicket = useRef<((h: TicketHandle) => void) | null>(null);
   const takeTicket = useCallback((h: TicketHandle | null) => {
     ticketHandle.current = h;
-    const pending = pendingFill.current;
+    const pending = pendingTicket.current;
     if (!h || !pending) return;
-    pendingFill.current = null;
-    h.fill(pending.side, pending.fill);
+    pendingTicket.current = null;
+    pending(h);
   }, []);
   const toTicket = (s: 'buy' | 'sell', fill?: TicketFill) => {
     needTicket();
@@ -515,9 +525,15 @@ function Contracts({
   };
   const flattenHold = useRef<FlattenHoldHandle | null>(null);
   const keys: DeskKeys = {
-    trade: (s, type) => {
+    trade: (s, type, on) => {
       needTicket();
       setSide(s);
+      if (on && on.symbol !== market.symbol) {
+        pendingTicket.current = (h) => h.key(s, type);
+        choose(on.symbol);
+        holdTicket();
+        return;
+      }
       holdTicket();
       ticketHandle.current?.key(s, type);
     },
@@ -526,13 +542,13 @@ function Contracts({
       holdTicket();
       ticketHandle.current?.focusSize();
     },
-    holdFlatten: () => flattenHold.current?.start(),
+    holdFlatten: (only) => flattenHold.current?.start(only ?? market.symbol),
     letGoFlatten: () => flattenHold.current?.stop(),
   };
   const toTicketOn = (shown: VenueMarket) => (s: 'buy' | 'sell', fill?: TicketFill) => {
     if (shown.symbol === market.symbol) return toTicket(s, fill);
     needTicket();
-    pendingFill.current = fill ? { side: s, fill } : null;
+    pendingTicket.current = fill ? (h) => h.fill(s, fill) : null;
     setSide(s);
     choose(shown.symbol);
     holdTicket();
@@ -552,7 +568,6 @@ function Contracts({
     perps,
     market,
     owner,
-    breakevenNote: breakeven.note,
     run,
     heldKey: (id: string) => flattenKeys?.get(id),
     onSettled: reloadAccount,
@@ -576,8 +591,9 @@ function Contracts({
               openOrders={ordersNow}
               basis={heldThere ? basisIn(heldThere, fillsNow, perps, status) : null}
               movesInPlace={status.movesTriggersInPlace === true}
-              breakeven={(symbol) => void breakeven.run(symbol)}
+              breakeven={(symbol) => void breakeven.run(symbol, 'chart')}
               breakevenBusy={breakeven.busy}
+              breakevenNote={breakeven.noteAt('chart', shown.symbol)}
               onChanged={reloadAccount}
             />
           )
@@ -648,8 +664,9 @@ function Contracts({
     perps,
     owner: wallet,
     run,
-    onBreakeven: (symbol: string) => void breakeven.run(symbol),
+    onBreakeven: (symbol: string) => void breakeven.run(symbol, 'row'),
     breakevenBusy: breakeven.busy,
+    breakevenNote: (symbol: string) => breakeven.noteAt('row', symbol),
     desk: { onTrade: toTicketField, allVenues: <AllVenuesPositions status={status} run={run} /> },
   });
   const question = betaRooms() ? <BetaMoveFromReads owner={owner} /> : null;
