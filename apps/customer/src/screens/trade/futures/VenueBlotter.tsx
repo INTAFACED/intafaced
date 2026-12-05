@@ -4,7 +4,6 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { Sheet, Table, TextField, type Column, type SortState } from '@intafaced/ui/lit/templates';
-import { uiCopy } from '../../../shared/ui-copy';
 import { fmtPct, fmtPrice, useVenueTickers } from '../../../data';
 import { openResultRatio, orderTotal, positionValue } from './position-figures';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
@@ -276,7 +275,6 @@ export function Blotter({
             orders={onMarket(account.openOrders.data, narrowed?.symbol)}
             test={status.test}
             hidden={hideBalances}
-            cancelled={[]}
             tagOf={tagOf}
             onEdit={setEditing}
             desk={empty('orders', narrowed ? t('No orders on market', { asset: narrowed.asset }) : v('No open orders'))}
@@ -615,7 +613,6 @@ function CloseControl({
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
   const v = venueCopy.useCopy().t;
-  const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   const venue = useVenueApi();
   const [percent, setPercent] = useState('40');
   const part = closePart(percent);
@@ -721,13 +718,7 @@ function CloseControl({
         </p>
       ) : null}
       {review ? (
-        <Sheet
-          open
-          title={t('Close review title', { symbol: review.intent.symbol })}
-          onClose={() => setReview(null)}
-          closeLabel={ui('closeDialog')}
-          closeLang={uiLanguage('closeDialog')}
-        >
+        <Sheet open title={t('Close review title', { symbol: review.intent.symbol })} onClose={() => setReview(null)} closeButton={false}>
           <div className="lt-stack" data-testid="venue-close-review">
             <dl className="lt-kv">
               <div>

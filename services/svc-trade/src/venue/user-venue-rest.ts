@@ -123,13 +123,19 @@ const PUBLIC_BOOK_STREAM_MAX_PER_CLIENT = 64;
 
 /** Refusal code when one client already holds the maximum open public-book streams. */
 const PUBLIC_BOOK_STREAM_LIMIT_CODE = 'trade.public_book_stream_limit' as const;
+/** The same for public-trades streams, counted on their own: svc-ws holds one book and one trades stream per watched market. */
+const PUBLIC_TRADES_STREAM_LIMIT_CODE = 'trade.public_trades_stream_limit' as const;
 
-/** Tracks open public-book SSE connections per client key and drops idle entries when their last stream closes. */
+/** Tracks open public SSE connections of one kind per client key and drops idle entries when their last stream closes. */
 class PublicBookStreamCap {
   readonly maxPerClient: number;
   readonly #open = new Map<string, number>();
 
-  constructor(maxPerClient: number = PUBLIC_BOOK_STREAM_MAX_PER_CLIENT) {
+  constructor(
+    readonly what: 'book' | 'trades' = 'book',
+    readonly code: string = PUBLIC_BOOK_STREAM_LIMIT_CODE,
+    maxPerClient: number = PUBLIC_BOOK_STREAM_MAX_PER_CLIENT,
+  ) {
     this.maxPerClient = maxPerClient;
   }
 
@@ -296,8 +302,8 @@ async function streamPublicBook(
     reply.header('retry-after', '1');
     return reply.code(429).send({
       code: 'RateLimitExceeded',
-      message: `at most ${cap.maxPerClient} open public book streams per client`,
-      intafacedCode: PUBLIC_BOOK_STREAM_LIMIT_CODE,
+      message: `at most ${cap.maxPerClient} open public ${cap.what} streams per client`,
+      intafacedCode: cap.code,
       retryAfter: 1,
     });
   }
@@ -362,6 +368,7 @@ async function streamPublicBook(
 
 export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRouter | null, deps: UserVenueRestDeps): void {
   const publicBookStreamCap = new PublicBookStreamCap();
+  const publicTradesStreamCap = new PublicBookStreamCap('trades', PUBLIC_TRADES_STREAM_LIMIT_CODE);
   async function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
     const principal = deps.requirePrincipal(req, reply);
     if (!principal) return null;
@@ -661,6 +668,21 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         );
       const d = await router.door(req.query.venueId);
       return d.watchPublicBook(symbolOf(req.query.symbol), whole(req.query.depth, 'depth', 50, 20), listener);
+    }),
+  );
+  app.get<{ Querystring: MarketQuery }>('/api/v1/venue/public-trades/stream', publicRead, async (req, reply) =>
+    streamPublicBook(reply, publicTradesStreamCap, async (listener) => {
+      if (!router)
+        throw new UserVenueDoorError(
+          'the user-venue door is off on this deployment (TRADE_USER_VENUE_URL unset)',
+          'trade.user_venue_off',
+          404,
+        );
+      const d = await router.door(req.query.venueId);
+      return d.watchPublicTrades(symbolOf(req.query.symbol), {
+        onTrades: (value, test) => listener.onBook({ value, test }),
+        onRefusal: listener.onRefusal,
+      });
     }),
   );
   app.get<{ Querystring: Query }>('/api/v1/venue/tickers', publicRead, async (req, reply) => {

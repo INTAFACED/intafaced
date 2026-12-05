@@ -57,7 +57,7 @@ import { VenueSideForm, type TicketHandle } from './VenueSideForm';
 import { useTicketRates } from './use-ticket-rates';
 import { VenueDeskTicker, venueMaintenanceLine } from './VenueDeskTicker';
 import { PendingCheck } from './VenuePending';
-import { useCancelledOrders, useFilledOrders } from './venue-order-reads';
+import { finishedSpotOrders, useCancelledOrders, useFilledOrders } from './venue-order-reads';
 import type { DeskFrame } from '../futures/VenueFuturesDesk';
 import { SpotDeskFrame, SpotTables } from './VenueSpotParts';
 
@@ -122,7 +122,7 @@ export function VenueSpotDesk({
     ...cancelledElsewhere.map((clientOrderId) => ({ key: '', clientOrderId })),
   ]);
   // The orders behind the venue's own fills on this market (newest last), and any this page placed: the filled ones
-  // stay listed, Filled, read from the venue by client id.
+  // are listed under Trade history, Filled, read from the venue by client id.
   const filledIds = [
     ...new Set([
       ...(account.fills.data?.value ?? [])
@@ -133,6 +133,7 @@ export function VenueSpotDesk({
     ]),
   ];
   const filled = useFilledOrders(owner, filledIds, account.openOrders.data?.value ?? null, cancelledKeys);
+  const finished = finishedSpotOrders([...cancelled, ...filled], markets);
   // The owner's market price protection, as svc-trade answers it with the venue's best prices; blank refuses a market order.
   const cap = best.data?.slippageCapBps ?? null;
   // A market order needs both owner values: the price protection and the spread limit. Either blank: "protection not set".
@@ -489,7 +490,7 @@ export function VenueSpotDesk({
       {rules}
     </div>
   );
-  const orderReads = { status, market, markets, owner, account, run, cancel, cancelled, filled, tagOf };
+  const orderReads = { status, market, markets, owner, account, run, cancel, finished, tagOf };
   const bottom = (
     <SpotTables
       orders={orderReads}
