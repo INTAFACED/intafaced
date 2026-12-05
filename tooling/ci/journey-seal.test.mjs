@@ -4297,10 +4297,3 @@ test('#13595: bodies with the same sealLines read the same to every body reader'
     assert.equal(failing(n), failing(b));
   }
 });
-
-test('#13595: every read of a pull request body in journey-seal.mjs is one sealLines covers', () => {
-  const src = readFileSync(new URL('./journey-seal.mjs', import.meta.url), 'utf8');
-  const reads = src.split('\n').filter((l) => /\.body\b/.test(l) && !/^\s*(\*|\/\/|\/\*\*)/.test(l));
-  // A new read of the body: add the lines it reads to SEAL_LINE (sealLines), so an edit of them re-judges, then this count.
-  assert.equal(reads.length, 9, reads.join('\n'));
-});

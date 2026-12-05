@@ -239,7 +239,7 @@ export function linesOutsideCode(body) {
  * The body lines the seal can read (intafaced#13595): exemption-like lines (exemptions), the lines revertOf, `- Failing:`
  * (readAutoRevertScope) and redRunOf read, and the fence and comment lines that decide which lines count as code
  * (linesOutsideCode). An edit that keeps these, in order, keeps the title and keeps the base can't change the seal's
- * verdict, so its seal run does nothing (sealNowStep). A new read of the body adds its lines here (BODY_READS). Pure.
+ * verdict, so its seal run does nothing (sealNowStep). A new read of the body adds the lines it reads here. Pure.
  */
 const SEAL_LINE = /^(?:Reverts |- Failing: |- Red run: )|```|~~~|<!--|-->/;
 export const sealLines = (body) =>
