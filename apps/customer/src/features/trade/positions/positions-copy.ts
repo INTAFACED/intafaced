@@ -20,7 +20,7 @@ export const positionsCopy = defineCopy('trade.positions', {
   hMargin: 'Margin',
   hUnrealised: 'Unrealised P&L',
   hLeverage: 'Leverage',
-  totalRow: 'Total ({count} positions)',
+  totalRow: { one: 'Total ({count} position)', other: 'Total ({count} positions)' },
   product_perpetual: 'Perpetual',
   product_stock_perpetual: 'Stock perpetual',
   product_unknown: 'Not published',

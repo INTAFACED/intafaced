@@ -107,7 +107,7 @@ test(`${J} #1 with the blocked-countries list switched off for one restart, sign
     await expect(refusedUp).toContainText('Sign-up is paused: the blocked-countries list is not set. Nothing was created.', {
       timeout: 15_000,
     });
-    await expect(refusedUp.locator('small')).toHaveText('identity.screening_unset');
+    await expect(refusedUp.locator('small')).toHaveText('Reference · identity.screening_unset');
     await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toHaveCount(0);
     expect(mailedCodes(newcomer.email)).toEqual([]);
 

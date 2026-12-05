@@ -520,7 +520,7 @@ function computeOn(study: StudyInstance, ctx: StudyContext): StudyResult {
       );
       return ready([
         track(bars, b.upper, { ...base, key: `${study.id}:u`, name: 'Upper', pane: 'overlay', digits }),
-        track(bars, b.middle, { ...base, key: `${study.id}:m`, name: 'Middle', pane: 'overlay', digits, color: 'fg-2' }),
+        track(bars, b.middle, { ...base, key: `${study.id}:m`, name: 'Middle', pane: 'overlay', digits }),
         track(bars, b.lower, { ...base, key: `${study.id}:l`, name: 'Lower', pane: 'overlay', digits }),
       ]);
     }

@@ -25,6 +25,8 @@ import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import type { ChartOrderHost } from '../../charts/chart-host';
 import { snapToTick } from '../../charts/trading/chart-orders';
 import { pricePane } from '../../charts/trading/ChartTrading';
+import { BreakevenAnswer } from './BreakevenAnswer';
+import type { BreakevenNote } from './use-breakeven';
 import { exitOf, netAt, openingStop, rAt, samePrice, type FeeBasis } from './exit-figures';
 import { exitLinesCopy } from './exit-lines-copy';
 import { useDeskView } from './desk-view';
@@ -68,6 +70,7 @@ export interface ExitLinesProps {
   /** Breakeven for this position (`useBreakeven`), and whether one is running. */
   breakeven: (symbol: string) => void;
   breakevenBusy: boolean;
+  breakevenNote: BreakevenNote | null;
   /** After a move was sent: the desk reads the venue again. */
   onChanged: () => void;
 }
@@ -82,6 +85,7 @@ export function ExitLines({
   movesInPlace,
   breakeven,
   breakevenBusy,
+  breakevenNote,
   onChanged,
 }: ExitLinesProps) {
   const { t } = exitLinesCopy.useCopy();
@@ -399,6 +403,7 @@ export function ExitLines({
           {t('Lines fixed')}
         </p>
       ) : null}
+      <BreakevenAnswer note={breakevenNote} />
       {note && (
         <p
           className={NOTE_CLASS[note.tone]}
