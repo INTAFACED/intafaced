@@ -70,7 +70,7 @@
  * CI sets GH_TOKEN; run by hand, it reads through the logged-in gh (github-fetch.mjs).
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -234,6 +234,27 @@ export function linesOutsideCode(body) {
   }
   return out;
 }
+
+/**
+ * The body lines the seal can read (intafaced#13595): exemption-like lines (exemptions), the lines revertOf, `- Failing:`
+ * (readAutoRevertScope) and redRunOf read, and the fence and comment lines that decide which lines count as code
+ * (linesOutsideCode). An edit that keeps these, in order, keeps the title and keeps the base can't change the seal's
+ * verdict, so its seal run does nothing (sealNowStep). A new read of the body adds its lines here (BODY_READS). Pure.
+ */
+const SEAL_LINE = /^(?:Reverts |- Failing: |- Red run: )|```|~~~|<!--|-->/;
+export const sealLines = (body) =>
+  String(body ?? '')
+    .replace(/\r/g, '')
+    .split('\n')
+    .filter((l) => LOOKS_EXEMPT.test(l) || SEAL_LINE.test(l))
+    .join('\n');
+
+/** A pull_request_target `edited` event that changes nothing the seal reads (sealLines): no base, no title. Pure. */
+export const editSealsNothing = (event) =>
+  event?.action === 'edited' &&
+  !event.changes?.base &&
+  !event.changes?.title &&
+  sealLines(event.changes?.body ? event.changes.body.from : event.pull_request?.body) === sealLines(event.pull_request?.body);
 
 /**
  * The steps a body exempts, and the exemption-like lines it can't accept: { steps: Set, problems: [line] }. One fence
@@ -2850,6 +2871,21 @@ async function sealNowStep({ repo, token }) {
   const { HEAD_SHA, PR_NUMBER, GITHUB_OUTPUT } = process.env;
   if (!SHA40.test(HEAD_SHA ?? '') || !/^\d+$/.test(PR_NUMBER ?? '')) throw new Error('--seal-now needs HEAD_SHA and PR_NUMBER');
   const get = (path) => api(path, token);
+  // A title-and-base-keeping edit of body lines the seal never reads (most are a builder's handover): the verdict on the
+  // head stands, as it would had nothing been edited. 128 of 424 seal runs, about 2,500 API calls an hour, from
+  // 18:42 to 00:42 UTC on 4 Dec 2026 (intafaced#13595). Only while the App alone gives the seal: otherwise GitHub reads
+  // this run, the newest, as the seal.
+  if (editSealsNothing(JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH || '/dev/null', 'utf8') || 'null'))) {
+    let appOnly = false;
+    try {
+      appOnly = sealApp(await get(`/repos/${repo}/rules/branches/main`));
+    } catch {}
+    if (appOnly) {
+      console.log('waits: this edit changes no title, base or body line the seal reads, so the verdict on the head stands');
+      if (GITHUB_OUTPUT) writeFileSync(GITHUB_OUTPUT, 'now=false\n', { flag: 'a' });
+      return;
+    }
+  }
   const pull = await get(`/repos/${repo}/pulls/${PR_NUMBER}`);
   const files = await pullFiles(get, repo, Number(PR_NUMBER));
   let headCi = null;
