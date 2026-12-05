@@ -639,7 +639,7 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     const since = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()));
     const fills = (await sim.fills(sub, since)).value;
     expect(fills).toHaveLength(2);
-    const loss = dailyLossOf(fills, 'USDC');
+    const loss = dailyLossOf(fills, 'USDC') ?? expect.unreachable('every fee today is in USDC, so the loss is counted');
     expect(loss).toBeGreaterThanOrEqual(a('0.03'));
     const before = {
       sub: (await sim.balances(sub)).value,
@@ -684,7 +684,8 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
   });
 
   it("#18: the day's loss is realised results less every fee, a base-asset fee valued at its fill price; a gain is no loss", () => {
-    const fill = (realisedPnl: string | null, fee: string, feeAsset = 'USDC', price = '60000') => ({
+    const fill = (realisedPnl: string | null, fee: string, feeAsset = 'USDC', price = '60000', symbol = 'BTC-USDC') => ({
+      symbol,
       price: a(price),
       venueFee: a(fee),
       builderFee: a('0'),
@@ -697,6 +698,10 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     // 0.000001 BTC of fee at 60000 is 0.06 USDC.
     expect(dailyLossOf([fill(null, '0.000001', 'BTC')], 'USDC')).toBe(a('0.06'));
     expect(dailyLossOf([{ ...fill('-1', '0'), builderFee: a('0.5') }], 'USDC')).toBe(a('1.5'));
+    // A fee in a third asset (a spot sell on a USDT market pays USDT) has no USDC price here: the fill price is BTC's, not
+    // USDT's, so the day's loss is not counted at all, never 0.5 x 60000.
+    expect(dailyLossOf([fill(null, '0.5', 'USDT', '60000', 'BTC-USDT')], 'USDC')).toBeNull();
+    expect(dailyLossOf([fill('-1', '0.02'), fill(null, '0.5', 'USDT', '60000', 'BTC-USDT')], 'USDC')).toBeNull();
   });
 
   it("#10: a perp needing more margin than the account holds is the venue's refusal, named; nothing locked; main never drawn", async () => {
