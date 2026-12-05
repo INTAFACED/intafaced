@@ -62,7 +62,7 @@ const GROUP_LABEL = { blue: 'Group blue', green: 'Group green', orange: 'Group o
 const SYNC_LABEL = { symbol: 'Sync symbol', interval: 'Sync interval', crosshair: 'Sync crosshair', range: 'Sync range' } as const;
 
 /** Every key the workbench binds, in the order the help list shows them. The help list is built from this table. */
-export const SHORTCUTS = [
+const SHORTCUTS = [
   { keys: 'Alt+Enter', action: 'Key maximise' },
   { keys: 'Alt+1 … Alt+6', action: 'Key style' },
   { keys: 'Alt+R', action: 'Key replay' },

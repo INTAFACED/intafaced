@@ -11,10 +11,10 @@ import { isSupportedLocale } from '@intafaced/i18n';
 import { NoticeError } from './board.js';
 
 /** The language a notice's own `title` and `body` are written in. */
-export const NOTICE_SOURCE_LANGUAGE = 'en';
+const NOTICE_SOURCE_LANGUAGE = 'en';
 /** Storage bounds, not owner values: the same as the source text's, and one entry per language the app offers. */
-export const NOTICE_TITLE_MAX = 200;
-export const NOTICE_BODY_MAX = 8000;
+const NOTICE_TITLE_MAX = 200;
+const NOTICE_BODY_MAX = 8000;
 
 export type NoticeText = { readonly title: string; readonly body: string };
 export type NoticeTranslations = Readonly<Record<string, NoticeText>>;

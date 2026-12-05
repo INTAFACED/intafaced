@@ -43,7 +43,7 @@ const SHA = /^[0-9a-f]{40}$/;
 const DELIMITER = '›';
 
 /** Every test in a Playwright JSON report as { file, titles (describe titles, then the test's), title, failed, passed }. */
-export function reportTests(report) {
+function reportTests(report) {
   const out = [];
   const walk = (suite, file, titles) => {
     for (const spec of suite?.specs ?? []) {

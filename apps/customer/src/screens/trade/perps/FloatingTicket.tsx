@@ -3,6 +3,7 @@ import type { VenueMarket } from '../../../features/trade/venue-api';
 import { displayAmount } from '../../../shared/money';
 import { perpsCopy } from './copy';
 import { CloseKey, OverlayIcon } from './overlay-parts';
+import { useLeaving } from './leaving';
 import { usePopover } from './popover';
 
 /** Where the ticket floats in the desk's room, from its start and its top, in the window's pixels. */
@@ -38,6 +39,7 @@ export function useFloatingTicket(room: React.RefObject<HTMLDivElement | null>, 
   const [spot, setSpot] = useState<Spot | null>(null);
   const [open, setOpen] = useState(false);
   const { id, key } = usePopover(open, () => setOpen(false));
+  const leave = useLeaving(open || null, focusOnOpen);
   const opener = useRef<HTMLElement | null>(null);
   const show = () => {
     const el = room.current;
@@ -53,7 +55,7 @@ export function useFloatingTicket(room: React.RefObject<HTMLDivElement | null>, 
     setOpen(false);
     if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
   };
-  return { id, open, spot, setSpot, show, close };
+  return { id, open, drawn: leave.shown !== null, leave, spot, setSpot, show, close };
 }
 
 /** The order ticket over the desk: moved by its top, closed by its key, Escape or a press outside. It holds the panel's own box, so a typed order survives. */
@@ -70,7 +72,7 @@ export function FloatingTicket({
 }) {
   const { t } = perpsCopy.useCopy();
   const [held, setHeld] = useState<Spot | null>(null);
-  if (!float.open || !float.spot) return null;
+  if (!float.drawn || !float.spot) return null;
   const price = market.mark.known ? displayAmount(market.mark.value) : null;
   return (
     <div
@@ -81,7 +83,8 @@ export function FloatingTicket({
       data-trading-keys=""
       data-testid="perps-floating-ticket"
       tabIndex={-1}
-      ref={focusOnOpen}
+      ref={float.leave.ref}
+      {...float.leave.marks}
       style={{ insetInlineStart: float.spot.start, insetBlockStart: float.spot.top, ['--pdt-top' as string]: `${float.spot.top}px` }}
     >
       <div

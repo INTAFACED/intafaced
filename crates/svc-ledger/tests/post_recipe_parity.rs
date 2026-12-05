@@ -95,7 +95,7 @@ fn rust_answer(caller: Option<&Caller>, body: Option<&Json>) -> Json {
     // configured), then the recipe gate.
     let r = rules::read_post(&prepared.post).unwrap();
     if let Some(caller) = caller
-        && let (_, Err(f)) = gate::apply_binding(caller, &r, false)
+        && let (_, Err(f)) = gate::apply_binding(caller, &r, false, false)
     {
         return refused(&f);
     }

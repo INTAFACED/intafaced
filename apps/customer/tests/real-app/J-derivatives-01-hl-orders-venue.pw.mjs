@@ -154,6 +154,18 @@ async function openTerms(owner, market) {
   return { size: fromUnits(size), worst: upOnPriceRule((toUnits(ask) * 10_300n) / 10_000n, market.tickSize) };
 }
 
+/**
+ * #6's TEST order: the open's size as a limit long resting 2 percent under the venue's bid (inside a 5 percent price
+ * band), on the price rule. A resting order's fees and liquidation price are the venue's figures on the typed price, so
+ * the review and the venue's own preview read a moment later agree; a market order's are a walk of the live book, which
+ * moves between the two reads.
+ */
+async function restingTerms(owner, market) {
+  const { size } = await openTerms(owner, market);
+  const { bid } = (await venueRecord(owner, '/best-prices', { symbol: SYMBOL })).value;
+  return { size, price: upOnPriceRule((toUnits(bid) * 9_800n) / 10_000n, market.tickSize) };
+}
+
 /** Isolated margin at LEVERAGE times, signed by what signs the venue's actions, and accepted by the venue. */
 async function setLeverage(page) {
   const margin = page.getByTestId('venue-margin');
@@ -186,7 +198,7 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
 }) => {
   test.setTimeout(300_000);
   const { owner, wallet, market } = await desk(page);
-  const terms = await openTerms(owner, market);
+  const terms = await restingTerms(owner, market);
   if (sessionVenue) await startVenueSession(page);
   await setLeverage(page);
   const signedBefore = wallet.requests.length;
@@ -196,10 +208,11 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   const writes = [];
   const onWrite = (r) => r.method() === 'POST' && /\/api\/v1\/venue\/(prepare|submit)$/.test(r.url()) && writes.push(r.url());
   page.on('request', onWrite);
+  await ticket.getByRole('button', { name: 'Long', exact: true }).click();
   await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-  await ticket.getByRole('option', { name: 'Market', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
   await ticket.getByRole('textbox', { name: `Size (${market.baseAsset})`, exact: true }).fill(terms.size);
-  await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)', exact: true }).fill(terms.worst);
+  await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill(terms.price);
   await moreOrderOptions(ticket);
   const assetSelect = ticket.getByRole('combobox', { name: 'Margin asset', exact: true });
   const other = (await assetSelect.locator('option').allTextContents()).map((x) => x.trim()).find((x) => x !== market.quoteAsset);
@@ -213,8 +226,12 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   expect(writes).toEqual([]);
   page.off('request', onWrite);
 
-  // The review: every figure is the venue's own preview of this order.
-  const sheet = await reviewLong(page, market, terms);
+  // The review: every figure is the venue's own preview of this order, a limit resting at the price typed, at the first
+  // time in force the venue offers for the contract (the ticket's default).
+  await assetSelect.selectOption(market.quoteAsset);
+  await ticket.getByRole('button', { name: 'Review long', exact: true }).click();
+  const sheet = page.getByTestId('venue-review');
+  await expect(sheet).toBeVisible();
   const clientId = (await line(sheet, 'client-id').innerText()).trim();
   const p = (
     await venueRecord(owner, '/preview', {
@@ -222,10 +239,10 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
         kind: 'place_order',
         symbol: SYMBOL,
         side: 'buy',
-        type: 'market',
+        type: 'limit',
         amount: terms.size,
-        price: terms.worst,
-        timeInForce: 'IOC',
+        price: terms.price,
+        timeInForce: market.timeInForce[0],
         reduceOnly: false,
         clientOrderKey: clientId,
         builderFee: { builder: '0x116d8f7751e72306d499dd61ae826e46a726c632', feeBps: '0.5' },

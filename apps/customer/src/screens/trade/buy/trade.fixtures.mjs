@@ -2,17 +2,17 @@
 // exact WIRE shapes the exchange REST API and the trade module send, so the real data layer and clients parse them.
 // Limits match the local test stack's published ones (lot, tick, smallest order and smallest order value).
 const SCALE = 10n ** 18n;
-export const dec = (value) => {
+const dec = (value) => {
   const [whole, fraction = ''] = String(value).split('.');
   return BigInt(whole) * SCALE + BigInt(fraction.padEnd(18, '0'));
 };
-export const str = (value) => {
+const str = (value) => {
   const whole = value / SCALE;
   const fraction = (value % SCALE).toString().padStart(18, '0').replace(/0+$/, '');
   return fraction ? `${whole}.${fraction}` : String(whole);
 };
 export const mul = (a, b) => str((dec(a) * dec(b)) / SCALE);
-export const div = (a, b) => str((dec(a) * SCALE) / dec(b));
+const div = (a, b) => str((dec(a) * SCALE) / dec(b));
 export const add = (a, b) => str(dec(a) + dec(b));
 export const sub = (a, b) => str(dec(a) - dec(b));
 

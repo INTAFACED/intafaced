@@ -9,7 +9,7 @@ import { findRoom, rooms } from '../../../../app/navigation';
 import { tabSpecs } from '../../../../app/menus';
 import betaScreens from '../../../../app/beta-screens.json';
 
-describe('/trade/perps, the new perp desk', () => {
+describe('the perp desk and its addresses', () => {
   it('gates on the venue door as /trade/futures: a skeleton while it is read, an honest refusal when it is off', () => {
     mockState.mode = { mode: 'checking' };
     render(perps());
@@ -21,7 +21,7 @@ describe('/trade/perps, the new perp desk', () => {
     history.replaceState(null, '', '/trade/futures?symbol=ETH-PERP');
     act(() => root!.render(perps()));
     expect(host.querySelector('[data-state="refused"]')?.textContent).toContain('Perpetuals trade on your own venue account');
-    // Back to the address they are on: the beta hides /trade/perps.
+    // Back to the address they are on.
     expect(host.querySelector('a[href^="/login"]')?.getAttribute('href')).toBe('/login?redirect=%2Ftrade%2Ffutures%3Fsymbol%3DETH-PERP');
     history.replaceState(null, '', '/');
     // No house desk: neither the venue ticket nor today's own-book desk.
@@ -153,9 +153,9 @@ describe('/trade/perps, the new perp desk', () => {
     expect(host.querySelector('[data-testid="perps-book-as-of"]')?.textContent).toMatch(/24 Nov 2026/);
   });
 
-  it('is hidden from the beta build and from every menu', () => {
-    expect(findRoom('/trade/perps')?.screen).toBe('trade/perps');
-    expect(betaHides('/trade/perps', betaRoomList(betaScreens.rooms, rooms))).toBe(true);
+  it('forwards to /trade/futures, in the beta build too, and no menu links it', () => {
+    expect(findRoom('/trade/perps')?.alias).toBe('/trade/futures');
+    expect(betaHides('/trade/perps', betaRoomList(betaScreens.rooms, rooms))).toBe(false);
     const links = (['simple', 'pro'] as const).flatMap((mode) =>
       [true, false].flatMap((signedIn) => tabSpecs(mode, signedIn).flatMap((tab) => [tab.href, ...tab.items.map((item) => item.href)])),
     );
