@@ -454,6 +454,23 @@
   [data-type='order-entry'] > .pd-panel-body {
     padding-inline: 0.5rem;
   }
+  /* The Order part: the ticket's foot (the estimate, Clear and Review) rests on the window's foot, over the dock, from the
+     moment Long shows the part until the order is reviewed, with a keyboard up too, and the fields scroll under it (issue
+     13370). It stays inside the ticket's own card, so the card keeps its look and the sections after it scroll on. */
+  .pd-phone-part [data-type='order-entry'],
+  .pd-phone-part [data-type='order-entry'] [data-testid='venue-ticket'] {
+    overflow: visible;
+  }
+  .pd-phone-part [data-type='order-entry'] .xd-ticket-go {
+    position: sticky;
+    inset-block-end: env(safe-area-inset-bottom, 0rem);
+    z-index: 1;
+  }
+  @media (max-width: 767px) {
+    .pd-phone-part [data-type='order-entry'] .xd-ticket-go {
+      inset-block-end: calc(var(--lit-dock-h, 0rem) + env(safe-area-inset-bottom, 0rem));
+    }
+  }
   .pd-panel-head:where(:not(.chart-header)) {
     flex: none;
     height: auto;
