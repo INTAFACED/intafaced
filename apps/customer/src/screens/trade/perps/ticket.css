@@ -364,6 +364,35 @@
   }
 }
 
+/* Large text on a phone (issue 13367): with the root text grown (at 390px, past about 112%: the room under 25rem), a row's
+   words, the box and both stepper keys no longer fit on one line, and the size and price boxes were left 15px wide. Each
+   field then stacks: its words on one line, its control the row's whole width under them, the hint under that. */
+@container room (max-width: 25rem) {
+  .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.25rem;
+  }
+  .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) > :is(label, span),
+  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) > :is(label, span) {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: end;
+  }
+  .pd [data-testid='perps-ticket'] .lt-field :is(input:not([type='checkbox'], [type='radio']), select),
+  .pd [data-testid='perps-ticket'] .lt-field > .lt-field-row,
+  .pd [data-testid='perps-ticket'] .lt-field:has(> select)::after,
+  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) > :is(.lt-field-row, input, select),
+  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])):has(> select)::after {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .pd [data-testid='perps-ticket'] .lt-field > small,
+  .pd [data-testid='perps-ticket'] .lt-field > small[role='alert'] {
+    grid-column: 1;
+    grid-row: 3;
+  }
+}
+
 /* Large text (issue 13502): the kit draws the Long/Short switch's words, the More order options key and the notes' line
    height in pixels, so with the root text grown they kept their size while the words around them grew, and the margin
    available, its words grown, printed over its own second line. Here each is drawn in rem at the size it was at the

@@ -28,7 +28,7 @@ export interface SyncSet {
   range: boolean;
 }
 /** By default only symbol and interval link (spec C-workspace-04). */
-export const DEFAULT_SYNC: SyncSet = { symbol: true, interval: true, crosshair: false, range: false };
+const DEFAULT_SYNC: SyncSet = { symbol: true, interval: true, crosshair: false, range: false };
 
 export interface CellSetting {
   symbol: string;

@@ -293,3 +293,37 @@ describe('an answer in the languages the owner offers', () => {
     expect(host.querySelector('[data-testid="help__body"]')!.textContent).toContain('Paste');
   });
 });
+
+describe('the help centre on the desk kit (#13332)', () => {
+  const primaries = () =>
+    host.querySelectorAll(
+      '[data-variant="primary"], .lt-button-primary, .lit-button:not([data-variant]), .lt-button:not(.lt-button-secondary)',
+    );
+  it('a failed read draws one primary button, the search, and Try again and the contact card are secondary', async () => {
+    const answers = world.query;
+    world.query = async (module, procedure, input) =>
+      procedure === 'searchKb' ? { ok: false, reason: 'unreachable', message: 'TEST unreachable' } : answers(module, procedure, input);
+    await mount();
+    const search = host.querySelector<HTMLFormElement>('form[data-testid="help-search"]')!;
+    const retry = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Try again');
+    expect(retry).toBeDefined();
+    expect(retry!.getAttribute('data-variant')).toBe('secondary');
+    expect([...primaries()]).toEqual([search.querySelector('button[type="submit"]')]);
+  });
+  it('the search button sits on its field row, not on a line of its own', async () => {
+    await mount();
+    const search = host.querySelector<HTMLFormElement>('form[data-testid="help-search"]')!;
+    expect(search.className).toBe('lt-field-row');
+    // A search row: the kit reads its words from the start, not the end it gives amounts.
+    expect(search.getAttribute('role')).toBe('search');
+    expect(search.querySelector(':scope > button[type="submit"]')).not.toBeNull();
+    expect(search.querySelector(':scope > .lt-field input[name="help-search"]')).not.toBeNull();
+  });
+  it("signed in, the contact card's button is secondary and sized to its words", async () => {
+    world.signedIn = true;
+    await mount();
+    const desk = host.querySelector<HTMLAnchorElement>('[data-testid="contact-card"] a[href="/support"]')!;
+    expect(desk.className).toBe('lt-button lt-button-secondary');
+    expect(desk.parentElement!.className).toBe('lt-actions');
+  });
+});

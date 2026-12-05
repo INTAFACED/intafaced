@@ -18,7 +18,7 @@ export type AuthorizeProblem =
 export type AuthorizeParse = { ok: true; request: OAuthAuthorizeRequest } | { ok: false; problem: AuthorizeProblem };
 
 /** Words and commas separate scopes; repeats collapse; order is kept. */
-export function parseList(text: string, separator: RegExp): string[] {
+function parseList(text: string, separator: RegExp): string[] {
   return [
     ...new Set(
       text

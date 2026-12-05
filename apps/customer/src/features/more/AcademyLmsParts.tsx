@@ -1,5 +1,3 @@
-import type { ReactNode } from 'react';
-import { Button } from '../../shared/ui';
 import './academy-lms.css';
 
 /**
@@ -20,20 +18,6 @@ export function ProgressBar({ percent, label }: { percent: number; label: string
       aria-label={label}
     >
       <span style={{ width: `${value}%` }} />
-    </div>
-  );
-}
-
-/** A control that cannot run, with the reason next to it rather than in a tooltip. */
-export function DisabledWithReason({ label, reason, id }: { label: ReactNode; reason: ReactNode; id: string }) {
-  return (
-    <div className="academy-lms-disabled">
-      <Button variant="secondary" disabled aria-describedby={id}>
-        {label}
-      </Button>
-      <small id={id} className="lt-muted">
-        {reason}
-      </small>
     </div>
   );
 }

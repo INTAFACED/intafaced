@@ -221,7 +221,7 @@ export class WatchRuleService {
 }
 
 /** How long one pass may spend following lists before the alert evaluation runs. */
-export const WATCH_RULE_SYNC_BUDGET_MS = 15_000;
+const WATCH_RULE_SYNC_BUDGET_MS = 15_000;
 
 /** A crossing either way has no side of its own; the stored direction then says nothing and `above` is kept, as a create does. */
 function directionFor(condition: AlertCondition): AlertDirection {

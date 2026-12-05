@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BIN = (name) => join(ROOT, 'node_modules', '.bin', name);
-export const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__)\/)/u;
+const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__)\/)/u;
 const RULE = 'garden(no-double-cast)';
 const DOUBLE = /\bas\s+unknown\s+as\b/gu;
 
@@ -199,7 +199,7 @@ function runPackage(pkgArg, write) {
   return { name, config, rewritten: [...plans.values()].reduce((n, l) => n + l.length, 0), files: changed.length, skipped, reverted };
 }
 
-export function main(argv = process.argv.slice(2)) {
+function main(argv = process.argv.slice(2)) {
   const write = argv.includes('--write');
   const pkgs = argv.filter((a) => !a.startsWith('--'));
   if (!pkgs.length) {
