@@ -24,6 +24,7 @@ import {
   moveOutRefusal,
   moveOutWithdrawal,
   parseKeptWithdrawal,
+  payoutChainRefusal,
   type KeptWithdrawal,
 } from './move-out';
 
@@ -42,8 +43,9 @@ import {
  * reload too: never dropped.
  *
  * Before anything is signed: the amount is at most what the venue reports can leave (its `withdrawable` figure, its fee
- * and any cross loss already counted), and the partner publishes a pay-in on the wallet's chain; otherwise it refuses
- * with the figure and nothing is sent. Each leg shows its fee as its source reports it, or "not known", never 0. The
+ * and any cross loss already counted), the partner publishes a pay-in on the wallet's chain, and the venue names that
+ * same chain as where it pays a withdrawal (a bridge that pays on another chain leaves the money in the wallet
+ * there); otherwise it refuses with the figure and nothing is sent. Each leg shows its fee as its source reports it, or "not known", never 0. The
  * partner and the card show the money once the partner credits it, from the partner. INTAFACED holds none of it and the
  * ledger posts nothing. If this crashes after the withdrawal and before the send, the money is in the person's own
  * wallet: theirs, not stranded.
@@ -100,7 +102,7 @@ export function MoveOut({
   onMoved,
 }: {
   owner: string;
-  venue: { id: string | undefined; name: string };
+  venue: { id: string | undefined; name: string; withdrawalChainId: number | null };
   summary: VenueAccountSummary | null;
   partner: string | null;
   onMoved: () => void;
@@ -141,6 +143,20 @@ export function MoveOut({
       });
     if (!payIn || 'unset' in payIn || payIn.chainId !== APP_CHAIN_ID) return setRefusal({ body: t('noPayIn', { partner: partnerName }) });
     if (!summary) return setRefusal({ body: t('unreported', { venue: venue.name }) });
+    const chain = payoutChainRefusal(venue.withdrawalChainId, payIn.chainId);
+    if (chain === 'undeclared') return setRefusal({ body: t('payoutChainUnknown', { venue: venue.name }) });
+    if (chain === 'other')
+      return setRefusal({
+        body: t('payoutChainOther', {
+          venue: venue.name,
+          payout: String(venue.withdrawalChainId),
+          partner: partnerName,
+          payIn: String(payIn.chainId),
+          amount: asked!,
+          asset: ASSET,
+        }),
+        code: 'trade.move_out_payout_chain',
+      });
     setStage({ at: 'review', amount: asked!, withdrawalKey: keys.withdraw(owner, draft.current), asset: summary.asset });
   };
 

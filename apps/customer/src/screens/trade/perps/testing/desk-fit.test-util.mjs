@@ -109,6 +109,41 @@ export async function routeDeskSettings(page, namespace = 'trade.desk.settings',
   });
 }
 
+/**
+ * The venue's public chart reads, which the demo world leaves unanswered: the markets a chart may show or compare (the
+ * demo world's perpetuals, marked TEST) and each one's candles, the venue's own as the demo world records them.
+ */
+export async function routeChartMarkets(page) {
+  await page.route(/\/api\/v1\/venue\/chart-markets(\?|$)/, (route) => {
+    const listed = demoAnswer(route.request().url().replace('chart-markets', 'markets'), 'GET', null, { signedIn: true, now: DEMO_NOW });
+    if (!listed || listed.status !== 200) return route.fallback();
+    const value = listed.json.value.map(({ symbol, kind, baseAsset, quoteAsset, tickSize, lotSize, status }) => {
+      return { symbol, kind, baseAsset, quoteAsset, tickSize, lotSize, status };
+    });
+    const intervals = ['1m', '5m', '15m', '1h', '4h', '1d'];
+    return route.fulfill({
+      json: { venueId: listed.json.venueId, asOf: new Date(DEMO_NOW).toISOString(), venueName: 'TEST venue', test: true, intervals, value },
+    });
+  });
+  await page.route(/\/api\/v1\/venue\/chart-candles\?/, (route) => {
+    const answer = demoAnswer(route.request().url().replace('chart-candles', 'candles'), 'GET', null, { signedIn: true, now: DEMO_NOW });
+    if (!answer) return route.fallback();
+    return route.fulfill({ status: answer.status, json: { ...answer.json, depth: 720 } });
+  });
+}
+
+/**
+ * The demo wallet connected from the desk once its bar is drawn. On a phone connectDemoWallet opens the Order part for the
+ * ticket's connect key, then shows again the part the desk landed on.
+ */
+export async function connectDeskWallet(page) {
+  await page
+    .getByTestId('perps-bar')
+    .waitFor({ timeout: 10_000 })
+    .catch(() => {});
+  await connectDemoWallet(page, { signedIn: true });
+}
+
 /** The desk on the demo world at a window size, its wallet connected and its panels drawn. */
 export async function openDesk(page, width, height, answers = async () => {}) {
   await page.setViewportSize({ width, height });
@@ -118,8 +153,8 @@ export async function openDesk(page, width, height, answers = async () => {}) {
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
   await answers();
-  await page.goto('/trade/perps');
-  await connectDemoWallet(page, { signedIn: true });
+  await page.goto('/trade/futures');
+  await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 }
 
@@ -150,8 +185,46 @@ export async function routeDayTicker(page) {
   });
 }
 
+/** On a phone the desk shows one part of its layout at a time: this presses that part's key on the bar under the top bar. */
+export async function showPart(page, name) {
+  await page.getByTestId('perps-phone-tabs').getByRole('button', { name, exact: true }).click();
+}
+
 /** `inner` lies whole inside `outer`, across. */
 export const across = (inner, outer) => inner.x >= outer.x - 0.5 && inner.x + inner.width <= outer.x + outer.width + 0.5;
+
+/** What inside `root` is cut: a box that clips its content, or the root itself out of the window. */
+export async function cutIn(root) {
+  return root.evaluate((el) => {
+    const cut = [];
+    const r = el.getBoundingClientRect();
+    if (r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5)
+      cut.push(`${el.className} out of the window: ${JSON.stringify(r)}`);
+    for (const one of [el, ...el.querySelectorAll('*')]) {
+      // A word kept only for a screen reader is meant to be clipped.
+      if (!one.getClientRects().length || one.closest('.lit-sr')) continue;
+      const style = getComputedStyle(one);
+      if (style.overflowX !== 'visible' && style.overflowX !== 'auto' && one.scrollWidth > one.clientWidth + 1)
+        cut.push(`${one.tagName}.${one.className} "${one.textContent.slice(0, 30)}" cut across`);
+      if (style.textOverflow === 'ellipsis' && one.scrollWidth > one.clientWidth + 1) cut.push(`${one.textContent} ends in an ellipsis`);
+    }
+    return cut;
+  });
+}
+export const boxOf = (locator) => locator.evaluate((el) => JSON.parse(JSON.stringify(el.getBoundingClientRect())));
+const styleOf = (locator, ...props) =>
+  locator.evaluate((el, names) => {
+    const style = getComputedStyle(el);
+    return Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name)]));
+  }, props);
+/** A style's lengths in whole px (a rem size computes to a hair off: 7.9996px), its other values as they are. */
+export const sized = async (locator, ...props) =>
+  Object.fromEntries(
+    Object.entries(await styleOf(locator, ...props)).map(([name, value]) => [
+      name,
+      /^[\d.]+px$/.test(value) ? `${Math.round(parseFloat(value))}px` : value,
+    ]),
+  );
 
 /** The demo world's chain node, started before a file's tests and closed after them. */
 export let node;

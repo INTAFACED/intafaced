@@ -155,7 +155,7 @@ export const ENGINE_CHECKS: readonly EngineCheck[] = [
 ];
 
 /** The three values of the dynamic price range: all set, or all blank. */
-export const PRICE_RANGE_FIELDS = ['priceRangeMax', 'priceRangeTrigger', 'priceRangeCadenceSeconds'] as const;
+const PRICE_RANGE_FIELDS = ['priceRangeMax', 'priceRangeTrigger', 'priceRangeCadenceSeconds'] as const;
 
 /** Whether a check applies to a market of this kind, so the room offers and sends it there. */
 export function appliesTo(check: EngineCheck, kind: MarketRow['kind'] | undefined): boolean {
@@ -275,8 +275,6 @@ export function limitText(value: string | null): string {
 export const FUTURES_NOTE =
   'The open-interest limit, the per-account share and the dynamic price range are set with the operator limits on a futures market. With either open-interest value blank, every futures open on that market is refused; with the price range blank, new orders keep the usual band. On other markets they are shown as not applying. Auto-deleveraging (ADL) and the insurance fund have no operator controls in this room.';
 
-// ── exact decimal helpers (BigInt, no floats) ────────────────────────────────
-
 const DEC = /^\d+(\.\d+)?$/;
 const INT = /^\d+$/;
 
@@ -347,7 +345,7 @@ export interface LimitEditInput {
 export type LimitCheck =
   { readonly ok: true; readonly edit: LimitEditInput } | { readonly ok: false; readonly code: string; readonly message: string };
 
-export const BPS_MAX = 10_000;
+const BPS_MAX = 10_000;
 
 /**
  * Validate an edit against the market's own tick/lot rules. `markets` is what the desk last read; an edit for a

@@ -26,10 +26,11 @@ name: Main trust
 # failed jobs re-run, with waits of 30 min, 1 h, 2 h and 4 h between attempts and five attempts at most, then one issue
 # names it. Every pull request's verdict reads main's reports and fails closed on one it can't read, so one dead run would
 # otherwise stop every pull request until a person re-ran it (run 4005, 11 Nov 2026). See tooling/ci/journeys-revive.mjs.
-# Then, and after each Real-app journeys run on main ends (post-merge): an open pull request's journeys run that is red
-# only because its verdict couldn't read main's inputs, and main is back, has its failed jobs re-run, at most twice per
-# head; a red of its own stays red, and a refusal from GitHub stops it and opens one issue. (Failure it prevents: main's
-# run was green at 23:50 UTC on 11 Nov and the open pull requests stayed red until a person re-ran six of them.)
+# Then, on the hourly tick: an open pull request's journeys run that is red only because its verdict couldn't read
+# main's inputs, and main is back, has its failed jobs re-run, at most twice per head; a red of its own stays red, and a
+# refusal from GitHub stops it and opens one issue. (Failure it prevents: main's run was green at 23:50 UTC on 11 Nov
+# and the open pull requests stayed red until a person re-ran six of them.) Until 5 Dec 2026 it also ran after each
+# journeys run on main: about 240 calls an hour of the workflow token's budget for a rare outage (intafaced#13595).
 #
 # After each Real-app journeys run on main (`spent`): an open automatic revert whose failing steps main's run passed
 # outright with the culprit still in is closed, and a revert of main's CI red once main's newest CI run is green on its
@@ -41,7 +42,9 @@ name: Main trust
 #
 # After each Real-app journeys run on main (`held`): an open, armed pull request red only on steps main was red on and is
 # no longer red on gets its branch updated from main, once per main recovery, so it runs again on its own and merges if it
-# is otherwise green; a red of its own stays red.
+# is otherwise green; a red of its own stays red. After each Customer Money browser checks run on main, the same for a
+# pull request red only on that check's steps main was red on and has since recovered from, and after each green CI run
+# on main, for one red only on CI test files main was red on and has since recovered from (`held-checks`).
 #
 # After each Real-app journeys run on main that finished green (`map`): start the touched-journeys map's build
 # (journey-reach-map.yml) on main. Until 24 Nov 2026 every journeys run on main started that workflow itself, and its
@@ -137,13 +140,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: node tooling/ci/journeys-revert.mjs spent
-      # Main's report is back (or was never gone): re-run the open pull requests' journeys runs that are red only because
-      # their verdict couldn't read main's inputs (tooling/ci/journeys-revive.mjs prTick), so they follow main within minutes.
-      - name: Re-run pull requests red only on main's inputs
-        if: ${{ !cancelled() && github.event.workflow_run.name == 'Real-app journeys' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node tooling/ci/journeys-revive.mjs prs
 
   # After each CI run on main (one per merge): an open automatic revert whose CI or CI review went red before this merge
   # is rebased onto main by the App, so every check runs again on main's newer rules with no hand (journeys-revert.mjs
@@ -182,11 +178,18 @@ jobs:
   # J-campaigns-01 from 15:45 UTC on 12 Nov held 11 armed pull requests, and each waited for a person to update it.)
   # An App token, for the branch update alone: a branch updated with GITHUB_TOKEN starts no workflow. Its key is
   # INTAFACED_APP_KEY in `ci-review`, which allows main alone, as main-bisect.yml's revert-open. See
-  # tooling/ci/journeys-revive.mjs heldTick.
+  # tooling/ci/journeys-revive.mjs heldTick. After each Customer Money browser checks run on main, the same by that check's
+  # failed steps (heldChecksTick): main red on its perp desk step on 4 Dec held two armed pull requests an hour after main
+  # recovered, until a person updated them (project-state#2548). After each green CI run on main, the same by CI's failing
+  # test files: main red on the perp desk's live book test on 5 Dec held 11 armed pull requests after main fixed it
+  # (project-state#2548). Only a green one: main recovers on a green run, and CI runs on every merge, so a red one would
+  # spend the workflow token's hourly budget, shared with the seal, on a pass with nothing to find.
   held:
     name: Bring pull requests held by main's lost reds onto a fresh head
     if: >-
-      github.event.workflow_run.name == 'Real-app journeys' &&
+      (github.event.workflow_run.name == 'Real-app journeys' ||
+      github.event.workflow_run.name == 'Customer Money browser checks' ||
+      (github.event.workflow_run.name == 'CI' && github.event.workflow_run.conclusion == 'success')) &&
       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch' ||
       github.event.workflow_run.event == 'schedule')
     runs-on: ubuntu-24.04
@@ -208,7 +211,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FACTORY_APP_KEY: ${{ secrets.INTAFACED_APP_KEY }}
-        run: node tooling/ci/journeys-revive.mjs held
+          MODE: ${{ github.event.workflow_run.name == 'Real-app journeys' && 'held' || 'held-checks' }}
+          CHECK: ${{ github.event.workflow_run.name }}
+        run: node tooling/ci/journeys-revive.mjs "$MODE" "$CHECK"
 
   # Also after each CI run on main (one per merge): GitHub's cron in this repository fires hours late or not at all
   # (no `schedule` run of this file from #8010's merge at 23:47 UTC on 11 Nov to 02:33 UTC on 12 Nov, three ticks due;

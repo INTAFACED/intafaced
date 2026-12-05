@@ -250,7 +250,6 @@ export function useActionState(
     disabled: Boolean(operation.current || saved.status !== 'empty' || snapshot.known || !live()),
     /** What the room draws: the wait, the failure, the success line, the journal's notices and the review. */
     view: {
-      userId,
       language,
       running: Boolean(operation.current),
       failure,

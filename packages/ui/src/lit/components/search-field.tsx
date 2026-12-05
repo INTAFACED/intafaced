@@ -11,9 +11,11 @@ export type SearchFieldProps = Omit<React.InputHTMLAttributes<HTMLInputElement>,
   label: string;
   /** The mark inside the box before the text. Decorative. */
   icon?: React.ReactNode;
+  /** A key inside the box after the text (one that clears it). */
+  after?: React.ReactNode;
 };
 
-export function SearchField({ label, icon, id, className, ...rest }: SearchFieldProps) {
+export function SearchField({ label, icon, after, id, className, ...rest }: SearchFieldProps) {
   const auto = React.useId();
   const inputId = id ?? auto;
   return (
@@ -28,6 +30,7 @@ export function SearchField({ label, icon, id, className, ...rest }: SearchField
           </span>
         ) : null}
         <input {...rest} id={inputId} type="text" />
+        {after}
       </div>
     </div>
   );

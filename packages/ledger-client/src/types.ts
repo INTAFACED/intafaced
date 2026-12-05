@@ -259,8 +259,6 @@ export interface Balance {
   readonly amount: Amount;
 }
 
-// ── Errors ───────────────────────────────────────────────────────────────────
-
 export class LedgerError extends Error {
   constructor(
     message: string,
@@ -327,8 +325,6 @@ export class OwnerIdentitySpaceError extends LedgerError {
     this.name = 'OwnerIdentitySpaceError';
   }
 }
-
-// ── Wire schemas (used by svc-ledger's tRPC surface) ─────────────────────────
 
 export const accountRefSchema = z
   .object({

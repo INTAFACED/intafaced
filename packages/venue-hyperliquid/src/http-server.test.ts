@@ -5,7 +5,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { decodeVenueWire, encodeVenueWire, USER_VENUE_READS, type PreparedVenueAction } from '@intafaced/venue-contracts';
 import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID, startHyperliquidVenueServer, userVenueAnswerJson } from './http-server.js';
 import { typedDataDigest, type UserSignedTypedData } from './signing.js';
-import { NotRecordedError, parseRecording, replayRecording } from './recorded.js';
+import { NotRecordedError, parseRecording, recordingFetch, replayRecording, traderRecording, type HlRecordedCall } from './recorded.js';
 import { loadOrderRecording, RECORDED_ORDER_ACCOUNT, RECORDED_ORDER_NOW_MS, runRecordedOrder } from './recorded-order.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
 
@@ -57,6 +57,20 @@ describe('the recorded TEST order (hl-recorded)', () => {
 });
 
 describe('the venue protocol over HTTP (answerUserVenue)', () => {
+  it("the scheduled-cancel read takes svc-trade's record of the signed ones over the wire, its times as times (#13209)", async () => {
+    const at = new Date(RECORDED_ORDER_NOW_MS + 60_000);
+    const signed = { unanswered: false, accepted: [{ preparedAt: new Date(RECORDED_ORDER_NOW_MS), cancelsAt: at }] };
+    const [status, body] = await post(recorded(), '/scheduled-cancel', { account: RECORDED_ORDER_ACCOUNT, signed });
+    expect(status).toBe(200);
+    expect(decodeVenueWire<{ value: unknown }>(body).value).toEqual({ cancelsAt: at, lastFired: null });
+    const [without, refused] = await post(recorded(), '/scheduled-cancel', { account: RECORDED_ORDER_ACCOUNT });
+    expect(without).toBe(422);
+    expect((refused as { refusal: { code: string; detail: string } }).refusal).toMatchObject({
+      code: 'venue_down',
+      detail: expect.stringMatching(/not known/),
+    });
+  });
+
   it('GET /venue names the descriptor, the wallet chain and no deposit route; every read in USER_VENUE_READS has a route', async () => {
     const venue = recorded();
     const [status, body] = await answerUserVenue(venue, info, { method: 'GET', path: '/venue', rawBody: '' });
@@ -71,11 +85,37 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
         proofLevel: 'partner-sandbox',
         tradesSignedBy: 'session_key',
         withdrawalAssets: { USDC: 'USDC-PERP' },
+        // A withdrawal is paid by the bridge on Arbitrum Sepolia, which the descriptor names.
+        withdrawalChainId: 421_614,
       },
     });
     for (const spec of Object.values(USER_VENUE_READS)) {
       const [s] = await post(venue, spec.path, { account: RECORDED_ORDER_ACCOUNT });
       expect(s, spec.path).not.toBe(404);
+    }
+  });
+
+  it('the running test-network venue names its bridge as the deposit route: chain, USDC, address and the 5 USDC minimum (#13856)', async () => {
+    // J-wallet-24 #1: "The chain and asset the venue's bridge takes, named; the venue's minimum deposit". Hyperliquid's
+    // docs (bridge2) name the testnet bridge and its USDC; the chain answers the bridge's usdcToken() with that token.
+    const fetch = replayRecording(parseRecording({ label: 'TEST', note: 'TEST', calls: [] }));
+    const { server, url } = await startHyperliquidVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', fetch });
+    try {
+      const res = await globalThis.fetch(`${url}/venue`);
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { deposit: unknown }).deposit).toEqual({
+        chainId: 421_614,
+        token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5',
+        tokenDecimals: 6,
+        address: '0x08cfc1b6b2dcf36a1480b99353a354aa8ac56f89',
+        asset: 'USDC-PERP',
+        minimum: '5',
+        confirmations: null,
+        network: 'Arbitrum Sepolia',
+        warning: null,
+      });
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
     }
   });
 
@@ -185,5 +225,101 @@ describe('a user-signed action over HTTP', () => {
     expect(submitted).toBe(200);
     expect(outcome).toMatchObject({ definite: true, accepted: true });
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe("a journey's own read over HTTP", () => {
+  // J-derivatives-03 prices every order from one /best-prices read. Live, reads are shared, so that read was answered
+  // from a book kept from an earlier poll (ask 1554.6), while the replay answered the epoch's last book (1554.5) and the
+  // replayed desk sent prices one tick off. A read the journey marks is sent to the venue though an answer is kept,
+  // recorded as the journey's, and replayed as the answer it got.
+  const MARK = { 'x-hl-journey-read': '1' };
+  const BOOK = { type: 'l2Book', coin: 'ETH' };
+  const book = (ask: string) => ({ coin: 'ETH', time: 1, levels: [[{ px: '1553.8', sz: '1', n: 1 }], [{ px: ask, sz: '1', n: 1 }]] });
+  const META = { universe: [{ name: 'ETH', szDecimals: 4, maxLeverage: 25 }] };
+  const SPOT_META = { tokens: [], universe: [] };
+
+  async function askAt(url: string, headers: Record<string, string> = {}) {
+    const res = await globalThis.fetch(`${url}/best-prices`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify({ symbol: 'ETH-PERP' }),
+    });
+    expect(res.status).toBe(200);
+    return (decodeVenueWire(await res.json()) as { value: { ask: bigint } }).value.ask;
+  }
+
+  it("live, a marked read is sent to the venue though an answer is kept, and recorded as the journey's", async () => {
+    const calls: HlRecordedCall[] = [];
+    let books = 0;
+    const network = recordingFetch(async (_url, init) => {
+      const body = JSON.parse(init.body) as { type: string };
+      if (body.type === 'l2Book') books += 1;
+      const answer = body.type === 'meta' ? META : body.type === 'spotMeta' ? SPOT_META : book(books === 1 ? '1554.6' : '1554.5');
+      const text = JSON.stringify(answer);
+      return { ok: true, status: 200, text: async () => text };
+    }, calls);
+    const { server, url } = await startHyperliquidVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', fetch: network, live: true });
+    try {
+      expect(await askAt(url)).toBe(parseAmount('1554.6'));
+      expect(await askAt(url)).toBe(parseAmount('1554.6'));
+      expect(books).toBe(1);
+      expect(await askAt(url, MARK)).toBe(parseAmount('1554.5'));
+      expect(books).toBe(2);
+      const file = parseRecording(JSON.parse(JSON.stringify(traderRecording(calls, `0x${'ab'.repeat(20)}`, 'TEST'))));
+      const marks = (JSON.parse(JSON.stringify(file.calls)) as { request: { type: string }; journey?: boolean }[])
+        .filter((c) => c.request.type === 'l2Book')
+        .map((c) => c.journey === true);
+      expect(marks).toEqual([false, true]);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it('replayed, a marked read answers the read the journey got live, in order; an unmarked one as before', async () => {
+    const fetch = replayRecording(
+      parseRecording({
+        label: 'TEST',
+        note: 'TEST',
+        calls: [
+          { path: '/info', request: { type: 'meta' }, status: 200, answer: META, source: 'testnet' },
+          { path: '/info', request: { type: 'spotMeta' }, status: 200, answer: SPOT_META, source: 'testnet' },
+          { path: '/info', request: BOOK, status: 200, answer: book('1554.6'), source: 'testnet', journey: true },
+          { path: '/info', request: BOOK, status: 200, answer: book('1554.5'), source: 'testnet' },
+        ],
+      }),
+    );
+    const { server, url } = await startHyperliquidVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', fetch });
+    try {
+      expect(await askAt(url)).toBe(parseAmount('1554.5'));
+      expect(await askAt(url, MARK)).toBe(parseAmount('1554.6'));
+      // A second marked read that no recorded one answers is answered as any read is.
+      expect(await askAt(url, MARK)).toBe(parseAmount('1554.5'));
+      expect(fetch.misses).toEqual([]);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it('replayed, a marked read is never answered by one recorded after a write the replay has not yet seen', async () => {
+    const fetch = replayRecording(
+      parseRecording({
+        label: 'TEST',
+        note: 'TEST',
+        calls: [
+          { path: '/info', request: { type: 'meta' }, status: 200, answer: META, source: 'testnet' },
+          { path: '/info', request: { type: 'spotMeta' }, status: 200, answer: SPOT_META, source: 'testnet' },
+          { path: '/info', request: BOOK, status: 200, answer: book('1554.5'), source: 'testnet' },
+          { path: '/exchange', request: { action: { type: 'noop' }, nonce: 1 }, status: 200, answer: { status: 'ok' }, source: 'testnet' },
+          { path: '/info', request: BOOK, status: 200, answer: book('1554.6'), source: 'testnet', journey: true },
+        ],
+      }),
+    );
+    const { server, url } = await startHyperliquidVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', fetch });
+    try {
+      expect(await askAt(url, MARK)).toBe(parseAmount('1554.5'));
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });

@@ -4,7 +4,7 @@ import {
   host,
   root,
   render,
-  today,
+  unframed,
   perps,
   type Entry,
   textOf,
@@ -33,9 +33,10 @@ describe('/trade/perps, the new perp desk', () => {
     expect(keys()).not.toContain('Make a wallet to trade');
   });
 
-  it('shows on its default preset every name of the selector contract that today’s venue desk shows, none in a hidden tab', () => {
-    render(today());
-    const shownToday = entries.filter((e) => found(host, e));
+  // The widgets laid out flat show every name they draw; the frame must not leave one in a hidden tab or out of reach.
+  it('shows on its default preset every name of the selector contract that its widgets draw unframed, none in a hidden tab', () => {
+    render(unframed());
+    const drawn = entries.filter((e) => found(host, e));
     act(() => root!.unmount());
     setRoot(null);
     // A window wide enough for the book beside the chart.
@@ -43,26 +44,26 @@ describe('/trade/perps, the new perp desk', () => {
       (media) => ({ matches: true, media, addEventListener() {}, removeEventListener() {} }) as never,
     );
     render(perps());
-    // The desk's ticket opens on Limit, as the redesign does; today's opens on Market, so its worst price is one press away.
-    const shownOnLimit = shownToday.filter((e) => found(host, e));
+    // The desk's ticket opens on Limit, as the redesign does, so a Market name such as the worst price is one press away.
+    const shownOnLimit = drawn.filter((e) => found(host, e));
     press(host.querySelector('[data-testid="venue-order-types"] [role="combobox"]'));
     press([...host.querySelectorAll('[data-testid="venue-order-types"] [role="option"]')].find((o) => o.textContent === 'Market'));
     // The fields the desk keeps behind its one More order options key are one press away.
     press([...host.querySelectorAll('[data-testid="venue-ticket"] button')].find((b) => b.textContent === 'More order options'));
-    // Today's resting types not offered are buttons; the desk lists them, refused, in its one Order type list.
+    // Resting types not offered are listed, refused, in the desk's one Order type list.
     press(host.querySelector('[data-testid="venue-order-types"] [role="combobox"]'));
     const listed = [...host.querySelectorAll('[data-testid="venue-order-types"] [role="option"][aria-disabled="true"]')].map(
       (o) => o.textContent ?? '',
     );
-    const missing = shownToday
+    const missing = drawn
       .filter((e) => !found(host, e) && !shownOnLimit.includes(e) && !listed.some((o) => e.name && o.startsWith(`${e.name}:`)))
       .map((e) => `${e.kind} ${e.role ?? ''} ${e.name ?? ''}`.trim());
     expect(missing).toEqual([]);
     // Not vacuous: the desk's own widgets carry a good share of the contract's names.
-    expect(shownToday.length).toBeGreaterThan(40);
+    expect(drawn.length).toBeGreaterThan(40);
   });
 
-  it('docks the account over the markets, the chart, the recent orders over the positions and the ticket below them, with resizable borders', () => {
+  it('docks the account over the markets, the chart over the positions and the ticket over the recent orders, with resizable borders', () => {
     render(perps());
     for (const id of [
       'perps-account',
@@ -83,15 +84,16 @@ describe('/trade/perps, the new perp desk', () => {
     expect(borders.map((b) => b.getAttribute('aria-label'))).toEqual([
       'Resize Account and Markets',
       'Resize the markets column',
+      'Resize the chart and the positions',
       'Resize the order column',
-      'Resize Recent orders and Positions and orders',
+      'Resize Order and Recent orders',
     ]);
     // An arrow key moves a border, a double click puts it back.
     const frame = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
     const before = frame.style.gridTemplateColumns;
-    act(() => borders[2]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
+    act(() => borders[3]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
     expect(frame.style.gridTemplateColumns).not.toBe(before);
-    act(() => borders[2]!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    act(() => borders[3]!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
     expect(frame.style.gridTemplateColumns).toBe(before);
   });
 
@@ -130,16 +132,40 @@ describe('/trade/perps, the new perp desk', () => {
     act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     for (const head of heads()) expect(head.querySelector('input')!.value).toBe('ETH-PERP');
-    // The menu's one action puts every border back where it started.
+    // The menu's Reset layout puts every border back where the preset has it.
     const frame = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
     const start = frame.style.gridTemplateColumns;
     const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
     act(() => border.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
     expect(frame.style.gridTemplateColumns).not.toBe(start);
     act(() => heads()[0]!.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click());
-    const reset = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === 'Put the borders back');
+    const reset = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === 'Reset layout');
     expect(reset?.closest('[data-palette="lime-a"]')).not.toBeNull();
     act(() => reset!.click());
+    expect(frame.style.gridTemplateColumns).toBe(start);
+  });
+
+  it('puts the preset back from the menu after a panel was removed and a border moved, not greyed out for good (#13358)', () => {
+    render(perps());
+    const frame = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
+    const start = frame.style.gridTemplateColumns;
+    const panels = () => [...frame.querySelectorAll('section.pd-panel')].map((el) => el.getAttribute('data-testid')).sort();
+    const preset = panels();
+    const menuOf = (testId: string) => {
+      act(() => host.querySelector<HTMLButtonElement>(`[data-testid="${testId}"] button[aria-haspopup="menu"]`)!.click());
+      return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    };
+    // A border moved, then the recent orders removed from their own menu.
+    const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
+    act(() => border.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
+    const remove = menuOf('perps-orders').find((el) => el.textContent === 'Remove panel')!;
+    act(() => remove.click());
+    expect(host.querySelector('[data-testid="perps-orders"]')).toBeNull();
+    // The menu's last item, the reset, can still act, and puts the preset's panels and borders back.
+    const reset = menuOf('perps-chart').at(-1)!;
+    expect(reset.getAttribute('aria-disabled')).not.toBe('true');
+    act(() => reset.click());
+    expect(panels()).toEqual(preset);
     expect(frame.style.gridTemplateColumns).toBe(start);
   });
 
@@ -164,10 +190,10 @@ describe('/trade/perps, the new perp desk', () => {
     rect.mockRestore();
   });
 
-  // The sweep presses every button the desk holds, the chart's indicator, comparison and drawing menus' too: about 12 s
-  // alone, 31.6 s on a busy CI runner where 30 s cut it short. 95 s is three times the worst seen; it presses every
-  // button still.
-  it('keeps Lime A on every dialog and popover opened from the desk', { timeout: 95_000 }, () => {
+  // The sweep presses every button the desk holds, the chart's indicator, comparison and drawing menus' too, and each
+  // table's settings and every key in them: about 13 s alone, 71 s on a busy CI runner running the whole app's tests in
+  // one job. 210 s is three times the worst seen; it presses every button still.
+  it('keeps Lime A on every dialog and popover opened from the desk', { timeout: 210_000 }, () => {
     // The comparisons menu's Print asks the browser to print, which this test page cannot.
     window.print = vi.fn();
     render(perps());

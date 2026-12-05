@@ -8,11 +8,10 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   gap: 0.8571rem;
 }
-/* A window too narrow for the venue's name at its middle beside every layout: the tabs take what room they need first. */
-@container room (max-width: 1850px) {
-  :where(.rd) .topbar {
-    grid-template-columns: fit-content(100%) auto minmax(max-content, 1fr);
-  }
+/* A bar too narrow for the venue's name at its middle beside every layout (or every key): the tabs take what room they
+   need first, and the venue's name follows them (fitLayoutStrip in PerpsFrame.tsx measures and sets data-tabs-first). */
+:where(.rd) .topbar[data-tabs-first] {
+  grid-template-columns: fit-content(100%) auto minmax(max-content, 1fr);
 }
 :where(.rd) .topbar-rest {
   display: contents;
@@ -29,16 +28,18 @@
 :where(.rd) .topbar-right {
   justify-content: flex-end;
 }
+/* The redesign's Deposit key, as its own code draws it (issue 13769): 24 tall, 13px bold, 8px ends, 4px corners, no motion. */
 :where(.rd) .account-head .deposit {
   min-block-size: 0;
-  height: 1.8571rem;
-  padding: 0 0.7143rem;
+  height: 1.714285714rem;
+  padding: 0 0.571428571rem;
   border: 1px solid color-mix(in srgb, var(--lit-line-strong) 44%, var(--lit-line));
-  border-radius: 0.4286rem;
+  border-radius: var(--if-r-xs);
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 43%, var(--lit-solid-bg));
   color: var(--text);
-  font-size: 0.8571rem;
-  font-weight: 500;
+  font-size: 0.928571429rem;
+  font-weight: 700;
+  transition: none;
 }
 :where(.rd) .tab-pill:not(.tab-pill--active) {
   gap: 0;
@@ -61,11 +62,7 @@
 :where(.rd) .topbar-place {
   display: contents;
 }
-:where(.rd) .topbar-icon:hover,
-:where(.rd) .topbar-icon[aria-expanded='true'],
-:where(.rd) .chrome-btn:hover,
-:where(.rd) .plus-btn:hover,
-:where(.rd) .tab-glyph:hover {
+:where(.rd) .topbar-icon[aria-expanded='true'] {
   color: var(--text);
 }
 /* Add panel: its words on a computer, its icon on a phone. */

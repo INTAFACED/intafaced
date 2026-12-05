@@ -76,7 +76,6 @@ interface Arm {
  *     never a refusal: 5xx, and the caller reads the order before resending.
  */
 const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
-  // ── Symbol is wrong or unusable: stop asking for it ───────────────────────
   /** No such listing. A bot should drop it from its rotation. */
   'trade.market_not_found': { ccxt: 'BadSymbol', status: 404 },
   /** An operator halted this listing. Same client action as unknown: stop. */
@@ -102,7 +101,6 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
    */
   'trade.futures_disabled': { ccxt: 'NotSupported', status: 403 },
 
-  // ── Temporarily closed: retry later, do not drop the symbol ───────────────
   /**
    * Between sessions (FX weekend, CME break). Deliberately NOT BadSymbol: the
    * identical order is fine on Monday, and a bot that drops EUR/USD every
@@ -312,7 +310,6 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   'trade.rfq_allocation_refused': { ccxt: 'OnMaintenance', status: 503 },
   'trade.rfq_give_up_refused': { ccxt: 'OnMaintenance', status: 503 },
 
-  // ── The order itself is malformed: fix it, then resubmit ──────────────────
   'trade.order_type_unsupported': { ccxt: 'InvalidOrder', status: 400 },
   'trade.request_expired': { ccxt: 'InvalidOrder', status: 400 },
   'trade.stp_mode_unsupported': { ccxt: 'InvalidOrder', status: 400 },
@@ -349,7 +346,6 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   /** Identity email-proof read failed or was off-contract. Retryable; fails closed. */
   'trade.identity_unavailable': { ccxt: 'ExchangeNotAvailable', status: 503 },
 
-  // ── Order lifecycle ───────────────────────────────
   'trade.order_not_found': { ccxt: 'OrderNotFound', status: 404 },
   'trade.invalid_cursor': { ccxt: 'BadRequest', status: 400 },
   /**
@@ -363,7 +359,6 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   /** Someone else's order. Not "not found" — do not leak existence either way. */
   'trade.not_owner': { ccxt: 'PermissionDenied', status: 403 },
 
-  // ── Cannot be filled at all right now ─────────────────────────
   'trade.convert_no_liquidity': { ccxt: 'OrderNotFillable', status: 400 },
   /** House inventory short at settle — customer hold already released; re-quote. */
   'trade.convert_liquidity_unavailable': { ccxt: 'OrderNotFillable', status: 400 },
@@ -372,7 +367,6 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   /** Quote went stale between quote and accept — re-quote and try again. */
   'trade.convert_price_moved': { ccxt: 'InvalidOrder', status: 409 },
 
-  // ── Market conditions the venue refuses to trade through ──────────────────
   'trade.convert_spread_too_high': { ccxt: 'ExchangeNotAvailable', status: 503 },
   'trade.convert_bad_spread': { ccxt: 'ExchangeNotAvailable', status: 503 },
   /** Owner convert spread unpublished — refuse-closed, not invent 10. */
@@ -412,7 +406,6 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   /** Rank/perk lookup failed; we will not guess a fee tier. Retryable. */
   'trade.perks_unavailable': { ccxt: 'ExchangeNotAvailable', status: 503 },
 
-  // ── Genuinely our fault, and not the caller's to fix ──────────────────────
   'trade.dust_fill': { ccxt: 'ExchangeError', status: 500 },
   'trade.fee_exceeds_fill': { ccxt: 'ExchangeError', status: 500 },
   /**
@@ -521,7 +514,6 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
    */
   'trade.candles_range_point_cap': { ccxt: 'BadRequest', status: 400 },
 
-  // ── Algo TWAP (D-S-04) — schedule refusals / state ─────────────────────────
   'trade.algo_disabled': { ccxt: 'OnMaintenance', status: 503 },
   'trade.algo_invalid_qty': { ccxt: 'InvalidOrder', status: 400 },
   'trade.algo_invalid_schedule': { ccxt: 'InvalidOrder', status: 400 },

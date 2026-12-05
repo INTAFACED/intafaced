@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import {
   MAX_ATTEMPT,
   PR_MAX_ATTEMPT,
@@ -12,6 +13,9 @@ import {
   candidates,
   decide,
   githubIo,
+  HELD_CHECKS,
+  failedStepsOf,
+  heldChecksTick,
   heldOnly,
   heldTick,
   isRefusal,
@@ -25,6 +29,8 @@ import {
   tick,
   verdictReds,
 } from './journeys-revive.mjs';
+// #13393's helpers, read off the module so this file still loads on the code before them and its tests fail by assert.
+import * as revive from './journeys-revive.mjs';
 
 const REPO = 'INTAFACED/intafaced';
 const NOW = Date.parse('2026-11-11T16:30:00Z');
@@ -232,14 +238,19 @@ function prIo({
   newer = [],
   budget = { limit: 15000, used: 100, remaining: 14900, reset: 1794452400 },
 } = {}) {
-  const calls = { rerun: [], logs: 0 };
+  const calls = { rerun: [], logs: 0, pulls: 0, pullReads: 0 };
   return {
     calls,
     io: {
       listRuns: async () => main,
       hasReport: async (r) => reports.has(r.id),
       listPrRuns: async () => runs,
-      pull: async () => ({ state: 'open', draft: false, head: { sha: 'dcfd924764' }, ...pr }),
+      openPulls: async () => (calls.pulls++, [{ number: 7990, state: 'open', draft: false, head: { sha: 'dcfd924764' }, ...pr }]),
+      // A read of one pull request, counted: the pass reads the open list instead (#13393).
+      pull: async (n) => (
+        calls.pullReads++,
+        n === 7990 ? { state: 'open', draft: false, head: { sha: 'dcfd924764' }, ...pr } : { state: 'closed' }
+      ),
       headRuns: async () => newer,
       budget: async () => budget,
       jobs: async () => jobs,
@@ -490,8 +501,8 @@ const heldPull = (over = {}) => ({
 });
 
 /** main: [{ run, rows }] (newest last is fine; heldTick sorts); prs: [{ pr, run, rows, jobs? }]. */
-function heldIo({ main, prs, update = 202, message, changed = new Set(), mergeable = true }) {
-  const calls = { updated: [], rebased: [], logs: [], changedReads: [] };
+function heldIo({ main, prs, update = 202, message, changed = new Set(), mergeable = true, listed = true }) {
+  const calls = { updated: [], rebased: [], logs: [], changedReads: [], headReads: [] };
   const logs = new Map();
   const jobsOf = new Map();
   for (const m of main) {
@@ -513,7 +524,12 @@ function heldIo({ main, prs, update = 202, message, changed = new Set(), mergeab
     io: {
       listRuns: async () => main.map((m) => m.run),
       openPulls: async () => prs.map((p) => p.pr),
-      headRuns: async (sha) => prs.filter((p) => p.run.head_sha === sha).map((p) => p.run),
+      headRuns: async (sha) => (calls.headReads.push(sha), prs.filter((p) => p.run.head_sha === sha).map((p) => p.run)),
+      // The workflow's newest runs, one page (runsOnHeads); `listed: false` lists none, so every head is read alone.
+      workflowRuns: async (file, page) => (
+        assert.equal(file, 'real-app-journeys.yml'),
+        listed && page === 1 ? prs.map((p) => p.run).sort((a, b) => b.run_number - a.run_number) : []
+      ),
       jobs: async (r) => jobsOf.get(r.id),
       jobLog: async (j) => (calls.logs.push(j.id), logs.get(j.id) ?? ''),
       updateBranch: async (pr) => (calls.updated.push(pr.number), { ok: update >= 200 && update < 300, status: update, message }),
@@ -934,4 +950,547 @@ test('3 Dec replayed (#12784): a dead main run older than a newer finished green
     [47120319720],
     'non-main or unfinished newer runs never suppress reviving',
   );
+});
+
+// ── heldChecksTick: pull requests held by a Money browser checks step main has since lost ──
+// 4 Dec 2026 replayed (project-state#2548): main red on "Perp desk frame on the demo world" in runs 7347 (08:07 UTC) and
+// 7352 (08:14), green again from 7370 (08:53, #13111); #13070's run 7318 and #12989's run 7319 (07:44) red on that step
+// alone, every other workflow on their heads green and the seal red after them. Recorded from GitHub at 09:51 UTC.
+const C_NOW = Date.parse('2026-12-04T09:51:00Z');
+const PERP = 'Perp desk frame on the demo world';
+const moneyJobs = (failed = [], { other } = {}) => [
+  {
+    id: 1,
+    name: 'Money browser checks',
+    conclusion: failed.length ? 'failure' : 'success',
+    steps: [
+      { name: 'Money screen in the harness', conclusion: failed.includes('Money screen in the harness') ? 'failure' : 'success' },
+      { name: PERP, conclusion: failed.includes(PERP) ? 'failure' : 'success' },
+    ],
+  },
+  { id: 2, name: 'Start the seal', conclusion: other ?? 'success', steps: [] },
+];
+const moneyMain = (id, n, created, conclusion) => ({
+  ...heldMainRun(id, n, created, conclusion),
+  name: 'Customer Money browser checks',
+  path: '.github/workflows/customer-money-browser.yml',
+});
+const C_MAIN = [
+  [moneyMain(47290547538, 7310, '2026-12-04T07:36:16Z', 'success'), []],
+  [moneyMain(47291334581, 7316, '2026-12-04T07:42:08Z', 'cancelled'), []],
+  [moneyMain(47294793997, 7347, '2026-12-04T08:07:24Z', 'failure'), [PERP]],
+  [moneyMain(47295821611, 7352, '2026-12-04T08:14:37Z', 'failure'), [PERP]],
+  [moneyMain(47301417083, 7370, '2026-12-04T08:53:00Z', 'success'), []],
+  [moneyMain(47307466335, 7421, '2026-12-04T09:32:25Z', 'success'), []],
+];
+const C_FILES = {
+  'CI merge seal': 'merge-seal.yml',
+  'CI review': 'ci-review.yml',
+  'PR checks': 'pr-checks.yml',
+  'Real-app journeys': 'real-app-journeys.yml',
+  'Model check': 'model-check.yml',
+  'Customer Money browser checks': 'customer-money-browser.yml',
+  CI: 'ci.yml',
+};
+const headRun = (id, n, name, created, conclusion, status = 'completed') => ({
+  id,
+  run_number: n,
+  name,
+  path: `.github/workflows/${C_FILES[name]}`,
+  event: name === 'CI merge seal' ? 'pull_request_target' : 'pull_request',
+  status,
+  conclusion: status === 'completed' ? conclusion : null,
+  run_attempt: 1,
+  created_at: created,
+});
+/** #13070 at 864488a657: its runs as GitHub listed them. */
+const c13070Runs = () => [
+  headRun(47294926671, 18693, 'CI merge seal', '2026-12-04T08:08:19Z', 'failure'),
+  headRun(47294926756, 19326, 'CI review', '2026-12-04T08:08:19Z', 'skipped'),
+  headRun(47294678224, 19324, 'CI review', '2026-12-04T08:06:36Z', 'success'),
+  headRun(47294677459, 19834, 'PR checks', '2026-12-04T08:06:35Z', 'success'),
+  headRun(47294677351, 17411, 'Real-app journeys', '2026-12-04T08:06:35Z', 'success'),
+  headRun(47291600698, 18628, 'CI merge seal', '2026-12-04T07:44:08Z', 'success'),
+  headRun(47291600861, 7653, 'Model check', '2026-12-04T07:44:08Z', 'success'),
+  headRun(47291600796, 17366, 'Real-app journeys', '2026-12-04T07:44:08Z', 'success'),
+  headRun(47291600762, 7318, 'Customer Money browser checks', '2026-12-04T07:44:08Z', 'failure'),
+  headRun(47291600973, 29658, 'CI', '2026-12-04T07:44:08Z', 'success'),
+];
+const C_SHA = '864488a6575c7c92a1f93cdced3d742aac7faa45';
+const c13070 = (over = {}) =>
+  heldPull({
+    number: 13070,
+    base: { ref: 'main' },
+    head: { ref: 'fix/12937-pictures-customer-2', sha: C_SHA, repo: { full_name: REPO } },
+    ...over,
+  });
+
+/** main: [[run, failedSteps]]; prs: [{ pr, runs, jobs? }] (jobs: the Money browser checks run's). */
+function checksIo({ main = C_MAIN, prs, update = 202, mergeable = true, holds = false, listed = true }) {
+  const calls = { updated: [], rebased: [], jobsRead: [], contains: [], headReads: [] };
+  const jobsOf = new Map(main.map(([r, failed]) => [r.id, moneyJobs(failed)]));
+  for (const p of prs) for (const r of p.runs) if (r.name === HELD_CHECKS[0].workflow) jobsOf.set(r.id, p.jobs ?? moneyJobs([PERP]));
+  return {
+    calls,
+    io: {
+      openPulls: async () => prs.map((p) => p.pr),
+      allHeadRuns: async (sha) => (calls.headReads.push(sha), prs.find((p) => p.pr.head.sha === sha)?.runs ?? []),
+      // The check's newest pull request runs, one page (runsOnHeads); `listed: false` lists none.
+      workflowRuns: async (file, page, event) => (
+        assert.deepEqual([file, event], ['customer-money-browser.yml', 'pull_request']),
+        listed && page === 1
+          ? prs
+              .flatMap((p) => p.runs.map((r) => ({ head_sha: p.pr.head.sha, ...r })))
+              .filter((r) => r.name === HELD_CHECKS[0].workflow && r.event === 'pull_request')
+          : []
+      ),
+      checkRuns: async (file) => (assert.equal(file, 'customer-money-browser.yml'), main.map(([r]) => r)),
+      jobs: async (r) => (calls.jobsRead.push(r.id), jobsOf.get(r.id)),
+      pull: async (n) => ({ number: n, mergeable }),
+      contains: async (base, head) => (calls.contains.push([base, head]), holds),
+      updateBranch: async (pr) => (calls.updated.push(pr.number), { ok: update >= 200 && update < 300, status: update }),
+      rebaseBranch: async (pr) => (calls.rebased.push(pr.number), { ok: update >= 200 && update < 300, status: update }),
+    },
+  };
+}
+
+test('4 Dec replayed: a pull request red only on a Money browser checks step main has since lost gets a fresh head', async () => {
+  const { io, calls } = checksIo({ prs: [{ pr: c13070(), runs: c13070Runs() }] });
+  const lines = await heldChecksTick({ repo: REPO, now: C_NOW, io });
+  assert.deepEqual(calls.updated, [13070]);
+  assert.match(
+    lines[0],
+    /^#13070: Customer Money browser checks run 7318 red only on Perp desk frame on the demo world, which main was red on until run 7370; branch updated from main, a fresh head$/,
+  );
+});
+
+test("failedStepsOf: the check job's failed steps, or null when another job is red", () => {
+  assert.deepEqual(failedStepsOf(moneyJobs([PERP]), 'Money browser checks'), [PERP]);
+  assert.equal(failedStepsOf(moneyJobs([PERP], { other: 'failure' }), 'Money browser checks'), null);
+  assert.deepEqual(failedStepsOf(moneyJobs([]), 'Money browser checks'), []);
+});
+
+test("planted: a step main was never red on, another red on the head, or a run still going there stays the pull request's", async () => {
+  const cases = [
+    [{ jobs: moneyJobs([PERP, 'Money screen in the harness']) }, /its own red \(Money screen in the harness\)/],
+    [{ jobs: moneyJobs([PERP], { other: 'failure' }) }, /its own red \(another job\)/],
+    [{ runs: [headRun(1, 29700, 'CI', '2026-12-04T09:00:00Z', 'failure'), ...c13070Runs()] }, /CI failure on its head too/],
+    [
+      { runs: [headRun(1, 17500, 'Real-app journeys', '2026-12-04T09:00:00Z', null, 'in_progress'), ...c13070Runs()] },
+      /Real-app journeys in_progress on its head too/,
+    ],
+  ];
+  for (const [over, why] of cases) {
+    const { io, calls } = checksIo({ prs: [{ pr: c13070(), runs: c13070Runs(), ...over }] });
+    const lines = await heldChecksTick({ repo: REPO, now: C_NOW, io });
+    assert.deepEqual(calls.updated, [], String(why));
+    assert.match(lines[0], why);
+  }
+});
+
+test('bounded: a run started after main recovered (the fresh head) is never updated again', async () => {
+  const runs = c13070Runs().map((r) =>
+    r.name === 'Customer Money browser checks' ? { ...r, id: 47302000000, created_at: '2026-12-04T09:00:00Z' } : r,
+  );
+  const { io, calls } = checksIo({ prs: [{ pr: c13070(), runs }] });
+  const lines = await heldChecksTick({ repo: REPO, now: C_NOW, io });
+  assert.deepEqual(calls.updated, []);
+  assert.match(lines[0], /started after main recovered in run 7370/);
+});
+
+test('main still red, or never red in the window: nothing moves', async () => {
+  for (const main of [C_MAIN.slice(0, 4), C_MAIN.filter(([, f]) => !f.length)]) {
+    const { io, calls } = checksIo({ main, prs: [{ pr: c13070(), runs: c13070Runs() }] });
+    io.openPulls = async () => assert.fail('no pull request is read while main has no recovery');
+    const lines = await heldChecksTick({ repo: REPO, now: C_NOW, io });
+    assert.deepEqual(calls.updated, []);
+    assert.deepEqual(lines, ["main's newest Customer Money browser checks run is not green, or none was red in the window: nothing read"]);
+  }
+});
+
+test('a draft, an unarmed, a labelled or a conflicting pull request is left as it is; a green one is not read', async () => {
+  for (const pr of [c13070({ draft: true }), c13070({ auto_merge: null }), c13070({ labels: [{ name: 'blocked' }] })]) {
+    const { io, calls } = checksIo({ prs: [{ pr, runs: c13070Runs() }] });
+    await heldChecksTick({ repo: REPO, now: C_NOW, io });
+    assert.deepEqual(calls.updated, []);
+  }
+  const conflict = checksIo({ prs: [{ pr: c13070(), runs: c13070Runs() }], mergeable: false });
+  assert.match((await heldChecksTick({ repo: REPO, now: C_NOW, io: conflict.io }))[0], /conflicts with main, so GitHub can't update it/);
+  assert.deepEqual(conflict.calls.updated, []);
+  const green = c13070Runs().map((r) => (r.name === 'Customer Money browser checks' ? { ...r, conclusion: 'success' } : r));
+  const g = checksIo({ prs: [{ pr: c13070(), runs: green }] });
+  assert.deepEqual(await heldChecksTick({ repo: REPO, now: C_NOW, io: g.io }), []);
+  const mainJobReads = C_MAIN.filter(([r]) => r.conclusion === 'failure').map(([r]) => r.id);
+  assert.deepEqual(g.calls.jobsRead.sort(), mainJobReads.sort(), "a green pull request costs no job read, only main's red runs are read");
+});
+
+test('main-trust.yml runs the held pass after each Money browser checks run on main, in held-checks mode', () => {
+  const trust = readFileSync(new URL('../../.github/workflows/main-trust.yml', import.meta.url), 'utf8');
+  const job = trust.slice(trust.indexOf('\n  held:\n'), trust.indexOf('\n  revive:\n'));
+  assert.ok(trust.includes('workflows: [CI, Order-path CX-8, Customer Money browser checks, Real-app journeys, PR checks]'));
+  assert.ok(job.includes(`github.event.workflow_run.name == '${HELD_CHECKS[0].workflow}'`));
+  // Main's own runs alone: a pull request's run of either workflow never starts it.
+  assert.ok(
+    job.includes(
+      "(github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch' ||\n      github.event.workflow_run.event == 'schedule')",
+    ),
+  );
+  assert.ok(job.includes("MODE: ${{ github.event.workflow_run.name == 'Real-app journeys' && 'held' || 'held-checks' }}"));
+  assert.ok(job.includes('run: node tooling/ci/journeys-revive.mjs "$MODE" "$CHECK"'));
+  const money = readFileSync(new URL(`../../.github/workflows/${HELD_CHECKS[0].file}`, import.meta.url), 'utf8');
+  assert.match(money, new RegExp(`^name: ${HELD_CHECKS[0].workflow}$`, 'm'));
+  assert.match(money, new RegExp(`\\n    name: ${HELD_CHECKS[0].job}\\n`));
+  assert.ok(money.includes(`- name: ${PERP}\n`), 'the replayed step still has its name');
+});
+
+test('a recovery over RECOVERY_HOURS old reads no pull request', async () => {
+  const { io } = checksIo({ prs: [{ pr: c13070(), runs: c13070Runs() }] });
+  io.openPulls = async () => assert.fail('no pull request is read');
+  const later = Date.parse('2026-12-04T08:53:00Z') + 6 * 3600_000 + 60_000;
+  assert.deepEqual(await heldChecksTick({ repo: REPO, now: later, io }), ['main recovered in run 7370, over 6 h ago: nothing read']);
+});
+
+test("GPT's read of #13196: a dispatch, a seal still running, another base or a head holding main's recovery is left as it is", async () => {
+  // A green dispatch of the check on the same head never stands in for the pull request's red run, nor hides it.
+  const dispatch = { ...headRun(1, 7400, 'Customer Money browser checks', '2026-12-04T09:00:00Z', 'success'), event: 'workflow_dispatch' };
+  const d = checksIo({ prs: [{ pr: c13070(), runs: [dispatch, ...c13070Runs()] }] });
+  assert.deepEqual(await heldChecksTick({ repo: REPO, now: C_NOW, io: d.io }).then(() => d.calls.updated), [13070]);
+  const redDispatch = { ...dispatch, conclusion: 'failure' };
+  const rd = checksIo({ prs: [{ pr: c13070(), runs: [redDispatch, ...c13070Runs()] }] });
+  assert.match((await heldChecksTick({ repo: REPO, now: C_NOW, io: rd.io }))[0], /Customer Money browser checks failure on its head too/);
+  // The seal still running is waited for.
+  const sealGoing = headRun(2, 18700, 'CI merge seal', '2026-12-04T09:00:00Z', null, 'in_progress');
+  const s = checksIo({ prs: [{ pr: c13070(), runs: [sealGoing, ...c13070Runs()] }] });
+  assert.match((await heldChecksTick({ repo: REPO, now: C_NOW, io: s.io }))[0], /CI merge seal in_progress on its head too/);
+  // GitHub's update merges the pull request's own base: one stacked on another branch is never read.
+  const stacked = checksIo({ prs: [{ pr: c13070({ base: { ref: 'fix/other' } }), runs: c13070Runs() }] });
+  assert.deepEqual(await heldChecksTick({ repo: REPO, now: C_NOW, io: stacked.io }), []);
+  // A head already holding main's recovery commit (a re-run of main moved the recovery later) is its own.
+  const holds = checksIo({ prs: [{ pr: c13070(), runs: c13070Runs() }], holds: true });
+  assert.match((await heldChecksTick({ repo: REPO, now: C_NOW, io: holds.io }))[0], /already holds main's recovery in run 7370/);
+  assert.deepEqual(holds.calls.updated, []);
+  assert.deepEqual(holds.calls.contains, [[C_MAIN[4][0].head_sha, C_SHA]]);
+});
+
+// ── heldChecksTick on CI: pull requests held by a CI test file main has since lost ──
+// 5 Dec 2026 replayed (project-state#2548): main red on the perp desk's live book test (and the /login render record) from
+// #12953 at 14:56 UTC, in CI runs 31273 (16:03) to 31312 (17:49); #13823 fixed it at 18:54. #13816 at a03a158 had CI run
+// 31260 (15:52) red on those two files alone, every other workflow on its head green and the seal red after it; it and
+// 10 more armed pull requests stayed red after the fix, each waiting for its builder. Recorded from GitHub at 19:10 UTC;
+// main's green run 31340 is planted (main's CI runs from the fix to 19:10 were all cancelled by newer merges).
+const CI_CHECK = HELD_CHECKS.find((c) => c.workflow === 'CI');
+const T_NOW = Date.parse('2026-12-05T19:40:00Z');
+const BOOK = 'src/screens/trade/perps/live-book-column.render.test.tsx';
+const LOGIN = 'src/app/render-record/render.compare.tsx';
+const failingStep = (files) =>
+  `Failing:  Failed:    customer#test; ${files.map((f) => `FAIL  ${f} > the perp desk's book > opens one live stream`).join('; ')};`;
+/** A CI run's jobs: `files` failing in Tests (shard) and a year ahead there; `ahead` false: a year ahead green. */
+const ciJobs = (files = [], { shard = '1/16', ahead = files.length > 0, other, named = true } = {}) => [
+  {
+    id: 1,
+    name: `Tests (${shard})`,
+    conclusion: files.length ? 'failure' : 'success',
+    steps: [
+      { name: 'Run pnpm test --continue', conclusion: files.length ? 'failure' : 'success' },
+      ...(files.length && named ? [{ name: failingStep(files), conclusion: 'success' }] : []),
+    ],
+  },
+  { id: 2, name: `Tests a year ahead (${shard})`, conclusion: ahead ? 'failure' : 'success', steps: [] },
+  { id: 3, name: 'Doctrine gates', conclusion: other ?? 'success', steps: [] },
+  { id: 4, name: 'CI jobs', conclusion: files.length || ahead || other ? 'failure' : 'success', steps: [] },
+];
+const ciMain = (id, n, created, conclusion) => ({
+  ...heldMainRun(id, n, created, conclusion),
+  name: 'CI',
+  path: '.github/workflows/ci.yml',
+});
+const T_MAIN = [
+  [ciMain(47536790000, 31250, '2026-12-05T14:40:00Z', 'success'), []],
+  [ciMain(47539804232, 31273, '2026-12-05T16:03:57Z', 'failure'), [LOGIN, BOOK]],
+  [ciMain(47549623973, 31310, '2026-12-05T17:44:53Z', 'failure'), [LOGIN, BOOK]],
+  [ciMain(47550101305, 31312, '2026-12-05T17:49:52Z', 'failure'), [LOGIN, BOOK]],
+  [ciMain(47556418784, 31318, '2026-12-05T18:54:02Z', 'cancelled'), []],
+  [ciMain(47558000000, 31340, '2026-12-05T19:20:00Z', 'success'), []],
+];
+const T_SHA = 'a03a1580f8a2c61e473a240f8f1311c2a963afb2';
+/** #13816 at a03a158: its runs as GitHub listed them. */
+const t13816Runs = () => [
+  headRun(47541442097, 21802, 'CI merge seal', '2026-12-05T16:20:28Z', 'failure'),
+  headRun(47538671466, 21760, 'PR checks', '2026-12-05T15:52:04Z', 'success'),
+  headRun(47538671397, 9064, 'Model check', '2026-12-05T15:52:04Z', 'success'),
+  headRun(47538671463, 19346, 'Real-app journeys', '2026-12-05T15:52:04Z', 'success'),
+  headRun(47538671155, 22349, 'CI review', '2026-12-05T15:52:04Z', 'success'),
+  headRun(47538671545, 8691, 'Customer Money browser checks', '2026-12-05T15:52:04Z', 'success'),
+  headRun(47538671379, 31260, 'CI', '2026-12-05T15:52:04Z', 'failure'),
+];
+const t13816 = (over = {}) =>
+  heldPull({
+    number: 13816,
+    base: { ref: 'main' },
+    head: { ref: 'test/13244-chart-keeps-candles', sha: T_SHA, repo: { full_name: REPO } },
+    ...over,
+  });
+function ciHeldIo({ main = T_MAIN, runs = t13816Runs(), jobs = ciJobs([LOGIN, BOOK], { shard: 'changed' }), pr = t13816() } = {}) {
+  const calls = { updated: [], jobsRead: [] };
+  const jobsOf = new Map(main.map(([r, files]) => [r.id, ciJobs(files)]));
+  for (const r of runs) if (r.name === 'CI') jobsOf.set(r.id, jobs);
+  return {
+    calls,
+    io: {
+      openPulls: async () => [pr],
+      allHeadRuns: async (sha) => (sha === pr.head.sha ? runs : []),
+      workflowRuns: async (file, page, event) => (
+        assert.deepEqual([file, event], ['ci.yml', 'pull_request']),
+        page === 1 ? runs.filter((r) => r.name === 'CI').map((r) => ({ head_sha: pr.head.sha, ...r })) : []
+      ),
+      checkRuns: async (file) => (assert.equal(file, 'ci.yml'), main.map(([r]) => r)),
+      jobs: async (r) => (calls.jobsRead.push(r.id), jobsOf.get(r.id)),
+      pull: async (n) => ({ number: n, mergeable: true }),
+      contains: async () => false,
+      updateBranch: async (p) => (calls.updated.push(p.number), { ok: true, status: 202 }),
+      rebaseBranch: async () => assert.fail('no revert here'),
+    },
+  };
+}
+
+test('5 Dec replayed: a pull request red only on CI test files main has since lost gets a fresh head', async () => {
+  assert.ok(CI_CHECK, 'HELD_CHECKS holds CI');
+  const { io, calls } = ciHeldIo();
+  const lines = await heldChecksTick({ repo: REPO, now: T_NOW, io, check: CI_CHECK });
+  assert.deepEqual(calls.updated, [13816]);
+  assert.equal(
+    lines[0],
+    `#13816: CI run 31260 red only on ${LOGIN}, ${BOOK}, which main was red on until run 31340; branch updated from main, a fresh head`,
+  );
+});
+
+test("failedTestFiles: CI's red as test files, or null when a red there names none", () => {
+  const files = revive.failedTestFiles;
+  assert.deepEqual(files(ciJobs([BOOK, LOGIN])), [LOGIN, BOOK]);
+  assert.deepEqual(files(ciJobs([])), []);
+  // Recorded: #13816's CI run 31260 job by job, its Tests (changed) step names as GitHub gave them.
+  const recorded = [
+    { name: 'Tests a year ahead (changed)', conclusion: 'failure', steps: [{ name: 'Run pnpm test a year ahead', conclusion: 'failure' }] },
+    {
+      name: 'Tests (changed)',
+      conclusion: 'failure',
+      steps: [
+        { name: 'Failures main already has', conclusion: 'failure' },
+        {
+          name: "Failing:  Failed:    customer#test; FAIL  src/app/render-record/render.compare.tsx > the Customer app renders what main recorded, part by part > ; FAIL  src/screens/trade/perps/live-book-column.render.test.tsx > the perp desk's book > opens one live stream; FAIL  src/screens/trade/perps/live-book-column.render.test.tsx > the perp desk's book > when the stream drops;",
+          conclusion: 'success',
+        },
+      ],
+    },
+    { name: 'CI jobs', conclusion: 'failure', steps: [{ name: 'Require needed jobs', conclusion: 'failure' }] },
+    { name: 'Typecheck & build', conclusion: 'success', steps: [] },
+  ];
+  assert.deepEqual(files(recorded), [LOGIN, BOOK]);
+  // Planted: another job red, a shard that names no file, a year ahead red while today passed.
+  assert.equal(files(ciJobs([BOOK], { other: 'failure' })), null);
+  assert.equal(files(ciJobs([BOOK], { named: false })), null);
+  assert.equal(files(ciJobs([], { ahead: true })), null);
+  assert.equal(files([{ name: 'CI jobs', conclusion: 'failure', steps: [] }, ...ciJobs([BOOK], { shard: '2/16' }).slice(0, 2)]).length, 1);
+});
+
+test("planted on CI: a file main was never red on, another job, a run after main's recovery, or main still red stays the pull request's", async () => {
+  const own = ciHeldIo({ jobs: ciJobs([BOOK, 'src/own.test.ts'], { shard: 'changed' }) });
+  assert.match((await heldChecksTick({ repo: REPO, now: T_NOW, io: own.io, check: CI_CHECK }))[0], /its own red \(src\/own\.test\.ts\)/);
+  const gates = ciHeldIo({ jobs: ciJobs([BOOK], { shard: 'changed', other: 'failure' }) });
+  assert.match(
+    (await heldChecksTick({ repo: REPO, now: T_NOW, io: gates.io, check: CI_CHECK }))[0],
+    /its own red \(another job, or a red no failing test file explains\)/,
+  );
+  const ahead = ciHeldIo({ jobs: ciJobs([], { shard: 'changed', ahead: true }) });
+  assert.match((await heldChecksTick({ repo: REPO, now: T_NOW, io: ahead.io, check: CI_CHECK }))[0], /its own red/);
+  const later = ciHeldIo({ runs: t13816Runs().map((r) => (r.name === 'CI' ? { ...r, created_at: '2026-12-05T19:25:00Z' } : r)) });
+  assert.match(
+    (await heldChecksTick({ repo: REPO, now: T_NOW, io: later.io, check: CI_CHECK }))[0],
+    /started after main recovered in run 31340/,
+  );
+  const still = ciHeldIo({ main: T_MAIN.slice(0, 5) });
+  assert.deepEqual(await heldChecksTick({ repo: REPO, now: T_NOW, io: still.io, check: CI_CHECK }), [
+    "main's newest CI run is not green, or none was red in the window: nothing read",
+  ]);
+  for (const c of [own, gates, ahead, later, still]) assert.deepEqual(c.calls.updated, []);
+});
+
+test("a recovery over RECOVERY_HOURS old reads no run's jobs and no pull request", async () => {
+  const { io, calls } = ciHeldIo();
+  io.openPulls = async () => assert.fail('no pull request is read');
+  const late = Date.parse('2026-12-05T19:20:00Z') + 6 * 3600_000 + 60_000;
+  assert.deepEqual(await heldChecksTick({ repo: REPO, now: late, io, check: CI_CHECK }), [
+    'main recovered in run 31340, over 6 h ago: nothing read',
+  ]);
+  assert.deepEqual(calls.jobsRead, []);
+});
+
+test('main-trust.yml runs the CI held pass after each green CI run on main, naming its workflow', () => {
+  const trust = readFileSync(new URL('../../.github/workflows/main-trust.yml', import.meta.url), 'utf8');
+  const job = trust.slice(trust.indexOf('\n  held:\n'), trust.indexOf('\n  revive:\n'));
+  assert.ok(job.includes("(github.event.workflow_run.name == 'CI' && github.event.workflow_run.conclusion == 'success')"));
+  assert.ok(job.includes('CHECK: ${{ github.event.workflow_run.name }}'));
+  assert.ok(job.includes('run: node tooling/ci/journeys-revive.mjs "$MODE" "$CHECK"'));
+  const ci = readFileSync(new URL(`../../.github/workflows/${CI_CHECK.file}`, import.meta.url), 'utf8');
+  assert.match(ci, /^name: CI$/m);
+  assert.ok(ci.includes('    name: Tests (${{ matrix.shard }})\n'));
+  assert.ok(ci.includes('    name: Tests a year ahead (${{ matrix.shard }})\n'));
+  assert.ok(ci.includes("'CI jobs' }}"));
+  assert.ok(ci.includes("- name: 'Failing: ${{ env.FAILED_SHORT }}'"));
+});
+
+// ── #13393: the passes read what many pull requests share once ────────────
+test('#13393 prTick reads the open pull requests once, not once per red run, and judges each run as before', async () => {
+  // Three red runs of the same open pull request, one of a pull request no longer open: one list read for all four.
+  const runs = [
+    prRun(),
+    prRun({ id: 1, run_number: 4040, head_sha: 'old1' }),
+    prRun({ id: 2, run_number: 4041, head_sha: 'old2' }),
+    prRun({ id: 3, run_number: 4042, pull_requests: [{ number: 7001 }] }),
+  ];
+  const { io, calls } = prIo({ runs });
+  const lines = await prTick({ repo: REPO, now: PR_NOW, io });
+  assert.equal(calls.pullReads, 0, 'no pull request is read alone');
+  assert.equal(calls.pulls, 1);
+  assert.deepEqual(calls.rerun, [43113864635], 'only the run on the open head, as a read per run re-ran');
+  assert.equal(lines.length, 1);
+  // No candidate: the list is not read at all.
+  const none = prIo({ runs: [] });
+  await prTick({ repo: REPO, now: PR_NOW, io: none.io });
+  assert.equal(none.calls.pulls, 0);
+});
+
+test('#13393 runsOnHeads stops once every head is found, stops at a short page, and leaves an unlisted head to its own read', async () => {
+  assert.equal(typeof revive.runsOnHeads, 'function', "the held passes share one listing of a workflow's runs");
+  const pages = {
+    1: Array.from({ length: 100 }, (_, i) => ({ id: 1000 - i, head_sha: i === 5 ? 'a' : `x${i}` })),
+    2: [
+      { id: 800, head_sha: 'b' },
+      { id: 799, head_sha: 'a' },
+    ],
+  };
+  const asked = [];
+  const io = { workflowRuns: async (file, page, event) => (asked.push([file, page, event]), pages[page] ?? []) };
+  const both = await revive.runsOnHeads(io, 'real-app-journeys.yml', ['a', 'b']);
+  assert.deepEqual(
+    asked.map((a) => a[1]),
+    [1, 2],
+  );
+  assert.deepEqual(
+    both.get('a').map((r) => r.id),
+    [995, 799],
+  );
+  assert.deepEqual(
+    both.get('b').map((r) => r.id),
+    [800],
+  );
+  asked.length = 0;
+  const onlyA = await revive.runsOnHeads(io, 'real-app-journeys.yml', ['a'], 'pull_request');
+  assert.deepEqual(asked, [['real-app-journeys.yml', 1, 'pull_request']], 'every head found on page 1: page 2 is never read');
+  assert.equal(onlyA.get('a').length, 1);
+  asked.length = 0;
+  const missing = await revive.runsOnHeads(io, 'real-app-journeys.yml', ['a', 'nowhere']);
+  assert.deepEqual(
+    asked.map((a) => a[1]),
+    [1, 2],
+    'page 2 is short: no page 3',
+  );
+  assert.equal(missing.has('nowhere'), false);
+  asked.length = 0;
+  const full = {
+    workflowRuns: async (f, page) => (asked.push(page), Array.from({ length: 100 }, (_, i) => ({ id: page * 1000 + i, head_sha: 'z' }))),
+  };
+  await revive.runsOnHeads(full, 'f.yml', ['nowhere']);
+  assert.deepEqual(
+    asked,
+    Array.from({ length: revive.HEAD_PAGES }, (_, i) => i + 1),
+    'at most HEAD_PAGES pages',
+  );
+  assert.equal((await revive.runsOnHeads(full, 'f.yml', [])).size, 0);
+});
+
+test('#13393 heldTick: a listed head is not read alone, an unlisted one is, and every verdict is what a read per head gave', async () => {
+  const prs = [
+    { pr: heldPull(), run: heldPrRun(), rows: CAMPAIGN_ROWS },
+    {
+      pr: heldPull({ number: 8170, head: { sha: 'f'.repeat(40), repo: { full_name: REPO } } }),
+      run: heldPrRun({ id: 5, run_number: 4495, head_sha: 'f'.repeat(40), conclusion: 'success' }),
+      rows: [],
+    },
+  ];
+  const listed = heldIo({ main: [RED_MAIN, GREEN_MAIN], prs });
+  const alone = heldIo({ main: [RED_MAIN, GREEN_MAIN], prs, listed: false });
+  const a = await heldTick({ repo: REPO, now: H_NOW, io: listed.io });
+  const b = await heldTick({ repo: REPO, now: H_NOW, io: alone.io });
+  assert.deepEqual(a, b);
+  assert.deepEqual(listed.calls.updated, [8165]);
+  assert.deepEqual(alone.calls.updated, [8165]);
+  assert.deepEqual(listed.calls.headReads, [], 'both heads were in the listing');
+  assert.deepEqual(alone.calls.headReads, [PR_SHA, 'f'.repeat(40)]);
+});
+
+test('#13393 heldChecksTick: a head whose newest check run is not red costs no read of its own; a red or unlisted one is read whole as before', async () => {
+  const green = c13070Runs().map((r) => (r.name === 'Customer Money browser checks' ? { ...r, conclusion: 'success' } : r));
+  const g = checksIo({ prs: [{ pr: c13070(), runs: green }] });
+  assert.deepEqual(await heldChecksTick({ repo: REPO, now: C_NOW, io: g.io }), []);
+  assert.deepEqual(g.calls.headReads, [], 'a green head is passed over from the listing');
+  // The same planted cases as a read per head: every answer is the same, listed or not.
+  const cases = [
+    { pr: c13070(), runs: c13070Runs() },
+    { pr: c13070(), runs: green },
+    { pr: c13070(), runs: [headRun(1, 29700, 'CI', '2026-12-04T09:00:00Z', 'failure'), ...c13070Runs()] },
+    {
+      pr: c13070(),
+      runs: [
+        { ...headRun(3, 7400, 'Customer Money browser checks', '2026-12-04T09:00:00Z', 'failure'), event: 'workflow_dispatch' },
+        ...c13070Runs(),
+      ],
+    },
+    {
+      pr: c13070(),
+      runs: [headRun(4, 7401, 'Customer Money browser checks', '2026-12-04T09:00:00Z', null, 'in_progress'), ...c13070Runs()],
+    },
+    { pr: c13070(), jobs: moneyJobs([PERP, 'Money screen in the harness']), runs: c13070Runs() },
+  ];
+  for (const p of cases) {
+    const listed = checksIo({ prs: [p] });
+    const alone = checksIo({ prs: [p], listed: false });
+    const a = await heldChecksTick({ repo: REPO, now: C_NOW, io: listed.io });
+    const b = await heldChecksTick({ repo: REPO, now: C_NOW, io: alone.io });
+    assert.deepEqual(a, b, JSON.stringify(p.runs[0]).slice(0, 120));
+    assert.deepEqual(listed.calls.updated, alone.calls.updated);
+    assert.deepEqual(alone.calls.headReads, [C_SHA]);
+  }
+});
+
+test("#13393 githubIo: open pull requests are read page after page; one page of a workflow's runs names its event", async () => {
+  const realFetch = globalThis.fetch;
+  const realToken = process.env.GH_TOKEN;
+  process.env.GH_TOKEN = 'job-token';
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    const u = new URL(url);
+    asked.push(`${u.pathname}?${u.searchParams}`);
+    if (u.pathname.endsWith('/pulls')) {
+      const n = u.searchParams.get('page') === '1' ? 100 : 7;
+      return new Response(JSON.stringify(Array.from({ length: n }, (_, i) => ({ number: i }))), { status: 200 });
+    }
+    return new Response(JSON.stringify({ workflow_runs: [{ id: 1 }] }), { status: 200 });
+  };
+  try {
+    const io = githubIo(REPO);
+    assert.equal((await io.openPulls()).length, 107);
+    assert.deepEqual(await io.workflowRuns('customer-money-browser.yml', 2, 'pull_request'), [{ id: 1 }]);
+    await io.workflowRuns('real-app-journeys.yml', 1);
+    assert.deepEqual(asked, [
+      '/repos/INTAFACED/intafaced/pulls?state=open&per_page=100&page=1',
+      '/repos/INTAFACED/intafaced/pulls?state=open&per_page=100&page=2',
+      '/repos/INTAFACED/intafaced/actions/workflows/customer-money-browser.yml/runs?event=pull_request&per_page=100&page=2',
+      '/repos/INTAFACED/intafaced/actions/workflows/real-app-journeys.yml/runs?per_page=100&page=1',
+    ]);
+  } finally {
+    globalThis.fetch = realFetch;
+    if (realToken === undefined) delete process.env.GH_TOKEN;
+    else process.env.GH_TOKEN = realToken;
+  }
 });

@@ -21,6 +21,7 @@ import {
   type VenueSubmitOutcome,
   type VenueSigner,
   type VenueCandleInterval,
+  type VenuePrint,
   VENUE_CANDLE_INTERVALS,
 } from '@intafaced/venue-contracts';
 import type { TestVenueTypedData } from './signing.js';
@@ -68,13 +69,16 @@ import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketCon
  *                                                         reward paid, withdrawals queued up to the venue's limit)
  *        /test/vault-lockup {account,vault}               the venue's clock passes one account's lock-up in one vault
  *                                                         (J-derivatives-31 #5); every other position keeps its own
- *        /test/account-switches {owner,down?,loseAnswers?,failAfterSend?,submitDelayMs?,holdAccountReads?,refuseTriggerMoves?,refuseClose?}   one owner's account only, so a journey can
+ *        /test/account-switches {owner,down?,loseAnswers?,failAfterSend?,failBeforeApply?,submitDelayMs?,holdAccountReads?,refuseTriggerMoves?,refuseClose?}   one owner's account only, so a journey can
  *                                                         take the venue away from its own person and no one else's:
  *                                                         `down` refuses every call on that owner's account venue_down
  *                                                         (and the read of its account mode as a builder);
  *                                                         `loseAnswers` applies the next N submits and answers each
  *                                                         `definite: false` (timeout); `failAfterSend` applies the next N
- *                                                         submits and answers each HTTP 500; `submitDelayMs` holds each submit
+ *                                                         submits and answers each HTTP 500; `failBeforeApply` answers the
+ *                                                         next N submits HTTP 500 and applies nothing (a venue at its
+ *                                                         request limit: the answer is lost and the order rests as it
+ *                                                         was); `submitDelayMs` holds each submit
  *                                                         that long (at most 10 s) before the venue applies it;
  *                                                         `holdAccountReads` holds `/positions` and `/open-orders` reads
  *                                                         for this owner until switched back to `false`, stamping `asOf`
@@ -198,7 +202,11 @@ const makerKeys = new Map<string, ReturnType<typeof privateKeyToAccount>>();
 
 export interface TestVenueHttpOptions {
   readonly sim: TestVenueSimulator;
-  /** Where a wallet sends a token to fund its venue account on the TEST chain (chain-deposits.ts), or null when none. */
+  /**
+   * Where a wallet sends a token to fund its venue account on the TEST chain (chain-deposits.ts), or null when none. Its
+   * chain sender pays a withdrawal from that address on the route's chain, so `GET /venue` names the route's chain as
+   * where the venue pays a withdrawal (`withdrawalChainId`), and none with no route.
+   */
   readonly deposit?: UserVenueDepositRoute | null;
 }
 
@@ -225,8 +233,8 @@ function readLimit(body: Record<string, unknown>): number {
   return limit;
 }
 
-/** A candle read's `limit` and optional `since`: either a plain limit (1..720) or `{ limit, since? }`. */
-function readCandleQuery(body: Record<string, unknown>): { readonly limit: number; readonly since?: Date } {
+/** A candle read's `limit` and optional times: either a plain limit (1..720) or `{ limit, since?, openBefore? }`. */
+function readCandleQuery(body: Record<string, unknown>): { readonly limit: number; readonly since?: Date; readonly openBefore?: Date } {
   const raw = 'query' in body ? body.query : body;
   if (typeof raw === 'number') {
     if (!Number.isInteger(raw) || raw < 1 || raw > 720) throw new VenueWireError('limit is a whole number from 1 to 720');
@@ -236,10 +244,16 @@ function readCandleQuery(body: Record<string, unknown>): { readonly limit: numbe
   const limit = 'limit' in raw ? raw.limit : undefined;
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 720)
     throw new VenueWireError('limit is a whole number from 1 to 720');
-  const rawSince = 'since' in raw ? raw.since : undefined;
-  if (rawSince === undefined) return { limit };
-  if (!(rawSince instanceof Date)) throw new VenueWireError('since is required (an ISO time)');
-  return { limit, since: rawSince };
+  const time = (name: 'since' | 'openBefore', value: unknown) => {
+    if (value === undefined) return {};
+    if (!(value instanceof Date)) throw new VenueWireError(`${name} must be an ISO time`);
+    return { [name]: value };
+  };
+  return {
+    limit,
+    ...time('since', 'since' in raw ? raw.since : undefined),
+    ...time('openBefore', 'openBefore' in raw ? raw.openBefore : undefined),
+  };
 }
 
 /** A decoded wire amount (the request's `amount` fields arrive as bigints): required. */
@@ -486,6 +500,8 @@ export interface AccountSwitches {
   figures: 'live' | 'stale' | 'unknown';
   loseAnswers: number;
   failAfterSend: number;
+  /** The next N submits are answered HTTP 500 with nothing applied: the answer is lost and nothing changed. */
+  failBeforeApply: number;
   submitDelayMs: number;
   /**
    * Holds `/positions` and `/open-orders` reads for this owner until switched back to `false` (J-derivatives-33 #3),
@@ -631,6 +647,7 @@ function setAccountSwitches(
     figures: 'live',
     loseAnswers: 0,
     failAfterSend: 0,
+    failBeforeApply: 0,
     submitDelayMs: 0,
     holdAccountReads: false,
     refuseTriggerMoves: null,
@@ -651,7 +668,7 @@ function setAccountSwitches(
     s.holdAccountReads = body.holdAccountReads;
     if (!s.holdAccountReads) releaseAccountReads(sim, owner);
   }
-  const whole = (k: 'loseAnswers' | 'failAfterSend' | 'submitDelayMs', max: number) => {
+  const whole = (k: 'loseAnswers' | 'failAfterSend' | 'failBeforeApply' | 'submitDelayMs', max: number) => {
     const v = body[k];
     if (v === undefined) return;
     if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > max) throw new VenueWireError(`${k} is a whole number 0 to ${max}`);
@@ -659,6 +676,7 @@ function setAccountSwitches(
   };
   whole('loseAnswers', 100);
   whole('failAfterSend', 100);
+  whole('failBeforeApply', 100);
   whole('submitDelayMs', 10_000);
   if (body.refuseTriggerMoves !== undefined) {
     const why = body.refuseTriggerMoves;
@@ -737,7 +755,11 @@ export async function answerTestVenue(
   if (!path.startsWith('/test/')) recordRequest(sim, path, null);
   if (method === 'GET' && path === '/health')
     return [200, { ok: true, label: 'TEST', venue: sim.venue.id, chainId: sim.chainId, strict: sim.realVenue }];
-  if (method === 'GET' && path === '/venue') return [200, { label: 'TEST', venue: sim.venue, chainId: sim.chainId, deposit }];
+  if (method === 'GET' && path === '/venue')
+    return [
+      200,
+      { label: 'TEST', venue: deposit ? { ...sim.venue, withdrawalChainId: deposit.chainId } : sim.venue, chainId: sim.chainId, deposit },
+    ];
   if (method !== 'POST') return [405, { error: 'POST only' }];
   if (!path.startsWith('/test/')) {
     const budget = sim.spendWeight(requestWeightOf(path));
@@ -788,6 +810,10 @@ export async function answerTestVenue(
       await route({ sim, deposit }, path, body);
       mine.loseAnswers -= 1;
       return [200, encodeVenueWire({ definite: false, reason: 'timeout' })];
+    }
+    if (path === '/submit' && mine && mine.failBeforeApply > 0) {
+      mine.failBeforeApply -= 1;
+      return [500, { error: 'TEST venue error; the submit was not applied (TEST switch)' }];
     }
     if (path === '/submit' && mine && mine.failAfterSend > 0) {
       // Applied, then the venue answers a 5xx: an error after the bytes reached the venue.
@@ -1403,6 +1429,17 @@ async function route(
                 throw new VenueWireError("zone is 'higher_risk' or null");
               })();
       const zoneOrderCap = 'zoneOrderCap' in body ? cap('zoneOrderCap') : null;
+      const SPOT_TIF = ['GTC', 'IOC', 'ALO'] as const;
+      const offered = (one: unknown): one is (typeof SPOT_TIF)[number] => SPOT_TIF.some((name) => name === one);
+      const named: unknown = body.timeInForce;
+      const timeInForce =
+        named === undefined || named === null
+          ? [...SPOT_TIF]
+          : Array.isArray(named) && named.length > 0 && named.every(offered) && new Set(named).size === named.length
+            ? SPOT_TIF.filter((name) => named.includes(name))
+            : (() => {
+                throw new VenueWireError('timeInForce is a list of GTC, IOC and ALO, each at most once, or null');
+              })();
       const assetClass: 'crypto' | 'equity' | null =
         body.assetClass === undefined || body.assetClass === null
           ? null
@@ -1436,7 +1473,7 @@ async function route(
         baseAsset: asset('baseAsset'),
         quoteAsset: asset('quoteAsset'),
         orderTypes: ['limit', 'market'],
-        timeInForce: ['GTC', 'IOC', 'ALO'],
+        timeInForce,
         marginModes: [],
         maxLeverageBps: null,
         tickSize: step('tickSize', parseAmount('0.1')),
@@ -1496,6 +1533,18 @@ interface BookWatcher {
   readonly res: http.ServerResponse;
   last: string | null;
 }
+
+interface TradesWatcher {
+  readonly symbol: string;
+  readonly res: http.ServerResponse;
+  /** The newest trade id sent; undefined before the first event, null when the first event was empty. */
+  newest: string | null | undefined;
+  /** The refusal last sent, until prints come again. */
+  refused: string | null;
+}
+
+/** How many prints a trades stream sends first, and looks back through for new ones. */
+const TRADES_STREAM_HELD = 30;
 
 /** How often an open book stream sends a comment line when its book has not moved, so a dead link is noticed. */
 const BOOK_STREAM_KEEPALIVE_MS = 15_000;
@@ -1562,13 +1611,81 @@ export class TestVenueBookStreams {
   }
 }
 
+/**
+ * `GET /trades-stream?symbol=`: one market's public prints pushed as they happen, as server-sent events. The first
+ * event is the prints held now, oldest first (`[]` for none); each later one is the prints made since, oldest first,
+ * sent when the venue's book moves (a match moves it) and after each call. A market the venue refuses to read is one
+ * `event: refusal`, and the stream stays open.
+ */
+export class TestVenueTradeStreams {
+  readonly #watchers = new Set<TradesWatcher>();
+
+  constructor(private readonly sim: TestVenueSimulator) {
+    sim.onBookMove((symbol) => {
+      for (const w of this.#watchers) if (w.symbol === symbol) void this.#send(w);
+    });
+  }
+
+  get open(): number {
+    return this.#watchers.size;
+  }
+
+  attach(symbol: string, req: http.IncomingMessage, res: http.ServerResponse): void {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+    res.flushHeaders();
+    const w: TradesWatcher = { symbol, res, newest: undefined, refused: null };
+    this.#watchers.add(w);
+    const keepalive = setInterval(() => res.write(': keepalive\n\n'), BOOK_STREAM_KEEPALIVE_MS);
+    keepalive.unref();
+    const done = () => {
+      clearInterval(keepalive);
+      this.#watchers.delete(w);
+    };
+    req.once('close', done);
+    res.once('close', done);
+    void this.#send(w);
+  }
+
+  /** Push every watched market's prints made since its last event. */
+  async check(): Promise<void> {
+    await Promise.all([...this.#watchers].map((w) => this.#send(w)));
+  }
+
+  async #send(w: TradesWatcher): Promise<void> {
+    let prints: readonly VenuePrint[];
+    try {
+      prints = (await this.sim.trades(w.symbol, TRADES_STREAM_HELD)).value;
+    } catch (err) {
+      const refusal =
+        err instanceof VenueRefusalError ? err.refusal : { venueId: this.sim.venue.id, code: 'venue_down', detail: String(err) };
+      const text = JSON.stringify(refusal);
+      if (text === w.refused || w.res.writableEnded) return;
+      w.refused = text;
+      w.res.write(`event: refusal\ndata: ${text}\n\n`);
+      return;
+    }
+    if (w.res.writableEnded) return;
+    const at = w.newest === undefined ? -1 : prints.findIndex((p) => p.tradeId === w.newest);
+    const fresh = w.newest === undefined ? prints : at === -1 ? prints : prints.slice(0, at);
+    if (w.newest !== undefined && fresh.length === 0 && w.refused === null) return;
+    w.refused = null;
+    w.newest = prints[0]?.tradeId ?? w.newest ?? null;
+    w.res.write(`data: ${JSON.stringify(encodeVenueWire([...fresh].reverse()))}\n\n`);
+  }
+}
+
 /** The HTTP handler for one simulator. Bodies are capped at 1 MiB. After each call, every open book stream sends the book if it moved. */
 export function testVenueHandler(
   sim: TestVenueSimulator,
-  opts: { readonly deposit?: UserVenueDepositRoute | null; readonly books?: TestVenueBookStreams } = {},
+  opts: {
+    readonly deposit?: UserVenueDepositRoute | null;
+    readonly books?: TestVenueBookStreams;
+    readonly trades?: TestVenueTradeStreams;
+  } = {},
 ): http.RequestListener {
   const deposit = opts.deposit ?? null;
   const books = opts.books ?? new TestVenueBookStreams(sim);
+  const trades = opts.trades ?? new TestVenueTradeStreams(sim);
   return (req, res) => {
     const url = new URL(req.url ?? '/', 'http://test-venue');
     if (req.method === 'GET' && url.pathname === '/book-stream') {
@@ -1580,6 +1697,16 @@ export function testVenueHandler(
         return;
       }
       books.attach({ symbol, depth }, req, res);
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/trades-stream') {
+      const symbol = url.searchParams.get('symbol') ?? '';
+      if (symbol === '') {
+        res.writeHead(400, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: 'symbol is required' }));
+        return;
+      }
+      trades.attach(symbol, req, res);
       return;
     }
     const chunks: Buffer[] = [];
@@ -1608,6 +1735,7 @@ export function testVenueHandler(
         });
         res.end(JSON.stringify(body));
         if (books.open > 0) void books.check();
+        if (trades.open > 0) void trades.check();
       });
     });
   };
@@ -1650,7 +1778,7 @@ const SCHEDULED_CANCEL_SWEEP_MS = 250;
 /** Start the TEST venue on loopback. Refuses outside APP_ENV dev/test and on a non-loopback host. */
 export async function startTestVenueServer(
   opts: StartTestVenueOptions,
-): Promise<{ server: http.Server; sim: TestVenueSimulator; url: string; books: TestVenueBookStreams }> {
+): Promise<{ server: http.Server; sim: TestVenueSimulator; url: string; books: TestVenueBookStreams; trades: TestVenueTradeStreams }> {
   if (opts.host !== '127.0.0.1' && opts.host !== '::1' && opts.host !== 'localhost') {
     throw new Error(`the TEST venue listens on loopback only, not ${opts.host}`);
   }
@@ -1674,7 +1802,8 @@ export async function startTestVenueServer(
   });
   refuseTestVenueOutsideTest(sim.venue, opts.appEnv, opts.betaPosture);
   const books = new TestVenueBookStreams(sim);
-  const server = http.createServer(testVenueHandler(sim, { deposit: opts.deposit ?? null, books }));
+  const trades = new TestVenueTradeStreams(sim);
+  const server = http.createServer(testVenueHandler(sim, { deposit: opts.deposit ?? null, books, trades }));
   // A scheduled cancel fires on the venue's own clock, when nobody is talking to it (J-cex-spot-07 #3).
   const sweep = setInterval(() => {
     try {
@@ -1683,6 +1812,7 @@ export async function startTestVenueServer(
       /* a TEST sweep that throws is tried again on the next tick */
     }
     if (books.open > 0) void books.check();
+    if (trades.open > 0) void trades.check();
   }, SCHEDULED_CANCEL_SWEEP_MS);
   sweep.unref();
   server.once('close', () => clearInterval(sweep));
@@ -1692,5 +1822,5 @@ export async function startTestVenueServer(
   });
   const address = server.address();
   const port = typeof address === 'object' && address ? address.port : opts.port;
-  return { server, sim, url: `http://${opts.host}:${port}`, books };
+  return { server, sim, url: `http://${opts.host}:${port}`, books, trades };
 }

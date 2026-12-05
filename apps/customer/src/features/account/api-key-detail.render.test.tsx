@@ -55,6 +55,7 @@ vi.mock('../session/webauthn', () => ({
   },
 }));
 
+import { ApiKeyCreate } from './ApiKeyCreate';
 import { ApiKeys } from './ApiKeys';
 import { ApiKeyDetail, keyIdFromPath } from './ApiKeyDetail';
 import { apiKeysCopy } from './api-keys-copy';
@@ -120,7 +121,11 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   // No key has asked for its own rotation unless a test says so.
-  world.queries = { 'developerKeys.rotationRequest': [{ ok: true, data: { request: null } }] };
+  world.queries = {
+    'developerKeys.rotationRequest': [{ ok: true, data: { request: null } }],
+    // The account holds a passkey unless a test says otherwise (only such an account may hold a key).
+    'webauthn.list': [{ ok: true, data: [{ credentialId: 'AAAAAAAAAAAAAAAAAAAAAA', createdAt: '2026-10-01T00:00:00.000Z' }] }],
+  };
   world.mutate = [];
   world.asked = [];
   world.assertions = 0;
@@ -264,6 +269,82 @@ describe('the key list', () => {
     await act(async () => host.querySelector<HTMLFormElement>('dialog form')!.requestSubmit());
     await settleUntil(shows('We could not confirm that the key was revoked.'));
     expect(world.asked.filter((a) => a.procedure === 'developerKeys.list')).toHaveLength(2);
+  });
+});
+
+describe('an account that can hold no more keys', () => {
+  const described = (el: Element) => host.querySelector(`#${el.getAttribute('aria-describedby')}`)?.textContent;
+  const listed = (limit: number | null, used: number) => ({ ok: true, data: { keys: [], cap: { limit, live: used } } });
+  const form = async (limit: number | null, used: number) => {
+    world.queries['developerKeys.list'] = [listed(limit, used)];
+    world.queries['developerKeys.scopes'] = [{ ok: true, data: { scopes: [] } }];
+    world.queries['subAccounts.list'] = [{ ok: true, data: [] }];
+    await render(<ApiKeyCreate />);
+    await settleUntil(() => buttons(/^Create key$/).length > 0);
+    return [...buttons(/^Create key$/), ...buttons(/^Create with a passkey$/)];
+  };
+
+  it.each([
+    [null, 0, 'The number of keys an account may hold is not set, so new keys are refused.'],
+    [3, 3, 'This account holds as many keys as it may. Revoke one to make another.'],
+  ])('cap %s with %s in use: the list and the form hold Create back with the reason', async (limit, used, reason) => {
+    world.queries['developerKeys.list'] = [listed(limit, used)];
+    await render(<ApiKeys />);
+    await settleUntil(shows(reason));
+    expect(host.querySelector('a[href="/uc/safe/api-keys/new"]')).toBeNull();
+    const [create] = buttons(/^Create a key$/);
+    expect(create!.disabled).toBe(true);
+    expect(described(create!)).toContain(reason);
+    act(() => root?.unmount());
+
+    const submits = await form(limit, used);
+    expect(submits.map((b) => [b.disabled, described(b)])).toEqual([
+      [true, reason],
+      [true, reason],
+    ]);
+  });
+
+  it('offers Create while there is room', async () => {
+    world.queries['developerKeys.list'] = [listed(3, 2)];
+    await render(<ApiKeys />);
+    await settleUntil(shows('2 of 3'));
+    expect(host.querySelector('a[href="/uc/safe/api-keys/new"]')).not.toBeNull();
+    act(() => root?.unmount());
+    expect((await form(3, 2)).map((b) => b.disabled)).toEqual([false, false]);
+  });
+});
+
+describe('an account with no passkey (#13336)', () => {
+  const form = async (passkeys: unknown) => {
+    world.queries['developerKeys.list'] = [list([])];
+    world.queries['developerKeys.scopes'] = [{ ok: true, data: { scopes: [] } }];
+    world.queries['subAccounts.list'] = [{ ok: true, data: [] }];
+    world.queries['webauthn.list'] = [passkeys];
+    await render(<ApiKeyCreate />);
+    await settleUntil(() => buttons(/^Create key$/).length > 0);
+  };
+  const notice =
+    'This account has no passkey yet. Only an account with a passkey can hold API keys, so add one on Security before you make a key.';
+
+  it('is told before filling the form that a key needs a passkey, with the way to Security', async () => {
+    await form({ ok: true, data: [] });
+    const said = host.querySelector('[data-testid="api-keys__needs-passkey"]');
+    expect(said?.getAttribute('role')).toBe('status');
+    expect(said?.textContent).toContain(notice);
+    expect(said?.querySelector('a')?.getAttribute('href')).toBe('/uc/safe');
+    expect(said?.querySelector('a')?.textContent).toBe('Add a passkey on Security');
+    // The notice comes before the first field a trader fills.
+    const name = host.querySelector('input[name="name"]')!;
+    expect(said!.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('says nothing when the account holds a passkey, or when its passkeys could not be read', async () => {
+    await form({ ok: true, data: [{ credentialId: 'AAAAAAAAAAAAAAAAAAAAAA', createdAt: '2026-10-01T00:00:00.000Z' }] });
+    expect(host.textContent).not.toContain(notice);
+    act(() => root?.unmount());
+    await form({ ok: false, reason: 'unavailable', code: 'unavailable', message: 'down' });
+    expect(host.textContent).not.toContain(notice);
+    expect(buttons(/^Create key$/)).toHaveLength(1);
   });
 });
 

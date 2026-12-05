@@ -148,6 +148,8 @@ export interface ProtectionView {
   readonly agentPermission: { readonly agentAddress: string } | null;
   readonly clientOrderId: string;
   readonly actionKey: string | null;
+  /** When our record of it was stored: the order before it was signed, or the engine stop when armed; `null` if unread. */
+  readonly placedAt: string | null;
 }
 
 export type ProtectionCreated =
@@ -337,6 +339,24 @@ export function stopWorstPrice(
 /** Whether an entry still rests on the venue, so it may fill further. */
 export const restsStill = (order: UserVenueOrder) => order.status === 'open' || order.status === 'partially_filled';
 
+/** Refuses a take profit or stop that sits on the wrong side of the price it is judged against, or at it. */
+function requireRightSide(at: {
+  kind: ProtectionKind;
+  side: 'buy' | 'sell';
+  triggerPrice: Amount;
+  against: Amount;
+  words: string;
+  now?: boolean;
+}): void {
+  const above = (at.kind === 'take_profit') === (at.side === 'sell');
+  if (above ? compare(at.triggerPrice, at.against) > 0 : compare(at.triggerPrice, at.against) < 0) return;
+  throw new ProtectionError(
+    'trade.protection_wrong_side',
+    `That price is on the wrong side of the ${at.words} (${at.now ? 'now ' : ''}${formatAmount(at.against)}): it must be ${above ? 'above' : 'below'} it. Nothing was saved.`,
+    400,
+  );
+}
+
 /** The protection key's signature over a prepared action, as the door takes it. */
 export async function signForEngine(signer: PrivateKeyAccount, prepared: PreparedVenueAction) {
   const signature = await signer.signTypedData(prepared.typedData as TypedDataDefinition);
@@ -523,8 +543,11 @@ export class VenueProtections {
     if (!market || market.kind !== 'perpetual') bad(`${symbol} is not a perpetual on ${venue.venue.displayName}`);
 
     let parentKey = attachTo;
+    const entry = attachTo ? (await venue.orderByClientId(account, venueClientOrderId(venue.venue.id, attachTo))).value : null;
+    const unfilledEntry = entry && restsStill(entry) && entry.filled === ZERO && entry.side !== side ? entry : null;
+    if (unfilledEntry && triggerPrice !== null)
+      requireRightSide({ kind, side, triggerPrice, against: unfilledEntry.price, words: "entry's limit price" });
     if (attachTo && market.attachedExits !== true) {
-      const entry = (await venue.orderByClientId(account, venueClientOrderId(venue.venue.id, attachTo))).value;
       if (
         entry &&
         entry.symbol === symbol &&
@@ -613,17 +636,8 @@ export class VenueProtections {
       );
     }
     // A trigger already crossed would fire at once: refused in words, nothing stored.
-    if (triggerPrice !== null && price !== null) {
-      const tp = kind === 'take_profit';
-      const above = (tp && side === 'sell') || (!tp && side === 'buy');
-      if (above ? compare(triggerPrice, price) <= 0 : compare(triggerPrice, price) >= 0) {
-        throw new ProtectionError(
-          'trade.protection_wrong_side',
-          `That price is on the wrong side of the ${sourceWords(source)} (now ${formatAmount(price)}): it must be ${above ? 'above' : 'below'} it. Nothing was saved.`,
-          400,
-        );
-      }
-    }
+    if (triggerPrice !== null && price !== null && !unfilledEntry)
+      requireRightSide({ kind, side, triggerPrice, against: price, words: sourceWords(source), now: true });
 
     if (venueTakes) {
       const intent: PlaceUserOrderIntent = {
@@ -1261,6 +1275,7 @@ function engineView(row: EngineProtection, order: UserVenueOrder | null): Protec
     agentPermission: { agentAddress: row.agentAddress },
     clientOrderId: row.clientKey,
     actionKey: null,
+    placedAt: row.createdAt.toISOString(),
   };
 }
 
@@ -1306,5 +1321,6 @@ function venueView(o: VenueOrderByKey): ProtectionView | null {
     agentPermission: null,
     clientOrderId: m[2]!,
     actionKey: o.actionKey,
+    placedAt: o.placedAt?.toISOString() ?? null,
   };
 }

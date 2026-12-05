@@ -5,8 +5,8 @@ import { contactLabel, type Contact } from './deps';
 export const PAY_SENT_EVENT = 'intafaced:pay-sent';
 
 /** How many rows each list shows. */
-export const RECENT_PAYMENTS = 5;
-export const RECENT_RECIPIENTS = 6;
+const RECENT_PAYMENTS = 5;
+const RECENT_RECIPIENTS = 6;
 
 /** A payment between two people on INTAFACED: the ledger lines the bank files as a transfer in or out. */
 export const isPersonalTransfer = (item: ActivityItem): boolean => item.kind === 'transfer_in' || item.kind === 'transfer_out';

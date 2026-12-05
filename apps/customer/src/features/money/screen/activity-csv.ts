@@ -103,7 +103,7 @@ export function sourceCsv(lines: readonly SourceLine[], title: (line: SourceLine
       [title(line), true],
       [line.sourceName, true],
       [line.direction, false],
-      [line.asset, true],
+      [line.baseUnits ? `${line.asset} (base units)` : line.asset, true],
       [line.state === 'completed' || line.state === 'set_aside' ? signedAmount(line) : line.amount, false],
       [status(line), true],
       [line.ref, true],

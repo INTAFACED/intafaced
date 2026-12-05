@@ -49,6 +49,7 @@ import {
 import { deskCopy } from './desk-copy';
 import { isPlaneOff } from './refusals';
 import { useVenueMode } from '../../../features/trade/use-venue-mode';
+import { VenueReconnecting } from '../../../features/trade/venue-loading';
 import PerpsScreen from '../perps';
 import { PublicVenueDesk } from './PublicVenueDesk';
 import { useVenueMarketStates } from '../../../data/venue-market-states';
@@ -65,9 +66,12 @@ export default function FuturesScreen(props: ScreenProps) {
   // While venue mode is still being read, a neutral skeleton: never today's desk, which could take an order in that window.
   if (venue.mode === 'checking') {
     return (
-      <div role="status" aria-busy="true">
-        <Skeleton shape="chart" />
-      </div>
+      <>
+        <div role="status" aria-busy="true">
+          <Skeleton shape="chart" />
+        </div>
+        <VenueReconnecting mode={venue} />
+      </>
     );
   }
   if (venue.mode === 'on') return <PerpsScreen {...props} venue={venue} />;

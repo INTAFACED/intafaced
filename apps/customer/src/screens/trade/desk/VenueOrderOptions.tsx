@@ -41,7 +41,7 @@ export function NotOfferedTypes({ market, marketDisabledReason = null }: { marke
  * The order types the venue does not offer, on one quiet line for both desks: "Not offered by this venue: Stop · Take
  * profit". Each stays a disabled button whose name says it in full ("Stop: not offered by this venue").
  */
-export function NotOfferedChips({ types }: { types: readonly string[] }) {
+function NotOfferedChips({ types }: { types: readonly string[] }) {
   const v = venueCopy.useCopy().t;
   if (types.length === 0) return null;
   return (
