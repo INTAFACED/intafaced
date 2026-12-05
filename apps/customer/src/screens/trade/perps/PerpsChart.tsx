@@ -377,22 +377,24 @@ export function PerpsChart({
         <span className="pd-head-cell pd-head-search">
           <ChartSearch head={head} />
         </span>
-        <span className="chart-price" aria-label={t('Last price')} data-testid="perps-chart-last" data-trade-id={last?.tradeId}>
-          {lastPrice ? displayAmount(lastPrice) : t('No print')}
-        </span>
-        {change ? (
-          <span className="chart-change" data-direction={change.direction} title={t('Change name')} data-testid="perps-chart-change">
-            {change.direction === 'flat' ? null : <RdTriangle />}
-            <span>
-              {change.diff === null
-                ? fmtPct(change.pct)
-                : change.pct === null
-                  ? t('Change no pct', { diff: signed(change.diff) })
-                  : t('Change', { diff: signed(change.diff), pct: fmtPct(change.pct) })}
-            </span>{' '}
-            <span className="chart-since">{t('Day window')}</span>
+        <span className="chart-figures">
+          <span className="chart-price" aria-label={t('Last price')} data-testid="perps-chart-last" data-trade-id={last?.tradeId}>
+            {lastPrice ? displayAmount(lastPrice) : t('No print')}
           </span>
-        ) : null}
+          {change ? (
+            <span className="chart-change" data-direction={change.direction} title={t('Change name')} data-testid="perps-chart-change">
+              {change.direction === 'flat' ? null : <RdTriangle />}
+              <span>
+                {change.diff === null
+                  ? fmtPct(change.pct)
+                  : change.pct === null
+                    ? t('Change no pct', { diff: signed(change.diff) })
+                    : t('Change', { diff: signed(change.diff), pct: fmtPct(change.pct) })}
+              </span>{' '}
+              <span className="chart-since">{t('Day window')}</span>
+            </span>
+          ) : null}
+        </span>
         <TestMark test={test} />
         <span className="pd-panel-name chart-grip" data-grip={head.grip ? '' : undefined} {...head.grip}>
           <span className="sr-only">{name ?? p('Chart')}</span>
@@ -808,7 +810,13 @@ export function BookColumn({
       {only === 'tape' ? null : (
         <>
           <PnlHead market={market} layers={layers} />
-          <div className="pdc-sides" role="group" aria-label={t('Book and trades')} data-testid="perps-book-sides" data-lit-keys="tight">
+          <div
+            className="pdc-sides"
+            role="group"
+            aria-label={t('Book and trades')}
+            data-testid="perps-book-sides"
+            data-lit-keys={only ? 'ladder' : 'tight'}
+          >
             <Button
               tone="up"
               size="sm"
@@ -818,7 +826,7 @@ export function BookColumn({
             >
               {t('Long')}
             </Button>
-            <span className="pdc-size" data-testid="perps-book-size" data-lit-keys="stepper">
+            <span className="pdc-size" data-testid="perps-book-size" data-lit-keys={only ? 'track' : 'stepper'}>
               <Button tone="quiet" size="sm" aria-label={t('Less size', { base: market.baseAsset })} onClick={() => stepSize(-1)}>
                 <Minus aria-hidden="true" />
               </Button>
@@ -879,7 +887,7 @@ export function BookColumn({
           <span className="lt-note" data-testid="perps-book-as-of">
             {bookAt ? t('As of', { time: asOf(bookAt) }) : null}
           </span>
-          <span className="pdc-zoom">
+          <span className="pdc-zoom" data-lit-keys="joined">
             <Button
               tone="quiet"
               size="sm"
@@ -954,8 +962,12 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: ChartLayers 
         </div>
       </dl>
       <p className="pdc-orders lt-num" data-testid="perps-book-orders">
-        {layers.position ? null : layers.positionUnread ? t('Position not read') : t('No position')}{' '}
-        {t('Open orders', { count: String(layers.openOrders) })}
+        {layers.position ? null : (
+          <>
+            <span>{layers.positionUnread ? t('Position not read') : t('No position')}</span>{' '}
+          </>
+        )}
+        <span>{t('Open orders', { count: String(layers.openOrders) })}</span>
       </p>
     </div>
   );

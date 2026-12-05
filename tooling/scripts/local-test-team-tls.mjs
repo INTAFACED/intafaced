@@ -12,7 +12,7 @@ import https from 'node:https';
 import path from 'node:path';
 
 /** Days a TEST certificate lasts; one with under a day left is made again. */
-export const CERT_DAYS = 30;
+const CERT_DAYS = 30;
 const DAY_MS = 24 * 3600 * 1000;
 
 /** When a PEM certificate stops being valid, in ms since the epoch (0 when it cannot be read). */

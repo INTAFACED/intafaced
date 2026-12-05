@@ -26,10 +26,11 @@ name: Main trust
 # failed jobs re-run, with waits of 30 min, 1 h, 2 h and 4 h between attempts and five attempts at most, then one issue
 # names it. Every pull request's verdict reads main's reports and fails closed on one it can't read, so one dead run would
 # otherwise stop every pull request until a person re-ran it (run 4005, 11 Nov 2026). See tooling/ci/journeys-revive.mjs.
-# Then, and after each Real-app journeys run on main ends (post-merge): an open pull request's journeys run that is red
-# only because its verdict couldn't read main's inputs, and main is back, has its failed jobs re-run, at most twice per
-# head; a red of its own stays red, and a refusal from GitHub stops it and opens one issue. (Failure it prevents: main's
-# run was green at 23:50 UTC on 11 Nov and the open pull requests stayed red until a person re-ran six of them.)
+# Then, on the hourly tick: an open pull request's journeys run that is red only because its verdict couldn't read
+# main's inputs, and main is back, has its failed jobs re-run, at most twice per head; a red of its own stays red, and a
+# refusal from GitHub stops it and opens one issue. (Failure it prevents: main's run was green at 23:50 UTC on 11 Nov
+# and the open pull requests stayed red until a person re-ran six of them.) Until 5 Dec 2026 it also ran after each
+# journeys run on main: about 240 calls an hour of the workflow token's budget for a rare outage (intafaced#13595).
 #
 # After each Real-app journeys run on main (`spent`): an open automatic revert whose failing steps main's run passed
 # outright with the culprit still in is closed, and a revert of main's CI red once main's newest CI run is green on its
@@ -138,13 +139,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: node tooling/ci/journeys-revert.mjs spent
-      # Main's report is back (or was never gone): re-run the open pull requests' journeys runs that are red only because
-      # their verdict couldn't read main's inputs (tooling/ci/journeys-revive.mjs prTick), so they follow main within minutes.
-      - name: Re-run pull requests red only on main's inputs
-        if: ${{ !cancelled() && github.event.workflow_run.name == 'Real-app journeys' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node tooling/ci/journeys-revive.mjs prs
 
   # After each CI run on main (one per merge): an open automatic revert whose CI or CI review went red before this merge
   # is rebased onto main by the App, so every check runs again on main's newer rules with no hand (journeys-revert.mjs

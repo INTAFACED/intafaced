@@ -1763,6 +1763,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
         side: 'B',
         time: NOW,
         dir: 'Open Long',
+        startPosition: '-0.0',
         closedPnl: '0.0',
         oid: 2,
         crossed: true,
@@ -1779,6 +1780,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
         side: 'A',
         time: NOW + 1,
         dir: 'Close Long',
+        startPosition: '0.5',
         closedPnl: '50.0',
         oid: 3,
         crossed: false,
@@ -1792,6 +1794,8 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       [`${NOW}:ETH:9001`, 'taker', a('0.35'), a('0.05'), null, '0xaa'],
       [`${NOW + 1}:ETH:9002`, 'maker', a('0.1'), ZERO, a('50'), null],
     ]);
+    // The venue's signed position before each fill, which the trade journal pairs from.
+    expect(fills.map((f) => f.positionBefore)).toEqual([ZERO, a('0.5')]);
   });
 
   it('funding payments: each userFunding period as the venue booked it, its side from the signed size, no mark (#12905)', async () => {

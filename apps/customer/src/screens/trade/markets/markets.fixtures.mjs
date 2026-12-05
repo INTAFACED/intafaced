@@ -1,7 +1,7 @@
 // Illustrative data for the Markets test only. Not real prices: the numbers are invented but consistent.
 // These are WIRE shapes: the exact JSON the exchange REST API sends, so the real data layer parses them.
 
-export const wireMarket = (base, quote, tickSize, extra = {}) => ({
+const wireMarket = (base, quote, tickSize, extra = {}) => ({
   id: `${base}/${quote}`,
   symbol: `${base}/${quote}`,
   base,
