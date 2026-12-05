@@ -80,16 +80,21 @@ export function PublicLesson({ slug }: { slug: string }) {
 /** Related items only when the service names some: no block, and no filler, when there are none. */
 export function PublicRelated({ slug }: { slug: string }) {
   const api = useApi();
-  const { t } = copy.useCopy();
   const related = useResource(
     (signal) => api.call(ACADEMY_PUBLIC_CURRICULUM_RELATED, { slug, limit: 5 }, { signal }),
     `public-related:${slug}`,
   );
-  if (related.resource.status !== 'ready' || related.resource.data.length === 0) return null;
+  return related.resource.status === 'ready' ? <RelatedItems rows={related.resource.data} /> : null;
+}
+
+/** The related block for the items named, each a link to its own address; nothing at all when none is named. */
+export function RelatedItems({ rows }: { rows: readonly { slug: string; title: string }[] }) {
+  const { t } = copy.useCopy();
+  if (rows.length === 0) return null;
   return (
     <Section title={t('publicRelated')}>
       <ul className="lt-stack">
-        {related.resource.data.map((row) => (
+        {rows.map((row) => (
           <li key={row.slug}>
             <a className="lt-link lt-link-alone" href={`/academy/${encodeURIComponent(row.slug)}`} lang="und">
               {row.title}

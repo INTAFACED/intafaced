@@ -44,19 +44,69 @@ const panelOf = (scope, title) => scope.getByRole('heading', { name: title, leve
 const tabStrip = (page) => page.getByRole('group', { name: /academy sections/i }).getByRole('button');
 const pressed = (page, name) => tabStrip(page).filter({ hasText: name });
 
-test(`${J} #1 /academy is a hub with exactly the five tabs; the featured slot shows only what staff chose`, async ({ page }) => {
-  const { featured, lesson } = await door('publicHub');
-  await page.goto('/academy');
-  await expect(tabStrip(page)).toHaveText(TABS.map(([name]) => name));
-  const hub = page.locator('[data-academy-hub="true"]');
-  await expect(hub.getByRole('heading', { name: 'Featured', exact: true })).toBeVisible();
-  if (featured) {
-    await expect(hub.getByRole('link', { name: featured.title })).toBeVisible();
-  } else if (lesson) {
-    await expect(hub.locator('[data-featured-lesson="true"]').getByRole('heading', { level: 3 })).toHaveText(lesson.title);
-  } else {
-    await expect(hub.getByText('Nothing is featured yet.')).toBeVisible();
+/** The hub's featured slot set by staff through Academy's admin door: a curriculum item by its slug, or nothing (null). */
+async function setFeatured(itemSlug, reason) {
+  const set = await staff('mutate', 'admin.setFeatured', { itemSlug, reason });
+  expect(set.status, JSON.stringify(set.body).slice(0, 300)).toBe(200);
+}
+
+test(`${J} #1 /academy is a hub with exactly the five tabs; the featured slot shows only what staff chose, else says nothing is featured yet`, async ({
+  page,
+  stepPicture,
+}) => {
+  // The slot as staff left it, put back at the end whatever this step does to it.
+  const before = await staff('query', 'admin.featuredSlot');
+  expect(before.status, JSON.stringify(before.body).slice(0, 300)).toBe(200);
+  const was = before.body.result.data;
+  try {
+    // Staff choose an article: the hub's slot shows that one, and only it.
+    let chosen = null;
+    for (const row of await published({ limit: 50 })) {
+      // An article the signed-out reader refuses (a release window) is not one a visitor can open; the next is tried.
+      const res = await fetch(
+        `${EDGE}/api/academy/trpc/publicCurriculumItem?input=${encodeURIComponent(JSON.stringify({ slug: row.slug }))}`,
+        {
+          headers: { origin: ORIGIN },
+        },
+      );
+      if (res.status === 200) {
+        chosen = row;
+        break;
+      }
+    }
+    expect(chosen, 'a published article a visitor can open').not.toBeNull();
+    await setFeatured(chosen.slug, `TEST ${J}: feature ${chosen.slug}`);
+    const hubDoor = await door('publicHub');
+    expect(hubDoor.featured?.slug).toBe(chosen.slug);
+    expect(hubDoor.lesson).toBeNull();
+    await page.goto('/academy');
+    // Exactly five tabs, in order, each one shown: none sixth, none hidden.
+    await expect(tabStrip(page)).toHaveText(TABS.map(([name]) => name));
+    for (const [name] of TABS) await expect(pressed(page, name)).toBeVisible();
+    const hub = page.locator('[data-academy-hub="true"]');
+    const slot = panelOf(hub, 'Featured');
+    await expect(slot.locator('article')).toHaveCount(1);
+    await expect(slot.getByRole('link')).toHaveText([chosen.title]);
+    await expect(slot.getByRole('link')).toHaveAttribute('href', `/academy/${encodeURIComponent(chosen.slug)}`);
+    await expect(slot.getByText('Nothing is featured yet.', { exact: true })).toHaveCount(0);
+
+    // Staff clear the slot: the hub says nothing is featured yet, and shows no sample article in its place.
+    await setFeatured(null, `TEST ${J}: nothing featured`);
+    expect(await door('publicHub')).toEqual({ featured: null, lesson: null });
+    await page.goto('/academy');
+    await expect(tabStrip(page)).toHaveText(TABS.map(([name]) => name));
+    await expect(slot.getByText('Nothing is featured yet.', { exact: true })).toBeVisible();
+    await expect(slot.locator('article')).toHaveCount(0);
+    await expect(slot.getByRole('link')).toHaveCount(0);
     await expect(hub.locator('article')).toHaveCount(0);
+    await stepPicture();
+  } finally {
+    // What staff had chosen before this step, back in the slot.
+    if (was.curriculum) await setFeatured(was.curriculum.slug, was.reason ?? `TEST ${J}: put back`);
+    else if (was.lesson) {
+      const back = await staff('mutate', 'admin.featureLesson', { itemId: was.lesson.itemId, reason: was.reason ?? `TEST ${J}: put back` });
+      expect(back.status, JSON.stringify(back.body).slice(0, 300)).toBe(200);
+    } else await setFeatured(null, `TEST ${J}: put back`);
   }
 });
 
@@ -64,7 +114,7 @@ test(`${J} #2 the news block says it needs a news data feed and is switched off,
   await page.goto('/academy');
   const notice = page.locator('[data-academy-hub="true"] [data-not-connected="feed.news"]');
   await expect(notice).toHaveText('The Academy news block needs a news data feed. It is switched off in this build. feed.news');
-  await expect(page.locator('[data-academy-hub="true"]').getByRole('heading', { name: 'News' })).toBeVisible();
+  await expect(page.locator('[data-academy-hub="true"]').getByRole('heading', { name: 'News', exact: true })).toBeVisible();
   // No invented headline: the news block holds the notice and nothing else, no item, link or article.
   const news = panelOf(page.locator('[data-academy-hub="true"]'), 'News');
   await expect(news).toHaveText(/^News\s*The Academy news block needs a news data feed\. It is switched off in this build\. feed\.news$/);
@@ -96,7 +146,7 @@ test(`${J} #4 signed out, Learning shows the published catalogue with no progres
   const all = await published({ limit: 50 });
   expect(all.length).toBeGreaterThan(1);
   await page.goto('/academy/learning');
-  const cards = page.getByRole('list', { name: 'Published courses' }).getByRole('listitem');
+  const cards = page.getByRole('list', { name: 'Published courses', exact: true }).getByRole('listitem');
   await expect(cards).toHaveCount(all.length);
   await expect(cards.first().getByRole('link')).toHaveText(all[0].title);
   await expect(page.getByRole('progressbar')).toHaveCount(0);
@@ -106,13 +156,13 @@ test(`${J} #4 signed out, Learning shows the published catalogue with no progres
     .find((word) => word.length > 3)
     .toLowerCase();
   const matching = await published({ q: part, sort: 'name_asc', limit: 50 });
-  await page.getByLabel('Search courses').fill(part);
-  await page.getByLabel('Sort').selectOption({ label: 'Name, A to Z' });
+  await page.getByLabel('Search courses', { exact: true }).fill(part);
+  await page.getByLabel('Sort', { exact: true }).selectOption({ label: 'Name, A to Z' });
   await expect(cards).toHaveCount(matching.length);
   await expect(cards.getByRole('link')).toHaveText(matching.map((row) => row.title));
   for (const row of matching) expect(`${row.title} ${row.summary}`.toLowerCase()).toContain(part);
 
-  await page.getByLabel('Search courses').fill('zz no such course zz');
+  await page.getByLabel('Search courses', { exact: true }).fill('zz no such course zz');
   await expect(page.getByText('No course matches “zz no such course zz”.')).toBeVisible();
 });
 
@@ -140,6 +190,7 @@ function howToSteps(body) {
 
 test(`${J} #6 a lesson opens in the reader by its address, with its how-to steps, no date it lacks, and related items; a tab name opens the tab, never a lesson`, async ({
   page,
+  stepPicture,
 }) => {
   // A published lesson with how-to steps, as the service hands it to a signed-out reader: the first whose body numbers them.
   let lesson = null;
@@ -174,13 +225,14 @@ test(`${J} #6 a lesson opens in the reader by its address, with its how-to steps
   await expect(page.locator('[data-academy-visitor="true"] time')).toHaveCount(0);
   // Related items are the ones the service names for this lesson, each a link to its own address; none means no block.
   const named = await door('publicCurriculumRelated', { slug: lesson.slug, limit: 5 });
+  // Every lesson shares its path with others (svc-academy spine.rs related), so the service names some for this one.
+  expect(named.length).toBeGreaterThan(0);
   const related = panelOf(page, 'Related');
-  if (named.length === 0) await expect(related).toHaveCount(0);
-  else {
-    await expect(related.getByRole('link')).toHaveText(named.map((row) => row.title));
-    for (const [i, row] of named.entries())
-      await expect(related.getByRole('link').nth(i)).toHaveAttribute('href', `/academy/${encodeURIComponent(row.slug)}`);
-  }
+  await expect(related.getByRole('link')).toHaveText(named.map((row) => row.title));
+  for (const [i, row] of named.entries())
+    await expect(related.getByRole('link').nth(i)).toHaveAttribute('href', `/academy/${encodeURIComponent(row.slug)}`);
+  // None named means no block: the reader's related part draws nothing for an empty list (RelatedItems, its render test).
+  await stepPicture();
   await expect(page.getByRole('link', { name: 'Sign in' }).first()).toBeVisible();
 
   for (const [name, slug] of TABS) {
@@ -267,16 +319,17 @@ test(`${J} #5 a course card opens the public course page: summary, outcomes, syl
   await expect(page).toHaveURL(`/academy/learning/course/${cards[0].slug}`);
   const pageRoot = page.locator(`[data-academy-course="${cards[0].slug}"]`);
   await expect(pageRoot.getByRole('heading', { name: 'About this course' })).toBeVisible();
-  if (course.summary === null) await expect(pageRoot.getByText('No summary is written for this course.')).toBeVisible();
-  else await expect(panelOf(pageRoot, 'About this course')).toContainText(course.summary);
+  // A path course carries no written summary or instructor (svc-academy links.rs public_course): the page says so.
+  expect(course.summary).toBeNull();
+  expect(course.instructor).toBeNull();
+  await expect(pageRoot.getByText('No summary is written for this course.')).toBeVisible();
   const outcomes = pageRoot.getByRole('region', { name: 'What you will learn' }).getByRole('listitem');
   await expect(outcomes).toHaveText(course.outcomes);
   const syllabus = pageRoot.getByRole('region', { name: 'Syllabus' }).getByRole('listitem');
   await expect(syllabus).toHaveCount(course.syllabus.length);
   for (const [i, row] of course.syllabus.entries()) await expect(syllabus.nth(i).getByRole('link')).toHaveText(row.title);
   await expect(pageRoot.getByRole('heading', { name: 'Instructor' })).toBeVisible();
-  if (course.instructor === null) await expect(pageRoot.getByText('No instructor is named for this course.')).toBeVisible();
-  else await expect(panelOf(pageRoot, 'Instructor')).toContainText(course.instructor);
+  await expect(pageRoot.getByText('No instructor is named for this course.')).toBeVisible();
   await expect(pageRoot.getByRole('link', { name: 'Sign in to enrol' })).toHaveAttribute(
     'href',
     `/login?redirect=${encodeURIComponent(`/academy/learning/course/${cards[0].slug}`)}`,
