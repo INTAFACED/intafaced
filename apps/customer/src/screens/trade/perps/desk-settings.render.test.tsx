@@ -673,11 +673,13 @@ describe('Reset settings (#13832)', () => {
   it('says so when the write is refused, and stays on its page', async () => {
     held = structuredClone(changed);
     change.mockResolvedValueOnce({ ok: false, code: 'preferences.conflict' });
+    changeView();
     draw();
     openSettings();
     act(() => testId<HTMLButtonElement>('perps-settings-tab-reset')!.click());
     await act(async () => testId<HTMLButtonElement>('perps-settings-reset-confirm')!.click());
     expect(testId('perps-settings-reset-problem')?.textContent).toBe('Not saved: preferences.conflict. Your last saved choice stands.');
     expect(testId('perps-settings-reset')).not.toBeNull();
+    expect(view()).toEqual({ hideBalances: true, accessibleColours: true, soundLoading: true, soundTrading: true, deskKeys: false });
   });
 });

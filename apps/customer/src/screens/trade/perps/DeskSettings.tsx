@@ -315,8 +315,8 @@ const DISPLAY_DEFAULTS = { accessibleColours: false, hideBalances: false, soundL
 
 /**
  * Reset settings: what it puts back and what it keeps, then a confirm. Confirmed, Display, Orders and every Chart page
- * go back to their defaults at once, and the dialog shows Display; Cancel changes nothing and goes back to the page it
- * was opened from. The daily loss limit (the venue account's own rule), the layouts and the chart's interval,
+ * go back to their defaults at once, and the dialog goes back to the page Reset settings was opened from; a refused
+ * write changes none of them. Cancel changes nothing and goes back to that page too. The daily loss limit (the venue account's own rule), the layouts and the chart's interval,
  * indicators, comparisons and drawings are kept.
  */
 function ResetPage({ record, back }: { record: DeskSettingsRecord; back: () => void }) {
@@ -328,11 +328,12 @@ function ResetPage({ record, back }: { record: DeskSettingsRecord; back: () => v
   const confirm = async () => {
     setProblem(null);
     setBusy(true);
-    savePreferences(DISPLAY_DEFAULTS);
     const done = await chart.resetSettings(ALL_CHART_KEYS.switches, ALL_CHART_KEYS.look);
     setBusy(false);
-    if (done.ok) back();
-    else setProblem(t('Not saved', { code: done.code }));
+    if (done.ok) {
+      savePreferences(DISPLAY_DEFAULTS);
+      back();
+    } else setProblem(t('Not saved', { code: done.code }));
   };
   return (
     <div data-testid="perps-settings-reset" role="group" aria-label={t('Reset title')}>
