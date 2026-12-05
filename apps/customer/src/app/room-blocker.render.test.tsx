@@ -69,6 +69,8 @@ describe('a blocked room names what it waits for', () => {
     ['/bank/ramps', 'bank-ramps'],
     ['/bank/analytics', 'bank-analytics'],
     ['/bank/business', 'bank-business'],
+    ['/quant', 'quant'],
+    ['/quant/editor', 'quant'],
   ])('%s names its row %s and its reason', async (path, id) => {
     const note = await blockerOn(path);
     expect(note?.getAttribute('data-room-blocker')).toBe(id);
