@@ -353,7 +353,7 @@ export async function shownBalance(page, asset) {
 const tickDigits = (tick) => (tick.split('.')[1] ?? '').replace(/0+$/, '').length;
 
 /** `exact` rounded half away from zero to `tick`'s decimal places. */
-export function onTick(exact, tick) {
+function onTick(exact, tick) {
   const step = 10n ** BigInt(18 - tickDigits(tick));
   const units = toUnits(exact);
   const abs = units < 0n ? -units : units;
