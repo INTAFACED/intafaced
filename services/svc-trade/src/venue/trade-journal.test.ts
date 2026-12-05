@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseAmount as a, sub, type Amount } from '@intafaced/ledger-client/money';
+import { add, parseAmount as a, sub, type Amount } from '@intafaced/ledger-client/money';
 import { tradeJournalSchema } from '@intafaced/contracts/trade-journal-procedures';
 import { partial } from '@intafaced/service-kit/testing';
 import {
@@ -268,6 +268,122 @@ describe('trade journal: round trips from the venue fills', () => {
   });
 });
 
+/*
+ * As seen on the hosted beta: one market, several positions in a row, each opened and closed across several
+ * fills, beside a trade on another market; a short closed by its own take-profit in two pieces. Each fill names the
+ * venue's position before it (`positionBefore`), as the venue's own fills do.
+ *   ETH long 0.05: buy 0.02 @ 2000 (04:32), buy 0.03 @ 2001 (04:33), sell 0.05 @ 2010 (04:40, realised 0.48)
+ *   BTC long 0.01: buy 0.01 @ 90000 (04:35), sell 0.01 @ 90100 (04:45, realised 1)
+ *   ETH short 0.05: sell 0.04 @ 2020 (05:00), sell 0.01 @ 2021 (05:01),
+ *                   take-profit buy 0.03 @ 2000 (05:17:00, realised 0.6), buy 0.02 @ 2000 (05:17:01, realised 0.42)
+ */
+function sequence(...fills: UserVenueFill[]): UserVenueFill[] {
+  const held = new Map<string, Amount>();
+  return fills.map((f) => {
+    const before = held.get(f.symbol) ?? a('0');
+    held.set(f.symbol, f.side === 'buy' ? add(before, f.amount) : sub(before, f.amount));
+    return { ...f, positionBefore: before };
+  });
+}
+const pairing = sequence(
+  fill({ fillId: 'p1', symbol: 'ETH-PERP', side: 'buy', price: a('2000'), amount: a('0.02'), filledAt: at('04:32:00') }),
+  fill({ fillId: 'p2', symbol: 'ETH-PERP', side: 'buy', price: a('2001'), amount: a('0.03'), filledAt: at('04:33:00') }),
+  fill({ fillId: 'q1', symbol: 'BTC-PERP', side: 'buy', price: a('90000'), amount: a('0.01'), filledAt: at('04:35:00') }),
+  fill({
+    fillId: 'p3',
+    symbol: 'ETH-PERP',
+    side: 'sell',
+    price: a('2010'),
+    amount: a('0.05'),
+    realisedPnl: a('0.48'),
+    filledAt: at('04:40:00'),
+  }),
+  fill({
+    fillId: 'q2',
+    symbol: 'BTC-PERP',
+    side: 'sell',
+    price: a('90100'),
+    amount: a('0.01'),
+    realisedPnl: a('1'),
+    filledAt: at('04:45:00'),
+  }),
+  fill({ fillId: 's1', symbol: 'ETH-PERP', side: 'sell', price: a('2020'), amount: a('0.04'), filledAt: at('05:00:00') }),
+  fill({ fillId: 's2', symbol: 'ETH-PERP', side: 'sell', price: a('2021'), amount: a('0.01'), filledAt: at('05:01:00') }),
+  fill({
+    fillId: 's3',
+    symbol: 'ETH-PERP',
+    side: 'buy',
+    price: a('2000'),
+    amount: a('0.03'),
+    realisedPnl: a('0.6'),
+    filledAt: at('05:17:00'),
+  }),
+  fill({
+    fillId: 's4',
+    symbol: 'ETH-PERP',
+    side: 'buy',
+    price: a('2000'),
+    amount: a('0.02'),
+    realisedPnl: a('0.42'),
+    filledAt: at('05:17:01'),
+  }),
+);
+const rowsOf = (trips: ReturnType<typeof roundTrips>) =>
+  trips.map((t) => [t.symbol, t.side, t.largest, t.parts.map((p) => [p.fillId, p.opening])]);
+const wanted = [
+  [
+    'ETH-PERP',
+    'long',
+    a('0.05'),
+    [
+      ['p1', true],
+      ['p2', true],
+      ['p3', false],
+    ],
+  ],
+  [
+    'BTC-PERP',
+    'long',
+    a('0.01'),
+    [
+      ['q1', true],
+      ['q2', false],
+    ],
+  ],
+  [
+    'ETH-PERP',
+    'short',
+    a('0.05'),
+    [
+      ['s1', true],
+      ['s2', true],
+      ['s3', false],
+      ['s4', false],
+    ],
+  ],
+];
+
+describe('trade journal: pairing from the position the venue names on each fill (#13682)', () => {
+  it('positions opened and closed across several fills beside another market pair one row each, side, size and fills', () => {
+    expect(rowsOf(roundTrips(pairing, new Map()))).toEqual(wanted);
+  });
+
+  it('a position read taken at another moment than the fills shifts nothing: the venue position on the fill wins', () => {
+    // The take-profit's last fill not in the fills read yet while the position read already shows ETH flat: the start
+    // worked from them is long 0.02. Paired from it, the first ETH fills closed a phantom long and the rows shifted.
+    const lagged = pairing.slice(0, -1);
+    expect(rowsOf(roundTrips(lagged, new Map([['ETH-PERP', a('0.02')]])))).toEqual(wanted.slice(0, 2));
+    // The same start with fills that name no position: the shift this fixes, pinned so the guard above stays needed.
+    const unnamed = lagged.map(({ positionBefore: _p, ...f }) => f);
+    expect(rowsOf(roundTrips(unnamed, new Map([['ETH-PERP', a('0.02')]])))).not.toEqual(wanted.slice(0, 2));
+  });
+
+  it('a fill the read left out drops only the trade it falls in, never pairs across the gap', () => {
+    const gap = pairing.filter((f) => f.fillId !== 's2');
+    expect(rowsOf(roundTrips(gap, new Map()))).toEqual(wanted.slice(0, 2));
+  });
+});
+
 describe('trade journal: every figure of a closed trade, against the hand-worked examples', () => {
   it('example 1: fills, entry, exit, size, fees, funding, net, the stop it opened with, R, MAE, MFE and the disciplined result', () => {
     const trip = roundTrips(btcFills, new Map())[0]!;
@@ -366,6 +482,57 @@ describe('trade journal: every figure of a closed trade, against the hand-worked
     const trip = roundTrips(btcFills, new Map())[0]!;
     expect(plannedLevels(trip, [trigger('BTC-PERP', 'sell', 'stop_loss', '97', at('10:01:00'), null)]).stop).toBe(a('97'));
     expect(plannedLevels(trip, [trigger('BTC-PERP', 'sell', 'stop_loss', '100', at('10:03:00'), null)]).stop).toBeNull();
+  });
+
+  it('an entry the venue filled in pieces keeps the stop and target placed after it; one placed after the next order is not its own', () => {
+    // A market short of 3 filled at once in three pieces, as Hyperliquid reports them (one time, one client order id), and
+    // a limit short of 3 whose pieces came minutes apart. Both bought back by another order at 10:05:20.
+    const short = (entryId: string | null, times: readonly string[]) =>
+      roundTrips(
+        [
+          ...times.map((t, i) =>
+            fill({
+              fillId: `p${i}`,
+              venueClientOrderId: entryId,
+              symbol: 'BTC-PERP',
+              side: 'sell',
+              price: a('100'),
+              amount: a('1'),
+              filledAt: at(t),
+            }),
+          ),
+          fill({
+            fillId: 'px',
+            venueClientOrderId: 'c-exit',
+            symbol: 'BTC-PERP',
+            side: 'buy',
+            price: a('98'),
+            amount: a('3'),
+            realisedPnl: a('6'),
+            filledAt: at('10:05:20'),
+          }),
+        ],
+        new Map(),
+      )[0]!;
+    const orders = [
+      trigger('BTC-PERP', 'buy', 'stop_loss', '104', at('10:00:33'), null),
+      trigger('BTC-PERP', 'buy', 'take_profit', '90', at('10:00:34'), null),
+    ];
+    const atOnce = ['10:00:30', '10:00:30', '10:00:30'];
+    for (const trip of [
+      short('c-entry', atOnce),
+      // An order sent without a client order id (from another app): its pieces share their time.
+      short(null, atOnce),
+      short('c-entry', ['10:00:30', '10:00:31', '10:02:00']),
+    ]) {
+      const levels = plannedLevels(trip, orders);
+      expect(levels).toEqual({ stop: a('104'), target: a('90'), laterStops: [] });
+      // 1R = |100 − 104| × 3 = 12; R = 6 / 12.
+      const t = journalTrade(trip, levels, { candles: [], funding: [] });
+      expect([t.plannedStop, t.risk, t.rMultiple, t.rMissing]).toEqual(['104', '12', '0.5', null]);
+    }
+    const late = [trigger('BTC-PERP', 'buy', 'stop_loss', '104', at('10:05:21'), null)];
+    expect(plannedLevels(short('c-entry', atOnce), late).stop).toBeNull();
   });
 
   it('candles missing are "incomplete": no MAE or MFE in place of a figure, never 0', () => {
@@ -550,6 +717,81 @@ describe('trade journal: the read and its own record', () => {
     const third = await readTradeJournal(deps(venue({ candles: async () => none }), store), input, 'user-1');
     expect(third.trades).toEqual(second.trades);
     clock = at('10:10:00');
+  });
+
+  it('a trade kept complete is not worked again: a later read asks the venue for no candles', async () => {
+    const store = new InMemoryTradeJournalStore();
+    clock = at('10:10:00');
+    const first = await readTradeJournal(deps(venue(), store), input, 'user-1');
+    expect(first.trades.map((t) => t.excursion.complete)).toEqual([true, true]);
+    const asked: string[] = [];
+    const counting = venue({
+      candles: async (symbol: string) => {
+        asked.push(symbol);
+        return { venueId: 'hl-test', asOf: at('10:11:00'), value: symbol === 'BTC-PERP' ? btcCandles : ethCandles };
+      },
+    });
+    clock = at('10:11:00');
+    const again = await readTradeJournal(deps(counting, store), input, 'user-1');
+    expect(asked).toEqual([]);
+    expect(again.trades).toEqual(first.trades);
+    clock = at('10:10:00');
+  });
+
+  it('a trade kept complete but with other fills is worked again and replaced, never reused (#13682)', async () => {
+    const store = new InMemoryTradeJournalStore();
+    clock = at('10:10:00');
+    const first = await readTradeJournal(deps(venue(), store), input, 'user-1');
+    const [rows] = [...store.rows.values()];
+    const right = first.trades[0]!;
+    const stored = rows!.get(right.tradeId)!;
+    rows!.set(right.tradeId, { ...stored, trade: { ...stored.trade, fillIds: [...stored.trade.fillIds, 'paired-wrongly'] } });
+    const asked: string[] = [];
+    const counting = venue({
+      candles: async (symbol: string) => {
+        asked.push(symbol);
+        return { venueId: 'hl-test', asOf: at('10:11:00'), value: symbol === 'BTC-PERP' ? btcCandles : ethCandles };
+      },
+    });
+    clock = at('10:11:00');
+    const again = await readTradeJournal(deps(counting, store), input, 'user-1');
+    expect(asked).toContain(right.symbol);
+    expect(again.trades.find((t) => t.tradeId === right.tradeId)!.fillIds).toEqual(right.fillIds);
+    clock = at('10:10:00');
+  });
+
+  it("a trade kept paired wrongly is replaced once the venue names each fill's position, with header and rows agreeing (#13682)", async () => {
+    const store = new InMemoryTradeJournalStore();
+    const asOf = at('05:20:00');
+    const flat = { venueId: 'hl-test', asOf, value: [] };
+    const read = (fills: readonly UserVenueFill[]) =>
+      readTradeJournal(
+        deps(
+          venue({
+            fills: async () => ({ venueId: 'hl-test', asOf, value: fills }),
+            positions: async () => flat,
+            candles: async () => flat,
+          }),
+          store,
+        ),
+        { ...input, since: '2026-11-20T04:00:00.000Z' },
+        'user-1',
+      );
+    // A read before this fix: the take-profit's last fill not in the fills yet, the position read already flat, no
+    // position named on the fills. It kept phantom rows.
+    const before = await read(pairing.slice(0, -1).map(({ positionBefore: _p, ...f }) => f));
+    expect(before.trades.map((t) => [t.symbol, t.side, t.size])).not.toEqual([
+      ['ETH-PERP', 'long', '0.05'],
+      ['BTC-PERP', 'long', '0.01'],
+    ]);
+    const after = await read(pairing);
+    expect(after.trades.map((t) => [t.symbol, t.side, t.size, t.fillIds])).toEqual([
+      ['ETH-PERP', 'short', '0.05', ['s1', 's2', 's3', 's4']],
+      ['BTC-PERP', 'long', '0.01', ['q1', 'q2']],
+      ['ETH-PERP', 'long', '0.05', ['p1', 'p2', 'p3']],
+    ]);
+    expect(after.trades.map((t) => t.realisedPnl)).toEqual(['1.02', '1', '0.48']);
+    expect(after.totals.count).toBe(after.trades.length);
   });
 
   it('limit keeps the newest closed trades', async () => {

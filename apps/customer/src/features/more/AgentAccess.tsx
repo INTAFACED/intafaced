@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button, Select } from '@intafaced/ui/lit';
+import { Button, Checkbox, Select } from '@intafaced/ui/lit';
 import { DataTable, Failure, Field, Panel, Read } from './agent-room/parts';
 import { useVenueMode, venueApi, VenueFrame, WalletBar, useTradingAddress } from '../trade';
 import { agentAccessCopy } from './agent-access-copy';
@@ -154,20 +154,19 @@ function AccountAccessGrant({ agent, venueId }: { agent: OwnAgent; venueId: stri
           }}
         >
           {listed.value.map((sub) => (
-            <label key={sub.subAccount} className="lt-field">
-              <input
-                type="checkbox"
-                checked={chosen.has(sub.subAccount)}
-                disabled={busy}
-                onChange={(event) => {
-                  const next = new Set(chosen);
-                  if (event.target.checked) next.add(sub.subAccount);
-                  else next.delete(sub.subAccount);
-                  setChosen(next);
-                }}
-              />
-              <span>{sub.name}</span>
-            </label>
+            <Checkbox
+              key={sub.subAccount}
+              checked={chosen.has(sub.subAccount)}
+              disabled={busy}
+              onCheckedChange={(checked) => {
+                const next = new Set(chosen);
+                if (checked) next.add(sub.subAccount);
+                else next.delete(sub.subAccount);
+                setChosen(next);
+              }}
+            >
+              {sub.name}
+            </Checkbox>
           ))}
           <Field
             label={t('endsIn')}
@@ -287,21 +286,19 @@ function Policy({ agent, stored }: { agent: OwnAgent; stored: OwnAgentPolicy }) 
       ) : (
         <p className="lt-muted">{t('noRules')}</p>
       )}
-      {/* The page's reset gives a checkbox no size; the builder's choice class gives it one a person can tick. */}
-      <label className="lt-field" htmlFor={requiredId}>
-        <input
-          id={requiredId}
-          type="checkbox"
-          checked={required}
-          disabled={busy}
-          aria-describedby={`${requiredId}-hint`}
-          onChange={(event) => {
-            setRequired(event.target.checked);
-            void send(AGENTS_OWN_POLICY_REQUIRE, { rulesRequired: event.target.checked });
-          }}
-        />
-        <span>{t('required')}</span>
-      </label>
+      {/* The kit's tick box: the page's reset gives a bare checkbox no size, its lt-field one a person can tick. */}
+      <Checkbox
+        id={requiredId}
+        checked={required}
+        disabled={busy}
+        aria-describedby={`${requiredId}-hint`}
+        onCheckedChange={(checked) => {
+          setRequired(checked);
+          void send(AGENTS_OWN_POLICY_REQUIRE, { rulesRequired: checked });
+        }}
+      >
+        {t('required')}
+      </Checkbox>
       <p className="lt-muted" id={`${requiredId}-hint`}>
         {t('requiredHint')}
       </p>

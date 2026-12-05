@@ -233,6 +233,8 @@ async function seed(out: string) {
       // A chain seeded before the P2P escrow existed gets it now (J-p2p-21).
       const p2pEscrow = await ensureP2pEscrow(clients(), out);
       if (p2pEscrow) console.log(`P2P escrow: ${p2pEscrow}`);
+      const pqFactory = await ensurePqFactory(clients(), out);
+      if (pqFactory) console.log(`post-quantum account factory: ${pqFactory}`);
       // A chain seeded before the TEST lending market existed gets it now (J-dex-protocol-06 #4).
       const lending = await ensureLendingParts(clients(), out);
       if (lending) console.log(`lending market: ${lending}`);
@@ -417,6 +419,7 @@ async function seed(out: string) {
   // After P2P escrow, for the same reason (J-dex-protocol-02 #6, #7).
   await ensureResetTokenParts(all, out, factory);
   await ensureSwapPaymasterParts(all, out);
+  await ensurePqFactory(all, out);
   await mineOnInterval(publicClient);
   console.log(`seeded: factory ${factory}, router ${router}, ${seeded.length} TEST pools, fee relay ${feeRelay}`);
 }
@@ -465,6 +468,24 @@ async function ensureP2pEscrow({ publicClient, walletClient }: Clients, out: str
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
   if (receipt.status !== 'success' || !receipt.contractAddress) throw new Error(`P2P escrow deploy failed: ${hash}`);
   writeFileSync(out, `${JSON.stringify({ ...JSON.parse(readFileSync(out, 'utf8')), p2pEscrow: receipt.contractAddress }, null, 2)}\n`);
+  return receipt.contractAddress;
+}
+
+/**
+ * The post-quantum account's factory (J-wallet-27). Deployed once per chain and added to the record as `pqFactory`; a
+ * chain that already has it keeps it. Returns it, or null when it was there already. Runs on automine.
+ */
+async function ensurePqFactory({ publicClient, walletClient }: Clients, out: string): Promise<Address | null> {
+  const record = JSON.parse(readFileSync(out, 'utf8')) as { pqFactory?: Address };
+  if (record.pqFactory) {
+    const code = await publicClient.getCode({ address: record.pqFactory });
+    if (code && code !== '0x') return null;
+  }
+  const a = artifact('PqAccountFactory');
+  const hash = await walletClient.deployContract({ abi: a.abi, bytecode: a.bytecode, args: [] });
+  const receipt = await publicClient.waitForTransactionReceipt({ hash });
+  if (receipt.status !== 'success' || !receipt.contractAddress) throw new Error(`PqAccountFactory deploy failed: ${hash}`);
+  writeFileSync(out, `${JSON.stringify({ ...record, pqFactory: receipt.contractAddress }, null, 2)}\n`);
   return receipt.contractAddress;
 }
 

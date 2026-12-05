@@ -6,7 +6,7 @@
 export type ReviewablePurchase = { id: string; listingId: string; status: string; createdAt?: string };
 
 /** Only a purchase whose money reached the seller may review: settled (pay-through) or released (held, then paid). */
-export const REVIEWABLE_STATUSES: readonly string[] = ['settled', 'released'];
+const REVIEWABLE_STATUSES: readonly string[] = ['settled', 'released'];
 
 /** My newest purchase of this listing that may review it, or null (svc-market refuses the rest `market.review_not_settled`). */
 export function reviewablePurchase<T extends ReviewablePurchase>(rows: readonly T[], listingId: string): T | null {
