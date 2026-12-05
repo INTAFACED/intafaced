@@ -147,6 +147,10 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   risk_size_no_entry: 'Enter a price first: the size needs an entry',
   risk_size_no_stop: 'Enter a stop loss below: the size is measured to it',
   risk_size_fee_unpublished: 'The size can’t be worked out: the venue’s fee or our builder fee is not published. Nothing was sent.',
+  risk_size_fee_unread:
+    'The size can’t be worked out: waiting for {venue} to answer with your fee. It is asked again on its own, and the size fills in then. Nothing was sent.',
+  risk_size_fee_held:
+    'The size can’t be worked out: {venue} did not answer with your fee ({detail}). It is asked again on its own, and the size fills in then. Nothing was sent.',
   risk_size_stop_buy_mark: 'Refused: a long’s stop must sit below the mark, {price} {asset}. Nothing was sent.',
   risk_size_stop_buy_entry: 'Refused: a long’s stop must sit below its entry, {price} {asset}. Nothing was sent.',
   risk_size_stop_sell_mark: 'Refused: a short’s stop must sit above the mark, {price} {asset}. Nothing was sent.',
