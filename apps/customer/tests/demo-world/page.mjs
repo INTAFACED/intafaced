@@ -89,15 +89,43 @@ export async function prepareDemoPage(page, { signedIn, node, refusal, onUnanswe
     await installTestWallet(page, { chainId: DEMO_CHAIN_ID, privateKey: demoWalletKey(), rpcUrl: node });
 }
 
-/** Signed in, once the room has loaded: connects the TEST wallet where the room asks, as the seeded trader would. */
+/**
+ * Signed in, once the room has loaded: connects the TEST wallet where the room asks, as the seeded trader would. On a
+ * phone the perp desk shows one part at a time and its order ticket, which asks, is on the Order part: the connect opens
+ * that part, connects, and puts back the part the desk landed on.
+ */
 export async function connectDemoWallet(page, { signedIn }) {
   if (!signedIn) return;
   const connect = page.getByRole('button', { name: 'Connect TEST Wallet' }).first();
-  const asked = await connect.waitFor({ state: 'visible', timeout: 5_000 }).then(
-    () => true,
-    () => false,
-  );
-  if (!asked) return;
+  const parts = page.getByTestId('perps-phone-tabs');
+  const order = parts.getByRole('button', { name: 'Order', exact: true });
+  const seen = await connect
+    .or(order)
+    .first()
+    .waitFor({ state: 'visible', timeout: 5_000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  if (!seen) return;
+  if (!(await connect.isVisible())) {
+    const keys = parts.getByRole('button');
+    const landed = await keys.evaluateAll((all) => all.findIndex((key) => key.getAttribute('aria-pressed') === 'true'));
+    await order.click();
+    const asked = await connect.waitFor({ state: 'visible', timeout: 5_000 }).then(
+      () => true,
+      () => false,
+    );
+    if (asked) await connectShown(page, connect);
+    if (landed >= 0) await keys.nth(landed).click();
+    await page.mouse.move(-1, -1);
+    return;
+  }
+  await connectShown(page, connect);
+}
+
+/** Connects with the Connect TEST Wallet key on screen. */
+async function connectShown(page, connect) {
   // The click scrolls the button into view first, inside whatever panel holds it: a trader who connected earlier lands
   // with every panel at its start, so each box the click scrolled is put back where it was.
   await connect.evaluate((button) => {
