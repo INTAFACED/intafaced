@@ -6,6 +6,7 @@ import { navigate } from '../../../app/location';
 import { useVenueMarketStates, useVenueTickers } from '../../../data';
 import { isVerifyFirst } from '../../../shared/api';
 import { VerifyFirstNote } from '../../../shared/verify-first';
+import { venueMarketNamed } from '../desk/market';
 import '../desk/venue-widgets.css';
 import { Button } from '@intafaced/ui/lit';
 import { parseAmount } from '../../../shared/money';
@@ -452,7 +453,7 @@ function Contracts({
   frame: DeskFrame;
 }) {
   const { t } = futuresVenueCopy.useCopy();
-  const listed = (symbol: string | null) => listedPerps.find((m) => m.symbol === symbol)?.symbol;
+  const listed = (symbol: string | null) => venueMarketNamed(listedPerps, symbol)?.symbol;
   const [chosen, setChosen] = useState<string>(listed(requested) ?? listedPerps[0]!.symbol);
   const [unlisted, setUnlisted] = useState<string | null>(requested !== null && !listed(requested) ? requested : null);
   const [addressed, setAddressed] = useState(requested);
@@ -481,7 +482,7 @@ function Contracts({
     addressTo(symbol);
   };
   const shownSymbol = (listedPerps.find((m) => m.symbol === chosen) ?? listedPerps[0]!).symbol;
-  useWhenSet(requested !== null && !listed(requested) ? shownSymbol : null, (symbol) => addressTo(symbol, true));
+  useWhenSet(requested !== null && listed(requested) !== requested ? shownSymbol : null, (symbol) => addressTo(symbol, true));
   useOwnMadeWalletConnectedOnEveryDevice();
   const unverified = useUnverified();
   const connected = useOwner();
