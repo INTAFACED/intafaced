@@ -4,6 +4,8 @@ import { tradeJournalSchema } from '@intafaced/contracts/trade-journal-procedure
 import { partial } from '@intafaced/service-kit/testing';
 import {
   VenueRefusalError,
+  decodeVenueWire,
+  encodeVenueWire,
   type UserVenueDescriptor,
   type UserVenueFill,
   type UserVenueFundingPayment,
@@ -376,6 +378,15 @@ describe('trade journal: pairing from the position the venue names on each fill 
     // The same start with fills that name no position: the shift this fixes, pinned so the guard above stays needed.
     const unnamed = lagged.map(({ positionBefore: _p, ...f }) => f);
     expect(rowsOf(roundTrips(unnamed, new Map([['ETH-PERP', a('0.02')]])))).not.toEqual(wanted.slice(0, 2));
+  });
+
+  it('the same lagged reads over the HTTP venue door pair the same rows: the position on each fill arrives as an Amount (#13794)', () => {
+    // svc-trade reads the venue through its HTTP door (http-user-venue.ts), so each fill crosses the wire. A fill's
+    // position before it once arrived as text: on the read taken while the position read already showed ETH flat, the
+    // journal took that text for the position and its next sum threw "Cannot mix BigInt and other types".
+    const overWire = decodeVenueWire<UserVenueFill[]>(JSON.parse(JSON.stringify(encodeVenueWire(pairing.slice(0, -1)))));
+    expect(overWire.map((f) => typeof f.positionBefore)).toEqual(overWire.map(() => 'bigint'));
+    expect(rowsOf(roundTrips(overWire, new Map([['ETH-PERP', a('0.02')]])))).toEqual(wanted.slice(0, 2));
   });
 
   it('a fill the read left out drops only the trade it falls in, never pairs across the gap', () => {
