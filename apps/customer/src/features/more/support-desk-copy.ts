@@ -2,7 +2,6 @@ import { defineCopy } from '../../shared/i18n';
 
 // English source only (the other languages fall back to it and say so). Plain words, one idea per sentence.
 export const deskCopy = defineCopy('support-desk', {
-  // Tabs
   tabsLabel: 'Support sections',
   tabHelp: 'Help articles',
   tabRequests: 'Your requests',

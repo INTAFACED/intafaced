@@ -226,6 +226,16 @@ describe('search', () => {
     expect(searchGroups(LISTING, 'usdc', 'perpetual', []).matches).toEqual([]);
     expect(searchGroups(LISTING, 'zzz', 'all', []).matches).toEqual([]);
   });
+
+  it('lists the closest match first, with or without a deployer’s prefix, and finds a coin by its plain name', () => {
+    const listing = [market('BTC-PERP', 'perpetual'), market('POPCAT-PERP', 'perpetual'), market('OP-PERP', 'perpetual')];
+    listing.push(market('PAXGOLD-PERP', 'perpetual'), market('xyz:GOLD-PERP', 'perpetual'), market('OPEN-USDC', 'spot'));
+    const found = (query: string) =>
+      searchGroups(listing, query, 'all', [], (base) => (base === 'BTC' ? 'Bitcoin' : null)).matches.map((h) => h.symbol);
+    expect(found('op')).toEqual(['OP-PERP', 'OPEN-USDC', 'POPCAT-PERP']);
+    expect(found('gold')).toEqual(['xyz:GOLD-PERP', 'PAXGOLD-PERP']);
+    expect(found('Bitcoin')).toEqual(['BTC-PERP']);
+  });
 });
 
 describe('recent picks', () => {

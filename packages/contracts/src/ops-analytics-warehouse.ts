@@ -599,8 +599,6 @@ export function warehouseSurfaceStatusLine(result: WarehouseSurfaceResult): stri
   return `status=refuse reason=${result.reason} live=0 lagSource=${result.lagSource} ${wm}`;
 }
 
-// ── Replica env resolution + optional lag probe ─────────────────────────────
-
 export type AnalyticsReplicaUrlEnv = Readonly<Record<string, string | undefined>>;
 
 export type ConfiguredReplicaEndpoint = {

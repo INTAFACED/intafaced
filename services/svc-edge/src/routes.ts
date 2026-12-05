@@ -24,7 +24,7 @@ export interface Upstream {
   /**
    * The module this prefix belongs to, stated rather than derived.
    *
-   * ── Why this field exists, and what it cost to not have it ────────────────
+   * ── Why this field exists, and what it cost to not have it
    *
    * An earlier revision derived the module by stripping `/api/` off the prefix.
    * That works for twelve of the thirteen routes and fails silently on the one
@@ -116,7 +116,7 @@ export const ENFORCEABLE_MODULES: ReadonlySet<ModuleId> = new Set(UPSTREAMS.map(
  * Modules that are DEPLOYED but do not sit behind this edge — and are therefore
  * NOT killable from the operator control plane.
  *
- * ── Why this list has to exist, and why it must stay short ──────────────────
+ * ── Why this list has to exist, and why it must stay short
  *
  * "Enforced at the door" is only a real property if the door is the only way in.
  * The kill-switch is an `onRequest` hook on svc-edge, so it can refuse exactly

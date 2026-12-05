@@ -45,7 +45,7 @@ test('desk at 1440x900: Alt with →, ←, 1 or N during an order review keeps t
       },
     });
   });
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDemoWallet(page, { signedIn: true });
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
