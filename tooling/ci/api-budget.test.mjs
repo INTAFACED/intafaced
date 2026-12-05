@@ -192,6 +192,17 @@ test('the merge seal job allows the wait, and its time limit holds it', () => {
   assert.ok(Number.isNaN(waitOf(yml.slice(yml.indexOf('\n  now:'), yml.indexOf('\n  seal:')))));
 });
 
+// Main runs 18408 and 18441 (4 and 5 Dec 2026): the verdict met a spent budget, failed at once, and wrote an incomplete
+// set-aside list, so project-state's count read no step proven. Its step waits for the reset, inside the job's limit.
+test("the journeys verdict's step waits for any reset, inside its job's time limit", () => {
+  const yml = readFileSync(new URL('../../.github/workflows/real-app-journeys.yml', import.meta.url), 'utf8');
+  const job = yml.slice(yml.indexOf('\n  scoreboard:'));
+  const start = job.indexOf('- name: Verdict against the list of steps not built yet');
+  const step = job.slice(start, job.indexOf('- name:', start + 1));
+  assert.ok(waitOf(step) >= 60, 'any reset is at most an hour away');
+  assert.ok(limitOf(job) >= waitOf(step) + 10, 'the steps before it and one wait');
+});
+
 test('every Start the seal, and CI jobs, waits for any reset, inside its time limit', () => {
   const ciJobs = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')
     .split('\n  merge-seal:\n')[1]
