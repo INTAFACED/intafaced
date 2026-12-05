@@ -210,7 +210,7 @@ export function PublicHelp() {
     </div>
   );
   const retryButton = (
-    <Button tone="primary" onClick={retry}>
+    <Button tone="secondary" onClick={retry}>
       {t('retry')}
     </Button>
   );
@@ -333,7 +333,7 @@ export function PublicHelp() {
     <div className="lt-stack">
       <ActionRequired />
       <form
-        className="lt-stack"
+        className="lt-field-row"
         data-testid="help-search"
         onSubmit={(event) => {
           event.preventDefault();
@@ -348,11 +348,9 @@ export function PublicHelp() {
           value={queryText}
           onChange={(text) => setQuery({ actor, text })}
         />
-        <div className="lt-actions">
-          <Button type="submit" tone="primary">
-            {t('search')}
-          </Button>
-        </div>
+        <Button type="submit" tone="primary">
+          {t('search')}
+        </Button>
       </form>
       <div className="lt-stack" data-testid="help-request">
         <RequestEntry query={typed} found={!typed || !loaded || ranking || articles.length > 0} />

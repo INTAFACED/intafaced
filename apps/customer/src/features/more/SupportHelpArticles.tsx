@@ -67,7 +67,7 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
     <section className="lt-stack" aria-label={copy.t('tabHelp')}>
       <p className="lt-hint">{copy.t('helpIntro')}</p>
       <form
-        className="lt-toolbar"
+        className="lt-field-row"
         role="search"
         onSubmit={(event) => {
           event.preventDefault();

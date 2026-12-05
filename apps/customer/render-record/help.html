@@ -110,14 +110,12 @@
 <p class="lt-hint">We could not check whether a request is waiting for your reply.</p>
 <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
 </section>
-<form class="lt-stack" data-testid="help-search">
+<form class="lt-field-row" data-testid="help-search">
 <div class="lt-field">
 <label for="_r_3_">Search answers</label>
 <input placeholder="Account access, orders…" maxlength="200" id="_r_3_" value="" name="help-search">
 </div>
-<div class="lt-actions">
 <button type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Search</button>
-</div>
 </form>
 <div class="lt-stack" data-testid="help-request">
 <a class="lt-button lt-button-secondary" href="/support">Open your support requests</a>
@@ -137,7 +135,7 @@
 </div>
 <p class="lt-hint">Trying again reloads the same list of answers.</p>
 <div class="lt-actions">
-<button type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Try again</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
 </div>
 </div>
 </div>
@@ -149,7 +147,9 @@
 <aside data-testid="contact-card" class="lt-stack" aria-labelledby="contact-title">
 <h2 id="contact-title">You are signed in</h2>
 <p class="lt-hint">Open the support desk to start a request, follow a reply or search the help articles.</p>
-<a class="lt-button lt-button-primary" href="/support">Open the support desk</a>
+<div class="lt-actions">
+<a class="lt-button lt-button-secondary" href="/support">Open the support desk</a>
+</div>
 </aside>
 <section class="lt-stack" data-testid="host-dispatch" aria-labelledby="host-dispatch-title">
 <h2 id="host-dispatch-title">Where this app is served</h2>
