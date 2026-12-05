@@ -229,11 +229,15 @@ export function venueRefusalReply(reply: FastifyReply, err: unknown) {
   const notSent = refusedBeforeSending(err) ? { sent: false as const } : {};
   if (err instanceof VenueRefusalError) {
     const down = err.refusal.code === 'venue_down';
+    const said = err.refusal.retryAfterSeconds;
+    const wait = down && typeof said === 'number' && Number.isInteger(said) && said > 0 ? said : null;
+    if (wait !== null) reply.header('retry-after', String(wait));
     return reply.code(down ? 503 : 422).send({
       code: down ? 'ExchangeNotAvailable' : 'InvalidOrder',
       message: err.refusal.detail,
       intafacedCode: `trade.venue.${err.refusal.code}`,
       refusal: err.refusal,
+      ...(wait !== null ? { retryAfterSeconds: wait } : {}),
       ...notSent,
     });
   }
