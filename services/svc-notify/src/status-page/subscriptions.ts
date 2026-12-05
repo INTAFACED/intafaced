@@ -30,7 +30,7 @@ const HOUR_MS = 3_600_000;
 /** How long one sender holds a delivery row before another fan-out may try it: longer than any send waits. */
 const DELIVERY_LEASE_MS = 120_000;
 const EVENT_ROWS_MAX = 500;
-export const STATUS_IMPORT_SOURCE_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const STATUS_IMPORT_SOURCE_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const EMAIL_PATTERN = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
 
 /** The one delivery row of an event for one subscription (subscriber and revision) on one channel. */

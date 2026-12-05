@@ -16,7 +16,7 @@ export const AUDIENCES: readonly Audience[] = ['exchange', 'institutional', 'emb
  * A section either has its page in this build (`page`), links to a page published elsewhere (`published`), or waits for the
  * slice that builds it (`waitsFor`, a slice id from docs/roadmap/slices.json). Every section names one of the three.
  */
-export const PAGE_SECTION_IDS = [
+const PAGE_SECTION_IDS = [
   'permissions',
   'rest',
   'reference',

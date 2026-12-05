@@ -624,7 +624,7 @@ export function WalletProvider({
 }
 
 /** The plain-words sheet that comes before every wallet prompt: what, which contract, amount, spender and expiry. */
-export function SignSheet({
+function SignSheet({
   request,
   account,
   chainId,
@@ -682,7 +682,7 @@ export function SignSheet({
 }
 
 /** The plain-words sheet for several transactions: every step listed in order, each with its exact data, one Continue. */
-export function SequenceSheet({
+function SequenceSheet({
   sequence,
   account,
   chainId,

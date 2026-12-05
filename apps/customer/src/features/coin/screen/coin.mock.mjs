@@ -106,7 +106,7 @@ export async function mock(page, overrides = {}, options = {}) {
   };
 }
 
-export const lotBook = {
+const lotBook = {
   method: 'FIFO',
   preview: false,
   choices: { status: 'unwired', code: 'tax.basis_store_unwired' },
@@ -121,7 +121,7 @@ export const lotBook = {
   residuals: [],
 };
 
-export const supportedAssets = {
+const supportedAssets = {
   assets: [
     {
       assetId: 'BTC',

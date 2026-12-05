@@ -45,7 +45,7 @@ export function todayIso(now = new Date()): string {
 }
 
 /** The refusals "About you" words itself. Anything else falls back to the shared failure card. */
-export const SIGN_UP_CODES = [
+const SIGN_UP_CODES = [
   'identity.registration_closed',
   'identity.registration_open_unset',
   'identity.signup_unwired',

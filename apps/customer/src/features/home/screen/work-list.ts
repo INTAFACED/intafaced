@@ -108,7 +108,7 @@ export function workList(config: ConfigRead, sources: Readonly<Record<WorkItemSo
 export type NeedsYouShown = { settled: boolean; noticeKeys: ReadonlySet<string> };
 const NEW_DEVICE_PREFIX = 'new_device:';
 /** The inbox kind of the notice a `new_device` item carries (svc-notify, `identity.security.<change>`). */
-export const NEW_DEVICE_NOTICE_KIND = 'identity.security.new_device';
+const NEW_DEVICE_NOTICE_KIND = 'identity.security.new_device';
 
 export function needsYouShown(list: WorkList): NeedsYouShown {
   if (list.state !== 'ready') return { settled: list.state !== 'loading', noticeKeys: new Set() };
