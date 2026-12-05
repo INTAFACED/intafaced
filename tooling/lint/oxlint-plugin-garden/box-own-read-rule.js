@@ -37,6 +37,8 @@ const STAY_ON_THE_BOX = {
   '/staking-account': 'not read by the browser reader yet (venue.ts, not reads.ts)',
   '/market-margin': 'not read by the browser reader yet (venue.ts, not reads.ts)',
   '/settlements': 'not read by the browser reader yet (venue.ts, not reads.ts)',
+  '/withdrawals':
+    "the door's own record of the withdrawals it signed for the person (the venue keeps no list); each is then read at the venue as /withdrawals/:param is (#13660)",
   '/withdrawals/:param': 'not read by the browser reader yet (venue.ts, not reads.ts)',
 };
 
