@@ -353,7 +353,9 @@ export function run(argv = process.argv.slice(2)) {
     const baseCounts = lintSide(read(from, 'base'), rules.config, join(dir, 'base'), oxlint);
     const headFiles = read(head, 'head');
     const headConfig = restored ? null : show(head, CONFIG);
-    const fresh = headConfig ? newRules(JSON.parse(show(base, CONFIG) ?? '{}'), JSON.parse(headConfig)) : [];
+    // New against the merge base and not yet in main's config: a rule main already enforces was judged when it landed there.
+    const onMain = enabledRules(JSON.parse(show(main, CONFIG)));
+    const fresh = headConfig ? newRules(JSON.parse(show(base, CONFIG) ?? '{}'), JSON.parse(headConfig)).filter((r) => !onMain.has(r)) : [];
     const headCounts = excuseUnused(lintSide(headFiles, rules.config, join(dir, 'head'), oxlint, found), headFiles, fresh);
     const added = new Set(files.filter((f) => !f.base).map((f) => f.head));
     const verdict = compare(baseCounts, headCounts, rules.starts, added, new Set(fresh.map((r) => `suppression/${r}`)));

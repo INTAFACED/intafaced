@@ -64,6 +64,8 @@ function repo(starts, config = CONFIG, onMain = {}) {
       const run = spawnSync(process.execPath, [SCRIPT], { cwd: dir, env: ENV, encoding: 'utf8' });
       return { code: run.status, out: `${run.stdout}${run.stderr}` };
     },
+    git,
+    write,
     done: () => rmSync(dir, { recursive: true, force: true }),
   };
 }
@@ -372,5 +374,22 @@ test('turning on a rule with every old case fixed, or given a reasoned suppressi
     } finally {
       r.done();
     }
+  }
+});
+
+test('a rule main turned on after the branch began is not new here: its fresh suppressions fail as any suppression does', skip, () => {
+  const r = repo(ENFORCING, WITHOUT_CAST);
+  try {
+    r.git('checkout', '-q', 'main');
+    r.write({ '.oxlintrc.json': CONFIG });
+    r.git('commit', '-q', '--no-verify', '-am', 'main turns the rule on');
+    r.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    r.git('checkout', '-q', 'pr');
+    const { code, out } = r.pr({ '.oxlintrc.json': CONFIG, 'src/b.ts': `${QUIET}\n${CAST}` });
+    assert.equal(code, 1, out);
+    assert.match(out, /suppression\/garden\/no-double-cast rose from 0 to 1/u);
+    assert.doesNotMatch(out, /this change turns on/u);
+  } finally {
+    r.done();
   }
 });
