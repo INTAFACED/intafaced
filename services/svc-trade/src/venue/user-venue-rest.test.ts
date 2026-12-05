@@ -184,6 +184,55 @@ describe('/api/v1/venue/*', () => {
     expect(lev.json().value).toEqual({ symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'isolated' });
   });
 
+  it('J-wallet-08 #2 (#13167): withdrawals lists each one the person signed, as the venue reports it; one prepared and never signed is not listed', async () => {
+    await mount(door());
+    const me = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue rest withdrawals')));
+    const mine = me.address.toLowerCase();
+    const venueId = ((await (await fetch(`${url}/venue`)).json()) as { venue: { id: string } }).venue.id;
+    sim.deposit({ venueId, owner: mine, subAccount: null }, 'USDC', parseAmount('10'), 'chain:rest-withdrawals:1');
+    const empty = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${mine}` });
+    expect(empty.statusCode).toBe(200);
+    expect(empty.json().value).toEqual([]);
+
+    const prepare = (n: number) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/venue/prepare',
+        payload: {
+          owner: mine,
+          signer: { role: 'owner', address: mine },
+          intent: { kind: 'withdraw', asset: 'USDC', amount: '2.5', destination: mine, withdrawalKey: `withdraw:${USER.userId}:list:${n}` },
+        },
+      });
+    const prep = await prepare(1);
+    expect(prep.statusCode).toBe(200);
+    const { actionKey, prepared } = prep.json();
+    const t = prepared.typedData as TestVenueTypedData;
+    const signature = await me.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+    const sub = await app.inject({
+      method: 'POST',
+      url: '/api/v1/venue/submit',
+      payload: { actionKey, signature: { digest: prepared.digest, signature, signedBy: mine } },
+    });
+    expect(sub.json().outcome).toMatchObject({ definite: true, accepted: true });
+    // A second one prepared and never signed: nothing reached the venue, so nothing is listed for it.
+    expect((await prepare(2)).statusCode).toBe(200);
+
+    const list = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${mine}` });
+    expect(list.statusCode).toBe(200);
+    const one = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals/${prepared.nonce}?owner=${mine}` });
+    expect(list.json().venueId).toBe(venueId);
+    expect(list.json().value).toHaveLength(1);
+    // The venue's own record, word for word, with when the person asked for it.
+    const { askedAt, ...record } = list.json().value[0];
+    expect(record).toEqual(one.json().value);
+    expect(record).toMatchObject({ nonce: prepared.nonce, asset: 'USDC', amount: '2.5', destination: mine });
+    expect(Number.isNaN(Date.parse(askedAt))).toBe(false);
+    // Another wallet's account lists none of them.
+    const other = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${owner}` });
+    expect(other.json().value.map((w: { nonce: string }) => w.nonce)).not.toContain(prepared.nonce);
+  });
+
   it("J-agents-08 #2: sub-accounts lists the owner's own sub-accounts as the venue records them, read on the main account only", async () => {
     await mount(door());
     const post = async <T>(path: string, body: unknown): Promise<T> => {

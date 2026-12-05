@@ -1265,6 +1265,15 @@ export class UserVenueDoor {
    * each as the venue records it). The venue keeps no list of them; the signed actions are our own record of which exist.
    */
   async withdrawalNonces(principal: Principal, account: UserVenueAccount): Promise<string[]> {
+    return (await this.signedWithdrawals(principal, account)).map((w) => w.nonce);
+  }
+
+  /**
+   * This person's withdrawals from `account` signed through this door, each with the time they asked for it (when it was
+   * prepared): the nonce the venue reads it by, and the time an Activity line falls back to where the venue reports none
+   * (INTAFACED/intafaced#13167).
+   */
+  async signedWithdrawals(principal: Principal, account: UserVenueAccount): Promise<{ nonce: string; askedAt: Date }[]> {
     const rows = await this.deps.store.listByPrefix(principal.userId, '');
     return rows
       .filter(
@@ -1275,7 +1284,7 @@ export class UserVenueDoor {
           r.prepared.account.owner.toLowerCase() === account.owner &&
           (r.prepared.account.subAccount ?? null) === (account.subAccount ?? null),
       )
-      .map((r) => r.prepared.nonce);
+      .map((r) => ({ nonce: r.prepared.nonce, askedAt: r.createdAt }));
   }
 
   /**
