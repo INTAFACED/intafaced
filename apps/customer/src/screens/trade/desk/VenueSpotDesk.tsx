@@ -427,6 +427,7 @@ export function VenueSpotDesk({
                   activeType === 'market' && cap?.known ? slippageLimit(side, best.data?.value ?? null, cap.value, market.tickSize) : null
                 }
                 bid={bestBid}
+                ask={bestAsk}
                 sizeUnit={sizeUnit}
                 capSet={capSet}
                 run={run}

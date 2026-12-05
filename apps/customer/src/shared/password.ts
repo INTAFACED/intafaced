@@ -5,8 +5,8 @@ import type { ApiResult } from './api';
  * The identity service enforces every rule here (services/svc-identity/src/auth/passwords.ts `assertPasswordShape`);
  * the browser only mirrors them so a mistake is caught before a round trip. Nothing here stores or logs a password or code.
  */
-export const MIN_PASSWORD_LENGTH = 12;
-export const MAX_PASSWORD_BYTES = 72;
+const MIN_PASSWORD_LENGTH = 12;
+const MAX_PASSWORD_BYTES = 72;
 /** The service refuses longer input outright (zod `.max(200)`). */
 export const MAX_INPUT_LENGTH = 200;
 

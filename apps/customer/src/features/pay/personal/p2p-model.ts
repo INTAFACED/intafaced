@@ -368,7 +368,7 @@ export type TakeFailure =
   | 'generic';
 
 /** Service refusals that are proof nothing was reserved or locked: they are raised before any inventory moves. */
-export const DEFINITE_TAKE_CODES: ReadonlySet<string> = new Set([
+const DEFINITE_TAKE_CODES: ReadonlySet<string> = new Set([
   // A locked quote is checked before anything is reserved, and a take that already placed skips the check.
   'p2p.quote_expired',
   'p2p.quote_changed',
@@ -433,7 +433,7 @@ export const DEFINITE_TAKE_CODES: ReadonlySet<string> = new Set([
   'p2p.step_up_unverifiable',
 ]);
 /** Replies that can follow a reservation or a lock: the order may exist, so these are never "nothing happened". */
-export const OPEN_TAKE_CODES: ReadonlySet<string> = new Set([
+const OPEN_TAKE_CODES: ReadonlySet<string> = new Set([
   'p2p.trade_exists',
   'p2p.escrow_lock_uncertain',
   'p2p.escrow_terms_unproven',

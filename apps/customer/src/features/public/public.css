@@ -332,3 +332,8 @@
     gap: var(--if-space-3);
   }
 }
+
+/* The everyday reading rooms (issue 13331): the last panel stands off the footer by the kit's section gap. */
+:root .public-shell > main:has([data-room='fees'], [data-room='my-tier'], [data-room='status'], [data-room='notice']) {
+  padding-block-end: var(--lit-gap-section);
+}
