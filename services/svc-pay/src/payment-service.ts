@@ -2406,8 +2406,6 @@ export class PayService {
     return { deactivated: result.count > 0 };
   }
 
-  // ── Hosted checkout (§6.1) ─────────────────────────────────────────────────
-  //
   // THIS IS THE ONLY PUBLIC, UNAUTHENTICATED, VALUE-BEARING SURFACE IN THE
   // SERVICE. Everything below assumes the caller is hostile until proven
   // otherwise, and the design rules that follow from that are:

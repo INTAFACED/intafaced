@@ -27,7 +27,8 @@ export const DEMO_ROOMS = [
   { path: '/trade', signedIn: true },
   { path: '/trade/spot/PURR-USDC', signedIn: true },
   { path: '/trade/futures', signedIn: true },
-  // The new perp desk, hidden from the beta until /trade/futures is pointed at it: judged with the venue on too.
+  // The desk's old address, which /trade/futures opens too: it stays while main's look gate self-test names it, since
+  // CI runs main's gate against this list.
   { path: '/trade/perps', signedIn: true },
   { path: '/money', signedIn: true },
   { path: '/uc/recharge', signedIn: true },
@@ -89,15 +90,48 @@ export async function prepareDemoPage(page, { signedIn, node, refusal, onUnanswe
     await installTestWallet(page, { chainId: DEMO_CHAIN_ID, privateKey: demoWalletKey(), rpcUrl: node });
 }
 
-/** Signed in, once the room has loaded: connects the TEST wallet where the room asks, as the seeded trader would. */
+/**
+ * Signed in, once the room has loaded: connects the TEST wallet where the room asks, as the seeded trader would. On a
+ * phone the perp desk shows one part at a time and its order ticket, which asks, is on the Order part: the connect opens
+ * that part, connects, and shows again the part the desk landed on.
+ */
 export async function connectDemoWallet(page, { signedIn }) {
   if (!signedIn) return;
   const connect = page.getByRole('button', { name: 'Connect TEST Wallet' }).first();
-  const asked = await connect.waitFor({ state: 'visible', timeout: 5_000 }).then(
-    () => true,
-    () => false,
-  );
-  if (!asked) return;
+  const parts = page.getByTestId('perps-phone-tabs');
+  const order = parts.getByRole('button', { name: 'Order', exact: true });
+  const seen = await connect
+    .or(order)
+    .first()
+    .waitFor({ state: 'visible', timeout: 5_000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  if (!seen) return;
+  if (!(await connect.isVisible())) {
+    const landed = await parts
+      .locator('button[aria-pressed="true"]')
+      .first()
+      .textContent({ timeout: 1_000 })
+      .catch(() => null);
+    await order.click();
+    const asked = await connect.waitFor({ state: 'visible', timeout: 5_000 }).then(
+      () => true,
+      () => false,
+    );
+    if (asked) await connectShown(page, connect);
+    // Connecting changes the parts (the account's first step leaves the Chart part), so the part is found again by name.
+    const back = parts.getByRole('button', { name: landed?.trim() || 'Chart', exact: true });
+    if (await back.isVisible()) await back.click();
+    await page.mouse.move(-1, -1);
+    return;
+  }
+  await connectShown(page, connect);
+}
+
+/** Connects with the Connect TEST Wallet key on screen. */
+async function connectShown(page, connect) {
   // The click scrolls the button into view first, inside whatever panel holds it: a trader who connected earlier lands
   // with every panel at its start, so each box the click scrolled is put back where it was.
   await connect.evaluate((button) => {

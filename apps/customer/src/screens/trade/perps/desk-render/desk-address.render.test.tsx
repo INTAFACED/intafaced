@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, host, root, render, today, perps, typeInto, setRoot } from '../testing/desk-render.test-util';
+import { mockState, host, root, render, perps, typeInto, setRoot } from '../testing/desk-render.test-util';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
@@ -24,7 +24,7 @@ describe('the perp desk and its addresses', () => {
     // Back to the address they are on.
     expect(host.querySelector('a[href^="/login"]')?.getAttribute('href')).toBe('/login?redirect=%2Ftrade%2Ffutures%3Fsymbol%3DETH-PERP');
     history.replaceState(null, '', '/');
-    // No house desk: neither the venue ticket nor today's own-book desk.
+    // No house desk: neither the venue ticket nor the old own-book desk.
     expect(host.querySelector('[data-testid="venue-ticket"], [data-screen="futures"]')).toBeNull();
   });
 
@@ -134,13 +134,13 @@ describe('the perp desk and its addresses', () => {
   // Past its age limit the markets read has no data; the desk stays, its live figures go and the failure shows.
   it('a markets read gone stale keeps the desk and what is typed, with the mark price gone and the silence named (#12925)', () => {
     mockState.markets = mockState.markets.map((m) => ({ ...m, mark: { known: true, value: '61234.5' } }));
-    render(today());
+    render(perps());
     const size = () =>
       host.querySelector<HTMLInputElement>('[data-testid="venue-ticket"] input[name="size"], [data-testid="venue-ticket"] input')!;
     typeInto(size(), '0.3');
     expect(host.textContent).toContain('61,234.5');
     mockState.marketsStale = true;
-    act(() => root!.render(today()));
+    act(() => root!.render(perps()));
     expect(host.querySelector('[data-testid="venue-ticket"]')).not.toBeNull();
     expect(size().value).toBe('0.3');
     expect(host.textContent).not.toContain('61,234.5');
