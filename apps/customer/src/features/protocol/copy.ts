@@ -88,13 +88,11 @@ const en = {
   notFinal: 'No finalized height. Nothing from this indexer is treated as final.',
   blocksNote: 'Heights come from the indexer. "Not returned" means the indexer gave no height. It never means zero.',
   blocksEmpty: 'No block list is available here. The summary below shows how far the network has been read.',
-  // Validators
   validatorsTitle: 'Validator set',
   validatorsEmpty: 'There is no validator set because the INTACHAIN network is not running.',
   hdr_validator: 'Validator',
   hdr_stake: 'Stake',
   hdr_status: 'Status',
-  // Audit
   auditTitle: 'Audit state',
   auditedFlag: 'Audited',
   auditedFalse: 'No. Passing tests is not an audit.',
@@ -317,7 +315,6 @@ const en = {
   bridgeBurnTx: 'Burn:',
   bridgeSignBurn: 'Sign the burn',
   bridgeSignMint: 'Sign the mint',
-  // Actions
   actionsTitle: 'Actions',
   actionsNote: 'Every action is shown. Each stays disabled and names the first thing blocking it.',
   allBlockers: 'All blockers',

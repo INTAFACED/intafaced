@@ -2947,3 +2947,90 @@ fn a_standing_order_to_another_person_stops_paying_once_compliance_switches_the_
     let ex = executions(&b, USER_A, &id);
     assert_eq!(text(&ex[0], "status"), "rejected");
 }
+
+/// A run of USER_A's standing orders at `now`, under the wiring `tune` leaves.
+fn run_wired(b: &Bank, now: &str, tune: impl FnOnce(&mut TransfersWiring)) {
+    let partner = partner_wiring();
+    let spaces = spaces_wiring(&b.ledger);
+    let mut w = transfers_wiring(&b.identity, &b.owner);
+    tune(&mut w);
+    let store = b.store();
+    let custody = partner.custody(&store);
+    let d = transfers::Deps {
+        store: &store,
+        ledger: &b.ledger,
+        custody: &custody,
+        partner: &partner,
+        spaces: &spaces,
+        w: &w,
+        now: Instant(at(now)),
+    };
+    schedules::run_due(&d, Some(200.0), 10).unwrap();
+}
+
+#[test]
+fn a_standing_order_to_another_person_above_the_senders_extra_checks_allowance_is_rejected_as_a_one_off_send_is()
+ {
+    let Some(b) = bank() else { return };
+    publish_terms(&b, "1000", "10000");
+    let a = primary(&b, USER_A, "USDT");
+    primary(&b, USER_B, "USDT");
+    b.ledger.fund(USER_A, "USDT", "100");
+    set_now(at("2026-01-01T08:00:00Z"));
+    // USER_A's own extra checks: a send above 5 USDT to someone else waits, as those checks cannot be done yet.
+    b.identity.0.extras.lock().unwrap().insert(
+        USER_A.to_owned(),
+        Extras {
+            controls: vec!["TEST-control".to_owned()],
+            allowance: Some(("5".to_owned(), "USDT".to_owned())),
+        },
+    );
+    let direct = to_user(&b, USER_A, &uuid(), &a, USER_B, "25");
+    assert_eq!(direct.code(), "bank.extra_controls_pending");
+    // The same 25 as a standing order: its run is refused with the same code and consumed, never paid.
+    let id = schedule_to_user(&b, &a, USER_B, "25");
+    run_at(&b, "2026-01-01T10:00:00Z", 200);
+    assert_eq!(b.ledger.available(USER_B), "0");
+    assert_eq!(b.ledger.available(USER_A), "100");
+    let ex = executions(&b, USER_A, &id);
+    assert_eq!(ex.len(), 1);
+    assert_eq!(text(&ex[0], "status"), "rejected");
+    // A run within the allowance is paid as a one-off send of it would be.
+    schedule_to_user(&b, &a, USER_B, "5");
+    run_at(&b, "2026-01-01T10:00:00Z", 200);
+    assert_eq!(b.ledger.available(USER_B), "5");
+}
+
+#[test]
+fn a_standing_order_from_a_stranger_to_someone_who_holds_strangers_payments_pays_nothing_in() {
+    let Some(b) = bank() else { return };
+    publish_terms(&b, "1000", "10000");
+    let a = primary(&b, USER_A, "USDT");
+    primary(&b, USER_B, "USDT");
+    b.ledger.fund(USER_A, "USDT", "100");
+    set_now(at("2026-01-01T08:00:00Z"));
+    let id = schedule_to_user(&b, &a, USER_B, "25");
+    // USER_B, who has never paid USER_A, chose that payments from strangers wait for their answer (release period
+    // 30 days, a TEST value). A standing order's run has no send row a hold can wait on, so it pays nothing in.
+    b.sql(&format!(
+        "INSERT INTO bank.receive_rules (user_id, strangers) VALUES ('{USER_B}', 'hold')"
+    ))
+    .unwrap();
+    run_wired(&b, "2026-01-01T10:00:00Z", |w| {
+        w.settings.stranger_hold_days = Some(30);
+    });
+    assert_eq!(b.ledger.available(USER_B), "0");
+    assert_eq!(b.ledger.available(USER_A), "100");
+    let ex = executions(&b, USER_A, &id);
+    assert_eq!(ex.len(), 1);
+    assert_eq!(text(&ex[0], "status"), "rejected");
+    // With the rule back to paying strangers in, the next day's run pays.
+    b.sql(&format!(
+        "UPDATE bank.receive_rules SET strangers = 'pay_in' WHERE user_id = '{USER_B}'"
+    ))
+    .unwrap();
+    run_wired(&b, "2026-01-02T10:00:00Z", |w| {
+        w.settings.stranger_hold_days = Some(30);
+    });
+    assert_eq!(b.ledger.available(USER_B), "25");
+}

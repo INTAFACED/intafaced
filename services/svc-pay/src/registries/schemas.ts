@@ -18,21 +18,16 @@ export type FeeEstimateSource = (typeof FEE_ESTIMATE_SOURCES)[number];
 
 export type RegistryKind = (typeof REGISTRIES)[number];
 
-// ── venues ──────────────────────────────────────────────────────────────────
 export type VenueSaveInput = z.infer<typeof venueSaveInputSchema>;
 
-// ── networks ────────────────────────────────────────────────────────────────
 export type NetworkSaveInput = z.infer<typeof networkSaveInputSchema>;
 
-// ── wallet routes ───────────────────────────────────────────────────────────
 export type WalletRouteSaveInput = z.infer<typeof walletRouteSaveInputSchema>;
 
-// ── preview and history ─────────────────────────────────────────────────────
 export type RegistryPreviewInput = z.infer<typeof registryPreviewInputSchema>;
 
 export const listInputSchema = z.object({}).strict();
 
-// ── views ───────────────────────────────────────────────────────────────────
 const stamp = { version: z.number().int(), updatedAt: z.string(), updatedBy: z.string() };
 const missing = { routable: z.boolean(), missing: z.array(z.string()) };
 

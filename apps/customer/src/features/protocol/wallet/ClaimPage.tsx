@@ -98,7 +98,12 @@ export function ClaimPage({ id }: { id: string }) {
             ? { kind: 'refused', message: t('claimFailed', { message: tw('sendRejected') }) }
             : { kind: 'idle' },
       );
-    recordSent(APP_CHAIN_ID, to, { hash: result.hash, sentAt: Date.now(), kind: 'other', label: linkAmount(read) });
+    recordSent(APP_CHAIN_ID, to, {
+      hash: result.hash,
+      sentAt: Date.now(),
+      kind: 'other',
+      label: linkAmount(read, (amount) => t('rawUnitsOf', { amount })),
+    });
     const mined = await waitMined((hash) => wallet.read('eth_getTransactionReceipt', [hash]), result.hash, 120_000);
     if (mined.status === 'success') setOutcome({ kind: 'claimed', to });
     else
@@ -122,7 +127,7 @@ export function ClaimPage({ id }: { id: string }) {
     );
   else {
     const data = link.resource.data.link;
-    const amount = linkAmount(data);
+    const amount = linkAmount(data, (amount) => t('rawUnitsOf', { amount }));
     const [value, ...name] = amount.split(' ');
     body = (
       <>

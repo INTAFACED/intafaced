@@ -23,8 +23,6 @@ import { PayError, appendEvent, lockPayment, movePayment, totalsFor } from './in
 import { payerNameHoldOf } from '../payer-name/holds.js';
 import { fundsHeldOf, fundsStateOf, recordFundsAvailable, recordFundsPending } from './funds.js';
 
-// ── Webhooks ───────────────────────────────────────────────────────────────
-
 /**
  * Handle an inbound webhook.
  *

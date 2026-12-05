@@ -13,24 +13,27 @@ import './perps.css';
 import './blotter.css';
 import './ticket.css';
 import './pnl.css';
+import './touch.css';
 
 /**
  * The new desk's outer shell, one for Futures (/trade/futures, /trade/perps) and Spot (/trade/spot/:pair with the venue
  * on): Lime A's colours, which its root scopes (`data-palette='lime-a'`); the account's desk settings and the chart look
  * they set; the desk's view (privacy mode masks balances; the perpetual order defaults and the
  * desk's sounds reach Futures alone); and the person's layouts for `list`, each desk naming only its own list, so opening Spot never writes Futures'
- * layouts. While `checking` or while the account's layouts are read, a skeleton that takes no order; `off`, when given, is
+ * layouts. While `checking` or while the account's layouts are read, a skeleton that takes no order, with `waiting` under it; `off`, when given, is
  * drawn at once in their place; else `children`, given the market the layouts open on.
  */
 export function DeskShell({
   list,
   checking = false,
   off,
+  waiting,
   children,
 }: {
   list: LayoutsList;
   checking?: boolean;
   off?: ReactNode;
+  waiting?: ReactNode;
   children: (opening: string | null) => ReactNode;
 }) {
   const { hideBalances, accessibleColours } = usePreferences();
@@ -56,9 +59,12 @@ export function DeskShell({
         <ChartLookContext.Provider value={look}>
           <DeskViewProvider value={view}>
             {checking || (off === undefined && layouts.waiting) ? (
-              <div role="status" aria-busy="true">
-                <Skeleton shape="chart" />
-              </div>
+              <>
+                <div role="status" aria-busy="true">
+                  <Skeleton shape="chart" />
+                </div>
+                {waiting}
+              </>
             ) : off !== undefined ? (
               off
             ) : (

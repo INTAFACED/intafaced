@@ -63,7 +63,7 @@ const MARKET = {
   quoteAsset: 'USDC',
   tickSize: '1',
   lotSize: '0.001',
-  timeInForce: ['GTC', 'IOC', 'ALO'],
+  timeInForce: ['GTC'],
   mark: { known: false },
 };
 let root: Root;
@@ -127,7 +127,8 @@ describe("the perp desk's book", () => {
     const socket = FakeWebSocket.instances[0]!;
     expect(socket.url).toMatch(/\/ws\/stream$/);
     act(() => socket.onopen?.({}));
-    expect(socket.sent[0]).toMatchObject({ op: 'subscribe', channels: [{ ch: 'book', market: 'BTC-PERP' }] });
+    // The column's tape rides the same socket: one subscribe carries both.
+    expect(socket.sent[0]).toMatchObject({ op: 'subscribe', channels: expect.arrayContaining([{ ch: 'book', market: 'BTC-PERP' }]) });
     act(() => streamSnapshot('60070'));
     expect(asks()).toEqual(['60070']);
     const before = bookReads();

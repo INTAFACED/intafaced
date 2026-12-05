@@ -8,7 +8,7 @@ import type { ServiceRawBody } from './service-auth.js';
  * [the raw bytes] by the time the tRPC plugin builds a context." You cannot
  * digest bytes you no longer have.
  *
- * ── What was measured, not assumed ───────────────────────────────────────────
+ * ── What was measured, not assumed
  *
  * Fastify 5.10.0, probed directly before this was written:
  *
@@ -31,7 +31,7 @@ import type { ServiceRawBody } from './service-auth.js';
  *     below: without it, "this request had no body" and "this service never kept
  *     the bytes" are the same observation, and they must not be.
  *
- * ── Behaviour this deliberately preserves ────────────────────────────────────
+ * ── Behaviour this deliberately preserves
  *
  * Replacing the JSON parser means owning its error cases. Fastify's default
  * answers 400 with `FST_ERR_CTP_EMPTY_JSON_BODY` for an empty body and 400 with
@@ -47,7 +47,7 @@ import type { ServiceRawBody } from './service-auth.js';
  * and handing the object to the route lets `Object.assign` and similar copies
  * pollute `Object.prototype`.
  *
- * ── Why a WeakMap and not `req.rawBody` ──────────────────────────────────────
+ * ── Why a WeakMap and not `req.rawBody`
  *
  * The common recipe assigns the bytes onto the request object. That works, and
  * costs a global `FastifyRequest` type augmentation that leaks into every package

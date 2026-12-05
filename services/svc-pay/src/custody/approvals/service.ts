@@ -115,8 +115,6 @@ export class CustodyApprovalService {
     this.now = deps.now ?? (() => new Date());
   }
 
-  // ── owner settings ────────────────────────────────────────────────────────
-
   async setQuorum(actor: string, input: SetQuorumInput): Promise<QuorumView> {
     const [row] = await this.deps.sql<QuorumRow[]>`
       INSERT INTO pay.custody_task_quorum_events (kind, required_approvals, expiry_seconds, set_by)
@@ -129,8 +127,6 @@ export class CustodyApprovalService {
     const row = await this.latestQuorum(this.deps.sql, kind);
     return row ? quorumView(row) : null;
   }
-
-  // ── approvers ─────────────────────────────────────────────────────────────
 
   async registerApprover(actor: string, input: RegisterApproverInput): Promise<ApproverView> {
     const [row] = await this.deps.sql<ApproverRow[]>`
@@ -158,8 +154,6 @@ export class CustodyApprovalService {
     return rows.map(approverView);
   }
 
-  // ── submit ────────────────────────────────────────────────────────────────
-
   /** Start a custody transaction task. Needs the transaction executor (W-custody-ops-09) wired. */
   async initiate(initiator: string, input: InitiateInput): Promise<TaskView> {
     if (!this.deps.transactionExecutor) {
@@ -180,8 +174,6 @@ export class CustodyApprovalService {
     }
     return this.submit(initiator, 'config', input.scope, input);
   }
-
-  // ── decide ────────────────────────────────────────────────────────────────
 
   async approve(approverId: string, taskId: string, payloadHash: string, kind?: TaskKind): Promise<TaskView> {
     const task = await this.load(taskId);
@@ -252,8 +244,6 @@ export class CustodyApprovalService {
     return this.view(actor, (await this.byId(this.deps.sql, taskId))!);
   }
 
-  // ── reads ─────────────────────────────────────────────────────────────────
-
   async get(viewerId: string, taskId: string): Promise<TaskDetail> {
     const row = await this.byId(this.deps.sql, taskId);
     if (!row) throw notFound();
@@ -294,8 +284,6 @@ export class CustodyApprovalService {
     return Promise.all(rows.map((r) => this.view(approverId, r)));
   }
 
-  // ── sweep ─────────────────────────────────────────────────────────────────
-
   /** One pass of the due work, safe to repeat: expire pending tasks past their deadline, and run any approved task that was never run. */
   async settleDue(actor: string): Promise<SettleResult> {
     const result: SettleResult = { expired: 0, executed: 0, failures: [] };
@@ -325,8 +313,6 @@ export class CustodyApprovalService {
     }
     return result;
   }
-
-  // ── internals ─────────────────────────────────────────────────────────────
 
   private async submit(
     initiator: string,

@@ -61,6 +61,7 @@ import { SpotShortOffer, useAccountMode } from '../../../features/trade';
 import { localeDateTime } from '@intafaced/i18n/display';
 import { TicketFees } from './TicketFees';
 import type { TicketRates } from './ticket-fees';
+import { previewMayAnswerLater, previewRetryDelayMs } from './preview-retry';
 
 /** What a ticket is asked to hold by the DOM, the chart or one-click close (J-charts-desk-14). */
 export interface TicketPick {
@@ -76,7 +77,7 @@ export interface TicketPick {
 
 /** How the desk fills one side's ticket from elsewhere on the page. */
 export interface TicketHandle {
-  flatten: (amount: string, worst: string | null) => void;
+  flatten: (amount: string, worst: string | null, left: string) => void;
   pick: (pick: TicketPick) => void;
   /** A book level or a print clicked: its price on a limit ticket, the size kept, nothing reviewed or sent. */
   price: (at: string) => void;
@@ -188,7 +189,7 @@ export function VenueSideForm({
   const [ownId, setOwnId] = useState('');
   const [sent, setSent] = useState<OrderIntent | null>(null);
   const [live, setLive] = useState<Live | null>(null);
-  const [review, setReview] = useState<{ intent: OrderIntent; preview: AsOf<VenuePreview> } | null>(null);
+  const [review, setReview] = useState<{ intent: OrderIntent; preview: AsOf<VenuePreview>; unsold?: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -244,7 +245,7 @@ export function VenueSideForm({
   const shownWorst = type === 'market' ? (intent?.price ?? worst) : null;
   const signature = intent ? `${draftSignature(fields)}|${intent.price}|${intent.clientOrderKey}` : null;
 
-  // The venue's preview as the order is typed: one ask per settled order, the latest answer kept.
+  // The venue's preview as the order is typed, asked again while the venue is busy or down; the latest answer kept.
   useEffect(() => {
     if (!owner || !intent || !signature) {
       setLive(null);
@@ -253,7 +254,8 @@ export function VenueSideForm({
     setLive({ signature, state: 'checking' });
     let gone = false;
     const stop = new AbortController();
-    const timer = setTimeout(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const ask = (attempt: number) => {
       void venue.preview(owner, intent, { signal: stop.signal }).then((answer) => {
         if (gone) return;
         setLive(
@@ -261,8 +263,10 @@ export function VenueSideForm({
             ? { signature, state: 'ok', preview: answer.data }
             : { signature, state: 'refused', message: answer.message, ...(answer.code ? { code: answer.code } : {}) },
         );
+        if (previewMayAnswerLater(answer)) timer = setTimeout(() => ask(attempt + 1), previewRetryDelayMs(answer, attempt));
       });
-    }, PREVIEW_DEBOUNCE_MS);
+    };
+    timer = setTimeout(() => ask(0), PREVIEW_DEBOUNCE_MS);
     return () => {
       gone = true;
       stop.abort();
@@ -379,7 +383,7 @@ export function VenueSideForm({
     },
     // Flatten: a market sell of `amount`, typed into this ticket and reviewed at once, under the key the draft holds for it,
     // so every retry of the same flatten sends the same client order id.
-    flatten(all: string, worstNow: string | null) {
+    flatten(all: string, worstNow: string | null, left: string) {
       // The ticket shows the same market sell the review holds, so its draft keeps the one key for it.
       setUnit('base');
       setPrice('');
@@ -390,17 +394,17 @@ export function VenueSideForm({
       if (!draft || !owner || access !== 'verified' || ticketProblem(f, market, worstNow, capSet, ask) !== null) return;
       const hold = draft.hold(f, worstNow);
       const sell = intentOf(f, market, hold.worst, hold.key, capSet, ask);
-      if (sell) void reviewOf(sell);
+      if (sell) void reviewOf(sell, parseAmount(left) > 0n ? left : null);
     },
   }));
 
-  async function reviewOf(sell: OrderIntent) {
+  async function reviewOf(sell: OrderIntent, unsold: string | null = null) {
     if (!owner) return;
     const answer = await venue.preview(owner, sell);
     if (!answer.ok) return setProblem(t('Not placeable', { detail: answer.message }));
     setMoved(false);
     setReviewProblem(null);
-    setReview({ intent: sell, preview: answer.data });
+    setReview({ intent: sell, preview: answer.data, unsold });
   }
 
   /**
@@ -460,7 +464,7 @@ export function VenueSideForm({
     if (previewMoved(review.preview.value, now.data.value)) {
       sending.current = false;
       setMoved(true);
-      setReview({ intent: sent, preview: now.data });
+      setReview({ intent: sent, preview: now.data, unsold: review.unsold ?? null });
       return;
     }
     // The review closes on Confirm: what follows is the wallet's, then the venue's answer under the ticket.
@@ -758,6 +762,15 @@ export function VenueSideForm({
           {reviewProblem ? (
             <p className="lt-note lt-note-bad" role="alert" data-testid="venue-review-refused">
               {reviewProblem}
+            </p>
+          ) : null}
+          {review.unsold ? (
+            <p className="lt-note" data-testid="venue-review-unsold">
+              {t('Flatten unsold', {
+                left: displayAmount(review.unsold),
+                asset: market.baseAsset,
+                lot: displayAmount(market.lotSize),
+              })}
             </p>
           ) : null}
           <VenueReviewRows
