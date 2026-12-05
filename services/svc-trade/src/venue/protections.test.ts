@@ -10,6 +10,7 @@ import {
   VenueRefusalError,
   type PreparedVenueAction,
   type UserVenue,
+  type UserVenueAccount,
 } from '@intafaced/venue-contracts';
 import { breakevenAnswerSchema, triggerMoveAnswerSchema } from '@intafaced/contracts/trade-venue-door';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
@@ -406,7 +407,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
         get(target, prop) {
           const v = Reflect.get(target, prop, target) as unknown;
           if (prop !== 'positions') return typeof v === 'function' ? (v as (...args: unknown[]) => unknown).bind(target) : v;
-          return async (...args: Parameters<HttpUserVenue['positions']>) => {
+          return async (account: UserVenueAccount) => {
             if (holds > 0) {
               holds -= 1;
               throw new VenueRefusalError({
@@ -416,7 +417,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
                 retryAfterMs: 9000,
               });
             }
-            return target.positions(...args);
+            return (target as UserVenue).positions(account);
           };
         },
       });
