@@ -151,6 +151,7 @@ it('settlements', async () => {
       run={() => Promise.resolve({ kind: 'rejected' })}
       onBreakeven={() => {}}
       breakevenBusy={false}
+      breakevenNote={() => null}
     />,
   );
   await press('History');
