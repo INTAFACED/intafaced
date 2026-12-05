@@ -3470,14 +3470,21 @@ a.lit-button {
   padding-inline: 0.5rem;
   line-height: 1;
 }
-/* Side keys in a narrow row beside a stepper (a book ladder's Long and Short): their words whole on less padding. */
+/* Side keys in a row beside a stepper (the book's Long and Short, as the redesign's code draws them, issue 13770): their
+   words in the body size, bold, 12 in from each side, and no fade: they change at once. */
 [data-lit-keys='tight'] > .lit-button {
-  padding-inline: 0.25rem;
+  padding-inline: 12px;
+  font-size: var(--lit-type-body-size);
+  font-weight: 700;
+  transition: none;
 }
-/* A stepper's − and + beside its size box: square icon keys with no side padding. */
+/* A stepper's − and + beside its size box (issue 13770): 24px icon keys with no side padding and no fade. */
 [data-lit-keys='stepper'] > .lit-button {
   min-inline-size: 1.5rem;
+  min-block-size: 24px;
+  block-size: 24px;
   padding-inline: 0;
+  transition: none;
 }
 /* A ladder's Long and Short (the redesign's ladder, S18): 32px raised keys with their words bold in the side's colour,
    not a solid fill. */
@@ -3529,17 +3536,19 @@ a.lit-button {
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-/* Two keys joined into one strip (a ladder's zoom): 33px boxes with 1px edges, the second sharing the first's. */
+/* Two keys joined into one strip (a ladder's zoom): 34px boxes with 1px edges, the second sharing the first's, and no
+   fade (the redesign's code, issue 13770). */
 [data-lit-keys='joined'] {
   display: inline-flex;
   gap: 0;
 }
 [data-lit-keys='joined'] > .lit-button {
-  inline-size: 33px;
-  min-inline-size: 33px;
-  block-size: 33px;
-  min-block-size: 33px;
+  inline-size: 34px;
+  min-inline-size: 34px;
+  block-size: 34px;
+  min-block-size: 34px;
   padding: 0;
+  transition: none;
   border: 1px solid var(--lit-line);
   border-radius: 0;
   background: transparent;
