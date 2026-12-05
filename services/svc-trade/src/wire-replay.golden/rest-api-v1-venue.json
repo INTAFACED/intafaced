@@ -4194,7 +4194,6 @@
       "absent svc-token": [404, 2],
       "absent svc-support": [404, 2],
       "absent svc-market": [404, 2],
-      "absent svc-fix": [404, 2],
       "absent svc-agents": [404, 2],
       "absent svc-tax": [404, 2]
     },
