@@ -245,6 +245,11 @@
       overflow-wrap: normal;
       line-height: 1.15;
     }
+    /* Its heading rows a little further apart than the figures', since the letters of a two-line heading reach just past
+       its key. */
+    .pd-blotter [data-testid='venue-positions'] .lt-table thead tr {
+      row-gap: 0.3571rem;
+    }
     .pd-blotter [data-testid='venue-positions'] .lt-table tr > :first-child {
       grid-column: span 2;
       overflow-wrap: normal;
