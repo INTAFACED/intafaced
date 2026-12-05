@@ -44,6 +44,7 @@ import { PANEL_WORDS, PanelGallery } from './PanelGallery';
 import { useLayoutsDesk } from './layouts-book';
 import { dropBox, measurePanels, settlePanels } from './desk-settle';
 import { BookColumn, PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from './PerpsChart';
+import { useLeaving } from './leaving';
 import { askedToOpen, usePopover } from './popover';
 import { PLACE_PANEL, useDeskPlace } from './places';
 import { PanelKeysProvider } from './panel-keys';
@@ -250,7 +251,7 @@ export function PerpsFrame(parts: DeskParts) {
     holdFlatten: () => parts.keys.holdFlatten(keyMarket.symbol),
   });
   useSearchKey(layer);
-  const placeOf = (panel: DeskPanel) => boxOf(ticket.open && panel === order ? 'ticket-away' : boxKey(panel));
+  const placeOf = (panel: DeskPanel) => boxOf(ticket.drawn && panel === order ? 'ticket-away' : boxKey(panel));
   const settle = (next: DeskWorkspaceV2) => {
     const before = measurePanels(layer.current);
     flushSync(() => setDesk(next));
@@ -644,6 +645,7 @@ function LayoutTabs({
     if (back === document.body || !back.isConnected) (document.activeElement as HTMLElement | null)?.blur();
     else back.focus();
   });
+  const presetsLeave = useLeaving(adding || null);
   return (
     <div className="pd-layouts">
       <nav className="workspace-tabs lt-scroll-row" aria-label={t('Layouts')} data-testid="perps-layouts">
@@ -702,8 +704,16 @@ function LayoutTabs({
         >
           <DeskIcon name="plus" />
         </Button>
-        {adding ? (
-          <div id={popover} className="lo-panel lo-menu lo-presets" role="dialog" aria-label={t('New layout')} data-testid="perps-presets">
+        {presetsLeave.shown ? (
+          <div
+            id={popover}
+            className="lo-panel lo-menu lo-presets"
+            role="dialog"
+            aria-label={t('New layout')}
+            data-testid="perps-presets"
+            ref={presetsLeave.ref}
+            {...presetsLeave.marks}
+          >
             <Button
               ref={(el) => {
                 keyed.current.first = el;
