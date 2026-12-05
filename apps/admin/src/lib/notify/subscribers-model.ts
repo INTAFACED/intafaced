@@ -132,7 +132,7 @@ export function readSubscribers(raw: unknown): SubscriberRow[] | null {
   return out;
 }
 
-export function readDeliveryRows(raw: unknown): DeliveryRow[] | null {
+function readDeliveryRows(raw: unknown): DeliveryRow[] | null {
   if (!Array.isArray(raw)) return null;
   const out: DeliveryRow[] = [];
   for (const r of raw) {

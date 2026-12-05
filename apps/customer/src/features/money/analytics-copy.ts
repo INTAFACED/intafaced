@@ -34,7 +34,7 @@ const fr = {
   rewards: 'Récompenses',
   other: 'Tout le reste',
 } satisfies Record<keyof typeof en, string>;
-export const analyticsCopy = defineCopy('customer.money.analytics', en, { es, fr });
+const analyticsCopy = defineCopy('customer.money.analytics', en, { es, fr });
 
 const known = (key: string): key is keyof typeof en => Object.hasOwn(en, key);
 /** The name a customer reads for a category key. A key we have no name for is made readable instead of shown raw. */

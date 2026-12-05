@@ -80,7 +80,7 @@ export type QuoteEntry =
   | { status: 'error' };
 
 /** One `rfq.get`, with the answer checked against the id asked for. */
-export async function readQuote(api: RoomApi, quoteId: string, signal?: AbortSignal): Promise<ApiResult<RfqQuote>> {
+async function readQuote(api: RoomApi, quoteId: string, signal?: AbortSignal): Promise<ApiResult<RfqQuote>> {
   const result = await api.rfqGet(quoteId, signal);
   if (result.ok && !sameQuote(quoteId, result.data))
     return { ok: false, reason: 'invalid_response', message: 'The desk answered with a different quote.' };

@@ -34,7 +34,11 @@ export interface ChartSeries {
   seriesType(): string;
   /** The price scale the series is on: its width in pixels, 0 while hidden. */
   priceScale(): { width(): number; applyOptions?(options: Record<string, unknown>): void };
-  getPane(): { paneIndex(): number };
+  getPane(): { paneIndex(): number; getHeight(): number; getSeries(): readonly ChartSeries[] };
+  /** The price its last-price tag shows: the last bar's, or with `globalLast` false the last bar in view's. */
+  lastValueData(globalLast: boolean): { noData: boolean; price?: number };
+  /** The series' own price format: the price scale writes its tick labels with it. */
+  priceFormatter(): { format(price: number): string; formatTickmarks(prices: readonly number[]): string[] };
   options(): Record<string, unknown>;
   data(): readonly unknown[];
 }

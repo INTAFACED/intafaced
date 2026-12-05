@@ -4,7 +4,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { UserVenue, UserVenueAccount, UserVenueAgent } from '@intafaced/venue-contracts';
-import type { PreparedAnswer, UserVenueDoor } from './user-venue-door.js';
+import { UserVenueDoorError, type PreparedAnswer, type UserVenueDoor } from './user-venue-door.js';
 
 /**
  * LIFECYCLE OF SERVER-HELD TRADING AGENT KEYS ON THE PERSON'S MAIN VENUE ACCOUNT.
@@ -76,6 +76,10 @@ const VENUE_MAX_SAFETY_MS = 60 * 60 * 1000;
 const VENUE_AGENT_MAX_DEFAULT_MS = 180 * DAY_MS;
 /** How far before `validUntil` the customer is asked to renew onto a new key generation. */
 export const SERVER_AGENT_RENEW_BEFORE_MS = 14 * DAY_MS;
+
+export type NextMode = 'strict' | 'ifConnected' | 'none';
+
+const WALLET_NOT_CONNECTED: ReadonlySet<string> = new Set(['trade.wallet_connection_none', 'trade.wallet_connection_expired']);
 
 /** An approval end date strictly inside the venue's limit (180 days max, 90 days default). */
 export function agentValidUntil(now: Date, venueMaxMs?: number): Date {
@@ -523,6 +527,17 @@ export class ServerAgentKeys {
       actionKey,
     });
     return { key: target, answer, renewal };
+  }
+
+  async prepareApprovalIfConnected(
+    input: Parameters<ServerAgentKeys['prepareApproval']>[0],
+  ): Promise<Awaited<ReturnType<ServerAgentKeys['prepareApproval']>> | null> {
+    try {
+      return await this.prepareApproval(input);
+    } catch (err) {
+      if (err instanceof UserVenueDoorError && WALLET_NOT_CONNECTED.has(err.code)) return null;
+      throw err;
+    }
   }
 
   /** Stops all active/pending_renewal keys for `scope` immediately so our server signs nothing more. */
