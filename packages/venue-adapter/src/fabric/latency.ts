@@ -29,9 +29,7 @@ export type {
  * LATENCY GRADING — §27's "every adapter continuously scored — round-trip, book
  * staleness, reject rates — feeding execution routing weights live".
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHAT A GRADE IS FOR
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * A venue does not fail cleanly. It gets slow, then it gets slower, then some
  * requests start being rejected, and long before it is "down" it has become the
@@ -54,9 +52,7 @@ export type {
  *     stopped updating still answers, still quotes, and still looks fine — right
  *     up until the fill comes back at a price from thirty seconds ago.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * THREE STATES, NOT TWO — `ungraded` vs `provisional` vs graded
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * These are routinely confused and they are not the same claim:
  *
@@ -74,9 +70,7 @@ export type {
  * A consumer branches on `isGraded` first and `provisional` second. Branching on
  * `provisional` alone silently lumps "never measured" in with "barely measured".
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * HOW IT FEEDS ROUTING, WITHOUT BREAKING BEST EXECUTION
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * The grade does NOT adjust prices. `router.ts` ranks on effective price, and
  * `internalPreference` is the ONE documented thumb on that scale; a second,
@@ -198,8 +192,6 @@ export class VenueLatencyGrader {
     const rejects = this.#window.filter((o) => o.outcome === 'reject').length;
     const errors = this.#window.filter((o) => o.outcome === 'error').length;
 
-    // ── UNGRADED ────────────────────────────────────────────────────────────
-    //
     // No observations in the window is NOT a grade. D-S-18 (Accepted,
     // `docs/adr/2026-08-04-predict-quant-connect-law.md`): "A score for an
     // adapter that has not run is not a low score — it is no score."
@@ -307,7 +299,7 @@ export class VenueLatencyGrader {
  * excluding a venue on two samples would take real liquidity off the router for
  * no evidence. It can still be F for staleness, which needs no sample count.
  *
- * ── UNGRADED IS NOT PERMISSION TO ROUTE ─────────────────────────────────────
+ * ── UNGRADED IS NOT PERMISSION TO ROUTE
  *
  * The asymmetry in `venue-contracts/latency.ts` is enforced here. An ungraded
  * venue is not given a bad grade, but it is NOT routable either — D-S-18's
@@ -316,7 +308,7 @@ export class VenueLatencyGrader {
  * without contradiction: we do not claim the venue is slow, we decline to route
  * to a venue we have not measured.
  *
- * ── `UNMEASURED_LATENCY_MS` IS A SENTINEL, AND IT ONLY SORTS ONE WAY ─────────
+ * ── `UNMEASURED_LATENCY_MS` IS A SENTINEL, AND IT ONLY SORTS ONE WAY
  *
  * `VenueHealth.latencyMs` is a required `number` (`source.ts`), shared with
  * every other rail in the repo, so "no measurement" has no `null` to use here
@@ -473,8 +465,6 @@ export function observeStreamRoundTrip(port: StreamPort, grader: VenueLatencyGra
     },
   };
 }
-
-// ──────────────────────────────────────────────────────────────────────────────
 
 /** Nearest-rank percentile over a pre-sorted array. `null` when empty. */
 function percentile(sorted: readonly number[], p: number): number | null {

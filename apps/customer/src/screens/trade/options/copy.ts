@@ -61,6 +61,8 @@ const messages = {
   Kind: 'Kind',
   Quantity: 'Quantity',
   'in {time}': 'in {time}',
+  'Expiry days left': '{date} ({days}d)',
+  'Expiry today': '{date} (Today)',
   'Price {value}': 'Price {value}',
 
   // Chain

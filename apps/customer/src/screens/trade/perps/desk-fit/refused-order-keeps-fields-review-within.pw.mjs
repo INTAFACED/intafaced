@@ -40,7 +40,7 @@ for (const [width, height, place] of [
       );
       return route.fulfill({ status: answer.status, json: { ...answer.json, value } });
     });
-    await page.goto('/trade/perps');
+    await page.goto('/trade/futures');
     await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 

@@ -2,6 +2,7 @@ import { useCallback, useRef, useSyncExternalStore } from 'react';
 import type { ApiResult } from '../../../shared/api';
 import { READ_STALE } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
+import { liveMarket, type LiveChannel, type LiveMarket, type LiveUpdate } from './live-market';
 
 /**
  * One read of the venue per key, however many panels show it. Every panel on the desk that shows a market's best prices,
@@ -24,15 +25,28 @@ import { plain, sameRefusal, share } from '../../../shared/same-answer';
  * root `asOf` is set aside when comparing, and every part that reads the same keeps its identity, so a panel whose own
  * part did not change can skip its redraw. The newest `asOf` still reaches the "as of" lines and the chart's clock, through
  * `useFreshAsOf` and `useFreshStep`; a refusal read again is the same refusal unless what it says changed.
+ *
+ * A read with a `live` channel (the venue's book, best prices or candles: `live-reads.ts`) takes the stream's updates into
+ * the last answer as they come, and its loop stops reading while the stream is live; the moment the stream is down it
+ * reads at once and every `everyMs` again. `live` says which: true while the stream feeds the answer. A live answer is
+ * current while the stream is up however long the market stays quiet; once it is down, the age rule above applies.
  */
 export type SharedRead<T> = {
   data: T | null;
   failure: Extract<ApiResult<T>, { ok: false }> | null;
   reload: () => void;
+  /** True while the stream feeds the answer; absent or false: it is read. */
+  live?: boolean;
 };
 
+/** How the stream's update goes into the read: undefined leaves it as it is. One key always names one channel. */
+export interface LiveRead<T> {
+  readonly channel: LiveChannel;
+  readonly apply: (read: T, update: LiveUpdate) => T | undefined;
+}
+
 type Load<T> = (signal: AbortSignal) => Promise<ApiResult<T> | null>;
-type Subscriber = { current: { load: Load<unknown>; everyMs: number } };
+type Subscriber = { current: { load: Load<unknown>; everyMs: number; live: LiveRead<unknown> | undefined } };
 type Entry = {
   subscribers: Set<Subscriber>;
   listeners: Set<() => void>;
@@ -46,6 +60,10 @@ type Entry = {
   /** The newest `asOf` of an answer that read the same as the one on screen, and the "as of" lines that show it. */
   asOf: string | null;
   clocks: Set<() => void>;
+  /** The stream feeding this read while one is watched; `early` is an update that came before the first answer. */
+  live: { readonly read: LiveRead<unknown>; stop: () => void; up: boolean; early: LiveUpdate | null } | null;
+  /** The loop stopped reading because the stream is live. */
+  parked: boolean;
 };
 type Failure = SharedRead<unknown>['failure'];
 
@@ -57,12 +75,20 @@ export { READ_STALE };
 const entries = new Map<string, Entry>();
 /** Which read each published answer came from, so its "as of" line can follow the newest stamp. */
 const answers = new WeakMap<object, Entry>();
-const NOTHING_YET: SharedRead<never> = { data: null, failure: null, reload: () => undefined };
+const NOTHING_YET: SharedRead<never> = { data: null, failure: null, reload: () => undefined, live: false };
+let market: LiveMarket = liveMarket;
 
-/** Reads `load` under `key` once per `everyMs` for every panel that passes the same key. */
-export function useVenueRead<T>(load: Load<T>, key: string, everyMs: number): SharedRead<T> {
-  const latest = useRef({ load: load as Load<unknown>, everyMs });
-  latest.current = { load: load as Load<unknown>, everyMs };
+/** A test's own live market; returns the one it replaced. */
+export function setLiveMarketForTests(next: LiveMarket): LiveMarket {
+  const was = market;
+  market = next;
+  return was;
+}
+
+/** Reads `load` under `key` once per `everyMs` for every panel that passes the same key, and from `live` while it streams. */
+export function useVenueRead<T>(load: Load<T>, key: string, everyMs: number, live?: LiveRead<T>): SharedRead<T> {
+  const latest = useRef({ load: load as Load<unknown>, everyMs, live: live as LiveRead<unknown> | undefined });
+  latest.current = { load: load as Load<unknown>, everyMs, live: live as LiveRead<unknown> | undefined };
   const subscribe = useCallback((listener: () => void) => attach(key, latest, listener), [key]);
   const snapshot = useCallback(() => (entries.get(key)?.snapshot ?? NOTHING_YET) as SharedRead<T>, [key]);
   return useSyncExternalStore(subscribe, snapshot, snapshot);
@@ -81,8 +107,10 @@ function attach(key: string, subscriber: Subscriber, listener: () => void): () =
       expiry: undefined,
       asOf: null,
       clocks: new Set(),
+      live: null,
+      parked: false,
     };
-    created.snapshot = { data: null, failure: null, reload: () => restart(created) };
+    created.snapshot = { data: null, failure: null, reload: () => restart(created), live: false };
     entries.set(key, created);
     entry = created;
   }
@@ -90,6 +118,8 @@ function attach(key: string, subscriber: Subscriber, listener: () => void): () =
   own.subscribers.add(subscriber);
   own.listeners.add(listener);
   if (own.controller === null) start(own);
+  const live = subscriber.current.live;
+  if (own.live === null && live) watch(own, live);
   watchVisibility();
   return () => {
     own.subscribers.delete(subscriber);
@@ -97,6 +127,8 @@ function attach(key: string, subscriber: Subscriber, listener: () => void): () =
     if (own.subscribers.size > 0) return;
     stop(own);
     clearTimeout(own.expiry);
+    own.live?.stop();
+    own.live = null;
     if (entries.get(key) === own) entries.delete(key);
   };
 }
@@ -108,12 +140,17 @@ function start(entry: Entry) {
     expireIfOld(entry);
     await read(entry, controller.signal);
     if (controller.signal.aborted) return;
+    if (entry.live?.up) {
+      entry.parked = true;
+      return;
+    }
     entry.timer = setTimeout(() => void loop(), every(entry));
   };
   void loop();
 }
 
 function stop(entry: Entry) {
+  entry.parked = false;
   entry.controller?.abort();
   entry.controller = null;
   clearTimeout(entry.timer);
@@ -156,10 +193,54 @@ async function read(entry: Entry, signal: AbortSignal) {
       entry.goodAt = Date.now();
       arm(entry);
       publish(entry, result.data, null);
+      const early = entry.live?.early;
+      if (entry.live && early) {
+        entry.live.early = null;
+        takeLive(entry, entry.live, early);
+      }
     } else publish(entry, fresh(entry) ? entry.snapshot.data : null, result);
   } catch {
     return;
   }
+}
+
+/** Takes the stream's updates into the read; a stream that goes down sends the loop back to reading at once. */
+function watch(entry: Entry, read: LiveRead<unknown>) {
+  const live: NonNullable<Entry['live']> = { read, up: false, early: null, stop: () => undefined };
+  entry.live = live;
+  live.stop = market.watch(read.channel, {
+    update: (update) => {
+      if (entry.live !== live) return;
+      if (entry.snapshot.data === null) live.early = update;
+      else takeLive(entry, live, update);
+    },
+    down: () => {
+      if (entry.live !== live) return;
+      live.early = null;
+      if (!live.up) return;
+      live.up = false;
+      entry.goodAt = Date.now();
+      arm(entry);
+      publish(entry, entry.snapshot.data, entry.snapshot.failure);
+      if (entry.parked) restart(entry);
+    },
+  });
+}
+
+/** Puts one stream update into the answer on screen. */
+function takeLive(entry: Entry, live: NonNullable<Entry['live']>, update: LiveUpdate) {
+  if (entry.snapshot.data === null) return;
+  const next = live.read.apply(entry.snapshot.data, update);
+  if (next === undefined) return;
+  live.up = true;
+  if (entry.timer !== undefined) {
+    clearTimeout(entry.timer);
+    entry.timer = undefined;
+    entry.parked = true;
+  }
+  entry.goodAt = Date.now();
+  arm(entry);
+  publish(entry, next, null);
 }
 
 const staleAfter = (entry: Entry) => Math.max(MIN_STALE_MS, STALE_INTERVALS * every(entry));
@@ -168,7 +249,7 @@ const fresh = (entry: Entry) => entry.goodAt !== null && Date.now() - entry.good
 
 /** The answer on screen goes once it is too old; the failure stays beside it, or READ_STALE names the silence. */
 function expireIfOld(entry: Entry) {
-  if (entry.snapshot.data === null || fresh(entry)) return;
+  if (entry.snapshot.data === null || entry.live?.up || fresh(entry)) return;
   publish(entry, null, entry.snapshot.failure ?? { ok: false, reason: 'unreachable', code: READ_STALE, message: '' });
 }
 
@@ -204,7 +285,8 @@ function publish(entry: Entry, data: unknown, failure: Failure) {
   const before = entry.snapshot;
   const next = share(before.data, data, { stampAt: 'asOf' });
   const nextFailure = sameRefusal(before.failure, failure) ? before.failure : failure;
-  if (next === before.data && nextFailure === before.failure) {
+  const live = entry.live?.up === true;
+  if (next === before.data && nextFailure === before.failure && live === (before.live === true)) {
     const stamp = failure === null ? stampOf(data) : null;
     if (stamp !== null && stamp !== entry.asOf) {
       entry.asOf = stamp;
@@ -214,7 +296,7 @@ function publish(entry: Entry, data: unknown, failure: Failure) {
   }
   entry.asOf = stampOf(next);
   if (typeof next === 'object' && next !== null) answers.set(next, entry);
-  entry.snapshot = { data: next, failure: nextFailure, reload: before.reload };
+  entry.snapshot = { data: next, failure: nextFailure, reload: before.reload, live };
   for (const listener of entry.listeners) listener();
   for (const clock of entry.clocks) clock();
 }

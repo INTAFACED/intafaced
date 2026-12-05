@@ -6,6 +6,7 @@ import { navigate } from '../../../app/location';
 import { useVenueMarketStates, useVenueTickers } from '../../../data';
 import { isVerifyFirst } from '../../../shared/api';
 import { VerifyFirstNote } from '../../../shared/verify-first';
+import { venueMarketNamed } from '../desk/market';
 import '../desk/venue-widgets.css';
 import { Button } from '@intafaced/ui/lit';
 import { parseAmount } from '../../../shared/money';
@@ -106,6 +107,12 @@ export interface DeskParts {
   choose: (symbol: string) => void;
   /** The venue's header: its name, trading mode and the email notice. */
   header: React.ReactNode;
+  /**
+   * The market's own strip, where the desk's chart does not name it (the spot desk: its pair, its trading mode and
+   * session lines). On a phone the frame draws it above the part it shows, so every part names the market; wide, under
+   * the header (intafaced issue 13564).
+   */
+  ticker?: React.ReactNode;
   /** The action limit warning and a markets read problem, above the desk. */
   alerts: React.ReactNode;
   /** Every market the venue lists, spot included (the new desk's market search and watchlists). */
@@ -445,7 +452,7 @@ function Contracts({
   frame: DeskFrame;
 }) {
   const { t } = futuresVenueCopy.useCopy();
-  const listed = (symbol: string | null) => listedPerps.find((m) => m.symbol === symbol)?.symbol;
+  const listed = (symbol: string | null) => venueMarketNamed(listedPerps, symbol)?.symbol;
   const [chosen, setChosen] = useState<string>(listed(requested) ?? listedPerps[0]!.symbol);
   const [unlisted, setUnlisted] = useState<string | null>(requested !== null && !listed(requested) ? requested : null);
   const [addressed, setAddressed] = useState(requested);
@@ -474,7 +481,7 @@ function Contracts({
     addressTo(symbol);
   };
   const shownSymbol = (listedPerps.find((m) => m.symbol === chosen) ?? listedPerps[0]!).symbol;
-  useWhenSet(requested !== null && !listed(requested) ? shownSymbol : null, (symbol) => addressTo(symbol, true));
+  useWhenSet(requested !== null && listed(requested) !== requested ? shownSymbol : null, (symbol) => addressTo(symbol, true));
   useOwnMadeWalletConnectedOnEveryDevice();
   const unverified = useUnverified();
   const connected = useOwner();

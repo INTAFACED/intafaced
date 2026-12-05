@@ -148,8 +148,6 @@ export function screenWallet(list: WalletSanctionsList | null, address: string):
     );
 }
 
-// ── Store ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 export interface VenueConnectionRecord {
   readonly userId: string;
   readonly chainId: number;
@@ -222,8 +220,6 @@ export class MemoryVenueConnectionStore implements VenueConnectionStore {
     return true;
   }
 }
-
-// ── Challenge ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface VenueConnectionDeps {
   /** Read per call: the chain the service is configured for. */
@@ -464,6 +460,33 @@ export async function checkVenueWalletLive(
     return { address: embedded.address, live: true, expiresAt: null };
   }
   throw new VenueConnectionRefusedError(VENUE_CONNECTION_NONE, 'This wallet is not connected to your account. Connect it first.');
+}
+
+/** svc-protocol's verdict on the wallet the account made, as `venueWallet.status` answers it. */
+export type MadeWalletStatus = 'live' | 'disconnected' | 'blocked';
+
+/**
+ * The account's own made wallet, judged by `checkVenueWalletLive` itself, so the status read and the check before a signed
+ * action never disagree: a disconnected made wallet reads `disconnected` (the check refuses it), a listed one or a blank
+ * list reads `blocked`. Null when the account made no wallet.
+ */
+export async function madeWalletVerdict(
+  deps: VenueConnectionDeps & { embedded?: Pick<EmbeddedWalletStore, 'find'> },
+  userId: string,
+  now: Date = new Date(),
+): Promise<{ address: string; status: MadeWalletStatus } | null> {
+  const made = await deps.embedded?.find(userId);
+  if (!made) return null;
+  const address = toChecksum(made.address.toLowerCase());
+  try {
+    await checkVenueWalletLive(deps, { userId, address }, now);
+    return { address, status: 'live' };
+  } catch (err) {
+    if (!(err instanceof VenueConnectionRefusedError)) throw err;
+    if (err.code === WALLET_SANCTIONED || err.code === WALLET_SANCTIONS_UNSET) return { address, status: 'blocked' };
+    if (err.code === VENUE_CONNECTION_NONE) return { address, status: 'disconnected' };
+    throw err;
+  }
 }
 
 /**

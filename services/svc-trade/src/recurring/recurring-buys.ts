@@ -677,8 +677,6 @@ export class RecurringBuys {
     }
   }
 
-  // ── one pass ────────────────────────────────────────────────────────────────────────────────────────────────────
-
   private async step(rule0: RecurringRule, tier: Principal['tier']): Promise<void> {
     const actor = engineActor(rule0.userId, tier);
     await this.readOrders(rule0, actor);
@@ -980,8 +978,6 @@ export class RecurringBuys {
     if (!outcome.definite) return 'pending';
     return outcome.accepted ? 'done' : 'refused';
   }
-
-  // ── the view ────────────────────────────────────────────────────────────────────────────────────────────────────
 
   private async view(principal: Principal, rule: RecurringRule, mode: NextMode = 'strict'): Promise<RecurringView> {
     const { venue, account } = await this.account(rule.owner);

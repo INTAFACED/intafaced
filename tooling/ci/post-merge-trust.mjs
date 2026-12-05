@@ -12,6 +12,10 @@
  *                                      already red before this job existed, or an issue closed by hand), open one
  *                                      naming the last green run and the commits since, if one is within 100 runs
  *   green                              close that check's issue when this commit includes every red it names
+ *   Customer Money browser checks only, on the break: start main-bisect.yml between the last green run's commit and this
+ *   one with the failed steps' Playwright configs (bisect-main.mjs BROWSER_CHECK), so the commit that broke it is found
+ *   and its revert opens with no hand, as a red CI's is (intafaced#13596). A failed step that runs no config (the build,
+ *   the browser) probes every config the workflow runs.
  *
  * Real-app journeys (per journey step; the run's own conclusion is its verdict against the baseline of steps not built
  * yet, tooling/ci/journey-verdict.mjs, and this job compares steps whatever that verdict is):
@@ -50,7 +54,7 @@
  */
 import { runJobs } from './run-jobs.mjs';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readReport } from './journey-verdict.mjs';
@@ -141,6 +145,60 @@ const OUTSIDE_CAUSES = {
 export const outsideCause = (check) => (OUTSIDE_CAUSES[check] ? ['', OUTSIDE_CAUSES[check]] : []);
 
 export const checkIssueTitle = (check) => `Broken on main: ${check}`;
+
+/** The whole-run check whose break is bisected and reverted, and the workflow its steps come from. */
+export const MONEY_CHECK = 'Customer Money browser checks';
+export const MONEY_WORKFLOW_FILE = '.github/workflows/customer-money-browser.yml';
+
+/** Each step of the money check's workflow that runs one Playwright config, step name -> config path. Pure. */
+export function browserCheckSteps(workflowText) {
+  const steps = new Map();
+  let name = null;
+  for (const line of String(workflowText).split('\n')) {
+    const n = /^\s*- name:\s*(.+?)\s*$/.exec(line);
+    if (n) {
+      name = n[1].replace(/^(['"])(.*)\1$/, '$2');
+      continue;
+    }
+    const r = /^\s*run:\s*pnpm exec playwright test --config (\S+)\s*$/.exec(line);
+    if (r && name) steps.set(name, r[1]);
+  }
+  return steps;
+}
+
+/**
+ * The configs a red money run is bisected on: its failed steps' configs. When a failed step runs no config (the build,
+ * the browser, the install) or no step is marked failed (a time limit), every config the workflow runs: the probe builds
+ * first, so a build break is found too. `jobs` the run's latest jobs with their steps. Pure.
+ */
+export function failingBrowserChecks(jobs, steps) {
+  const all = [...new Set(steps.values())];
+  const failed = (jobs ?? []).flatMap((j) => (j.steps ?? []).filter((s) => s.conclusion === 'failure').map((s) => s.name));
+  const named = failed.map((n) => steps.get(n));
+  return failed.length && named.every(Boolean) ? [...new Set(named)] : all;
+}
+
+/** main-bisect.yml's dispatch for a money break between `good` and `bad`. Pure. */
+export const moneyBisectDispatch = ({ good, bad, configs, runId }) => ({
+  ref: 'main',
+  inputs: { good, bad, tests: configs.join('\n'), red_run: String(runId) },
+});
+
+/** Start the bisect of a money break, which opens the culprit's revert (main-bisect.yml revert-open). Says what it did. */
+async function startMoneyBisect({ repo, runId, sha }, good) {
+  const steps = browserCheckSteps(readFileSync(MONEY_WORKFLOW_FILE, 'utf8'));
+  const jobs = await runJobs(`/repos/${repo}/actions/runs/${runId}/jobs?filter=latest`, async (p) => (await gh('GET', p)).json);
+  const configs = failingBrowserChecks(jobs, steps);
+  if (!configs.length) return `bisect not started: ${MONEY_WORKFLOW_FILE} runs no Playwright config`;
+  const r = await gh(
+    'POST',
+    `/repos/${repo}/actions/workflows/main-bisect.yml/dispatches`,
+    moneyBisectDispatch({ good, bad: sha, configs, runId }),
+  );
+  return [204, 0].includes(r.status)
+    ? `bisect started between ${good.slice(0, 10)} and ${sha.slice(0, 10)} on ${configs.join(', ')}`
+    : `bisect not started: HTTP ${r.status}`;
+}
 export const timeLimitIssueTitle = (check) => `Broken on main: ${check} (time limit)`;
 export const journeyIssueTitle = (journey) => `Journey broken on main: ${journey}`;
 export const setAsideIssueTitle = (row) => `Set aside on main until ${String(row.until).slice(0, 10)}: ${row.step.replace('#', ' #')}`;
@@ -601,10 +659,14 @@ async function wholeRunCheck(ctx) {
       '',
       ...breakingCommitLines(commits, url),
       ...outsideCause(name),
+      ...(name === MONEY_CHECK
+        ? ['', 'Main bisect searches these commits for the one that broke it and opens its revert, which merges by itself.']
+        : []),
       '',
       '_Opened by tooling/ci/post-merge-trust.mjs. Nothing is skipped or blocked; fix or revert the commit._',
     ].join('\n');
     console.log(await upsertIssue(repo, checkIssueTitle(name), body, ISSUE_LABELS.break));
+    if (name === MONEY_CHECK) console.log(await startMoneyBisect(ctx, prev.head_sha));
     return;
   }
   if (action === 'still-red') {

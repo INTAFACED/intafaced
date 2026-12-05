@@ -211,6 +211,28 @@ const byId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id
 const press = (el: Element) => act(() => (el as HTMLElement).click());
 
 describe('the perp chart panel', () => {
+  it('names every line it draws for the account in a list a screen reader and the journeys read, each once; privacy mode hides them (J-charts-desk-25 #1)', () => {
+    const lines = [
+      { price: '61000', side: 'buy' as const, tone: 'neutral' as const, title: 'Long 0.5 +12.00' },
+      { price: '58000', side: 'sell' as const, tone: 'down' as const, title: 'Stop market sell 0.2' },
+    ];
+    const orderLines = [{ price: '64000', side: 'sell' as const, tone: 'up' as const, title: 'Take profit sell 0.2' }];
+    draw(layers({ lines, orderLines }));
+    const listed = [...host.querySelectorAll('[data-testid="chart-account-line"]')].map((li) => [
+      li.getAttribute('data-price'),
+      li.getAttribute('data-tone'),
+      li.textContent,
+    ]);
+    expect(listed).toEqual([
+      ['61000', 'neutral', 'Long 0.5 +12.00 at 61,000'],
+      ['58000', 'down', 'Stop market sell 0.2 at 58,000'],
+      ['64000', 'up', 'Take profit sell 0.2 at 64,000'],
+    ]);
+    expect(byId('chart-account-lines').getAttribute('aria-label')).toBe('Your position and orders on this chart');
+    draw(layers({ lines, orderLines }), true);
+    expect(host.querySelector('[data-testid="chart-account-lines"]')).toBeNull();
+  });
+
   it("heads the panel with the venue's last price and the venue's own 24h change, the markets list's, named 24h", () => {
     dayTicker = { symbol: 'BTC-PERP', last: '58847', mark: '58847', change: '-3813', changePct: '-0.0608' };
     draw(layers());
@@ -286,6 +308,26 @@ describe('the perp chart panel', () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
+  it("the book's Long limit key fills a buy at the best ask it shows, with the ladder's size; nothing goes to the venue (#13287)", () => {
+    const l = layers();
+    draw(l);
+    expect(byId('perps-book-long-limit-price').textContent).toBe('60,031');
+    press(byId('perps-book-long-limit'));
+    expect(l.toTicket).toHaveBeenLastCalledWith('buy', { price: '60031', size: '0.01' });
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('with the book unread the Long limit key is disabled, says why, and fills nothing', () => {
+    delete reads['venue-book:BTC-PERP'];
+    const l = layers();
+    draw(l);
+    const key = byId('perps-book-long-limit') as HTMLButtonElement;
+    expect(key.disabled).toBe(true);
+    expect(key.title).toBe('No limit price: the book is not read from the venue');
+    press(key);
+    expect(l.toTicket).not.toHaveBeenCalled();
+  });
+
   it('the size stepper between Long and Short steps by the lot and never below one lot', () => {
     const l = layers();
     draw(l);
@@ -302,7 +344,7 @@ describe('the perp chart panel', () => {
     expect(size().value).toBe('0.02');
     // It sits between the two side keys, as the ladder's order row draws it.
     const row = [...byId('perps-book-sides').children].map((c) => c.getAttribute('data-testid'));
-    expect(row).toEqual(['perps-book-long', 'perps-book-size', 'perps-book-short']);
+    expect(row).toEqual(['perps-book-long', 'perps-book-size', 'perps-book-short', 'perps-book-long-limit']);
     press(host.querySelector<HTMLElement>('[data-testid="perps-book-price"] button')!);
     expect(l.toTicket).toHaveBeenLastCalledWith('buy', { price: '60040', size: '0.02' });
     // A half-typed size steps from nothing, to one lot, and never throws.
