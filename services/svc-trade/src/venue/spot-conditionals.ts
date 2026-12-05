@@ -859,7 +859,7 @@ export class VenueSpotConditionals {
     }
     for (const from of ['open', 'placing', 'entry'] as const) {
       if (row.status === from && (await this.deps.store.move(row.id, from, 'cancelling', at, { cancelReason: 'cancelled' }))) {
-        await this.finishCancel({ ...row, status: 'cancelling' });
+        if (from !== 'placing') await this.finishCancel({ ...row, status: 'cancelling' });
         return this.view((await this.deps.store.get(principal.userId, id))!, new Map());
       }
     }
@@ -937,7 +937,8 @@ export class VenueSpotConditionals {
           const exitSide = row.kind === 'bracket' ? other(row.side) : row.side;
           const crossed = exitSide === 'sell' ? compare(last, row.triggerPrice) <= 0 : compare(last, row.triggerPrice) >= 0;
           if (!crossed) continue;
-          if (!(await this.deps.store.move(row.id, row.status, 'firing', this.deps.now()))) continue;
+          const claim = { whilePriced: { trigger: row.triggerPrice, limit: row.limitPrice } };
+          if (!(await this.deps.store.move(row.id, row.status, 'firing', this.deps.now(), claim))) continue;
           fired += 1;
           await this.fire({ ...row, status: 'firing' });
         }
@@ -1071,7 +1072,11 @@ export class VenueSpotConditionals {
       return;
     }
     // A linked close is sent once and is then an order of its own; an OCO's pair is open.
-    await this.deps.store.move(row.id, 'placing', row.kind === 'oto' ? 'fired' : 'open', at, row.kind === 'oto' ? { firedAt: at } : {});
+    if (await this.deps.store.move(row.id, 'placing', row.kind === 'oto' ? 'fired' : 'open', at, row.kind === 'oto' ? { firedAt: at } : {}))
+      return;
+    const now = await this.deps.store.get(row.userId, row.id);
+    if ((now?.status === 'cancelling' || now?.status === 'cancelled') && (result.order === null || !VENUE_ORDER_FINAL[result.order.status]))
+      await this.cancelOnVenue(row, this.exitKey(row));
   }
 
   /** The cancel the person asked for, finished on the venue: whatever rests there for this order is cancelled. */
