@@ -91,10 +91,6 @@
   color: color-mix(in srgb, var(--lit-text-2) 76%, var(--lit-text-3));
   cursor: pointer;
 }
-:where(.pd) .lo-close:hover {
-  background: var(--lit-solid-bg-raised);
-  color: var(--lit-text-1);
-}
 :where(.pd) .lo-btn {
   display: inline-flex;
   align-items: center;
@@ -110,9 +106,6 @@
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-}
-:where(.pd) .lo-btn:hover {
-  background: color-mix(in srgb, var(--lit-text-1) 7%, var(--lit-solid-bg-raised));
 }
 :where(.pd) .lo-menu-sub {
   color: var(--lo-muted);
@@ -163,9 +156,6 @@
   font-size: 0.9286rem;
   text-align: start;
   cursor: pointer;
-}
-:where(.pd) .lo-nav-btn:hover {
-  color: var(--lo-text);
 }
 :where(.pd) .lo-nav-btn.is-active {
   background: color-mix(in srgb, var(--lit-text-1) 4%, var(--lit-solid-bg-raised));
@@ -237,9 +227,6 @@
   font-weight: 600;
   cursor: pointer;
 }
-:where(.pd) .lo-reset:hover {
-  background: color-mix(in srgb, var(--lit-text-1) 7%, var(--lit-solid-bg-raised));
-}
 :where(.pd) .lo-select-wrap {
   position: relative;
   display: inline-flex;
@@ -263,9 +250,6 @@
   -webkit-appearance: none;
   cursor: pointer;
   outline: none;
-}
-.pd .lo-select-wrap > select:hover {
-  background: color-mix(in srgb, var(--lit-text-1) 4%, var(--lit-solid-bg-raised));
 }
 .pd .lo-select-wrap > select:focus {
   border-color: color-mix(in srgb, var(--lit-text-1) 7%, var(--lit-line-strong));
@@ -338,9 +322,6 @@
   border-radius: 0.2857rem;
   background: var(--lit-solid-bg-raised);
   cursor: pointer;
-}
-.pd input.lo-check:hover {
-  border-color: color-mix(in srgb, var(--lit-text-1) 13%, var(--lit-line-strong));
 }
 .pd input.lo-check:checked {
   border-color: var(--lit-text-1);
@@ -424,10 +405,6 @@
   cursor: pointer;
   overflow: hidden;
 }
-:where(.pd) .lo-preset-card:hover {
-  border-color: color-mix(in srgb, var(--lit-line-strong) 89%, var(--lit-line));
-  background: color-mix(in srgb, var(--lit-solid-bg-raised) 82%, var(--lit-solid-bg));
-}
 :where(.pd) .lo-preset-title {
   display: block;
   margin-block: 0 0.5714rem;
@@ -473,10 +450,6 @@
   text-align: start;
   cursor: pointer;
   overflow: hidden;
-}
-:where(.pd) .lo-widget-card:hover {
-  border-color: color-mix(in srgb, var(--lit-line-strong) 89%, var(--lit-line));
-  background: color-mix(in srgb, var(--lit-solid-bg-raised) 82%, var(--lit-solid-bg));
 }
 :where(.pd) .lo-widget-title {
   display: block;
@@ -529,9 +502,6 @@
   font-size: 0.9286rem;
   font-weight: 700;
   cursor: pointer;
-}
-:where(.pd) .lo-alerts-new:hover {
-  color: var(--lit-text-1);
 }
 :where(.pd) .lo-plus-tiny svg {
   width: 0.8571rem;
@@ -619,9 +589,6 @@
   font: inherit;
   font-size: 0.9286rem;
   cursor: pointer;
-}
-:where(.pd) .lo-tab:hover {
-  color: var(--lo-soft);
 }
 :where(.pd) .lo-tab[aria-selected='true'] {
   color: var(--lo-text);
@@ -738,9 +705,6 @@
   background: color-mix(in srgb, var(--lit-text-1) 10%, var(--lit-solid-bg-raised));
   color: var(--lit-text-1);
 }
-:where(.pd) .lo-alert-cancel:hover {
-  background: color-mix(in srgb, var(--lit-text-1) 16%, var(--lit-solid-bg-raised));
-}
 :where(.pd) .lo-alert-save {
   height: 2.1429rem;
   padding: 0 1rem;
@@ -748,9 +712,6 @@
   border-radius: 0.4286rem;
   background: color-mix(in srgb, var(--lit-text-1) 90%, var(--lit-solid-bg-raised));
   color: var(--lit-page);
-}
-:where(.pd) .lo-alert-save:hover {
-  background: var(--lit-text-1);
 }
 @media (max-width: 720px) {
   :where(.pd) .lo-settings-nav {
@@ -1190,6 +1151,36 @@
   }
   .pd .lo-ticket .lo-drag {
     visibility: hidden;
+  }
+  /* Its × and its foot (the estimate, Clear and Review) stay whole in view from the moment it opens, with a keyboard up
+     too; only what lies between them scrolls (issue 13370). The ticket's own box gives its rows to the panel's column,
+     so the foot, the column's last item, rests on the sheet's lower edge over whatever scrolls under it, and at the end
+     of the scroll the column's last section ends just above it. */
+  .pd .lo-ticket {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .pd .lo-ticket > :is(.lo-ticket-top, .lo-ticket-title) {
+    flex: none;
+  }
+  .pd .lo-ticket > .lo-ticket-fields {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .pd .lo-ticket [data-testid='perps-ticket'] [data-testid='venue-ticket'] {
+    display: contents;
+  }
+  .pd .lo-ticket [data-testid='perps-ticket'] .xd-ticket-go {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+    order: 1;
+    padding-block: 0.5rem;
+    background: var(--lit-glass-bg);
+    backdrop-filter: var(--lit-glass-blur);
   }
   .pd .lo-presets {
     inset-inline-start: 0.5rem;

@@ -121,7 +121,7 @@ describe('the perp desk’s settings menu', () => {
       ['Jump to layout', 'Option or Alt 1–8'],
       ['New layout', 'Option or Alt N'],
       ['Switch panel', 'Shift ↑ ↓ ← →'],
-      ['Search', '/'],
+      ['Search', '/ Ctrl or ⌘ K'],
       ['Open Settings', ','],
       ['Open or close these shortcuts', 'Ctrl or ⌘ /'],
       ['Close a menu or dialog', 'Esc'],
@@ -154,6 +154,42 @@ describe('the perp desk’s settings menu', () => {
     ]);
     act(() => q<HTMLButtonElement>('[aria-label="Close keyboard shortcuts"]')!.click());
     expect(testId('perps-shortcuts')).toBeNull();
+  });
+
+  it('Up, Down, Home and End move between the shortcuts’ groups, and only the chosen group is a Tab stop', () => {
+    draw();
+    openMenu();
+    act(() => testId('perps-menu-shortcuts')!.click());
+    const tabs = () => [...testId('perps-shortcuts')!.querySelectorAll<HTMLElement>('[role="tab"]')];
+    const press = (key: string, held: KeyboardEventInit = {}) =>
+      act(
+        () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...held })),
+      );
+    /** The group's place in the list, once it is the one selected, focused and in the Tab order. */
+    const chosen = () => {
+      const at = tabs().findIndex((tab) => tab === document.activeElement);
+      expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(tabs().map((_, i) => String(i === at)));
+      expect(tabs().map((tab) => tab.tabIndex)).toEqual(tabs().map((_, i) => (i === at ? 0 : -1)));
+      return tabs()[at]?.textContent;
+    };
+    act(() => tabs()[0]!.focus());
+    expect(chosen()).toBe('General');
+    press('ArrowDown');
+    expect(chosen()).toBe('Trading');
+    press('ArrowUp');
+    expect(chosen()).toBe('General');
+    press('End');
+    expect(chosen()).toBe('Chart');
+    press('ArrowDown');
+    expect(chosen()).toBe('General');
+    press('ArrowUp');
+    expect(chosen()).toBe('Chart');
+    press('Home');
+    expect(chosen()).toBe('General');
+    // With Shift or Alt the arrows are the desk's own keys.
+    press('ArrowDown', { shiftKey: true });
+    press('ArrowRight', { altKey: true });
+    expect(chosen()).toBe('General');
   });
 
   it('Ctrl or ⌘ with / opens the shortcuts and closes them again', () => {
@@ -251,6 +287,13 @@ describe('the settings dialog', () => {
     await act(async () => undefined);
     expect(held.orders).toEqual({ perpetual: { timeInForce: 'IOC' }, spot: { timeInForce: 'ALO' } });
     draw();
+    const spotUnit = testId('perps-settings-unit-spot')!;
+    expect(listed(spotUnit)).toEqual(['Base asset', 'Dollars (quote currency)']);
+    choose(spotUnit, 'quote');
+    await act(async () => undefined);
+    expect(held.orders?.spot).toEqual({ timeInForce: 'ALO', sizeUnit: 'quote' });
+    draw();
+    expect(testId('perps-settings-unit-spot')!.dataset.value).toBe('quote');
     act(() => testId('perps-settings-orders-reset')!.click());
     await act(async () => undefined);
     expect(held).toEqual({ chart: { mode: 'line' } });
@@ -504,7 +547,7 @@ describe('the settings dialog’s Chart pages', () => {
     pick('candleBody');
     pick('candleBorder');
     pick('candleWick');
-    expect(held.chart).toMatchObject({ candleBody: false, candleBorder: true, candleWick: false });
+    expect(held.chart).toMatchObject({ candleBody: false, candleBorder: false, candleWick: false });
     held = { chart: { ...held.chart, gridLines: false } };
     draw();
     expect(testId<HTMLFieldSetElement>('perps-settings-chart-gridMode')!.disabled).toBe(true);
@@ -521,7 +564,8 @@ describe('the settings dialog’s Chart pages', () => {
     expect(box('studyLastLine').disabled).toBe(true);
     act(() => sw('studyMarkers').click());
     draw();
-    expect(box('studyLastLabel').checked, 'the switch alone draws the label').toBe(true);
+    expect(box('studyLastLabel').checked, 'the switch alone draws no label: it starts off, as in the redesign (#13058)').toBe(false);
+    expect(box('compareName').checked, 'a compared market starts without its name on the label (#13058)').toBe(false);
     pick('studyLastLine');
     expect(held.chart).toMatchObject({ studyMarkers: true, studyLastLine: true });
     expect(sw('countdown').getAttribute('aria-checked')).toBe('false');
@@ -530,7 +574,7 @@ describe('the settings dialog’s Chart pages', () => {
     act(() => sw('mainMarkers').click());
     draw();
     expect(held.chart?.mainMarkers).toBe(false);
-    expect(sw('countdown').disabled).toBe(true);
+    expect(sw('countdown').disabled, 'the countdown is its own setting (#13058)').toBe(false);
     expect(box('mainPriceLine').disabled).toBe(true);
   });
 
@@ -549,7 +593,22 @@ describe('the settings dialog’s Chart pages', () => {
     expect(held.chart).toMatchObject({ stackLabels: false, openPositions: false, openOrders: false });
     draw();
     expect(box('orderKinds-market').disabled).toBe(true);
-    expect(testId<HTMLFieldSetElement>('perps-settings-chart-pnlUnit')!.disabled).toBe(true);
+    expect(testId<HTMLFieldSetElement>('perps-settings-chart-pnlUnit')!.disabled, 'always selectable (#13058)').toBe(false);
+    act(() => testId('perps-settings-chart-trading-reset')!.click());
+    expect(held.chart).toEqual({ gridLines: false });
+  });
+
+  it('Trading: option orders on the underlying are on by default; off is written to the account, Reset turns them back on', () => {
+    held = { chart: { gridLines: false } };
+    draw();
+    openChart('trading');
+    expect(sw('optionOrders').getAttribute('aria-checked')).toBe('true');
+    expect(document.body.textContent).toContain('Include option orders on underlying');
+    expect(document.body.textContent).not.toContain('There are no options here');
+    act(() => sw('optionOrders').click());
+    expect(held.chart).toEqual({ gridLines: false, optionOrders: false });
+    draw();
+    expect(sw('optionOrders').getAttribute('aria-checked')).toBe('false');
     act(() => testId('perps-settings-chart-trading-reset')!.click());
     expect(held.chart).toEqual({ gridLines: false });
   });

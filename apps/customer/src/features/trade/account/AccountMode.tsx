@@ -5,9 +5,10 @@ import { displayAmount, parseAmount, formatAmount } from '../../../shared/money'
 import { usePolled } from '../../protocol';
 import { draftId, keys, type AsOf, type VenueAccountMode, type VenueAccountModeRead, type VenueBalance } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { useTradingAddress, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
+import { keepsDraft, useTradingAddress, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { accountModeCopy } from './account-mode-copy';
 import { useBalance, useDeskView } from '../../../screens/trade/futures/desk-view';
+import { accountSheetHref } from '../../../screens/trade/perps/account-sheet-address';
 import { localeNumber, localeTime } from '@intafaced/i18n/display';
 
 /**
@@ -540,8 +541,8 @@ export function ActionLimitWarning({ venueName, venueId }: { venueName: string; 
  * A spot buy in standard mode that spot can't pay for (J-derivatives-29 #2 #3 #4 #11): spot's figure and what the buy
  * locks, as the venue reports them, and one signed move of the amount needed from perps; nothing is bought until it
  * lands. Once it lands, the venue's spot and perps figures before and after, and the same move may be sent again, which
- * moves nothing and shows the first result. With the mode not known, it is refused naming the unknown mode, and nothing
- * is signed.
+ * moves nothing and shows the first result; a later buy that spot is short of is offered its own move. With the mode not
+ * known, it is refused naming the unknown mode, and nothing is signed.
  */
 export function SpotShortOffer({
   owner,
@@ -561,12 +562,14 @@ export function SpotShortOffer({
   const balance = useBalance();
   const { hideBalances } = useDeskView();
   const { run } = useVenueActions(owner);
-  const [key] = useState(() => keys.spotPerpsMove(owner, 'perps_to_spot', draftId()));
+  const newKey = () => keys.spotPerpsMove(owner, 'perps_to_spot', draftId());
+  const [nextKey, setNextKey] = useState(newKey);
   const [sent, setSent] = useState<{
+    key: string;
     amount: string;
     result: ActionResult;
     before: { spot: string; perps: string };
-    after: { spot: string; perps: string } | null;
+    after: { spot: string; perps: string; asOf: string } | null;
     again: ActionResult | null;
   } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -574,13 +577,24 @@ export function SpotShortOffer({
   const figures = async () => {
     const read = await api.accountMode(owner);
     if (!read.ok || read.data.value.mode !== 'standard') return null;
-    return { spot: freeOf(read.data.value.spot, USDC), perps: freeOf(read.data.value.perps, USDC) };
+    return { spot: freeOf(read.data.value.spot, USDC), perps: freeOf(read.data.value.perps, USDC), asOf: read.data.asOf };
   };
-  const landed = sent !== null && sent.result.kind === 'outcome' && sent.result.outcome.accepted;
-  if (sent && landed) {
+  const landed = sent?.result.kind === 'outcome' && sent.result.outcome.accepted ? sent.result.outcome : null;
+  const readSinceLanded =
+    landed !== null &&
+    mode.state !== 'loading' &&
+    mode.asOf !== null &&
+    Date.parse(mode.asOf) >= Date.parse(sent?.after?.asOf ?? landed.asOf);
+  if (sent && landed && !(lock !== null && readSinceLanded)) {
     const send = async () => {
       setBusy(true);
-      const again = await run({ kind: 'spot_perps_transfer', direction: 'perps_to_spot', asset: USDC, amount: sent.amount, moveKey: key });
+      const again = await run({
+        kind: 'spot_perps_transfer',
+        direction: 'perps_to_spot',
+        asset: USDC,
+        amount: sent.amount,
+        moveKey: sent.key,
+      });
       setBusy(false);
       setSent({ ...sent, again });
       onLanded();
@@ -628,7 +642,7 @@ export function SpotShortOffer({
     return (
       <div role="alert" className="lt-refusal" data-testid="spot-short" data-state="perps-short">
         <p>{t('spotShortNoPerps', { free: balance(spotFree), lock, perps: balance(perpsFree) })}</p>
-        <ButtonLink tone="primary" href="/trade/account" data-testid="spot-short-fund">
+        <ButtonLink tone="primary" href={accountSheetHref('/trade/futures', true)} data-testid="spot-short-fund">
           {t('spotShortFund')}
         </ButtonLink>
       </div>
@@ -636,10 +650,11 @@ export function SpotShortOffer({
   const move = async () => {
     setBusy(true);
     const before = { spot: spotFree, perps: perpsFree };
-    const result = await run({ kind: 'spot_perps_transfer', direction: 'perps_to_spot', asset: USDC, amount: needed, moveKey: key });
+    const result = await run({ kind: 'spot_perps_transfer', direction: 'perps_to_spot', asset: USDC, amount: needed, moveKey: nextKey });
     const after = result.kind === 'outcome' && result.outcome.accepted ? await figures() : null;
     setBusy(false);
-    setSent({ amount: needed, result, before, after, again: null });
+    if (!keepsDraft(result)) setNextKey(newKey());
+    setSent({ key: nextKey, amount: needed, result, before, after, again: null });
     onLanded();
   };
   return (
@@ -648,7 +663,7 @@ export function SpotShortOffer({
       <Button tone="primary" data-testid="spot-short-move" disabled={busy} onClick={() => void move()}>
         {t('spotShortSign', { needed: balance(needed) })}
       </Button>
-      {sent ? <p data-testid="spot-short-result">{resultLine(t, sent.result, venueName)}</p> : null}
+      {sent && !landed ? <p data-testid="spot-short-result">{resultLine(t, sent.result, venueName)}</p> : null}
     </div>
   );
 }

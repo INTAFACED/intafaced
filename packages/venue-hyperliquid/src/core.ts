@@ -7,6 +7,7 @@ import {
   type UserVenueDescriptor,
   type VenueRefusalCode,
 } from '@intafaced/venue-contracts';
+import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
 import { HyperliquidMarketStream, type MarketStreamSocket } from './market-stream.js';
 import { HL_TESTNET_API_URL, assertTestnetUrl } from './signing.js';
 
@@ -73,7 +74,7 @@ const SLOW_READS = new Set(['meta', 'spotMeta', 'perpDexs']);
  * (`predictedFundings`), which is paid once an hour: an answer kept from before the hour turned is read again (`info`).
  */
 const HISTORY_READS = new Set(['historicalOrders', 'portfolio', 'predictedFundings']);
-const HOUR_MS = 3_600_000;
+export const HOUR_MS = 3_600_000;
 /**
  * An account's reads that change only by its own signed action of another kind than an order or a cancel: its fee
  * rates (`userFees`, by its volume over days), its builder approval (`maxBuilderFee`), its session keys (`extraAgents`)
@@ -237,6 +238,12 @@ export interface HyperliquidTestnetOptions {
    */
   readonly shareReads?: boolean;
   /**
+   * Whether the read being sent now is a journey's own (`isJourneyRead`, journey-read.ts): with `shareReads`, such a read
+   * is sent to the venue, never answered from a kept or streamed answer, so a recording run records the answer it got.
+   * Given by the venue server; the browser's wallet reads never mark a read.
+   */
+  readonly ownRead?: () => boolean;
+  /**
    * Take each viewed market's book, trades and candles from one WebSocket to the venue (`HyperliquidMarketStream`,
    * market-stream.ts) instead of REST, which weighs them against the machine's one IP. Only with `shareReads`. `true`
    * opens the platform's own WebSocket to the test network; tests pass their own `connect` and `every`.
@@ -298,6 +305,8 @@ export interface HlMarket {
   readonly szDecimals: number;
   readonly maxLeverage: number | null;
   readonly onlyIsolated: boolean;
+  /** A perpetual's margin tiers (`margin.ts`), or null where the listing names none. */
+  readonly marginTiers: readonly HlMarginTier[] | null;
   /** The HIP-3 DEX a perp is listed on and that DEX's own name for itself, or null on the main DEX and spot. */
   readonly dex: { readonly name: string; readonly fullName: string } | null;
 }
@@ -355,6 +364,7 @@ export abstract class HyperliquidCore {
   private marketsInFlight: Promise<MarketIndex> | null = null;
   private lastMissRefreshMs = Number.NEGATIVE_INFINITY;
   private readonly shareReads: boolean;
+  private readonly ownRead: () => boolean;
   /** Viewed markets' public reads from one WebSocket (`marketStream`), or null. */
   protected readonly marketStream: HyperliquidMarketStream | null;
   /** The HIP-3 perp DEXs listed beside the main one (`HyperliquidTestnetOptions.perpDexs`). */
@@ -425,6 +435,7 @@ export abstract class HyperliquidCore {
     if (!Number.isSafeInteger(chainId) || chainId <= 0) throw new Error(`wallet chain ${String(chainId)} is not a chain id`);
     this.chainId = chainId;
     this.shareReads = options.shareReads === true;
+    this.ownRead = options.ownRead ?? (() => false);
     const stream = options.marketStream;
     this.marketStream =
       this.shareReads && stream !== undefined
@@ -458,6 +469,7 @@ export abstract class HyperliquidCore {
    */
   protected async info(body: Record<string, Json>, { fresh = false }: { fresh?: boolean } = {}): Promise<Json> {
     if (!this.shareReads) return parseJson(await this.readOnce(body));
+    if (this.ownRead()) return parseJson(await this.readOnce(body, true));
     const streamed = this.marketStream?.answer(body);
     if (streamed !== undefined) {
       this.streamed(String(body.type));
@@ -716,6 +728,7 @@ export abstract class HyperliquidCore {
   private async readMarkets(): Promise<MarketIndex> {
     const [meta, spotMeta] = await Promise.all([this.info({ type: 'meta' }), this.info({ type: 'spotMeta' })]);
     const list: (HlMarket & { canonical: boolean })[] = [];
+    const tables = marginTablesOf(obj(meta, 'meta').marginTables);
     arr(obj(meta, 'meta').universe, 'meta.universe').forEach((entry, index) => {
       const u = obj(entry, 'meta.universe[]');
       if (u.isDelisted === true) return;
@@ -730,6 +743,7 @@ export abstract class HyperliquidCore {
         szDecimals: int(u.szDecimals, 'szDecimals'),
         maxLeverage: int(u.maxLeverage, 'maxLeverage'),
         onlyIsolated: u.onlyIsolated === true,
+        marginTiers: marginTiersOf(u, tables),
         dex: null,
         canonical: true,
       });
@@ -760,6 +774,7 @@ export abstract class HyperliquidCore {
         szDecimals: base.szDecimals,
         maxLeverage: null,
         onlyIsolated: false,
+        marginTiers: null,
         dex: null,
         canonical: pair.isCanonical === true,
       });
@@ -827,6 +842,7 @@ export abstract class HyperliquidCore {
     const both = arr(await this.info({ type: 'metaAndAssetCtxs', dex: name }), `metaAndAssetCtxs ${name}`);
     const ctxs = arr(both[1], `asset contexts ${name}`);
     const out: (HlMarket & { canonical: boolean })[] = [];
+    const tables = marginTablesOf(obj(both[0], `metaAndAssetCtxs ${name} meta`).marginTables);
     arr(obj(both[0], `metaAndAssetCtxs ${name} meta`).universe, `${name} universe`).forEach((entry, i) => {
       const u = obj(entry, `${name} universe[]`);
       if (u.isDelisted === true) return;
@@ -844,6 +860,7 @@ export abstract class HyperliquidCore {
         szDecimals: int(u.szDecimals, 'szDecimals'),
         maxLeverage: int(u.maxLeverage, 'maxLeverage'),
         onlyIsolated: u.onlyIsolated === true,
+        marginTiers: marginTiersOf(u, tables),
         dex: { name, fullName },
         canonical: true,
       });

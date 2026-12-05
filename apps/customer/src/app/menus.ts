@@ -1,5 +1,5 @@
 import type { Door } from './navigation';
-import { defaultDeskPair, findRoom, roomDescription, roomTitle, tradeTabHref } from './navigation';
+import { findRoom, roomDescription, roomTitle, tradeTabHref } from './navigation';
 import type { UiLocale } from '../shared/i18n';
 import { isHiddenPath } from './feature-registry';
 import { bankPath } from './rooms/money';
@@ -15,14 +15,10 @@ type PlainKey =
   | 'Trades, orders and transfers'
   | 'Profit and loss'
   | 'What your trades have made or lost'
-  | 'Trading account'
-  | 'Your trading money on your venue accounts beside your spending money at your partner bank, and moves between them'
+  | 'Trading workspace'
+  | 'Opens on the layout you used last'
   | 'Algo editor'
   | 'The strategy code editor, on sample data'
-  | 'Markets'
-  | 'Prices for every market'
-  | 'Spot'
-  | 'Charts, order book and orders'
   | 'Buy and sell'
   | 'Buy crypto in a few steps'
   | 'Convert'
@@ -118,19 +114,16 @@ export function tabSpecs(layoutMode: 'simple' | 'pro', signedIn = true): TabSpec
       href: tradeTabHref(layoutMode),
       icon: 'markets',
       items: [
-        { id: 'markets', href: '/trade', icon: 'markets', title: 'Markets', description: 'Prices for every market' },
-        { id: 'spot', href: `/trade/spot/${defaultDeskPair}`, icon: 'spot', title: 'Spot', description: 'Charts, order book and orders' },
+        {
+          id: 'workspace',
+          href: '/trade/futures',
+          icon: 'markets',
+          title: 'Trading workspace',
+          description: 'Opens on the layout you used last',
+        },
         { id: 'buy', href: '/trade/buy', icon: 'buy', title: 'Buy and sell', description: 'Buy crypto in a few steps' },
         { id: 'convert', href: '/trade/convert', icon: 'convert', title: 'Convert', description: 'Swap one asset for another' },
-        {
-          id: 'trading-account',
-          href: '/trade/futures?open=account',
-          icon: 'wallet',
-          title: 'Trading account',
-          description: 'Your trading money on your venue accounts beside your spending money at your partner bank, and moves between them',
-        },
         { id: 'margin', href: '/trade/margin', icon: 'margin', group: 'Advanced' },
-        { id: 'futures', href: '/trade/futures', icon: 'futures', group: 'Advanced' },
         { id: 'options', href: '/trade/options', icon: 'options', group: 'Advanced' },
         { id: 'copy', href: '/trade/copy', icon: 'user', group: 'Advanced' },
         { id: 'bots', href: '/trade/bots', icon: 'settings', group: 'Advanced' },

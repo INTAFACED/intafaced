@@ -3,6 +3,7 @@ import {
   VenueRefusalError,
   type AsOf,
   type MaybeKnown,
+  type PlaceUserOrderIntent,
   type UserVenueAccount,
   type UserVenueAccountMode,
   type VenueAccountMode,
@@ -34,6 +35,7 @@ import {
   type VenueCandle,
   type VenueCandleInterval,
   type VenuePrint,
+  type VenueFundingRow,
   type VenueFeeStatus,
   type VenueFeeTier,
   type VenueOrderStatus,
@@ -57,9 +59,11 @@ import {
   type HlBook,
   type HlBookLevel,
   type HlMarket,
+  HOUR_MS,
   type HyperliquidTestnetOptions,
   type Json,
 } from './core.js';
+import { heldPosition, liquidationAfterFill } from './margin.js';
 import {
   BUILDER_FEE_CAP_BPS,
   DEFAULT_MAX_OPEN_ORDERS,
@@ -68,7 +72,16 @@ import {
   unreadMarketTerms,
   type ReadMarketTerms,
 } from './market-terms.js';
-import { rateToBps, tenthsToBps, toUsdInt, unit, MAX_PRICE_SIG_FIGS, PERP_MAX_DECIMALS, SPOT_MAX_DECIMALS } from './wire.js';
+import {
+  markOfPosition,
+  rateToBps,
+  tenthsToBps,
+  toUsdInt,
+  unit,
+  MAX_PRICE_SIG_FIGS,
+  PERP_MAX_DECIMALS,
+  SPOT_MAX_DECIMALS,
+} from './wire.js';
 
 /** The share of an isolated position's value its margin never goes below by a removal: "0.1 * total_position_value". */
 const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
@@ -118,6 +131,11 @@ const HL_CANDLE_INTERVALS: ReadonlySet<VenueCandleInterval> = new Set([
 function mainDexOpenInterest(m: HlMarket, openInterests: ReadonlyMap<string, Amount>): UserVenueMarket['openInterest'] {
   const size = m.kind === 'perpetual' && m.dex === null ? openInterests.get(m.coin) : undefined;
   return size === undefined ? { known: false } : { known: true, value: { size, capSize: null } };
+}
+
+function firstChargeAfter(nowMs: number, publishedMs: number, intervalMs: number): Date {
+  const chargesSincePublished = Math.max(0, Math.floor((nowMs - publishedMs) / intervalMs) + 1);
+  return new Date(publishedMs + chargesSincePublished * intervalMs);
 }
 
 /** The zero address: every account with no volume of its own shares its fee schedule. */
@@ -173,6 +191,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         mark: known(m.kind === 'perpetual' ? marks.get(m.coin) : undefined),
         funding: known(m.kind === 'perpetual' ? fundings.get(m.coin) : undefined),
         openInterest: mainDexOpenInterest(m, openInterests),
+        marginTiers: known(m.marginTiers ?? undefined),
       };
       // What this adapter does not read from the venue: `market-terms.ts`, never here. Who listed a HIP-3 market is read
       // with the listing: the DEX's own name for itself (`perpDexs` fullName).
@@ -239,9 +258,11 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         const f = Array.isArray(own) && own[1] && typeof own[1] === 'object' && !Array.isArray(own[1]) ? own[1] : null;
         if (!f || typeof f.fundingRate !== 'string' || typeof f.nextFundingTime !== 'number' || typeof f.fundingIntervalHours !== 'number')
           continue;
+        if (f.fundingIntervalHours <= 0) continue;
         const rate = this.figure(() => amt(f.fundingRate, 'fundingRate'), `funding for ${row[0]}`);
         if (rate === undefined) continue;
-        fundings.set(row[0], { rate, intervalSeconds: f.fundingIntervalHours * 3600, nextFundingAt: new Date(f.nextFundingTime) });
+        const nextFundingAt = firstChargeAfter(this.clock().getTime(), f.nextFundingTime, f.fundingIntervalHours * HOUR_MS);
+        fundings.set(row[0], { rate, intervalSeconds: f.fundingIntervalHours * 3600, nextFundingAt });
       }
     }
     return { marks, fundings, openInterests };
@@ -409,8 +430,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
 
   /**
    * `UserVenue.perpetualPrices`: every listed perpetual's mark, oracle, previous-day price and 24h volumes from
-   * `metaAndAssetCtxs`, one read per DEX (the same answer `positions` reads its marks from, so the two share it). The
-   * contexts are indexed by that answer's own universe; a coin we do not list, or a context with no mark, is left out.
+   * `metaAndAssetCtxs`, one read per DEX. The contexts are indexed by that answer's own universe; a coin we do not list, or
+   * a context with no mark, is left out.
    */
   async perpetualPrices(): Promise<AsOf<readonly VenuePerpetualPrice[]>> {
     const { byCoin } = await this.loadMarkets();
@@ -488,6 +509,31 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     });
     rows.sort((x, y) => y.tradedAt.getTime() - x.tradedAt.getTime());
     return this.asOf(rows.slice(0, limit), rows[0]?.tradedAt.getTime());
+  }
+
+  /**
+   * `UserVenue.fundingHistory`: the funding the venue published on the perpetual `symbol` at each settled interval since
+   * `since` (`fundingHistory`), oldest first: `fundingRate` the period's signed rate, `premium` the period's premium as it
+   * published it. One page: the venue answers at most `FUNDING_PAGE_CAP` rows from `since`, so a window wider than that
+   * (some 20 days of hourly rows) ends early, never filled with rows of ours. `not_offered` for a spot market (it pays no funding),
+   * `unknown_market` for a symbol it does not list.
+   */
+  async fundingHistory(symbol: string, since: Date): Promise<AsOf<readonly VenueFundingRow[]>> {
+    const m = await this.market(symbol);
+    if (m.kind !== 'perpetual') throw refusal(this.venue.id, 'not_offered', `${symbol} is not a perpetual: it pays no funding`);
+    const sinceMs = since.getTime();
+    const rows = arr(await this.info({ type: 'fundingHistory', coin: m.coin, startTime: sinceMs }), 'fundingHistory').flatMap((raw) => {
+      const r = obj(raw, 'fundingHistory[]');
+      const at = int(r.time, 'funding time');
+      if (at < sinceMs) return [];
+      return {
+        fundingAt: new Date(at),
+        rate: amt(r.fundingRate, 'fundingRate'),
+        premium: typeof r.premium === 'string' ? amt(r.premium, 'premium') : null,
+      };
+    });
+    rows.sort((x, y) => x.fundingAt.getTime() - y.fundingAt.getTime());
+    return this.asOf(rows);
   }
 
   /**
@@ -609,9 +655,55 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         usedMargin: amt(summary.totalMarginUsed, 'totalMarginUsed'),
         maintenanceMargin: maintenance,
         marginRatio: compare(equity, ZERO) > 0 ? { known: true, value: div(maintenance, equity, 'ceil') } : { known: false },
+        crossAvailable: await this.crossAvailable(account, p),
       },
       typeof p.time === 'number' ? p.time : undefined,
     );
+  }
+
+  /**
+   * What the account's cross positions can lose before the venue liquidates them, beside `state`, the `clearinghouseState`
+   * they are in: their cross value less their maintenance requirement in standard mode; in a unified account, where spot
+   * USDC backs them, the venue's own figure for it (`tokenToAvailableAfterMaintenance`, USDC is token 0). Not known in
+   * portfolio margin, or when a read fails: it never holds up what it is shown beside.
+   */
+  protected async crossAvailable(account: UserVenueAccount, state: { [key: string]: Json }): Promise<MaybeKnown<Amount>> {
+    try {
+      const mode = await this.reportedMode(account);
+      if (mode === 'standard' && state.crossMarginSummary !== undefined) {
+        const value = amt(obj(state.crossMarginSummary, 'crossMarginSummary').accountValue, 'cross accountValue');
+        return { known: true, value: sub(value, amt(state.crossMaintenanceMarginUsed, 'crossMaintenanceMarginUsed')) };
+      }
+      if (mode === 'unified') {
+        const spot = obj(await this.info({ type: 'spotClearinghouseState', user: this.user(account) }), 'spotClearinghouseState');
+        const rows = Array.isArray(spot.tokenToAvailableAfterMaintenance) ? spot.tokenToAvailableAfterMaintenance : [];
+        const usdc = rows.find((row) => Array.isArray(row) && row[0] === 0);
+        if (Array.isArray(usdc)) return { known: true, value: amt(usdc[1], 'USDC available after maintenance') };
+      }
+    } catch (error) {
+      this.warn(`venue account: cross margin left not known: ${messageOf(error)}`);
+    }
+    return { known: false };
+  }
+
+  /** The liquidation price once the order has filled, or not known where the venue's answers lack a figure it rests on. */
+  protected async liquidationAfter(
+    account: UserVenueAccount,
+    m: HlMarket,
+    read: { intent: PlaceUserOrderIntent; state: { [key: string]: Json }; isolatedX: number | null; cost: Amount; fees: Amount },
+  ): Promise<MaybeKnown<Amount>> {
+    const { intent } = read;
+    const held = heldPosition(read.state, m.coin);
+    if (!m.marginTiers || !held) return { known: false };
+    const available: MaybeKnown<Amount> = read.isolatedX === null ? await this.crossAvailable(account, read.state) : { known: false };
+    if (read.isolatedX === null && !available.known) return { known: false };
+    return liquidationAfterFill({
+      tiers: m.marginTiers,
+      held,
+      order: { side: intent.side, amount: intent.amount, cost: read.cost, fees: read.fees, reduceOnly: intent.reduceOnly },
+      margin: available.known ? { mode: 'cross', available: available.value } : { mode: 'isolated', leverageX: read.isolatedX ?? 1 },
+      priceStep: unit(PERP_MAX_DECIMALS - m.szDecimals),
+    });
   }
 
   /**
@@ -972,45 +1064,31 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return this.asOf(list);
   }
 
+  /**
+   * Every open perpetual position, each row from one `clearinghouseState` answer: its mark is the one its
+   * `positionValue` and `unrealizedPnl` were worked out at (`markOfPosition`), so the result shown is the result at the
+   * mark shown. A mark read apart (`metaAndAssetCtxs`) is of another moment.
+   */
   async positions(account: UserVenueAccount): Promise<AsOf<readonly UserVenuePosition[]>> {
     const user = this.user(account);
-    const dexes = await this.perDex(async (dex) => {
-      const [state, ctxs] = await Promise.all([
-        this.info({ type: 'clearinghouseState', user, ...dex }),
-        this.info({ type: 'metaAndAssetCtxs', ...dex }),
-      ]);
-      // The mark comes from the same answer's own universe: its contexts are indexed by that list, not by a cached one.
-      const both = arr(ctxs, 'metaAndAssetCtxs');
-      const universe = arr(obj(both[0], 'metaAndAssetCtxs meta').universe, 'metaAndAssetCtxs universe');
-      const assetCtxs = arr(both[1], 'asset contexts');
-      const marks = new Map<string, Json>();
-      universe.forEach((u, i) => {
-        const ctx = assetCtxs[i];
-        if (ctx) marks.set(str(obj(u, 'universe entry').name, 'universe name'), ctx);
-      });
-      return { s: obj(state, 'clearinghouseState'), marks };
-    });
-    const markOf = (marks: Map<string, Json>, coin: string): Amount | null => {
-      const ctx = marks.get(coin);
-      return ctx ? amt(obj(ctx, 'asset ctx').markPx, 'markPx') : null;
-    };
-    const time = dexes[0]?.s.time;
+    const dexes = await this.perDex(async (dex) =>
+      obj(await this.info({ type: 'clearinghouseState', user, ...dex }), 'clearinghouseState'),
+    );
+    const time = dexes[0]?.time;
     const list: UserVenuePosition[] = [];
-    for (const { s: dexState, marks } of dexes)
+    for (const dexState of dexes)
       for (const ap of arr(dexState.assetPositions, 'assetPositions')) {
         const p = obj(obj(ap, 'assetPosition').position, 'position');
         const coin = str(p.coin, 'position coin');
         const szi = amt(p.szi, 'szi');
         if (szi === ZERO) continue;
         const leverage = obj(p.leverage, 'position leverage');
-        const mark = markOf(marks, coin);
-        if (mark === null) throw refusal(this.venue.id, 'venue_rejected', `no mark price reported for ${coin}`);
         list.push({
           symbol: await this.symbolOfCoin(coin),
           side: compare(szi, ZERO) > 0 ? 'long' : 'short',
           size: abs(szi),
           entryPrice: amt(p.entryPx, 'entryPx'),
-          markPrice: mark,
+          markPrice: markOfPosition(amt(p.positionValue, 'positionValue'), abs(szi)),
           unrealisedPnl: amt(p.unrealizedPnl, 'unrealizedPnl'),
           marginMode: leverage.type === 'isolated' ? 'isolated' : 'cross',
           margin: amt(p.marginUsed, 'marginUsed'),

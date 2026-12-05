@@ -72,7 +72,7 @@ const PAGE_KEYS: Record<ChartPage, { switches: readonly ChartSwitch[]; look: rea
     ],
   },
   'chart-data': { switches: ['showTime', 'showChange', 'timeScale'], look: [] },
-  'chart-trading': { switches: [], look: ['openOrders', 'orderKinds', 'openPositions', 'pnlUnit', 'stackLabels'] },
+  'chart-trading': { switches: [], look: ['openOrders', 'orderKinds', 'openPositions', 'pnlUnit', 'stackLabels', 'optionOrders'] },
 };
 
 const MODE_LABELS = { candles: 'Type candles', bars: 'Type bars', line: 'Type line', area: 'Type area' } as const;
@@ -493,7 +493,7 @@ function PricePage(parts: Parts) {
             { id: 'mainName', label: 'Name on label' },
           ]}
         />
-        <LookSwitchRow {...parts} id="countdown" label="Countdown" note="Countdown note" off={!mainMarkers || !chart.look.mainPriceLabel} />
+        <LookSwitchRow {...parts} id="countdown" label="Countdown" note="Countdown note" />
         <LookSwitchRow {...parts} id="compareMarkers" label="Compared markets" />
         <Checks
           {...parts}
@@ -543,7 +543,7 @@ function DataPage(parts: Parts) {
 
 function TradingPage(parts: Parts) {
   const { t, chart, look } = parts;
-  const { openOrders, openPositions, orderKinds } = chart.look;
+  const { openOrders, orderKinds } = chart.look;
   return (
     <>
       <div className="lo-settings-part">
@@ -571,9 +571,11 @@ function TradingPage(parts: Parts) {
           value={chart.look.pnlUnit}
           labels={PNL_LABELS}
           onPick={(pnlUnit) => look({ pnlUnit })}
-          disabled={!openPositions}
         />
         <LookSwitchRow {...parts} id="stackLabels" label="Stack labels" note="Stack labels note" />
+      </div>
+      <div className="lo-settings-part">
+        <LookSwitchRow {...parts} id="optionOrders" label="Option orders" note="Option orders note" />
       </div>
       <div className="lo-settings-part">
         <SwitchRow {...parts} id="orderButton" label="Order button" note="Order button note" drawn={false} />

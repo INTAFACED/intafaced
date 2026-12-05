@@ -4,9 +4,9 @@
  * menu and from the top bar's Hotkeys entry; its groups are a rail down its start, the chosen group's keys beside it. The full chart's view keys are `chart-keys.ts`; the drawing keys are the
  * drawing tools' own (`charts/drawings/useDrawings.ts`).
  */
-import { Fragment, useState } from 'react';
+import { Fragment, useState, type KeyboardEvent } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { Dialog } from '@intafaced/ui/lit/templates';
+import { Dialog, isRightToLeft, nextTabIndex, readingArrow } from '@intafaced/ui/lit/templates';
 import { perpsSettingsCopy } from './settings-copy';
 
 type Copy = ReturnType<typeof perpsSettingsCopy.useCopy>['t'];
@@ -47,7 +47,7 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
       note: 'Widgets note',
       keys: [
         { what: 'Key switch panel', ways: [['Shift', '↑'], ['↓'], ['←'], ['→']] },
-        { what: 'Key search', ways: [['/']] },
+        { what: 'Key search', ways: [['/'], [MOD, 'K']] },
       ],
     },
     {
@@ -111,6 +111,17 @@ const TABS: readonly { id: Tab; label: Key }[] = [
 export function ShortcutsDialog({ onClose, returnTo }: { onClose: () => void; returnTo?: () => HTMLElement | null }) {
   const { t } = perpsSettingsCopy.useCopy();
   const [tab, setTab] = useState<Tab>('general');
+  const moveTab = (event: KeyboardEvent<HTMLElement>) => {
+    const deskShortcut = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+    if (deskShortcut) return;
+    const list = event.currentTarget;
+    const at = TABS.findIndex((item) => item.id === tab);
+    const next = nextTabIndex(at, readingArrow(event.key, isRightToLeft(list)), TABS.length);
+    if (next === null) return;
+    event.preventDefault();
+    setTab(TABS[next]!.id);
+    list.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+  };
   return (
     <Dialog
       title={t('Shortcuts title')}
@@ -121,7 +132,7 @@ export function ShortcutsDialog({ onClose, returnTo }: { onClose: () => void; re
       data-testid="perps-shortcuts"
     >
       <div className="lo-shortcuts-body">
-        <div className="lo-tabs" role="tablist" aria-label={t('Shortcut groups')}>
+        <div className="lo-tabs" role="tablist" aria-label={t('Shortcut groups')} onKeyDown={moveTab}>
           {TABS.map((item) => (
             <Button
               key={item.id}
@@ -129,6 +140,7 @@ export function ShortcutsDialog({ onClose, returnTo }: { onClose: () => void; re
               className="lo-tab"
               role="tab"
               aria-selected={item.id === tab}
+              tabIndex={item.id === tab ? 0 : -1}
               data-testid={`perps-shortcuts-tab-${item.id}`}
               onClick={() => setTab(item.id)}
             >
