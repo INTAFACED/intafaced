@@ -293,6 +293,7 @@ const en = {
   groupActivitySent: '{wallet} sent',
   groupActivityReceived: '{wallet} received',
   groupActivityCall: 'Contract call',
+  groupActivityRawUnits: '{amount} base units of',
   groupActivityConfirmed: 'Confirmed',
   groupActivityFailed: 'Failed',
   hdr_tx: 'Transaction',

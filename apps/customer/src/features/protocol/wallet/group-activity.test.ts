@@ -15,7 +15,12 @@ const row = (hash: string, timestamp: number, direction: 'in' | 'out', amount: s
   revertReason: null,
   transfers: [{ token, from: direction === 'out' ? '0x1' : '0x2', to: direction === 'out' ? '0x2' : '0x1', amount, direction }],
 });
-const words = { sent: (w: string) => `${w} sent`, received: (w: string) => `${w} received`, call: 'Contract call' };
+const words = {
+  sent: (w: string) => `${w} sent`,
+  received: (w: string) => `${w} received`,
+  call: 'Contract call',
+  rawUnits: (amount: string) => `${amount} base units of`,
+};
 
 describe('groupActivityRows', () => {
   it('merges every wallet of the group, newest first, one row per transaction', () => {
