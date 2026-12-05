@@ -47,7 +47,7 @@ import { venueProtectCopy } from './venue-protect-copy';
 import { ticketSummary } from './ticket-summary';
 import { sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './value-size';
 import { centsUp, marginShortfall, openingShare, type OpeningOrder } from './margin-short';
-import { sizeFromRisk, type RiskFees, type RiskSize } from './risk-strip';
+import { lossInCents, sizeFromRisk, type RiskFees, type RiskSize } from './risk-strip';
 import { ChecklistSettings, ChecklistTicks } from './PreTradeChecklist';
 import { deviceStore, firstUnticked, holdsOrder, readChecklist, type Checklist } from './pre-trade-checklist';
 import { VenueSplitReview, type SplitReviewData } from './VenueSplitReview';
@@ -255,6 +255,7 @@ export function Ticket({
       minNotional: market.minOrderNotional ?? null,
     });
   const sized = fromRisk ? riskSized(side, entry) : null;
+  const lossShown = sized?.ok ? lossInCents(sized.lossAtStop, risk) : undefined;
   const sizeOf = (from: typeof sized) => (from ? (from.ok ? from.size : '') : typedSize);
   const value = unit === 'quote' && !fromRisk ? typedValue : null;
   const bought =
@@ -1023,7 +1024,7 @@ export function Ticket({
                   asset: market.quoteAsset,
                   stop: displayAmount(canonicalDecimal(stopLoss)),
                   lot: market.lotSize,
-                  loss: displayAmount(sized.lossAtStop),
+                  loss: displayAmount(lossShown),
                 })
               : riskSizeText(t, sized, market, side)}
           </p>
@@ -1391,7 +1392,7 @@ export function Ticket({
                       <dt>{t('Loss at stop')}</dt>
                       <dd className="lt-num" data-line="risk-loss" data-loss={review.plan.loss}>
                         {t('Loss at stop value', {
-                          loss: displayAmount(review.plan.loss),
+                          loss: displayAmount(lossInCents(review.plan.loss, review.plan.risk)),
                           risk: displayAmount(review.plan.risk),
                           stop: displayAmount(review.plan.stop),
                           asset: market.quoteAsset,
