@@ -319,18 +319,16 @@ describe('the futures order form before any wallet or session', () => {
     expect(form.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent).not.toContain('Margin at 41x');
   });
 
-  it('with a wallet but no live trading session, starting one comes first and the ticket cannot be sent', () => {
+  it('with a wallet but no live trading session, the ticket comes first and nothing is asked before an order', () => {
     world.owner = '0x1111111111111111111111111111111111111111';
     render();
     expect(host.querySelector('[data-testid="venue-ticket-preview"]')).toBeNull();
     const session = host.querySelector('[data-testid="venue-session"]');
     const ticket = host.querySelector('[data-testid="venue-ticket"]');
-    expect(session).not.toBeNull();
-    expect(ticket).not.toBeNull();
-    // The session panel sits before the ticket, and the ticket's Review waits for it.
-    expect(session!.compareDocumentPosition(ticket!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(ticket!.compareDocumentPosition(session!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.body.textContent).not.toContain('Let the desk place your orders');
     const review = [...ticket!.querySelectorAll('button')].find((b) => b.textContent === 'Review long');
-    expect(review?.disabled).toBe(true);
+    expect(review?.disabled).toBe(false);
   });
 
   it('with no account the venue names no rate of its own: the fee waits for review, never a guessed one', () => {

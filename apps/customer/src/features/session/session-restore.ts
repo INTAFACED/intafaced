@@ -585,6 +585,12 @@ export function createSessionController(
     },
     commit,
     clear,
+    /** Refresh at once, whatever the timer says: the next token carries what identity now says of the account. */
+    async renew(): Promise<void> {
+      if (!state.session) return;
+      disarm();
+      await silent(state.session);
+    },
     /**
      * A request on this token came back 401. A tab acting as a sub-account asks for it again (its session may have just
      * been rotated). A token past its own expiry by this tab's clock is a refresh the tab missed (it slept, so its timer

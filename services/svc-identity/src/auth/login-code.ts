@@ -2,17 +2,18 @@ import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { flowSubjectHash, type PasswordResetMail } from './password-reset.js';
+import { signUpTicketHash, type SignUpTicket } from './sign-up.js';
 import { checkMailSourceCap, lockMailSource, mailSourceHash, publishedSourceRateMax, recordMailSourceAttempt } from './mail-source-cap.js';
 
 /**
- * Sign-in with a one-time code by email instead of a password (I-signin-sessions-19 with the code rules of
- * I-signin-sessions-20).
+ * The one email door (I-signin-sessions-18, -19, with the code rules of I-signin-sessions-20): a one-time code by email
+ * signs an account in, or proves a new address before its account is made (J-identity-01 #4 and #5).
  *
  * `request` takes the email or handle the person typed and always answers `{ accepted, flowId, resendAfterSeconds }`.
- * An active account gets a six-digit code at its own address; an unknown name, or a frozen or closed account, gets a
- * `suppressed` flow whose code hash is of a value nobody holds, and only an unknown email address, and only when the
- * owner turned recovery notices on, gets a "no account" notice. Either way the same statements run (FLW-3), so the
- * answer says nothing about whether the account exists.
+ * An active account gets a six-digit code at its own address, and so does an email address no account has. An unknown
+ * handle, or a frozen or closed account, gets a `suppressed` flow whose code hash is of a value nobody holds. Either way
+ * the same statements run (FLW-3), so the answer says nothing about whether the account exists: only the code, read in
+ * the mailbox, does. A new address's right code makes no account; it opens a sign-up (`openSignUp`, sign-up.ts).
  *
  * `check` compares a code under the flow's row lock: a wrong one counts, and the owner's count locks the flow until it
  * expires. A right one is not spent here: the caller checks the second factor first (a code never signs in an account
@@ -22,6 +23,8 @@ import { checkMailSourceCap, lockMailSource, mailSourceHash, publishedSourceRate
 
 /** One day. Longer than that is not a sign-in code. */
 const MAX_TTL_SECONDS = 86_400;
+/** How long a proved new address may take over the details: an hour, then it proves itself again. */
+const MAX_SIGN_UP_SECONDS = 3_600;
 
 export type LoginCodeErrorCode =
   | 'auth.codes_unwired'
@@ -62,8 +65,6 @@ export interface LoginCodeDeps extends LoginCodePolicy {
   readonly mail: PasswordResetMail | undefined;
   /** HMAC key for the identifier and the code hash. Same key as the recovery flows. */
   readonly subjectKey: string | undefined;
-  /** Mail an unknown email address a notice. Off unless the owner turned recovery notices on. */
-  readonly notifyUnknown?: boolean | undefined;
   readonly now: () => Date;
   readonly log: { warn(obj: Record<string, unknown>, msg: string): void };
   readonly afterCommit?: (() => void | Promise<void>) | undefined;
@@ -150,6 +151,14 @@ const looksLikeEmail = (value: string) => /^[^\s@]+@[^\s@]+$/.test(value);
 const looksLikePhone = (value: string) => /^\+?[\d\s().-]{7,}$/.test(value) && /\d{6,}/.test(value.replace(/\D/g, ''));
 
 type Account = { id: string; email: string };
+/** Whose mailbox the flow's code goes to: an account's, a new address's, or nobody's. */
+type Mailbox = { readonly purpose: 'login-code' | 'signup-code'; readonly recipient: string };
+
+/** An email address no account of any state has: its code proves it, and a sign-up follows. */
+async function isNewAddress(sql: Queryable, identifier: string): Promise<boolean> {
+  const rows = await sql<Array<{ id: string }>>`SELECT id FROM users WHERE lower(email) = lower(${identifier}) LIMIT 1`;
+  return !rows[0] && looksLikeEmail(identifier);
+}
 
 /**
  * The active account this name signs in, or undefined. A frozen or closed account gets no code (FLW-4), and neither does
@@ -164,21 +173,19 @@ async function activeAccount(sql: Sql, identifier: string): Promise<Account | un
 }
 
 /**
- * One mail job for the flow: the code to the account, a notice to an unknown address (if on), else nothing sent. Its
- * time is the service clock's, because the resend interval and the per-name cap are counted from it.
+ * One mail job for the flow: the code to its mailbox, or a job that is never sent. Its time is the service clock's,
+ * because the resend interval and the per-name cap are counted from it.
  */
 async function queueMail(
   tx: Queryable,
   deps: LoginCodeDeps,
-  flow: { id: string; identifier: string; account: Account | undefined; code: string; expiresAt: Date },
+  flow: { id: string; identifier: string; mailbox: Mailbox | undefined; code: string; expiresAt: Date },
 ): Promise<void> {
-  const notice = !flow.account && deps.notifyUnknown === true && looksLikeEmail(flow.identifier);
-  const sendable = flow.account !== undefined || notice;
   await tx`
     INSERT INTO mail_outbox (flow_id, purpose, recipient, code, handle, expires_at, status, created_at)
     VALUES (
-      ${flow.id}, ${flow.account ? 'login-code' : 'login-no-account'}, ${flow.account?.email ?? flow.identifier},
-      ${flow.account ? flow.code : null}, NULL, ${flow.expiresAt}, ${sendable ? 'pending' : 'suppressed'}, ${deps.now()}
+      ${flow.id}, ${flow.mailbox?.purpose ?? 'login-code'}, ${flow.mailbox?.recipient ?? flow.identifier},
+      ${flow.mailbox ? flow.code : null}, NULL, ${flow.expiresAt}, ${flow.mailbox ? 'pending' : 'suppressed'}, ${deps.now()}
     )
   `;
 }
@@ -234,6 +241,12 @@ export async function requestLoginCode(
   const subjectHash = flowSubjectHash(budget.subjectKey, identifier);
   const sourceHash = mailSourceHash(budget.subjectKey, input.sourceIp);
   const account = await activeAccount(deps.sql, identifier);
+  const isNew = await isNewAddress(deps.sql, identifier);
+  const mailbox: Mailbox | undefined = account
+    ? { purpose: 'login-code', recipient: account.email }
+    : isNew
+      ? { purpose: 'signup-code', recipient: identifier }
+      : undefined;
   const code = newCode();
   const expiresAt = new Date(now.getTime() + budget.ttlSeconds * 1000);
   const since = new Date(now.getTime() - budget.requestWindowSeconds * 1000);
@@ -254,16 +267,16 @@ export async function requestLoginCode(
       if (!sourceCap.allowed) throw overSourceCap(sourceCap.retryAfterSeconds);
       const flow = await tx<Array<{ id: string }>>`
         INSERT INTO auth_flows (kind, subject_hash, user_id, code_hash, status, expires_at, created_at)
-        VALUES ('login_code', ${subjectHash}, ${account?.id ?? null}, ${'0'.repeat(64)}, ${account ? 'code_sent' : 'suppressed'}, ${expiresAt}, ${now})
+        VALUES ('login_code', ${subjectHash}, ${account?.id ?? null}, ${'0'.repeat(64)}, ${mailbox ? 'code_sent' : 'suppressed'}, ${expiresAt}, ${now})
         RETURNING id
       `;
       const id = flow[0]!.id;
-      // An unknown name's flow hashes a code nobody holds, so no guess can finish it.
+      // A flow with no mailbox hashes a code nobody holds, so no guess can finish it.
       await tx`
-        UPDATE auth_flows SET code_hash = ${codeHash(budget.subjectKey, id, account ? code : randomBytes(16).toString('hex'))}
+        UPDATE auth_flows SET code_hash = ${codeHash(budget.subjectKey, id, mailbox ? code : randomBytes(16).toString('hex'))}
         WHERE id = ${id}
       `;
-      await queueMail(tx, deps, { id, identifier, account, code, expiresAt });
+      await queueMail(tx, deps, { id, identifier, mailbox, code, expiresAt });
       await recordMailSourceAttempt(tx, { door: 'login_code', sourceHash, windowSeconds: budget.requestWindowSeconds, now });
       return id;
     },
@@ -351,28 +364,26 @@ export async function resendLoginCode(
       const expiresAt = new Date(
         Math.min(now.getTime() + budget.ttlSeconds * 1000, new Date(flow.created_at).getTime() + MAX_TTL_SECONDS * 1000),
       );
-      const live = flow.status === 'code_sent' && account !== undefined;
-      await tx`
-        UPDATE auth_flows
-        SET code_hash = ${codeHash(budget.subjectKey, flow.id, live ? code : randomBytes(16).toString('hex'))}, expires_at = ${expiresAt}
-        WHERE id = ${flow.id}
-      `;
-      // The unknown name's notice is not repeated: the job is written, and stays unsent, so the work is the same.
-      const recipient = live ? account : undefined;
       const prior = await tx<
         Array<{ recipient: string }>
       >`SELECT recipient FROM mail_outbox WHERE flow_id = ${flow.id} ORDER BY created_at LIMIT 1`;
-      await queueMail(
-        tx,
-        { ...deps, notifyUnknown: false },
-        {
-          id: flow.id,
-          identifier: prior[0]?.recipient ?? '',
-          account: recipient,
-          code,
-          expiresAt,
-        },
-      );
+      const identifier = prior[0]?.recipient ?? '';
+      // An address that got an account meanwhile is no longer new, so its sign-up code is not sent again.
+      const isNew = await isNewAddress(tx, identifier);
+      const mailbox: Mailbox | undefined =
+        flow.status !== 'code_sent'
+          ? undefined
+          : account
+            ? { purpose: 'login-code', recipient: account.email }
+            : flow.user_id === null && isNew
+              ? { purpose: 'signup-code', recipient: identifier }
+              : undefined;
+      await tx`
+        UPDATE auth_flows
+        SET code_hash = ${codeHash(budget.subjectKey, flow.id, mailbox ? code : randomBytes(16).toString('hex'))}, expires_at = ${expiresAt}
+        WHERE id = ${flow.id}
+      `;
+      await queueMail(tx, deps, { id: flow.id, identifier, mailbox, code, expiresAt });
       await recordMailSourceAttempt(tx, { door: 'login_code', sourceHash, windowSeconds: budget.requestWindowSeconds, now });
     },
     { isolation: 'read committed' },
@@ -384,41 +395,74 @@ export async function resendLoginCode(
 
 /**
  * Step 2a. Is this the flow's code? A wrong code counts and the owner's count locks the flow. A right code is NOT
- * spent: the caller still checks the second factor, then calls `consumeLoginCode`.
+ * spent: the caller still checks the second factor, then calls `consumeLoginCode`. `userId` is null for a new address,
+ * whose caller opens a sign-up instead (`openSignUp`).
  */
 export async function checkLoginCode(
   deps: LoginCodeDeps,
   input: { flowId: string; code: string },
-): Promise<{ userId: string; codeHash: string }> {
+): Promise<{ userId: string | null; codeHash: string }> {
   const budget = requireBudget(deps);
   const now = deps.now();
   // One locked read decides the count and the compare, so a burst of guesses is checked one at a time.
   const outcome = await transaction(
     deps.sql,
-    async (tx): Promise<{ userId: string; codeHash: string } | LoginCodeError> => {
+    async (tx): Promise<{ userId: string | null; codeHash: string } | LoginCodeError> => {
       const flow = await lockFlow(tx, input.flowId);
       if (flow && (flow.consumed_at || flow.status === 'consumed')) return new LoginCodeError(INVALID, 'auth.code_invalid');
       if (!flow || new Date(flow.expires_at) <= now) return new LoginCodeError(EXPIRED, 'auth.code_expired');
       if (flow.status === 'locked' || flow.attempts >= budget.maxAttempts) return tooMany(flow, now);
-      const presented = Buffer.from(codeHash(budget.subjectKey, flow.id, input.code.trim()), 'hex');
+      const presented = Buffer.from(codeHash(budget.subjectKey, flow.id, input.code.replace(/\s/g, '')), 'hex');
       const stored = Buffer.from(flow.code_hash, 'hex');
-      const right =
-        presented.length === stored.length && timingSafeEqual(presented, stored) && flow.status === 'code_sent' && flow.user_id !== null;
+      const right = presented.length === stored.length && timingSafeEqual(presented, stored) && flow.status === 'code_sent';
       if (!right) {
         const attempts = flow.attempts + 1;
         const lock = attempts >= budget.maxAttempts;
         await tx`UPDATE auth_flows SET attempts = ${attempts}, status = ${lock ? 'locked' : flow.status} WHERE id = ${flow.id}`;
         return lock ? tooMany(flow, now) : new LoginCodeError(INVALID, 'auth.code_invalid');
       }
+      if (flow.user_id === null) return { userId: null, codeHash: flow.code_hash };
       // The owner may have turned mailed codes off after this one was sent (I-account-lifecycle-07): it no longer signs in.
       const on = await tx<Array<{ id: string }>>`SELECT id FROM users WHERE id = ${flow.user_id} AND email_code_signin`;
       if (!on[0]) return new LoginCodeError(INVALID, 'auth.code_invalid');
-      return { userId: flow.user_id!, codeHash: flow.code_hash };
+      return { userId: flow.user_id, codeHash: flow.code_hash };
     },
     { isolation: 'read committed' },
   );
   if (outcome instanceof LoginCodeError) throw outcome;
   return outcome;
+}
+
+/**
+ * Step 2b for a new address: its right code is spent and a sign-up opens, in one transaction, so two right answers at once
+ * open one. The sign-up is a second flow (kind `signup`) for the same address, holding the hash of a ticket only this
+ * caller has; `finishSignUp` (sign-up.ts) makes the account from it.
+ */
+export async function openSignUp(deps: LoginCodeDeps, input: { flowId: string; codeHash: string }): Promise<SignUpTicket> {
+  const budget = requireBudget(deps);
+  const now = deps.now();
+  const ticket = randomBytes(32).toString('base64url');
+  const expiresAt = new Date(now.getTime() + MAX_SIGN_UP_SECONDS * 1000);
+  const flowId = await transaction(
+    deps.sql,
+    async (tx) => {
+      const spent = await tx<Array<{ subject_hash: string }>>`
+        UPDATE auth_flows SET status = 'consumed', consumed_at = ${now}
+        WHERE id = ${input.flowId} AND kind = 'login_code' AND status = 'code_sent' AND code_hash = ${input.codeHash}
+          AND user_id IS NULL AND consumed_at IS NULL AND expires_at > ${now}
+        RETURNING subject_hash
+      `;
+      if (!spent[0]) throw new LoginCodeError(INVALID, 'auth.code_invalid');
+      const opened = await tx<Array<{ id: string }>>`
+        INSERT INTO auth_flows (kind, subject_hash, user_id, code_hash, status, expires_at, created_at)
+        VALUES ('signup', ${spent[0].subject_hash}, NULL, ${signUpTicketHash(budget.subjectKey, ticket)}, 'code_sent', ${expiresAt}, ${now})
+        RETURNING id
+      `;
+      return opened[0]!.id;
+    },
+    { isolation: 'read committed' },
+  );
+  return { flowId, ticket };
 }
 
 /**

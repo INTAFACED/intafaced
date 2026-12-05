@@ -83,7 +83,7 @@ for (const [width, height] of DESK_SIZES) {
     for (const part of parts) expect(part.top, JSON.stringify({ title, part })).toBeGreaterThanOrEqual(title.bottom - 0.5);
   });
 
-  test(`desk at ${width}x${height}: a book size lowered under the venue's minimum says so on the ticket, before any review`, async ({
+  test(`desk at ${width}x${height}: a book size lowered under the venue's minimum, or a size typed under it, says so on the ticket, before any review`, async ({
     page,
   }) => {
     await prepareDesk(page, width, height);
@@ -100,8 +100,10 @@ for (const [width, height] of DESK_SIZES) {
       .or(page.getByTestId('perps-ticket'))
       .first();
     // 0.00016 BTC at 58,878 is 9.42048 USDC; the venue's smallest order is 10 USDC, 17 lots here.
-    await expect(ticket.getByTestId('venue-ticket-below-minimum')).toHaveText(
-      'Under the venue’s smallest order: 0.00017 BTC, which is 10.00926 USDC at this price.',
-    );
+    const under = 'Under the venue’s smallest order: 0.00017 BTC, which is 10.00926 USDC at this price.';
+    await expect(ticket.getByRole('alert').filter({ hasText: under })).toHaveText(`${under} Nothing was sent.`);
+    await expect(page.getByRole('dialog', { name: /Review/ })).toHaveCount(0);
+    await ticket.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill('0.00002');
+    await expect(ticket.getByTestId('venue-ticket-below-minimum')).toHaveText(under);
   });
 }

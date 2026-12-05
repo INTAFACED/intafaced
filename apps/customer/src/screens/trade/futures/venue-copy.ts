@@ -269,6 +269,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Label optional': 'Label (optional)',
   'Label bad': 'A label is up to 36 letters, digits and . _ : - with no spaces. Nothing was sent.',
   'Margin mismatch': 'Margin on {symbol} is posted in {settle}; {asset} cannot be used as its margin. Nothing was sent.',
+  'Add funds': 'Add funds',
   'Review long': 'Review long',
   'Review short': 'Review short',
   'Review open': 'Review: open {side}',

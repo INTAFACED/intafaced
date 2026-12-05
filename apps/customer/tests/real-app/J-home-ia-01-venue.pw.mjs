@@ -521,7 +521,7 @@ test(`the person's own INTAFACED wallet is a trading account on Home: a deposit 
     await page.setViewportSize({ width: size.width, height: size.height });
     await page.goto('/');
     const rows = page.locator('section[aria-labelledby="home-started-title"] [data-step]');
-    await expect(rows).toHaveCount(6);
+    await expect(rows).toHaveCount(5);
     await expect(rows.and(page.locator('[data-step="deposit"]'))).toHaveAttribute('data-status', 'done', { timeout: 30_000 });
     const open = page.getByTestId('home-open');
     await expect(open.locator('[data-state="none"]')).toHaveText(

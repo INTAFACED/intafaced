@@ -85,19 +85,11 @@ import {
   type FactorActor,
 } from './factor-gate.js';
 import { confirmEmail, confirmEmailCode, isEmailConfirmed, requestEmailConfirmation } from './email-confirmation.js';
-import {
-  confirmSignUp,
-  resendSignUp,
-  startSignUp,
-  type AccountType,
-  type SignUpAccepted,
-  type SignUpDeps,
-  type SignUpPolicy,
-  type SignUpStart,
-} from './sign-up.js';
+import { finishSignUp, type SignUpDeps, type SignUpDetails, type SignUpPolicy, type SignUpTicket } from './sign-up.js';
 import {
   checkLoginCode,
   consumeLoginCode,
+  openSignUp,
   requestLoginCode,
   resendLoginCode,
   type LoginCodeAccepted,
@@ -1059,7 +1051,7 @@ export class AuthService {
     this.emailConfirmNow = now;
   }
 
-  /** Owner numbers for sign-up (sign-up.ts). The mail port, the flow key and the clock are the recovery flows' own. */
+  /** Owner rules for sign-up (sign-up.ts). The flow key and the clock are the recovery flows' own. */
   useSignUpPolicy(policy: SignUpPolicy): void {
     this.signUpPolicy = policy;
   }
@@ -1067,53 +1059,36 @@ export class AuthService {
   private signUpPolicy: SignUpPolicy = {};
 
   private signUpDeps(): SignUpDeps {
-    return {
-      ...this.signUpPolicy,
-      sql: this.sql,
-      mail: this.passwordResetMail,
-      subjectKey: this.flowSubjectKey,
-      now: this.passwordResetNow,
-      log: this.log,
-      afterCommit: this.mailRelayTrigger,
-    };
+    return { ...this.signUpPolicy, sql: this.sql, subjectKey: this.flowSubjectKey, now: this.passwordResetNow, log: this.log };
   }
 
-  /** Sign-up step 1: eligibility, then a code by email. No account and no session yet. */
-  async signUpStart(input: SignUpStart): Promise<SignUpAccepted> {
-    return startSignUp(this.signUpDeps(), input);
-  }
-
-  /** Sign-up step 1b: a new code once the resend interval has passed. */
-  async signUpResend(input: { flowId: string; sourceIp?: string | undefined }): Promise<SignUpAccepted> {
-    return resendSignUp(this.signUpDeps(), input);
-  }
-
-  /** Sign-up step 2: the right code makes the account (email proved) and opens its first session. */
-  async signUpConfirm(input: {
-    flowId: string;
-    code: string;
+  /**
+   * Sign-up's last step: a proved new address gives its details, the account is made with its email proved, and `check`
+   * (the trading checks) runs before the first session is issued, so that session already carries what they cleared.
+   */
+  async signUpFinish<T>(input: {
+    ticket: SignUpTicket;
+    details: SignUpDetails;
+    check: (userId: string) => Promise<T>;
     device?: string;
     ip?: string;
     deviceKey?: string | null;
-    /** Throws to refuse the draft's address before any account is made (the invited-list gate). */
-    admit?: (email: string) => void;
-  }): Promise<{ session: SessionTokens; accountType: AccountType; referrerId: string | null }> {
-    // A code asked for before the list was switched off makes no account while it is off (J-identity-22 #1).
+  }): Promise<{ session: SessionTokens; checked: T }> {
     this.assertCountryListSet();
-    const { userId, draft } = await confirmSignUp(this.signUpDeps(), input, (tx, d) => {
-      input.admit?.(d.email);
-      return this.insertNewUser(tx, { handle: d.handle, email: d.email, password: '', region: d.country }, d.passwordHash);
-    });
+    const { userId, account } = await finishSignUp(this.signUpDeps(), input, (tx, a) =>
+      this.insertNewUser(tx, { handle: a.handle, email: a.email, password: '', region: a.country }, a.passwordHash),
+    );
+    const checked = await input.check(userId);
     const session = await this.finishRegistration(userId, {
-      handle: draft.handle,
-      email: draft.email,
+      handle: account.handle,
+      email: account.email,
       password: '',
-      region: draft.country,
+      region: account.country,
       ...(input.device ? { device: input.device } : {}),
       ...(input.ip ? { ip: input.ip } : {}),
       deviceKey: input.deviceKey ?? null,
     });
-    return { session, accountType: draft.accountType, referrerId: draft.referrerId };
+    return { session, checked };
   }
 
   /** Owner numbers for sign-in by a mailed code (login-code.ts). The mail port, the flow key and the clock are the recovery flows' own. */
@@ -1298,14 +1273,13 @@ export class AuthService {
       sql: this.sql,
       mail: this.passwordResetMail,
       subjectKey: this.flowSubjectKey,
-      notifyUnknown: this.resetNotifyUnknown,
       now: this.passwordResetNow,
       log: this.log,
       afterCommit: this.mailRelayTrigger,
     };
   }
 
-  /** Code sign-in step 1: the same answer for every name; an active account is mailed a code. */
+  /** Code sign-in step 1: the same answer for every name; an active account or a new address is mailed a code. */
   async loginCodeRequest(input: { identifier: string; sourceIp?: string | undefined }): Promise<LoginCodeAccepted> {
     this.assertCountryListSet();
     return requestLoginCode(this.loginCodeDeps(), input);
@@ -1319,7 +1293,7 @@ export class AuthService {
   /**
    * Code sign-in step 2. The right code proves the mailbox; an account with an authenticator still needs its code,
    * counted and checked as on password sign-in, and the mailed code stays unspent until that passes. The code is then
-   * spent with a compare-and-swap, so it opens one session at most.
+   * spent with a compare-and-swap, so it opens one session at most. A new address's code opens a sign-up instead.
    */
   async loginWithCode(input: {
     flowId: string;
@@ -1328,9 +1302,10 @@ export class AuthService {
     device?: string;
     ip?: string;
     deviceKey?: string | null;
-  }): Promise<SessionTokens> {
+  }): Promise<SessionTokens | { signUp: SignUpTicket }> {
     const deps = this.loginCodeDeps();
     const { userId, codeHash } = await checkLoginCode(deps, input);
+    if (userId === null) return { signUp: await openSignUp(deps, { flowId: input.flowId, codeHash }) };
     const [user] = SecondStepUserRow.array().parse(
       await this.sql`SELECT id, status, totp_secret, passkey_second_step, webauthn_creds FROM users WHERE id = ${userId}`,
     );

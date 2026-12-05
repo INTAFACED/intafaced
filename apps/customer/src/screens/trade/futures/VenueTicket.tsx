@@ -1,8 +1,8 @@
 /** The futures desk's venue ticket: direction, type, size (typed or from risk), leverage, exits, the pre-trade checklist and Review. */
-import { useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { limitTimeInForce, useBalance, useDeskView } from './desk-view';
 import { DecimalInput, Disclosure, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
-import { Button, Checkbox, Field, Segmented, Select, Switch, useToastIfAny } from '@intafaced/ui/lit';
+import { Button, ButtonLink, Checkbox, Field, Segmented, Select, Switch, useToastIfAny } from '@intafaced/ui/lit';
 import { useLocation } from '../../../app/location';
 import { accountSheetHref } from '../perps/account-sheet-address';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
@@ -39,6 +39,8 @@ import { ReviewDialog } from '../../../features/trade/venue/VenueReview';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { slippageLimit, valueOf, valuedAt } from '../desk/venue-desk';
+import { betaRooms } from '../../../app/beta-volt';
+import { useEmbeddedWalletAddress } from '../../../features/protocol';
 import { priceStepOf } from '../perps/price-step';
 import { useReveal } from '../../../shared/reveal';
 import { RoutedReview } from './VenueRoutes';
@@ -110,7 +112,7 @@ export function Ticket({
   resend,
   side,
   setSide,
-  disabled,
+  approval = null,
   handle,
 }: {
   status: VenueUp;
@@ -121,7 +123,8 @@ export function Ticket({
   resend: (intent: OrderIntent, opts: { venueId?: string }) => Promise<ActionResult>;
   side: 'buy' | 'sell';
   setSide: (s: 'buy' | 'sell') => void;
-  disabled: boolean;
+  /** What must be approved once before any order can be sent (the desk's trading session), asked only when an order is made. */
+  approval?: ((cancel: () => void) => ReactNode) | null;
   handle?: Ref<TicketHandle>;
 }) {
   const { t } = futuresVenueCopy.useCopy();
@@ -303,12 +306,16 @@ export function Ticket({
           minNotional: market.minOrderNotional ?? null,
         });
   const balance = useBalance();
+  const ownWallet = useEmbeddedWalletAddress();
   const marginPlusOpeningFee = summary?.margin != null && summary.fee !== null ? sumDecimals([summary.margin, summary.fee]) : null;
   const balances = account.balances.data?.value ?? null;
   const backing = marginAsset === market.quoteAsset ? (market.marginBalance ?? null) : marginAsset;
   const marginAssetTaken = (takenAssets(market) ?? [market.quoteAsset]).includes(marginAsset);
+  const emptyAccount = balances !== null && !balances.some((b) => /[1-9]/.test(b.total));
   const free =
-    !marginAssetTaken || balances === null || backing === null ? null : (balances.find((b) => b.asset === backing)?.free ?? null);
+    !marginAssetTaken || balances === null || backing === null
+      ? null
+      : (balances.find((b) => b.asset === backing)?.free ?? (emptyAccount ? '0' : null));
   const bestNow = best.data?.value ?? null;
   const short = marginShortfall({
     cost: marginPlusOpeningFee,
@@ -415,7 +422,7 @@ export function Ticket({
       setType('limit');
       setPrice(at);
       setPriceTyped(true);
-      if (!disabled) void openReview({ side: on, type: 'limit', price: at, size: given, sized: null, value: null });
+      void openReview({ side: on, type: 'limit', price: at, size: given, sized: null, value: null });
     },
     key(on, kind) {
       setSide(on);
@@ -429,7 +436,7 @@ export function Ticket({
         const bound = marketBound(on) ?? '';
         resetPrice(bound);
         const from = fromRisk ? riskSized(on, bound || null) : null;
-        if (!disabled) void openReview({ side: on, type: 'market', price: bound, size: sizeOf(from), sized: from, value });
+        void openReview({ side: on, type: 'market', price: bound, size: sizeOf(from), sized: from, value });
         return;
       }
       const at = bookPrice(on);
@@ -441,7 +448,7 @@ export function Ticket({
         return setProblem(t(missing));
       }
       const from = fromRisk ? riskSized(on, at) : null;
-      if (!disabled) void openReview({ side: on, type: 'limit', price: at, size: sizeOf(from), sized: from, value });
+      void openReview({ side: on, type: 'limit', price: at, size: sizeOf(from), sized: from, value });
     },
     focusSize() {
       document.getElementById(sizeId)?.focus();
@@ -833,6 +840,15 @@ export function Ticket({
     if (agent.ok && !agent.data.approved) await approveAgent();
   }
 
+  // "Let the desk place your orders": asked at the first order, never before it; the review follows once it is approved.
+  const asking =
+    approval && (review || routed || splitReview)
+      ? approval(() => {
+          setReview(null);
+          setRouted(null);
+          setSplitReview(null);
+        })
+      : null;
   const perp = review?.preview.value.perpetual ?? null;
   const reviewOpens: OpeningOrder | null = review
     ? { reduceOnly: review.intent.reduceOnly, side: review.intent.side, size: review.intent.amount, position: heldPosition }
@@ -890,6 +906,22 @@ export function Ticket({
         {slippageCap.known ? r('Slippage cap bps', { bps: slippageCap.value }) : r('Slippage cap unset')}
       </p>
     ) : null;
+  // An empty ticket on an account with nothing in it leads to the first deposit; the beta sends its own test funds.
+  const addFunds =
+    !betaRooms() && emptyAccount && heldPosition === undefined && typedSize.trim() === '' && typedValue.trim() === '' && risk.trim() === '';
+  const reviewKey = addFunds ? (
+    <ButtonLink
+      tone="primary"
+      href={ownWallet?.toLowerCase() === owner.toLowerCase() ? '/wallet/embedded' : '/wallet/venue'}
+      data-testid="venue-ticket-add-funds"
+    >
+      {t('Add funds')}
+    </ButtonLink>
+  ) : (
+    <Button tone="primary" disabled={short !== null} onClick={() => void openReview()}>
+      {side === 'buy' ? t('Review long') : t('Review short')}
+    </Button>
+  );
   const orderExtras = (
     <>
       <TextField label={t('Label optional')} aria-label={t('Label optional')} value={label} onChange={setLabel} />
@@ -1195,9 +1227,7 @@ export function Ticket({
           <Button tone="secondary" onClick={clearTicketKeepingSideAndType} data-testid="perps-ticket-clear">
             {t('Clear ticket')}
           </Button>
-          <Button tone="primary" disabled={disabled || short !== null} onClick={() => void openReview()}>
-            {side === 'buy' ? t('Review long') : t('Review short')}
-          </Button>
+          {reviewKey}
         </div>
       </div>
       {priceCorrected ? (
@@ -1253,7 +1283,8 @@ export function Ticket({
         </div>
       ) : null}
       <OutcomeLine result={review || routed || splitReview ? null : last} owner={owner} />
-      {splitReview ? (
+      {asking}
+      {splitReview && !asking ? (
         <VenueSplitReview
           data={splitReview}
           size={<SizeRows size={sumDecimals(splitReview.orders.map((o) => o.amount))} worth={splitOffer?.worth ?? null} market={market} />}
@@ -1272,7 +1303,7 @@ export function Ticket({
           }}
         />
       ) : null}
-      {routed ? (
+      {routed && !asking ? (
         <RoutedReview
           title={t('Review open', { side: routed.intent.side === 'buy' ? t('Long').toLowerCase() : t('Short').toLowerCase() })}
           route={routed.route}
@@ -1292,7 +1323,7 @@ export function Ticket({
           onClose={() => setRouted(null)}
         />
       ) : null}
-      {review ? (
+      {review && !asking ? (
         <ReviewDialog
           title={t('Review open', { side: review.intent.side === 'buy' ? t('Long').toLowerCase() : t('Short').toLowerCase() })}
           preview={review.preview}

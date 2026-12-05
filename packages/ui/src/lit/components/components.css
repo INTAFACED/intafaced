@@ -3807,11 +3807,12 @@ a.lit-button {
 [data-lit-ticket='dense'] [data-lit-part='fields'] > .lt-stack-tight:has(> .lit-button[aria-expanded]) {
   align-items: flex-start;
 }
-/* The foot's keys: bold, as wide as their words; a lone action sits at the end. */
+/* The foot's keys: bold, as wide as their words; a lone action sits at the end. The doubled class keeps an enabled
+   primary key bold too, above the app's primary key rule. */
 [data-lit-ticket='dense'] [data-lit-part='go'] > .lit-button {
   justify-self: end;
 }
-[data-lit-ticket='dense'] [data-lit-part='go'] .lit-button {
+[data-lit-ticket='dense'] [data-lit-part='go'] .lit-button.lit-button[data-tone] {
   font-weight: 700;
 }
 
