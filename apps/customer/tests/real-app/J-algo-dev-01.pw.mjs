@@ -760,8 +760,12 @@ test(`${J} #8 opens Charts and Orders and trades and presses Download CSV: the e
     const expectedY = H - Number(((value - bottom) * BigInt(H) * 1000n) / (top - bottom)) / 1000;
     expect(Math.abs(drawn[i][1] - expectedY), `y of point ${i} (equity ${stored.equity[i].equity})`).toBeLessThanOrEqual(1);
   });
-  expect(drawn[values.indexOf(top)][1], 'the highest equity is drawn at the top edge').toBe(0);
-  expect(drawn[values.indexOf(bottom)][1], 'the lowest equity is drawn at the bottom edge').toBe(H);
+  // Every point at the highest equity sits on the top edge, and every point at the lowest on the bottom edge.
+  const edgeYs = (edge) => drawn.filter((_, i) => values[i] === edge).map(([, y]) => y);
+  const peaks = edgeYs(top);
+  const troughs = edgeYs(bottom);
+  expect(peaks, 'every highest-equity point is drawn at the top edge').toEqual(peaks.map(() => 0));
+  expect(troughs, 'every lowest-equity point is drawn at the bottom edge').toEqual(troughs.map(() => H));
   // One marker per fill, in order, with its side, on the curve's point for the bar it filled on: a triangle whose tip
   // (the vertex off the other two's line) sits straight above that point for a buy and straight below it for a sell.
   const markers = await result
