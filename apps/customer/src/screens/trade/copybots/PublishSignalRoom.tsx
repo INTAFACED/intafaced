@@ -55,10 +55,10 @@ function PublishVettingNote({ vetting }: { vetting: SignalVetting }) {
   const { t } = roomCopy.useCopy();
   return (
     <InfoNote>
-      {t('Vetting passed on {date}: verification {tier}, {fills} trades of your own (needed {minTier} and {minFills}).', {
+      {t('Vetting passed', {
         date: day(vetting.passedAt),
         tier: tierWords(vetting.tierSeen),
-        fills: String(vetting.fillsSeen),
+        count: String(vetting.fillsSeen),
         minTier: tierWords(vetting.minTier),
         minFills: String(vetting.minFills),
       })}

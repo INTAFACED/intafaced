@@ -228,7 +228,11 @@ function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; 
       {journal ? (
         <>
           <p className="pdl-note">
-            {t('Trades bound', { max: TRADE_JOURNAL_MAX_TRADES, days: TRADE_JOURNAL_MAX_DAYS })} <TestMark test={journal.venue.test} />
+            {t('Trades bound', {
+              trades: t('Trades bound trades', { count: TRADE_JOURNAL_MAX_TRADES }),
+              days: t('Trades bound days', { count: TRADE_JOURNAL_MAX_DAYS }),
+            })}{' '}
+            <TestMark test={journal.venue.test} />
           </p>
           <Table
             caption={t('Closed trades')}
