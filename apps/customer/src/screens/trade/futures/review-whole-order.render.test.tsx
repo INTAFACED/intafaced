@@ -5,6 +5,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chooseType, ticketField } from './ticket.test-util';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
@@ -184,10 +185,8 @@ function render(status: VenueUp = STATUS) {
 }
 
 const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
-const field = (label: string) => ticket().querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
 const button = (scope: HTMLElement, text: string) =>
   [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!;
-const typesGroup = () => ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
 const review = () => document.querySelector<HTMLElement>('[data-testid="venue-review"]');
 const splitReview = () => document.querySelector<HTMLElement>('[data-testid="venue-split-review"]');
 const offer = () => host.querySelector<HTMLElement>('[data-testid="venue-split-offer"]');
@@ -208,9 +207,9 @@ async function press(b: HTMLButtonElement) {
 
 /** Limit, 58000, 0.01 under a mark of 90000: one order on BTC-PERP, or two on a market capped at 0.005 an order. */
 async function limitLong(size = '0.01') {
-  await press(button(typesGroup(), 'Limit'));
-  type(field('Price'), '58000');
-  type(field('Size (BTC)'), size);
+  await chooseType('Limit');
+  type(ticketField('Price'), '58000');
+  type(ticketField('Size (BTC)'), size);
 }
 const capped = () => (mockState.markets = [{ ...BTC, triggerSources: ['mark'], maxOrderQty: '0.005' }]);
 
@@ -229,7 +228,7 @@ describe('a split order never drops the stop loss or take profit typed (#12923 1
     capped();
     render({ ...STATUS, ordersPerAction: 3 });
     await limitLong();
-    type(field('Stop loss (optional)'), '56000');
+    type(ticketField('Stop loss (optional)'), '56000');
     await press(button(ticket(), 'Review long'));
     expect(offer()).toBeNull();
     const refusal = ticket().querySelector<HTMLElement>('[data-code="trade.venue.order_above_venue_max"]');
@@ -244,7 +243,7 @@ describe('a split order never drops the stop loss or take profit typed (#12923 1
     capped();
     render({ ...STATUS, ordersPerAction: 3 });
     await limitLong();
-    type(field('Take profit (optional)'), '95000');
+    type(ticketField('Take profit (optional)'), '95000');
     await press(button(ticket(), 'Review long'));
     expect(offer()).toBeNull();
     expect(ticket().textContent).toContain('a split order carries no stop loss or take profit');
@@ -254,9 +253,9 @@ describe('a split order never drops the stop loss or take profit typed (#12923 1
     capped();
     render({ ...STATUS, ordersPerAction: 3 });
     await limitLong();
-    type(field('Stop loss (optional)'), '56000');
+    type(ticketField('Stop loss (optional)'), '56000');
     await press(button(ticket(), 'Review long'));
-    type(field('Stop loss (optional)'), '');
+    type(ticketField('Stop loss (optional)'), '');
     await press(button(ticket(), 'Review long'));
     expect(button(offer()!, 'Place as 2 orders')).toBeDefined();
   });
@@ -302,8 +301,8 @@ describe('the review names the whole order it sends (#12923 3)', () => {
   it("a limit's review says its side, its price, and the stop and target it attaches", async () => {
     render();
     await limitLong();
-    type(field('Stop loss (optional)'), '56000');
-    type(field('Take profit (optional)'), '95000');
+    type(ticketField('Stop loss (optional)'), '56000');
+    type(ticketField('Take profit (optional)'), '95000');
     await press(button(ticket(), 'Review long'));
     const sheet = review()!;
     expect(row(sheet, 'side')?.textContent).toBe('Long');
@@ -314,8 +313,9 @@ describe('the review names the whole order it sends (#12923 3)', () => {
 
   it("a short's review says short, and a market order's names no limit price", async () => {
     render();
+    await chooseType('Market');
     await press(button(ticket(), 'Short'));
-    type(field('Size (BTC)'), '0.01');
+    type(ticketField('Size (BTC)'), '0.01');
     await press(button(ticket(), 'Review short'));
     const sheet = review()!;
     expect(row(sheet, 'side')?.textContent).toBe('Short');
@@ -326,7 +326,7 @@ describe('the review names the whole order it sends (#12923 3)', () => {
   it('a reduce-only review says its typed stop is not sent', async () => {
     render();
     await limitLong();
-    type(field('Stop loss (optional)'), '56000');
+    type(ticketField('Stop loss (optional)'), '56000');
     await act(async () => ticket().querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
     await press(button(ticket(), 'Review long'));
     expect(row(review()!, 'stop_loss')?.textContent).toBe('56000 USDC: not sent, a reduce-only order carries no stop loss or take profit');
@@ -340,9 +340,9 @@ describe('the review names the whole order it sends (#12923 3)', () => {
     });
     render();
     await limitLong();
-    type(field('Stop loss (optional)'), '56000');
+    type(ticketField('Stop loss (optional)'), '56000');
     await press(button(ticket(), 'Review long'));
-    type(field('Stop loss (optional)'), '50000');
+    type(ticketField('Stop loss (optional)'), '50000');
     await press(button(review()!, 'Open long'));
     await act(async () => {});
     expect(createProtection.mock.calls.map(([req]) => [req.kind, req.triggerPrice])).toEqual([['stop_loss', '56000']]);

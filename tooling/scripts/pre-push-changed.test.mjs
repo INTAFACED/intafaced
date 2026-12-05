@@ -133,6 +133,20 @@ test("each test check runs its package's own vitest from that package, with no p
   });
 });
 
+test("a test check's vitest takes the check's remaining limit per test and per hook, never under vitest's own 5 s", () => {
+  assert.deepEqual(prePushChanged.ownLimit(84_321.7), ['--testTimeout=84321', '--hookTimeout=84321']);
+  assert.deepEqual(prePushChanged.ownLimit(1_200), ['--testTimeout=5000', '--hookTimeout=5000']);
+  assert.deepEqual(prePushChanged.ownLimit(-3), ['--testTimeout=5000', '--hookTimeout=5000']);
+});
+
+test('the one-at-a-time line runs the tests beside the changed files first, then the typecheck, then the list checks', () => {
+  const line = ['recorded calls', 'typecheck', 'render record', 'unit tests (@intafaced/customer)', 'ui tokens'].map((id) => ({ id }));
+  assert.deepEqual(
+    [...line].sort((a, b) => prePushChanged.lineRank(a) - prePushChanged.lineRank(b)).map((c) => c.id),
+    ['unit tests (@intafaced/customer)', 'typecheck', 'recorded calls', 'render record', 'ui tokens'],
+  );
+});
+
 test("a push that changes a file the futures selector list is built from runs that list's own test; any other push doesn't", async () => {
   const { changesTheList } = await import('../../apps/customer/scripts/futures-selectors-reads.mjs');
   const planned = (changed) =>
@@ -647,7 +661,7 @@ test('the recorded-calls check lets a push go when its test only timed out, and 
   try {
     const r = late.push();
     assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /recorded calls TIMEOUT — its only failures were tests past vitest's own time limit/);
+    assert.match(r.out, /recorded calls TIMEOUT — its only failures were tests past their time limit/);
     assert.doesNotMatch(r.out, /recorded calls failed — push refused/);
     assert.doesNotMatch(r.out, /Fix: make each call named above/);
   } finally {
