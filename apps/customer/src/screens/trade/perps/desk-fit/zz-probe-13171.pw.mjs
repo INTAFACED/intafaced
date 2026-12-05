@@ -140,6 +140,19 @@ test.only('probe 13171', async ({ page }) => {
     .poll(() => page.getByTestId('chart-alert-line').count(), { timeout: 8000 })
     .toBeGreaterThan(0)
     .catch(() => console.log('NO ALERT LINE'));
+  console.log(
+    'OVERLAYS',
+    await page.locator('[data-testid=chart-alerts-overlay]').count(),
+    'NOTES',
+    JSON.stringify(await page.locator('[data-testid=chart-alerts-note]').allInnerTexts()),
+  );
+  await page
+    .getByTestId('perps-alerts-bell')
+    .click()
+    .catch((e) => console.log('BELLFAIL', String(e).slice(0, 200)));
+  await paint(page);
+  console.log('ALERTS PANEL', JSON.stringify((await page.locator('.lo-alerts').allInnerTexts()).map((s) => s.slice(0, 600))));
+  await page.keyboard.press('Escape');
   console.log('ALERT LINES ON', await page.getByTestId('chart-alert-line').count(), JSON.stringify(lines(await grab(page, mid))));
   await openSettings('chart-display');
   await flip('alertLevels');
