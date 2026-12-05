@@ -130,7 +130,7 @@ export interface IndexedTx {
   }[];
 }
 
-export const shortAddress = (address: string) => (address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address);
+const shortAddress = (address: string) => (address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address);
 
 /**
  * The wallet's lines: one per token transfer in or out of the address. A transfer to itself moves nothing and a
