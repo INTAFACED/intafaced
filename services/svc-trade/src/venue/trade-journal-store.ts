@@ -72,9 +72,9 @@ export interface TradeJournalStore {
 const sameFills = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
 
 /**
- * The kept trades `trades` show were paired wrongly: each shares a fill with one of `trades` without being it fill for
- * fill. A fill belongs to one closed trade (a flipping fill to the two it splits between, each named in both), so a kept
- * trade overlapping a newly worked one under another pairing is the wrong one.
+ * The kept trades `trades` show were paired wrongly: every fill of each is in `trades`, yet no one of `trades` is it
+ * fill for fill. A kept trade with a fill `trades` do not hold is left alone: a flipping fill is named in both trades it
+ * splits between, so the trade it closed, opened before this read, shares only that fill with the one it opened.
  */
 function supersededBy(
   trades: readonly Pick<JournalTradeFigures, 'tradeId' | 'fillIds'>[],
@@ -84,8 +84,9 @@ function supersededBy(
   for (const t of trades) for (const id of t.fillIds) owner.set(id, [...(owner.get(id) ?? []), t]);
   return kept
     .filter((k) => {
+      if (!k.fillIds.every((id) => owner.has(id))) return false;
       const now = k.fillIds.flatMap((id) => owner.get(id) ?? []);
-      return now.length > 0 && !now.some((t) => t.tradeId === k.tradeId && sameFills(t.fillIds, k.fillIds));
+      return !now.some((t) => t.tradeId === k.tradeId && sameFills(t.fillIds, k.fillIds));
     })
     .map((k) => k.tradeId);
 }
