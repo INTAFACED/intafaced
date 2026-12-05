@@ -52,7 +52,7 @@ import { lookImages, waitForLook } from './look-pictures.mjs';
 import { reachesLook } from './ci-affected.mjs';
 import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './journey-seal.mjs';
 import { exactReverse, revertTreeMatches } from './exact-revert.mjs';
-import { isBudgetResponse, budgetLine, titleFor } from './api-budget.mjs';
+import { isBudgetResponse, budgetLine, titleFor, afterReset } from './api-budget.mjs';
 import { countCall, fetchFailure } from './api-count.mjs';
 
 /** The largest diff one reviewer call is given; a larger one is reviewed in parts of at most this size (splitDiff). */
@@ -1234,14 +1234,19 @@ export function eventPull(payload, repo) {
   };
 }
 
+/** One GitHub read: a spent budget waits for its reset where the step allows it (api-budget.mjs afterReset), else stops. */
 async function getText(path, accept, token = process.env.GH_TOKEN) {
-  const res = await fetch(`https://api.github.com${path}`, {
-    headers: { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' },
-    signal: AbortSignal.timeout(60_000),
-  }).catch((e) => {
-    throw new Error(fetchFailure(path, e));
-  });
-  countCall(res);
+  const ask = async () => {
+    const r = await fetch(`https://api.github.com${path}`, {
+      headers: { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' },
+      signal: AbortSignal.timeout(60_000),
+    }).catch((e) => {
+      throw new Error(fetchFailure(path, e));
+    });
+    countCall(r);
+    return r;
+  };
+  const res = await afterReset(await ask(), ask);
   const text = await res.text();
   if (res.status === 403 || res.status === 429)
     throw new Error(
@@ -1361,8 +1366,8 @@ export async function indexHead(dir) {
  *
  * `runs` are this workflow's runs on the pull request's branch; `attempts(run)` the jobs of each attempt; `diffOf(sha)`
  * the compare API's diff of base...sha, the same read as `diff`; `baseAtOf(sha)` when that diff's merge base reached
- * main (ms); `briefsAt` when main last changed a brief (ms). Returns null (review it) or { from, review, tests } with
- * each part `PASS` or `FAIL`.
+ * main (ms); `briefsAt` when main last changed a brief (ms), or a function that reads it. Returns null (review it) or
+ * { from, review, tests } with each part `PASS` or `FAIL`.
  */
 export const CARRY_HEADS = 5;
 
@@ -1378,7 +1383,20 @@ export const everyFileIndexed = (diff) =>
 
 export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt }) {
   const { ciReviewVerdict, REVIEW_CHECK, JUDGE_CHECK, REVIEW_WORKFLOW, REVIEW_BASE } = await import('./review-marker.mjs');
-  if (!everyFileIndexed(diff) || typeof baseAtOf !== 'function' || !Number.isFinite(briefsAt)) return null;
+  if (!everyFileIndexed(diff) || typeof baseAtOf !== 'function') return null;
+  if (typeof briefsAt !== 'function' && !Number.isFinite(briefsAt)) return null;
+  // The brief dates are read once, and only when a head could carry (intafaced #13395).
+  let briefs = typeof briefsAt === 'function' ? null : Promise.resolve(briefsAt);
+  const briefsDate = () => (briefs ??= briefsAt());
+  // Each run's jobs are read once for both checks, and never for a run whose one attempt was skipped whole: its jobs never
+  // ran, so they hold no verdict to find (review-marker.mjs reviewRan; intafaced #13395).
+  const skippedWhole = (run) => run?.status === 'completed' && run?.conclusion === 'skipped' && Number(run?.run_attempt) === 1;
+  const read = new Map();
+  const jobsOf = (run) => {
+    if (skippedWhole(run)) return Promise.resolve([[]]);
+    if (!read.has(run)) read.set(run, Promise.resolve(attempts(run)));
+    return read.get(run);
+  };
   const own = String(pull.head).toLowerCase();
   const heads = new Map();
   for (const r of runs ?? []) {
@@ -1394,14 +1412,19 @@ export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseA
   }
   const newest = [...heads.entries()].sort((a, b) => b[1].at - a[1].at).slice(0, CARRY_HEADS);
   const matched = [];
+  // A head carries only when every test below holds, so the order changes no verdict (intafaced #13395): a head whose
+  // runs were all skipped whole has no verdict, and the brief dates are read only for a head with this same patch.
   for (const [sha, h] of newest) {
-    if (h.first < briefsAt) continue;
-    const read = (check) => ciReviewVerdict({ sha, runs: h.runs, attempts, base: REVIEW_BASE, number: pull.number, check });
-    const review = await read(REVIEW_CHECK);
-    const tests = await read(JUDGE_CHECK);
+    if (h.runs.every(skippedWhole)) continue;
+    const verdict = (check) => ciReviewVerdict({ sha, runs: h.runs, attempts: jobsOf, base: REVIEW_BASE, number: pull.number, check });
+    const review = await verdict(REVIEW_CHECK);
+    const tests = await verdict(JUDGE_CHECK);
     const decided = (v) => v.state === 'pass' || v.state === 'fail';
     if (!decided(review) || !decided(tests)) continue;
     if ((await diffOf(sha)) !== diff) continue;
+    const at = await briefsDate();
+    if (!Number.isFinite(at)) return null;
+    if (h.first < at) continue;
     const baseAt = await baseAtOf(sha);
     if (!Number.isFinite(baseAt) || baseAt > h.first) continue;
     matched.push({ from: sha, review: review.state === 'pass' ? 'PASS' : 'FAIL', tests: tests.state === 'pass' ? 'PASS' : 'FAIL' });
@@ -1457,12 +1480,16 @@ async function readCarry({ repo, pull, diff, get = getText }) {
     const c = await json(`/repos/${repo}/compare/${pull.base}...${sha}?per_page=1`);
     return Date.parse(c?.merge_base_commit?.commit?.committer?.date ?? '');
   };
-  // main's newest change to either brief, read at this run's base: the commit that changed it reached main then.
-  let briefsAt = -Infinity;
-  for (const path of CARRY_BRIEFS) {
-    const [c] = await json(`/repos/${repo}/commits?sha=${pull.base}&path=${encodeURIComponent(path)}&per_page=1`);
-    briefsAt = Math.max(briefsAt, Date.parse(c?.commit?.committer?.date ?? ''));
-  }
+  // main's newest change to either brief, read at this run's base: the commit that changed it reached main then. Read
+  // only when a head could carry (carriedVerdict).
+  const briefsAt = async () => {
+    let at = -Infinity;
+    for (const path of CARRY_BRIEFS) {
+      const [c] = await json(`/repos/${repo}/commits?sha=${pull.base}&path=${encodeURIComponent(path)}&per_page=1`);
+      at = Math.max(at, Date.parse(c?.commit?.committer?.date ?? ''));
+    }
+    return at;
+  };
   return carriedVerdict({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt });
 }
 
@@ -1617,6 +1644,15 @@ async function cmdDiff(dir) {
     return null;
   });
   if (carried) return console.log(writeCarried(dir, { head: pull.head, carried }));
+  // The comparison of base...head (its merge base), asked here and by the test part's source (ciSource): an answer of 200
+  // is kept and used by both; any other answer, or a failed read, is not kept, so the next asker reads it afresh.
+  let comparison = null;
+  const compare = async () => {
+    if (comparison) return comparison;
+    const c = await getText(`/repos/${repo}/compare/${pull.base}...${pull.head}?per_page=1`, 'application/vnd.github+json');
+    if (c.status === 200) comparison = c;
+    return c;
+  };
   // A call-record export changed in place, or a venue recording in a diff over the cap, is summarised from its two
   // whole sides (summarizeExports, summarizeRecordings): the blobs at the merge base and the head, fetched as the test
   // part's source fetches them. Unread, those sections stay whole.
@@ -1624,7 +1660,7 @@ async function cmdDiff(dir) {
   if (exportBlobsNeeded(r.text)) {
     const ws = process.env.GITHUB_WORKSPACE ?? '.';
     try {
-      const c = await getText(`/repos/${repo}/compare/${pull.base}...${pull.head}?per_page=1`, 'application/vnd.github+json');
+      const c = await compare();
       const mergeBase = c.status === 200 ? String(JSON.parse(c.text)?.merge_base_commit?.sha ?? '') : '';
       if (!SHA40.test(mergeBase)) throw new Error(`no merge base (HTTP ${c.status})`);
       execFileSync('git', ['-C', ws, 'fetch', '--no-tags', '--quiet', '--depth=1', 'origin', mergeBase, pull.head], { stdio: 'ignore' });
@@ -1679,7 +1715,7 @@ async function cmdDiff(dir) {
       pr: pull.number,
       // The test part judges this same compare diff, not a second download of it: a 5 MB diff read once was read, and
       // its second read closed (`UND_ERR_SOCKET other side closed`, intafaced #11192, twice).
-      src: ciSource(repo, process.env.GH_TOKEN, process.env.GITHUB_WORKSPACE, { base: pull.base, head: pull.head, diff: r.text }),
+      src: ciSource(repo, process.env.GH_TOKEN, process.env.GITHUB_WORKSPACE, { base: pull.base, head: pull.head, diff: r.text, compare }),
       loadWords,
       reviewBrief: readFileSync(new URL('./ci-review/REVIEW.md', import.meta.url), 'utf8'),
       testsBrief: readFileSync(JUDGE_BRIEF, 'utf8'),

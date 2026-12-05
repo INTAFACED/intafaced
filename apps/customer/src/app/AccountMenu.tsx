@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { Segmented } from '@intafaced/ui/lit';
+import { Button, Segmented } from '@intafaced/ui/lit';
 import { IDENTITY_ME } from '@intafaced/contracts/identity-handles';
 import { handleNamed } from '../data/identity';
 import { useAccountViewStatus } from '../features/account/ViewSync';
@@ -76,35 +76,35 @@ function Profiles({ close }: { close: () => void }) {
         {t('profilesTitle')}
       </li>
       <li>
-        <button
-          type="button"
+        <Button
+          tone="bare"
           className="tb-account-item"
           aria-pressed={profiles.active === PERSONAL_PROFILE}
           data-testid="profile-personal"
           onClick={() => choose(PERSONAL_PROFILE)}
         >
           {t('personal')}
-        </button>
+        </Button>
       </li>
       {profiles.businesses.map((row) => (
         <li key={row.id}>
-          <button
-            type="button"
+          <Button
+            tone="bare"
             className="tb-account-item"
             aria-pressed={profiles.active === row.id}
             data-testid="profile-business"
             onClick={() => choose(row.id)}
           >
             {copy.t('businessNamed', { name: row.name })}
-          </button>
+          </Button>
         </li>
       ))}
       {profiles.status === 'unread' ? (
         <li className="tb-account-note" role="status">
           {t('businessUnread')}{' '}
-          <button type="button" className="tb-account-link" onClick={profiles.reload}>
+          <Button tone="bare" className="tb-account-link" onClick={profiles.reload}>
             {t('businessRetry')}
-          </button>
+          </Button>
         </li>
       ) : null}
       {profiles.notice === 'gone' ? (
@@ -190,8 +190,8 @@ export function AccountMenuBody({ close, onSignOut }: { close: () => void; onSig
       {row('/developers', t('developer'))}
       <li className="tb-account-divider" role="separator" />
       <li>
-        <button
-          type="button"
+        <Button
+          tone="bare"
           className="tb-account-item"
           onClick={() => {
             close();
@@ -199,7 +199,7 @@ export function AccountMenuBody({ close, onSignOut }: { close: () => void; onSig
           }}
         >
           {t('signOut')}
-        </button>
+        </Button>
       </li>
     </ul>
   );

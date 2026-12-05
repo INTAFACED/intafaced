@@ -77,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -160,7 +160,7 @@
 <input inputmode="decimal" id="field-_r_6_" aria-labelledby="field-_r_6_-label" aria-invalid="false" value="">
 </label>
 </fieldset>
-<button type="button" class="button button--secondary ">
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
 <span lang="en" dir="ltr" data-i18n="customer.more.quant.add.block">Add block</span>
 </button>
 <label class="lt-field" for="field-_r_7_">
@@ -179,22 +179,21 @@
 <label class="lt-field" for="field-_r_10_">
 <span id="field-_r_10_-label">Release note for this version (optional)</span>
 <input id="field-_r_10_" aria-labelledby="field-_r_10_-label" aria-invalid="false" aria-describedby="field-_r_10_-help" value="">
-<small id="field-_r_10_-help" class="">Say what changed. It is kept with the version and shown in its history.</small>
+<small id="field-_r_10_-help">Say what changed. It is kept with the version and shown in its history.</small>
 </label>
-<button type="button" class="button button--primary " data-testid="quant-save-library">Save to library</button>
+<button data-testid="quant-save-library" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Save to library</button>
 <p class="lt-muted" role="status" data-testid="quant-save-state">Fill in a name, the starting cash, every block or signal rule input, and the three risk limits to save.</p>
 </div>
-<button type="button" class="button button--ghost ">Start a new strategy</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Start a new strategy</button>
 </form>
 </section>
 <section class="lt-panel" data-live="false">
 <div class="lt-panel-head" data-part="panel-head">
 <h2 class="lt-panel-title">Your strategy library</h2>
 </div>
-<div class="empty-state">
-<span class="empty-mark" aria-hidden="true">↗</span>
-<h3>No strategy is saved yet.</h3>
-<p>Save the rules on the left and they appear here.</p>
+<div class="lt-empty">
+<h3 class="lt-empty-title">No strategy is saved yet.</h3>
+<p class="lt-empty-body">Save the rules on the left and they appear here.</p>
 </div>
 </section>
 <section class="lt-panel" data-live="false">
@@ -203,10 +202,9 @@
 </div>
 <div data-testid="quant-templates">
 <p class="lt-muted">A template fills in the shape of a strategy. Every number stays blank for you to set, and a template makes no claim about returns.</p>
-<div class="empty-state">
-<span class="empty-mark" aria-hidden="true">↗</span>
-<h3>No template is published.</h3>
-<p>Templates are published by the INTAFACED team. You can build the rules yourself on the left.</p>
+<div class="lt-empty">
+<h3 class="lt-empty-title">No template is published.</h3>
+<p class="lt-empty-body">Templates are published by the INTAFACED team. You can build the rules yourself on the left.</p>
 </div>
 </div>
 </section>
