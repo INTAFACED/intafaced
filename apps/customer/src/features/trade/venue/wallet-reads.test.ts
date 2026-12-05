@@ -112,6 +112,7 @@ const VENUE: Record<string, unknown> = {
   ]),
   meta: { universe: [] },
   spotMeta: { universe: [], tokens: [] },
+  userFunding: [],
 };
 
 /** The person's own labels, as the door's record answers them (TEST). */
@@ -215,6 +216,30 @@ describe("the desk's own-wallet reads", () => {
     const plain = door(STATUS);
     await venueApi(plain.api).accountHistory(OWNER, 'day');
     expect(plain.asked).toEqual(['/venue/account-history']);
+  });
+
+  it('funding payments come from this browser, asked from the hour so polls share one read; leverage, isolated margin and fee tier too', async () => {
+    const sent = testNetwork();
+    const { api, asked } = door({ ...STATUS, walletReads: NAMED });
+    const venue = venueApi(api);
+    const since = '2026-11-20T10:17:42.000Z';
+    const read = await venue.fundingPayments(OWNER, since);
+    expect(asked).toEqual([]);
+    expect(sent.map((s) => s.body)).toEqual([
+      { type: 'userFunding', user: OWNER.toLowerCase(), startTime: Date.parse('2026-11-20T10:00:00.000Z') },
+    ]);
+    expect(read.ok && read.data.value).toEqual([]);
+    // With no market named, each is refused in the door's words before anything is read; none goes through the door.
+    for (const r of [await venue.leverage(OWNER, ''), await venue.isolatedMargin(OWNER, { symbol: '' })])
+      expect(r).toMatchObject({ ok: false, code: 'trade.venue_request_invalid', status: 400 });
+    expect(asked).toEqual([]);
+    const plain = door(STATUS);
+    const throughDoor = venueApi(plain.api);
+    await throughDoor.fundingPayments(OWNER, since);
+    await throughDoor.leverage(OWNER, 'ETH-PERP');
+    await throughDoor.isolatedMargin(OWNER, { symbol: 'ETH-PERP' });
+    await throughDoor.feeTier(OWNER);
+    expect(plain.asked).toEqual(['/venue/funding-payments', '/venue/leverage', '/venue/isolated-margin', '/venue/fee-tier']);
   });
 
   it('read through the door for a sub-account, another venue, or a door that names no wallet reads', async () => {

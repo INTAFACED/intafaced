@@ -8,7 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk, type DeskParts } from '../futures/VenueFuturesDesk';
-import { useTradingKeys } from './trading-keys';
+import { useSettingsKey, useTradingKeys } from './trading-keys';
 import { DeskViewProvider, type DeskEvents } from '../futures/desk-view';
 import { savePreferences } from '../../../shared/preferences';
 import { deskSounds } from './desk-sounds';
@@ -171,6 +171,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  savePreferences({ deskKeys: true });
   if (root) {
     const mounted = root;
     root = null;
@@ -208,7 +209,7 @@ function render(events?: DeskEvents, orders: DeskOrderDefaults = {}) {
   // As /trade/perps draws it (perps/index.tsx): its own desk ticket.
   act(() =>
     mounted.render(
-      <DeskViewProvider value={{ hideBalances: false, orders, perpDeskTicketBeforeCutover: true, events }}>
+      <DeskViewProvider value={{ hideBalances: false, orders, events }}>
         <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />
       </DeskViewProvider>,
     ),
@@ -406,6 +407,56 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     await key('KeyS', { shift: true });
     expect(preview).toHaveBeenCalledTimes(1);
     expect(run).not.toHaveBeenCalled();
+  });
+
+  // intafaced#13361 (WCAG 2.1.4): the person can turn the desk's single keys off; then B, S and F open nothing and send nothing.
+  it('with the single keys turned off, B, S, Shift+B, Shift+S and F open no review, start no hold and send nothing', async () => {
+    held.positions = [LONG];
+    savePreferences({ deskKeys: false });
+    render();
+    await type('0.002');
+    vi.useFakeTimers();
+    try {
+      for (const code of ['KeyB', 'KeyS', 'KeyF']) {
+        await key(code);
+        await key(code, { shift: true });
+      }
+      expect(flatten().hasAttribute('data-holding')).toBe(false);
+      await act(async () => void vi.advanceTimersByTime(2000));
+      await key('KeyF', { up: true });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(preview).not.toHaveBeenCalled();
+    expect(review()).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+    // Turned back on, the same B opens the review again: the switch is the only thing that held it.
+    savePreferences({ deskKeys: true });
+    await key('KeyB');
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(review()).not.toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('with the single keys turned off, the comma opens no Settings', async () => {
+    const open = vi.fn();
+    function SettingsKey() {
+      useSettingsKey(open);
+      return null;
+    }
+    root ??= createRoot(host);
+    const mounted = root;
+    act(() => mounted.render(<SettingsKey />));
+    const comma = () =>
+      act(
+        () => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ',', code: 'Comma', bubbles: true, cancelable: true })),
+      );
+    savePreferences({ deskKeys: false });
+    comma();
+    expect(open).not.toHaveBeenCalled();
+    savePreferences({ deskKeys: true });
+    comma();
+    expect(open).toHaveBeenCalledTimes(1);
   });
 
   it('F starts the Flatten button’s own hold; let go before 0.65 s and nothing is sent', async () => {
