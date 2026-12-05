@@ -1133,6 +1133,10 @@ describe('TEST venue simulator: candles depth, since filter and seeded history',
     expect(tail.length).toBe(50);
     expect(tail[0]!.openAt.getTime()).toBe(since.getTime());
     expect(tail[0]!.openPrice).toBe(a('50250'));
+
+    const older = (await w.sim.candles('BTC-USDC', '1m', { limit: 20, openBefore: since })).value;
+    expect(older.map((c) => c.openPrice)).toEqual(Array.from({ length: 20 }, (_, i) => a(String(50230 + i))));
+    expect((await w.sim.candles('BTC-USDC', '1m', { limit: 20, openBefore: new Date(baseMs) })).value).toEqual([]);
   });
 
   it('refuses future timestamps and non-positive values in testSeedPrints', () => {
