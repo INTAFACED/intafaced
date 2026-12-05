@@ -34,7 +34,7 @@ export type TaggedSeries = Pick<
  * tag of the first series on the scale. A series' last-price tag follows its last bar, or its last bar in view with
  * `priceLineSource` 1 (LastVisible).
  */
-export function tagRows(main: TaggedSeries, fontSize: number): number[] {
+function tagRows(main: TaggedSeries, fontSize: number): number[] {
   const pane = main.getPane();
   const scale = main.options().priceScaleId;
   const labels: StackedLabel[] = [];
