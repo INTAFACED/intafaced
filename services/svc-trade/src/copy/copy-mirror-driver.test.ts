@@ -12,6 +12,12 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readyTestAdmission } from '../controls/test-admission.js';
+import { AgentAccountError } from '../venue/agent-account.js';
+import { AgentVenueRefusal } from '../venue/agent-orders.js';
+import { UserVenueDoorError } from '../venue/user-venue-door.js';
+import { VenueRefusalError } from '@intafaced/venue-contracts';
+import { copyMirrorClientOrderId, type PlaceFollowerOrderInput } from './auto-mirror-place.js';
+import type { CopyNotices } from './copy-notices.js';
 import { CopyService, type LeaderFill } from './copy-service.js';
 import { SqlCopyFollowStore } from './follow-store.js';
 import type { CopyFeeShareLaw, CopyJurisdictionLaw } from './index.js';
@@ -65,7 +71,8 @@ function setup(
   fills: LeaderFill[],
   opts: {
     placeMirrorEnabled?: boolean;
-    place?: (userId: string) => void;
+    place?: (userId: string, input: PlaceFollowerOrderInput) => void;
+    notices?: CopyNotices;
     readResultFigure?: () => Promise<{ figure: bigint | null; missing: string | null }>;
   } = {},
 ) {
@@ -79,8 +86,9 @@ function setup(
     now: () => clock,
     inspectMarket: async () => ({ paper: false, lotSize: parseAmount('0.00001') }),
     ...(opts.readResultFigure ? { readResultFigure: opts.readResultFigure } : {}),
+    ...(opts.notices ? { notices: opts.notices } : {}),
     placeFollowerOrder: async (p, input) => {
-      opts.place?.(p.userId);
+      opts.place?.(p.userId, input);
       placed.push({ userId: p.userId, qty: input.qty, price: input.price, clientOrderId: input.clientOrderId });
       return { orderId: `order-${placed.length}` };
     },
@@ -256,6 +264,110 @@ describe('the copy driver', () => {
     expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 0, failed: 0 });
     expect(ctx.placed).toEqual([]);
   });
+});
+
+describe('a copy the venue or the copy account refuses (#12976)', () => {
+  const FIRST = '12976000-0000-4000-8000-000000000001';
+  const SECOND = '12976000-0000-4000-8000-000000000002';
+
+  /** Two leader trades; placing the first throws what `refuse` makes, each time it is tried, while it makes one. */
+  async function twoTrades(refuse: () => Error | null) {
+    const told: Array<{ leaderFillId: string; reason: string }> = [];
+    let followId = '';
+    const ctx = setup([fill(FIRST), fill(SECOND)], {
+      notices: {
+        skipped: async (n) => void told.push({ leaderFillId: n.leaderFillId, reason: n.reason }),
+        stopped: async () => {},
+      },
+      place: (_userId, input) => {
+        const err = input.clientOrderId === copyMirrorClientOrderId(followId, FIRST) ? refuse() : null;
+        if (err) throw err;
+      },
+    });
+    const follow = await ctx.follow();
+    followId = follow.followId;
+    await ctx.svc.grantSessionKey(principal, { followId });
+    return { ctx, told, followId };
+  }
+
+  const finals: Array<[string, () => Error, string]> = [
+    [
+      'under the venue minimum',
+      () =>
+        new AgentVenueRefusal(
+          { venueId: 'test-venue', code: 'order_below_venue_min', detail: 'order value is below the market minimum of 10 USDC' },
+          'TEST venue',
+          'copy:mirror',
+        ),
+      'refused',
+    ],
+    [
+      'too little on the copy account',
+      () =>
+        new AgentVenueRefusal(
+          { venueId: 'test-venue', code: 'insufficient_balance', detail: 'not enough USDC' },
+          'TEST venue',
+          'copy:mirror',
+        ),
+      'insufficient_funds',
+    ],
+    [
+      'past the size cap',
+      () => new AgentAccountError('agents.order_size_cap_exceeded', 'this order is 20 USDC; your per-order size cap is 10 USDC', 422),
+      'max_copy_total',
+    ],
+    [
+      'past the daily loss cap',
+      () => new AgentAccountError('agents.daily_loss_cap_reached', 'your daily loss cap of 5 USDC is reached', 422),
+      'risk_control',
+    ],
+    [
+      'on a closed copy account',
+      () => new AgentAccountError('agents.account_not_open', 'agent account a1 is closed; nothing is placed', 409),
+      'refused',
+    ],
+    [
+      'by the venue door',
+      () => new UserVenueDoorError('the person is past their daily loss limit', 'trade.daily_loss_limit_reached', 409),
+      'risk_control',
+    ],
+  ];
+
+  for (const [why, refuse, reason] of finals) {
+    it(`skips a copy ${why} once, with its reason and one notice, and copies the next trade`, async () => {
+      const { ctx, told, followId } = await twoTrades(refuse);
+      expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 1, refused: 1, failed: 0 });
+      expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 0, failed: 0 });
+      // The second trade is copied; the first is never placed late, at its old price, by a later sweep.
+      expect(ctx.placed.map((p) => p.clientOrderId)).toEqual([copyMirrorClientOrderId(followId, SECOND)]);
+      const log = await ctx.svc.skipLog(principal, { followId });
+      expect(log.items.map((r) => ({ leaderFillId: r.leaderFillId, reason: r.reason }))).toEqual([{ leaderFillId: FIRST, reason }]);
+      expect(told).toEqual([{ leaderFillId: FIRST, reason }]);
+    });
+  }
+
+  const passing: Array<[string, () => Error]> = [
+    ['the venue is down', () => new VenueRefusalError({ venueId: 'test-venue', code: 'venue_down', detail: 'the venue did not answer' })],
+    [
+      'a read the door could not make just now',
+      () => new UserVenueDoorError('the wallet connection could not be read just now', 'trade.wallet_connection_unavailable', 503),
+    ],
+    ['the same order still being sent', () => new UserVenueDoorError('this key is being sent', 'idempotency.in_progress', 409)],
+  ];
+
+  for (const [why, refuse] of passing) {
+    it(`tries a copy again when ${why}, skipping nothing and telling nobody`, async () => {
+      let down = true;
+      const { ctx, told, followId } = await twoTrades(() => (down ? refuse() : null));
+      expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 0, failed: 1 });
+      expect(ctx.placed).toEqual([]);
+      down = false;
+      expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 2, refused: 0, failed: 0 });
+      expect(ctx.placed.map((p) => p.clientOrderId)).toEqual([FIRST, SECOND].map((id) => copyMirrorClientOrderId(followId, id)));
+      expect((await ctx.svc.skipLog(principal, { followId })).items).toEqual([]);
+      expect(told).toEqual([]);
+    });
+  }
 });
 
 describe('the automatic-copying grant on Postgres', () => {

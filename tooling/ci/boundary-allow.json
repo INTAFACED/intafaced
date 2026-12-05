@@ -22,11 +22,6 @@
       "reason": "mount-vs-tracker honesty check over svc-quant source; reads only (map B2)"
     },
     {
-      "rule": "B-sql",
-      "file": "packages/contracts/src/ops-analytics-cube.ts",
-      "reason": "SQL text for the ops analytics cube that names ledger.* and trade.*; no service executes it from this package (map B3). Owner: ops analytics"
-    },
-    {
       "rule": "M-balance",
       "file": "services/svc-trade/drizzle/0000_trade_init.sql",
       "detail": "hold_amount",

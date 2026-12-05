@@ -22,19 +22,11 @@
  *   · after the rows: a redelivery reads the decision off the row and never charges the token again; the fill post is
  *     keyed as before.
  */
-import {
-  InsufficientFundsError,
-  LedgerError,
-  mul,
-  mulBps,
-  parseAmount,
-  recipes,
-  sub,
-  type Amount,
-  type PostRequest,
-} from '@intafaced/ledger-client';
+import { InsufficientFundsError, LedgerError, formatAmount, mul, mulBps, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import type { Sql } from 'postgres';
-import { serviceCallSigner, type ServiceAuthMode, type ServiceSigner } from '@intafaced/contracts';
+import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { IfcFeeTerms } from './fee-schedule.js';
 import { TradeError, type OrderRecord } from './types.js';
 
@@ -93,6 +85,7 @@ export function createIfcDiscountSource(
         throw unavailable(`the token discount could not be read: ${said}`);
       }
       const bps = body?.feeDiscountBps;
+      if (bps === null) throw unavailable('the token discount could not be read: token_params.fee_discount_schedule is unset');
       if (typeof bps !== 'number' || !Number.isInteger(bps) || bps < 0 || bps >= 10_000) {
         throw unavailable('the token discount reply carried no discount');
       }
@@ -198,9 +191,12 @@ export interface IfcLegDecision {
 
 export const PAID_IN_RECEIVED: IfcLegDecision = { charged: null, fallback: null };
 
-/** The ledger as one token charge needs it: post, and read a key back when the post is refused for funds. */
+/**
+ * The ledger as one token charge needs it: `feeCharge` named on the `postRecipe` door, and a key read back when the
+ * charge is refused for funds. No raw post: the ledger builds the charge.
+ */
 export interface IfcLedger {
-  post(req: PostRequest): Promise<unknown>;
+  postRecipe(call: PostRecipeCall): Promise<unknown>;
   getTxByKey(idempotencyKey: string): Promise<unknown | null>;
 }
 
@@ -226,20 +222,24 @@ export async function chargeIfcLeg(
   if (!leg.terms || perUnit === undefined) return { charged: null, fallback: 'trade.fee_ifc_index_unset' };
   const gross = ifcGross(leg.fee, perUnit);
   if (ifcNet(gross, leg.discountBps) <= 0n) return { charged: null, fallback: 'trade.fee_ifc_dust' };
-  const charge = recipes.feeCharge({
-    chargeId: ifcChargeId(leg.legId),
-    userId: leg.userId,
-    module: 'trade',
-    reason: IFC_FEE_REASON,
-    mode: 'token',
-    tokenAssetId: leg.terms.tokenAsset,
-    grossTokenAmount: gross,
-    discountBps: leg.discountBps,
-  });
-  // The amount the charge moves, as the recipe built it.
+  const call = {
+    recipe: 'feeCharge',
+    input: {
+      chargeId: ifcChargeId(leg.legId),
+      userId: leg.userId,
+      module: 'trade',
+      reason: IFC_FEE_REASON,
+      mode: 'token',
+      tokenAssetId: leg.terms.tokenAsset,
+      grossTokenAmount: formatAmount(gross),
+      discountBps: leg.discountBps,
+    },
+  } as const satisfies PostRecipeCall;
+  // The charge as the door builds it from this call (the ledger's own builder): its key, and the amount it moves.
+  const { request: charge } = postRecipeRequest(call);
   const charged = { charged: { tokenAsset: leg.terms.tokenAsset, net: charge.entries[0]!.amount }, fallback: null };
   try {
-    await ledger.post(charge);
+    await ledger.postRecipe(call);
   } catch (err) {
     const fallback = fallbackFor(err);
     if (fallback === null) throw err;

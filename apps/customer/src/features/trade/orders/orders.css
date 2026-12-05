@@ -48,7 +48,7 @@
     gap: var(--if-space-3);
   }
   .orders-row dt {
-    color: var(--if-text-secondary);
+    color: var(--if-fg-2);
   }
   .orders-row dd {
     margin: 0;

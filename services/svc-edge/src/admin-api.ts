@@ -20,16 +20,18 @@ import {
   type ComplianceQueueItem,
   type ModuleId,
 } from '@intafaced/config';
+import type {
+  ActionApproval,
+  ActionApprovalConsumeInput,
+  LagSource,
+  WarehouseLagProbe,
+  WarehouseSurfaceResult,
+} from '@intafaced/contracts';
 import {
   queryWarehouseSurface,
   resolveWarehouseReplicaConfig,
   warehouseSurfaceStatusLine,
-  type ActionApproval,
-  type ActionApprovalConsumeInput,
-  type LagSource,
-  type WarehouseLagProbe,
-  type WarehouseSurfaceResult,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/ops-analytics-warehouse';
 import {
   defineReconciliationControlInputSchema,
   listReconciliationControlRunsInputSchema,
@@ -37,13 +39,7 @@ import {
   updateReconciliationControlInputSchema,
 } from '@intafaced/contracts/ledger-reconciliation';
 import { createEdgeWarehouseLagProbe, warehouseLagProbeEnabled } from './analytics-lag-probe.js';
-import {
-  ActionApprovalConsumeError,
-  edgeActionPayloadHash,
-  readApprovalIds,
-  unwiredApprovalConsumer,
-  type ActionApprovalConsumer,
-} from './action-approval-consume.js';
+import { edgeActionPayloadHash, readApprovalIds, unwiredApprovalConsumer, type ActionApprovalConsumer } from './action-approval-consume.js';
 import { EdgeComplianceQueue, edgeComplianceHonesty, type EdgeComplianceHonesty } from './compliance-honesty.js';
 import { readConfirmOperatorId, requireDualControl } from './dual-control.js';
 
@@ -427,6 +423,8 @@ export interface AdminApi {
   opsHonesty(): EdgeComplianceHonesty;
   /** In-memory compliance queue snapshot (honest empty when nothing pending). */
   complianceQueueSnapshot(): ReturnType<EdgeComplianceQueue['snapshot']>;
+  /** Throws ComplianceQueueUnreadableError when the file-backed queue did not load. */
+  assertComplianceQueueReadable(): void;
   /** Open a case — never auto-invented. */
   openComplianceCase(item: ComplianceQueueItem): ReturnType<EdgeComplianceQueue['snapshot']>;
   /** Dispose a case — partner_cleared refuses without screening partner. */
@@ -751,6 +749,8 @@ export function createAdminApi(state: KillSwitchState, deps: AdminApiDeps): Admi
 
     complianceQueueSnapshot: () => complianceQueue.snapshot(),
 
+    assertComplianceQueueReadable: () => complianceQueue.assertReadable(),
+
     openComplianceCase: (item) => complianceQueue.open(item),
 
     disposeComplianceCase: (itemId, request, meta) => complianceQueue.dispose(itemId, request, meta),
@@ -859,7 +859,14 @@ export function httpLedgerOperator(baseUrl: string, timeoutMs: number): LedgerOp
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(timeoutMs),
       });
-      return { status: res.status, body: await res.json().catch(() => ({})) };
+      const text = await res.text();
+      try {
+        const parsed: unknown = JSON.parse(text);
+        return { status: res.status, body: parsed };
+      } catch {
+        if (res.ok) throw new Error(`reply ${res.status} was not JSON`);
+        return { status: res.status, body: {} };
+      }
     } catch (err) {
       // 502, not 500: the edge is fine, the ledger did not answer, and an
       // operator must be able to tell those apart before deciding what to do

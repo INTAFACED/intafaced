@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui';
+import { HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui/lit';
 import { useSession } from '../features/session/session';
 import { usePreferences } from '../shared/preferences';
 import type { Door } from './navigation';
@@ -9,6 +9,7 @@ import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
 import { Button } from '../shared/ui';
 import { currentReturnLocation, navigate } from './location';
+import { AlertPopups } from '../screens/notifications/AlertPopups';
 
 /** The signed-in frame (UI-SPEC 3.1): sticky top bar, content, phone tab bar. New screens render straight into `main`; old views are wrapped in `.legacy-room` by their caller. */
 export function Shell({ door, path, children }: { door?: Door; path: string; children: ReactNode }) {
@@ -26,8 +27,9 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
   return (
     <HideBalancesProvider hidden={hideBalances}>
       <TooltipProvider>
-        {/* The one toast host for the whole app: screens call useToast() and never mount their own. */}
-        <ToastProvider>
+        {/* The app's toast host: screens call useToast(); only the trading desk mounts its own stack (PerpsFrame). */}
+        <ToastProvider closeLabel={t('Dismiss')}>
+          <AlertPopups />
           <div className={isMerchantArea(path) ? 'if-app pfo-app' : 'if-app'}>
             <a href="#main" className="skip-link">
               {t('Skip to content')}

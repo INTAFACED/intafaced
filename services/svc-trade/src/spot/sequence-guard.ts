@@ -194,7 +194,13 @@ export async function checkEngineSequences(deps: SequenceGuardDeps): Promise<Seq
       engineSequence = await deps.engineSequence(market.id);
       verdict = judgeEngineSequence(recordedSequence, engineSequence);
     } catch (err) {
-      unavailable.push({ marketId: market.id, symbol: market.symbol, reason: (err as Error).message });
+      const reason =
+        err instanceof MatchingUnavailableError && err.upstreamDetail
+          ? `${err.message}: ${err.upstreamDetail}`
+          : err instanceof Error
+            ? err.message
+            : String(err);
+      unavailable.push({ marketId: market.id, symbol: market.symbol, reason });
       continue;
     }
     checked += 1;

@@ -1,8 +1,9 @@
+import { payLedgerOver } from './ledger-client.js';
 import postgres from 'postgres';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { describe, expect, it, beforeAll, beforeEach, afterAll } from 'vitest';
 import {
@@ -111,7 +112,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_h8a_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -163,7 +164,7 @@ describe('svc-pay user money PG-hard', () => {
     chain = new MemoryChain();
     card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
     rails = new RailRegistry([card, new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 })]);
-    money = new UserMoneyService(sql, ledger, rails, { operatorCreditRails: ['card-sandbox'] });
+    money = new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: ['card-sandbox'] });
   });
 
   /**
@@ -182,7 +183,7 @@ describe('svc-pay user money PG-hard', () => {
     if (!db) throw new Error('Native fixture absent');
     const single = postgres(db.url, { max: 1, onnotice: () => undefined });
     try {
-      const service = new UserMoneyService(single, ledger, rails, { operatorCreditRails: ['card-sandbox'] });
+      const service = new UserMoneyService(single, payLedgerOver(ledger), rails, { operatorCreditRails: ['card-sandbox'] });
       const sent = await service.withdraw({
         userId: USER,
         assetId: 'USDT',
@@ -486,7 +487,7 @@ describe('svc-pay user money PG-hard', () => {
           return Reflect.get(target, prop, receiver);
         },
       });
-      money = new UserMoneyService(sql, ledger, new RailRegistry([spy]), { operatorCreditRails: ['card-sandbox'] });
+      money = new UserMoneyService(sql, payLedgerOver(ledger), new RailRegistry([spy]), { operatorCreditRails: ['card-sandbox'] });
 
       await withdraw({ amount: amt('40') });
 
@@ -538,7 +539,7 @@ describe('svc-pay user money PG-hard', () => {
       // The TEST pace the local stack uses: the in-memory chain refuses every send of exactly 13.
       chain = new MemoryChain({ refuseAmount: amt('13') });
       rails = new RailRegistry([card, new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 })]);
-      money = new UserMoneyService(sql, ledger, rails, { operatorCreditRails: ['card-sandbox'] });
+      money = new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: ['card-sandbox'] });
       await deposit();
       const send = (clientRef: string, amount: string) =>
         withdraw({
@@ -980,7 +981,7 @@ describe('svc-pay user money PG-hard', () => {
           return Reflect.get(target, prop, receiver);
         },
       });
-      money = new UserMoneyService(sql, ledger, new RailRegistry([spy]), { operatorCreditRails: ['card-sandbox'] });
+      money = new UserMoneyService(sql, payLedgerOver(ledger), new RailRegistry([spy]), { operatorCreditRails: ['card-sandbox'] });
 
       await Promise.allSettled([
         withdraw({ amount: amt('40'), clientRef: 'w-race-2' }),
@@ -1050,7 +1051,7 @@ describe('svc-pay user money PG-hard', () => {
      */
     it('REFUSES A SANDBOX RAIL UNDER live-only, before a row or a hold exists', async () => {
       await deposit({ amount: amt('100') });
-      money = new UserMoneyService(sql, ledger, rails, {
+      money = new UserMoneyService(sql, payLedgerOver(ledger), rails, {
         operatorCreditRails: ['card-sandbox'],
         valueMovement: 'live-only',
       });

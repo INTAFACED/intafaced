@@ -14,18 +14,18 @@ export const TEST_IBAN = 'DE89370400440532013000';
 const pace = () => new Promise((resolve) => setTimeout(resolve, 75));
 
 /** The scope and purpose a take is confirmed under (svc-p2p take-step-up.ts, contracts CUSTOMER_STEP_UP_DOORS). */
-export const TAKE_STEP_UP = { scope: 'p2p.step_up.trades.take', purpose: 'trades.take' };
+const TAKE_STEP_UP = { scope: 'p2p.step_up.trades.take', purpose: 'trades.take' };
 /** The scope and purpose a release is confirmed under (svc-p2p release-step-up.ts): one confirmation covers the
  * session's releases for ten minutes. */
-export const RELEASE_STEP_UP = { scope: 'p2p.step_up.trades.confirmReceived', purpose: 'trades.confirmReceived' };
+const RELEASE_STEP_UP = { scope: 'p2p.step_up.trades.confirmReceived', purpose: 'trades.confirmReceived' };
 /**
  * Adding, changing or removing a payment method (P-ads-merchant-18): one confirmation per change, naming the digest of
  * the details it saves (contracts' `p2pInstrumentDetailsDigest`, the same function svc-p2p checks it with).
  */
-export const INSTRUMENT_STEP_UP = { scope: 'p2p.step_up.instruments.change', purpose: 'instruments.change' };
+const INSTRUMENT_STEP_UP = { scope: 'p2p.step_up.instruments.change', purpose: 'instruments.change' };
 const INSTRUMENT_CHANGES = { 'instruments.create': 'create', 'instruments.update': 'update', 'instruments.remove': 'remove' };
 let ruleClass;
-export async function instrumentStepUpRequest(instrumentId, change, details) {
+async function instrumentStepUpRequest(instrumentId, change, details) {
   ruleClass ??= import(pathToFileURL(path.join(ROOT, 'packages/contracts/dist/p2p-rule-class.js')).href);
   const detailsDigest = await (await ruleClass).p2pInstrumentDetailsDigest(details);
   return { ...INSTRUMENT_STEP_UP, target: instrumentId, fields: { instrumentId, change, detailsDigest } };
@@ -121,7 +121,7 @@ export function p2p(who, passkey = null) {
 }
 
 /** Accepts the advertiser terms version svc-p2p publishes, as `bare` (a p2p() client's `bare`). */
-export async function acceptAdvertiserTerms(bare) {
+async function acceptAdvertiserTerms(bare) {
   const terms = await bare.query('merchants.advertiserTerms');
   const version = terms.body?.result?.data?.version;
   if (terms.status !== 200 || !version)
@@ -133,7 +133,7 @@ export async function acceptAdvertiserTerms(bare) {
 }
 
 /** What a take's confirmation names: the reviewed ad, coin amount and method, and the held quote when there is one. */
-export const takeStepUpRequest = (input) => ({
+const takeStepUpRequest = (input) => ({
   ...TAKE_STEP_UP,
   target: input.offerId,
   amount: input.amount,
@@ -146,10 +146,10 @@ export const takeStepUpRequest = (input) => ({
 });
 
 /** What a release's confirmation names: the order whose escrow goes to the buyer. */
-export const releaseStepUpRequest = (tradeId) => ({ ...RELEASE_STEP_UP, target: tradeId, fields: { tradeId } });
+const releaseStepUpRequest = (tradeId) => ({ ...RELEASE_STEP_UP, target: tradeId, fields: { tradeId } });
 
 /** Identity's step-up for one take, answered with `passkey`: returns the single-use stepUpApprovalId. */
-export async function confirmTake(session, passkey, input) {
+async function confirmTake(session, passkey, input) {
   return confirmStepUp(session, passkey, takeStepUpRequest(input));
 }
 
@@ -179,7 +179,8 @@ async function webauthn() {
 /**
  * A TEST passkey saved on `session`'s account through identity's own doors, standing in for a device: a P-256 key
  * held here, attestation "none", for the stack's relying party (localhost) and the customer app's localhost origin. A
- * passkey, unlike an authenticator app, leaves password sign-in as it was, so api() sessions keep working.
+ * passkey, unlike an authenticator app, leaves password sign-in as it was. A first passkey ends the
+ * account's other sessions: sign in again for them.
  */
 export async function testPasskey(session) {
   const w = await webauthn();
@@ -370,13 +371,13 @@ export async function verifiedName(session, who, name = holderOf(who)) {
 }
 
 /** A TEST bank transfer destination for `who`, held in their verified TEST legal name, so their sell ads can be taken. */
-export async function testInstrument(client, who) {
+export async function testInstrument(client, who, fiatCurrency = 'EUR') {
   const holder = await verifiedName(client.session, who);
   return client.mutate('instruments.create', {
     instrumentId: randomUUID(),
     methodId: METHOD,
     country: 'DE',
-    fiatCurrency: 'EUR',
+    fiatCurrency,
     label: 'TEST account',
     details: { account_holder: holder, iban: TEST_IBAN },
   });
@@ -516,4 +517,54 @@ export async function browserHoldsPasskey(page, saved) {
       signCount: saved.signCount + 1,
     },
   });
+}
+
+let sweepCtx;
+/**
+ * One whole pass of svc-p2p's sweeps, begun after this call, through its signed job door (`/internal/jobs/sweep`): what
+ * the timer's next pass does, without waiting for it. Answers what that pass handed over again (`handed`); anything but
+ * a 200 fails the step with the answer.
+ */
+export async function sweepP2p() {
+  sweepCtx ??= import('../../../../tooling/scripts/local-test-gates.mjs').then((gates) => gates.makeContext({ log: () => {} }));
+  const ctx = await sweepCtx;
+  const raw = '{}';
+  const res = await fetch(`${ctx.url('p2p')}/internal/jobs/sweep`, {
+    method: 'POST',
+    redirect: 'error',
+    headers: {
+      'content-type': 'application/json',
+      ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
+    },
+    body: raw,
+    signal: AbortSignal.timeout(60_000),
+  });
+  const answer = await res.json().catch(() => null);
+  if (res.status !== 200) throw new Error(`svc-p2p sweep door refused: ${res.status} ${JSON.stringify(answer).slice(0, 300)}`);
+  return answer;
+}
+
+/**
+ * Publishes a TEST reference price for one pair on svc-p2p, or none (`price` null), through its signed TEST reference
+ * door (svc-p2p `test-reference-door.ts`, open on the local stack only). Anything but a 200 fails the step with the answer.
+ */
+export async function testReference(pair, price) {
+  gates ??= await import('../../../../tooling/scripts/local-test-gates.mjs');
+  operatorCtx ??= await gates.makeContext({ log: () => {} });
+  const ctx = operatorCtx;
+  const raw = JSON.stringify({ pair, price });
+  const res = await fetch(`${ctx.url('p2p')}/internal/test/p2p-reference`, {
+    method: 'POST',
+    redirect: 'error',
+    headers: {
+      'content-type': 'application/json',
+      ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
+    },
+    body: raw,
+    signal: AbortSignal.timeout(30_000),
+  });
+  const answer = await res.json().catch(() => null);
+  if (res.status !== 200)
+    throw new Error(`svc-p2p TEST reference door refused ${pair}: ${res.status} ${JSON.stringify(answer).slice(0, 300)}`);
+  return answer;
 }

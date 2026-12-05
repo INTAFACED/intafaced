@@ -3,8 +3,18 @@ import { isExplicitDevOrTest } from '@intafaced/config';
 import { accountOperatorEntitlementSchema } from '@intafaced/contracts';
 import { staffTestStatusSchema } from '@intafaced/contracts/identity-staff';
 import { CONSOLE_READ_ONLY } from '@intafaced/contracts/ops-console-mode';
+import {
+  replyAccepted,
+  type ProcedureInput,
+  type ProcedureOutput,
+  type ProcedureRecord,
+  type TrpcTransport,
+} from '@intafaced/contracts/procedure';
 import { loadConsoleMode } from '@/lib/console-mode/read';
 import { staffReadAreasOf, type OperatorAccess } from '@/lib/operator-access';
+import { IDENTITY_ACCOUNT_CONTROLS_OPERATOR_STATUS } from '@intafaced/contracts/identity-account-controls-procedures';
+import { IDENTITY_STAFF_TEST_STATUS } from '@intafaced/contracts/identity-staff-test-status-procedures';
+import { IDENTITY_AUTH_LOGOUT } from '@intafaced/contracts/identity-auth-procedures';
 
 export const ADMIN_COOKIE = '__Host-intafaced-admin';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -284,6 +294,64 @@ export async function founderEdgeCall(
   return data && typeof data === 'object' && 'json' in data ? (data as { json: unknown }).json : data;
 }
 
+type EdgeRecord = ProcedureRecord & TrpcTransport & { readonly module: 'identity' | 'ops' | 'trade' | 'pay' };
+
+/**
+ * `founderEdgeCall` through the call's record: the module, path and method come from the record, the input leaves exactly
+ * as given (the service checks it, and refuses as before), and the answer is parsed by `record.output` and the record's
+ * `accept` checks. An answer the record refuses throws as an unreadable one does (`admin.upstream_invalid`, 502).
+ */
+export async function founderEdgeRecordCall<R extends EdgeRecord>(
+  config: AdminSessionConfig,
+  record: R,
+  input: ProcedureInput<R>,
+  accessToken?: string,
+  signIn?: { userAgent: string | null },
+): Promise<ProcedureOutput<R>> {
+  const raw = await founderEdgeCall(
+    config,
+    record.module,
+    record.path,
+    record.kind === 'query' ? 'GET' : 'POST',
+    input,
+    accessToken,
+    signIn,
+  );
+  const parsed = record.output.safeParse(raw);
+  if (!parsed.success || !replyAccepted(record, parsed.data)) throw new AdminSessionError('admin.upstream_invalid', 502);
+  return parsed.data as ProcedureOutput<R>;
+}
+
+/**
+ * `founderEdgeCall` through the call's record for a sign-in route that reads both sides itself: the route checks the
+ * founder's body by hand and forwards it unread (the service checks it, and refuses as before), and the session answer is
+ * returned unread for `newFounderSession`. Only the module, path and method come from the record.
+ */
+export function founderEdgeRecordSend<R extends EdgeRecord>(
+  config: AdminSessionConfig,
+  record: R,
+  input: unknown,
+  signIn?: { userAgent: string | null },
+): Promise<unknown> {
+  return founderEdgeCall(config, record.module, record.path, record.kind === 'query' ? 'GET' : 'POST', input, undefined, signIn);
+}
+
+/**
+ * `founderEdgeRecordCall` for a caller that reads the answer with its own `.safeParse()` and so decides what an answer it
+ * can't read means (a staff check reads it as "not staff"): an answer the record refuses comes back as `undefined`, never a
+ * throw, and the caller's own parse refuses it as before. A refusal or an unreachable service still throws.
+ */
+export async function founderEdgeRecordRead<R extends EdgeRecord>(
+  config: AdminSessionConfig,
+  record: R,
+  input: ProcedureInput<R>,
+  accessToken?: string,
+): Promise<ProcedureOutput<R> | undefined> {
+  const raw = await founderEdgeCall(config, record.module, record.path, record.kind === 'query' ? 'GET' : 'POST', input, accessToken);
+  const parsed = record.output.safeParse(raw);
+  return parsed.success && replyAccepted(record, parsed.data) ? (parsed.data as ProcedureOutput<R>) : undefined;
+}
+
 /**
  * Who the console admits: a current founder, everywhere. On a local or test stack only (`APP_ENV` exactly `dev` or `test`,
  * the raw value), also a member of identity's labelled TEST staff roster (support, compliance, risk, finance), so staff
@@ -298,7 +366,7 @@ export async function assertCurrentFounder(
   config: AdminSessionConfig,
   env: Record<string, string | undefined> = process.env,
 ): Promise<OperatorAccess> {
-  const raw = await founderEdgeCall(config, 'identity', 'accountControls.operatorStatus', 'GET', {}, session.accessToken);
+  const raw = await founderEdgeRecordRead(config, IDENTITY_ACCOUNT_CONTROLS_OPERATOR_STATUS, {}, session.accessToken);
   const status = accountOperatorEntitlementSchema.safeParse(raw);
   if (!status.success) throw new AdminSessionError('admin.upstream_invalid', 502);
   if (status.data.status === 'enabled' && status.data.userId === session.userId) return { kind: 'founder' };
@@ -310,7 +378,7 @@ export async function assertCurrentFounder(
     isExplicitDevOrTest(env.APP_ENV)
   ) {
     const staff = staffTestStatusSchema.safeParse(
-      await founderEdgeCall(config, 'identity', 'staffTestStatus', 'GET', {}, session.accessToken),
+      await founderEdgeRecordRead(config, IDENTITY_STAFF_TEST_STATUS, undefined, session.accessToken),
     );
     // Only a well-formed answer naming this user and a TEST role admits. Anything else (no role, another user, an answer
     // this console can't read) is not shown to be staff, so it gets the same refusal as any other non-founder.
@@ -327,7 +395,7 @@ export async function assertCurrentFounder(
  * freeze (each of these doors also lifts what it stops, which still needs its own second founder). A prefix door covers its
  * sub-paths; `/api/accounts` is that one path only, so closures and tier moves stay held. Sign-in and sign-out never come here.
  */
-export const READ_ONLY_EXEMPT_PATHS: readonly { readonly path: string; readonly prefix: boolean }[] = [
+const READ_ONLY_EXEMPT_PATHS: readonly { readonly path: string; readonly prefix: boolean }[] = [
   { path: '/api/console-mode', prefix: true },
   { path: '/api/ledger-freeze', prefix: true },
   { path: '/api/kill-switch', prefix: true },
@@ -347,7 +415,7 @@ export const READ_ONLY_EXEMPT_PATHS: readonly { readonly path: string; readonly 
  * controls to svc-ops. The read is the banner's own (`loadConsoleMode`), so the two cannot disagree, and it runs only after
  * the founder check, so a refused session never reaches svc-ops.
  */
-export async function assertConsoleWritable(request: Request, session: FounderSession, config: AdminSessionConfig): Promise<void> {
+async function assertConsoleWritable(request: Request, session: FounderSession, config: AdminSessionConfig): Promise<void> {
   const path = new URL(request.url).pathname;
   if (READ_ONLY_EXEMPT_PATHS.some((door) => path === door.path || (door.prefix && path.startsWith(`${door.path}/`)))) return;
   const { view } = await loadConsoleMode({ session, config });
@@ -383,7 +451,7 @@ export function founderCookie(value: string, maxAge: number): string {
   return `${ADMIN_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${Math.max(0, Math.floor(maxAge))}`;
 }
 
-export function newFounderSession(value: unknown, now: Date = new Date()): FounderSession {
+function newFounderSession(value: unknown, now: Date = new Date()): FounderSession {
   if (!value || typeof value !== 'object') throw new AdminSessionError('admin.upstream_invalid', 502);
   const row = value as Record<string, unknown>;
   const session = {
@@ -407,7 +475,7 @@ export async function founderSignedIn(raw: unknown, config: AdminSessionConfig, 
   try {
     await assertCurrentFounder(session, config);
   } catch (error) {
-    await founderEdgeCall(config, 'identity', 'auth.logout', 'POST', { refreshToken: session.refreshToken }).catch(() => undefined);
+    await founderEdgeRecordCall(config, IDENTITY_AUTH_LOGOUT, { refreshToken: session.refreshToken }).catch(() => undefined);
     throw error;
   }
   const headers = new Headers({ 'cache-control': 'no-store' });

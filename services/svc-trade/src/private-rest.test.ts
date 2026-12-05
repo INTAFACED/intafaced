@@ -31,7 +31,7 @@ import { DEFAULT_FUTURES_MARK_POLICY, acceptableForEntry } from './futures/mark-
 import { markSourceFromBook } from './futures/mark-source.js';
 
 /**
- * Mount boundary for private CCXT REST (docs/decisions/mount-boundary.md).
+ * Mount boundary for private CCXT REST.
  *
  * Principal arrives the way index.ts builds it — through createEdgeContext
  * over real headers — not as a Context literal. Unsigned self-asserted
@@ -453,6 +453,25 @@ describe('private REST — mount boundary + order write path', () => {
     await app.ready();
     return app;
   }
+
+  it('serves the recurring buy API (J-copy-bots-otc-19 #6): with no venue connected each door answers 503 by its code, never 404', async () => {
+    const app = await build();
+    const full = signedHeaders(principal({ tier: 'full' }));
+    const doors = [
+      ['GET', '/api/v1/recurring'],
+      ['GET', '/api/v1/recurring/rule-1/runs'],
+      ['POST', '/api/v1/recurring/rule-1/top-up', { clientId: 'topup-key-0001', amount: '5' }],
+    ] as const;
+    for (const [method, url, payload] of doors) {
+      const res = await app.inject({ method, url, headers: full, ...(payload ? { payload } : {}) });
+      expect([url, res.statusCode, res.json().intafacedCode]).toEqual([url, 503, 'trade.recurring_unavailable']);
+    }
+    // A key that may only read is refused a write for its scope, before any door.
+    const reader = signedHeaders(principal({ tier: 'full', scopes: ['trade:read'] }));
+    const write = await app.inject({ method: 'POST', url: '/api/v1/recurring/rule-1/stop', headers: reader });
+    expect([write.statusCode, write.json().intafacedCode]).toEqual([403, 'scope.denied']);
+    await app.close();
+  });
 
   // ── GET /orders/open (existing) ───────────────────────────────────────────
 
@@ -880,7 +899,7 @@ describe('private REST — mount boundary + order write path', () => {
     expect(body.results.map((r) => r.order?.clientOrderId)).toEqual(['batch-a', 'batch-b']);
     expect(body.results[0]!.order?.amount).toBe('1.5');
     expect(seen.map((input) => input.clientOrderId)).toEqual(['batch-a', 'batch-b']);
-    expect(typeof (seen[0] as unknown as { qty: unknown }).qty).toBe('bigint');
+    expect(typeof (seen[0] as { qty: unknown }).qty).toBe('bigint');
     await app.close();
   });
 
@@ -2236,7 +2255,22 @@ describe('private REST — mount boundary + order write path', () => {
       ],
       tiers: ['regular'],
       feeToken: null,
+      ownBook: true,
     });
+    await app.close();
+  });
+
+  it('GET /fees/published: with our own book off, the schedule says so: every order pays the venue', async () => {
+    const app = await build(
+      deps({
+        ownBookEnabled: false,
+        markets: async () => [fakeMarket({ id: market.id, symbol: 'BTC/USDT', makerBps: 10, takerBps: 20 })],
+        feeSchedule: parseFeeScheduleJson(JSON.stringify({ published: true, version: 'desk', makerBps: '8', takerBps: '10' })),
+      }),
+    );
+    const res = await app.inject({ method: 'GET', url: '/api/v1/fees/published' });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json()).toMatchObject({ version: 'desk', ownBook: false });
     await app.close();
   });
 
@@ -2363,6 +2397,7 @@ describe('private REST — mount boundary + order write path', () => {
       ],
       tiers: ['regular'],
       feeToken: null,
+      ownBook: true,
     });
     await app.close();
   });
@@ -3059,7 +3094,7 @@ describe('private REST — mount boundary + order write path', () => {
       const app = await build(
         deps({
           openPosition: async (_p, input) => {
-            seen.push(input as unknown as Record<string, unknown>);
+            seen.push(input as Record<string, unknown>);
             return { id: 'pos-1', symbol: input.symbol } as never;
           },
         }),

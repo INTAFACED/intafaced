@@ -96,7 +96,7 @@ describe('p2p action-approval consume', () => {
       'fetch',
       vi.fn(async () => new Response(JSON.stringify({ result: { data: { json: CONSUMED } } }), { status: 200 })),
     );
-    const client = createIdentityApprovalClient('http://identity.example', 'p2p-internal-secret-at-least-32-chars');
+    const client = createIdentityApprovalClient('http://identity.example', 'p2p-internal-secret-at-least-32-chars', undefined);
     await expect(client.consume(CONSUME_INPUT)).resolves.toMatchObject({
       approvalId: 'appr-1',
       status: 'CONSUMED',
@@ -109,7 +109,7 @@ describe('p2p action-approval consume', () => {
       'fetch',
       vi.fn(async () => new Response(JSON.stringify({ result: { data: { ...CONSUMED, approvalId: 'appr-OTHER' } } }), { status: 200 })),
     );
-    const client = createIdentityApprovalClient('http://identity.example', 'p2p-internal-secret-at-least-32-chars');
+    const client = createIdentityApprovalClient('http://identity.example', 'p2p-internal-secret-at-least-32-chars', undefined);
     await expect(client.consume(CONSUME_INPUT)).rejects.toMatchObject({ code: 'action_approval.consume_failed' });
   });
 });

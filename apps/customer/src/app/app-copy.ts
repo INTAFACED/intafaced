@@ -3,9 +3,9 @@ import { defineCopy } from '../shared/i18n';
 const messages = {
   'This room could not open': 'This room could not open',
   'The interface encountered an error': 'The interface encountered an error',
-  'Reload the app': 'Reload the app',
-  'Reload to try again. You will need to sign in again. An unconfirmed financial request must still be checked before retrying.':
-    'Reload to try again. You will need to sign in again. An unconfirmed financial request must still be checked before retrying.',
+  'Try again': 'Try again',
+  'Try again to open this room. Trying again does not sign you out. An unconfirmed financial request must still be checked before retrying.':
+    'Try again to open this room. Trying again does not sign you out. An unconfirmed financial request must still be checked before retrying.',
   'Page not found': 'Page not found',
   '{name} price': '{name} price',
   'This address is not available': 'This address is not available',
@@ -15,6 +15,9 @@ const messages = {
   'Open the operator console': 'Open the operator console',
   'Open Team': 'Open Team',
   'Back to home': 'Back to home',
+  'Not in this beta': 'Not in this beta',
+  'This room is not part of this beta': 'This room is not part of this beta',
+  'The beta shows only the rooms in the new design.': 'The beta shows only the rooms in the new design.',
   'Founders and operators work in a separate console with its own sign-in. This app has no operator tools, and nothing on this page shows or changes company data.':
     'Founders and operators work in a separate console with its own sign-in. This app has no operator tools, and nothing on this page shows or changes company data.',
   'The team desk uses separate operator authentication.': 'The team desk uses separate operator authentication.',
@@ -57,9 +60,9 @@ export const appCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCop
   es: {
     'This room could not open': 'No se pudo abrir esta sección',
     'The interface encountered an error': 'La interfaz encontró un error',
-    'Reload the app': 'Recargar la aplicación',
-    'Reload to try again. You will need to sign in again. An unconfirmed financial request must still be checked before retrying.':
-      'Recarga para volver a intentarlo. Tendrás que iniciar sesión de nuevo. Comprueba cualquier solicitud financiera no confirmada antes de repetirla.',
+    'Try again': 'Intentar de nuevo',
+    'Try again to open this room. Trying again does not sign you out. An unconfirmed financial request must still be checked before retrying.':
+      'Vuelve a intentarlo para abrir esta sección. Reintentar no cierra tu sesión. Comprueba cualquier solicitud financiera no confirmada antes de repetirla.',
     'Page not found': 'Página no encontrada',
     '{name} price': 'Precio de {name}',
     'This address is not available': 'Esta dirección no está disponible',
@@ -125,9 +128,9 @@ export const appCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCop
       'L’équipe, les rôles et les réglages de votre entreprise se gèrent dans l’administration marchande.',
     'This room could not open': 'Cet espace n’a pas pu s’ouvrir',
     'The interface encountered an error': 'L’interface a rencontré une erreur',
-    'Reload the app': 'Recharger l’application',
-    'Reload to try again. You will need to sign in again. An unconfirmed financial request must still be checked before retrying.':
-      'Rechargez pour réessayer. Vous devrez vous reconnecter. Toute demande financière non confirmée doit être vérifiée avant une nouvelle tentative.',
+    'Try again': 'Réessayer',
+    'Try again to open this room. Trying again does not sign you out. An unconfirmed financial request must still be checked before retrying.':
+      'Réessayez pour ouvrir cet espace. Réessayer ne vous déconnecte pas. Toute demande financière non confirmée doit être vérifiée avant une nouvelle tentative.',
     'Page not found': 'Page introuvable',
     '{name} price': 'Prix {name}',
     'This address is not available': 'Cette adresse n’est pas disponible',

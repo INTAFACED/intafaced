@@ -12,6 +12,7 @@ export type LiveSession = {
   familyId: string;
   /** When the person signed in on this device: the family's first row, not the latest refresh. */
   createdAt: Date;
+  /** The device's last real use: an idle refresh carries it forward in `active_at`, so the refresh time is not a use. */
   lastUsedAt: Date;
   device: string | null;
   userAgent: string | null;
@@ -103,7 +104,7 @@ export async function listSessions(
   >`
     SELECT id, family_id, created_at, signed_in_at, last_used_at, device, user_agent, ip, country
     FROM (
-      SELECT DISTINCT ON (s.family_id) s.id, s.family_id, s.created_at, s.last_used_at, s.device, s.user_agent, s.ip, s.country,
+      SELECT DISTINCT ON (s.family_id) s.id, s.family_id, s.created_at, coalesce(s.active_at, s.created_at) AS last_used_at, s.device, s.user_agent, s.ip, s.country,
         (SELECT min(f.created_at) FROM sessions f WHERE f.user_id = s.user_id AND f.family_id = s.family_id) AS signed_in_at
       FROM sessions s
       WHERE s.user_id = ${named} AND s.revoked = false AND s.expires_at > now()
@@ -121,7 +122,7 @@ export async function listSessions(
       id: row.id,
       familyId: row.family_id,
       createdAt: row.signed_in_at,
-      lastUsedAt: row.created_at,
+      lastUsedAt: row.last_used_at,
       device: row.device,
       userAgent: row.user_agent,
       ip: maskIp(row.ip),

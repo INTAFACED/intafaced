@@ -1,10 +1,15 @@
 import { z } from 'zod';
-import { scopedProcedure, router, TRPCError } from '@intafaced/contracts';
+import { scopedProcedure, router, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError } from '@intafaced/auth';
 import { InsufficientFundsError } from '@intafaced/ledger-client';
 import type { TradeService } from '../spot/trade-service.js';
 import { TradeError } from '../spot/types.js';
 import { deskTrpcError } from './errors.js';
+import { TRADE_ALGO_LIST } from '@intafaced/contracts/trade-algo-procedures';
+import { TRADE_OPTIONS_CATALOGUE } from '@intafaced/contracts/trade-options-procedures';
+import { mountRecord } from '@intafaced/contracts/procedure-mount';
+import { tradeRefusal } from '../record-refusal.js';
+import { TRADE_RFQ_BOARD } from '@intafaced/contracts/trade-rfq-procedures';
 
 async function asTrpc<T>(fn: () => Promise<T>): Promise<T> {
   try {
@@ -36,17 +41,7 @@ function jobsEnabled(): boolean {
 
 export function algoDeskProcedures(trade: TradeService) {
   return {
-    list: scopedProcedure('trade:read')
-      .input(
-        z.object({
-          status: z.string().optional(),
-          kind: z.string().optional(),
-          from: z.string().optional(),
-          limit: z.number().int().optional(),
-          cursor: z.string().optional(),
-        }),
-      )
-      .query(({ ctx, input }) => asTrpc(() => trade.algoList(ctx.principal, input))),
+    list: mountRecord(TRADE_ALGO_LIST, ({ ctx, input }) => asTrpc(() => trade.algoList(ctx.principal, input)), tradeRefusal),
 
     reports: scopedProcedure('trade:read')
       .input(z.object({ algoId: z.string().min(1), limit: z.number().int().optional(), cursor: z.string().optional() }))
@@ -56,16 +51,11 @@ export function algoDeskProcedures(trade: TradeService) {
 
 export function optionsDeskProcedures(trade: TradeService) {
   return {
-    catalogue: scopedProcedure('trade:read')
-      .input(
-        z.object({
-          underlying: z.string().optional(),
-          expiry: z.string().optional(),
-          limit: z.number().int().optional(),
-          cursor: z.string().optional(),
-        }),
-      )
-      .query(({ ctx, input }) => asTrpc(() => trade.optionsCatalogue(ctx.principal, input))),
+    catalogue: mountRecord(
+      TRADE_OPTIONS_CATALOGUE,
+      ({ ctx, input }) => asTrpc(() => trade.optionsCatalogue(ctx.principal, input)),
+      tradeRefusal,
+    ),
 
     positions: scopedProcedure('trade:read').query(({ ctx }) => asTrpc(() => Promise.resolve(trade.optionsPositions(ctx.principal)))),
 
@@ -118,14 +108,6 @@ export function rfqHistoryProcedures(trade: TradeService) {
       )
       .query(({ ctx, input }) => asTrpc(() => trade.rfqList(ctx.principal, input))),
 
-    board: scopedProcedure('trade:read')
-      .input(
-        z.object({
-          from: z.string().optional(),
-          to: z.string().optional(),
-          limit: z.number().int().optional(),
-        }),
-      )
-      .query(({ ctx, input }) => asTrpc(() => trade.rfqBoard(ctx.principal, input))),
+    board: mountRecord(TRADE_RFQ_BOARD, ({ ctx, input }) => asTrpc(() => trade.rfqBoard(ctx.principal, input)), tradeRefusal),
   };
 }

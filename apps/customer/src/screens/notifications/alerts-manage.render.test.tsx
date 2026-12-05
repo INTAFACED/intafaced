@@ -9,7 +9,11 @@ vi.mock('../../shared/preferences', async (original) => {
 const reads = vi.hoisted(() => ({ alerts: { status: 'loading' } as unknown, triggers: { status: 'loading' } as unknown }));
 vi.mock('./use-alerts', () => ({
   useAlerts: () => ({ state: reads.alerts, reload: () => undefined }),
-  useAlertMarkets: () => ({ status: 'ready', markets: [{ id: 'm1', label: 'BTC/USDT', quote: 'USDT' }] }),
+  useAlertMarkets: () => ({
+    status: 'ready',
+    markets: [{ id: 'm1', symbol: 'BTC/USDT', label: 'BTC/USDT', quote: 'USDT', tickSize: '0.01' }],
+    tradable: [{ id: 'm1', symbol: 'BTC/USDT', label: 'BTC/USDT', quote: 'USDT', tickSize: '0.01' }],
+  }),
 }));
 vi.mock('./use-triggers', () => ({ useTriggers: () => ({ state: reads.triggers, reload: () => undefined }) }));
 vi.mock('../../features/session/session', async (original) => {
@@ -60,6 +64,13 @@ describe('alert manager on the page', () => {
     expect(page.match(/Cancel the alert on BTC\/USDT/g)).toHaveLength(2);
     expect(page.match(/Delete the alert on BTC\/USDT/g)).toHaveLength(2);
     expect(page).toContain('Stopped');
+  });
+  it("shows a named alert's market as text in its row, and an unnamed one's in its title", () => {
+    reads.alerts = ready([alert({ name: 'TEST dip' }), alert({ id: '22222222-2222-4222-8222-222222222222' })]);
+    const page = render();
+    expect(page.match(/<span data-testid="alert-market"[^>]*>BTC\/USDT<\/span>/g)).toHaveLength(1);
+    expect(page).toMatch(/<span data-testid="nf-title"[^>]*>TEST dip<\/span>/);
+    expect(page).toMatch(/<span data-testid="nf-title"[^>]*>BTC\/USDT<\/span>/);
   });
   it('offers only delete on an alert that has triggered, expired or been cancelled', () => {
     reads.alerts = ready([

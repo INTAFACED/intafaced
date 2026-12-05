@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { z } from 'zod';
-import { useSession } from '../session/session';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, EmptyState, Failure, Field, Loading } from '../../shared/ui';
-import { stamp } from '../../screens/money/time';
+import { Button, EmptyState, Field } from '@intafaced/ui/lit';
+import { Failure, Loading } from './kit-parts';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { passkeyNamesCopy as copy } from './passkey-names-copy';
 import {
@@ -19,6 +19,12 @@ import {
   type PasskeyPurpose,
 } from './passkey-names';
 import { confirmWithStepUp, type StepUpBegin, type StepUpMethod } from './security-step-up';
+import { callAs } from '../../shared/api';
+import { IDENTITY_LIST_PASSKEYS } from '@intafaced/contracts/identity-list-passkeys-procedures';
+import { IDENTITY_SET_PASSKEY_PURPOSES } from '@intafaced/contracts/identity-set-passkey-purposes-procedures';
+import { IDENTITY_SET_PASSKEY_SECOND_STEP } from '@intafaced/contracts/identity-set-passkey-second-step-procedures';
+import { IDENTITY_RENAME_PASSKEY } from '@intafaced/contracts/identity-rename-passkey-procedures';
+import { useMounted } from '../../shared/outside';
 
 type Editing = { kind: 'rename' | 'purposes'; credentialId: string } | { kind: 'secondStep' } | null;
 
@@ -38,18 +44,12 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [problem, setProblem] = useState<'invalidName' | 'invalidCode' | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const form = useRef<HTMLFormElement | null>(null);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   const { resource, reload } = useResource(
     (signal) =>
       userId
-        ? api.query('identity', 'listPasskeys', { limit: 200 }, passkeyList, { signal })
+        ? callAs(api, IDENTITY_LIST_PASSKEYS, { limit: 200 }, passkeyList, { signal })
         : Promise.resolve({ ok: true as const, data: null }),
     // A passkey added or removed in Security's own list reloads these names.
     `passkey-names:${userId}:${revision}`,
@@ -91,12 +91,13 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
 
   function rename(credentialId: string, method: 'code' | 'passkey', element: HTMLFormElement) {
     const label = cleanName(String(new FormData(element).get('name') ?? ''));
+    if (!label) return setProblem('invalidName');
     return confirmed(
       element,
       method,
-      (requestId) => (label ? renameStepUp(credentialId, label, requestId) : null),
+      (requestId) => renameStepUp(credentialId, label, requestId),
       (requestId, stepUpApprovalId) =>
-        api.mutate('identity', 'renamePasskey', { credentialId, label, clientRequestId: requestId, stepUpApprovalId }, renamed),
+        callAs(api, IDENTITY_RENAME_PASSKEY, { credentialId, label, clientRequestId: requestId, stepUpApprovalId }, renamed),
       t('saved'),
     );
   }
@@ -109,7 +110,7 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
       method,
       (requestId) => purposesStepUp(credentialId, purposes, requestId),
       (requestId, stepUpApprovalId) =>
-        api.mutate('identity', 'setPasskeyPurposes', { credentialId, purposes, clientRequestId: requestId, stepUpApprovalId }, renamed),
+        callAs(api, IDENTITY_SET_PASSKEY_PURPOSES, { credentialId, purposes, clientRequestId: requestId, stepUpApprovalId }, renamed),
       t('purposesSaved'),
     );
   }
@@ -119,13 +120,7 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
       element,
       method,
       (requestId) => secondStepStepUp(on, requestId),
-      (requestId, stepUpApprovalId) =>
-        api.mutate(
-          'identity',
-          'setPasskeySecondStep',
-          { on, clientRequestId: requestId, stepUpApprovalId },
-          z.object({ secondStep: z.boolean() }),
-        ),
+      (requestId, stepUpApprovalId) => api.call(IDENTITY_SET_PASSKEY_SECOND_STEP, { on, clientRequestId: requestId, stepUpApprovalId }),
       t('secondStepSaved'),
     );
   }
@@ -142,7 +137,7 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
     return (
       <form
         ref={form}
-        className="stack"
+
         noValidate
         onSubmit={(event: FormEvent<HTMLFormElement>) => {
           event.preventDefault();
@@ -160,18 +155,18 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
           data-security-sensitive="true"
         />
         {problemText && (
-          <p className="error-text" role="alert">
+          <p className="lt-hint" role="alert">
             {problemText}
           </p>
         )}
-        <div className="row">
-          <Button type="submit" disabled={busy}>
+        <div className="lt-actions">
+          <Button tone="primary" type="submit" disabled={busy}>
             {busy ? t('working') : t('save')}
           </Button>
-          <Button variant="secondary" disabled={busy} onClick={() => form.current && onConfirm('passkey', form.current)}>
+          <Button tone="secondary" disabled={busy} onClick={() => form.current && onConfirm('passkey', form.current)}>
             {t('savePasskey')}
           </Button>
-          <Button variant="ghost" disabled={busy} onClick={() => (setEditing(null), setProblem(null))}>
+          <Button tone="quiet" disabled={busy} onClick={() => (setEditing(null), setProblem(null))}>
             {t('cancel')}
           </Button>
         </div>
@@ -185,26 +180,26 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
   return (
     <section
       data-testid="security__passkey-names"
-      className="security__passkey-names security__card"
+
       aria-label={t('title')}
       lang={languageFor('title')}
     >
       <h2>{t('title')}</h2>
       <p>{t('body')}</p>
-      <p className="muted">{list.maxPerAccount === null ? t('noLimit') : t('limit', { count: list.maxPerAccount })}</p>
+      <p className="lt-hint">{list.maxPerAccount === null ? t('noLimit') : t('limit', { count: list.maxPerAccount })}</p>
       {note && (
-        <p className="notice" role="status">
+        <p className="lt-hint" role="status">
           {note}
         </p>
       )}
       {failure && <Failure result={failure} />}
-      <div className="security__second-step" role="group" aria-label={t('secondStepTitle')}>
+      <div role="group" aria-label={t('secondStepTitle')}>
         <h3>{t('secondStepTitle')}</h3>
         <p>{list.secondStep ? t('secondStepOn') : list.passkeys.length === 0 ? t('secondStepNeedsPasskey') : t('secondStepOff')}</p>
         {editing?.kind === 'secondStep' ? (
           confirmForm((method, element) => void secondStep(!list.secondStep, method, element), null)
         ) : list.secondStep || list.passkeys.length > 0 ? (
-          <Button variant="secondary" onClick={() => open({ kind: 'secondStep' })}>
+          <Button tone="secondary" onClick={() => open({ kind: 'secondStep' })}>
             {list.secondStep ? t('turnOff') : t('turnOn')}
           </Button>
         ) : null}
@@ -212,29 +207,25 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
       {list.passkeys.length === 0 ? (
         <EmptyState title={t('empty')} />
       ) : (
-        <ul data-testid="security__rows" className="security__rows">
+        <ul data-testid="security__rows">
           {list.passkeys.map((key) => (
             <li
               key={key.credentialId}
               data-testid="security__row"
-              className={
-                editing && 'credentialId' in editing && editing.credentialId === key.credentialId
-                  ? 'security__row security__row--editing'
-                  : 'security__row'
-              }
+              data-editing={editing && 'credentialId' in editing && editing.credentialId === key.credentialId ? '' : undefined}
             >
               <div>
                 <strong>{key.label ?? t('unnamed')}</strong>{' '}
-                <span data-testid="security__ref" className="security__ref">
+                <span data-testid="security__ref" className="lt-ref">
                   {t(key.kind)}
                 </span>
-                <span className="muted">
+                <span className="lt-hint">
                   {' · '}
                   {t('added', { time: stamp(key.createdAt, timeZone) })}
                   {' · '}
                   {key.lastUsedAt ? t('lastUsed', { time: stamp(key.lastUsedAt, timeZone) }) : t('neverUsed')}
                 </span>
-                <span className="security__purposes">{usedFor(key.purposes)}</span>
+                <span>{usedFor(key.purposes)}</span>
               </div>
               {editing?.kind === 'rename' && editing.credentialId === key.credentialId ? (
                 confirmForm(
@@ -244,11 +235,11 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
               ) : editing?.kind === 'purposes' && editing.credentialId === key.credentialId ? (
                 confirmForm(
                   (method, element) => void choose(key.credentialId, method, element),
-                  <fieldset className="stack">
+                  <fieldset>
                     <legend>{t('purposesLegend')}</legend>
-                    <p className="muted">{t('purposesHint')}</p>
+                    <p className="lt-hint">{t('purposesHint')}</p>
                     {PASSKEY_PURPOSES.map((purpose) => (
-                      <label key={purpose} className="security__check">
+                      <label key={purpose}>
                         <input
                           type="checkbox"
                           name={`purpose-${purpose}`}
@@ -263,14 +254,14 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
               ) : (
                 <>
                   <Button
-                    variant="secondary"
+                    tone="secondary"
                     aria-label={t('renameLabel', { id: key.label ?? key.credentialId })}
                     onClick={() => open({ kind: 'rename', credentialId: key.credentialId })}
                   >
                     {t('rename')}
                   </Button>
                   <Button
-                    variant="secondary"
+                    tone="secondary"
                     aria-label={t('chooseLabel', { id: key.label ?? key.credentialId })}
                     onClick={() => open({ kind: 'purposes', credentialId: key.credentialId })}
                   >
@@ -282,8 +273,8 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
           ))}
         </ul>
       )}
-      <div className="actions">
-        <Button variant="secondary" onClick={reload}>
+      <div className="lt-actions">
+        <Button tone="secondary" onClick={reload}>
           {t('refresh')}
         </Button>
       </div>

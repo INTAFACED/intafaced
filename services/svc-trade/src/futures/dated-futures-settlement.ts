@@ -7,8 +7,8 @@
  * trade-service.ts, types.ts, or ccxt-errors.ts. JobHost wiring lives in
  * `futures-jobs.ts` (`futures.dated_settlement`).
  *
- * Given a dated market past expiry and an owner decimal fixing string, posts
- * balanced ledger-client recipes. Blank TRADE_FUTURES_SETTLEMENT_FIXING or
+ * Given a dated market past expiry and an owner decimal fixing string, names
+ * planClose's recipes on the ledger's `postRecipe` door; the ledger builds each post. Blank TRADE_FUTURES_SETTLEMENT_FIXING or
  * blank/invalid owner decimal → `trade.dated_futures_settlement_price_unset`
  * and zero posts. lastTrade / mark are accepted only so tests can prove they
  * are ignored. Never last trade as fixing. Never invent a default for
@@ -16,7 +16,8 @@
  *
  * Idempotent on settlement id (`dated-settle:${positionId}`).
  */
-import { InsufficientFundsError, type LedgerClient, type PostRequest } from '@intafaced/ledger-client';
+import { InsufficientFundsError } from '@intafaced/ledger-client';
+import type { PostRecipeCall, RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { planClose, type ClosePosition } from './close-planner.js';
 import {
   DATED_FUTURES_SETTLEMENT_PRICE_UNSET,
@@ -34,13 +35,40 @@ export function datedSettlementIdFor(positionId: string): string {
 
 export type DatedFuturesSettlementPosition = ClosePosition;
 
+export interface DatedSettlementRestingOrderFailure {
+  readonly orderId: string;
+  readonly code: string;
+  readonly message: string;
+}
+
+export interface DatedSettlementRestingOrdersCancelResult {
+  readonly cancelledOrderIds: readonly string[];
+  /** Orders not yet confirmed off the book; settlement of this market defers to the next scan when non-empty. */
+  readonly failed: readonly DatedSettlementRestingOrderFailure[];
+}
+
+/**
+ * Cancels every non-liquidation resting or unsent order on an expired dated market before positions are settled,
+ * releasing any unused opening holds. Runs at expiry even while the owner fixing is blank.
+ */
+export interface DatedSettlementRestingOrders {
+  cancelForMarket(marketId: string): Promise<DatedSettlementRestingOrdersCancelResult>;
+}
+
 export type DatedFuturesSettlementJobResult =
-  | (DatedFuturesSettlementResult & { readonly posts: readonly PostRequest[] })
+  | (DatedFuturesSettlementResult & { readonly calls: readonly PostRecipeCall[] })
+  | {
+      readonly status: 'resting_cancel_failed';
+      readonly marketId: string;
+      readonly cancelledOrderIds: readonly string[];
+      readonly failed: readonly DatedSettlementRestingOrderFailure[];
+      readonly calls: readonly PostRecipeCall[];
+    }
   | {
       readonly status: 'settled';
       readonly settlementPrice: string;
       readonly source: 'owner_fixing';
-      readonly posts: readonly PostRequest[];
+      readonly calls: readonly PostRecipeCall[];
       readonly settlementIds: readonly string[];
       readonly settledPositionIds: readonly string[];
       /** Positions that could not be settled this run; they stay open and are replayed next run. */
@@ -70,6 +98,18 @@ export interface DatedSettlementPositions {
   listOpenForMarket(marketId: string): Promise<readonly DatedFuturesSettlementPosition[]>;
 }
 
+/**
+ * Settles one listed position in three steps via `claimRow`: the list is a snapshot, and a reduce fill, a close or a
+ * rung may have moved the position since. Under the row lock, every guard the list applied is checked again and
+ * settlement's mark is committed on the row; `settle` then posts with no lock held while the mark keeps other writers
+ * off the row; finally the row is closed (and the mark cleared) under the row lock. Resolves `skipped` when the
+ * position is no longer settleable or `settle` closed nothing; a throw during `settle` leaves the row open and marked
+ * so the next scan replays the same keys.
+ */
+export interface DatedSettlementClaim {
+  settle(positionId: string, settle: (position: DatedFuturesSettlementPosition) => Promise<boolean>): Promise<'settled' | 'skipped'>;
+}
+
 export async function runDatedFuturesSettlementJob(input: {
   readonly style: FuturesContractStyle | null;
   readonly expiryAt: Date | null;
@@ -81,9 +121,12 @@ export async function runDatedFuturesSettlementJob(input: {
   /** MUST NOT be used. Present so tests can prove mark is not settlement. */
   readonly markPrice?: string | null;
   readonly positions: readonly DatedFuturesSettlementPosition[];
-  readonly ledger: Pick<LedgerClient, 'post'>;
-  /** Called as soon as one position is settled, so a later failure never leaves it open. */
+  /** The ledger's `postRecipe` door: no `post`, so a settlement leg the caller assembled does not compile here. */
+  readonly ledger: RecipePoster;
+  /** Called as soon as one position is settled, so a later failure never leaves it open. Unused with `claim`. */
   readonly markClosed?: (positionId: string) => Promise<void>;
+  /** Production's: each position settled under its row lock. Without it (in-memory tests), the list is settled as listed. */
+  readonly claim?: DatedSettlementClaim;
 }): Promise<DatedFuturesSettlementJobResult> {
   void input.lastTradePrice;
   void input.markPrice;
@@ -96,39 +139,46 @@ export async function runDatedFuturesSettlementJob(input: {
     markPrice: input.markPrice,
   });
   if (resolved.status !== 'ready') {
-    return { ...resolved, posts: [] };
+    return { ...resolved, calls: [] };
   }
 
-  const posts: PostRequest[] = [];
+  const calls: PostRecipeCall[] = [];
   const settlementIds: string[] = [];
   const unsettled: DatedFuturesUnsettled[] = [];
-  for (const position of input.positions) {
-    const settlementId = datedSettlementIdFor(position.positionId);
-    const plan = planClose({
-      closeId: settlementId,
-      position,
-      exitPrice: resolved.settlementPrice,
-    });
-    if (!plan.close) continue;
+  for (const listed of input.positions) {
+    const settlementId = datedSettlementIdFor(listed.positionId);
     // One position per try: a winner the pot cannot pay stays open (keys are stable, so the
     // next run replays it) and must not strand the positions behind it.
-    const posted: PostRequest[] = [];
-    try {
-      for (const req of plan.recipes) {
-        await input.ledger.post(req);
-        posted.push(req);
+    const posted: PostRecipeCall[] = [];
+    const postClose = async (position: DatedFuturesSettlementPosition): Promise<boolean> => {
+      const plan = planClose({ closeId: settlementId, position, exitPrice: resolved.settlementPrice });
+      if (!plan.close) return false;
+      for (const call of plan.calls) {
+        await input.ledger.postRecipe(call);
+        posted.push(call);
       }
-      await input.markClosed?.(position.positionId);
+      return true;
+    };
+    try {
+      if (input.claim) {
+        if ((await input.claim.settle(listed.positionId, postClose)) === 'skipped') {
+          calls.push(...posted);
+          continue;
+        }
+      } else {
+        if (!(await postClose(listed))) continue;
+        await input.markClosed?.(listed.positionId);
+      }
     } catch (err) {
-      posts.push(...posted);
+      calls.push(...posted);
       unsettled.push({
-        positionId: position.positionId,
+        positionId: listed.positionId,
         code: err instanceof InsufficientFundsError ? DATED_FUTURES_SETTLEMENT_UNPAID : DATED_FUTURES_SETTLEMENT_FAILED,
         message: err instanceof Error ? err.message : String(err),
       });
       continue;
     }
-    posts.push(...posted);
+    calls.push(...posted);
     settlementIds.push(settlementId);
   }
 
@@ -136,7 +186,7 @@ export async function runDatedFuturesSettlementJob(input: {
     status: 'settled',
     settlementPrice: resolved.settlementPrice,
     source: 'owner_fixing',
-    posts,
+    calls,
     settlementIds,
     settledPositionIds: settlementIds.map((id) => id.slice('dated-settle:'.length)),
     unsettled,
@@ -167,8 +217,12 @@ export async function runDatedFuturesSettlementScan(input: {
   readonly markPrice?: string | null;
   readonly markets: DatedSettlementMarkets;
   readonly positions: DatedSettlementPositions;
-  readonly ledger: Pick<LedgerClient, 'post'>;
+  /** The ledger's `postRecipe` door: no `post`, so a settlement leg the caller assembled does not compile here. */
+  readonly ledger: RecipePoster;
   readonly markClosed?: (positionId: string) => Promise<void>;
+  readonly claim?: DatedSettlementClaim;
+  /** Cancels resting orders on each expired market before settling positions (and even when fixing is blank). */
+  readonly restingOrders?: DatedSettlementRestingOrders;
 }): Promise<readonly DatedFuturesSettlementJobResult[]> {
   void input.lastTradePrice;
   void input.markPrice;
@@ -176,6 +230,19 @@ export async function runDatedFuturesSettlementScan(input: {
   const markets = await input.markets.listExpiredDated(input.now);
   const results: DatedFuturesSettlementJobResult[] = [];
   for (const market of markets) {
+    if (input.restingOrders) {
+      const cancel = await input.restingOrders.cancelForMarket(market.marketId);
+      if (cancel.failed.length > 0) {
+        results.push({
+          status: 'resting_cancel_failed',
+          marketId: market.marketId,
+          cancelledOrderIds: cancel.cancelledOrderIds,
+          failed: cancel.failed,
+          calls: [],
+        });
+        continue;
+      }
+    }
     const ownerSettlementPrice = fixing.length === 0 ? '' : await resolveOwnerDecimal(input.ownerSettlementPriceFor, market.marketId);
     const positions = await input.positions.listOpenForMarket(market.marketId);
     const result = await runDatedFuturesSettlementJob({
@@ -188,6 +255,7 @@ export async function runDatedFuturesSettlementScan(input: {
       positions,
       ledger: input.ledger,
       markClosed: input.markClosed,
+      claim: input.claim,
     });
     results.push(result);
   }

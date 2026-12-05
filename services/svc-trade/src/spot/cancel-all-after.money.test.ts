@@ -1,15 +1,19 @@
-import { TradeService } from '../controls/test-admission.js';
+import { TradeService, layeredTradeService } from '../controls/test-admission.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
 import { formatAmount, MemoryLedger, parseAmount as amt, recipes, userAvailable } from '@intafaced/ledger-client';
-import './cancel-all-after.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
 import { TradeError, type Market } from './types.js';
+import { withCancelAllAfter } from './cancel-all-after.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
+
+// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
+const LayeredTradeService = layeredTradeService(withCancelAllAfter);
 
 type Armable = {
   armCancelAllAfter(
@@ -33,7 +37,7 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
   try {
-    const container = await new PostgreSqlContainer('postgres:16-alpine')
+    const container = await testPostgres('postgres:16-alpine')
       .withDatabase('intafaced_caa_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -101,7 +105,7 @@ describe('svc-trade spot cancel-all-after dead-man switch (PG-hard)', () => {
     clock = new Date('2026-10-19T12:00:00Z');
     ledger = new MemoryLedger();
     matching = new StubMatching();
-    trade = new TradeService(sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    trade = new LayeredTradeService(sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,

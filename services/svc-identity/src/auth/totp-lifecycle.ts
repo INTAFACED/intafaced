@@ -12,9 +12,9 @@
  * Secrets and codes are never logged or returned except the new secret at replace start.
  */
 import type { Sql } from 'postgres';
-import { transaction } from '@intafaced/db';
+import { transaction, type Queryable } from '@intafaced/db';
 import { AuthError } from './auth-service.js';
-import { hashToken } from './passwords.js';
+import { hashRecoveryCode, hashToken, indexOfVerifiedRecoveryCode } from './passwords.js';
 import { recordSuccess, reserveAttempt } from './attempt-lockout.js';
 import type { PendingTotpEnrolmentStore } from './pending-totp-store.js';
 import { generateRecoveryCodes, generateSecret, matchTotpStep, totpUri } from './totp.js';
@@ -76,7 +76,7 @@ export class TotpLifecycle {
     return this.deps.now?.() ?? new Date();
   }
 
-  private async lock(tx: Sql, userId: string): Promise<UserRow> {
+  private async lock(tx: Queryable, userId: string): Promise<UserRow> {
     const rows = await tx<UserRow[]>`
       SELECT status, email, totp_secret, totp_label, totp_enrolled_at, totp_last_step, recovery_code_hashes
       FROM users WHERE id = ${userId} FOR UPDATE`;
@@ -119,20 +119,20 @@ export class TotpLifecycle {
    * Count one MFA attempt, then prove the current authenticator inside the locked write. Returns whether a
    * recovery code was spent. The TOTP step is recorded so the same code cannot be replayed.
    */
-  private async proveCurrent(tx: Sql, userId: string, u: UserRow, code: string): Promise<{ recoveryCodeSpent: boolean }> {
+  private async proveCurrent(tx: Queryable, userId: string, u: UserRow, code: string): Promise<{ recoveryCodeSpent: boolean }> {
     const secret = this.openSecret(u.totp_secret!);
-    const matched = secret === null ? null : matchTotpStep(secret, code);
-    if (matched !== null) {
+    if (secret !== null && matchTotpStep(secret, code) !== null) {
       const last = u.totp_last_step === null ? null : BigInt(u.totp_last_step);
-      if (last === null || matched > last) {
+      // Only an unspent step matches: a fresh code equal to a spent step's code is still this step's code.
+      const matched = matchTotpStep(secret, code, { after: last });
+      if (matched !== null) {
         await tx`UPDATE users SET totp_last_step = ${matched.toString()} WHERE id = ${userId}`;
         return { recoveryCodeSpent: false };
       }
       throw new AuthError('Invalid two-factor code', 'auth.mfa_invalid');
     }
-    const hash = hashToken(code.trim());
     const hashes = asHashes(u.recovery_code_hashes);
-    const idx = hashes.indexOf(hash);
+    const idx = await indexOfVerifiedRecoveryCode(hashes, code);
     if (idx < 0) throw new AuthError('Invalid two-factor code', 'auth.mfa_invalid');
     const next = hashes.slice(0, idx).concat(hashes.slice(idx + 1));
     await tx`UPDATE users SET recovery_code_hashes = ${tx.json(next as never)} WHERE id = ${userId}`;
@@ -195,29 +195,34 @@ export class TotpLifecycle {
     const matchedNew = matchTotpStep(input.secret, input.newCode);
     if (matchedNew === null) throw new AuthError('Invalid two-factor code', 'auth.mfa_invalid');
     await reserveAttempt(this.deps.sql, userId, 'mfa');
-    const outcome = await transaction(this.deps.sql, async (tx) => {
-      const u = await this.lock(tx, userId);
-      if (u.status !== 'active') throw new TotpLifecycleError('auth.account_frozen');
-      if (!u.totp_secret) throw new TotpLifecycleError('auth.mfa_not_enrolled');
-      const proof = await this.proveCurrent(tx, userId, u, input.currentCode);
-      const held = await this.deps.pending.takeIfSecretHash(userId, hashToken(input.secret));
-      if (!held) throw new AuthError('TOTP replacement expired or secret mismatch — start again', 'auth.mfa_invalid');
-      const recoveryCodes = generateRecoveryCodes();
-      await tx`UPDATE users SET totp_secret = ${encryptTotpSecret(key, input.secret)}, totp_last_step = ${matchedNew.toString()},
-        totp_enrolled_at = now(), recovery_code_hashes = ${tx.json(recoveryCodes.map((c) => hashToken(c)) as never)},
-        updated_at = now() WHERE id = ${userId}`;
-      const ended = await tx<Array<{ id: string }>>`
-        UPDATE sessions SET revoked = true
-        WHERE user_id = ${userId} AND revoked = false AND id IS DISTINCT FROM ${keepSessionId}::uuid
-        RETURNING id`;
-      // A lost phone stays trusted no longer: every device but the one replacing asks for approval at its next sign-in.
-      await tx`
-        UPDATE trusted_devices SET removed_at = now()
-        WHERE user_id = ${userId} AND removed_at IS NULL
-          AND id IS DISTINCT FROM (SELECT trusted_device_id FROM sessions WHERE id = ${keepSessionId}::uuid)`;
-      await queueFactorChangedNotice(tx, { userId, change: 'totp_replaced', now: this.now() });
-      return { ...proof, recoveryCodes, ended: ended.map((r) => r.id) };
-    });
+    const recoveryCodes = generateRecoveryCodes();
+    const recoveryHashes = await Promise.all(recoveryCodes.map((c) => hashRecoveryCode(c)));
+    const outcome = await transaction(
+      this.deps.sql,
+      async (tx) => {
+        const u = await this.lock(tx, userId);
+        if (u.status !== 'active') throw new TotpLifecycleError('auth.account_frozen');
+        if (!u.totp_secret) throw new TotpLifecycleError('auth.mfa_not_enrolled');
+        const proof = await this.proveCurrent(tx, userId, u, input.currentCode);
+        const held = await this.deps.pending.takeIfSecretHash(userId, hashToken(input.secret), tx);
+        if (!held) throw new AuthError('TOTP replacement expired or secret mismatch — start again', 'auth.mfa_invalid');
+        await tx`UPDATE users SET totp_secret = ${encryptTotpSecret(key, input.secret)}, totp_last_step = ${matchedNew.toString()},
+          totp_enrolled_at = now(), recovery_code_hashes = ${tx.json(recoveryHashes as never)},
+          updated_at = now() WHERE id = ${userId}`;
+        const ended = await tx<Array<{ id: string }>>`
+          UPDATE sessions SET revoked = true
+          WHERE user_id = ${userId} AND revoked = false AND id IS DISTINCT FROM ${keepSessionId}::uuid
+          RETURNING id`;
+        // A lost phone stays trusted no longer: every device but the one replacing asks for approval at its next sign-in.
+        await tx`
+          UPDATE trusted_devices SET removed_at = now()
+          WHERE user_id = ${userId} AND removed_at IS NULL
+            AND id IS DISTINCT FROM (SELECT trusted_device_id FROM sessions WHERE id = ${keepSessionId}::uuid)`;
+        await queueFactorChangedNotice(tx, { userId, change: 'totp_replaced', now: this.now() });
+        return { ...proof, recoveryCodes, ended: ended.map((r) => r.id) };
+      },
+      { isolation: 'read committed' },
+    );
     await recordSuccess(this.deps.sql, userId, 'mfa');
     for (const sessionId of outcome.ended) await syncNavigatorSessionClosed(this.deps.sql, sessionId);
     return {

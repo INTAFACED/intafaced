@@ -1,0 +1,196 @@
+import { useId, useState } from 'react';
+import { Search } from 'lucide-react';
+import { Menu, PortalContainer, SearchField, type MenuItemSpec } from '@intafaced/ui/lit';
+import { TableViewsProvider, type TableViews } from '../../../features/trade/venue/table-view';
+import type { VenueMarket } from '../../../features/trade/venue-api';
+import { perpsCopy } from './copy';
+import { DeskIcon } from './desk-icons';
+import type { ResetState } from './layouts';
+
+/** What a panel's header acts on: the market it shows and how a market chosen in it travels, and the frame for its menu. */
+export type PanelHead = {
+  market: VenueMarket;
+  perps: readonly VenueMarket[];
+  /** Every market the venue lists, spot too, for the chart's search; absent, its perpetuals. */
+  listing?: readonly VenueMarket[];
+  choose: (symbol: string) => void;
+  restore: () => void;
+  /** Whether Reset layout can put the layout back as its preset, or why not (`resetStateOf`); absent, it can. */
+  reset?: ResetState;
+  /** What drags the panel by its name; absent, it stays where it is. */
+  grip?: React.HTMLAttributes<HTMLElement>;
+  /** The room's root inside the palette scope, where the menu's list is drawn so it keeps Lime A. */
+  layer: React.RefObject<HTMLDivElement | null>;
+  /** The panel's link group: its square's number (`none` when in no group) and spoken name; absent, group 1. */
+  link?: { group: string; label: string };
+  /** The menu's own items, before Reset layout (joining a link group). */
+  items?: readonly MenuItemSpec[];
+};
+
+const RESET_LABEL = { can: 'Reset layout', 'at-preset': 'Reset layout at preset', scratch: 'Reset layout scratch' } as const;
+
+/** What every panel's menu holds: the panel's own items, then Reset layout, saying why when there is nothing to reset. */
+export function usePanelItems(head: PanelHead): MenuItemSpec[] {
+  const { t } = perpsCopy.useCopy();
+  const reset = head.reset ?? 'can';
+  return [...(head.items ?? []), { key: 'restore', label: t(RESET_LABEL[reset]), disabled: reset !== 'can', onSelect: head.restore }];
+}
+
+/**
+ * One panel in the redesign's chrome: a thin row with its link group's square and the market it follows behind a search
+ * key, each in a cell of its own closed by a divider, then its own keys and a ⋮ menu, then its title; its body scrolls. The row drags the panel.
+ */
+export function Panel({
+  name,
+  head,
+  testId,
+  type,
+  views,
+  title,
+  mark,
+  account = false,
+  figures,
+  tools,
+  children,
+}: {
+  name: string;
+  head: PanelHead;
+  testId: string;
+  /** The layout's panel type (`chart`, `watchlist` ...), for the styles every panel of a type shares. */
+  type?: string;
+  /** Where the panel's tables keep how the person arranged them; absent, the panel has none. */
+  views?: TableViews;
+  /** The title under the row; absent, the panel's body brings its own. */
+  title?: string;
+  /** The TEST mark of what the panel lists, on the title's line. */
+  mark?: React.ReactNode;
+  /** A panel on the whole account: no market to search or link. */
+  account?: boolean;
+  /** What sits right after the market's search field. */
+  figures?: React.ReactNode;
+  /** The panel's own keys, before the ⋮ menu. */
+  tools?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const { t } = perpsCopy.useCopy();
+  const items = usePanelItems(head);
+  const symbol = head.market.symbol;
+  const grip = head.grip;
+  return (
+    <section
+      className="pd-panel"
+      aria-label={name}
+      data-testid={testId}
+      data-type={type}
+      data-lit-ticket={type === 'order-entry' ? 'dense' : undefined}
+    >
+      <header
+        className="pd-panel-head widget-chrome"
+        data-lit-keys="head"
+        data-grip={grip ? '' : undefined}
+        {...grip}
+        onPointerDown={(e) => {
+          if (!(e.target instanceof Element)) return;
+          const inOpenMenu = !e.currentTarget.contains(e.target);
+          if (!inOpenMenu && !e.target.closest('button, input, a')) grip?.onPointerDown?.(e);
+        }}
+      >
+        {account ? null : (
+          <span className="pd-head-cell pd-head-link">
+            <span
+              className="color-chip"
+              role="img"
+              aria-label={head.link?.label ?? t('Link group', { symbol, n: 1 })}
+              data-group={head.link?.group ?? '1'}
+            />
+          </span>
+        )}
+        {account || type === 'watchlist' || type === 'scanner' ? null : (
+          <span className="pd-head-cell pd-head-search">
+            <MarketSearch head={head} />
+          </span>
+        )}
+        {figures}
+        <span className="chrome-actions">
+          {tools}
+          <Menu
+            tone="bare"
+            className="chrome-btn"
+            align="end"
+            triggerLabel={t('Panel menu')}
+            label={<DeskIcon name="kebab" />}
+            container={head.layer}
+            items={items}
+          />
+        </span>
+      </header>
+      {title ? (
+        <h2 className="widget-title">
+          {title} {mark}
+        </h2>
+      ) : null}
+      <div className="pd-panel-body">
+        {views ? (
+          <TableViewsProvider value={views}>
+            <PortalContainer container={head.layer}>{children}</PortalContainer>
+          </TableViewsProvider>
+        ) : (
+          children
+        )}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The header's search field: it shows the market; a symbol or coin typed into it (any case) and Enter moves the desk to
+ * that market, a name no market has is marked and changes nothing, and Escape or leaving the field puts the market back.
+ */
+function MarketSearch({ head }: { head: PanelHead }) {
+  const { t } = perpsCopy.useCopy();
+  const list = useId();
+  const [draft, setDraft] = useState<string | null>(null);
+  const missing = draft !== null && draft.trim() !== '' && chooseTyped(head.perps, draft) === null;
+  return (
+    <>
+      <SearchField
+        className="pd-panel-search"
+        label={t('Search markets')}
+        icon={<Search aria-hidden="true" />}
+        list={list}
+        autoComplete="off"
+        spellCheck={false}
+        value={draft ?? head.market.symbol}
+        aria-invalid={missing || undefined}
+        onChange={(e) => setDraft(e.target.value)}
+        onFocus={(e) => e.currentTarget.select()}
+        onBlur={() => setDraft(null)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') setDraft(null);
+          if (e.key !== 'Enter' || draft === null) return;
+          const found = chooseTyped(head.perps, draft);
+          if (!found) return;
+          head.choose(found.symbol);
+          setDraft(null);
+        }}
+      />
+      <datalist id={list}>
+        {head.perps.map((m) => (
+          <option key={m.symbol} value={m.symbol} />
+        ))}
+      </datalist>
+    </>
+  );
+}
+
+/** The market a typed name means: its symbol, else its coin, else the first symbol it starts; any case. */
+export function chooseTyped(perps: readonly VenueMarket[], typed: string): VenueMarket | null {
+  const q = typed.trim().toUpperCase();
+  if (!q) return null;
+  return (
+    perps.find((m) => m.symbol.toUpperCase() === q) ??
+    perps.find((m) => m.baseAsset.toUpperCase() === q) ??
+    perps.find((m) => m.symbol.toUpperCase().startsWith(q)) ??
+    null
+  );
+}

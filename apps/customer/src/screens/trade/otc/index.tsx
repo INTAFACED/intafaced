@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { StateBlock } from '@intafaced/ui/lit';
+import { Skeleton, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import type { ScreenProps } from '../../../app/screen-types';
 import { useRoomApi, useNow, asOfOf } from '../rooms/read';
 import { RoomFrame } from '../rooms/RoomFrame';
 import { Freshness, Refusal, WriteNotice } from '../rooms/RoomNotices';
 import { useRoomWriter } from '../rooms/write';
-import { EmptyState, Skeleton, Tabs, TabsList, TabsPanel, TabsTab, useSession } from '../rooms/ui';
+import { useSession } from '../rooms/ui';
 import { otcCopy } from './copy';
 import { useDeskStatus, useOtcMakers, usePairs, useQuoteBook, useRfqBoard } from './data';
 import { DeskStatusStrip } from './DeskStatusStrip';
@@ -45,6 +47,7 @@ function Room({ linkedId }: { linkedId: string | null }) {
   }, [listed]);
   const [selected, setSelected] = useState<string | null>(linkedId);
   const [tab, setTab] = useState<Tab>('quotes');
+  const tabsId = useId();
   const [checkNote, setCheckNote] = useState<string | null>(null);
   const [kept, setKept] = useState(true);
   const book = useQuoteBook(api, userId, linkedId, selected);
@@ -84,12 +87,11 @@ function Room({ linkedId }: { linkedId: string | null }) {
 
   return (
     <RoomFrame
-      mode="Quote desk"
       title={t('Quote desk')}
       description={t('Quote desk description')}
       meta={<Freshness asOf={asOfOf(desk)} refused={desk.status === 'refused'} now={now} />}
     >
-      <div className="flex flex-col gap-4">
+      <div className="lt-stack">
         <DeskStatusStrip desk={desk} />
         <WriteNotice writer={writer} onCheck={(id) => void check(id)} />
         {checkNote ? (
@@ -113,14 +115,19 @@ function Room({ linkedId }: { linkedId: string | null }) {
               setTab('quotes');
             }}
           />
-          <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
-            <TabsList divider className="overflow-x-auto">
-              <TabsTab value="quotes">{t('Tab quotes')}</TabsTab>
-              <TabsTab value="export">{t('Tab export')}</TabsTab>
-              <TabsTab value="allocation">{t('Tab allocation')}</TabsTab>
-              <TabsTab value="rules">{t('Tab rules')}</TabsTab>
-            </TabsList>
-            <TabsPanel value="quotes" className="flex flex-col gap-4 pt-3">
+          <div className="lt-stack min-w-0">
+            <Tabs
+              id={tabsId}
+              value={tab}
+              onChange={(v) => setTab(v as Tab)}
+              items={[
+                { value: 'quotes', label: t('Tab quotes') },
+                { value: 'export', label: t('Tab export') },
+                { value: 'allocation', label: t('Tab allocation') },
+                { value: 'rules', label: t('Tab rules') },
+              ]}
+            />
+            <TabPanel id={tabsId} value="quotes" current={tab} className="lt-stack">
               {kept ? null : (
                 <p role="alert" className="m-0 text-sm text-warn">
                   {t('Not remembered')}
@@ -140,16 +147,20 @@ function Room({ linkedId }: { linkedId: string | null }) {
                 }}
                 onRetry={(id) => void book.load(id)}
               />
-              {entry?.status === 'loading' ? <Skeleton className="h-48 w-full" /> : null}
+              {entry?.status === 'loading' ? <Skeleton shape="keys" count={8} /> : null}
               {entry?.status === 'refused' ? <Refusal words={entry.words} /> : null}
               {entry?.status === 'error' ? (
-                <EmptyState
-                  variant="unavailable"
-                  size="panel"
-                  title={t('Quote unreadable title')}
-                  reason={t('Quote unreadable reason')}
-                  action={selected ? { label: t('Try again'), onClick: () => void book.load(selected), variant: 'secondary' } : undefined}
-                />
+                <div className="lt-stack">
+                  <StateBlock
+                    kind="error"
+                    title={t('Quote unreadable title')}
+                    retryLabel={t('Try again')}
+                    onRetry={() => {
+                      if (selected) void book.load(selected);
+                    }}
+                  />
+                  <p className="lt-hint">{t('Quote unreadable reason')}</p>
+                </div>
               ) : null}
               {entry?.status === 'ready' ? (
                 <QuoteCard
@@ -171,17 +182,17 @@ function Room({ linkedId }: { linkedId: string | null }) {
                   }}
                 />
               ) : null}
-            </TabsPanel>
-            <TabsPanel value="export" className="pt-3">
+            </TabPanel>
+            <TabPanel id={tabsId} value="export" current={tab}>
               <ExportTab read={book.read} now={now} />
-            </TabsPanel>
-            <TabsPanel value="allocation" className="pt-3">
+            </TabPanel>
+            <TabPanel id={tabsId} value="allocation" current={tab}>
               <AllocationTab />
-            </TabsPanel>
-            <TabsPanel value="rules" className="pt-3">
+            </TabPanel>
+            <TabPanel id={tabsId} value="rules" current={tab}>
               <RulesTab routed={routed} />
-            </TabsPanel>
-          </Tabs>
+            </TabPanel>
+          </div>
         </div>
         <RfqBoard board={board} makers={makers} />
       </div>
@@ -194,12 +205,11 @@ export default function Screen(props: ScreenProps) {
   const { userId } = useSession();
   if (!userId)
     return (
-      <RoomFrame mode="Quote desk" title={t('Quote desk')} description={t('Quote desk description')}>
-        <EmptyState
-          variant="refused"
-          size="panel"
+      <RoomFrame title={t('Quote desk')} description={t('Quote desk description')}>
+        <StateBlock
+          kind="refused"
           title={t('Sign in title')}
-          reason={t('Sign in reason')}
+          body={t('Sign in reason')}
           action={{ label: t('Log in'), href: `/login?redirect=${encodeURIComponent(`${props.path}${props.search}`)}` }}
         />
       </RoomFrame>

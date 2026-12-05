@@ -99,6 +99,28 @@ That also makes changing provider an env change rather than a release.
 What the owner has to obtain, in plain language:
 [`docs/OWNER-ACTIONS-NOTIFY-GATEWAYS.md`](../../docs/OWNER-ACTIONS-NOTIFY-GATEWAYS.md).
 
+### Telegram desk alerts (read-only)
+
+`src/telegram/`: the launch desk's alerts on Telegram, apart from the four channels above. A person links one chat with
+a one-time code from `telegram.linkCode` (Notifications, Preferences; only its SHA-256 digest is stored, it lasts five
+minutes, a newer code replaces it) by sending `/start <code>` to the bot; the chat's handle is kept to show which chat is
+linked. A sweep every 15 seconds
+reads svc-trade's `venue.deskSnapshot` for each linked person and raises each alert once under its business key: every
+fill (`fill:<fillId>`), margin use at 80% and 90% once per crossing (`margin:<account>:<level>:<crossing>`), and the
+profit lock once a week when the week's realised profit reaches the target set with `telegram.setProfitTarget`
+(`profit-lock:<weekStart>`). The outbox sends until the bot API takes each one. Each margin warning names the position nearest
+liquidation and the venue's as-of time. The bot answers `/positions` and `/pnl` (today's and the week's realised result,
+fees and the open result; a venue that can't be read is named), answers every trading command "Trading is off in chat.
+Open INTAFACED to trade.", and anything else with what it does: the desk holds no way to trade, cancel or move money.
+
+`NOTIFY_TELEGRAM_BOT_TOKEN` (a secret) turns it on; blank, `telegram.status` says `off` with
+`notify.telegram_token_unset`, and with `NOTIFY_OUT_OF_APP_ENABLED=false` it says `notify.out_of_app_off`. The webhook,
+`POST /telegram/webhook`, refuses any update without the `NOTIFY_TELEGRAM_WEBHOOK_SECRET` header (32+ characters).
+`NOTIFY_TELEGRAM_BOT_NAME` is the bot's `@handle` the page tells people to send their code to. On a test stack only
+(`APP_ENV` dev or test), with no token, `NOTIFY_TELEGRAM_TEST_OUTBOX` turns on the TEST bot, which writes every message,
+labelled TEST, to that file instead of Telegram; with `TEST_AGE_DOOR=on` the TEST age door ages a link code
+(`telegram-link-code`, by user id).
+
 ### The gateway contract
 
 Every channel sends the same request shape and differs only in the body:
@@ -241,7 +263,7 @@ still spends an identity four-eyes approval (`notify.notice.publish`) and the ap
 - Reminders: a sweep every 15 seconds reads the published windows with offsets that have not started (soonest first,
   at most 500), makes the missing `notify.maintenance_reminders` rows of each in one insert, keyed (window, offset), and
   sends each due one while the window is still scheduled: one email per active subscriber it concerns, keyed
-  `<window>:reminder:<offset>:<subscriber>:email`, so a reminder sent again after a crash reaches no one twice. An offset
+  `<window>:reminder:<offset>:<subscriber>:r<revision>:email`, so a reminder sent again after a crash reaches no one twice. An offset
   whose time had already passed when the window was published is marked `published_late` and never sent. A reminder some
   subscriber did not get (failed, or waiting with no sender) stays unsent and is tried again when its two-minute lease
   runs out, until the window starts. A window that started, completed or was cancelled first marks its due reminder
@@ -311,7 +333,7 @@ that, and confirming again is the same one active subscriber), may add a webhook
   `.local` and `.internal` names, and names that do not resolve are refused (`status.webhook_target_refused`), when it is
   saved and again at send time; redirects are not followed.
 - A published incident or maintenance notice fans out to the active subscribers it concerns (a notice naming no
-  component goes to all). Each send writes `notify.status_deliveries` first, keyed `<notice>:<subscriber>:<channel>`, so a
+  component goes to all). Each send writes `notify.status_deliveries` first, keyed `<notice>:<subscriber>:r<revision>:<channel>`, so a
   second fan-out never sends again once accepted, and takes the row for a two-minute lease before sending (migration
   0030), so two fan-outs racing on one notice cannot both send it.
 - Mail transport: the email gateway with `NOTIFY_PUBLIC_ORIGIN` for the links; with either missing, nothing is attempted
@@ -324,7 +346,8 @@ that, and confirming again is the same one active subscriber), may add a webhook
     gateway, the LOCAL TEST outbox, or none with `vendor.email`; SMS and push are `vendor.sms` and `vendor.push`).
   - `deliveries` (`noticeId`) is one published notice's rows, one per subscriber and channel (the first 500, with `more`
     when there are others). `resend` tries that notice's pending and failed rows once more, for subscribers still
-    active: accepted and refused rows are left, no row is doubled, and no one who subscribed since is sent it
+    active in the subscription the row was made for: accepted and refused rows are left, no row is doubled, and no one who
+    subscribed since, nor an address that left and subscribed again since, is sent it
     (`status.notice_unknown` for a notice that is not published).
   - `import` (`source`, 1 to 500 addresses) adds addresses as unconfirmed with their source; a duplicate in the list, in
     any letter case, is one record, and a known address is left as it is (no confirmation, its hourly budget untouched).
@@ -465,39 +488,51 @@ _None._
 
 **Consumes**
 
-| Subject                                       | Consumer (durable)                 | Effect                                                                                                                                                                               |
-| --------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `intafaced.trade.fill.settled`                | `notify-fill-settled`              | Inbox row for the fill owner                                                                                                                                                         |
-| `intafaced.trade.order.updated`               | `notify-order-updated`             | Inbox row on cancelled / rejected / expired only                                                                                                                                     |
-| `intafaced.trade.position.updated`            | `notify-position-updated`          | **Critical** inbox row + fan-out on liquidation only                                                                                                                                 |
-| `intafaced.p2p.escrow.locked`                 | `notify-p2p-escrow-locked`         | Inbox rows for seller and buyer                                                                                                                                                      |
-| `intafaced.p2p.escrow.released`               | `notify-p2p-escrow-released`       | Inbox rows when escrow releases to buyer                                                                                                                                             |
-| `intafaced.p2p.escrow.refunded`               | `notify-p2p-escrow-refunded`       | Inbox rows when escrow returns to seller                                                                                                                                             |
-| `intafaced.p2p.trade.disputed`                | `notify-p2p-trade-disputed`        | Inbox row for the opener only (no counterparty on payload)                                                                                                                           |
-| `intafaced.p2p.trade_fiat.sent`               | `notify-p2p-trade-fiat-sent`       | Inbox row `p2p.trade.fiat_sent` for the seller when the buyer marks the order paid                                                                                                   |
-| `intafaced.p2p.offer.paused`                  | `notify-p2p-offer-paused`          | Inbox row `p2p.offer.paused` for the maker when removing a payment method paused their ads                                                                                           |
-| `intafaced.p2p.trader.posted`                 | `notify-p2p-trader-posted`         | Inbox row `p2p.trader.posted` for each follower when a trader they follow posts a new public ad (once per ad and follower; edits send none)                                          |
-| `intafaced.p2p.remark_case.opened`            | `notify-p2p-remark-case-opened`    | Inbox row `p2p.remark_case.opened` for the reported party when a payment-note remark is reported                                                                                     |
-| `intafaced.identity.kyc.approved`             | `notify-kyc-approved`              | Inbox row when verification tier is granted                                                                                                                                          |
-| `intafaced.identity.security_factor.updated`  | `notify-security-factor-changed`   | Inbox row when a sign-in factor is turned on, off, replaced, added or removed                                                                                                        |
-| `intafaced.identity.rank.updated`             | `notify-rank-updated`              | Inbox row when rank changes                                                                                                                                                          |
-| `intafaced.token.stake.created`               | `notify-stake-created`             | Inbox row when a stake is locked                                                                                                                                                     |
-| `intafaced.bank.margin_call.created`          | `notify-bank-margin-called`        | **Critical** inbox row + fan-out when a loan is called                                                                                                                               |
-| `intafaced.bank.personal_request.created`     | `notify-personal-request-created`  | Inbox row `pay.request_created` for the person asked to pay                                                                                                                          |
-| `intafaced.bank.personal_request.settled`     | `notify-personal-request-settled`  | Inbox row `pay.request_paid` for the person who was paid                                                                                                                             |
-| `intafaced.bank.personal_transfer.posted`     | `notify-personal-transfer-posted`  | Inbox rows `pay.transfer_received` (recipient) and `pay.transfer_sent` (sender) for one posted personal send                                                                         |
-| `intafaced.pay.deposit_credit.posted`         | `notify-pay-deposit-credit-posted` | Inbox row `bank.deposit.credited` for the customer whose crypto deposit the ledger credited, once per deposit                                                                        |
-| `intafaced.trade.copy.skipped`                | `notify-copy-skipped`              | Inbox row `trade.copy.skipped` for the follower, the reason in words, once per follow and leader fill                                                                                |
-| `intafaced.trade.copy.stopped`                | `notify-copy-stopped`              | Inbox row `trade.copy.stopped` for the follower, the reason in words, once per follow and close-only                                                                                 |
-| `intafaced.agents.usage_alert.crossed`        | `notify-agent-usage-alert`         | Inbox row `agents.usage_alert.crossed` for the owner of an own agent whose monthly spend reached their alert, once per agent and month                                               |
-| `intafaced.agents.approval.requested`         | `notify-agent-approval-requested`  | Inbox row `agents.approval.requested` for the owner of an own agent whose tool call waits for their approval, naming the action and linking to the Approvals inbox, once per request |
-| `intafaced.bank.scheduled_reminder.triggered` | `notify-bank-scheduled-reminder`   | Inbox row `bank.scheduled_reminder` for the owner of a standing order due within their reminder lead time                                                                            |
-| `intafaced.bank.scheduled_run.failed`         | `notify-bank-scheduled-failed`     | Inbox row `bank.scheduled_failed`, with the bank's reason, for a standing-order run that took nothing                                                                                |
-| `intafaced.support.ticket.resolved`           | `notify-support-ticket-resolved`   | Inbox row `support.rate_request` asking the owner to rate a resolved request                                                                                                         |
-| `intafaced.agents.action.rejected`            | `notify-agent-action-rejected`     | Inbox row when a guardrail refuses an agent action                                                                                                                                   |
-| `intafaced.agents.action.completed`           | `notify-agent-action-completed`    | Inbox row on completion / session_close only                                                                                                                                         |
-| `intafaced.ledger.freeze.updated`             | `notify-ledger-freeze-updated`     | One audience-all inbox notice when the posting freeze is set or cleared                                                                                                              |
-| `intafaced.trade.venue_delisting.created`     | `notify-venue-delisting`           | One audience-all dated inbox notice when a venue market delisting is scheduled, once per notice key                                                                                  |
+| Subject                                            | Consumer (durable)                       | Effect                                                                                                                                                                                                                       |
+| -------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `intafaced.trade.fill.settled`                     | `notify-fill-settled`                    | Inbox row for the fill owner                                                                                                                                                                                                 |
+| `intafaced.trade.order.updated`                    | `notify-order-updated`                   | Inbox row on cancelled / rejected / expired only                                                                                                                                                                             |
+| `intafaced.trade.position.updated`                 | `notify-position-updated`                | **Critical** inbox row + fan-out on liquidation only                                                                                                                                                                         |
+| `intafaced.p2p.escrow.locked`                      | `notify-p2p-escrow-locked`               | Inbox rows for seller and buyer                                                                                                                                                                                              |
+| `intafaced.p2p.escrow.released`                    | `notify-p2p-escrow-released`             | Inbox rows when escrow releases to buyer                                                                                                                                                                                     |
+| `intafaced.p2p.escrow.refunded`                    | `notify-p2p-escrow-refunded`             | Inbox rows when escrow returns to seller                                                                                                                                                                                     |
+| `intafaced.p2p.trade.disputed`                     | `notify-p2p-trade-disputed`              | Inbox row for the opener only (no counterparty on payload)                                                                                                                                                                   |
+| `intafaced.p2p.trade_fiat.sent`                    | `notify-p2p-trade-fiat-sent`             | Inbox row `p2p.trade.fiat_sent` for the seller when the buyer marks the order paid                                                                                                                                           |
+| `intafaced.p2p.offer.paused`                       | `notify-p2p-offer-paused`                | Inbox row `p2p.offer.paused` for the maker when removing a payment method paused their ads                                                                                                                                   |
+| `intafaced.academy.discussion_post.deleted`        | `notify-academy-discussion-post-deleted` | Inbox row `academy.discussion_post.deleted` for the author when a moderator deleted their discussion post with a reason                                                                                                      |
+| `intafaced.p2p.trader.posted`                      | `notify-p2p-trader-posted`               | Inbox row `p2p.trader.posted` for each follower when a trader they follow posts a new public ad (once per ad and follower; edits send none)                                                                                  |
+| `intafaced.p2p.remark_case.opened`                 | `notify-p2p-remark-case-opened`          | Inbox row `p2p.remark_case.opened` for the reported party when a payment-note remark is reported                                                                                                                             |
+| `intafaced.identity.kyc.approved`                  | `notify-kyc-approved`                    | Inbox row when verification tier is granted                                                                                                                                                                                  |
+| `intafaced.identity.security_factor.updated`       | `notify-security-factor-changed`         | Inbox row when a sign-in factor is turned on, off, replaced, added or removed                                                                                                                                                |
+| `intafaced.identity.rank.updated`                  | `notify-rank-updated`                    | Inbox row when rank changes                                                                                                                                                                                                  |
+| `intafaced.token.stake.created`                    | `notify-stake-created`                   | Inbox row when a stake is locked                                                                                                                                                                                             |
+| `intafaced.bank.margin_call.created`               | `notify-bank-margin-called`              | **Critical** inbox row + fan-out when a loan is called                                                                                                                                                                       |
+| `intafaced.bank.personal_request.created`          | `notify-personal-request-created`        | Inbox row `pay.request_created` for the person asked to pay                                                                                                                                                                  |
+| `intafaced.bank.personal_request.settled`          | `notify-personal-request-settled`        | Inbox row `pay.request_paid` for the person who was paid                                                                                                                                                                     |
+| `intafaced.bank.personal_transfer.posted`          | `notify-personal-transfer-posted`        | Inbox rows `pay.transfer_received` (recipient) and `pay.transfer_sent` (sender) for one posted personal send                                                                                                                 |
+| `intafaced.pay.deposit_credit.posted`              | `notify-pay-deposit-credit-posted`       | Inbox row `bank.deposit.credited` for the customer whose crypto deposit the ledger credited, once per deposit                                                                                                                |
+| `intafaced.trade.copy.skipped`                     | `notify-copy-skipped`                    | Inbox row `trade.copy.skipped` for the follower, the reason in words, once per follow and leader fill                                                                                                                        |
+| `intafaced.trade.copy.stopped`                     | `notify-copy-stopped`                    | Inbox row `trade.copy.stopped` for the follower, the reason in words, once per follow and close-only                                                                                                                         |
+| `intafaced.trade.recurring_buy.paused`             | `notify-recurring-buy-suspended`         | Inbox row `trade.recurring_buy.suspended` for the person, once per recurring buy and slot                                                                                                                                    |
+| `intafaced.agents.usage_alert.crossed`             | `notify-agent-usage-alert`               | Inbox row `agents.usage_alert.crossed` for the owner of an own agent whose monthly spend reached their alert, once per agent and month                                                                                       |
+| `intafaced.agents.alert.triggered`                 | `notify-agent-alert-fired`               | Inbox row `agents.alert.fired` for the operator who stored an agent alert rule that went above its threshold, sent out of app on every confirmed channel, once per rule and window                                           |
+| `intafaced.agents.approval.requested`              | `notify-agent-approval-requested`        | Inbox row `agents.approval.requested` for the owner of an own agent whose tool call waits for their approval, naming the action and linking to the Approvals inbox, once per request                                         |
+| `intafaced.agents.run.completed`                   | `notify-agent-run-completed`             | Inbox row `agents.run.completed` for the person whose background agent run finished, linking to the run and its result, once per run; the email, SMS or push they asked for gets its delivery row even when no vendor is set |
+| `intafaced.bank.scheduled_reminder.triggered`      | `notify-bank-scheduled-reminder`         | Inbox row `bank.scheduled_reminder` for the owner of a standing order due within their reminder lead time                                                                                                                    |
+| `intafaced.bank.scheduled_run.failed`              | `notify-bank-scheduled-failed`           | Inbox row `bank.scheduled_failed`, with the bank's reason, for a standing-order run that took nothing                                                                                                                        |
+| `intafaced.support.ticket.resolved`                | `notify-support-ticket-resolved`         | Inbox row `support.rate_request` asking the owner to rate a resolved request                                                                                                                                                 |
+| `intafaced.quant.order.filled`                     | `notify-quant-order-filled`              | Inbox row `quant.fill` for a paper strategy fill under the owner's fill alert, once per event id; chosen out-of-app channels get delivery rows                                                                               |
+| `intafaced.agents.action.rejected`                 | `notify-agent-action-rejected`           | Inbox row when a guardrail refuses an agent action                                                                                                                                                                           |
+| `intafaced.agents.action.completed`                | `notify-agent-action-completed`          | Inbox row on completion / session_close only                                                                                                                                                                                 |
+| `intafaced.ledger.freeze.updated`                  | `notify-ledger-freeze-updated`           | One audience-all inbox notice when the posting freeze is set or cleared                                                                                                                                                      |
+| `intafaced.trade.venue_delisting.created`          | `notify-venue-delisting`                 | One audience-all dated inbox notice when a venue market delisting is scheduled, once per notice key                                                                                                                          |
+| `intafaced.trade.venue_risk_alert.crossed`         | `notify-venue-risk-alert`                | One inbox row for the person per margin alert, margin call or liquidation alert on a venue position, once per alert key, sent out of app                                                                                     |
+| `intafaced.trade.venue_margin_use.crossed`         | `notify-venue-margin-use`                | One inbox row for the person per crossing of a margin-use level on a linked venue account, on by default, once per alert key, sent out of app                                                                                |
+| `intafaced.trade.venue_profit_lock.crossed`        | `notify-venue-profit-lock`               | One inbox row for the person when their weekly Profit lock reaches its target, once per offer key (one per week)                                                                                                             |
+| `intafaced.core-ops.reconciliation_alert.opened`   | `notify-recon-alert-opened`              | One reconciliation alert feed row when an alert is opened, once per business key; no inbox row                                                                                                                               |
+| `intafaced.core-ops.reconciliation_alert.updated`  | `notify-recon-alert-updated`             | One reconciliation alert feed row when an alert is acknowledged, snoozed, unsnoozed or reopened, once per business key; no inbox row                                                                                         |
+| `intafaced.core-ops.reconciliation_alert.resolved` | `notify-recon-alert-resolved`            | One reconciliation alert feed row when an alert is resolved, once per business key; no inbox row                                                                                                                             |
+| `intafaced.core-ops.reconciliation_alert.accepted` | `notify-recon-alert-accepted`            | One reconciliation alert feed row when an alert is accepted, once per business key; no inbox row                                                                                                                             |
 
 ### Posting-freeze notice (audience `all`)
 
@@ -517,6 +552,17 @@ writes one row to `notify.system_notices`, keyed by the event's `noticeKey`
 (`venue-delisting:<venueId>:<symbol>:<delistsAt>`), so a republish or redelivery writes nothing new. Copy keys
 `notify.trade.venue_delisting.title` and `.body` name the market and the date, never the venue; a missing key throws
 `notify.venue_delisting_copy_unset`, writes nothing, and the event is redelivered. Inbox only (`venue-delisting-notice.ts`).
+
+### Reconciliation alert feed (OPS-reconciliation-04, J-ops-console-07 #10)
+
+svc-ops publishes every reconciliation alert transition at least once under its business key
+`ops:reconciliation-alert:<alertId>:<sequence>`. svc-notify keeps one row per key in `notify.reconciliation_alert_feed`
+(migration `20261118141504`), and a second row for the same alert and sequence is refused too, so a transition received
+twice applies once. A row holds ids, states and times only, as the event does: no amount, account, customer data or note
+text. Nothing is sent out of app and nothing reaches a customer's inbox: an alert is about INTAFACED's own books.
+
+- `reconciliationAlertFeed.list` (`admin:read`, `{ alertId }`): the alert's transitions as received, oldest sequence first.
+  The console shows them on the alert beside svc-ops' own timeline.
 
 ### Recipient health and quarantine
 
@@ -583,8 +629,10 @@ Both are owner configuration that changes what leaves the platform, so each chan
 is appended behind a two-person approval (the same identity approval the notice
 board uses; a missing approval consumer refuses `notify.approval_unavailable`, the
 same person refuses `notify.approval_same_operator`, a spent id
-`notify.approval_spent`). `channelSettingProposal` and `templateProposal` return
-the hash, target and version the second person's approval has to carry.
+`notify.approval_spent`, and so does an approval made for a different action).
+`channelSettingProposal`, `templateProposal` and `contactPolicyProposal` return
+the `actionType` (`notify.config`), hash, target and version the second person's
+approval has to carry.
 
 - `notify.channelSettings` (`admin:read`) lists email, push and SMS with
   `configured` (read from the environment; no credential is ever returned or
@@ -948,4 +996,4 @@ Actual SQL/HTTP fixtures and pg_dump/restore demonstrate this ordering and stabl
 
 ## Service keys: guest ingress door
 
-The guest notification procedures name the producer from its own service key when `S2S_AUTH_MODE`, `S2S_KEYRING` and the signing pair are set: `dual` accepts the key and the pairwise `NOTIFY_OPS_SERVICE_SECRET`, `keypair` the key only. Unset, the pairwise secret works exactly as before. A key-signed call that fails is refused and never retried against the secret. The procedures still run only for a call named svc-ops. Setup and rotation: `services/svc-ledger/CALLER-BINDING.md`.
+The guest notification procedures name the producer from its own service key when `S2S_AUTH_MODE`, `S2S_KEYRING` and the signing pair are set: `dual` accepts the key and the pairwise `NOTIFY_OPS_SERVICE_SECRET`, `keypair` the key only. Unset, the pairwise secret works exactly as before. A key-signed call that fails is refused and never retried against the secret. The procedures still run only for a call named svc-ops. Setup and rotation: `crates/svc-ledger/CALLER-BINDING.md`.

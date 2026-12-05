@@ -1,5 +1,5 @@
-import { cellOfRow } from '@/lib/ops-desk/model';
-import type { Cell, DeskView } from '@/lib/ops-desk/types';
+import { cellOfRow } from '@/lib/cell-of-row';
+import type { Cell, DeskView } from '@/lib/ops-desk';
 import { formatAsOf } from '@/lib/as-of';
 
 /**
@@ -19,7 +19,7 @@ import { formatAsOf } from '@/lib/as-of';
  * entry "2026-10-13 (later) — P1 GO"). It clears only the P1 blocker: bridge, stake and unstake still stop at the missing
  * chain and bridge services, and every action stays not audited.
  */
-export const INTACHAIN_P1_GO: boolean = true;
+const INTACHAIN_P1_GO: boolean = true;
 
 /** Network labels by chain id (services/svc-protocol/deployments/base-sepolia.json). No id is ever labelled INTACHAIN or mainnet. */
 const KNOWN_NETWORKS: Readonly<Record<number, { name: string; note: string }>> = {

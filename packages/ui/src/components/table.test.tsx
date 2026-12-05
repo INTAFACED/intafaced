@@ -182,6 +182,23 @@ describe('Table virtualisation', () => {
     expect(html()).not.toContain('min-width');
   });
 
+  it('an empty selectable table that scrolls sideways still lets the keyboard reach its scroller', () => {
+    const out = html({ minWidth: 640, rows: [], selection: 'single' });
+    expect(out).toMatch(/data-slot="table-scroll" role="region" aria-label="Test rows" tabindex="0"/);
+  });
+
+  it('a sideways-scrolling table keeps its empty and error states within the visible width', () => {
+    // The scroller is the size container; the state sits pinned to its start, as wide as what shows, so it wraps, never cuts off.
+    const pinned = /data-slot="table-state-pin" class="[^"]*sticky start-0 w-\[100cqi\]/;
+    const empty = html({ minWidth: 960, rows: [], emptyState: <p>No positions loaded: nothing has been read</p> });
+    expect(empty).toMatch(/data-slot="table-scroll"[^>]*style="container-type:inline-size"/);
+    expect(empty).toMatch(pinned);
+    expect(html({ minWidth: 960, status: 'error' })).toMatch(pinned);
+    // A table that never scrolls sideways is drawn as before.
+    expect(html({ rows: [] })).not.toContain('table-state-pin');
+    expect(html({ rows: [] })).not.toContain('container-type');
+  });
+
   it('dense rows fit more rows in the same height', () => {
     const count = (density: 'dense' | 'comfortable') =>
       html({ rows: many, virtualize: true, maxHeight: 300, density }).match(/data-slot="table-row"/g)!.length;

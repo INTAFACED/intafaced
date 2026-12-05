@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createApiClient, type ApiClient, type ApiResult } from '../../shared/api';
 import { createSessionController, sessionSchema, type RefreshOutcome, type Session, type SessionNotice } from './session-restore';
 import { useProfiles, type Profiles } from './use-profiles';
+import { useRunning } from '../../shared/running';
 
 export { sessionSchema, type Session };
 type SessionContext = {
@@ -41,10 +42,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     controller.getState,
   );
   const accessToken = session?.accessToken;
-  useEffect(() => {
-    void controller.start();
-    return () => controller.stop();
-  }, [controller]);
+  useRunning(controller);
   const api = useMemo(
     () =>
       createApiClient({

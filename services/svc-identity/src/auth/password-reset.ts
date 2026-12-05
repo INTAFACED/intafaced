@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 import { transaction } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { AuthError } from './auth-service.js';
+import { checkMailSourceCap, lockMailSource, mailSourceHash, publishedSourceRateMax, recordMailSourceAttempt } from './mail-source-cap.js';
 import { queuePasswordChangedNotice } from './password-changed-notice.js';
 import { assertNotSecurityLocked } from './security-lock.js';
 import {
@@ -84,6 +85,8 @@ export type MailPurpose =
   | 'login-no-account'
   | 'new-device-code'
   | 'withdraw-address-approval'
+  /** A support chat the customer asked to continue by email (J-support-public-05 #7). `code` is the chat's id. */
+  | 'support-chat-email'
   | 'password-changed'
   | 'mfa-reset-code'
   | 'mfa-reset-started'
@@ -106,6 +109,8 @@ export interface PasswordResetDeps {
   /** Requests per address inside the window. Owner-published; unset refuses. */
   readonly requestMax?: number | undefined;
   readonly requestWindowSeconds?: number | undefined;
+  /** Reset and handle-recovery requests per caller IP inside the window. Owner-published; unset refuses. */
+  readonly sourceRequestMax?: number | undefined;
   /** HMAC key for the address identifier. Owner-published; unset refuses. */
   readonly subjectKey?: string | undefined;
   /** Mail an address with no account a notice. Off unless the owner turns it on. */
@@ -146,6 +151,7 @@ type Budget = {
   readonly maxAttempts: number;
   readonly requestMax: number;
   readonly requestWindowSeconds: number;
+  readonly sourceRequestMax: number;
   readonly subjectKey: string;
 };
 
@@ -160,24 +166,35 @@ function requireBudget(deps: PasswordResetDeps): Budget {
   const maxAttempts = intIn(deps.maxAttempts, 5);
   const requestMax = intIn(deps.requestMax, 1_000);
   const requestWindowSeconds = intIn(deps.requestWindowSeconds, MAX_TTL_SECONDS);
+  const sourceRequestMax = publishedSourceRateMax(deps.sourceRequestMax);
   const subjectKey = deps.subjectKey && deps.subjectKey.length >= 32 ? deps.subjectKey : undefined;
   const missing = [
     ttlSeconds === undefined && 'ttl',
     maxAttempts === undefined && 'attempts',
     requestMax === undefined && 'request-max',
     requestWindowSeconds === undefined && 'request-window',
+    sourceRequestMax === undefined && 'source-request-max',
     subjectKey === undefined && 'subject-key',
   ].filter(Boolean);
-  if (missing.length > 0) {
+  if (
+    missing.length > 0 ||
+    ttlSeconds === undefined ||
+    maxAttempts === undefined ||
+    requestMax === undefined ||
+    requestWindowSeconds === undefined ||
+    sourceRequestMax === undefined ||
+    subjectKey === undefined
+  ) {
     deps.log.warn({ missing }, 'auth.password_reset_unwired');
     throw new AuthError(UNWIRED, 'auth.reset_unwired');
   }
   return {
-    ttlSeconds: ttlSeconds!,
-    maxAttempts: maxAttempts!,
-    requestMax: requestMax!,
-    requestWindowSeconds: requestWindowSeconds!,
-    subjectKey: subjectKey!,
+    ttlSeconds,
+    maxAttempts,
+    requestMax,
+    requestWindowSeconds,
+    sourceRequestMax,
+    subjectKey,
   };
 }
 
@@ -193,10 +210,15 @@ type FlowKind = 'password_reset' | 'handle_recovery';
  * handle (recovery). Anything else: a `suppressed` flow and, only when the owner turned notices on, a
  * "no account" mail. Either way the same statements run. Over the cap nothing is written for either.
  */
-async function openFlow(deps: PasswordResetDeps, kind: FlowKind, email: string): Promise<void> {
+async function openFlow(
+  deps: PasswordResetDeps,
+  input: { readonly kind: FlowKind; readonly email: string; readonly sourceIp?: string | undefined },
+): Promise<void> {
+  const { kind, email, sourceIp } = input;
   const budget = requireBudget(deps);
   const address = normalizeEmail(email);
   const subjectHash = flowSubjectHash(budget.subjectKey, address);
+  const sourceHash = mailSourceHash(budget.subjectKey, sourceIp);
   const users = await deps.sql<Array<{ id: string; status: string; email: string; handle: string }>>`
     SELECT id, status, email, handle FROM users WHERE email = ${address}
   `;
@@ -212,12 +234,21 @@ async function openFlow(deps: PasswordResetDeps, kind: FlowKind, email: string):
   const written = await transaction(
     deps.sql,
     async (tx) => {
+      await lockMailSource(tx, 'password_reset', sourceHash);
       await tx`SELECT pg_advisory_xact_lock(hashtext(${subjectHash}))`;
       const recent = await tx<Array<{ n: number }>>`
         SELECT count(*)::int AS n FROM auth_flows
         WHERE subject_hash = ${subjectHash} AND kind = ${kind} AND created_at > ${since}
       `;
-      if ((recent[0]?.n ?? 0) >= budget.requestMax) return 'limit' as const;
+      if ((recent[0]?.n ?? 0) >= budget.requestMax) return { kind: 'target_limit' as const };
+      const sourceCap = await checkMailSourceCap(tx, {
+        door: 'password_reset',
+        sourceHash,
+        max: budget.sourceRequestMax,
+        windowSeconds: budget.requestWindowSeconds,
+        now,
+      });
+      if (!sourceCap.allowed) return { kind: 'source_limit' as const, retryAfterSeconds: sourceCap.retryAfterSeconds };
       const flow = await tx<Array<{ id: string }>>`
         INSERT INTO auth_flows (kind, subject_hash, user_id, code_hash, status, expires_at, created_at)
         VALUES (
@@ -234,14 +265,20 @@ async function openFlow(deps: PasswordResetDeps, kind: FlowKind, email: string):
           ${expiresAt}, ${sendable ? 'pending' : 'suppressed'}
         )
       `;
-      return sendable;
+      await recordMailSourceAttempt(tx, { door: 'password_reset', sourceHash, windowSeconds: budget.requestWindowSeconds, now });
+      return { kind: 'written' as const, sendable };
     },
     { isolation: 'read committed' },
   );
-  if (written === 'limit') {
+  if (written.kind === 'target_limit') {
     throw new AuthError(limitSentence(budget), 'auth.reset_limit', { retryAfterSeconds: budget.requestWindowSeconds });
   }
-  if (written) await deps.afterCommit?.();
+  if (written.kind === 'source_limit') {
+    throw new AuthError('Too many recovery requests from this connection. Nothing was sent. Try again later.', 'auth.reset_limit', {
+      retryAfterSeconds: written.retryAfterSeconds,
+    });
+  }
+  if (written.sendable) await deps.afterCommit?.();
 }
 
 /** The owner's request cap and its window, as the page names them. */
@@ -282,16 +319,22 @@ function requireMail(deps: PasswordResetDeps): void {
   if (!deps.mail) throw new AuthError(MAIL_OFF, 'vendor.email');
 }
 
-export async function requestPasswordReset(deps: PasswordResetDeps, input: { email: string }): Promise<{ accepted: true }> {
+export async function requestPasswordReset(
+  deps: PasswordResetDeps,
+  input: { email: string; sourceIp?: string | undefined },
+): Promise<{ accepted: true }> {
   requireMail(deps);
-  await openFlow(deps, 'password_reset', input.email);
+  await openFlow(deps, { kind: 'password_reset', email: input.email, sourceIp: input.sourceIp });
   return { accepted: true };
 }
 
 /** Same shape as the reset request: mail the username to a known address, a notice (if on) otherwise. */
-export async function requestHandleRecovery(deps: PasswordResetDeps, input: { email: string }): Promise<{ accepted: true }> {
+export async function requestHandleRecovery(
+  deps: PasswordResetDeps,
+  input: { email: string; sourceIp?: string | undefined },
+): Promise<{ accepted: true }> {
   requireMail(deps);
-  await openFlow(deps, 'handle_recovery', input.email);
+  await openFlow(deps, { kind: 'handle_recovery', email: input.email, sourceIp: input.sourceIp });
   return { accepted: true };
 }
 

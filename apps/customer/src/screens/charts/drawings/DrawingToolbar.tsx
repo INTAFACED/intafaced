@@ -1,13 +1,6 @@
 import { useState } from 'react';
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  Button,
-} from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
+import { Sheet } from '@intafaced/ui/lit/templates';
 import { drawingsCopy, type drawingsMessages } from './copy';
 import type { DrawingsApi } from './useDrawings';
 import { TOOL_GROUPS, type ToolId } from './tools';
@@ -19,15 +12,25 @@ type Translate = (key: keyof typeof drawingsMessages, vars?: Record<string, stri
  * The drawing toolbar: tool groups, undo and redo, delete, text, magnet, hide all and clear all (which asks first, in an
  * in-app dialog). Every tool is a button with its name as its label, so a test finds it by its name.
  */
-export function DrawingToolbar({ api }: { api: DrawingsApi }) {
+export function DrawingToolbar({
+  api,
+  picked = false,
+}: {
+  api: DrawingsApi;
+  /** The tools and the magnet are picked elsewhere (the perp desk's drawing menu): only what acts on the drawings shows. */
+  picked?: boolean;
+}) {
   const { t: copyT } = drawingsCopy.useCopy();
   const t = copyT as unknown as Translate;
   const [confirmClear, setConfirmClear] = useState(false);
   const hasDrawings = api.drawings.length > 0;
 
   return (
-    <div className="dw-toolbar" role="toolbar" aria-label={t('Drawing tools')} aria-orientation="vertical">
-      {TOOL_GROUPS.map((group) => (
+    <div
+      className="dw-toolbar"
+      {...(picked ? {} : { role: 'toolbar', 'aria-label': t('Drawing tools'), 'aria-orientation': 'vertical' as const })}
+    >
+      {(picked ? [] : TOOL_GROUPS).map((group) => (
         <div key={group.id} className="dw-group" role="group" aria-label={t(`Group ${group.id}` as keyof typeof drawingsMessages)}>
           {group.tools.map((tool) => (
             <ToolButton key={tool} tool={tool} active={api.tool === tool} onPick={() => api.setTool(tool)} t={t} />
@@ -36,24 +39,26 @@ export function DrawingToolbar({ api }: { api: DrawingsApi }) {
       ))}
 
       <div className="dw-group dw-actions" role="group" aria-label={t('Drawing actions')}>
-        <Button type="button" variant="secondary" size={32} disabled={!api.canUndo} onClick={api.undo}>
+        <Button type="button" tone="secondary" size="sm" disabled={!api.canUndo} onClick={api.undo}>
           {t('Undo')}
         </Button>
-        <Button type="button" variant="secondary" size={32} disabled={!api.canRedo} onClick={api.redo}>
+        <Button type="button" tone="secondary" size="sm" disabled={!api.canRedo} onClick={api.redo}>
           {t('Redo')}
         </Button>
-        <Button type="button" variant="secondary" size={32} disabled={!api.selected} onClick={api.deleteSelected}>
+        <Button type="button" tone="secondary" size="sm" disabled={!api.selected} onClick={api.deleteSelected}>
           {t('Delete selected')}
         </Button>
-        <button
-          type="button"
-          className="dw-toggle"
-          aria-pressed={api.magnet}
-          disabled={!api.magnetAvailable}
-          onClick={() => api.setMagnet(!api.magnet)}
-        >
-          {api.magnet ? t('Magnet on') : t('Magnet off')}
-        </button>
+        {picked ? null : (
+          <button
+            type="button"
+            className="dw-toggle"
+            aria-pressed={api.magnet}
+            disabled={!api.magnetAvailable}
+            onClick={() => api.setMagnet(!api.magnet)}
+          >
+            {api.magnet ? t('Magnet on') : t('Magnet off')}
+          </button>
+        )}
         <button
           type="button"
           className="dw-toggle"
@@ -63,10 +68,10 @@ export function DrawingToolbar({ api }: { api: DrawingsApi }) {
         >
           {api.selected?.locked ? t('Unlock selected') : t('Lock selected')}
         </button>
-        <Button type="button" variant="secondary" size={32} disabled={!hasDrawings} onClick={api.hideAll}>
+        <Button type="button" tone="secondary" size="sm" disabled={!hasDrawings} onClick={api.hideAll}>
           {api.hiddenAll ? t('Show all drawings') : t('Hide all drawings')}
         </Button>
-        <Button type="button" variant="secondary" size={32} disabled={!hasDrawings} onClick={() => setConfirmClear(true)}>
+        <Button type="button" tone="secondary" size="sm" disabled={!hasDrawings} onClick={() => setConfirmClear(true)}>
           {t('Clear all drawings')}
         </Button>
       </div>
@@ -117,21 +122,21 @@ export function DrawingToolbar({ api }: { api: DrawingsApi }) {
         </p>
       ) : null}
 
-      <AlertDialog open={confirmClear} onOpenChange={(next) => setConfirmClear(next)}>
-        {confirmClear ? (
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>{t('Clear all title')}</AlertDialogTitle>
-              <AlertDialogDescription>{t('Clear all body')}</AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <Button variant="secondary" size={40} onClick={() => setConfirmClear(false)}>
+      {confirmClear ? (
+        <Sheet
+          open
+          role="alertdialog"
+          title={t('Clear all title')}
+          description={t('Clear all body')}
+          onClose={() => setConfirmClear(false)}
+          footer={
+            <>
+              <Button tone="secondary" size="md" onClick={() => setConfirmClear(false)}>
                 {t('Cancel')}
               </Button>
               <Button
-                variant="primary"
-                shape="pill"
-                size={40}
+                tone="primary"
+                size="md"
                 onClick={() => {
                   setConfirmClear(false);
                   api.clearAll();
@@ -139,10 +144,12 @@ export function DrawingToolbar({ api }: { api: DrawingsApi }) {
               >
                 {t('Clear all confirm')}
               </Button>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        ) : null}
-      </AlertDialog>
+            </>
+          }
+        >
+          {null}
+        </Sheet>
+      ) : null}
     </div>
   );
 }

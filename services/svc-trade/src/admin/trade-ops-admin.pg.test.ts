@@ -11,7 +11,7 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import { MemoryLedger, formatAmount, orderHoldAccount, parseAmount as amt, recipes, userAvailable } from '@intafaced/ledger-client';
 import { AuthError } from '@intafaced/auth';
-import { TradeService } from '../controls/test-admission.js';
+import { TradeService, layeredTradeService } from '../controls/test-admission.js';
 import { TradeError } from '../spot/types.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from '../spot/testing.js';
 import { TradingControls } from '../controls/trading-controls.js';
@@ -23,6 +23,12 @@ import { readOpenInterestLimits } from '../futures/open-interest-limits.js';
 import { readPriceRangeSettings, sqlPriceBandStore } from '../futures/dynamic-price-band.js';
 import { tradeOpsAdminRouter } from './router.js';
 import { bindTradingRestrictApprovals } from './trading-restrict.js';
+import { withBracketPlace } from '../spot/bracket-place.js';
+import { withOcoPlace } from '../spot/oco-place.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
+
+// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
+const LayeredTradeService = layeredTradeService(withBracketPlace, withOcoPlace);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -93,7 +99,7 @@ describe('trade operator procedures', () => {
       RESTART IDENTITY CASCADE`;
     ledger = new MemoryLedger();
     matching = new StubMatching();
-    trade = new TradeService(db.sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    trade = new LayeredTradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
       marketSlippageCapBps: 150,
@@ -1011,6 +1017,25 @@ describe('trade operator procedures', () => {
       clientOrderId: 'drift',
     });
     matching.scriptCancelMiss(order.id);
+    // With the owner's floor set, the first look at the miss records it and keeps the hold (#8560); the floor later,
+    // with no listing in between and no fill, the reconcile releases it.
+    admin = new TradeOpsAdmin({
+      sql: db.sql,
+      approvals: book,
+      ledger,
+      reconcileOrder: (orderId, opts) => trade.reconcileOrder(orderId, opts),
+      cancelOrder: async (orderId, userId) => {
+        await trade.cancelOrder(principalFor(userId), orderId);
+      },
+      sweepMinAgeSeconds: 60,
+    });
+    const first = await admin.reconcile(operatorWriter(), { orderId: order.id, clientRequestId: 'recon-0' });
+    expect(first.case).toBe('open_hold_no_engine_unknown');
+    expect(first.action).toBe('fail_closed');
+    expect(await held(ALICE, order.id)).toBe('200');
+    // Time passing moves the order's last change back with it, the sighting still after it (#2658).
+    await db.sql`UPDATE trade.orders SET updated_at = now() - interval '62 seconds' WHERE id = ${order.id}`;
+    await db.sql`UPDATE trade.operator_sweep_sightings SET first_seen_at = now() - interval '61 seconds' WHERE order_id = ${order.id}`;
     const verdict = await admin.reconcile(operatorWriter(), { orderId: order.id, clientRequestId: 'recon-1' });
     expect(verdict.case).toBe('open_hold_no_engine');
     expect(verdict.action).toBe('released');

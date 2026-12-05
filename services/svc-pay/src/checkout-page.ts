@@ -32,7 +32,9 @@
  */
 
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { CHECKOUT_METHODS, checkoutButtonTextColor, checkoutMethodOfferSchema, type CheckoutMethodOffer } from '@intafaced/contracts';
+import type { CheckoutMethodOffer } from '@intafaced/contracts';
+import { checkoutButtonTextColor } from '@intafaced/contracts/merchant-checkout-branding';
+import { CHECKOUT_METHODS, checkoutMethodOfferSchema } from '@intafaced/contracts/merchant-checkout-methods';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { formatMoney } from '@intafaced/i18n';
 import { PAYER_COPY_KEYS, payerTranslator, resolvePayerCopy } from './payer-copy.js';
@@ -117,6 +119,7 @@ export type CheckoutPageState =
   | { kind: 'inactive'; message: string }
   | { kind: 'expired' }
   | { kind: 'exhausted' }
+  | { kind: 'payment_waiting' }
   /** No rail on this deployment can honestly take a public payment. */
   | { kind: 'unavailable' }
   | { kind: 'busy' }
@@ -262,6 +265,17 @@ export function renderCheckoutPage(
         html: pageShell(
           errorBody('Link already used', 'This payment link has already been paid. Ask the merchant for a new one.'),
           'Link already used',
+        ),
+      };
+    case 'payment_waiting':
+      return {
+        status: 409,
+        html: pageShell(
+          errorBody(
+            'Payment already started',
+            'A payment on this link was already started and is waiting to be paid. Use the payment details you were given, or ask the merchant for a new link.',
+          ),
+          'Payment already started',
         ),
       };
     case 'unavailable':
@@ -765,6 +779,8 @@ export function stateForError(err: unknown): CheckoutPageState {
       return { kind: 'expired' };
     case 'pay.link_exhausted':
       return { kind: 'exhausted' };
+    case 'pay.link_payment_waiting':
+      return { kind: 'payment_waiting' };
     case 'pay.checkout_busy':
       return { kind: 'busy' };
     // Live acquiring refuses that still reached this switch as a 500. Each
@@ -782,6 +798,10 @@ export function stateForError(err: unknown): CheckoutPageState {
     case 'pay.merchant_not_found':
     case 'pay.merchant_pricing_invalid':
     case 'pay.fee_bps_unset':
+    // Our fee rate with the partner that would take this payment is unset: nothing was started.
+    case 'pay.partner_fee_rate_unset':
+    // The business has not given its own receiving wallet: nothing was started, and the page says it cannot take payment.
+    case 'pay.receiving_wallet_unset':
     case 'pay.routing_no_rail':
     // The owner has not declared a success fraction for any rail that could take this.
     case 'pay.routing_approval_rate_unset':

@@ -8,7 +8,7 @@
  */
 import type { Sql } from 'postgres';
 import { revokeAllApiKeys } from './revoke-all-api-keys.js';
-import { assertOwnLiveSession, redeemRecoveryCode, type RecoveryRedeemCode } from './recovery-redeem.js';
+import { redeemRecoveryCode, type RecoveryRedeemCode } from './recovery-redeem.js';
 
 export class RedeemRecoveryRevokeKeysError extends Error {
   constructor(
@@ -34,5 +34,7 @@ export async function revokeAllApiKeysAfterRecoveryCode(
   input: { userId: string; code: string },
 ): Promise<{ userId: string; revoked: number }> {
   recoveryCodeRevokesAllKeys(input.code);
-  return redeemRecoveryCode(sql, { userId: input.userId, code: input.code, make }, () => revokeAllApiKeys(sql, input.userId, input.userId));
+  return redeemRecoveryCode(sql, { userId: input.userId, code: input.code, make }, (tx) =>
+    revokeAllApiKeys(tx, input.userId, input.userId),
+  );
 }

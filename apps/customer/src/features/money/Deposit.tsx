@@ -1,5 +1,5 @@
 import { AccountDetailsPanel } from './AccountDetails';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { DepositPendingPanel, DepositRecordsPanel } from './DepositRecords';
 import { DepositAddressPanel, DepositNetworkPicker } from './DepositFunding';
 import { DepositAssetPicker } from './DepositAssetPicker';
@@ -31,10 +31,9 @@ export function Deposit() {
   // `?asset=&network=` chooses once, when custody's list is known. An unpublished asset or network chooses nothing and says so.
   const [link] = useState(() => readDepositLink(location.search));
   const [refused, setRefused] = useState<Extract<DepositLinkResult, { status: 'refused' }> | null>(null);
-  const linked = useRef(false);
-  useEffect(() => {
-    if (linked.current || catalogue.resource.status !== 'ready') return;
-    linked.current = true;
+  const [linked, setLinked] = useState(false);
+  if (!linked && catalogue.resource.status === 'ready') {
+    setLinked(true);
     const result = resolveDepositLink(link, catalogue.resource.data);
     if (result.status === 'ok') {
       setPicked(result.asset);
@@ -43,7 +42,7 @@ export function Deposit() {
       if (result.code === 'bank.deposit_network_unpublished') setPicked(result.asset);
       setRefused(result);
     }
-  }, [catalogue.resource, link]);
+  }
   const [onlyAsset, setOnlyAsset] = useState(true);
   const heldIds = held.resource.status === 'ready' ? held.resource.data.assets.map((asset) => asset.assetId) : [];
   const listed = markets.status === 'ready' ? markets.data.map((row) => row.base) : [];
@@ -70,13 +69,13 @@ export function Deposit() {
       description={t('lead')}
       actions={
         <a className="text-link" href="/uc/assets">
-          {supportedAssetsCopy.t('linkLabel')} ↗
+          {supportedAssetsCopy.t('linkLabel')} <span aria-hidden="true">↗</span>
         </a>
       }
     >
       <DepositMethods />
       <div className="bd-columns">
-        <div className="bd-stack">
+        <div className="lt-stack">
           <DepthPanel title={t('asset')}>
             <DepositAssetPicker
               assets={assets}
@@ -102,7 +101,7 @@ export function Deposit() {
             />
           </DepthPanel>
           <DepositAddressPanel asset={asset} catalogue={catalogue.resource} networkId={networkId} />
-          <AccountDetailsPanel />
+          <AccountDetailsPanel framed />
           <DepthPanel title={t('warningTitle')}>
             <ul className="bd-list">
               <li>{t('warning1')}</li>
@@ -111,20 +110,20 @@ export function Deposit() {
             </ul>
           </DepthPanel>
         </div>
-        <div className="bd-stack">
+        <div className="lt-stack">
           <DepositPendingPanel />
           <DepositRecordsPanel assets={assets} />
           <DepthPanel title={t('historyTitle')} lead={t('historyLead')}>
             {asset && (
               <div className="bd-filter">
-                <span className="money-caption">{onlyAsset ? t('historyFilter', { asset }) : t('historyAll')}</span>
+                <span className="lt-muted">{onlyAsset ? t('historyFilter', { asset }) : t('historyAll')}</span>
                 <Button variant="ghost" onClick={() => setOnlyAsset(!onlyAsset)}>
                   {onlyAsset ? t('historyAll') : t('historyFilter', { asset })}
                 </Button>
               </div>
             )}
             {activity.status === 'loading' ? (
-              <p className="money-caption" role="status">
+              <p className="lt-muted" role="status">
                 …
               </p>
             ) : activity.status === 'error' ? (
@@ -162,7 +161,7 @@ export function Deposit() {
                           <ReportedTime value={row.postedAt} />
                         </td>
                         <td>
-                          <a className="text-link" href={`/money/activity/${encodeURIComponent(row.id)}`}>
+                          <a className="lt-link" href={`/money/activity/${encodeURIComponent(row.id)}`}>
                             {row.kind === 'welcome_funds' ? t('kindWelcome') : t('kindDeposit')}
                           </a>
                         </td>
@@ -175,7 +174,7 @@ export function Deposit() {
                   </tbody>
                 </table>
                 {total && (
-                  <p className="money-caption">
+                  <p className="lt-muted">
                     <Copy k="total" params={{ amount: displayAmount(str(total.amount)), asset: total.asset }} />
                   </p>
                 )}

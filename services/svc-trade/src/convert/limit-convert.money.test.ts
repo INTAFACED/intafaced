@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import {
@@ -27,6 +27,7 @@ import { TradeService, readyTestAdmission } from '../controls/test-admission.js'
 import type { TradingAdmissionPort } from '../controls/trading-controls.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from '../spot/testing.js';
 import { LIMIT_CONVERT_LIST_SIZE, rateReached } from '../spot/trade-service/limit-convert.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -38,11 +39,12 @@ const migrations = readdirSync(drizzle)
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
 const SPREAD_BPS = 20;
+const RACE_ROUNDS = 40;
 
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_limit_convert_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -74,7 +76,7 @@ describe('limit convert (PG-hard)', () => {
   const alice = () => principalFor(ALICE, ['trade:read', 'trade:write']);
 
   function service(sweepMs: number | null = 2_000) {
-    return new TradeService(db.sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    return new TradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
       convertEnabled: true,
@@ -140,6 +142,8 @@ describe('limit convert (PG-hard)', () => {
     expect(limit.status).toBe('waiting');
     expect(await free(ALICE, 'USDT')).toBe(amt('80'));
     expect(await held(ALICE, 'USDT', limit.id)).toBe(amt('20'));
+    // The hold's business key, the one a recovery reads back.
+    expect(await ledger.getTxByKey(`order.hold:${limit.id}`)).not.toBeNull();
 
     // Not reached: the quote's own rate (ask plus spread) is above 99.
     expect(await trade.sweepLimitConverts()).toMatchObject({ examined: 1, filled: 0 });
@@ -177,6 +181,41 @@ describe('limit convert (PG-hard)', () => {
     expect(await free(ALICE, 'USDT')).toBe(amt('80'));
   });
 
+  // Postgres checks only the key ON CONFLICT names before it inserts; two inserts of one row at once can both pass that
+  // check and the loser then meets the other key. The window is narrow, so many rounds of eight calls let all eight
+  // insert together: an insert whose target names only one of the two keys fails this nearly every run.
+  it('the same request id from eight calls at once: every call answers with the one limit, held once', async () => {
+    const ready = readyTestAdmission();
+    const callers = 8;
+    let gate = { arrived: 0, release: () => undefined as void, open: Promise.resolve() };
+    admission = {
+      ...ready,
+      async admit(...args) {
+        const round = gate;
+        if (++round.arrived === callers) round.release();
+        await round.open;
+        return ready.admit(...args);
+      },
+    };
+    const trade = service();
+    for (let round = 0; round < RACE_ROUNDS; round++) {
+      let release: () => void = () => undefined;
+      const open = new Promise<void>((resolve) => (release = resolve));
+      gate = { arrived: 0, release, open };
+      const id = randomUUID();
+      const answers = await Promise.allSettled(Array.from({ length: callers }, () => place(trade, '2', '99', id)));
+      const refused = answers.filter((a) => a.status === 'rejected').map((a) => String((a as PromiseRejectedResult).reason));
+      expect(refused, `round ${round}`).toEqual([]);
+      const ids = new Set(answers.map((a) => (a as PromiseFulfilledResult<{ id: string }>).value.id));
+      expect(ids.size, `round ${round}`).toBe(1);
+      const [limitId] = [...ids];
+      const rows = await db.sql`SELECT 1 FROM trade.convert_limits WHERE client_limit_id = ${id}`;
+      expect(rows, `round ${round}`).toHaveLength(1);
+      expect(await held(ALICE, 'USDT', limitId!), `round ${round}`).toBe(amt('2'));
+    }
+    expect(await free(ALICE, 'USDT')).toBe(amt('100') - BigInt(RACE_ROUNDS) * amt('2'));
+  }, 60_000);
+
   it('more than the balance, refused on its one attempt: the limit ends at once and holds nothing', async () => {
     const trade = service();
     const post = ledger.post.bind(ledger);
@@ -198,6 +237,16 @@ describe('limit convert (PG-hard)', () => {
 
   it('a refused hold that does not prove nothing booked: never held again; ended once the in-flight bound has passed', async () => {
     const trade = service();
+    const post = ledger.post.bind(ledger);
+    // A retried post (2 attempts) does not prove the earlier attempt did not commit, even when the last attempt is refused.
+    vi.spyOn(ledger, 'post').mockImplementation(async (req) => {
+      try {
+        return await post(req);
+      } catch (err) {
+        stampPostAttempts(err, 2);
+        throw err;
+      }
+    });
     await expect(place(trade, '150')).rejects.toMatchObject({ code: 'ledger.insufficient_funds' });
     const [row] = await trade.limitConverts(alice());
     expect(row!.status).toBe('placing');
@@ -231,6 +280,8 @@ describe('limit convert (PG-hard)', () => {
     const cancelled = await trade.cancelLimitConvert(alice(), limit.id);
     expect(cancelled.status).toBe('cancelled');
     expect(await free(ALICE, 'USDT')).toBe(amt('100'));
+    // The one release, under its business key: a replay of the cancel names the same one.
+    expect(await ledger.getTxByKey(`order.release:${limit.id}:0`)).not.toBeNull();
     expect((await trade.cancelLimitConvert(alice(), limit.id)).status).toBe('cancelled');
     expect(await free(ALICE, 'USDT')).toBe(amt('100'));
     matching.asks = [['90', '5']];

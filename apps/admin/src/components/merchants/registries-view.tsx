@@ -1,10 +1,9 @@
 import type { PayCallResult } from '@/lib/merchants/pay-call';
 import { enabledChip, healthChip, routableChip, venueModeChip } from '@/lib/merchants/chips';
-import { formatAmount } from '@/lib/merchants/money';
+import { formatAmount } from '@/lib/money';
 import { formatUtc } from '@/lib/merchants/time';
 import {
   REGISTRY_INFO,
-  viewKey,
   type NetworkView,
   type RegistryEventView,
   type RegistryKind,
@@ -239,7 +238,7 @@ function RouteTable({ rows }: { rows: WalletRouteView[] }) {
 }
 
 /** Newest first by the service's sequence number; rows with a non-numeric sequence keep their given order. */
-export function newestFirst(events: readonly RegistryEventView[]): RegistryEventView[] {
+function newestFirst(events: readonly RegistryEventView[]): RegistryEventView[] {
   return [...events].sort((a, b) => {
     if (!/^\d+$/.test(a.seq) || !/^\d+$/.test(b.seq)) return 0;
     const x = BigInt(a.seq);
@@ -306,5 +305,3 @@ export function HistoryTable({
     </Card>
   );
 }
-
-export { viewKey };

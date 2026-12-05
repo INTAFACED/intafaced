@@ -3,6 +3,7 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import './desk.css';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
+import { useHydrated } from '@/lib/use-hydrated';
 import { fetchLearner, postLearnerChange } from '@/lib/academy/learners-browser';
 import type { AcademyLearnerPage, AcademyLearnerProgress, LearnerDeskReply, LearnerView } from '@/lib/academy/learners-model';
 import { Failed, Outcome } from '@/components/academy-courses-desk';
@@ -380,6 +381,7 @@ export function AcademyLearnerDesk({ userId, initial }: { userId: string; initia
   const [view, setView] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<LearnerDeskReply | null>(null);
+  const hydrated = useHydrated();
 
   const reload = useCallback(async () => {
     const next = await fetchLearner(userId);
@@ -412,7 +414,7 @@ export function AcademyLearnerDesk({ userId, initial }: { userId: string; initia
       {view && <Profile view={view} />}
       {page?.kind === 'failed' && <Failed title="Could not read the learner" message={page.message} code={page.code} />}
       {view && page?.kind === 'ok' && (
-        <>
+        <fieldset className="dk-stack dk-fieldset" disabled={!hydrated} data-testid="learner-controls">
           {!page.data.canChange && (
             <p className="adm-callout" data-tone="neutral" data-testid="learner-read-only">
               Read only: your role can read this learner but not change anything.
@@ -453,7 +455,7 @@ export function AcademyLearnerDesk({ userId, initial }: { userId: string; initia
               </ol>
             )}
           </section>
-        </>
+        </fieldset>
       )}
     </section>
   );

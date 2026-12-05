@@ -10,7 +10,7 @@ import { assertDelegatableScopes } from '@intafaced/auth';
 import type { Sql } from 'postgres';
 import { assertDelegateCannotGrant } from './auth-service.js';
 import type { ApiKeyMinter } from './mint-api-key-ip.js';
-import { assertOwnLiveSession, redeemRecoveryCode, type RecoveryRedeemCode } from './recovery-redeem.js';
+import { assertOwnLiveSession, assertOwnLiveSessionLocked, redeemRecoveryCode, type RecoveryRedeemCode } from './recovery-redeem.js';
 
 export class RedeemRecoveryMintError extends Error {
   constructor(
@@ -52,17 +52,29 @@ export async function mintApiKeyAfterRecoveryCode(
   // Grantor limits are checked before the claim, so they answer the same for any code.
   assertDelegateCannotGrant(input.grantorKid);
   assertDelegatableScopes(input.scopes, input.grantorScopes);
-  return redeemRecoveryCode(sql, { userId: input.userId, code: input.code, make }, async () => {
-    const minted = await minter.createApiKey({
+  return redeemRecoveryCode(
+    sql,
+    {
       userId: input.userId,
-      name: input.name,
-      scopes: input.scopes,
-      grantorScopes: input.grantorScopes,
-      grantorKid: input.grantorKid,
-      domainWhitelist: input.domainWhitelist,
-      expiresAt: input.expiresAt,
-      mode: input.mode,
-    });
-    return { ...minted, sessionId: live.id };
-  });
+      code: input.code,
+      make,
+      beforeCode: async (tx) => {
+        await assertOwnLiveSessionLocked(tx, input.userId, live.id);
+      },
+    },
+    async (tx) => {
+      const minted = await minter.createApiKey({
+        userId: input.userId,
+        name: input.name,
+        scopes: input.scopes,
+        grantorScopes: input.grantorScopes,
+        grantorKid: input.grantorKid,
+        domainWhitelist: input.domainWhitelist,
+        expiresAt: input.expiresAt,
+        mode: input.mode,
+        executor: tx,
+      });
+      return { ...minted, sessionId: live.id };
+    },
+  );
 }

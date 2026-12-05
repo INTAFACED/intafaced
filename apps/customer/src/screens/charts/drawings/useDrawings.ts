@@ -2,11 +2,21 @@
  * `useDrawings(host, bars, options)`: the drawing state of one chart. It places, selects, drags, erases and brushes drawings
  * on the workbench chart the host gives it, keeps the undo history, and stores the document on this device.
  *
- * Coordinates: a click or a pointer position is turned into a bar (the loaded bar nearest the logical index) and a decimal
+ * Coordinates: a click or a pointer position is turned into a bar (the loaded bar nearest the time there) and a decimal
  * price at the tick size; with magnet on, the price snaps to that bar's open, high, low or close within the sensitivity.
  * The points are stored as bar times and decimal prices; the canvas only ever sees them re-planned for the current view.
  */
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useMemo, useReducer, useRef, useState } from 'react';
+import {
+  useAttributeChanges,
+  usePointerFollow,
+  useSeriesPrimitive,
+  useTouchAction,
+  type FollowContext,
+} from '../../../shared/chart-drawing';
+import { chartValue } from '../../../shared/chart-value';
+import { useSaveOnChange } from '../../../shared/device-save';
+import { useEventListener } from '../../../shared/outside';
 import type { Candle } from '../../../data/types';
 import type { ChartHost, ChartSeries } from '../chart-host';
 import { drawingsCopy } from './copy';
@@ -92,6 +102,20 @@ function paneBoxes(host: ChartHost): PaneBox[] {
   return boxes;
 }
 
+/**
+ * A pointer's position in an element's pixels, read the way the chart's crosshair reads it, so a drawing lands where the
+ * crosshair reads. The chart reads a mouse or pen from the browser's mouse events, whose page position the browser
+ * gives in whole pixels (Chromium cuts the fraction off: a pointer at 595.5 is a mouse event at 595), and a touch from touch
+ * events, whose position keeps its fraction. A pointer event keeps the fraction for every kind, so a chart that starts on a
+ * fractional pixel would read a mouse half a pixel from where its crosshair does.
+ */
+function chartPixel(e: Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerType'>, rect: Pick<DOMRect, 'left' | 'top'>) {
+  const whole = e.pointerType !== 'touch';
+  const x = whole ? Math.trunc(e.clientX) : e.clientX;
+  const y = whole ? Math.trunc(e.clientY) : e.clientY;
+  return { x: x - rect.left, y: y - rect.top };
+}
+
 /** The pane under a height in the chart element: the price pane above the first pane's top, the last one below the end. */
 function paneAt(boxes: readonly PaneBox[], y: number): PaneBox {
   for (const box of boxes) if (y >= box.top && y < box.top + box.height) return box;
@@ -99,11 +123,13 @@ function paneAt(boxes: readonly PaneBox[], y: number): PaneBox {
 }
 
 /** The magnet's sensitivity in pixels: a UI default, shown in the panel. Blank (null) turns the magnet off. */
-export const MAGNET_SENSITIVITY_DEFAULT = 8;
+const MAGNET_SENSITIVITY_DEFAULT = 8;
 /** Distance in pixels a brush stroke samples its next point at. */
 const BRUSH_STEP_PX = 3;
 /** A press that travels more than this many pixels is a pan or a drag, never a click. */
 const PAN_SLOP_PX = 5;
+/** The marks the studies write on the chart element when they lay out their indicator panes. */
+const STUDY_PANE_MARKS = ['data-study-panes', 'data-study-pane-layout'] as const;
 
 type Translate = (key: string, vars?: Record<string, string>) => string;
 
@@ -118,7 +144,25 @@ export interface DrawingsOptions {
   magnetSensitivityPx?: number | null;
   /** Defaults to this device's local storage; tests pass their own. */
   storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
+  /**
+   * Kept with the account instead of on this device (the perp desk): the drawings as the account holds them, and the
+   * write of each committed change, which answers whether the account stored it. Read once, when the tools mount.
+   */
+  account?: AccountDrawings;
+  /** Whether a new drawing snaps to the bars' prices, as the desk kept it (read once, when the tools mount), and its keeping. */
+  snap?: KeptSnap;
   newId?: () => string;
+}
+
+/** Drawings kept with the account: what it holds, and a write that says whether it was stored. */
+export interface AccountDrawings {
+  doc: DrawingDoc;
+  save: (doc: DrawingDoc) => Promise<boolean>;
+}
+
+export interface KeptSnap {
+  on: boolean;
+  keep: (on: boolean) => void;
 }
 
 export interface DrawingsApi {
@@ -158,6 +202,9 @@ export interface DrawingsApi {
   magnet: boolean;
   setMagnet(on: boolean): void;
   magnetAvailable: boolean;
+  /** The tool stays picked after each drawing, until another is. */
+  continuous: boolean;
+  setContinuous(on: boolean): void;
   checked: readonly string[];
   toggleChecked(id: string): void;
   groupChecked(): void;
@@ -233,15 +280,17 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
   const newId = options.newId ?? defaultId;
   const sensitivity = options.magnetSensitivityPx === undefined ? MAGNET_SENSITIVITY_DEFAULT : options.magnetSensitivityPx;
 
-  const [hist, dispatch] = useReducer(reduceHistory, undefined, () => startHistory(readDoc(storage, storageKey)));
+  const account = options.account;
+  const [hist, dispatch] = useReducer(reduceHistory, undefined, () => startHistory(account ? account.doc : readDoc(storage, storageKey)));
   const liveRef = useRef<DrawingDoc | null>(null);
   const [live, setLive] = useState<DrawingDoc | null>(null);
   const doc = live ?? hist.present;
 
   const [tool, setToolState] = useState<ToolId>('cursor');
+  const [continuous, setContinuous] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checked, setChecked] = useState<string[]>([]);
-  const [magnetOn, setMagnetOn] = useState(false);
+  const [magnetOn, setMagnetOn] = useState(options.snap?.on ?? false);
   const [textValue, setTextValue] = useState('Text');
   const [textSize, setTextSize] = useState(SIZE_DEFAULT);
   const [textTone, setTextTone] = useState<Tone>('text');
@@ -279,6 +328,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     host,
     tickSize: options.tickSize,
     limits: options.limits,
+    continuous,
     magnet,
     sensitivity,
     textValue,
@@ -295,6 +345,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     host,
     tickSize: options.tickSize,
     limits: options.limits,
+    continuous,
     magnet,
     sensitivity,
     textValue,
@@ -344,11 +395,10 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     const L = latest.current;
     const h = L.host;
     if (!h) return { refused: 'bad-price' };
-    const logical = h.chart.timeScale().coordinateToLogical(x);
-    if (logical === null) return { refused: 'outside-bars' };
-    const index = Math.round(logical);
-    const bar = L.bars[index];
-    if (!bar || index < 0) return { refused: 'outside-bars' };
+    const time = h.chart.timeScale().coordinateToTime(x);
+    const index = time === null ? null : barIndexAt(L.barTimes, time);
+    const bar = index === null ? undefined : L.bars[index];
+    if (index === null || !bar) return { refused: 'outside-bars' };
     const box = boxFor(y, pane);
     const series = box?.index === 0 || !box ? h.main : box.series;
     if (!series) return { refused: 'bad-price' };
@@ -358,7 +408,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     let price = priceFromNumber(raw, L.tickSize);
     if (price === null) return { refused: 'bad-tick' };
     if (L.magnet && L.sensitivity !== null && (box?.index ?? 0) === 0) {
-      const snapped = magnetSnap(barPrices(bar), localY, (p) => h.main.priceToCoordinate(Number(p)), L.sensitivity);
+      const snapped = magnetSnap(barPrices(bar), localY, (p) => h.main.priceToCoordinate(chartValue(p)), L.sensitivity);
       if (snapped !== null) price = snapped;
     }
     return { time: L.barTimes[index]!, price };
@@ -455,8 +505,16 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     setDraft([]);
     if (ok) {
       setSelectedId(drawing.id);
-      setToolState('cursor');
+      setNotice(null);
+      if (!latest.current.continuous) setToolState('cursor');
     }
+  };
+
+  const placePoint = (kind: DrawingKind, variant: PatternVariant | undefined, at: Pt) => {
+    const points = [...draftRef.current, at];
+    if (points.length < pointsNeeded(kind, variant)) setDraft(points);
+    else finishPlacement(kind, variant, points);
+    refreshPrimitive();
   };
 
   const handleClick = (x: number, y: number) => {
@@ -495,61 +553,79 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
       showRefusal(at.refused);
       return;
     }
-    const points = [...draftRef.current, at];
-    if (points.length < pointsNeeded(kind.kind, kind.variant)) {
-      setDraft(points);
-      refreshPrimitive();
-      return;
+    placePoint(kind.kind, kind.variant, at);
+  };
+
+  // Pointer work on the chart element: dragging a handle or the whole drawing, and brush strokes. Each element and chart
+  // starts with no gesture and no press.
+  type Drag =
+    | {
+        mode: 'handle' | 'middle';
+        id: string;
+        index: number | 'middle';
+        startTime: number;
+        startPrice: Decimal;
+        startPoints: Pt[];
+        startDoc: DrawingDoc;
+        pane: number;
+      }
+    | { mode: 'brush' }
+    | { mode: 'place'; start: Pt; pane: number; drawing: boolean };
+  type Press = { drag: Drag | null; downAt: { x: number; y: number } | null };
+  type Gesture = FollowContext<ChartHost['chart'], Press>;
+  const local = (g: Gesture, e: PointerEvent) => {
+    return chartPixel(e, g.element.getBoundingClientRect());
+  };
+  const freeze = (g: Gesture, on: boolean) => g.owner.applyOptions({ handleScroll: !on, handleScale: !on });
+
+  const finishBrush = (g: Gesture) => {
+    const stroke = draftRef.current;
+    setDraft([]);
+    g.session.drag = null;
+    freeze(g, false);
+    // The cancel listener stays until the next release or cancel, as it always has.
+    g.unfollow(['pointermove', 'pointerup']);
+    if (stroke.length >= 2) {
+      const L = latest.current;
+      const result = addDrawing(L.doc, makeDrawing(newId(), 'brush', stroke), L.limits);
+      applyResult(result);
+      setSelectedId(isRefused(result) ? null : (result.doc.drawings[result.doc.drawings.length - 1]?.id ?? null));
     }
-    finishPlacement(kind.kind, kind.variant, points);
     refreshPrimitive();
   };
 
-  // Pointer work on the chart element: dragging a handle or the whole drawing, and brush strokes.
-  useEffect(() => {
-    const element = host?.element;
-    const chart = host?.chart;
-    if (!element || !chart) return;
-    type Drag =
-      | {
-          mode: 'handle' | 'middle';
-          id: string;
-          index: number | 'middle';
-          startTime: number;
-          startPrice: Decimal;
-          startPoints: Pt[];
-          startDoc: DrawingDoc;
-          pane: number;
-        }
-      | { mode: 'brush' };
-    let drag: Drag | null = null;
-    let downAt: { x: number; y: number } | null = null;
-    const local = (e: PointerEvent) => {
-      const r = element.getBoundingClientRect();
-      return { x: e.clientX - r.left, y: e.clientY - r.top };
-    };
-    const freeze = (on: boolean) => chart.applyOptions({ handleScroll: !on, handleScale: !on });
+  const dropGesture = (g: Gesture) => {
+    const drag = g.session.drag;
+    g.unfollow();
+    freeze(g, false);
+    g.session.downAt = null;
+    suppressClickRef.current = true;
+    if (drag?.mode === 'brush' || (drag?.mode === 'place' && drag.drawing)) setDraft([]);
+    g.session.drag = null;
+    liveRef.current = null;
+    setLive(null);
+    refreshPrimitive();
+  };
 
-    const finishBrush = () => {
-      const stroke = draftRef.current;
-      setDraft([]);
-      drag = null;
-      freeze(false);
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      if (stroke.length >= 2) {
-        const L = latest.current;
-        const result = addDrawing(L.doc, makeDrawing(newId(), 'brush', stroke), L.limits);
-        applyResult(result);
-        setSelectedId(isRefused(result) ? null : (result.doc.drawings[result.doc.drawings.length - 1]?.id ?? null));
-      }
-      refreshPrimitive();
-    };
-
-    function onMove(e: PointerEvent) {
-      const d = drag;
+  usePointerFollow<ChartHost['chart'], Press>(host?.element, host?.chart, {
+    session: () => ({ drag: null, downAt: null }),
+    onMove: (e, g) => {
+      const d = g.session.drag;
       if (!d) return;
-      const { x, y } = local(e);
+      const { x, y } = local(g, e);
+      if (d.mode === 'place') {
+        const from = g.session.downAt;
+        if (!d.drawing) {
+          if (!from || Math.hypot(e.clientX - from.x, e.clientY - from.y) <= PAN_SLOP_PX) return;
+          d.drawing = true;
+          suppressClickRef.current = true;
+          draftPaneRef.current = d.pane;
+          setDraft([d.start]);
+        }
+        cursorRef.current = { x, y };
+        refreshPrimitive();
+        return;
+      }
       if (d.mode === 'brush') {
         const cap = latest.current.limits.brushPointCap;
         if (cap === null) return;
@@ -562,7 +638,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
         draftRef.current = [...draftRef.current, at];
         if (draftRef.current.length >= cap) {
           setNotice(latest.current.t('Refused brush-cap-reached'));
-          finishBrush();
+          finishBrush(g);
           return;
         }
         refreshPrimitive();
@@ -600,47 +676,48 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
       liveRef.current = next.doc;
       setLive(next.doc);
       refreshPrimitive();
-    }
-
+    },
     // A cancelled gesture (the browser takes a touch for scrolling) ends like a release, but commits nothing: the drag or the
     // stroke is dropped, the chart is unfrozen, and the press is forgotten so no later release places a point.
-    function onCancel() {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onCancel);
-      freeze(false);
-      downAt = null;
-      suppressClickRef.current = true;
-      if (drag?.mode === 'brush') draftRef.current = [];
-      drag = null;
-      liveRef.current = null;
-      setLive(null);
-      refreshPrimitive();
-    }
-
-    function onUp() {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onCancel);
-      freeze(false);
+    onCancel: (_e, g) => dropGesture(g),
+    onUp: (e, g) => {
+      g.unfollow();
+      freeze(g, false);
+      const drag = g.session.drag;
       if (!drag) return;
       if (drag.mode === 'brush') {
-        finishBrush();
+        finishBrush(g);
+        return;
+      }
+      if (drag.mode === 'place') {
+        g.session.drag = null;
+        const kind = toolKind(latest.current.tool);
+        if (!drag.drawing || !kind || draftRef.current.length === 0) return;
+        const { x, y } = local(g, e);
+        const at = pointAt(x, y, drag.pane);
+        if (isPointRefusal(at)) {
+          showRefusal(at.refused);
+          setDraft([]);
+          refreshPrimitive();
+        } else placePoint(kind.kind, kind.variant, at);
         return;
       }
       const moved = liveRef.current;
-      drag = null;
+      g.session.drag = null;
       if (moved) commitDoc(moved);
       refreshPrimitive();
-    }
-
-    const onDown = (e: PointerEvent) => {
+    },
+    onDown: (e, g) => {
+      if (e.isPrimary === false && g.session.drag?.mode === 'place') {
+        dropGesture(g);
+        return;
+      }
       // A press starts a fresh gesture: a click that follows is only a placement if the pointer did not travel.
       suppressClickRef.current = false;
-      downAt = { x: e.clientX, y: e.clientY };
+      g.session.downAt = { x: e.clientX, y: e.clientY };
       if (e.button !== 0) return;
       const L = latest.current;
-      const { x, y } = local(e);
+      const { x, y } = local(g, e);
       if (isCursorTool(L.tool) && L.tool !== 'eraser') {
         const hit = hitAt(x, y);
         if (!hit || hit.handle === undefined) return;
@@ -655,7 +732,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
         const pane = d.pane ?? 0;
         const at = pointAt(x, y, pane);
         if (isPointRefusal(at)) return;
-        drag = {
+        g.session.drag = {
           pane,
           mode: hit.handle === 'middle' ? 'middle' : 'handle',
           id: hit.id,
@@ -665,7 +742,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
           startPoints: d.points,
           startDoc: L.doc,
         };
-        freeze(true);
+        freeze(g, true);
       } else if (toolKind(L.tool)?.kind === 'brush') {
         if ((boxFor(y)?.index ?? 0) !== 0) {
           showRefusal('pane-not-allowed');
@@ -680,112 +757,84 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
         suppressClickRef.current = true;
         draftRef.current = [at];
         brushPxRef.current = { x, y };
-        drag = { mode: 'brush' };
-        freeze(true);
+        g.session.drag = { mode: 'brush' };
+        freeze(g, true);
         refreshPrimitive();
       } else {
-        return;
+        const kind = toolKind(L.tool);
+        if (!kind || pointsNeeded(kind.kind, kind.variant) < 2 || draftRef.current.length > 0) return;
+        const pane = boxFor(y)?.index ?? 0;
+        if (!allowedOnPane(kind.kind, pane)) return;
+        const at = pointAt(x, y, pane);
+        if (isPointRefusal(at)) {
+          showRefusal(at.refused);
+          return;
+        }
+        g.session.drag = { mode: 'place', start: at, pane, drawing: false };
+        freeze(g, true);
       }
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-      window.addEventListener('pointercancel', onCancel);
-    };
-
+      g.follow();
+    },
     // A click is taken on release, not from the chart's click event: the chart drops a click that follows another within
     // a moment, and a placed point must not depend on that. A pan or a drag is never a click.
-    const onAnyUp = (e: PointerEvent) => {
-      const pressed = downAt;
-      downAt = null;
+    onAnyUp: (e, g) => {
+      const pressed = g.session.downAt;
+      g.session.downAt = null;
       if (!pressed || e.button !== 0) return;
       if (Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > PAN_SLOP_PX) suppressClickRef.current = true;
-      const { x, y } = local(e);
+      const { x, y } = local(g, e);
       handleClick(x, y);
-    };
+    },
     // A cancelled press is no click: nothing is left waiting for a release.
-    const onAnyCancel = () => {
-      downAt = null;
+    onAnyCancel: (_e, g) => {
+      g.session.downAt = null;
       suppressClickRef.current = true;
-    };
-    element.addEventListener('pointerdown', onDown);
-    window.addEventListener('pointerup', onAnyUp);
-    window.addEventListener('pointercancel', onAnyCancel);
-    return () => {
-      element.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('pointerup', onAnyUp);
-      window.removeEventListener('pointercancel', onAnyCancel);
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onCancel);
-      freeze(false);
-    };
-    // The handlers read the latest render through `latest`; only the chart and element identities matter here.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [host?.element, host?.chart, primitive]);
+    },
+    onStop: (g) => freeze(g, false),
+  });
 
   // While a drawing tool is active, the browser must not take a touch for scrolling: the drawing gets the gesture.
-  useEffect(() => {
-    const element = host?.element;
-    if (!element) return;
-    const before = element.style.touchAction;
-    if (!isCursorTool(tool)) element.style.touchAction = 'none';
-    return () => {
-      element.style.touchAction = before;
-    };
-  }, [host?.element, tool]);
+  useTouchAction(host?.element, isCursorTool(tool) ? null : 'none');
 
   // Pointer moves over the chart update the preview of a drawing being placed. They are read in the chart element's pixels,
   // like the clicks, so a preview on an indicator pane is read on that pane.
-  useEffect(() => {
-    const element = host?.element;
-    if (!element) return;
-    const onMovePointer = (e: PointerEvent) => {
-      const r = element.getBoundingClientRect();
-      cursorRef.current = { x: e.clientX - r.left, y: e.clientY - r.top };
-      if (draftRef.current.length > 0) refreshPrimitive();
-    };
-    const onLeave = () => {
-      cursorRef.current = null;
-      if (draftRef.current.length > 0) refreshPrimitive();
-    };
-    element.addEventListener('pointermove', onMovePointer);
-    element.addEventListener('pointerleave', onLeave);
-    return () => {
-      element.removeEventListener('pointermove', onMovePointer);
-      element.removeEventListener('pointerleave', onLeave);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [host?.element]);
+  useEventListener<PointerEvent>(host?.element, 'pointermove', (e) => {
+    cursorRef.current = chartPixel(e, (e.currentTarget as HTMLElement).getBoundingClientRect());
+    if (draftRef.current.length > 0) refreshPrimitive();
+  });
+  useEventListener(host?.element, 'pointerleave', () => {
+    cursorRef.current = null;
+    if (draftRef.current.length > 0) refreshPrimitive();
+  });
 
   // The studies draw their indicator panes on the same host and mark the element when they do: each change gets the
-  // indicator panes' primitives attached again, so drawings on a pane come back with it.
-  useEffect(() => {
-    const element = host?.element;
-    if (!element || typeof MutationObserver === 'undefined') return;
-    const observer = new MutationObserver(() => refreshPrimitive());
-    observer.observe(element, { attributes: true, attributeFilter: ['data-study-panes', 'data-study-pane-layout'] });
-    return () => {
-      observer.disconnect();
-      for (const entry of panePrims.current.values()) {
-        try {
-          entry.series.detachPrimitive(entry.primitive);
-        } catch {
-          /* The series is already removed with its pane. */
-        }
+  // indicator panes' primitives attached again, so drawings on a pane come back with it. When the element goes, every
+  // pane's primitive is taken off.
+  useAttributeChanges(host?.element, STUDY_PANE_MARKS, refreshPrimitive, () => {
+    const prims = panePrims.current;
+    for (const entry of prims.values()) {
+      try {
+        entry.series.detachPrimitive(entry.primitive);
+      } catch {
+        /* The series is already removed with its pane. */
       }
-      panePrims.current.clear();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [host?.element]);
+    }
+    prims.clear();
+  });
 
-  // The primitive is attached to the main series; a new main series (a chart style change) attaches it again.
-  useEffect(() => {
-    const main = host?.main;
-    if (!main) return;
-    primitive.bind(main);
-    main.attachPrimitive(primitive);
-    // The pane the drawings are drawn in, read from the library: the main series' pane, the price pane (0).
-    const element = host?.element as (HTMLElement & DrawnReadback) | undefined;
-    if (element) {
+  // The primitive is attached to the main series; a new main series (a chart style change) attaches it again. It is
+  // painted whenever what is drawn changes.
+  const tickSize = options.tickSize;
+  const scene = useMemo(
+    () => ({ doc, selectedId, tool, barTimes, tickSize, main: host?.main, magnet, textSize, textTone }),
+    [doc, selectedId, tool, barTimes, tickSize, host?.main, magnet, textSize, textTone],
+  );
+  useSeriesPrimitive<ChartSeries>(host?.main, host?.element, primitive, {
+    scene,
+    paint: refreshPrimitive,
+    onAttach: (el, main) => {
+      // The pane the drawings are drawn in, read from the library: the main series' pane, the price pane (0).
+      const element = el as HTMLElement & DrawnReadback;
       element.dataset.drawingsPane = String(main.getPane().paneIndex());
       // Read on demand (nothing is written per frame), so a check can measure what is drawn: each drawing's pane, its painted
       // lines, handles and texts in pixels from the chart's top left, and the height a price is drawn at on the price pane.
@@ -817,67 +866,54 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
         const h = latest.current.host;
         return h ? paneBoxes(h).map(({ index, top, height }) => ({ index, top, height })) : [];
       };
-    }
-    return () => {
-      main.detachPrimitive(primitive);
-      if (element) {
-        delete element.dataset.drawingsPane;
-        delete element.readDrawnLines;
-        delete element.readPriceY;
-        delete element.readPaneBoxes;
-      }
-    };
-  }, [host?.main, host?.element, primitive]);
-
-  // Paint whenever what is drawn changes.
-  useEffect(() => {
-    refreshPrimitive();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, selectedId, tool, barTimes, options.tickSize, host?.main, magnet, textSize, textTone]);
+    },
+    onDetach: (el) => {
+      const element = el as HTMLElement & DrawnReadback;
+      delete element.dataset.drawingsPane;
+      delete element.readDrawnLines;
+      delete element.readPriceY;
+      delete element.readPaneBoxes;
+    },
+  });
 
   // Keyboard: Delete removes the selection, Ctrl+Z and Ctrl+Y or Ctrl+Shift+Z move through history, Escape cancels a placement.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && typeof target.closest === 'function' && target.closest('input, textarea, select, [contenteditable="true"]')) return;
-      // A dialog on top (the clear-all confirmation) owns the keys: nothing under it is deleted or undone.
-      if (document.querySelector('[role="alertdialog"], [role="dialog"]')) return;
-      const L = latest.current;
-      const mod = e.ctrlKey || e.metaKey;
-      if ((e.key === 'Delete' || e.key === 'Backspace') && L.selectedId) {
-        e.preventDefault();
-        removeById(L.selectedId);
-      } else if (mod && e.key.toLowerCase() === 'z') {
-        e.preventDefault();
-        if (e.shiftKey) dispatch({ type: 'redo' });
-        else dispatch({ type: 'undo' });
-      } else if (mod && e.key.toLowerCase() === 'y') {
-        e.preventDefault();
-        dispatch({ type: 'redo' });
-      } else if (e.key === 'Escape') {
-        if (draftRef.current.length > 0) {
-          setDraft([]);
-          refreshPrimitive();
-        } else {
-          setSelectedId(null);
-        }
+  useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => {
+    const target = e.target as HTMLElement | null;
+    if (target && typeof target.closest === 'function' && target.closest('input, textarea, select, [contenteditable="true"]')) return;
+    // A dialog on top (the clear-all confirmation) owns the keys: nothing under it is deleted or undone.
+    if (document.querySelector('[role="alertdialog"], [role="dialog"]')) return;
+    const L = latest.current;
+    const mod = e.ctrlKey || e.metaKey;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && L.selectedId) {
+      e.preventDefault();
+      removeById(L.selectedId);
+    } else if (mod && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) dispatch({ type: 'redo' });
+      else dispatch({ type: 'undo' });
+    } else if (mod && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      dispatch({ type: 'redo' });
+    } else if (e.key === 'Escape') {
+      if (draftRef.current.length > 0) {
+        setDraft([]);
+        refreshPrimitive();
+      } else {
+        setSelectedId(null);
+        if (L.continuous && !e.defaultPrevented) setTool('cursor');
       }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Save each committed change to this device. A failed write is shown, never dropped.
-  const firstSave = useRef(true);
-  useEffect(() => {
-    if (firstSave.current) {
-      firstSave.current = false;
-      return;
     }
-    setSaved(writeDoc(storage, storageKey, hist.present));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hist.present, storageKey]);
+  });
+
+  // Save each committed change to this device or the account. A failed write is shown, never dropped.
+  const save = (key: string, value: DrawingDoc): boolean => {
+    if (!account) return writeDoc(storage, key, value);
+    void account.save(value).then((ok) => {
+      if (latest.current.doc === value || !ok) setSaved(ok);
+    });
+    return true;
+  };
+  useSaveOnChange(hist.present, storageKey, save, setSaved);
 
   const removeById = (id: string) => {
     const result = removeDrawing(latest.current.doc, id);
@@ -895,7 +931,10 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
   if (tool === 'eraser') hint = t('Hint eraser');
   else if (tool === 'brush') hint = t('Hint brush');
   else if (kind && kind.kind !== 'brush')
-    hint = draftCount === 0 ? t('Hint first point') : t('Hint next point', { done: String(draftCount), needed: String(needed) });
+    hint =
+      draftCount === 0
+        ? t(needed > 1 ? 'Hint first point or drag' : 'Hint first point')
+        : t('Hint next point', { done: String(draftCount), needed: String(needed) });
 
   return {
     doc,
@@ -956,10 +995,13 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
       }
       patch(id, { levels: cleaned });
     },
+    continuous,
+    setContinuous,
     magnet,
     setMagnet: (on) => {
       if (sensitivity === null) return;
       setMagnetOn(on);
+      options.snap?.keep(on);
     },
     magnetAvailable: sensitivity !== null,
     checked,
@@ -985,7 +1027,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
       commitDoc(clearDoc(latest.current.doc));
     },
     saved,
-    retrySave: () => setSaved(writeDoc(storage, storageKey, latest.current.doc)),
+    retrySave: () => setSaved(save(storageKey, latest.current.doc)),
     drawings: doc.drawings,
     figures: (drawing) => figureLines(drawing, options.tickSize, (time) => barIndexAt(barTimes, time), t),
   };

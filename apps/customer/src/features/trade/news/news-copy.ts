@@ -40,10 +40,31 @@ const en = {
   below: 'Below forecast',
   inline: 'In line with forecast',
   notPublished: 'not published',
-  noReleaseTime: '{count} events have no release time and are not placed on the timeline.',
+  noReleaseTime: {
+    one: '{count} event has no release time and is not placed on the timeline.',
+    other: '{count} events have no release time and are not placed on the timeline.',
+  },
   published: 'Published',
   openCalendar: 'Open the economic calendar',
   openNews: 'Open news',
+  categoryMarkets: 'Markets',
+  categoryCrypto: 'Crypto',
+  categoryMacro: 'Macro',
+  categoryCompany: 'Company',
+  categoryRegulation: 'Regulation',
+  languageEn: 'English',
+  languageEs: 'Spanish',
+  languageFr: 'French',
+  appliedNone: { one: 'No filter applied. {count} stored item.', other: 'No filter applied. {count} stored items.' },
+  appliedSome: {
+    one: 'Filtered by {filters}. {shown} of {count} stored item matches.',
+    other: 'Filtered by {filters}. {shown} of {count} stored items match.',
+  },
+  widgetOpen: 'News',
+  widgetClose: 'Hide news',
+  widgetTitle: 'News for {symbol}',
+  widgetEmpty: 'The store holds no items for {symbol}, so there is nothing to list.',
+  widgetAll: 'Open news for every market',
 } as const;
 export type NewsCopyKey = keyof typeof en;
 export const newsCopy = defineCopy('trade.news', en);

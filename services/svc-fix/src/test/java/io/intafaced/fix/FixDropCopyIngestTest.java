@@ -31,7 +31,7 @@ import quickfix.field.OrdStatus;
 class FixDropCopyIngestTest {
     private static final String SECRET = "a".repeat(32);
     private static final String FILL =
-            "{\"fillId\":\"fill-7\",\"orderId\":\"ord-1\",\"userId\":\"user-1\",\"marketId\":\"BTC/USDT\",\"side\":\"buy\",\"price\":\"100.25\",\"qty\":\"1.50\",\"quoteAmount\":\"150.375\",\"feeAsset\":\"USDT\",\"feeAmount\":\"0.15\",\"sequence\":11,\"ts\":\"2026-09-18T00:00:00Z\",\"source\":\"rest\"}";
+            "{\"fillId\":\"fill-7\",\"orderId\":\"ord-1\",\"userId\":\"user-1\",\"marketId\":\"BTC/USDT\",\"side\":\"buy\",\"price\":\"100.25\",\"qty\":\"1.50\",\"quoteAmount\":\"150.375\",\"feeAsset\":\"USDT\",\"feeAmount\":\"0.15\",\"cumQty\":\"2.50\",\"leavesQty\":\"0.50\",\"avgPx\":\"100.15\",\"sequence\":11,\"ts\":\"2026-09-18T00:00:00Z\",\"source\":\"rest\"}";
 
     @Test
     void fromFillUsesPayloadExecIdAndLastOnlyWhenStringsPresent() throws Exception {
@@ -42,12 +42,13 @@ class FixDropCopyIngestTest {
         assertFalse(er.getString(ExecID.FIELD).matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"));
         assertEquals("100.25", er.getString(LastPx.FIELD));
         assertEquals("1.50", er.getString(LastQty.FIELD));
-        assertFalse(er.isSetField(AvgPx.FIELD));
-        assertFalse(er.isSetField(CumQty.FIELD));
+        // The order's own totals from the wire, never this print's price or quantity.
+        assertEquals("100.15", er.getString(AvgPx.FIELD));
+        assertEquals("2.50", er.getString(CumQty.FIELD));
         assertFalse(er.toString().toLowerCase().contains("ledger"));
 
         DropCopyFill.ParseResult seqOnly = DropCopyFill.parse(
-                "{\"orderId\":\"ord-1\",\"marketId\":\"BTC/USDT\",\"side\":\"sell\",\"price\":\"100.25\",\"qty\":\"1.50\",\"sequence\":44,\"source\":\"algo\"}");
+                "{\"orderId\":\"ord-1\",\"marketId\":\"BTC/USDT\",\"side\":\"sell\",\"price\":\"100.25\",\"qty\":\"1.50\",\"cumQty\":\"1.50\",\"leavesQty\":\"0.50\",\"avgPx\":\"100.25\",\"sequence\":44,\"source\":\"algo\"}");
         assertTrue(seqOnly.ok, seqOnly.errorMessage);
         assertEquals("44", ExecutionReportFactory.fromFill(FixVersions.BEGINSTRING_FIX44, seqOnly.fill)
                 .getString(ExecID.FIELD));
@@ -76,16 +77,16 @@ class FixDropCopyIngestTest {
         assertEquals(ExecType.PARTIAL_FILL, fix42.getChar(ExecType.FIELD));
         assertEquals("100.25", fix42.getString(LastPx.FIELD));
         assertEquals("1.50", fix42.getString(LastQty.FIELD));
-        assertFalse(fix42.isSetField(CumQty.FIELD));
-        assertFalse(fix42.isSetField(AvgPx.FIELD));
+        assertEquals("2.50", fix42.getString(CumQty.FIELD));
+        assertEquals("100.15", fix42.getString(AvgPx.FIELD));
 
         Message fix44 = ExecutionReportFactory.fromFill(FixVersions.BEGINSTRING_FIX44, parsed.fill);
         assertEquals(OrdStatus.PARTIALLY_FILLED, fix44.getChar(OrdStatus.FIELD));
         assertEquals(ExecType.TRADE, fix44.getChar(ExecType.FIELD));
         assertEquals("100.25", fix44.getString(LastPx.FIELD));
         assertEquals("1.50", fix44.getString(LastQty.FIELD));
-        assertFalse(fix44.isSetField(CumQty.FIELD));
-        assertFalse(fix44.isSetField(AvgPx.FIELD));
+        assertEquals("2.50", fix44.getString(CumQty.FIELD));
+        assertEquals("100.15", fix44.getString(AvgPx.FIELD));
 
         assertNull(ExecutionReportFactory.fromFill(
                 FixVersions.BEGINSTRING_FIX42,
@@ -125,7 +126,8 @@ class FixDropCopyIngestTest {
 
     private static DropCopyFill fill(String fillId, String price, String qty) {
         return new DropCopyFill(
-                fillId, "ord-1", "user-1", "BTC/USDT", "buy", price, qty, null, null, null, 11L, null, "rest");
+                fillId, "ord-1", "user-1", "BTC/USDT", "buy", price, qty, null, null, null, "2.50", "0.50", "100.15", 11L, null,
+                "rest");
     }
 
     private static void assertFillRefused(String raw, String code) {

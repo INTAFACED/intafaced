@@ -1,0 +1,948 @@
+import { useContext, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
+import { ChevronUp, Minus, Plus, ZoomIn, ZoomOut } from 'lucide-react';
+import type { DeskPanel } from '@intafaced/contracts/desk-layouts-preferences';
+import { BookLadder, Button, HIDDEN_MASK, Menu, StateBlock, TradeTape, moveFocusByArrow, type MenuItemSpec } from '@intafaced/ui/lit';
+import { DecimalInput, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
+import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
+import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
+import { usePreferences } from '../../../shared/preferences';
+import { useUnverified } from '../../../features/trade/venue/public-reads';
+import { useFreshAsOf, useFreshStep, useVenueRead } from '../../../features/trade/venue/shared-read';
+import { useDeviceSetting } from '../../../features/trade/hooks';
+import { useEventListener } from '../../../shared/outside';
+import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
+import type { VenueMarket } from '../../../features/trade/venue-api';
+import type { ChartHost } from '../../charts/chart-host';
+import { chartsHref } from '../../charts/workbench';
+import { describeFeatureset } from '../../charts/featureset';
+import { useVenueChartMarkets } from '../../charts/venue-charts';
+import { ChartLookContext, chartColourToken, highLowOf, snapOf } from '../../charts/chart-look';
+import { CandleCountdown } from '../../charts/CandleCountdown';
+import { PriceBell } from '../../charts/PriceBell';
+import { useReadClock } from '../../charts/candle-countdown';
+import { useCrosshairSnap } from '../../../shared/crosshair-snap';
+import type { ChartOrderLine } from '../chart/PriceChart';
+import { ChartSourceContext, type ChartSource } from '../chart/chart-source';
+import type { DeskMarket } from '../desk/market';
+import { isChartInterval } from '../desk/chart-setting';
+import { CHART_INTERVALS, MORE_INTERVALS, type ChartInterval } from '../chart/candles';
+import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
+import { PriceChart } from '../chart/PriceChart';
+import { stepOf } from '../chart/chart-data';
+import {
+  BOOK_DEPTH,
+  CANDLE_LIMIT,
+  TAPE_ROWS,
+  columnFormat,
+  intervalLabel,
+  spreadText,
+  venueChartCandles,
+  withDepth,
+} from '../desk/VenueMarketData';
+import { zoneName } from '../desk/time';
+import { direction, fmtPct, useVenueTickers, venuePrices } from '../../../data';
+import type { ChartLayers } from '../futures/VenueFuturesDesk';
+import { useDeskView } from '../futures/desk-view';
+import { engineProtectionLines } from '../futures/chart-lines';
+import { futuresVenueCopy } from '../futures/venue-copy';
+import { BOOK_ZOOM, CHART_RANGES, rangeRead, type ChartRange } from './chart-ranges';
+import { perpsChartCopy } from './chart-copy';
+import { perpsCopy } from './copy';
+import { dayPnl, perpUnit, useAccountHistory } from './DeskAccount';
+import { usePanelItems, type PanelHead } from './Panel';
+import { ChartSearch } from './ChartSearch';
+import { RdIcon, RdTriangle } from './redesign/icons';
+import { under } from './redesign/place';
+import { DeskChartTools, MENU_WIDTH_REM, PERP_DESK, type DeskChartMenu } from './DeskChartTools';
+import { useDeskChartSwitches } from './desk-chart-switches';
+import { DeskChartAlerts } from './DeskChartAlerts';
+import { ChartSession } from './ChartSession';
+import { useOptionOrderLines } from './option-lines';
+import './redesign/shell.css';
+import './redesign/chart-menus.css';
+import './chart.css';
+
+const NO_MARKETS: readonly DeskMarket[] = [];
+const NO_BARS: readonly never[] = [];
+
+/**
+ * The candles to draw: the read's own, or, while a new range or interval is read with nothing in it yet, the last ones drawn
+ * on this market with the interval and view they were drawn at, marked `reading`, so the plot never goes empty in between.
+ * A refused read keeps nothing, and another market's candles are never kept.
+ */
+function useKeptCandles<B extends readonly unknown[]>(
+  read: B | null,
+  refused: boolean,
+  interval: ChartInterval,
+  key: string,
+  symbol: string,
+) {
+  const last = useRef<{ bars: B; interval: ChartInterval; key: string; symbol: string } | null>(null);
+  if (read !== null) last.current = { bars: read, interval, key, symbol };
+  const kept = last.current;
+  if (read === null && !refused && kept !== null && kept.symbol === symbol && kept.bars.length > 0)
+    return { reading: true, chart: kept.bars, interval: kept.interval, key: kept.key };
+  return { reading: false, chart: read, interval, key };
+}
+
+/** The perp market as the chart workbench's parts name it: the venue's chart listing when it has one, else its own. */
+function deskMarketOf(market: VenueMarket, listed: readonly DeskMarket[]): DeskMarket {
+  return (
+    listed.find((one) => one.symbol === market.symbol) ?? {
+      symbol: market.symbol,
+      base: market.baseAsset,
+      quote: market.quoteAsset,
+      tickSize: market.tickSize,
+      lotSize: market.lotSize,
+      minAmount: null,
+      minCost: null,
+      open: false,
+      state: null,
+    }
+  );
+}
+
+/** The chart's interval as picked and the range, when one is picked, that reads its own interval. */
+export interface ChartView {
+  range: ChartRange | null;
+  picked: ChartInterval;
+  /** False once the person folds the volume away; absent, it shows. */
+  volume?: boolean;
+}
+export type ChartViewState = readonly [ChartView, (next: ChartView) => void];
+const FIRST_VIEW: ChartView = { range: null, picked: '5m' };
+/** The candles the chart opens on, as the redesign's does; a range shows its whole span. */
+const OPENS_ON = 100;
+const VIEW_KEY = 'intafaced.customer.perps.chart-view.v1:';
+
+const isChartView = (value: unknown): value is ChartView =>
+  typeof value === 'object' &&
+  value !== null &&
+  isChartInterval((value as Partial<ChartView>).picked) &&
+  [undefined, true, false].includes((value as Partial<ChartView>).volume) &&
+  ((value as Partial<ChartView>).range === null || (CHART_RANGES as readonly unknown[]).includes((value as Partial<ChartView>).range));
+
+/**
+ * A chart's view, held where it is called (the layout panel holds it across the markets its chart shows) and kept on
+ * this device under `place`, the chart panel's own id, so the next visit opens at the interval picked (J-charts-desk-01).
+ */
+export function useChartView(place: string): ChartViewState {
+  return useDeviceSetting<ChartView>(VIEW_KEY + place, FIRST_VIEW, isChartView);
+}
+
+/** A chart's view as its layout keeps it, in its panel's settings. */
+export const settingsOfView = ({ range, picked, volume }: ChartView): DeskPanel['settings'] => ({
+  interval: picked,
+  range,
+  ...(volume === false ? { volume: false } : {}),
+});
+
+/** The view a layout keeps for a chart panel, or null when it names none. */
+export function viewOfSettings(settings: DeskPanel['settings']): ChartView | null {
+  const view: unknown = {
+    range: settings.range ?? null,
+    picked: settings.interval,
+    ...(settings.volume === false ? { volume: false } : {}),
+  };
+  return isChartView(view) ? view : null;
+}
+
+/** What this device shows a chart panel at, as settings; none when nobody picked one here. */
+export function deviceChartSettings(place: string): DeskPanel['settings'] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(VIEW_KEY + place) ?? 'null');
+    return isChartView(stored) ? settingsOfView(stored) : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * The perp desk's chart panel, the redesign's own markup and styles (`redesign/`) around our chart: the header with the
+ * market, its last price, the change over the chart and the tools; the bar with Long, Short and the candle's readout; the
+ * candles; the footer with the ranges, the interval and auto-scale. Long and Short set the ticket's side and bring it up;
+ * they send nothing. Beside it, a book and trades column that collapses. Every figure is the venue's own, read through svc-trade's user-venue door; the stop and
+ * target lines are today's (ExitLines), which move a resting order only in place and never cancel one to replace it.
+ */
+export function PerpsChart({
+  market,
+  test,
+  venueId = '',
+  venueName,
+  layers,
+  head,
+  alertItems = [],
+  onAlertAt,
+  name,
+  testId = 'perps-chart',
+  bookStartsOpen = true,
+  view: heldView,
+}: {
+  market: VenueMarket;
+  test: boolean;
+  venueId?: string;
+  venueName: string;
+  layers: ChartLayers;
+  /** The panel header's market search and menu, shared with the desk's other panels. */
+  head: PanelHead;
+  /** The frame's own items in the panel's menu (a price alert on this market). */
+  alertItems?: readonly MenuItemSpec[];
+  /** Opens the alert form at a price: the bell on the last price's label. Without it the chart draws no bell. */
+  onAlertAt?: (price: string) => void;
+  /** The panel's name, when the layout has two charts ("Chart 2"); absent, "Chart". */
+  name?: string;
+  testId?: string;
+  /** Whether the book and trades column is open until the person opens or closes it: not while the panel can't hold both. */
+  bookStartsOpen?: boolean;
+  /**
+   * The interval and range, held by the panel around the chart: the chart mounts afresh on each market, and a market
+   * picked keeps the interval the panel already has. Absent, the chart holds its own.
+   */
+  view?: ChartViewState;
+}) {
+  const p = perpsCopy.useCopy().t;
+  const { t } = perpsChartCopy.useCopy();
+  const venue = useVenueApi();
+  const { timeZone } = usePreferences();
+  const ownView = useChartView(testId);
+  const [{ range, picked, volume = true }, setView] = heldView ?? ownView;
+  const [bookPicked, setBookOpen] = useState<boolean | null>(null);
+  const bookOpen = bookPicked ?? bookStartsOpen;
+  const bookId = useId();
+  const menuId = useId();
+  const [host, setHost] = useState<ChartHost | null>(null);
+  const [menu, setMenu] = useState<{ id: DeskChartMenu; at: CSSProperties } | null>(null);
+  const [readout, setReadout] = useState<HTMLDivElement | null>(null);
+  const panelItems = usePanelItems(head);
+  const menus = useRef<HTMLDivElement>(null);
+  const { switches } = useDeskChartSwitches();
+  const menuKeys = useRef<Partial<Record<DeskChartMenu, HTMLButtonElement | null>>>({});
+  const closeMenu = (refocus = true) => {
+    const key = menu ? menuKeys.current[menu.id] : null;
+    setMenu(null);
+    if (refocus) key?.focus();
+  };
+  const [autoScale, setAutoScale] = useAutoScale(host);
+  const chartMarkets = useVenueChartMarkets();
+  const venueFallbackSource = useMemo<ChartSource>(
+    () => ({
+      kind: 'venue',
+      venueId,
+      venueName,
+      test,
+      intervals: CHART_INTERVALS,
+      asOf: 0,
+      markets: [],
+    }),
+    [venueId, venueName, test],
+  );
+  const source = chartMarkets.status === 'ready' ? chartMarkets.data : venueFallbackSource;
+  const compareMarkets = chartMarkets.status === 'ready' ? chartMarkets.data.deskMarkets : NO_MARKETS;
+  const symbol = market.symbol;
+  const { interval, limit } = range ? rangeRead(range, Date.now()) : { interval: picked, limit: CANDLE_LIMIT };
+  const candleKey = `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
+  const unverified = useUnverified();
+  const candles = useVenueRead((signal) => venue.candles(symbol, interval, limit, signal), candleKey, VENUE_POLL_MS);
+  const clockOffsetMs = useReadClock(candles.data?.asOf ?? null);
+  const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
+  const candleNow = useFreshStep(candles.data, stepOf(interval));
+  const read = useMemo(
+    () => (candles.data && candleNow !== null ? venueChartCandles(candles.data.value, interval, candleNow, limit) : null),
+    [candles.data, candleNow, interval, limit],
+  );
+  const readKey = `${symbol}:${interval}:${limit}:${range ?? ''}`;
+  const {
+    reading,
+    chart,
+    interval: chartInterval,
+    key: chartKey,
+  } = useKeptCandles(read, candles.failure !== null, interval, readKey, symbol);
+  const labels = useMemo(
+    () => ({
+      buy: t('Side buy'),
+      sell: t('Side sell'),
+      open: t('O'),
+      high: t('H'),
+      low: t('L'),
+      close: t('C'),
+      volume: t('Candle volume'),
+      change: t('Candle change'),
+      chart: t('Chart of', { symbol }),
+    }),
+    [t, symbol],
+  );
+  const look = useContext(ChartLookContext);
+  useCrosshairSnap(host, snapOf(look, look.mode === 'line' || look.mode === 'area' ? 'line' : 'bars'));
+  const extremes = look.highLow && chart ? highLowOf(chart) : null;
+  const highLine = extremes?.high;
+  const lowLine = extremes?.low;
+  const extremeLines = useMemo<ChartOrderLine[]>(
+    () =>
+      highLine && lowLine
+        ? [
+            { price: highLine, side: 'buy', tone: 'neutral', dashed: true, title: t('High line') },
+            { price: lowLine, side: 'sell', tone: 'neutral', dashed: true, title: t('Low line') },
+          ]
+        : [],
+    [highLine, lowLine, t],
+  );
+  const { t: ft } = futuresVenueCopy.useCopy();
+  const { owner } = layers;
+  const protections = useVenueRead(
+    async (signal) => (owner ? venue.protections(owner, signal) : null),
+    `protections:${owner ?? ''}`,
+    VENUE_POLL_MS,
+  );
+  const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? [], look, ft);
+  const { hideBalances } = useDeskView();
+  const optionLines = useOptionOrderLines(market.baseAsset, look.optionOrders);
+  const accountLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines, ...optionLines];
+  const chartLines = [...accountLines, ...extremeLines];
+  const last = tape.data?.value[0];
+  const tickerRead = useVenueTickers();
+  const tickers = useMemo(() => venuePrices(tickerRead), [tickerRead]);
+  const latest = chart?.[chart.length - 1];
+  const lastPrice = last?.price ?? (unverified ? latest?.c : undefined);
+  const ticker = tickers.status === 'ready' ? tickers.data[symbol] : undefined;
+  const dayDiff = ticker?.change24h ?? null;
+  const dayPct = ticker?.changePct24h ?? null;
+  const change =
+    dayDiff === null && dayPct === null ? null : { diff: dayDiff, pct: dayPct, direction: direction(dayPct ?? dayDiff) ?? 'flat' };
+  const signed = (v: string) => `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''))}`;
+
+  const pressMenu = (id: DeskChartMenu, key: HTMLButtonElement) => {
+    if (menu?.id === id) return closeMenu();
+    flushSync(() => setMenu({ id, at: under(key, MENU_WIDTH_REM[id]) }));
+    document.getElementById(`${menuId}-${id}`)?.focus({ preventScroll: true });
+  };
+  const menuKey = (id: DeskChartMenu, label: string, icon: ReactNode) => (
+    <Button
+      tone="bare"
+      className="icon-btn chart-tool"
+      aria-label={label}
+      title={label}
+      aria-expanded={menu?.id === id}
+      aria-controls={`${menuId}-${id}`}
+      aria-haspopup="dialog"
+      data-lo-active={menu?.id === id}
+      data-testid={`perps-chart-${id}`}
+      ref={(el) => {
+        menuKeys.current[id] = el;
+      }}
+      onClick={(event) => pressMenu(id, event.currentTarget)}
+    >
+      {icon}
+    </Button>
+  );
+  const orders = String(layers.openOrders);
+  const held = layers.position;
+  const position = held
+    ? t(held.side === 'long' ? 'Position long' : 'Position short', {
+        size: hideBalances ? HIDDEN_MASK : displayAmount(held.size),
+        base: market.baseAsset,
+        count: orders,
+      })
+    : t('Position none', { symbol, count: orders });
+
+  return (
+    <section className="rd chart-panel pd-panel" aria-label={name ?? p('Chart')} data-testid={testId} data-type="chart">
+      <header className="chart-header pd-panel-head">
+        <span className="pd-head-cell pd-head-link">
+          <span
+            className="pd-link color-chip"
+            role="img"
+            aria-label={head.link?.label ?? p('Link group', { symbol, n: 1 })}
+            data-group={head.link?.group ?? '1'}
+          />
+        </span>
+        <span className="pd-head-cell pd-head-search">
+          <ChartSearch head={head} />
+        </span>
+        <span className="chart-figures">
+          <span className="chart-price" aria-label={t('Last price')} data-testid="perps-chart-last" data-trade-id={last?.tradeId}>
+            {lastPrice ? displayAmount(lastPrice) : t('No print')}
+          </span>
+          {change ? (
+            <span className="chart-change" data-direction={change.direction} title={t('Change name')} data-testid="perps-chart-change">
+              {change.direction === 'flat' ? null : <RdTriangle />}
+              <span>
+                {change.diff === null
+                  ? fmtPct(change.pct)
+                  : change.pct === null
+                    ? t('Change no pct', { diff: signed(change.diff) })
+                    : t('Change', { diff: signed(change.diff), pct: fmtPct(change.pct) })}
+              </span>{' '}
+              <span className="chart-since">{t('Day window')}</span>
+            </span>
+          ) : null}
+        </span>
+        <TestMark test={test} />
+        <span className="pd-panel-name chart-grip" data-grip={head.grip ? '' : undefined} {...head.grip}>
+          <span className="sr-only">{name ?? p('Chart')}</span>
+        </span>
+        <div className="chart-tools">
+          {menuKey('drawings', t('Drawing tools'), <RdIcon name="drawing" />)}
+          {menuKey('studies', t('Indicators'), <RdIcon name="indicators" />)}
+          {menuKey('compare', t('Comparisons'), <RdIcon name="compare" />)}
+          <Button
+            tone="bare"
+            className="icon-btn chart-tool"
+            aria-label={t(bookOpen ? 'Hide book' : 'Show book')}
+            title={t(bookOpen ? 'Hide book' : 'Show book')}
+            aria-expanded={bookOpen}
+            aria-controls={bookId}
+            data-testid="venue-book-tape-toggle"
+            onClick={() => setBookOpen(!bookOpen)}
+          >
+            <RdIcon name="book" />
+          </Button>
+          <Menu
+            align="end"
+            triggerLabel={p('Panel menu')}
+            label={<RdIcon name="gear" />}
+            tone="bare"
+            className="icon-btn chart-tool"
+            container={menus}
+            items={[...alertItems, ...panelItems]}
+          />
+        </div>
+      </header>
+      <ChartSourceContext.Provider value={source}>
+        <div
+          className="pdc pd-panel-body"
+          data-book={bookOpen ? 'open' : 'closed'}
+          data-market={symbol}
+          data-testid="venue-market"
+          data-featureset={describeFeatureset(PERP_DESK)}
+        >
+          <div className="pdc-main" data-testid="venue-chart">
+            <div className="order-bar">
+              <Button
+                tone="bare"
+                className="buy-btn"
+                aria-label={t('Chart long', { symbol })}
+                data-testid="perps-chart-long"
+                onClick={() => layers.toTicket('buy')}
+              >
+                {t('Long')}
+              </Button>
+              <Button
+                tone="bare"
+                className="short-btn"
+                aria-label={t('Chart short', { symbol })}
+                data-testid="perps-chart-short"
+                onClick={() => layers.toTicket('sell')}
+              >
+                {t('Short')}
+              </Button>
+              <span className="position-pill" role="img" aria-label={position} title={position} data-testid="perps-chart-position">
+                <RdIcon name="info" size={12} />
+              </span>
+              <div className="ohlc" ref={setReadout} />
+            </div>
+            <ReadProblem failure={candles.failure ?? (unverified ? null : tape.failure)} venueName={venueName} />
+            <div className="chart-body" aria-busy={reading || undefined}>
+              {chart === null && candles.failure ? (
+                <StateBlock kind="empty" title={t('No chart from venue', { venue: venueName })} body={candles.failure.message} />
+              ) : chart === null ? (
+                <p className="lt-note" role="status">
+                  {t('Reading the venue')}
+                </p>
+              ) : chart.length === 0 ? (
+                <StateBlock kind="empty" title={t('No trades in this period')} />
+              ) : (
+                <PriceChart
+                  candles={chart}
+                  mode={look.mode}
+                  colourToken={chartColourToken(look)}
+                  interval={chartInterval}
+                  resetKey={chartKey}
+                  tickSize={market.tickSize}
+                  orderLines={chartLines}
+                  fills={[]}
+                  timeZone={zoneName(timeZone)}
+                  labels={labels}
+                  onHost={setHost}
+                  symbol={symbol}
+                  view={switches}
+                  legendAt={readout}
+                  showVolume={volume}
+                  bare
+                  opensOn={range ? undefined : OPENS_ON}
+                />
+              )}
+              {chart !== null && chart.length > 0 ? (
+                <div className="volume-line" data-testid="perps-chart-volume">
+                  <span>{t('Volume')}</span>
+                  <Button
+                    tone="bare"
+                    className="volume-fold"
+                    aria-expanded={volume}
+                    aria-label={volume ? t('Hide volume') : t('Show volume')}
+                    title={volume ? t('Hide volume') : t('Show volume')}
+                    data-testid="perps-chart-volume-fold"
+                    onClick={() => setView({ range, picked, volume: !volume })}
+                  >
+                    <ChevronUp size={12} aria-hidden className="icon" />
+                  </Button>
+                </div>
+              ) : null}
+              {reading ? (
+                <p className="lt-note chart-reading" role="status">
+                  {t('Reading the venue')}
+                </p>
+              ) : null}
+              <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} />
+              {hideBalances || optionLines.length === 0 ? null : (
+                <ul className="sr-only" aria-label={t('Option order lines')} data-testid="chart-option-lines">
+                  {optionLines.map((line, n) => (
+                    <li key={n} data-testid="chart-option-line" data-price={line.price}>
+                      {t('Option order line', { contract: line.title ?? '', price: displayAmount(line.price) })}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {onAlertAt ? <PriceBell host={host} bars={chart ?? NO_BARS} onAlert={onAlertAt} /> : null}
+            </div>
+            <DeskChartTools
+              idPrefix={menuId}
+              root={menus}
+              host={chart !== null && chart.length > 0 ? host : null}
+              bars={chart ?? NO_BARS}
+              market={deskMarketOf(market, compareMarkets)}
+              markets={compareMarkets}
+              interval={chartInterval}
+              open={menu}
+              onClose={closeMenu}
+            />
+            {layers.orders?.(chart !== null && chart.length > 0 ? host : null)}
+            <DeskChartAlerts host={chart !== null && chart.length > 0 ? host : null} market={market} levels={switches.alertLevels} />
+            <div className="chart-footer" data-testid="perps-chart-foot">
+              <div
+                className="timeframe-row chart-timeframes"
+                role="group"
+                aria-label={t('Ranges')}
+                data-testid="perps-chart-ranges"
+                onKeyDown={moveFocusByArrow}
+              >
+                {CHART_RANGES.map((id) => (
+                  <Button
+                    key={id}
+                    tone="bare"
+                    className={id === range ? 'tf is-active' : 'tf'}
+                    aria-label={`${id}, ${t(`Range ${id}`)}`}
+                    aria-pressed={id === range}
+                    onClick={() => setView({ range: id, picked, volume })}
+                  >
+                    {id}
+                  </Button>
+                ))}
+              </div>
+              <div className="range-menu">
+                <Menu
+                  align="start"
+                  label={
+                    <>
+                      {range ?? t('Range')}
+                      <RdIcon name="interval" size={12} />
+                    </>
+                  }
+                  triggerLabel={range ? t('Range menu', { range: t(`Range ${range}`) }) : t('Range menu none')}
+                  testId="perps-chart-range-menu"
+                  tone="bare"
+                  className="interval-btn"
+                  look={{ list: 'cc-interval-menu', item: 'cc-interval-option' }}
+                  container={menus}
+                  items={CHART_RANGES.map((id) => ({
+                    key: id,
+                    label: `${id}, ${t(`Range ${id}`)}`,
+                    chosen: id === range,
+                    testId: `perps-chart-range-${id}`,
+                    onSelect: () => setView({ range: id, picked, volume }),
+                  }))}
+                />
+              </div>
+              <a
+                className="position-pill"
+                href={chartsHref(symbol)}
+                aria-label={t('Full chart')}
+                title={t('Full chart')}
+                data-testid="perps-chart-workbench"
+              >
+                <RdIcon name="expand" size={12} />
+              </a>
+              <div className="interval">
+                <span className="interval-label">{t('Interval')}</span>
+                <Menu
+                  align="start"
+                  label={
+                    <>
+                      {intervalLabel(interval)}
+                      <RdIcon name="interval" size={12} />
+                    </>
+                  }
+                  triggerLabel={t('Interval menu', { interval: intervalLabel(interval) })}
+                  testId="perps-chart-interval"
+                  tone="bare"
+                  className="interval-btn"
+                  look={{ list: 'cc-interval-menu', item: 'cc-interval-option' }}
+                  container={menus}
+                  items={menuIntervals(source.kind === 'venue' ? source.intervals : CHART_INTERVALS).map((id) => ({
+                    key: id,
+                    label: t(`Interval ${id}`),
+                    chosen: id === interval,
+                    testId: `perps-chart-interval-${id}`,
+                    onSelect: () => setView({ range: null, picked: id, volume }),
+                  }))}
+                />
+              </div>
+              {market.session.known && host && latest ? (
+                <ChartSession host={host} session={market.session.value} newestMs={latest.t} stepMs={stepOf(interval)} />
+              ) : null}
+              <div className="footer-spacer" />
+              <Button
+                tone="bare"
+                className="autoscale"
+                title={t('Auto-scale name')}
+                disabled={host === null}
+                aria-pressed={autoScale}
+                data-testid="perps-chart-autoscale"
+                onClick={() => {
+                  host?.chart.applyOptions({ rightPriceScale: { autoScale: true } });
+                  setAutoScale(true);
+                }}
+              >
+                <RdIcon name="lock" size={14} /> <span>{t('Auto-scale')}</span>
+              </Button>
+            </div>
+          </div>
+          <BookColumn id={bookId} market={market} venueName={venueName} layers={layers} hidden={!bookOpen} />
+        </div>
+      </ChartSourceContext.Provider>
+    </section>
+  );
+}
+
+const autoScaleOf = (host: ChartHost | null) => (host ? host.chart.priceScale('right').options().autoScale !== false : true);
+
+/**
+ * Whether the price axis fits itself to the candles in view: on at first, off once the person drags or scrolls the axis
+ * (the library turns it off itself), read again after each press, drag or scroll anywhere, and on again from the switch.
+ */
+function useAutoScale(host: ChartHost | null): [boolean, (on: boolean) => void] {
+  const [held, setHeld] = useState({ host, on: autoScaleOf(host) });
+  if (held.host !== host) setHeld({ host, on: autoScaleOf(host) });
+  const read = () => {
+    const on = autoScaleOf(host);
+    if (on !== held.on) setHeld({ host, on });
+  };
+  const win = typeof window === 'undefined' ? null : window;
+  useEventListener(win, 'pointerup', read);
+  useEventListener(host?.element ?? null, 'wheel', read, { passive: true });
+  useEventListener(host?.element ?? null, 'dblclick', read);
+  return [held.host === host ? held.on : autoScaleOf(host), (on) => setHeld({ host, on })];
+}
+
+/** The intervals the chart's menu offers: the venue's own, shortest first, the short six and the longer ones together. */
+function menuIntervals(served: readonly string[]): ChartInterval[] {
+  return [...CHART_INTERVALS, ...MORE_INTERVALS].filter((id) => served.includes(id)).sort((a, b) => TIMEFRAME_MS[a] - TIMEFRAME_MS[b]);
+}
+
+const decimalsOf = (step: string) => step.split('.')[1]?.length ?? 0;
+
+/**
+ * The book and trades column: the P&L head, the side keys, the book or the tape, and the zoom keys at its foot. `only`
+ * draws one of the two in a panel of its own: the ladder keeps the column's head, keys and foot, the trades stand alone.
+ */
+export function BookColumn({
+  id,
+  market,
+  venueName,
+  layers,
+  hidden = false,
+  only,
+}: {
+  /** The column's own id, which the panel's toggle names: each panel on the desk makes its own. */
+  id: string;
+  market: VenueMarket;
+  venueName: string;
+  layers: ChartLayers;
+  hidden?: boolean;
+  only?: 'book' | 'tape';
+}) {
+  const { t } = perpsChartCopy.useCopy();
+  const venue = useVenueApi();
+  const { timeZone } = usePreferences();
+  const [tab, setTab] = useState<'book' | 'tape'>(only ?? 'book');
+  const [zoom, setZoom] = useState(BOOK_ZOOM.length - 1);
+  const symbol = market.symbol;
+  const [size, setSize] = useState(market.lotSize);
+  const [sizeFor, setSizeFor] = useState(symbol);
+  if (sizeFor !== symbol) {
+    setSizeFor(symbol);
+    setSize(market.lotSize);
+  }
+  const lot = parseAmount(market.lotSize);
+  const stepSize = (direction: 1 | -1) => {
+    const now = /^\d+(\.\d+)?$/.test(size.trim()) ? parseAmount(size.trim()) : 0n;
+    const next = now + BigInt(direction) * lot;
+    setSize(formatAmount(next < lot ? lot : next));
+  };
+  const pick = (price: string, side: 'ask' | 'bid') => layers.toTicket(side === 'ask' ? 'buy' : 'sell', { price, size });
+  const unverified = useUnverified();
+  const book = useVenueRead((signal) => venue.book(symbol, BOOK_DEPTH, signal), `venue-book:${symbol}`, VENUE_POLL_MS);
+  const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
+  const bookAt = useFreshAsOf(book.data);
+  const levels = BOOK_ZOOM[zoom]!;
+  const asks = book.data?.value.asks.slice(0, levels) ?? [];
+  const bids = book.data?.value.bids.slice(0, levels) ?? [];
+  const rows = [...asks, ...bids, ...(tape.data?.value ?? [])];
+  const onTick = columnFormat(
+    rows.map((r) => r.price),
+    market.tickSize,
+  );
+  const onLot = columnFormat(
+    rows.map((r) => r.amount),
+    market.lotSize,
+  );
+  const printTime = (iso: string) => localeTime(new Date(iso), { timeZone: zoneName(timeZone), hourCycle: 'h23' }, 'en-GB');
+  const asOf = (iso: string) => {
+    try {
+      const zone = zoneName(timeZone);
+      const at = new Date(iso);
+      const day = (d: Date) => dateTimeFormatter({ timeZone: zone, dateStyle: 'medium' }, 'en-GB').format(d);
+      const style = day(at) === day(new Date()) ? {} : ({ dateStyle: 'medium' } as const);
+      return dateTimeFormatter({ timeZone: zone, ...style, timeStyle: 'medium' }, 'en-GB').format(at);
+    } catch {
+      return iso;
+    }
+  };
+  const ladder = book.data ? (
+    <BookLadder
+      {...withDepth(asks, bids)}
+      formatPrice={onTick}
+      formatAmount={onLot}
+      spread={spreadText(bids[0]?.price, asks[0]?.price, t)}
+      last={tape.data?.value[0]?.price}
+      lastMarks={{ 'data-testid': 'perps-book-last' }}
+      labels={{
+        caption: t('Order book'),
+        price: t('Price col', { quote: market.quoteAsset }),
+        amount: t('Size col', { base: market.baseAsset }),
+        spread: t('Spread'),
+        last: t('Last trade'),
+        pick: (price) => t('Pick price', { price }),
+      }}
+      onPick={pick}
+      rowMarks={(_, side) => ({ 'data-testid': 'perps-book-row', 'data-side': side })}
+      priceMarks={{ 'data-testid': 'perps-book-price' }}
+      amountMarks={{ 'data-testid': 'perps-book-amount' }}
+    />
+  ) : (
+    <p className="lt-note" role="status">
+      {t('Reading the venue')}
+    </p>
+  );
+  const prints =
+    tape.data && tape.data.value.length === 0 ? (
+      <p className="lt-note">{t('No print')}</p>
+    ) : tape.data ? (
+      <TradeTape
+        prints={tape.data.value.map((print) => ({
+          id: print.tradeId,
+          price: print.price,
+          amount: print.amount,
+          side: print.takerSide ?? null,
+          time: printTime(print.tradedAt),
+        }))}
+        formatPrice={onTick}
+        formatAmount={onLot}
+        labels={{
+          caption: t('Last trades'),
+          time: t('Time'),
+          price: t('Price col', { quote: market.quoteAsset }),
+          amount: t('Size col', { base: market.baseAsset }),
+          side: (side) => (side === 'buy' ? t('Taker buy') : side === 'sell' ? t('Taker sell') : t('Side not published')),
+        }}
+        rowMarks={(print) => ({ 'data-testid': 'perps-tape-row', 'data-side': print.side ?? 'unknown' })}
+      />
+    ) : (
+      <p className="lt-note" role="status">
+        {unverified && tape.failure ? tape.failure.message : t('Reading the venue')}
+      </p>
+    );
+  return (
+    <aside
+      className="pdc-book"
+      id={id}
+      aria-label={t('Book and trades')}
+      data-testid={only ? `perps-${only}-alone` : 'venue-book-tape'}
+      data-only={only}
+      hidden={hidden}
+    >
+      {only === 'tape' ? null : (
+        <>
+          <PnlHead market={market} layers={layers} />
+          <div
+            className="pdc-sides"
+            role="group"
+            aria-label={t('Book and trades')}
+            data-testid="perps-book-sides"
+            data-lit-keys={only ? 'ladder' : 'tight'}
+          >
+            <Button
+              tone="up"
+              size="sm"
+              aria-label={t('Ticket long', { symbol })}
+              data-testid="perps-book-long"
+              onClick={() => layers.toTicket('buy', { size })}
+            >
+              {t('Long')}
+            </Button>
+            <span className="pdc-size" data-testid="perps-book-size" data-lit-keys={only ? 'track' : 'stepper'}>
+              <Button tone="quiet" size="sm" aria-label={t('Less size', { base: market.baseAsset })} onClick={() => stepSize(-1)}>
+                <Minus aria-hidden="true" />
+              </Button>
+              <DecimalInput
+                aria-label={t('Ladder size', { base: market.baseAsset })}
+                value={size}
+                onValueChange={setSize}
+                precision={decimalsOf(market.lotSize)}
+                tick={market.lotSize}
+                min={market.lotSize}
+              />
+              <Button tone="quiet" size="sm" aria-label={t('More size', { base: market.baseAsset })} onClick={() => stepSize(1)}>
+                <Plus aria-hidden="true" />
+              </Button>
+            </span>
+            <Button
+              tone="down"
+              size="sm"
+              aria-label={t('Ticket short', { symbol })}
+              data-testid="perps-book-short"
+              onClick={() => layers.toTicket('sell', { size })}
+            >
+              {t('Short')}
+            </Button>
+          </div>
+        </>
+      )}
+      {only ? null : (
+        <Tabs
+          id={`${id}-tabs`}
+          items={[
+            { value: 'book', label: t('Order book') },
+            { value: 'tape', label: t('Last trades') },
+          ]}
+          value={tab}
+          onChange={(x) => setTab(x as typeof tab)}
+        />
+      )}
+      <ReadProblem failure={book.failure ?? (unverified ? null : tape.failure)} venueName={venueName} />
+      {only ? (
+        tab === 'book' ? (
+          ladder
+        ) : (
+          prints
+        )
+      ) : (
+        <>
+          <TabPanel id={`${id}-tabs`} value="book" current={tab}>
+            {ladder}
+          </TabPanel>
+          <TabPanel id={`${id}-tabs`} value="tape" current={tab}>
+            {prints}
+          </TabPanel>
+        </>
+      )}
+      {only === 'tape' ? null : (
+        <div className="pdc-book-foot">
+          <span className="lt-note" data-testid="perps-book-as-of">
+            {bookAt ? t('As of', { time: asOf(bookAt) }) : null}
+          </span>
+          <span className="pdc-zoom" data-lit-keys="joined">
+            <Button
+              tone="quiet"
+              size="sm"
+              aria-label={t('Zoom out')}
+              title={t('Zoom out')}
+              disabled={tab !== 'book' || zoom === BOOK_ZOOM.length - 1}
+              data-testid="perps-book-zoom-out"
+              onClick={() => setZoom((z) => Math.min(BOOK_ZOOM.length - 1, z + 1))}
+            >
+              <ZoomOut aria-hidden="true" />
+            </Button>
+            <Button
+              tone="quiet"
+              size="sm"
+              aria-label={t('Zoom in')}
+              title={t('Zoom in')}
+              disabled={tab !== 'book' || zoom === 0}
+              data-testid="perps-book-zoom-in"
+              onClick={() => setZoom((z) => Math.max(0, z - 1))}
+            >
+              <ZoomIn aria-hidden="true" />
+            </Button>
+          </span>
+        </div>
+      )}
+    </aside>
+  );
+}
+
+/**
+ * The position's open P&L on this market, its open orders, and the account's P&L over the day, each the venue's own.
+ * The day figure is the whole account's, labelled so, and shown only beside a position in this market: with none it
+ * reads "—", never the account's day as this market's. A per-market day figure needs each market's price at
+ * the day's start, which the desk does not read yet.
+ */
+function PnlHead({ market, layers }: { market: VenueMarket; layers: ChartLayers }) {
+  const { t } = perpsChartCopy.useCopy();
+  const { hideBalances } = useDeskView();
+  const owner = layers.owner;
+  const history = useAccountHistory(owner, 'day');
+  if (useUnverified()) return null;
+  if (!owner)
+    return (
+      <p className="lt-note pdc-pnl" data-testid="perps-book-pnl">
+        {t('No wallet')}
+      </p>
+    );
+  const day = dayPnl(history.data?.value.pnl ?? null);
+  const quote = perpUnit(history.data?.value?.asset ?? market.quoteAsset);
+  const money = (v: string) =>
+    hideBalances ? HIDDEN_MASK : `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''), 2)} ${quote}`;
+  const direction = (v: string) => (hideBalances ? undefined : v.startsWith('-') ? 'down' : /[1-9]/.test(v) ? 'up' : 'flat');
+  const open = layers.position?.unrealisedPnl ?? null;
+  return (
+    <div className="pdc-pnl" data-testid="perps-book-pnl">
+      <dl className="pdc-pnl-figures">
+        <div>
+          <dt>{t('Open P&L')}</dt>
+          <dd className="lt-num lt-signed" data-direction={open ? direction(open) : undefined} data-testid="perps-book-open-pnl">
+            {open ? money(open) : '—'}
+          </dd>
+        </div>
+        <div>
+          <dt>{t('Day P&L')}</dt>
+          <dd
+            className="lt-num lt-signed"
+            data-direction={layers.position && day ? direction(day) : undefined}
+            data-testid="perps-book-day-pnl"
+          >
+            {!layers.position ? '—' : day ? money(day) : history.data ? t('Not published') : history.failure ? t('Not read') : '…'}
+          </dd>
+        </div>
+      </dl>
+      <p className="pdc-orders lt-num" data-testid="perps-book-orders">
+        {layers.position ? null : (
+          <>
+            <span>{layers.positionUnread ? t('Position not read') : t('No position')}</span>{' '}
+          </>
+        )}
+        <span>{t('Open orders', { count: String(layers.openOrders) })}</span>
+      </p>
+    </div>
+  );
+}

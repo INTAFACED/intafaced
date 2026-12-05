@@ -7,6 +7,8 @@ import {
   homeConfigOutputSchema,
   type WorkItem,
 } from './home-work-items.js';
+import { WORK_ITEMS_RECORDS } from './home-work-items-procedures.js';
+import { replyAccepted } from './procedure.js';
 
 const frozenCard: WorkItem = {
   id: 'card_frozen:card-1',
@@ -37,7 +39,7 @@ describe('Home work items (HM-dashboard-03)', () => {
 
   it('refuses a kind answered by a service that does not own it', () => {
     expect(workItemSchema.safeParse({ ...frozenCard, source: 'pay' }).success).toBe(false);
-    const rooms = { identity: '/verification', bank: '/bank/cards', pay: '/pay/settlements' };
+    const rooms = { identity: '/verification', bank: '/bank/cards', pay: '/pay/settlements', trade: '/trade/positions' };
     for (const [kind, source] of Object.entries(WORK_ITEM_SOURCES))
       expect(workItemSchema.safeParse({ ...frozenCard, id: `${kind}:1`, kind, source, link: rooms[source] }).success, kind).toBe(true);
   });
@@ -83,11 +85,22 @@ describe('Home work items (HM-dashboard-03)', () => {
   });
 
   it('keeps a blank owner value blank', () => {
-    const blank = { workListCap: null, workListOrder: null, searchResultCap: null, noticeStripLimit: null, revision: 0 };
+    const blank = {
+      workListCap: null,
+      workListOrder: null,
+      searchResultCap: null,
+      noticeStripLimit: null,
+      recentActivityLimit: null,
+      revision: 0,
+    };
     expect(homeConfigOutputSchema.parse(blank)).toEqual(blank);
     // An answer from before the strip count existed reads it as blank, never as a number.
     const { noticeStripLimit: _absent, ...older } = blank;
     expect(homeConfigOutputSchema.parse(older).noticeStripLimit).toBeNull();
+    // Likewise an answer from before the number of recent movements existed (J-home-ia-01 #5).
+    const { recentActivityLimit: _none, ...beforeLimit } = blank;
+    expect(homeConfigOutputSchema.parse(beforeLimit).recentActivityLimit).toBeNull();
+    expect(homeConfigOutputSchema.safeParse({ ...blank, recentActivityLimit: 0 }).success).toBe(false);
     expect(homeConfigOutputSchema.safeParse({ ...blank, noticeStripLimit: 0 }).success).toBe(false);
     expect(homeConfigOutputSchema.safeParse({ ...blank, noticeStripLimit: 11 }).success).toBe(false);
     expect(homeConfigOutputSchema.safeParse({ ...blank, workListCap: 0 }).success).toBe(false);
@@ -98,5 +111,30 @@ describe('Home work items (HM-dashboard-03)', () => {
     expect(
       homeConfigOutputSchema.parse({ ...blank, workListCap: 5, workListOrder: ['verification'], searchResultCap: 3 }).searchResultCap,
     ).toBe(3);
+  });
+});
+
+describe('workItems.list records', () => {
+  /** What `api.call` takes from a reply: the record's schema, then its `accept`. */
+  const takes = (source: keyof typeof WORK_ITEMS_RECORDS, reply: unknown) => {
+    const record = WORK_ITEMS_RECORDS[source];
+    const parsed = record.output.safeParse(reply);
+    return parsed.success && replyAccepted(record, parsed.data);
+  };
+
+  it("takes an owner's own answer and refuses one holding another owner's kind", () => {
+    expect(takes('bank', { items: [frozenCard] })).toBe(true);
+    expect(takes('bank', { items: [] })).toBe(true);
+    expect(takes('identity', { items: [frozenCard] })).toBe(false);
+    expect(takes('pay', { items: [frozenCard] })).toBe(false);
+  });
+
+  it('refuses what the contract refuses: a wrong owner, a link out of its rooms or with a dot segment, one id twice', () => {
+    expect(takes('bank', { items: [{ ...frozenCard, source: 'pay' }] })).toBe(false);
+    expect(takes('bank', { items: [{ ...frozenCard, link: '/pay/x' }] })).toBe(false);
+    expect(takes('bank', { items: [{ ...frozenCard, link: '/bank/../pay' }] })).toBe(false);
+    expect(takes('bank', { items: [{ ...frozenCard, link: '/bank/%2e%2e/pay' }] })).toBe(false);
+    expect(takes('bank', { items: [{ ...frozenCard, id: 'card-1' }] })).toBe(false);
+    expect(takes('bank', { items: [frozenCard, frozenCard] })).toBe(false);
   });
 });

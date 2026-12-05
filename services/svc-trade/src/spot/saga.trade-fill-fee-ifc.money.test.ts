@@ -11,6 +11,11 @@
  *
  * The second scenario runs the same fill with Alice holding 10 IFC: the charge is refused for funds, the fill takes her
  * fee in BTC as always and her leg says why, and no IFC moves.
+ *
+ * The third has Alice sell 2 BTC at 1000 into Bob's bid: her taker fee is 10 bps of the 2000 USDT she receives,
+ * 2 USDT. TEST terms of 5 × 10^19 IFC per USDT make it 10^20 IFC gross, one past what the book holds, and 8 × 10^19 net
+ * at her 20% off, which it holds. She has no IFC: the charge is refused for funds, her fee is taken in USDT, her leg says
+ * why, and both orders' holds are released.
  */
 import { afterAll, beforeAll, expect } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
@@ -32,8 +37,14 @@ import {
   openTradeDatabase,
   publishTestCreditLimits,
   resetAndListMarket,
-  tradeOver,
+  tradeOverLayered,
 } from './__tests__/saga-trade-fixture.js';
+import { withPreTradeCreditPlace } from '../futures/pretrade-credit.js';
+import { withPositionModePlace } from '../futures/position-mode.js';
+
+// The layers this file's imports used to install on TradeService on import, applied here in the same order
+// (garden/no-runtime-swap).
+const tradeOver = tradeOverLayered(withPreTradeCreditPlace, withPositionModePlace);
 
 const IFC_SCHEDULE = parseFeeScheduleJson(
   JSON.stringify({
@@ -42,6 +53,17 @@ const IFC_SCHEDULE = parseFeeScheduleJson(
     defaultPairGroup: 'test-ifc',
     rows: [{ pairGroup: 'test-ifc', tierId: 'regular', zeroFee: false, makerBps: '5', takerBps: '10', minFee: null }],
     ifcFee: { tokenAsset: 'IFC', perUnit: { BTC: '50000', USDT: '2' } },
+  }),
+);
+
+/** TEST terms whose gross token fee is past what the book holds, while the net after the discount fits. */
+const IFC_HUGE_SCHEDULE = parseFeeScheduleJson(
+  JSON.stringify({
+    published: true,
+    version: 'test-ifc-huge',
+    defaultPairGroup: 'test-ifc',
+    rows: [{ pairGroup: 'test-ifc', tierId: 'regular', zeroFee: false, makerBps: '5', takerBps: '10', minFee: null }],
+    ifcFee: { tokenAsset: 'IFC', perUnit: { BTC: '50000', USDT: '50000000000000000000' } },
   }),
 );
 
@@ -72,6 +94,8 @@ const database = () => {
 
 const MAKER_ID = orderIdFor(BOB, MARKET_ID, 'saga-ifc-maker');
 const TAKER_ID = orderIdFor(ALICE, MARKET_ID, 'saga-ifc-taker');
+const BID_ID = orderIdFor(BOB, MARKET_ID, 'saga-ifc-huge-maker');
+const ASK_ID = orderIdFor(ALICE, MARKET_ID, 'saga-ifc-huge-taker');
 let matching = new StubMatching();
 let affiliateLegs: AffiliateFeeLeg[] = [];
 const affiliateAccrue = { accrueTradeFee: async (leg: AffiliateFeeLeg) => void affiliateLegs.push(leg) };
@@ -135,6 +159,63 @@ function scenario(name: string, aliceIfc: string, invariant: MoneyDoorScenario['
   };
 }
 
+/** Alice sells 2 BTC at 1000 into Bob's bid, her fee in IFC under `IFC_HUGE_SCHEDULE`, holding no IFC. */
+function hugeGrossScenario(name: string, invariant: MoneyDoorScenario['invariant']): MoneyDoorScenario {
+  return {
+    name,
+    secret: SECRET,
+    verify: verifyServiceHeaders,
+    async setup(ledger) {
+      matching = new StubMatching();
+      affiliateLegs = [];
+      await resetAndListMarket(database(), ledger, matching);
+      await fund(ledger, BOB, 'USDT', '3000');
+      await fund(ledger, ALICE, 'BTC', '5');
+      const direct = tradeOver(database(), ledger, matching, IFC_HUGE_SCHEDULE, { ifcDiscount });
+      await direct.placeOrder(principalFor(BOB), {
+        marketId: MARKET_ID,
+        side: 'buy',
+        type: 'limit',
+        qty: amt('2'),
+        price: amt('1000'),
+        clientOrderId: 'saga-ifc-huge-maker',
+      });
+      const taker = await direct.placeOrder(principalFor(ALICE), {
+        marketId: MARKET_ID,
+        side: 'sell',
+        type: 'limit',
+        qty: amt('2'),
+        price: amt('1000'),
+        clientOrderId: 'saga-ifc-huge-taker',
+        feeCurrency: 'IFC',
+      });
+      expect([taker.feeCurrency, taker.feeIfcDiscountBps]).toEqual(['IFC', 2000]);
+    },
+    async run(fetchImpl) {
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = fetchImpl;
+      try {
+        const trade = tradeOver(database(), createLedgerClient('http://ledger.test', SECRET), matching, IFC_HUGE_SCHEDULE, {
+          affiliateAccrue,
+        });
+        await trade.settleFillEvent({
+          marketId: MARKET_ID,
+          makerOrderId: BID_ID,
+          takerOrderId: ASK_ID,
+          price: '1000',
+          qty: '2',
+          sequence: 1,
+          makerAccountId: BOB,
+          takerAccountId: ALICE,
+        });
+      } finally {
+        globalThis.fetch = realFetch;
+      }
+    },
+    invariant,
+  };
+}
+
 async function legs() {
   const rows = await database().sql<
     Array<{ liquidity: string; fee_asset: string; fee_amount: string; fee_bps: number; fee_fallback: string | null }>
@@ -182,5 +263,32 @@ describeMoneyDoor(
     ]);
     expect(ledger.totalsByAsset()).toEqual({ BTC: '0', IFC: '0', USDT: '0' });
   }),
+  () => new MemoryLedger(),
+);
+
+describeMoneyDoor(
+  hugeGrossScenario(
+    'svc-trade fill whose taker chose IFC at a gross past the book but a net inside it, holding none (fee in USDT, holds released)',
+    async (ledger) => {
+      const bal = async (ref: Parameters<MemoryLedger['balance']>[0]) => (await ledger.balance(ref)).amount;
+      // Alice sold 2 BTC for 2000 USDT and paid her 2 USDT fee in what she received; no IFC moved.
+      expect(await bal(userAvailable(ALICE, 'USDT'))).toBe(amt('1998'));
+      expect(await bal(userAvailable(ALICE, 'BTC'))).toBe(amt('3'));
+      expect(await bal(userAvailable(ALICE, 'IFC'))).toBe(0n);
+      expect(await bal(houseFees('trade', 'IFC'))).toBe(0n);
+      expect(await bal(houseFees('trade', 'USDT'))).toBe(amt('2'));
+      // Bob bought 2 BTC and paid 5 bps of them, 0.001 BTC.
+      expect(await bal(userAvailable(BOB, 'BTC'))).toBe(amt('1.999'));
+      expect(await bal(houseFees('trade', 'BTC'))).toBe(amt('0.001'));
+      // Both orders were filled whole: nothing is left held.
+      expect(await bal(orderHoldAccount(BOB, 'USDT', BID_ID))).toBe(0n);
+      expect(await bal(orderHoldAccount(ALICE, 'BTC', ASK_ID))).toBe(0n);
+      expect(await legs()).toEqual([
+        ['maker', 'BTC', amt('0.001'), 5, null],
+        ['taker', 'USDT', amt('2'), 10, 'trade.fee_ifc_insufficient'],
+      ]);
+      expect(ledger.totalsByAsset()).toEqual({ BTC: '0', USDT: '0' });
+    },
+  ),
   () => new MemoryLedger(),
 );

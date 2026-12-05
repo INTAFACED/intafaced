@@ -1,5 +1,7 @@
-import { recipes, type LedgerClient } from '@intafaced/ledger-client';
+import { formatAmount } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { VenueRefusalError, type UserVenue, type UserVenueAccount } from '@intafaced/venue-contracts';
+import type { AccountPace } from '../venue/account-pace.js';
 import { builderFeeVenueAccount, type BuilderFeeStop, type BuilderFeeStore } from './builder-fee-store.js';
 
 /**
@@ -23,13 +25,21 @@ import { builderFeeVenueAccount, type BuilderFeeStop, type BuilderFeeStore } fro
  */
 export interface BuilderFeePosterDeps {
   readonly venue: () => Promise<UserVenue>;
-  readonly ledger: Pick<LedgerClient, 'post'>;
+  /** The ledger's `postRecipe` door: the poster names `builderFeeEarn` and its inputs, and the ledger builds the post. */
+  readonly ledger: RecipePoster;
   readonly store: BuilderFeeStore;
   /** Among these client order ids, the orders our door stored for this account with our fee and signed (prepared-action-store.ts). */
   readonly ourOrders: (venueId: string, account: UserVenueAccount, venueClientOrderIds: readonly string[]) => Promise<ReadonlySet<string>>;
   /** Raised once per stopped run: the alert (OWNER 288 change 1c). Must not throw. */
   readonly onStop?: (stop: BuilderFeeStop) => void;
   readonly now: () => Date;
+  /**
+   * How many accounts a run may read, a minute's worth at a time, one pace per venue: on a venue that limits the
+   * box by weight a minute, the poster's spend stays the same however many accounts there are, and each account's fills
+   * are read less often. Omitted: every account each run. A complete run is then a complete round: every account read
+   * since the round began, recorded at that time.
+   */
+  readonly pace?: AccountPace;
 }
 
 export interface BuilderFeePosterRun {
@@ -41,12 +51,18 @@ export interface BuilderFeePosterRun {
   readonly notOurOrder: number;
   /** Accounts the venue refused to read this run, with its refusal code. */
   readonly unread: readonly { readonly owner: string; readonly subAccount: string | null; readonly code: string }[];
-  /** True when every account was read and every fill posted or recorded. */
+  /** Accounts read this run: all of them, or the pace's share. */
+  readonly read: number;
+  /** True when every account was read and every fill posted or recorded (with a pace: in the round this run ended). */
   readonly complete: boolean;
 }
 
-/** The ledger refusals that belong to one fill. Anything else is about the ledger as a whole and stops the run. */
-export const FILL_REFUSALS: ReadonlySet<string> = new Set(['ledger.asset_unknown', 'ledger.invalid_entry']);
+/**
+ * The ledger refusals that belong to one fill. Anything else is about the ledger as a whole and stops the run. The door
+ * refuses inputs the recipe refuses (a zero fee, an id the key cannot carry) as `ledger.recipe_input_invalid`, before
+ * anything is sent.
+ */
+export const FILL_REFUSALS: ReadonlySet<string> = new Set(['ledger.asset_unknown', 'ledger.invalid_entry', 'ledger.recipe_input_invalid']);
 
 /** The code of a refusal that belongs to the fill, or null for anything else, which must stop the run. */
 export function ledgerRefusalCode(error: unknown): string | null {
@@ -87,10 +103,11 @@ export async function postBuilderFees(deps: BuilderFeePosterDeps): Promise<Build
     fillId: null,
   };
   try {
-    const run = await postAll(deps, at);
-    if (run.complete) await deps.store.markComplete(run.venueId, deps.now());
+    const { run, completeAt } = await postAll(deps, at);
+    if (completeAt) await deps.store.markComplete(run.venueId, completeAt);
     return run;
   } catch (error) {
+    deps.pace?.spoilRound();
     const stop: BuilderFeeStop = {
       venueId: at.venueId ?? 'unknown',
       venueAccount: at.venueAccount,
@@ -114,16 +131,18 @@ export async function postBuilderFees(deps: BuilderFeePosterDeps): Promise<Build
 async function postAll(
   deps: BuilderFeePosterDeps,
   at: { venueId: string | null; venueAccount: string | null; fillId: string | null },
-): Promise<BuilderFeePosterRun> {
+): Promise<{ run: BuilderFeePosterRun; completeAt: Date | null }> {
   const venue = await deps.venue();
   const venueId = venue.venue.id;
   at.venueId = venueId;
   const accounts = await deps.store.accounts(venueId);
+  const taken = deps.pace?.take(accounts, (a) => builderFeeVenueAccount(a.account)) ?? null;
+  const due = taken ? taken.due : accounts;
   let posted = 0;
   let refused = 0;
   let notOurOrder = 0;
   const unread: { owner: string; subAccount: string | null; code: string }[] = [];
-  for (const { userId, account, since } of accounts) {
+  for (const { userId, account, since } of due) {
     const venueAccount = builderFeeVenueAccount(account);
     at.venueAccount = venueAccount;
     at.fillId = null;
@@ -162,9 +181,10 @@ async function postAll(
         continue;
       }
       try {
-        const tx = await deps.ledger.post(
-          recipes.builderFeeEarn({ venueId, venueAccount, fillId: fill.fillId, assetId: fill.feeAsset, amount: fill.builderFee, userId }),
-        );
+        const tx = await deps.ledger.postRecipe({
+          recipe: 'builderFeeEarn',
+          input: { venueId, venueAccount, fillId: fill.fillId, assetId: fill.feeAsset, amount: formatAmount(fill.builderFee), userId },
+        });
         await deps.store.record({ ...base, status: 'posted', refusalCode: null, ledgerTxId: tx.id }, deps.now());
         posted += 1;
       } catch (error) {
@@ -175,5 +195,11 @@ async function postAll(
       }
     }
   }
-  return { venueId, accounts: accounts.length, posted, refused, notOurOrder, unread, complete: unread.length === 0 };
+  if (unread.length > 0) deps.pace?.spoilRound();
+  const complete = taken === null ? unread.length === 0 : taken.round.ends && (deps.pace?.roundIsClean ?? false);
+  const completeAt = complete ? (taken === null ? deps.now() : taken.round.began) : null;
+  return {
+    run: { venueId, accounts: accounts.length, read: due.length, posted, refused, notOurOrder, unread, complete },
+    completeAt,
+  };
 }

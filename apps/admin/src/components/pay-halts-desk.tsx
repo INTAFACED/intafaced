@@ -49,7 +49,7 @@ function PartFailed({ name, part }: { name: string; part: Extract<Part<unknown>,
   );
 }
 
-export function HaltStatesTable({ states }: { states: readonly PayHaltState[] }) {
+function HaltStatesTable({ states }: { states: readonly PayHaltState[] }) {
   return (
     <div className="dk-table-wrap" role="region" aria-label="Current halts" tabIndex={0}>
       <table className="adm-table">
@@ -82,7 +82,7 @@ export function HaltStatesTable({ states }: { states: readonly PayHaltState[] })
   );
 }
 
-export function PendingClearsTable({
+function PendingClearsTable({
   proposals,
   userId,
   onPick,
@@ -138,7 +138,7 @@ export function PendingClearsTable({
   );
 }
 
-export function HaltHistoryTable({ events }: { events: readonly PayHaltEvent[] }) {
+function HaltHistoryTable({ events }: { events: readonly PayHaltEvent[] }) {
   if (events.length === 0) return <p className="dk-muted">No halt has ever been set or cleared.</p>;
   return (
     <div className="dk-table-wrap" role="region" aria-label="Halt history" tabIndex={0}>
@@ -172,7 +172,7 @@ export function HaltHistoryTable({ events }: { events: readonly PayHaltEvent[] }
   );
 }
 
-export function HaltReplyView({ reply }: { reply: HaltReply }) {
+function HaltReplyView({ reply }: { reply: HaltReply }) {
   if (!reply.ok) {
     return (
       <div
@@ -321,7 +321,12 @@ export function PayHaltsDeskView(p: PayHaltsViewProps) {
             </div>
           )}
         </div>
-        {target && states && (
+        {target && states && !readable && (
+          <p className="dk-muted" data-testid="halt-current">
+            Right now: {SCOPE_LABEL[p.scope]} for {describeTarget(target)} cannot be read, so it counts as halted.
+          </p>
+        )}
+        {target && states && readable && (
           <p className="dk-muted" data-testid="halt-current">
             Right now: {SCOPE_LABEL[p.scope]} for {describeTarget(target)} is {halted ? 'HALTED' : 'running'} (version{' '}
             {versionFor(states, p.scope, target)}).

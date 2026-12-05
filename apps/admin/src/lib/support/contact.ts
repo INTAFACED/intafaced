@@ -1,3 +1,4 @@
+import { isRecord } from '@intafaced/contracts/guards';
 /**
  * The support contact channels as svc-support returns them (`contactChannels`), and the form's pure rules. Hand-written strict
  * readers: a shape that is not exactly this makes the whole read invalid, so the desk never prints a guess.
@@ -29,10 +30,6 @@ export interface ContactChannels {
 }
 
 export type ContactDrafts = Readonly<Record<ContactSetting, string>>;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
-}
 
 const channel = (v: unknown): v is string | null => v === null || (typeof v === 'string' && v.length > 0);
 
@@ -88,18 +85,38 @@ export interface ContactSetRequest {
   readonly changes: ContactChanges;
   readonly expectedRevision: number;
   readonly reason: string;
+  readonly approvalId?: string;
+  readonly operationId?: string;
 }
+
+const optionalId = (value: unknown): string | undefined | null => {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed === '' || trimmed.length > 128 ? null : trimmed;
+};
 
 export function readContactSetRequest(raw: Record<string, unknown>): ContactSetRequest | null {
   const { changes, expectedRevision, reason } = raw;
   if (!isRecord(changes) || typeof expectedRevision !== 'number' || !Number.isInteger(expectedRevision) || expectedRevision < 0)
     return null;
   if (typeof reason !== 'string' || reason.trim() === '' || reason.trim().length > REASON_MAX) return null;
+  const approvalId = optionalId(raw.approvalId);
+  const operationId = optionalId(raw.operationId);
+  if (approvalId === null || operationId === null) return null;
   const out: ContactChanges = {};
   for (const [key, value] of Object.entries(changes)) {
     if (!(CONTACT_SETTINGS as readonly string[]).includes(key)) return null;
     if (!(value === null || typeof value === 'string')) return null;
     out[key as ContactSetting] = value;
   }
-  return Object.keys(out).length === 0 ? null : { changes: out, expectedRevision, reason: reason.trim() };
+  return Object.keys(out).length === 0
+    ? null
+    : {
+        changes: out,
+        expectedRevision,
+        reason: reason.trim(),
+        ...(approvalId !== undefined ? { approvalId } : {}),
+        ...(operationId !== undefined ? { operationId } : {}),
+      };
 }

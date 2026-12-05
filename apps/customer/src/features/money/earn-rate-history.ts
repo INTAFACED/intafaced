@@ -1,3 +1,4 @@
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 /**
  * Pure helpers for the earn pool page and the side-by-side table (BK-earn-05). Nothing here makes a figure: the
  * rates and dates are the bank's records (`earn.rateHistory`), and these only place them on a chart and say whether the
@@ -14,7 +15,7 @@ export interface StepChart {
   points: string;
   /** One mark per record, where its step starts. */
   marks: Array<{ x: number; y: number; rateBps: number; effectiveAt: string }>;
-  /** The highest rate drawn, which the top of the chart stands for. */
+  /** The highest rate drawn; the top of the chart stands for a quarter above it. */
   topBps: number;
 }
 
@@ -32,7 +33,9 @@ export function stepChart(changes: readonly RecordedRate[], now: number, width: 
   const end = Math.max(now, dated[dated.length - 1]!.at + 1);
   const topBps = Math.max(...dated.map((change) => change.rateBps), 1);
   const x = (at: number) => Math.round(((at - start) / (end - start)) * width * 100) / 100;
-  const y = (bps: number) => Math.round((height - (bps / topBps) * height) * 100) / 100;
+  // The top of the scale sits a quarter above the highest rate, so the highest step is drawn inside the box, never on its edge.
+  const scaleBps = topBps * 1.25;
+  const y = (bps: number) => Math.round((height - (bps / scaleBps) * height) * 100) / 100;
   const points: string[] = [];
   dated.forEach((change, index) => {
     if (index > 0) points.push(`${x(change.at)},${y(dated[index - 1]!.rateBps)}`);
@@ -64,5 +67,5 @@ export function togglePick(picked: readonly string[], id: string): string[] {
 export function utcDay(value: string): string {
   const at = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00Z` : value);
   if (!Number.isFinite(at)) return value;
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(at);
+  return dateTimeFormatter({ day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }, 'en-GB').format(at);
 }

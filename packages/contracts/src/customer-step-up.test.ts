@@ -129,6 +129,23 @@ describe('customer step-up binding', () => {
     }
   });
 
+  it('binds an agent key connection to the key and the agent account, with no amount (J-agents-21 #6)', () => {
+    const fields = { keyId: '5a5a5a5a-0000-4000-8000-000000000061', accountId: '5a5a5a5a-0000-4000-8000-000000000021' };
+    const scope = 'trade.step_up.venue.agentConnect';
+    const bound = bindCustomerStepUp(ACTOR, { scope, purpose: 'venue.agentConnect', target: fields.keyId, fields });
+    expect(bound).toMatchObject({ ok: true, scope, target: fields.keyId });
+    expect(bound.ok && bound.payloadHash).toBe(customerStepUpPayloadHash(scope, { ...fields, actor: ACTOR }));
+    for (const over of [{ keyId: 'not-a-uuid' }, { accountId: '' }]) {
+      const sent = { ...fields, ...over };
+      expect(
+        bindCustomerStepUp(ACTOR, { scope, purpose: 'venue.agentConnect', target: sent.keyId, fields: sent }).ok,
+        JSON.stringify(over),
+      ).toBe(false);
+    }
+    // The account door's own fields never bind here.
+    expect(bindCustomerStepUp(ACTOR, { scope, purpose: 'venue.agentAccount', target: fields.keyId, fields }).ok).toBe(false);
+  });
+
   it('binds a P2P take to its ad, coin amount and method, with a held quote when the take names one', () => {
     const fields = {
       offerId: '5f0e8a1b-2c4a-4d7d-8c55-9d1e2f6f0b6f',
@@ -553,5 +570,78 @@ describe('customer step-up binding', () => {
     expect(email.payloadHash).toBe(
       customerStepUpPayloadHash('identity.step_up.email_change', { actor: ACTOR, newEmail: 'next@example.com' }),
     );
+  });
+
+  it('binds passkey_add (named or unnamed), passkey_remove and totp_add', () => {
+    const unnamed = bindCustomerStepUp(ACTOR, {
+      scope: 'identity.step_up.passkey_add',
+      purpose: 'account.passkey.add',
+      target: 'req-1',
+      fields: { label: '', clientRequestId: 'req-1' },
+    });
+    expect(unnamed.ok).toBe(true);
+    const named = bindCustomerStepUp(ACTOR, {
+      scope: 'identity.step_up.passkey_add',
+      purpose: 'account.passkey.add',
+      target: 'req-1',
+      fields: { label: 'Laptop', clientRequestId: 'req-1' },
+    });
+    expect(named.ok).toBe(true);
+    if (unnamed.ok && named.ok) expect(unnamed.payloadHash).not.toBe(named.payloadHash);
+
+    const remove = bindCustomerStepUp(ACTOR, {
+      scope: 'identity.step_up.passkey_remove',
+      purpose: 'account.passkey.remove',
+      target: 'cred-1',
+      fields: { credentialId: 'cred-1', clientRequestId: 'req-2' },
+    });
+    expect(remove.ok).toBe(true);
+
+    const totpAdd = bindCustomerStepUp(ACTOR, {
+      scope: 'identity.step_up.totp_add',
+      purpose: 'account.totp.add',
+      target: 'req-3',
+      fields: { clientRequestId: 'req-3' },
+    });
+    expect(totpAdd.ok).toBe(true);
+    if (totpAdd.ok) {
+      expect(totpAdd.payloadHash).toBe(customerStepUpPayloadHash('identity.step_up.totp_add', { actor: ACTOR, clientRequestId: 'req-3' }));
+    }
+  });
+
+  it('binds a receiving wallet save to the business, network family and extended public key', () => {
+    const fields = {
+      merchantId: '11111111-1111-4111-8111-111111111111',
+      family: 'evm',
+      extendedPublicKey: 'xpub6DQtdq8yBjiNZxNyghkDYJLTtV4zCreP6KWyugmbRwxQ5444xkbsMmrkgj5UoR1x7T7VWcsdnF3wgiGUJ2XWQ8VDcpVZJp52RZsrMRNVACi',
+    };
+    const bound = bindCustomerStepUp(ACTOR, {
+      scope: 'pay.step_up.receivingWallet.save',
+      purpose: 'receivingWallet.save',
+      target: fields.extendedPublicKey,
+      fields,
+    });
+    expect(bound).toMatchObject({
+      ok: true,
+      scope: 'pay.step_up.receivingWallet.save',
+      target: fields.extendedPublicKey,
+      payloadHash: customerStepUpPayloadHash('pay.step_up.receivingWallet.save', { actor: ACTOR, ...fields }),
+    });
+    expect(
+      bindCustomerStepUp(ACTOR, {
+        scope: 'pay.step_up.receivingWallet.save',
+        purpose: 'receivingWallet.save',
+        target: 'xpub-different',
+        fields,
+      }),
+    ).toEqual({ ok: false, code: 'step_up.target' });
+    expect(
+      bindCustomerStepUp(ACTOR, {
+        scope: 'pay.step_up.receivingWallet.save',
+        purpose: 'payoutDestination.set',
+        target: fields.extendedPublicKey,
+        fields,
+      }),
+    ).toEqual({ ok: false, code: 'step_up.purpose' });
   });
 });

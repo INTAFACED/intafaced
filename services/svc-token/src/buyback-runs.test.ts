@@ -1,18 +1,19 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
+import { MemoryLedger } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buybackJobSet } from './buyback-job.js';
 import { BUYBACK_PLACE_PUBLISHED } from './buyback-trade-client.js';
 import { createTokenRouter } from './router.js';
 import { TokenService } from './token-service.js';
 import { reportBuybackRuns, type BuybackRunRow } from './treasury-view.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 /**
  * Stored buyback runs (the burn page). Each settled run is shown as stored and
@@ -124,7 +125,7 @@ describe('buybackJobSet', () => {
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_buyback_runs_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -158,7 +159,7 @@ describe('buyback runs read', () => {
   beforeEach(async () => {
     await sql`TRUNCATE token.buyback_runs RESTART IDENTITY CASCADE`;
     await sql`UPDATE token.token_params SET buyback_bps = NULL, burn_split_bps = NULL WHERE id = true`;
-    fromDb = new TokenService(sql, new MemoryLedger(), new MemoryEventBus('svc-token'), {
+    fromDb = new TokenService(sql, tokenLedgerOver(new MemoryLedger()), new MemoryEventBus('svc-token'), {
       assetId: 'IFC',
       loadParamsFromDb: true,
       feeScheduleTtlMs: 0,

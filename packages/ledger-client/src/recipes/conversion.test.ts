@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { conversionInventory, houseFees, merchantClearing, merchantClearingHold, userAvailable, venueBoundary } from '../accounts.js';
 import { MemoryLedger } from '../memory-ledger.js';
 import { formatAmount, parseAmount as amt } from '../money.js';
-import { fxConversion, fxConversionHold, fxConversionLateFill, fxConversionReverse } from './conversion.js';
+import { fxConversion, fxConversionHold, fxConversionLateFill } from './conversion.js';
 
 const MERCHANT = '22222222-2222-4222-8222-222222222222';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -21,7 +21,7 @@ const input = {
 };
 
 describe('fx conversion recipe', () => {
-  it('posts a balanced fill and a reverse that keeps the venue exposure', async () => {
+  it('posts a balanced fill and settles a below-minimum fill straight to inventory without crediting the merchant', async () => {
     const ledger = new MemoryLedger();
     const { recipes } = await import('./index.js');
     await ledger.post(
@@ -47,16 +47,33 @@ describe('fx conversion recipe', () => {
     expect(formatAmount((await ledger.balance(houseFees('pay', 'USDT'))).amount)).toBe('3');
     expect(ledger.reconcile()).toEqual({ ok: true });
 
-    await ledger.post(recipes.fxConversionReverse(input));
-    expect(formatAmount((await ledger.balance(merchantClearing(MERCHANT, 'USD'))).amount)).toBe('100');
-    expect(formatAmount((await ledger.balance(venueBoundary('binance-spot', 'USD'))).amount)).toBe('100');
-    expect(formatAmount((await ledger.balance(venueBoundary('binance-spot', 'USDT'))).amount)).toBe('-100');
-    expect(formatAmount((await ledger.balance(userAvailable(USER, 'USDT'))).amount)).toBe('0');
-    expect(formatAmount((await ledger.balance(houseFees('pay', 'USDT'))).amount)).toBe('0');
-    expect(formatAmount((await ledger.balance(conversionInventory('USD'))).amount)).toBe('-100');
-    expect(formatAmount((await ledger.balance(conversionInventory('USDT'))).amount)).toBe('100');
-    expect(ledger.reconcile()).toEqual({ ok: true });
-    expect(recipes.fxConversionReverse(input).entries.some((entry) => entry.account.ownerId?.startsWith('venue:'))).toBe(false);
+    // A below-minimum fill settles directly from its hold onto house inventory in one post:
+    // the merchant's spendable USDT and house fees are never touched.
+    const revLedger = new MemoryLedger();
+    await revLedger.post(
+      recipes.paymentCapture({
+        paymentId: 'p-usd-rev',
+        merchantId: MERCHANT,
+        assetId: 'USD',
+        amount: amt('100'),
+        rail: 'test',
+        railRef: 'cap-rev',
+      }),
+    );
+    await revLedger.post(recipes.fxConversionHold({ conversionId: 'cv-rev', merchantId: MERCHANT, fromAsset: 'USD', amount: amt('100') }));
+    const revPost = recipes.fxConversionReverse({ ...input, conversionId: 'cv-rev' });
+    expect(revPost.entries.some((entry) => entry.account.ownerType === 'user' || entry.account.ownerId?.startsWith('fees:'))).toBe(false);
+    expect(revPost.entries.some((entry) => entry.account.ownerId === 'venue:binance-spot')).toBe(true);
+    await revLedger.post(revPost);
+    expect(formatAmount((await revLedger.balance(merchantClearingHold(MERCHANT, 'USD', 'cv-rev'))).amount)).toBe('0');
+    expect(formatAmount((await revLedger.balance(merchantClearing(MERCHANT, 'USD'))).amount)).toBe('100');
+    expect(formatAmount((await revLedger.balance(venueBoundary('binance-spot', 'USD'))).amount)).toBe('100');
+    expect(formatAmount((await revLedger.balance(venueBoundary('binance-spot', 'USDT'))).amount)).toBe('-100');
+    expect(formatAmount((await revLedger.balance(userAvailable(USER, 'USDT'))).amount)).toBe('0');
+    expect(formatAmount((await revLedger.balance(houseFees('pay', 'USDT'))).amount)).toBe('0');
+    expect(formatAmount((await revLedger.balance(conversionInventory('USD'))).amount)).toBe('-100');
+    expect(formatAmount((await revLedger.balance(conversionInventory('USDT'))).amount)).toBe('100');
+    expect(revLedger.reconcile()).toEqual({ ok: true });
   });
 
   it('omits a zero fee and still balances', async () => {

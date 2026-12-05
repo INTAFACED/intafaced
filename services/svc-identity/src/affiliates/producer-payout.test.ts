@@ -1,14 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import { serviceAuthHeadersForBody } from '@intafaced/contracts';
 import { MemoryLedger, formatAmount, houseFees, parseAmount, recipes, userAvailable } from '@intafaced/ledger-client';
+import { BOOT_TIMEOUT_MS, BOOT_INTERNAL_SECRET, bootIdentity } from '../boot.testkit.js';
+import { affiliatePayoutLedgerOver } from '../ledger-client.js';
 import { MemoryAccrualStore } from './accrual-store.js';
 import type { AccrualTierLaw } from './commission-rate-law.js';
 import type { CommissionRow } from './commission.js';
-import { registerAffiliateProducerAccrue } from './producer-accrue.js';
+import { AFFILIATE_PRODUCER_PATH, registerAffiliateProducerAccrue } from './producer-accrue.js';
 import { AFFILIATE_PRODUCER_PAYOUT_PATH, registerAffiliateProducerPayout } from './producer-payout.js';
 
 const SECRET = 'test-internal-service-secret-32ch!!';
@@ -18,8 +17,6 @@ const FEE = 'fee-evt-producer-payout';
 const ASSET = 'USDT';
 
 const PUBLISHED: AccrualTierLaw = { published: true, tiers: [{ hop: 0, rate: '0.130' }] };
-
-const here = dirname(fileURLToPath(import.meta.url));
 
 function row(over: Partial<CommissionRow> = {}): CommissionRow {
   return {
@@ -65,12 +62,24 @@ async function bal(ledger: MemoryLedger, ref: Parameters<MemoryLedger['balance']
   return formatAmount((await ledger.balance(ref)).amount);
 }
 
+function accountsOf(statuses: Record<string, 'active' | 'frozen' | 'closed' | null> = {}) {
+  return {
+    accountState: async (userId: string) => {
+      const status = userId in statuses ? statuses[userId]! : 'active';
+      return status === null ? null : { userId, status, kycTier: 'basic' as const, archived: false };
+    },
+  };
+}
+
 async function app(
   opts: {
     law?: AccrualTierLaw;
     ledger?: MemoryLedger | undefined;
     frozen?: ReadonlySet<string>;
+    /** Account status per user; anyone unlisted is active. `null` is an unknown user. */
+    accounts?: Record<string, 'active' | 'frozen' | 'closed' | null>;
     seed?: boolean;
+    depth?: number | undefined;
   } = {},
 ) {
   const store = new MemoryAccrualStore();
@@ -80,9 +89,11 @@ async function app(
   registerAffiliateProducerPayout(f, {
     internalSecret: SECRET,
     freeze: { frozenIds: async () => opts.frozen ?? new Set<string>() },
+    accounts: accountsOf(opts.accounts),
     accruals: store,
     accrualTierLaw: opts.law,
-    ledger,
+    programmeDepth: 'depth' in opts ? opts.depth : 5,
+    ledger: ledger && affiliatePayoutLedgerOver(ledger),
   });
   await f.ready();
   return { f, store, ledger };
@@ -99,12 +110,36 @@ function post(body: unknown, service = 'svc-trade') {
 }
 
 describe('S2S producer payout — accrued commission through ledger-client', () => {
-  it('index.ts registers this door (not a second copy)', () => {
-    const src = readFileSync(join(here, '..', 'index.ts'), 'utf8');
-    expect(src).toMatch(/registerAffiliateProducerPayout/);
-    expect(src).toMatch(/producer-payout/);
-    expect(src).toMatch(/installRawBody:\s*false/);
-  });
+  it(
+    'the booted service serves this door beside accrue (not a second copy, one JSON parser)',
+    async () => {
+      // index.ts as it starts with a published law and depth but no LEDGER_URL: the start listens (a second JSON parser
+      // would have thrown before it), payout answers its own refusals, and accrue answers on the same app.
+      const { app: booted } = await bootIdentity({
+        LEDGER_URL: undefined,
+        IDENTITY_PARTNER_PROGRAMME_DEPTH: '5',
+        IDENTITY_AFFILIATE_ACCRUAL_TIERS_JSON: JSON.stringify(PUBLISHED),
+      });
+      const unsigned = await booted.inject({ method: 'POST', url: AFFILIATE_PRODUCER_PAYOUT_PATH, payload: { feeEventId: FEE } });
+      expect(unsigned.statusCode).toBe(401);
+      expect(unsigned.json()).toMatchObject({ code: 'identity.unauthenticated' });
+
+      const body = JSON.stringify({ feeEventId: FEE });
+      const signed = await booted.inject({
+        method: 'POST',
+        url: AFFILIATE_PRODUCER_PAYOUT_PATH,
+        headers: { ...serviceAuthHeadersForBody('svc-trade', BOOT_INTERNAL_SECRET, body), 'content-type': 'application/json' },
+        payload: body,
+      });
+      expect(signed.statusCode).toBe(503);
+      expect(signed.json()).toMatchObject({ code: 'affiliate.payout.ledger_unwired' });
+
+      const accrue = await booted.inject({ method: 'POST', url: AFFILIATE_PRODUCER_PATH, payload: { feeEventId: FEE } });
+      expect(accrue.statusCode).toBe(401);
+      expect(accrue.json()).toMatchObject({ code: 'identity.unauthenticated' });
+    },
+    BOOT_TIMEOUT_MS,
+  );
 
   it('co-mounts with accrue without a second JSON parser (identity boot)', async () => {
     const store = new MemoryAccrualStore();
@@ -115,12 +150,15 @@ describe('S2S producer payout — accrued commission through ledger-client', () 
       freeze: { frozenIds: async () => new Set<string>() },
       accruals: store,
       accrualTierLaw: PUBLISHED,
+      programmeDepth: 5,
     });
     registerAffiliateProducerPayout(f, {
       internalSecret: SECRET,
       freeze: { frozenIds: async () => new Set<string>() },
+      accounts: accountsOf(),
       accruals: store,
       accrualTierLaw: PUBLISHED,
+      programmeDepth: 5,
       ledger: undefined,
       installRawBody: false,
     });
@@ -158,6 +196,16 @@ describe('S2S producer payout — accrued commission through ledger-client', () 
     await f.close();
   });
 
+  it('412 blank programme depth (RC-campaigns-07) — nothing posted, even with published rates', async () => {
+    const { f, ledger } = await app({ law: PUBLISHED, depth: undefined });
+    const journalBefore = ledger!.journal().map((tx) => tx.idempotencyKey);
+    const res = await f.inject(post({ feeEventId: FEE }));
+    expect(res.statusCode).toBe(412);
+    expect(res.json()).toMatchObject({ code: 'affiliate.programme_depth_unset' });
+    expect(ledger!.journal().map((tx) => tx.idempotencyKey)).toEqual(journalBefore);
+    await f.close();
+  });
+
   it('412 unpublished hop — nothing posted', async () => {
     const law: AccrualTierLaw = { published: true, tiers: [{ hop: 1, rate: '0.07' }] };
     const { f, ledger } = await app({ law });
@@ -179,6 +227,31 @@ describe('S2S producer payout — accrued commission through ledger-client', () 
     await f.close();
   });
 
+  // #4689: the programme's freeze is not the account's. A frozen, closed or unknown account takes no credit.
+  for (const status of ['frozen', 'closed', null] as const) {
+    it(`412 beneficiary account ${status ?? 'unknown'} — nothing posted, no balance moves`, async () => {
+      const { f, ledger } = await app({ law: PUBLISHED, accounts: { [BENE]: status } });
+      const journalBefore = ledger!.journal().map((tx) => tx.idempotencyKey);
+      const beneBefore = await bal(ledger!, userAvailable(BENE, ASSET));
+      const feesBefore = await bal(ledger!, houseFees('trade', ASSET));
+      const res = await f.inject(post({ feeEventId: FEE }));
+      expect(res.statusCode).toBe(412);
+      expect(res.json()).toMatchObject({ code: 'affiliate.payout.beneficiary_cannot_receive' });
+      expect(ledger!.journal().map((tx) => tx.idempotencyKey)).toEqual(journalBefore);
+      expect(await bal(ledger!, userAvailable(BENE, ASSET))).toBe(beneBefore);
+      expect(await bal(ledger!, houseFees('trade', ASSET))).toBe(feesBefore);
+      await f.close();
+    });
+  }
+
+  it('an active beneficiary is still paid once the account check passes', async () => {
+    const { f, ledger } = await app({ law: PUBLISHED, accounts: { [BENE]: 'active' } });
+    const res = await f.inject(post({ feeEventId: FEE }));
+    expect(res.statusCode).toBe(200);
+    expect(await bal(ledger!, userAvailable(BENE, ASSET))).toBe('13');
+    await f.close();
+  });
+
   it('412 tampered commissionAmount — nothing posted', async () => {
     const store = new MemoryAccrualStore();
     await store.saveRows([row({ commissionAmount: '99' })]);
@@ -187,9 +260,11 @@ describe('S2S producer payout — accrued commission through ledger-client', () 
     registerAffiliateProducerPayout(f, {
       internalSecret: SECRET,
       freeze: { frozenIds: async () => new Set<string>() },
+      accounts: accountsOf(),
       accruals: store,
       accrualTierLaw: PUBLISHED,
-      ledger,
+      programmeDepth: 5,
+      ledger: affiliatePayoutLedgerOver(ledger),
     });
     await f.ready();
     const journalBefore = ledger.journal().map((tx) => tx.idempotencyKey);

@@ -11,6 +11,7 @@ import {
   type AgentDrainBounds,
   type AgentCapVenue,
   type MaybeKnown,
+  type PendingAgentOrder,
   type PreparedVenueAction,
   type UserVenueAccount,
   type UserVenueBalance,
@@ -45,6 +46,7 @@ const market = (symbol: string, kind: 'spot' | 'perpetual', base: string): UserV
   kind,
   baseAsset: base,
   quoteAsset: 'USDC',
+  marginBalance: kind === 'perpetual' ? 'USDC' : null,
   orderTypes: ['limit', 'market'],
   timeInForce: ['GTC', 'IOC', 'ALO'],
   marginModes: kind === 'spot' ? [] : ['cross', 'isolated'],
@@ -56,6 +58,9 @@ const market = (symbol: string, kind: 'spot' | 'perpetual', base: string): UserV
   status: null,
   maxOrderQty: null,
   maxOrderNotional: null,
+  minOrderNotional: null,
+  priceBandBps: null,
+  maxOpenOrders: null,
   builderFeeCapBps: { known: false },
   listedBy: { known: false },
   oracleRule: { known: false },
@@ -101,7 +106,12 @@ let nonce = 0;
 function prepared(intent: VenueIntent, opts: { account?: UserVenueAccount; signer?: VenueSigner } = {}): PreparedVenueAction {
   nonce += 1;
   const account = opts.account ?? sub;
-  const cloid = 'clientOrderKey' in intent ? venueClientOrderId('test-sim', intent.clientOrderKey) : null;
+  const cloid =
+    'venueClientOrderId' in intent
+      ? intent.venueClientOrderId
+      : 'clientOrderKey' in intent
+        ? venueClientOrderId('test-sim', intent.clientOrderKey)
+        : null;
   return {
     venueId: 'test-sim',
     account,
@@ -346,11 +356,29 @@ describe('CappedAgentSigner: an agent order past the cap is refused before the k
       reduceOnly: false,
     };
     const { raw, signer } = setup({ openOrders: [resting] });
-    await signer.sign(prepared({ kind: 'amend_order', symbol: 'ETH-USDC', clientOrderKey: key, amount: A('0.1'), price: A('2000') }), cap);
+    await signer.sign(
+      prepared({
+        kind: 'amend_order',
+        symbol: 'ETH-USDC',
+        venueClientOrderId: venueClientOrderId('test-sim', key),
+        amount: A('0.1'),
+        price: A('2000'),
+      }),
+      cap,
+    );
     expect(
       (
         await refusal(
-          signer.sign(prepared({ kind: 'amend_order', symbol: 'ETH-USDC', clientOrderKey: key, amount: A('0.11'), price: A('2000') }), cap),
+          signer.sign(
+            prepared({
+              kind: 'amend_order',
+              symbol: 'ETH-USDC',
+              venueClientOrderId: venueClientOrderId('test-sim', key),
+              amount: A('0.11'),
+              price: A('2000'),
+            }),
+            cap,
+          ),
         )
       ).code,
     ).toBe('agent_cap_exceeded');
@@ -361,7 +389,7 @@ describe('CappedAgentSigner: an agent order past the cap is refused before the k
             prepared({
               kind: 'amend_order',
               symbol: 'ETH-USDC',
-              clientOrderKey: 'order:agent-1:am:none',
+              venueClientOrderId: venueClientOrderId('test-sim', 'order:agent-1:am:none'),
               amount: A('0.01'),
               price: A('2000'),
             }),
@@ -485,7 +513,13 @@ describe('council round 1 (#7577): the ways past the cap it found', () => {
   it('blocker 1: an amend that raises a resting order is counted at its new size until settled, so a new order cannot use the old room', async () => {
     const { raw, signer } = setup({ balances: rich, openOrders: [restingOrder('order:agent-1:r1:1', 'ETH-USDC', '0.05', '2000', '100')] });
     await signer.sign(
-      prepared({ kind: 'amend_order', symbol: 'ETH-USDC', clientOrderKey: 'order:agent-1:r1:1', amount: A('0.1'), price: A('2000') }),
+      prepared({
+        kind: 'amend_order',
+        symbol: 'ETH-USDC',
+        venueClientOrderId: venueClientOrderId('test-sim', 'order:agent-1:r1:1'),
+        amount: A('0.1'),
+        price: A('2000'),
+      }),
       cap300,
     );
     const r = await refusal(signer.sign(prepared(buy('ETH-USDC', '0.1', '2000', 'order:agent-1:r1:2')), cap300));
@@ -568,11 +602,23 @@ describe('council round 1 (#7577): the ways past the cap it found', () => {
     const key = 'order:agent-1:two:1';
     const { raw, signer } = setup({ balances: rich, openOrders: [restingOrder(key, 'ETH-USDC', '0.05', '2000', '100')] });
     await signer.sign(
-      prepared({ kind: 'amend_order', symbol: 'ETH-USDC', clientOrderKey: key, amount: A('0.1'), price: A('2000') }),
+      prepared({
+        kind: 'amend_order',
+        symbol: 'ETH-USDC',
+        venueClientOrderId: venueClientOrderId('test-sim', key),
+        amount: A('0.1'),
+        price: A('2000'),
+      }),
       cap300,
     ); // 200
     await signer.sign(
-      prepared({ kind: 'amend_order', symbol: 'ETH-USDC', clientOrderKey: key, amount: A('0.01'), price: A('2000') }),
+      prepared({
+        kind: 'amend_order',
+        symbol: 'ETH-USDC',
+        venueClientOrderId: venueClientOrderId('test-sim', key),
+        amount: A('0.01'),
+        price: A('2000'),
+      }),
       cap300,
     ); // 20: an amend down signs
     const r = await refusal(signer.sign(prepared(buy('ETH-USDC', '0.1', '2000', 'order:agent-1:two:2')), cap300)); // 200 more
@@ -611,7 +657,13 @@ describe('council round 1 (#7577): the ways past the cap it found', () => {
     });
     const r = await refusal(
       signer.sign(
-        prepared({ kind: 'amend_order', symbol: 'BTC-PERP', clientOrderKey: 'order:agent-1:am2:1', amount: A('1'), price: A('2000') }),
+        prepared({
+          kind: 'amend_order',
+          symbol: 'BTC-PERP',
+          venueClientOrderId: venueClientOrderId('test-sim', 'order:agent-1:am2:1'),
+          amount: A('1'),
+          price: A('2000'),
+        }),
         cap300,
       ),
     );
@@ -649,6 +701,82 @@ describe('council round 1 (#7577): the ways past the cap it found', () => {
     ); // 200 held + 200 reserved
     signer.settle(ioc.venueClientOrderId!);
     expect((await signer.sign(prepared(buy('ETH-USDC', '0.05', '2000', 'order:agent-1:ioc:3')), cap300)).check.inUse).toBe(A('200'));
+  });
+
+  it('#12651: counts durable pending orders and leverage cuts from the pending loader, without double-counting in-memory reservations', async () => {
+    const w: World = {
+      balances: [{ asset: 'USDC', free: A('350'), locked: A('0'), total: A('350') }],
+      openOrders: [],
+      positions: [],
+      leverageBps: 20_000, // 2x on BTC-PERP
+    };
+    const raw = vi.fn(async (p: PreparedVenueAction): Promise<VenueSignature> => ({
+      digest: p.digest,
+      signature: '0xsig',
+      signedBy: p.signer.address,
+    }));
+    let storedOrders = new Map<string, PendingAgentOrder[]>([
+      ['0xstored-perp', [{ symbol: 'BTC-PERP', side: 'buy', reduceOnly: false, notional: A('300') }]],
+    ]);
+    let storedLeverage: { readonly symbol: string; readonly leverageBps: number }[] = [];
+    const signer = new CappedAgentSigner({
+      sign: raw,
+      venue: fakeVenue(w, true),
+      marks: () => ({ known: false }),
+      bounds: OPEN_BOUNDS,
+      priceMarks: ORDER_MARKS,
+      pending: async () => ({ orders: storedOrders, leverage: storedLeverage }),
+      now: () => T0,
+    });
+
+    // Stored 300 notional perp at 2x venue leverage commits 150 USDC, even when the incoming order is spot ETH-USDC.
+    const r1 = await refusal(signer.sign(prepared(buy('ETH-USDC', '0.03', '2000', 'order:agent-1:p:1')), cap));
+    expect(r1.code).toBe('agent_cap_exceeded');
+    expect(r1.detail).toContain('50 USDC of room');
+    expect(raw).not.toHaveBeenCalled();
+
+    // A stored unsettled leverage cut to 1x makes the same 300 notional perp commit 300 USDC (0 room left).
+    storedLeverage = [{ symbol: 'BTC-PERP', leverageBps: 10_000 }];
+    const r2 = await refusal(signer.sign(prepared(buy('ETH-USDC', '0.01', '2000', 'order:agent-1:p:2')), cap));
+    expect(r2.code).toBe('agent_cap_exceeded');
+    expect(r2.detail).toContain('0 USDC of room');
+    expect(raw).not.toHaveBeenCalled();
+
+    // Once settled (no longer returned by pending), room opens back up.
+    storedOrders = new Map();
+    storedLeverage = [];
+    const p3 = prepared(buy('ETH-USDC', '0.05', '2000', 'order:agent-1:p:3'));
+    const ok = await signer.sign(p3, cap);
+    expect(ok.check.inUse).toBe(A('0'));
+    // If the same cloid is in BOTH in-memory #orders and durable pending, it is counted once (100, not 200).
+    storedOrders = new Map([[p3.venueClientOrderId!, [{ symbol: 'ETH-USDC', side: 'buy', reduceOnly: false, notional: A('100') }]]]);
+    const ok2 = await signer.sign(prepared(buy('ETH-USDC', '0.05', '2000', 'order:agent-1:p:4')), cap);
+    expect(ok2.check.inUse).toBe(A('100'));
+    expect(ok2.check.room).toBe(A('100'));
+    expect(raw).toHaveBeenCalledTimes(2);
+  });
+
+  it('#12651: fails closed when the durable pending loader throws', async () => {
+    const w: World = {
+      balances: [{ asset: 'USDC', free: A('350'), locked: A('0'), total: A('350') }],
+      openOrders: [],
+      positions: [],
+      leverageBps: null,
+    };
+    const raw = vi.fn();
+    const signer = new CappedAgentSigner({
+      sign: raw,
+      venue: fakeVenue(w),
+      marks: () => ({ known: false }),
+      bounds: OPEN_BOUNDS,
+      priceMarks: ORDER_MARKS,
+      pending: async () => {
+        throw new Error('store unavailable');
+      },
+      now: () => T0,
+    });
+    await expect(signer.sign(prepared(buy('ETH-USDC', '0.01', '2000', 'order:agent-1:p:err')), cap)).rejects.toThrow('store unavailable');
+    expect(raw).not.toHaveBeenCalled();
   });
 });
 

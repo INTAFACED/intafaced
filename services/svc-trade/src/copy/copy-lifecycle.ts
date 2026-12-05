@@ -12,11 +12,10 @@
 
 import { CopyError } from './errors.js';
 import type { CopyFollow } from './follows.js';
+import { COPY_RELATIONSHIP_STATES, COPY_CONTROL_DISPOSITIONS } from '@intafaced/contracts/trade-call-schemas';
 
-export const COPY_RELATIONSHIP_STATES = ['ACTIVE', 'PAUSED', 'STOPPING', 'CLOSE_ONLY', 'DETACHED'] as const;
 export type CopyRelationshipState = (typeof COPY_RELATIONSHIP_STATES)[number];
 
-export const COPY_CONTROL_DISPOSITIONS = ['PAUSE_NEW', 'STOP_NEW', 'STOP_CLOSE_ONLY', 'DETACH_KEEP', 'RESUME'] as const;
 export type CopyControlDisposition = (typeof COPY_CONTROL_DISPOSITIONS)[number];
 
 export type CopyControlAck = {
@@ -40,6 +39,15 @@ export function parseCopyRelationshipState(raw: unknown): CopyRelationshipState 
 
 export function followRelationshipState(follow: CopyFollow): CopyRelationshipState {
   return follow.relationshipState ?? 'ACTIVE';
+}
+
+/**
+ * A stopped follow (stopping, close-only or detached) can never copy new trades again, so it no longer holds its leader:
+ * a new follow of that leader may start, with any sizing mode (J-copy-bots-otc-02 #1). An active or paused one still does.
+ */
+export function copyFollowHoldsLeader(follow: CopyFollow): boolean {
+  const state = followRelationshipState(follow);
+  return state === 'ACTIVE' || state === 'PAUSED';
 }
 
 export function copyNewIntentFenced(state: CopyRelationshipState): boolean {
@@ -136,3 +144,4 @@ export function applyCopyLeave(follow: CopyFollow): CopyFollow {
   refuseIfDetached(followRelationshipState(follow), 'leave');
   return applyCopyDetach(follow);
 }
+export { COPY_CONTROL_DISPOSITIONS };

@@ -29,6 +29,11 @@ export interface MoneyDoorScenario {
   run(fetchImpl: typeof fetch): Promise<unknown>;
   /** Extra check on the final book, for rules the shape comparison cannot see (a hold left stranded). */
   invariant?(ledger: MemoryLedger): void | Promise<void>;
+  /**
+   * The test's time budget in ms, for a door whose `setup` books through a real database: every replay runs `setup` on
+   * a fresh book (2 + 2 × posts times), which can outrun vitest's 5 s default on a loaded runner. Unset: the default.
+   */
+  readonly timeoutMs?: number;
 }
 
 export interface SagaFailure {
@@ -36,7 +41,9 @@ export interface SagaFailure {
   readonly message: string;
 }
 
-const isPost = (input: string | URL | Request): boolean => new URL(String(input)).pathname === '/trpc/post';
+/** A booking call: a raw `post`, or a recipe named on the `postRecipe` door (which books the same way). */
+const POST_PATHS: readonly string[] = ['/trpc/post', '/trpc/postRecipe'];
+const isPost = (input: string | URL | Request): boolean => POST_PATHS.includes(new URL(String(input)).pathname);
 
 /** The whole book as keys and entries without account ids (those differ between fresh ledgers). */
 function shape(ledger: MemoryLedger): string[] {
@@ -102,7 +109,7 @@ export async function replayMoneyDoor(scenario: MoneyDoorScenario, newLedger: ()
   const clean = await freshBook(scenario, newLedger);
   await scenario.run(clean.healthy);
   const expected = shape(clean.ledger);
-  const posts = clean.calls.filter((c) => c.path === '/trpc/post').length;
+  const posts = clean.calls.filter((c) => POST_PATHS.includes(c.path)).length;
   if (posts === 0) return [{ replay: 'clean run', message: 'the door posted nothing to the ledger, so there is nothing to replay' }];
   await check('clean run', clean.ledger, expected);
 
@@ -130,9 +137,13 @@ export async function replayMoneyDoor(scenario: MoneyDoorScenario, newLedger: ()
 /** Registers the replays as vitest tests. One call per money door. */
 export function describeMoneyDoor(scenario: MoneyDoorScenario, newLedger: () => MemoryLedger): void {
   describe(`money door survives lost replies and retries — ${scenario.name}`, () => {
-    it('ends every replay with the book of one clean run', async () => {
-      const failures = await replayMoneyDoor(scenario, newLedger);
-      expect(failures.map((f) => `${f.replay}: ${f.message}`)).toEqual([]);
-    });
+    it(
+      'ends every replay with the book of one clean run',
+      async () => {
+        const failures = await replayMoneyDoor(scenario, newLedger);
+        expect(failures.map((f) => `${f.replay}: ${f.message}`)).toEqual([]);
+      },
+      scenario.timeoutMs,
+    );
   });
 }

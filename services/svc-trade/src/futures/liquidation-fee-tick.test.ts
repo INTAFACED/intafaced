@@ -24,7 +24,6 @@ import {
 } from '@intafaced/ledger-client';
 import { memoryAcceptedMarkStore } from './accepted-mark.js';
 import {
-  ABANDONED_PARKED,
   memoryLiquidationAttemptStore,
   runLiquidationTick,
   feeLeftoverCollateral,
@@ -33,7 +32,9 @@ import {
   type LiquidationTickDeps,
 } from './liquidation-tick.js';
 import { REALIZED_LOSS_REASON, reconcileRungsToLedger, type InsuranceCredit, type LedgerLossTx } from './liquidation-reconcile.js';
-import { decodeRungPlan, encodeRungPlan, memoryLiquidationRungStore, type RungPlan, type RungRowBook } from './liquidation-rungs.js';
+import { memoryLiquidationRungStore, type RungRowBook } from './liquidation-rungs.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
+import type { MemoryLedgerBook } from '@intafaced/ledger-client';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const AT = new Date('2026-08-12T14:00:00.000Z');
@@ -118,7 +119,7 @@ function harness(opts: { insurance?: Amount; pot?: Amount } = {}) {
     rungs,
     newRungId: () => `rung-${++n}`,
     acceptedMarks: memoryAcceptedMarkStore(),
-    ledger: {
+    ledger: tradeLedgerOver({
       async post(req) {
         await hooks.beforePost?.(req);
         // The real ledger refuses an insurance leg the fund cannot cover.
@@ -167,7 +168,7 @@ function harness(opts: { insurance?: Amount; pot?: Amount } = {}) {
       async getTxByKey() {
         throw new Error('getTxByKey is not exposed over the internal ledger API — query svc-ledger directly');
       },
-    } as LiquidationTickDeps['ledger'],
+    } as Pick<MemoryLedgerBook, 'post' | 'balance'>),
     now: () => AT,
     ladder: {
       depth: {

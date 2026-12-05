@@ -13,12 +13,12 @@
  *     `trade.buyback_in_flight`; it never resubmits;
  *   · after the engine: fills settle on the submit result or on the fill events, and the IOC remainder is released.
  */
-import { buybackOrderHoldAccount, formatAmount, parseAmount, recipes, type Amount } from '@intafaced/ledger-client';
-import { classifyHoldPostError } from '../hold-outcome.js';
+import { buybackOrderHoldAccount, formatAmount, parseAmount, type Amount, provesPostNotCommitted } from '@intafaced/ledger-client';
 import { orderIdFor } from '../ids.js';
 import { REGULAR_FEE_TIER } from '../fee-schedule.js';
 import { assertMarketOpen, assertNotional, assertPrice, assertQty, assertSettlementRails, assertTradable, holdFor } from '../risk.js';
-import { withLedgerAttribution } from '../auth-attribution.js';
+import { type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { withCallAttribution } from '../auth-attribution.js';
 import {
   BUYBACK_BOOK_UNREADABLE,
   BUYBACK_CONFLICT,
@@ -32,6 +32,7 @@ import {
 import { MM_MATCHING_ACCOUNT_ID } from '../../mm/fill-account.js';
 import { type EngineSubmitRequest } from '../matching-client.js';
 import { TradeError, type OrderRecord } from '../types.js';
+import { ORDER_FINAL, spotOrderMove, startSpotOrder } from '../order-status.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 
 export interface BuybackIocBuyInput {
@@ -53,8 +54,6 @@ export interface BuybackIocBuyResult {
   /** Quote the fills took from the hold. */
   readonly spent: Amount;
 }
-
-const TERMINAL = new Set<OrderRecord['status']>(['filled', 'cancelled', 'rejected', 'expired']);
 
 async function resultOf(svc: TradeServiceInternal, order: OrderRecord): Promise<BuybackIocBuyResult> {
   const rows = await svc.sql<Array<{ spent: string }>>`
@@ -92,7 +91,7 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
     if (existing.side !== 'buy' || existing.tif !== 'IOC' || existing.qty !== input.qty || existing.price !== input.price) {
       throw new TradeError(`buyback run ${clientOrderId} was already placed with another command`, BUYBACK_CONFLICT);
     }
-    if (!TERMINAL.has(existing.status)) {
+    if (!ORDER_FINAL[existing.status]) {
       throw new TradeError(`buyback run ${clientOrderId} is still settling (${existing.status})`, BUYBACK_IN_FLIGHT);
     }
     return resultOf(svc, existing);
@@ -132,58 +131,6 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
 
   const hold = holdFor(market, 'buy', input.price, input.qty);
   const attribution = buybackAttribution();
-
-  // ── 2b · THE INTENT ROW, before the hold, so the hold is never the orphan ─
-  const inserted = await svc.sql<Array<{ id: string }>>`
-    INSERT INTO trade.orders (
-      id, user_id, market_id, client_order_id, side, type, price, qty, status, tif,
-      hold_asset, hold_amount, fee_discount_bps, fee_tier, tier_volume, seeded, lifecycle_proof, session_id, api_key_id
-    ) VALUES (
-      ${orderId}, ${HOUSE_BUYBACK_USER_UUID}, ${market.id}, ${clientOrderId}, 'buy', 'limit',
-      ${formatAmount(input.price)}::numeric, ${formatAmount(input.qty)}::numeric, 'pending', 'IOC',
-      ${hold.assetId}, ${formatAmount(hold.amount)}::numeric, ${0}, ${REGULAR_FEE_TIER}, ${false}, ${false},
-      ${JSON.stringify(lifecycleProof)}::text::jsonb, ${attribution.sessionId}, ${attribution.apiKeyId}
-    )
-    ON CONFLICT (id) DO NOTHING
-    RETURNING id
-  `;
-  if (inserted.length === 0) {
-    throw new TradeError(`buyback run ${clientOrderId} is being placed by another call`, BUYBACK_IN_FLIGHT);
-  }
-
-  // ── 3 · THE HOLD: rewards engine → this order's house hold ────────────────
-  const holdPost = recipes.buybackOrderHold({ orderId, quoteAsset: hold.assetId, amount: hold.amount });
-  try {
-    await svc.ledger.post(withLedgerAttribution(holdPost, attribution));
-  } catch (err) {
-    const outcome = classifyHoldPostError(err);
-    if (outcome === 'refused' || outcome === 'unsent') {
-      // The ledger named a refusal, or the socket never connected: nothing committed, so the intent row goes.
-      await svc.sql`DELETE FROM trade.orders WHERE id = ${orderId} AND status = 'pending'`;
-      throw err;
-    }
-    // Unknown: a timeout can land after the hold is booked. The row stays `pending` and is never deleted here;
-    // reconcile reads the hold account after the in-flight bound and deletes or releases from what it finds.
-    let read: 'present' | 'absent' | 'unknown';
-    try {
-      read = (await svc.ledger.getTxByKey(holdPost.idempotencyKey)) ? 'present' : 'absent';
-    } catch {
-      read = 'unknown';
-    }
-    if (read !== 'present') {
-      throw new TradeError(`buyback run ${clientOrderId} hold outcome is unknown; the order is kept for reconcile`, 'trade.hold_unknown');
-    }
-  }
-  // The engine is only asked once the book holds exactly what this row says it holds.
-  const heldNow = (await svc.ledger.balance(buybackOrderHoldAccount(hold.assetId, orderId))).amount;
-  if (heldNow !== hold.amount) {
-    await svc.markRecoveryRequired(orderId, 'RECONCILIATION_REQUIRED');
-    throw new TradeError(
-      `buyback run ${clientOrderId} holds ${formatAmount(heldNow)} ${hold.assetId}, not the ${formatAmount(hold.amount)} its row names`,
-      BUYBACK_CONFLICT,
-    );
-  }
-
   const request: EngineSubmitRequest = {
     orderId,
     accountId: BUYBACK_MATCHING_ACCOUNT_ID,
@@ -194,6 +141,89 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
     tif: 'IOC',
     lifecycleProof,
   };
+
+  // ── 2b · THE INTENT ROW, before the hold, so the hold is never the orphan ─
+  const inserted = await svc.sql<Array<{ id: string }>>`
+    INSERT INTO trade.orders (
+      id, user_id, market_id, client_order_id, side, type, price, qty, status, tif,
+      hold_asset, hold_amount, fee_discount_bps, fee_tier, tier_volume, seeded, lifecycle_proof, engine_request, session_id, api_key_id
+    ) VALUES (
+      ${orderId}, ${HOUSE_BUYBACK_USER_UUID}, ${market.id}, ${clientOrderId}, 'buy', 'limit',
+      ${formatAmount(input.price)}::numeric, ${formatAmount(input.qty)}::numeric, ${startSpotOrder('live')}, 'IOC',
+      ${hold.assetId}, ${formatAmount(hold.amount)}::numeric, ${0}, ${REGULAR_FEE_TIER}, ${false}, ${false},
+      ${JSON.stringify(lifecycleProof)}::text::jsonb, ${JSON.stringify(request)}::text::jsonb, ${attribution.sessionId}, ${attribution.apiKeyId}
+    )
+    ON CONFLICT DO NOTHING
+    RETURNING id
+  `;
+  // No conflict target: the id and (user, market, run id) both name this one row (orderIdFor), and Postgres absorbs a
+  // racing clash only on the key a target names, so a target would let the loser raise 23505 on the other key.
+  if (inserted.length === 0) {
+    throw new TradeError(`buyback run ${clientOrderId} is being placed by another call`, BUYBACK_IN_FLIGHT);
+  }
+
+  // ── 3 · THE HOLD: rewards engine → this order's house hold ────────────────
+  const holdCall = {
+    recipe: 'buybackOrderHold',
+    input: { orderId, quoteAsset: hold.assetId, amount: formatAmount(hold.amount) },
+  } as const satisfies PostRecipeCall;
+  try {
+    await svc.ledger.postRecipe(withCallAttribution(holdCall, attribution));
+  } catch (err) {
+    if (provesPostNotCommitted(err)) {
+      // The only attempt was refused by name, or never connected: nothing committed, so the intent row goes.
+      await svc.sql`DELETE FROM trade.orders WHERE id = ${orderId} AND status = 'pending'`;
+      throw err;
+    }
+    // Unknown: a timeout or pre-key door refusal can land after an earlier attempt booked. Move to `hold_unknown`
+    // so the default hold-unknown sweep resolves `order.hold.buyback:<id>` after the in-flight bound.
+    await svc.sql`
+      UPDATE trade.orders SET status = ${spotOrderMove('hold_reply_lost', ['pending'])}, updated_at = now()
+       WHERE id = ${orderId} AND status = 'pending'
+    `;
+    const read = await svc.readHoldByKey({ id: orderId, userId: HOUSE_BUYBACK_USER_UUID });
+    if (read.status !== 'present') {
+      const wait = read.status === 'absent' ? await svc.holdUnknownWaitSeconds(orderId, read.readStartedAt) : null;
+      svc.noteHoldUnknown({
+        orderId,
+        resolution: 'still_unknown',
+        detail:
+          read.status === 'absent'
+            ? `order.hold.buyback read absent with ${wait}s of in-flight wait left; row kept`
+            : 'order.hold.buyback post outcome unknown and getTxByKey did not answer; row kept',
+      });
+      throw new TradeError(
+        read.status === 'absent'
+          ? `buyback run ${clientOrderId} hold outcome is unknown; wait ${wait} seconds before treating an absent hold as dead`
+          : `buyback run ${clientOrderId} hold outcome is unknown; the order is kept for recovery`,
+        'trade.hold_unknown',
+      );
+    }
+  }
+  // The engine is only asked once the book holds exactly what this row says it holds.
+  const heldNow = (await svc.ledger.balance(buybackOrderHoldAccount(hold.assetId, orderId))).amount;
+  if (heldNow !== hold.amount) {
+    const marked = await svc.sql`
+      UPDATE trade.orders
+         SET status = ${spotOrderMove('hold_mismatch', ['pending', 'hold_unknown'])},
+             recovery_reason = 'RECONCILIATION_REQUIRED',
+             reconciliation_key = ${`trade.order.reconcile:${orderId}:RECONCILIATION_REQUIRED`},
+             updated_at = now()
+       WHERE id = ${orderId}
+         AND status IN ('pending', 'hold_unknown')
+      RETURNING id
+    `;
+    if (marked.length === 0) {
+      const current = await svc.findOrder(orderId);
+      if (current && ORDER_FINAL[current.status]) return resultOf(svc, current);
+      throw new TradeError(`buyback run ${clientOrderId} is still settling (${current?.status ?? 'gone'})`, BUYBACK_IN_FLIGHT);
+    }
+    throw new TradeError(
+      `buyback run ${clientOrderId} holds ${formatAmount(heldNow)} ${hold.assetId}, not the ${formatAmount(hold.amount)} its row names`,
+      BUYBACK_CONFLICT,
+    );
+  }
+
   let settled: OrderRecord;
   try {
     settled = await svc.openAndSubmit(market, orderId, request);

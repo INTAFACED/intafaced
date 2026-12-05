@@ -2,7 +2,7 @@
 import { test, expect } from './journey.mjs';
 import { api, journeyState } from './stack.mjs';
 import { fundedTrader, signIn } from './desk.mjs';
-import { followOnScreen, leadFill, listLeader } from './copy.mjs';
+import { followOnScreen, listLeader, takeBest } from './copy.mjs';
 
 // J-copy-bots-otc-05, in the running app (docs/roadmap/journeys.json): manage my followers, my privacy and my lead
 // listing. One test per step, titled "J-copy-bots-otc-05 #<n>", run in order. #1 makes the start: a TEST lead the stack's
@@ -41,7 +41,15 @@ test(`${J} #1 removes a follower with open positions: refused until they close; 
   const follower = await fundedTrader(page, 'jcmf', '500');
   await signIn(page, follower);
   const followId = await followOnScreen(page, follower, leadRef, { perOrder: '50', total: '200', fixed: '20' });
-  await leadFill(lead, 'buy', '0.001', `${J}-1-${tag}`);
+  await takeBest(lead, 'buy', '0.001', `${J}-1-${tag}`);
+  // The copy driver places the follower's copy on its next sweep: read until the copied position is open.
+  const positions = `/api/trade/trpc/copy.copiedPositions?input=${encodeURIComponent(JSON.stringify({ followId }))}`;
+  await expect
+    .poll(async () => ((await (await api(follower)).get(positions)).body?.result?.data?.positions ?? []).some((p) => p.status === 'open'), {
+      timeout: 60_000,
+      message: "the lead's buy was never copied into an open position for the follower",
+    })
+    .toBe(true);
   run.reset({ tag, lead, leadRef, follower, followId });
   const panel = await leadDesk(page, 'Followers');
   await panel

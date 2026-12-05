@@ -81,4 +81,23 @@ export const protocolVenueWalletAuthorizedOutputSchema = z.object({
   expiresAt: z.string(),
 });
 
+/** Service-only check (svc-trade -> svc-protocol) before preparing or first-submitting a signed venue action. */
+export const protocolVenueWalletCheckInputSchema = z.object({
+  userId: z.string().uuid(),
+  address,
+});
+export const protocolVenueWalletCheckOutputSchema = z.object({
+  address: z.string(),
+  live: z.literal(true),
+  /** ISO expiry of the venue-wallet connection, or null when the wallet is the person's own recorded embedded wallet. */
+  expiresAt: z.string().nullable(),
+});
+
+/** Service-only wallet sanctions screen (svc-trade -> svc-protocol) for a withdrawal destination address. */
+export const protocolVenueWalletScreenInputSchema = z.object({ address });
+export const protocolVenueWalletScreenOutputSchema = z.object({
+  address: z.string(),
+  clear: z.literal(true),
+});
+
 export type ProtocolVenueWalletConnection = z.infer<typeof protocolVenueWalletConnectionSchema>;

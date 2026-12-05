@@ -20,6 +20,7 @@ import {
   TEST_GLOBAL_RULE,
   TEST_TIER,
 } from './control.testkit.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 /** Dual-control configuration changes. TEST VALUES throughout. */
 describe('dual-control configuration changes', () => {
@@ -39,7 +40,7 @@ describe('dual-control configuration changes', () => {
 
   beforeEach(async () => {
     await resetControl(sql);
-    const pay = new PayService(sql, new MemoryLedger(), new RailRegistry([]), {});
+    const pay = new PayService(sql, payLedgerOver(new MemoryLedger()), new RailRegistry([]), {});
     merchantId = (await pay.createMerchant({ userId: OWNER_A, pricing: { feeBps: 0 } })).id;
   }, 30_000);
 
@@ -277,7 +278,7 @@ describe('dual-control configuration changes', () => {
     const merchantTarget = (id: string, change: Record<string, unknown>) => ({ scope: 'merchant', merchantId: id, change }) as never;
 
     beforeEach(async () => {
-      const pay = new PayService(sql, new MemoryLedger(), new RailRegistry([]), {});
+      const pay = new PayService(sql, payLedgerOver(new MemoryLedger()), new RailRegistry([]), {});
       otherMerchantId = (await pay.createMerchant({ userId: OWNER_B, pricing: { feeBps: 0 } })).id;
       await applyChange(changes, sql, tierTarget);
     }, 30_000);

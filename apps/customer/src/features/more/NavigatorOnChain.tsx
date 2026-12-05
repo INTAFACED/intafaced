@@ -1,26 +1,34 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import {
-  NAVIGATOR_ONCHAIN_TEST_CHAIN_ID,
-  navigatorOnchainBindingReadSchema,
-  navigatorOnchainBindingSchema,
-  navigatorOnchainSignerSchema,
-  type NavigatorOnchainBinding,
-} from '@intafaced/contracts/agents-onchain';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { NAVIGATOR_ONCHAIN_TEST_CHAIN_ID, type NavigatorOnchainBinding } from '@intafaced/contracts/agents-onchain';
 import type { ProtocolSessionKey, ProtocolSessionsList } from '@intafaced/contracts/protocol-sessions';
-import { Button, Failure, Field } from '../../shared/ui';
+import { Button, Field, Select, Tag } from '@intafaced/ui/lit';
 import { useResource } from '../../shared/resource';
+import { useMounted, useTimeout, useWhenSet } from '../../shared/outside';
 import { ServiceOffNotice } from '../../shared/service-off';
-import { useApi } from '../session/session';
-import { createProtocolApi, type ProtocolApi, type RepresentationStatus } from '../protocol/api';
-import { REGION_BLOCKED_CODE } from '../protocol/region';
-import { WALLET_SECTIONS } from '../protocol/routes';
-import { formatUnits } from '../protocol/swap/swap-math';
-import { isFactoryUnset } from '../protocol/wallet/AccountsPanel';
-import { RepresentationPanel } from '../protocol/wallet/RepresentationPanel';
-import { toWei, utcTime } from '../protocol/wallet/SessionKeysPanel';
-import { useWallet, waitMined, WalletProvider } from '../protocol/wallet/WalletProvider';
-import { Select } from './common';
+import { useApi } from '../session';
+import {
+  createProtocolApi,
+  type ProtocolApi,
+  type RepresentationStatus,
+  isRegionBlocked,
+  WALLET_SECTIONS,
+  formatUnits,
+  isFactoryUnset,
+  RepresentationPanel,
+  toWei,
+  utcTime,
+  useWallet,
+  waitMined,
+  WalletProvider,
+} from '../protocol';
 import { navigatorOnchainCopy } from './navigator-onchain-copy';
+import { FailureNote } from './volt-parts';
+import {
+  AGENTS_NAVIGATOR_ONCHAIN_SIGNER,
+  AGENTS_NAVIGATOR_ONCHAIN_BIND,
+  AGENTS_NAVIGATOR_ONCHAIN_BINDING,
+  AGENTS_NAVIGATOR_ONCHAIN_REVOKE,
+} from '@intafaced/contracts/agents-navigator-procedures';
 
 type T = ReturnType<typeof navigatorOnchainCopy.forLocale>['t'];
 type Agents = ReturnType<typeof useApi>;
@@ -32,7 +40,7 @@ const FOLLOW_MS = 120_000;
 const CATCH_UP_EVERY_MS = 1_000;
 const CATCH_UP_READS = 30;
 /** The choices of expiry, in seconds. The longest stays 5 minutes under the 30-day limit, so a clock a little ahead of the chain's is never refused. */
-export const EXPIRY_SECONDS = { '1h': 3_600, '1d': 86_400, '7d': 604_800, '30d': 2_592_000 - 300 } as const;
+const EXPIRY_SECONDS = { '1h': 3_600, '1d': 86_400, '7d': 604_800, '30d': 2_592_000 - 300 } as const;
 type Expiry = keyof typeof EXPIRY_SECONDS;
 /** Allowlist codes the signer read can answer with, drawn by the shared service-off notice. */
 const SERVICE_OFF = ['rail.crypto', 'audit.external'] as const;
@@ -48,7 +56,7 @@ export function keyStatus(binding: NavigatorOnchainBinding, key: ProtocolSession
 }
 
 /** True when the key on the chain carries exactly the scope, cap and expiry the binding recorded. */
-export function sameGrant(binding: NavigatorOnchainBinding, key: ProtocolSessionKey): boolean {
+function sameGrant(binding: NavigatorOnchainBinding, key: ProtocolSessionKey): boolean {
   const same = (a: readonly string[], b: readonly string[]) =>
     a.length === b.length && a.every((entry) => b.some((other) => other.toLowerCase() === entry.toLowerCase()));
   return (
@@ -77,9 +85,9 @@ function OnChainPanel() {
   const wallet = useWallet();
   const connected = wallet.status === 'connected' && wallet.address !== null;
   return (
-    <section aria-label={t('title')} className="navigator-onchain">
+    <section aria-label={t('title')} className="lt-stack">
       <h4>{t('title')}</h4>
-      <p className="muted">{t('intro')}</p>
+      <p className="lt-muted">{t('intro')}</p>
       <p role="note">
         <strong>{t('ceiling')}</strong> {t('ceilingRule')}
       </p>
@@ -103,17 +111,17 @@ function OnChainSigner({ owner, chainId }: { owner: string; chainId: number }) {
   const agents = useApi();
   const protocol = useMemo(() => createProtocolApi(agents), [agents]);
   const signer = useResource(
-    (signal) => agents.query('agents', 'navigator.onchain.signer', { chainId }, navigatorOnchainSignerSchema, { signal }),
+    (signal) => agents.call(AGENTS_NAVIGATOR_ONCHAIN_SIGNER, { chainId }, { signal }),
     `navigator-onchain:signer:${chainId}`,
   );
   const account = useResource((signal) => protocol.predictAccount(owner, signal), `navigator-onchain:account:${owner.toLowerCase()}`);
   const testnet = chainId === NAVIGATOR_ONCHAIN_TEST_CHAIN_ID;
   const label = testnet ? (
     <p>
-      <span className="pill" data-network="testnet">
+      <Tag tone="neutral" data-network="testnet">
         {t('testnet')}
-      </span>{' '}
-      <span className="muted">{t('testnetNote')}</span>
+      </Tag>{' '}
+      <span className="lt-muted">{t('testnetNote')}</span>
     </p>
   ) : null;
   if (signer.resource.status === 'loading' || account.resource.status === 'loading')
@@ -129,7 +137,7 @@ function OnChainSigner({ owner, chainId }: { owner: string; chainId: number }) {
     return (
       <>
         {label}
-        {off ? <ServiceOffNotice code={off} action={t('actionGrant')} /> : <Failure result={failure} retry={signer.reload} />}
+        {off ? <ServiceOffNotice code={off} action={t('actionGrant')} /> : <FailureNote result={failure} retry={signer.reload} />}
       </>
     );
   }
@@ -140,7 +148,7 @@ function OnChainSigner({ owner, chainId }: { owner: string; chainId: number }) {
         {isFactoryUnset(account.resource.failure.message) ? (
           <p role="status">{t('factoryUnset')}</p>
         ) : (
-          <Failure result={account.resource.failure} retry={account.reload} />
+          <FailureNote result={account.resource.failure} retry={account.reload} />
         )}
       </>
     );
@@ -194,21 +202,26 @@ function OnChainControls({
 }) {
   const { t } = navigatorOnchainCopy.useCopy();
   const wallet = useWallet();
-  const bindingRead = useResource(
-    (signal) => agents.query('agents', 'navigator.onchain.binding', { chainId, account }, navigatorOnchainBindingReadSchema, { signal }),
-    `navigator-onchain:binding:${chainId}:${account.toLowerCase()}`,
-  );
-  const chainRead = useResource((signal) => protocol.sessionsList(account, signal), `navigator-onchain:sessions:${account.toLowerCase()}`);
-  const deployments = useResource((signal) => protocol.deploymentsList(chainId, signal), `navigator-onchain:deployments:${chainId}`);
   // A reload keeps the last reads, so the key never blinks out while the chain is read again.
   const [binding, setBinding] = useState<NavigatorOnchainBinding | null | undefined>(undefined);
   const [chain, setChain] = useState<ProtocolSessionsList | null>(null);
-  useEffect(() => {
-    if (bindingRead.resource.status === 'ready') setBinding(bindingRead.resource.data.binding);
-  }, [bindingRead.resource]);
-  useEffect(() => {
-    if (chainRead.resource.status === 'ready') setChain(chainRead.resource.data);
-  }, [chainRead.resource]);
+  const bindingRead = useResource(
+    (signal) =>
+      agents.call(AGENTS_NAVIGATOR_ONCHAIN_BINDING, { chainId, account }, { signal }).then((read) => {
+        if (read.ok && !signal.aborted) setBinding(read.data.binding);
+        return read;
+      }),
+    `navigator-onchain:binding:${chainId}:${account.toLowerCase()}`,
+  );
+  const chainRead = useResource(
+    (signal) =>
+      protocol.sessionsList(account, signal).then((read) => {
+        if (read.ok && !signal.aborted) setChain(read.data);
+        return read;
+      }),
+    `navigator-onchain:sessions:${account.toLowerCase()}`,
+  );
+  const deployments = useResource((signal) => protocol.deploymentsList(chainId, signal), `navigator-onchain:deployments:${chainId}`);
 
   const [cap, setCap] = useState('');
   const [calls, setCalls] = useState('');
@@ -232,15 +245,13 @@ function OnChainControls({
   const status = binding ? keyStatus(binding, key) : null;
 
   // A revoke asked but not signed (after a reload, say) offers its unsigned call again.
-  useEffect(() => {
-    if (status !== 'revoking' || call || pending || busy) return;
+  useWhenSet(status === 'revoking' ? status : null, () => {
+    if (call || pending || busy) return;
     void (async () => {
       const built = await protocol.buildSessionRevoke({ account, sessionKey: signer });
       if (built.ok) setCall({ kind: 'revoke', to: built.data.to, data: built.data.data });
     })();
-    // Builds once per revoking read.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status]);
+  });
 
   async function prepare(event: FormEvent) {
     event.preventDefault();
@@ -274,20 +285,15 @@ function OnChainControls({
         return setFormProblem(
           /may never be granted/.test(built.message) ? t('refusedPower') : t('refusedScope', { reason: built.message }),
         );
-      const bound = await agents.mutate(
-        'agents',
-        'navigator.onchain.bind',
-        {
-          chainId,
-          account,
-          specHash: built.data.specHash,
-          spendLimitWei: spec.spendLimitWei,
-          validUntil: built.data.validUntil,
-          targets: spec.targets,
-          selectors: spec.selectors,
-        },
-        navigatorOnchainBindingSchema,
-      );
+      const bound = await agents.call(AGENTS_NAVIGATOR_ONCHAIN_BIND, {
+        chainId,
+        account,
+        specHash: built.data.specHash,
+        spendLimitWei: spec.spendLimitWei,
+        validUntil: built.data.validUntil,
+        targets: spec.targets,
+        selectors: spec.selectors,
+      });
       if (!bound.ok) return setFormProblem(t('notRecorded', { reason: bound.message }));
       setBinding(bound.data);
       setCall({ kind: 'grant', to: built.data.to, data: built.data.data });
@@ -301,7 +307,7 @@ function OnChainControls({
     setNotice(null);
     setBusy(true);
     try {
-      const asked = await agents.mutate('agents', 'navigator.onchain.revoke', { chainId, account }, navigatorOnchainBindingSchema);
+      const asked = await agents.call(AGENTS_NAVIGATOR_ONCHAIN_REVOKE, { chainId, account });
       if (!asked.ok) return setProblem(asked.message);
       setBinding(asked.data);
       const built = await protocol.buildSessionRevoke({ account, sessionKey: signer });
@@ -322,7 +328,7 @@ function OnChainControls({
       if (!gate.ok)
         return setProblem(
           t(
-            gate.code === REGION_BLOCKED_CODE
+            isRegionBlocked(gate.code)
               ? 'refused_region'
               : gate.code === 'compliance.representation_unset'
                 ? 'refused_representation_unset'
@@ -354,65 +360,61 @@ function OnChainControls({
       });
       if (result.status !== 'sent') return setProblem(result.status === 'rejected' ? t('rejected') : result.message);
       setCatchUp(0);
-      setPending({ kind: current.kind, hash: result.hashes[result.hashes.length - 1]! });
+      const hash = result.hashes[result.hashes.length - 1]!;
+      followed.current = hash;
+      setPending({ kind: current.kind, hash });
+      void follow(hash);
     } finally {
       setBusy(false);
     }
   }
 
   // A sent call is followed until it is mined; then the chain is read again until its block reaches the call's.
-  useEffect(() => {
-    const hash = pending?.hash;
-    if (!hash || pending.minedAt !== undefined) return;
-    let stopped = false;
-    void (async () => {
-      const mined = await waitMined(
-        (receipt) => wallet.read('eth_getTransactionReceipt', [receipt]),
-        hash,
-        FOLLOW_MS,
-        () => stopped,
-      );
-      if (stopped) return;
-      if (mined.status !== 'success') {
-        setPending(null);
-        return setProblem(t(mined.status === 'timeout' ? 'notMined' : 'reverted'));
-      }
-      const minedAt = mined.blockNumber ?? BigInt(String(await wallet.read('eth_blockNumber', [])));
-      if (stopped) return;
-      setPending((now) => (now?.hash === hash ? { ...now, minedAt } : now));
-      chainRead.reload();
-    })();
-    return () => {
-      stopped = true;
-    };
-    // Follows one call by its hash.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending?.hash]);
+  const shown = useMounted(true);
+  const followed = useRef<string | undefined>(undefined);
+  followed.current = pending?.hash;
+  async function follow(hash: string) {
+    const stopped = () => !shown.current || followed.current !== hash;
+    const mined = await waitMined((receipt) => wallet.read('eth_getTransactionReceipt', [receipt]), hash, FOLLOW_MS, stopped);
+    if (stopped()) return;
+    if (mined.status !== 'success') {
+      setPending(null);
+      return setProblem(t(mined.status === 'timeout' ? 'notMined' : 'reverted'));
+    }
+    const minedAt = mined.blockNumber ?? BigInt(String(await wallet.read('eth_blockNumber', [])));
+    if (stopped()) return;
+    setPending((now) => (now?.hash === hash ? { ...now, minedAt } : now));
+    chainRead.reload();
+  }
 
-  useEffect(() => {
-    if (pending?.minedAt === undefined) return;
+  const minedAt = pending?.minedAt;
+  if (pending && minedAt !== undefined) {
     if (chainRead.resource.status === 'failed') {
       setPending(null);
-      return setProblem(t('notRead'));
-    }
-    if (chainRead.resource.status !== 'ready') return;
-    if (BigInt(chainRead.resource.data.blockNumber) >= pending.minedAt) {
+      setProblem(t('notRead'));
+    } else if (chainRead.resource.status === 'ready' && BigInt(chainRead.resource.data.blockNumber) >= minedAt) {
       setNotice(t(pending.kind === 'grant' ? 'done_grant' : 'done_revoke'));
       setCall(null);
       bindingRead.reload();
-      return setPending(null);
-    }
-    if (catchUp >= CATCH_UP_READS) {
       setPending(null);
-      return setProblem(t('notRead'));
+    } else if (chainRead.resource.status === 'ready' && catchUp >= CATCH_UP_READS) {
+      setPending(null);
+      setProblem(t('notRead'));
     }
-    const timer = setTimeout(() => {
+  }
+  const lagging =
+    minedAt !== undefined &&
+    chainRead.resource.status === 'ready' &&
+    BigInt(chainRead.resource.data.blockNumber) < minedAt &&
+    catchUp < CATCH_UP_READS;
+  useTimeout(
+    () => {
       setCatchUp((count) => count + 1);
       chainRead.reload();
-    }, CATCH_UP_EVERY_MS);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending?.minedAt, chainRead.resource.status, catchUp]);
+    },
+    lagging ? CATCH_UP_EVERY_MS : null,
+    `${String(minedAt)}:${chainRead.resource.status}:${catchUp}`,
+  );
 
   const locked = busy || pending !== null;
   return (
@@ -432,12 +434,13 @@ function OnChainControls({
           }}
         />
       )}
-      <p className="muted numeric">{t('signer', { address: signer })}</p>
-      <p className="muted numeric">{t('account', { address: account })}</p>
-      <form aria-label={t('formLabel')} className="protocol-quote" onSubmit={(event) => void prepare(event)} noValidate>
+      <p className="lt-muted lt-num">{t('signer', { address: signer })}</p>
+      <p className="lt-muted lt-num">{t('account', { address: account })}</p>
+      <form aria-label={t('formLabel')} className="lt-stack" onSubmit={(event) => void prepare(event)} noValidate>
+        {/* The old kit's field until the kit has one whose label holds its input, as navigator-onchain.dom.test.tsx reads it. */}
         <Field label={t('capLabel')} hint={t('capHint')} inputMode="decimal" value={cap} onChange={(event) => setCap(event.target.value)} />
         <Field label={t('callsLabel')} hint={t('callsHint')} value={calls} onChange={(event) => setCalls(event.target.value)} />
-        <p className="muted numeric">
+        <p className="lt-muted lt-num">
           {router
             ? t('defaultCall', { selector: NAVIGATOR_DEFAULT_SELECTOR, router })
             : deployments.resource.status === 'loading'
@@ -457,39 +460,39 @@ function OnChainControls({
           ]}
         />
         {formProblem && <p role="alert">{formProblem}</p>}
-        <div className="actions">
-          <Button type="submit" disabled={locked}>
+        <div className="lt-actions">
+          <Button type="submit" tone="primary" disabled={locked}>
             {t('prepare')}
           </Button>
         </div>
       </form>
       {binding && status && <KeyFacts t={t} binding={binding} chain={chain} chainKey={key} status={status} />}
-      {chainRead.resource.status === 'failed' && <Failure result={chainRead.resource.failure} retry={chainRead.reload} />}
+      {chainRead.resource.status === 'failed' && <FailureNote result={chainRead.resource.failure} retry={chainRead.reload} />}
       {binding && (status === 'active' || status === 'later' || status === 'revoking') && (
-        <div className="actions">
-          <Button variant="secondary" disabled={locked} onClick={() => void revoke()}>
+        <div className="lt-actions">
+          <Button tone="secondary" disabled={locked} onClick={() => void revoke()}>
             {t('revoke')}
           </Button>{' '}
-          <span className="muted">{t('revokeNote')}</span>
+          <span className="lt-muted">{t('revokeNote')}</span>
         </div>
       )}
       {call && (
-        <div className="navigator-onchain-call">
+        <div className="lt-stack">
           <h5>{t('callTitle')}</h5>
           <p>{t(call.kind === 'grant' ? 'callGrant' : 'callRevoke')}</p>
           <dl>
             <dt>{t('callTo')}</dt>
-            <dd className="numeric">
+            <dd className="lt-num">
               <code lang="zxx">{call.to}</code>
             </dd>
             <dt>{t('callData')}</dt>
-            <dd className="numeric">
-              <code data-testid="unsigned-call" lang="zxx" className="navigator-onchain-data">
+            <dd className="lt-num">
+              <code data-testid="unsigned-call" lang="zxx" className="lt-wrap">
                 {call.data}
               </code>
             </dd>
           </dl>
-          <Button disabled={locked} onClick={() => void sign(call)}>
+          <Button tone="primary" disabled={locked} onClick={() => void sign(call)}>
             {t('sign')}
           </Button>
         </div>
@@ -518,19 +521,19 @@ function KeyFacts({
   const source = chainKey ?? binding;
   const prepared = chainKey ? '' : ` (${t('preparedOnly')})`;
   return (
-    <div className="navigator-onchain-key">
+    <div className="lt-stack">
       <h5>{t('bindingTitle')}</h5>
       <dl>
         <dt>{t('termScope')}</dt>
-        <dd className="numeric">{t('scope', { selectors: source.selectors.join(', '), targets: source.targets.join(', ') }) + prepared}</dd>
+        <dd className="lt-num">{t('scope', { selectors: source.selectors.join(', '), targets: source.targets.join(', ') }) + prepared}</dd>
         <dt>{t('termExpiry')}</dt>
-        <dd className="numeric">{utcTime(new Date(source.validUntil * 1000).toISOString()) + prepared}</dd>
+        <dd className="lt-num">{utcTime(new Date(source.validUntil * 1000).toISOString()) + prepared}</dd>
         <dt>{t('termStatus')}</dt>
         <dd>
           <span data-testid="binding-status">{t(`status_${status}`)}</span>
         </dd>
         <dt>{t('termSpent')}</dt>
-        <dd className="numeric">
+        <dd className="lt-num">
           {t('spent', {
             spent: chainKey ? formatUnits(BigInt(chainKey.spentWei), 18, 18) : '0',
             cap: formatUnits(BigInt(source.spendLimitWei), 18, 18),
@@ -538,7 +541,7 @@ function KeyFacts({
         </dd>
       </dl>
       {chainKey && !sameGrant(binding, chainKey) && <p role="note">{t('otherScope')}</p>}
-      {chain && <p className="muted">{t('asOf', { block: chain.blockNumber, time: utcTime(chain.blockTime) })}</p>}
+      {chain && <p className="lt-muted">{t('asOf', { block: chain.blockNumber, time: utcTime(chain.blockTime) })}</p>}
     </div>
   );
 }

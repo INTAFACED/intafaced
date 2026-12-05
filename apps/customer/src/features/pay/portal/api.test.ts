@@ -11,7 +11,7 @@ function harness(reply: (call: Call) => { status?: number; body: unknown }) {
     calls.push(call);
     const { status = 200, body } = reply(call);
     return new Response(JSON.stringify(body), { status });
-  }) as unknown as typeof fetch;
+  }) as typeof fetch;
   const api = createApiClient({ fetch: fetcher });
   return { calls, portal: createPortalApi(api, 'user-1') };
 }
@@ -23,7 +23,7 @@ const input = (url: string) => JSON.parse(decodeURIComponent(url.split('?input='
 describe('portal api', () => {
   it('never sends a merchant id on the operations pages: the server derives it from the session', async () => {
     const { calls, portal } = harness(() => ok({ items: [], nextCursor: null }));
-    await portal.disputes(undefined, '');
+    await portal.disputePage({}, undefined);
     await portal.customers(undefined, 'acme');
     await portal.teamList(undefined, '');
     await portal.exportsList(undefined, '', '');
@@ -40,7 +40,7 @@ describe('portal api', () => {
 
   it('asks for a limited page and hands the opaque cursor back untouched', async () => {
     const { calls, portal } = harness(() => ok({ items: [], nextCursor: null }));
-    await portal.disputes('opaque-cursor==', 'open');
+    await portal.disputePage({ status: 'open' }, 'opaque-cursor==');
     expect(input(calls[0]!.url)).toEqual({ limit: 25, cursor: 'opaque-cursor==', status: 'open' });
   });
 
@@ -82,8 +82,8 @@ describe('portal api', () => {
 
   it('refuses without a session before any request leaves', async () => {
     const calls: unknown[] = [];
-    const api = createApiClient({ fetch: (async (...a: unknown[]) => (calls.push(a), new Response('{}'))) as unknown as typeof fetch });
-    const result = await createPortalApi(api, null).disputes(undefined, '');
+    const api = createApiClient({ fetch: (async (...a: unknown[]) => (calls.push(a), new Response('{}'))) as typeof fetch });
+    const result = await createPortalApi(api, null).disputePage({}, undefined);
     expect(result.ok).toBe(false);
     expect(calls).toEqual([]);
     if (!result.ok) expect(refusalText(result)).toMatch(/sign in/i);

@@ -1,15 +1,11 @@
 import { TRPCError } from '@trpc/server';
 import {
-  publicProcedure,
-  scopedProcedure,
   supportHelpCentreChangeListSchema,
   supportHelpCentreChangesInputSchema,
   supportHelpCentreLanguageInputSchema,
   supportHelpCentreLanguageSchema,
   supportHelpCentreSchema,
   supportHelpCentreSetInputSchema,
-  supportHelpCentreTranslationListInputSchema,
-  supportHelpCentreTranslationListSchema,
   supportHelpCentreTranslationSchema,
   supportHelpCentreTranslationSetInputSchema,
   SUPPORT_HELP_CENTRE_REVISION_STALE,
@@ -18,8 +14,20 @@ import {
   SUPPORT_HELP_CENTRE_LIST_LIMIT_UNSET,
   SUPPORT_HELP_CENTRE_IDEMPOTENCY_CONFLICT,
   SUPPORT_HELP_CENTRE_OFF,
-} from '@intafaced/contracts';
+  supportHelpCentreSetKey,
+  supportHelpCentreTranslationKey,
+} from '@intafaced/contracts/support-help-centre';
+import {
+  SUPPORT_HELP_CENTRE_SET_ACTION,
+  SUPPORT_HELP_CENTRE_TRANSLATION_SET_ACTION,
+  supportHelpCentreSetPayloadHash,
+  supportHelpCentreTranslationSetPayloadHash,
+} from '@intafaced/contracts/support-settings-approval';
+import { publicProcedure, scopedProcedure } from '@intafaced/contracts/trpc';
+import { mountRecord } from '@intafaced/contracts/procedure-mount';
+import { SUPPORT_DESK_HELP_CENTRE_TRANSLATIONS, SUPPORT_HELP_CENTRE } from '@intafaced/contracts/support-desk-settings-procedures';
 import type { Principal } from '@intafaced/auth';
+import { consumeSupportApproval, unwiredApprovalConsumer, type ActionApprovalConsumer } from './action-approval-consume.js';
 import {
   HelpCentreConflictError,
   HelpCentreInvalidError,
@@ -30,32 +38,46 @@ import {
   helpCentreChangesOf,
   type HelpCentreBook,
 } from './help-centre.js';
+import { supportRefusal } from './record-refusal.js';
 import { kbViewerOf, requireSupportOps, type SupportService } from './support-service.js';
 import { userCopy } from './user-copy.js';
 
 /**
  * `helpCentre` is the public read (SP-help-centre-03): a signed-out visitor reads it, and a blank switch is `null`,
- * not on and not off. `setHelpCentre` is the lead write. `helpCentreLanguage` refuses `support.languages_unset` when
- * a reader names a language and the owner has offered none. The settings scope `support:admin` does not exist yet;
- * until it lands a staff lead is the existing control for desk configuration.
+ * not on and not off. `setHelpCentre` and `setHelpCentreTranslation` are lead writes consuming a second-person
+ * identity action approval (until `support:admin` exists). `helpCentreLanguage` refuses `support.languages_unset` when
+ * a reader names a language and the owner has offered none.
  */
-export function helpCentreProcedures(book: HelpCentreBook, support: Pick<SupportService, 'listStaff'>) {
+export function helpCentreProcedures(
+  book: HelpCentreBook,
+  support: Pick<SupportService, 'listStaff'>,
+  approvals: ActionApprovalConsumer = unwiredApprovalConsumer(),
+) {
   return {
-    helpCentre: publicProcedure.output(supportHelpCentreSchema).query(() => book.get()),
+    helpCentre: mountRecord(SUPPORT_HELP_CENTRE, () => book.get(), supportRefusal),
 
     setHelpCentre: scopedProcedure('support:ops')
       .input(supportHelpCentreSetInputSchema)
       .output(supportHelpCentreSchema)
       .mutation(async ({ ctx, input }) => {
-        requireSupportOps(ctx.principal!);
-        await requireLead(support, ctx.principal!.userId);
+        requireSupportOps(ctx.principal);
+        const actorId = ctx.principal.userId;
+        await requireLead(support, actorId);
+        const approval = await consumeSupportApproval(approvals, {
+          input,
+          actionType: SUPPORT_HELP_CENTRE_SET_ACTION,
+          payloadHash: supportHelpCentreSetPayloadHash(input),
+          requestId: supportHelpCentreSetKey(input.expectedRevision),
+          actorId,
+        });
         try {
           return await book.set({
             changes: helpCentreChangesOf(input),
             expectedRevision: input.expectedRevision,
-            by: ctx.principal!.userId,
+            by: actorId,
             reason: input.reason,
             at: new Date().toISOString(),
+            approval,
           });
         } catch (err) {
           throw mapHelpCentre(err);
@@ -77,33 +99,42 @@ export function helpCentreProcedures(book: HelpCentreBook, support: Pick<Support
       .input(supportHelpCentreTranslationSetInputSchema)
       .output(supportHelpCentreTranslationSchema)
       .mutation(async ({ ctx, input }) => {
-        requireSupportOps(ctx.principal!);
-        await requireLead(support, ctx.principal!.userId);
+        requireSupportOps(ctx.principal);
+        const actorId = ctx.principal.userId;
+        await requireLead(support, actorId);
+        const approval = await consumeSupportApproval(approvals, {
+          input,
+          actionType: SUPPORT_HELP_CENTRE_TRANSLATION_SET_ACTION,
+          payloadHash: supportHelpCentreTranslationSetPayloadHash(input),
+          requestId: supportHelpCentreTranslationKey(input),
+          actorId,
+        });
         try {
-          return await book.setTranslation({ ...input, by: ctx.principal!.userId, at: new Date().toISOString() });
+          return await book.setTranslation({ ...input, by: actorId, at: new Date().toISOString(), approval });
         } catch (err) {
           throw mapHelpCentre(err);
         }
       }),
 
-    helpCentreTranslations: scopedProcedure('support:ops')
-      .input(supportHelpCentreTranslationListInputSchema)
-      .output(supportHelpCentreTranslationListSchema)
-      .query(async ({ ctx, input }) => {
-        requireSupportOps(ctx.principal!);
+    helpCentreTranslations: mountRecord(
+      SUPPORT_DESK_HELP_CENTRE_TRANSLATIONS,
+      async ({ ctx, input }) => {
+        requireSupportOps(ctx.principal);
         try {
           return await book.listTranslations(input.limit);
         } catch (err) {
           throw mapHelpCentre(err);
         }
-      }),
+      },
+      supportRefusal,
+    ),
 
     /** The settings change log, newest first: revision, who, why, when, before and after. A blank page size refuses. */
     helpCentreChanges: scopedProcedure('support:ops')
       .input(supportHelpCentreChangesInputSchema)
       .output(supportHelpCentreChangeListSchema)
       .query(async ({ ctx, input }) => {
-        requireSupportOps(ctx.principal!);
+        requireSupportOps(ctx.principal);
         try {
           return await book.listChanges(input.limit);
         } catch (err) {

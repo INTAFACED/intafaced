@@ -43,6 +43,8 @@ export type AffiliatePayoutRefuseCode =
   | 'affiliate.payout.self_referral'
   /** Operator froze the beneficiary after accrual. */
   | 'affiliate.payout.beneficiary_frozen'
+  /** The beneficiary's account is frozen, closed, archived or unknown: it takes no credit. */
+  | 'affiliate.payout.beneficiary_cannot_receive'
   /** Fan-out spans more than one asset — sum-to-zero is per asset. */
   | 'affiliate.payout.mixed_asset'
   /**
@@ -62,6 +64,10 @@ export type AffiliatePayoutRefuseCode =
   | 'affiliate.payout.ledger_unwired'
   /** No freeze service wired — the frozen set is unknown, so no plan or payment is made. */
   | 'affiliate.payout.freeze_unwired'
+  /** Original payout idempotency key already booked a different movement (e.g. changed amount/payload). */
+  | 'affiliate.payout.idempotency_conflict'
+  /** Lost acknowledgement or unverified/mismatched ledger receipt — outcome unknown, never reported paid. */
+  | 'affiliate.payout.outcome_unknown'
   | 'affiliate.payout.invalid';
 
 /**

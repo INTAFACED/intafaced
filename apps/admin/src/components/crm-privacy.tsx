@@ -1,5 +1,8 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useLeaveGuard } from '@/lib/hooks/use-leave-guard';
+import { useMounted } from '@/lib/hooks/use-outside';
+import { useResource } from '@/lib/hooks/use-resource';
 import type {
   crmErasurePreviewSchema,
   crmErasureStatusSchema,
@@ -21,7 +24,7 @@ type RetentionStatus = (typeof crmRetentionStatusSchema)['_output'];
 type RetentionReview = (typeof crmRetentionReviewSchema)['_output'];
 type RetentionReviewDraft = Omit<(typeof crmRetentionReviewInputSchema)['_output'], 'requestId'>;
 export type PendingRetentionReview = { inputKey: string; body: string };
-export class RetentionReviewRefused extends Error {}
+class RetentionReviewRefused extends Error {}
 export function RetentionPolicySummary({ status }: { status: RetentionStatus | 'loading' | 'unavailable' }) {
   let summary = 'Retention status unavailable. Automatic deletion has not been confirmed.';
   if (status === 'loading') summary = 'Checking retention status…';
@@ -336,32 +339,26 @@ export function CrmPrivacy({
     advance = useRef<Advance | null>(null),
     begin = useRef<Begin | null>(null),
     completeNotified = useRef(false),
-    mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    const abort = new AbortController();
-    void crmJson<unknown>('/api/crm/privacy?view=privacyRetentionStatus', { signal: abort.signal })
-      .then((value) => {
-        if (mounted.current) {
-          setRetention(parsedRetentionStatus(value) ?? 'unavailable');
-        }
-      })
-      .catch(() => {
-        if (!abort.signal.aborted && mounted.current) setRetention('unavailable');
-      });
-    return () => {
-      mounted.current = false;
-      abort.abort();
-    };
-  }, []);
-  useEffect(() => {
-    const baseline = reviewDraftBaseline;
-    const dirty =
-      retentionLoaded &&
-      (reviewState !== baseline.state || evidenceRef.trim() !== baseline.evidenceRef || reviewReason.trim() !== baseline.reason);
-    onDraftState(dirty, reviewPending.current !== null);
-  }, [onDraftState, retentionLoaded, reviewDraftBaseline, reviewState, evidenceRef, reviewReason, reviewBusy, reviewError]);
-  useEffect(() => () => onDraftState(false, false), [onDraftState]);
+    mounted = useMounted();
+  useResource(
+    (signal) =>
+      crmJson<unknown>('/api/crm/privacy?view=privacyRetentionStatus', { signal })
+        .then((value) => {
+          if (mounted.current) {
+            setRetention(parsedRetentionStatus(value) ?? 'unavailable');
+          }
+        })
+        .catch(() => {
+          if (!signal.aborted && mounted.current) setRetention('unavailable');
+        }),
+    'crm-privacy:retention-status',
+  );
+  const draftDirty =
+    retentionLoaded &&
+    (reviewState !== reviewDraftBaseline.state ||
+      evidenceRef.trim() !== reviewDraftBaseline.evidenceRef ||
+      reviewReason.trim() !== reviewDraftBaseline.reason);
+  useLeaveGuard(draftDirty, reviewPending.current !== null, onDraftState);
   async function loadRetentionReview() {
     setReviewBusy(true);
     setReviewError('');

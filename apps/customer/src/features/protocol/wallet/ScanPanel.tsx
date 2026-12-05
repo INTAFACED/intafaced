@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { Button, Field } from '@intafaced/ui/lit';
 import { navigate } from '../../../app/location';
-import { Button, Dialog, Field, Panel } from '../../../shared/ui';
 import { usePreferences } from '../../../shared/preferences';
+import { useQrCamera, type CodeDetectorClass } from '../../../shared/qr-camera';
 import { networkLabel } from '../blockers';
+import { Dialog, Panel } from '../volt/parts';
 import { walletCopy } from './copy';
 import { APP_CHAIN_ID } from './eip1193';
 import { DECIMALS_CALL, isTokenDecimals, readScan } from './transfer';
@@ -11,12 +13,8 @@ import { useWallet } from './WalletProvider';
 /** The relay project id is an owner setting; blank means nothing can connect through a relay (as on the overview). */
 const relayProjectId: string = ((import.meta.env.VITE_WALLET_RELAY_PROJECT_ID as string | undefined) ?? '').trim();
 
-interface Detector {
-  detect(source: CanvasImageSource): Promise<Array<{ rawValue: string }>>;
-}
-type DetectorClass = new (options: { formats: string[] }) => Detector;
-const detectorClass = (): DetectorClass | null => {
-  const found = (globalThis as { BarcodeDetector?: DetectorClass }).BarcodeDetector;
+const detectorClass = (): CodeDetectorClass | null => {
+  const found = (globalThis as { BarcodeDetector?: CodeDetectorClass }).BarcodeDetector;
   return typeof found === 'function' && typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getUserMedia === 'function'
     ? found
     : null;
@@ -60,59 +58,35 @@ export function ScanPanel() {
     navigate(`/wallet/send?${query.toString()}`);
   };
 
-  // The camera loop reads through the latest `read`, so a wallet connected while the camera runs is the one asked.
-  const latestRead = useRef(read);
-  latestRead.current = read;
-
-  useEffect(() => {
-    if (camera !== 'on' || !Detector) return;
-    let stream: MediaStream | null = null;
-    let stopped = false;
-    const detector = new Detector({ formats: ['qr_code'] });
-    void (async () => {
-      try {
-        const opened = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        stream = opened;
-        // Stopped while the browser was still asking: release the camera it just gave.
-        if (stopped || !video.current) return opened.getTracks().forEach((track) => track.stop());
-        video.current.srcObject = stream;
-        await video.current.play();
-        while (!stopped && video.current) {
-          const [first] = await detector.detect(video.current);
-          if (first?.rawValue) {
-            setCamera('off');
-            setText(first.rawValue);
-            void latestRead.current(first.rawValue);
-            return;
-          }
-          await new Promise((resolve) => setTimeout(resolve, 300));
-        }
-      } catch {
-        if (!stopped) setCamera('denied');
-      }
-    })();
-    return () => {
-      stopped = true;
-      stream?.getTracks().forEach((track) => track.stop());
-    };
-  }, [camera, Detector]);
+  // The camera reads through the latest `read`, so a wallet connected while the camera runs is the one asked.
+  useQrCamera(
+    camera === 'on' ? Detector : null,
+    video,
+    (raw) => {
+      setCamera('off');
+      setText(raw);
+      void read(raw);
+    },
+    () => setCamera('denied'),
+  );
 
   return (
     <Panel title={t('scanTitle')}>
-      <section aria-label={t('scanTitle')} className="protocol-scan">
-        <p className="muted">{t('scanNote')}</p>
+      <section aria-label={t('scanTitle')} className="lt-stack">
+        <p className="lt-muted">{t('scanNote')}</p>
         {Detector ? (
           <>
-            <Button variant="secondary" onClick={() => setCamera(camera === 'on' ? 'off' : 'on')}>
+            <Button tone="secondary" onClick={() => setCamera(camera === 'on' ? 'off' : 'on')}>
               {camera === 'on' ? t('scanCameraStop') : t('scanCamera')}
             </Button>
             {camera === 'on' && <video ref={video} muted playsInline aria-label={t('scanCamera')} />}
-            {camera === 'denied' && <p className="muted">{t('scanCameraDenied')}</p>}
+            {camera === 'denied' && <p className="lt-muted">{t('scanCameraDenied')}</p>}
           </>
         ) : (
-          <p className="muted">{t('scanCameraNone')}</p>
+          <p className="lt-muted">{t('scanCameraNone')}</p>
         )}
         <form
+          className="lt-stack"
           onSubmit={(event) => {
             event.preventDefault();
             void read(text);
@@ -128,7 +102,7 @@ export function ScanPanel() {
               setOutcome({ kind: 'idle' });
             }}
           />
-          <Button type="submit" disabled={text.trim() === '' || outcome.kind === 'reading'}>
+          <Button tone="primary" type="submit" disabled={text.trim() === '' || outcome.kind === 'reading'}>
             {t('scanRead')}
           </Button>
         </form>
@@ -138,14 +112,14 @@ export function ScanPanel() {
       {outcome.kind === 'connect' && (
         <Dialog title={t('connectTitle2')} onClose={() => setOutcome({ kind: 'idle' })}>
           <p>{t('connectNote')}</p>
-          <p className="muted" role="note" data-code="owner.decision">
+          <p className="lt-muted" role="note" data-code="owner.decision">
             {relayProjectId ? t('remoteNotBuilt') : t('connectBlocked')}
           </p>
-          <div className="protocol-actions">
-            <Button variant="secondary" onClick={() => setOutcome({ kind: 'idle' })}>
+          <div className="lt-actions">
+            <Button tone="secondary" onClick={() => setOutcome({ kind: 'idle' })}>
               {t('connectCancel')}
             </Button>
-            <Button disabled aria-disabled="true">
+            <Button tone="primary" disabled aria-disabled="true">
               {t('connectApprove')}
             </Button>
           </div>

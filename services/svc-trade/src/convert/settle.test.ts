@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { formatAmount, MemoryLedger, parseAmount, recipes, userAvailable } from '@intafaced/ledger-client';
 import { acceptConvertQuote, buildFirmConvertQuote, estimateConvert } from './quote.js';
-import { convertCustomerHoldKey, planConvertSettle, postConvertSettle } from './settle.js';
+import { convertCustomerHoldKey, convertSettleKey, planConvertSettle, postConvertSettle } from './settle.js';
+import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
+import { tradeLedgerOver } from '../trade-ledger.js';
 import { convertSettleIdsFor } from './ids.js';
 
 const USER = '00000000-0000-4000-8000-000000000001';
@@ -36,7 +38,7 @@ function boundBuy() {
 
 describe('planConvertSettle / postConvertSettle', () => {
   it('posts the customer hold first, then house inventory, at the bound quoted notional (not a book fill)', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: parseAmount('10'), seedId: 'cvt-btc' }));
     await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('1000'), rail: 'test', railRef: 'cvt-u' }));
 
@@ -45,13 +47,16 @@ describe('planConvertSettle / postConvertSettle', () => {
     expect(bound.fillPrice).toBe(bound.quote.avgPrice);
     const ids = convertSettleIdsFor(bound.quote.quoteId);
     const plan = planConvertSettle({ bound, ...ids, now: ACCEPT_AT });
-    expect(plan.fill.entries.length).toBeGreaterThan(0);
-    expect(plan.fill.reason).toBe('trade.fill.mm_maker');
+    const hold = postRecipeRequest(plan.hold).request;
+    const mmHold = postRecipeRequest(plan.mmHold).request;
+    const fill = postRecipeRequest(plan.fill).request;
+    expect(fill.entries.length).toBeGreaterThan(0);
+    expect(fill.reason).toBe('trade.fill.mm_maker');
     // The fill says it is a conversion, so the bank's activity lists it as one (PF-activity-01); holds carry no product.
-    expect(plan.fill.meta).toMatchObject({ product: 'convert' });
-    expect(plan.hold.meta).not.toHaveProperty('product');
-    expect(plan.hold.reason).toBe('order.hold');
-    expect(plan.mmHold.reason).toBe('order.hold.mm');
+    expect(fill.meta).toMatchObject({ product: 'convert' });
+    expect(hold.meta).not.toHaveProperty('product');
+    expect(hold.reason).toBe('order.hold');
+    expect(mmHold.reason).toBe('order.hold.mm');
     await postConvertSettle(ledger, plan);
 
     expect(formatAmount((await ledger.balance(userAvailable(USER, 'BTC'))).amount)).toBe('1');
@@ -62,7 +67,7 @@ describe('planConvertSettle / postConvertSettle', () => {
     const bound = boundBuy();
     const ids = convertSettleIdsFor(bound.quote.quoteId);
     const plan = planConvertSettle({ bound, ...ids, now: ACCEPT_AT });
-    expect(convertCustomerHoldKey(ids.takerOrderId)).toBe(plan.hold.idempotencyKey);
+    expect(convertCustomerHoldKey(ids.takerOrderId)).toBe(convertSettleKey(plan.hold));
   });
 
   it('settle keys are stable for the same quote id', () => {
