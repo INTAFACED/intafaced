@@ -225,7 +225,7 @@
       row-gap: 0.1429rem;
       align-items: center;
       block-size: auto;
-      padding-block: 0.2857rem;
+      padding-block: 0.1429rem;
       border-block-end: 1px solid var(--lit-line);
     }
     .pd-blotter [data-testid='venue-positions'] .lt-table tr > * {
@@ -239,11 +239,11 @@
     .pd-blotter [data-testid='venue-positions'] .lt-table thead th:nth-last-child(-n + 2) {
       display: none;
     }
-    /* A heading, at the redesign's 13px bold, wraps between its words, never inside one ("Sid e"), on lines tall enough
-       for its letters, so a two-line heading never reaches the heading under it (issue 13516). */
+    /* A heading, at the redesign's 13px bold, wraps between its words, never inside one ("Sid e"), on lines that hold two
+       inside its 30px sort key, so a two-line heading never reaches the heading under it (issues 13516, 13851). */
     .pd-blotter [data-testid='venue-positions'] .lt-table thead th {
       overflow-wrap: normal;
-      line-height: 1.25;
+      line-height: 1.15;
     }
     .pd-blotter [data-testid='venue-positions'] .lt-table tr > :first-child {
       grid-column: span 2;
