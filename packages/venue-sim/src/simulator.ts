@@ -517,7 +517,7 @@ export interface SimSwitches {
   /** The venue publishes no cross maintenance tiers (J-derivatives-25 #5): a switch to cross is refused before it is signed. */
   crossTiersUnpublished: boolean;
   loseAnswers: number;
-  /** Strict real-venue mode: `arrivals()` refuses `not_offered`, as Hyperliquid offers no arrivals endpoint. */
+  /** Strict real-venue mode: `arrivals()` refuses `not_offered`, as a venue that publishes no arrivals does. */
   arrivalsNotOffered: boolean;
   /**
    * Strict real-venue mode: the venue charges by account tier (`feeStatus().ratesByTier = true`), so

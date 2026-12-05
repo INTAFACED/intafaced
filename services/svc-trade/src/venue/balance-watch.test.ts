@@ -33,7 +33,7 @@ async function world(opts: { refuseArrivals?: boolean } = {}) {
   const store = new InMemoryBalanceWatchStore();
   let users = [USER];
   // The venue the watch reads: the simulator, counting its fills, arrivals and markets reads; `refuseArrivals` answers
-  // arrivals as Hyperliquid's test network does (`not_offered`).
+  // arrivals as a venue that publishes none does (`not_offered`).
   const reads = { fills: 0, arrivals: 0, markets: 0 };
   const venue = new Proxy(sim, {
     get(target, key) {
