@@ -15,7 +15,7 @@ import { ACADEMY_MY_CERTS } from '@intafaced/contracts/academy-my-certs-procedur
 const COMPLETION_PAGE = 200;
 const COMPLETION_MAX_PAGES = 5;
 /** Every lesson completion on this account, following the service's cursor. */
-export async function readCompletions(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<CompletionRow[]>> {
+async function readCompletions(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<CompletionRow[]>> {
   const rows: CompletionRow[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < COMPLETION_MAX_PAGES; page++) {

@@ -11,7 +11,7 @@ import * as React from 'react';
 import { clsx } from 'clsx';
 import { parsePasted, toDisplay, type DecimalSeparator } from '../../components/amount-input-logic.js';
 import { decimalRefusalWords, readTypedDecimal, type DecimalRefusal } from '../../components/input-logic.js';
-import { draftAfterTyping, finerThanPrecision, keepCaretAfterRefusedKey, useDecimalDraft } from '../../components/decimal-draft.js';
+import { draftAfterTyping, keepCaretAfterRefusedKey, useDecimalDraft } from '../../components/decimal-draft.js';
 
 export type AmountFieldProps = {
   /** The field's name, shown above it (or only to a screen reader with `hideLabel`, as on a hero amount). */
@@ -73,7 +73,7 @@ export function AmountField({
   'data-testid': testId,
 }: AmountFieldProps) {
   const auto = React.useId();
-  const { draft, setDraft } = useDecimalDraft(value);
+  const { draft, setDraft, refusesKey } = useDecimalDraft(value);
   const error = callerError ?? (draft?.refused ? refusalWords(draft.refused, precision) : undefined);
   const inputId = id ?? auto;
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -126,7 +126,7 @@ export function AmountField({
             const at = e.currentTarget.selectionStart ?? raw.length;
             const read = readTypedDecimal(raw, { precision, decimalSeparator });
             const shown = display;
-            if (finerThanPrecision(read, raw, shown)) {
+            if (refusesKey({ read, raw, shown, caret: at })) {
               keepCaretAfterRefusedKey(e.currentTarget, raw, shown);
               return;
             }

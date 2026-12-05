@@ -78,7 +78,7 @@ export interface BuyCardProps {
 const PRICE_STALE_AFTER_MS = 30_000;
 
 /** Where a finished order is listed. */
-export const ACTIVITY_HREF = '/money/activity?tab=trades';
+const ACTIVITY_HREF = '/money/activity?tab=trades';
 /** "Order history" opens the Orders tab; the receipt's "View in Activity" opens Trades. */
 export const ORDERS_HREF = '/money/activity?tab=orders';
 
