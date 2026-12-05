@@ -126,6 +126,18 @@ const signed = (page) => signedByWhatSigns(page, sessionVenue);
 const positionOf = async (owner) => (await venueRecord(owner, '/positions')).value.find((p) => p.symbol === SYMBOL) ?? null;
 const row = (page) => page.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"]`);
 const line = (sheet, name) => sheet.locator(`[data-line="${name}"]`);
+/** When the last of these fills filled: a closed position's own close time, as History marks its row. */
+const lastFillAt = (fills) =>
+  fills
+    .map((f) => f.filledAt)
+    .sort((a, b) => Date.parse(a) - Date.parse(b))
+    .at(-1);
+/**
+ * This run's closed position in History, by the time its last close filled: on the test network the funded account's
+ * History also lists the positions earlier days' runs closed on the same market.
+ */
+const closedRow = (page, closedAt) =>
+  page.getByTestId('venue-history').locator(`tr[data-closed="${SYMBOL}"][data-closed-at="${closedAt}"]`);
 /** The person's fills on SYMBOL in the last hour, as the venue records them. */
 const symbolFills = async (owner) => (await venueRecord(owner, '/fills', { since: since() })).value.filter((f) => f.symbol === SYMBOL);
 
@@ -444,13 +456,15 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   expect(sizes.map(fromUnits).sort()).toEqual([part, rest].sort());
   expect(fromUnits(sizes.reduce((t, x) => t + x, 0n))).toBe(fromUnits(toUnits(size)));
   const realised = closing.reduce((t, f) => t + toUnits(f.realisedPnl), 0n);
+  const closedAt = lastFillAt(closing);
   await page.getByTestId('venue-blotter').getByRole('button', { name: 'History', exact: true }).click();
   for (const f of closing) {
     const shown = page.getByTestId('venue-fills').locator(`tr[data-fill="${f.fillId}"]`);
     await expect(shown).toBeVisible({ timeout: 20_000 });
     await expect.poll(async () => sameDecimal(await shown.locator('[data-cell="realised"]').innerText(), f.realisedPnl)).toBe(true);
   }
-  const closed = page.getByTestId('venue-history').locator(`tr[data-closed="${SYMBOL}"]`);
+  const closed = closedRow(page, closedAt);
+  await expect(closed).toBeVisible({ timeout: 20_000 });
   await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="realised"]').innerText(), fromUnits(realised))).toBe(true);
 
   // Our ledger posts only our builder fee: for every fill of this position that carries it (both closes do) one transaction
@@ -496,7 +510,7 @@ test(`${J} #11 opens History: the closed position with its realised result, the 
   const realised = fromUnits(fills.filter((f) => f.realisedPnl !== null).reduce((t, f) => t + toUnits(f.realisedPnl), 0n));
   const venueFees = fromUnits(fills.reduce((t, f) => t + toUnits(f.venueFee), 0n));
   const builderFees = fromUnits(fills.reduce((t, f) => t + toUnits(f.builderFee), 0n));
-  const closed = page.getByTestId('venue-history').locator(`tr[data-closed="${SYMBOL}"]`);
+  const closed = closedRow(page, lastFillAt(fills.filter((f) => f.realisedPnl !== null)));
   await expect(closed).toBeVisible({ timeout: 20_000 });
   await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="realised"]').innerText(), realised)).toBe(true);
   await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="venue-fees"]').innerText(), venueFees)).toBe(true);
