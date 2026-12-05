@@ -70,10 +70,15 @@ export interface StudiesBarProps {
   account?: AccountStudies;
   /** What a chart nobody has studied yet starts with; absent, Volume. */
   fresh?: StudyStore;
-  /** The perp desk's Indicators menu: its own rows in place of the bar's keys; the values and panes show while managing. */
+  /** The indicators this chart does not offer (`ChartFeatureset.studiesLeftOut`): not in the dialog, and a kept one draws nothing. */
+  leftOut?: readonly StudyKind[];
+  /**
+   * The perp desk's Indicators menu: its own rows in place of the bar's keys; the values and panes show while managing.
+   * Each row's `note` is why its study draws nothing (a refusal, or not offered here), so the reason shows without managing.
+   */
   menu?: {
     managing: boolean;
-    rows: (studies: ReadonlyArray<{ id: string; name: string; open: () => void }>, add: () => void) => ReactNode;
+    rows: (studies: ReadonlyArray<{ id: string; name: string; note: string | null; open: () => void }>, add: () => void) => ReactNode;
   };
 }
 
@@ -338,6 +343,7 @@ export function StudiesBar({
   account,
   fresh = FRESH_STORE,
   menu,
+  leftOut,
 }: StudiesBarProps) {
   const words = useWords();
   const { t, word } = words;
@@ -368,7 +374,8 @@ export function StudiesBar({
   const [feedState, setFeedState] = useState<FeedState>({ key: feedKey, higher: NO_HIGHER });
   const feeds: FeedState | null = feedState.key === feedKey ? feedState : null;
 
-  const shown = useMemo(() => store.studies.filter((s) => shownOn(s, interval)), [store.studies, interval]);
+  const offered = useCallback((s: StudyInstance) => !(leftOut ?? []).includes(s.kind), [leftOut]);
+  const shown = useMemo(() => store.studies.filter((s) => shownOn(s, interval) && offered(s)), [store.studies, interval, offered]);
   const hiddenHere = useMemo(() => store.studies.filter((s) => !shownOn(s, interval)), [store.studies, interval]);
   const needsTape = shown.some((s) => studyDef(s.kind).needs === 'tape');
   const needsFunding = shown.some((s) => studyDef(s.kind).needs === 'funding');
@@ -452,6 +459,12 @@ export function StudiesBar({
     setEditing(null);
   };
 
+  const noteOf = (s: StudyInstance): string | null => {
+    if (!offered(s)) return t('Not offered on this chart: its market has no such data.');
+    if (!shownOn(s, interval)) return word('Hidden on this interval');
+    const result = resultFor(s.id);
+    return result?.status === 'refused' ? reasonText(result, t, word) : null;
+  };
   const nameOf = (s: StudyInstance) => [word(studyDef(s.kind).name), studyValues(s)].filter((v) => v !== '').join(' ');
   // Flips this interval in the study as it is now in the store, so a quick second click or a dialog change is not lost.
   const toggleHere = (id: string) =>
@@ -685,7 +698,7 @@ export function StudiesBar({
         />
       ) : null}
       {menu?.rows(
-        store.studies.map((s) => ({ id: s.id, name: nameOf(s), open: () => setEditing(s.id) })),
+        store.studies.map((s) => ({ id: s.id, name: nameOf(s), note: noteOf(s), open: () => setEditing(s.id) })),
         () => setAdding(true),
       )}
       {menu ? (
@@ -698,6 +711,7 @@ export function StudiesBar({
 
       <IndicatorDialog
         open={adding}
+        leftOut={leftOut}
         onOpenChange={setAdding}
         groupSize={group?.size ?? 0}
         onAdd={(kind: StudyKind, toGroup: boolean) =>
