@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { parseAmount, type Amount } from '@intafaced/ledger-client/money';
-import { VenueRefusalError, type MaybeKnown } from '@intafaced/venue-contracts';
+import { VenueRefusalError, type MaybeKnown, type VenueRefusalCode } from '@intafaced/venue-contracts';
 import { InMemoryProfitLockStore, type ProfitLockOffer } from './profit-lock-store.js';
 import {
   ProfitLockError,
@@ -45,6 +45,7 @@ describe('venue Profit lock (J-wallet-26)', () => {
   let termsAsked: string[];
   let fee: MaybeKnown<Amount>;
   let down: boolean;
+  let refuses: { fills?: VenueRefusalError; terms?: VenueRefusalError };
   let refused: boolean;
   let signed: Map<string, string>;
   let store: InMemoryProfitLockStore;
@@ -59,6 +60,7 @@ describe('venue Profit lock (J-wallet-26)', () => {
     termsAsked = [];
     fee = { known: true, value: a('1') };
     down = false;
+    refuses = {};
     refused = false;
     signed = new Map();
     store = new InMemoryProfitLockStore();
@@ -75,7 +77,10 @@ describe('venue Profit lock (J-wallet-26)', () => {
     };
     const venue = {
       venue: { id: VENUE, displayName: 'TEST venue', proofLevel: 'simulator' },
-      fills: async (_acc: unknown, since: Date) => read(fills.filter((f) => f.filledAt.getTime() >= since.getTime())),
+      fills: async (_acc: unknown, since: Date) => {
+        if (refuses.fills) throw refuses.fills;
+        return read(fills.filter((f) => f.filledAt.getTime() >= since.getTime()));
+      },
       // Shaped like Hyperliquid: spot USDC is a balance of its own beside the perpetual account's USDC-PERP, the
       // asset its account summary names and the one its withdrawals draw on.
       balances: async () =>
@@ -85,6 +90,7 @@ describe('venue Profit lock (J-wallet-26)', () => {
         ]),
       accountSummary: async () => read({ asset: 'USDC-PERP', equity: free, free, usedMargin: a('0'), maintenanceMargin: a('0') }),
       withdrawalTerms: async (asset: string) => {
+        if (refuses.terms) throw refuses.terms;
         termsAsked.push(asset);
         return read({ asset, fee, networkFee: { known: false }, arrivalSeconds: null });
       },
@@ -259,6 +265,28 @@ describe('venue Profit lock (J-wallet-26)', () => {
     expect(view.offer).toBeNull();
     await locks.tick();
     expect(notices.sent).toHaveLength(0);
+  });
+
+  const refusal = (code: VenueRefusalCode, detail: string) => new VenueRefusalError({ venueId: VENUE, code, detail });
+
+  it('a venue that publishes no withdrawal terms still reads the week’s profit, and its offer’s fee is not known', async () => {
+    refuses.terms = refusal('not_offered', 'TEST venue does not offer withdrawalTerms');
+    await set();
+    close('300');
+    const view = await locks.get(person, OWNER);
+    expect(view.week).toMatchObject({ readable: true, unread: null, profit: '300' });
+    expect(view.withdrawal).toMatchObject({ amount: '150', fee: { known: false }, withdrawable: '5000' });
+  });
+
+  it('a week that can’t be read says why: the venue limits reads, refused this one, or did not answer', async () => {
+    await set();
+    const why = async () => (await locks.get(person, OWNER)).week.unread;
+    refuses.fills = refusal('venue_down', "info userFillsByTime not sent: the venue's rate limit holds reads for 7 s more");
+    expect(await why()).toBe('rate_limited');
+    refuses.fills = refusal('venue_rejected', 'TEST refused');
+    expect(await why()).toBe('refused');
+    refuses.fills = refusal('venue_down', 'TEST no answer within the timeout');
+    expect(await why()).toBe('no_answer');
   });
 
   it('#6b a read the venue budget refused is no reading: no offer, no message, no read time recorded (#13672)', async () => {

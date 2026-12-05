@@ -9,6 +9,7 @@ import { isTestVenue, VenueRefusalError, type MaybeKnown, type UserVenue, type U
 import type { ProfitLock, ProfitLockOffer, ProfitLockStore } from './profit-lock-store.js';
 import type { PreparedActionStore } from './prepared-action-store.js';
 import type { UserVenueDoor } from './user-venue-door.js';
+import { isNotOfferedError, isRateLimitError } from './venue-capabilities.js';
 
 /**
  * THE PERSON'S WEEKLY PROFIT LOCK ON THEIR OWN VENUE ACCOUNT (J-wallet-26).
@@ -228,6 +229,22 @@ export function coldWalletOf(raw: string, owner: string, ours: readonly string[]
 const log = (msg: string, fields: Record<string, unknown>) =>
   process.stderr.write(`${JSON.stringify({ level: 'warn', msg, ...fields })}\n`);
 
+/** Why the venue's read failed, for the page to say in words: it limits reads, it refused this one, or it did not answer. */
+function unreadReason(err: unknown): NonNullable<ProfitLockView['week']['unread']> {
+  if (isRateLimitError(err)) return 'rate_limited';
+  return err instanceof VenueRefusalError && err.refusal.code !== 'venue_down' ? 'refused' : 'no_answer';
+}
+
+/** The venue's withdrawal fees for `asset`; not known where the venue publishes none, which is no failed read. */
+async function withdrawalFees(venue: UserVenue, asset: string): Promise<{ fee: MaybeKnown<Amount>; networkFee: MaybeKnown<Amount> }> {
+  try {
+    if (venue.withdrawalTerms) return (await venue.withdrawalTerms(asset)).value;
+  } catch (err) {
+    if (!isNotOfferedError(err)) throw err;
+  }
+  return { fee: { known: false }, networkFee: { known: false } };
+}
+
 const known = (m: MaybeKnown<Amount>) => (m.known ? { known: true as const, value: formatAmount(m.value) } : { known: false as const });
 
 export class VenueProfitLocks {
@@ -291,8 +308,6 @@ export class VenueProfitLocks {
     const action = await this.deps.actions.find(userId, offer.withdrawalKey);
     return action && action.signature !== null ? action.prepared.nonce : null;
   }
-
-  // ── the engine ─────────────────────────────────────────────────────────────────────────────────────────────────
 
   /** One pass: every lock judged once against the venue's fills; then every offer not yet handed over. */
   async tick(): Promise<{ readonly offered: number; readonly published: number }> {
@@ -374,8 +389,6 @@ export class VenueProfitLocks {
     return sent;
   }
 
-  // ── the view ────────────────────────────────────────────────────────────────────────────────────────────────────
-
   private async view(principal: Principal, account: UserVenueAccount): Promise<ProfitLockView> {
     const venue = await this.deps.door.venue();
     const head = {
@@ -390,7 +403,7 @@ export class VenueProfitLocks {
         ...head,
         lockId: null,
         setting: null,
-        week: { from: startOfUtcWeek(at).toISOString(), readable: true, profit: null, asOf: null, lastReadAt: null },
+        week: { from: startOfUtcWeek(at).toISOString(), readable: true, unread: null, profit: null, asOf: null, lastReadAt: null },
         offer: null,
         withdrawal: null,
       };
@@ -413,8 +426,7 @@ export class VenueProfitLocks {
       const balances = await venue.balances(account);
       free = balances.value.find((b) => b.asset === asset)?.free ?? ZERO;
       balancesAsOf = balances.asOf;
-      const t = venue.withdrawalTerms ? (await venue.withdrawalTerms(asset)).value : null;
-      terms = { fee: t?.fee ?? { known: false }, networkFee: t?.networkFee ?? { known: false } };
+      terms = await withdrawalFees(venue, asset);
     } catch (err) {
       log('trade.profit_lock.venue_unread', { lock: lock.id, message: err instanceof Error ? err.message : String(err) });
       const last = await this.deps.store.get({ userId: principal.userId, venueId: account.venueId, owner: account.owner });
@@ -422,7 +434,14 @@ export class VenueProfitLocks {
         ...head,
         lockId: lock.id,
         setting,
-        week: { from: from.toISOString(), readable: false, profit: null, asOf: null, lastReadAt: last?.lastReadAt?.toISOString() ?? null },
+        week: {
+          from: from.toISOString(),
+          readable: false,
+          unread: unreadReason(err),
+          profit: null,
+          asOf: null,
+          lastReadAt: last?.lastReadAt?.toISOString() ?? null,
+        },
         offer: null,
         withdrawal: null,
       };
@@ -440,6 +459,7 @@ export class VenueProfitLocks {
       week: {
         from: from.toISOString(),
         readable: true,
+        unread: null,
         profit: formatAmount(read.profit),
         asOf: read.asOf.toISOString(),
         lastReadAt: read.asOf.toISOString(),

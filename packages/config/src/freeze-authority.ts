@@ -5,7 +5,6 @@
  * the platform runs is `ledger.posting` — `LEDGER_POSTING_ENABLED` at boot plus
  * the durable `posting_freeze` row via `/admin/ledger/freeze`.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHY THIS FILE EXISTS
  *
  * Consoles and residual ops surfaces will keep inventing "freeze trade",
@@ -15,7 +14,6 @@
  * This module answers: "is this flag key a real freeze authority?" by reading
  * the flag registry, not by trusting a free-string label.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT IT DOES NOT DO
  *
  * Does not freeze. Does not talk to the ledger. Does not invent a second money
