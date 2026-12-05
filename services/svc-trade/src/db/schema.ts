@@ -1,6 +1,7 @@
 import { bigint, boolean, index, integer, jsonb, pgSchema, primaryKey, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { amount, bps, createdAt, tstz, updatedAt } from '@intafaced/db';
+import { ORDER_STATUSES } from '../spot/order-status.js';
 
 /**
  * THE PRODUCT LAYER (§5.2).
@@ -103,16 +104,7 @@ export const timeInForceEnum = trade.enum('time_in_force', ['GTC', 'IOC', 'FOK',
  * earlier: the `order.hold` reply was lost, so the row stays until
  * `order.hold:<orderId>` is read back.
  */
-export const orderStatusEnum = trade.enum('order_status', [
-  'pending',
-  'open',
-  'filled',
-  'cancelled',
-  'rejected',
-  'expired',
-  'recovery_required',
-  'hold_unknown',
-]);
+export const orderStatusEnum = trade.enum('order_status', ORDER_STATUSES);
 
 /** Which side of the match a fill leg was. Fee rates differ, so it is stored, not inferred. */
 export const liquidityEnum = trade.enum('liquidity', ['maker', 'taker']);
