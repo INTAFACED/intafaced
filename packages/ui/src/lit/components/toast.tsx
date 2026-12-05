@@ -1,8 +1,9 @@
 /**
  * Toast: a short confirmation that something just happened ("Link copied", "Handle changed"), shown for a moment at the
- * top of the screen and announced politely, so it never interrupts what a screen reader is saying. Mount
- * `ToastProvider` once around the room (or the app); any part under it raises one with `useToast().add(...)`. The live
- * region is in the page before any toast arrives, so the first one is heard too. A toast is never the only place a
+ * top of the screen and announced politely, so it never interrupts what a screen reader is saying. The app mounts one
+ * `ToastProvider` host around every room; a room that keeps its toasts apart (Pay) nests its own inside it. Any part
+ * raises one with `useToast().add(...)`, which reaches the nearest provider above it. The live region is in the page
+ * before any toast arrives, so the first one is heard too. A toast is never the only place a
  * result is shown: money results go in the room's receipt. Words arrive as props.
  */
 import * as React from 'react';
