@@ -6,7 +6,7 @@ import type { PortalApi } from '../../api';
 import { emptyBusiness, type BusinessForm } from '../model';
 
 /** How long the step waits after the last change before it saves; leaving the page saves at once. */
-export const DRAFT_SAVE_DELAY_MS = 400;
+const DRAFT_SAVE_DELAY_MS = 400;
 
 /**
  * The business step's form, kept as a saved draft by svc-pay (J-merchant-02 #1): what was typed comes back after a

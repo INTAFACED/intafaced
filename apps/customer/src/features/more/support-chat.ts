@@ -21,7 +21,7 @@ export function chatRefusalCode(message: string, code?: string): string | null {
 }
 
 /** Where the open chat is kept in this tab, so a reload comes back to it (best effort). */
-export const CHAT_SLOT = 'intafaced.support.chat.v1';
+const CHAT_SLOT = 'intafaced.support.chat.v1';
 export type KeptChat = { clientKey: string; sessionId: string; accessToken: string };
 export function readKeptChat(): KeptChat | null {
   try {
