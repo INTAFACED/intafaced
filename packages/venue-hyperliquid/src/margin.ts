@@ -3,7 +3,7 @@ import {
   liquidationPriceOf,
   maintenanceMarginOf,
   type DeductedMarginTier,
-  type MaybeKnown,
+  type LiquidationPrice,
   type UserVenueMarginTier,
 } from '@intafaced/venue-contracts';
 import { BPS_PER_X, amt, arr, int, obj, type Json } from './core.js';
@@ -104,9 +104,10 @@ export interface LiquidationAfterFill {
 /**
  * The liquidation price the venue will report once the order has filled in full. The venue takes an order's fees from the
  * margin behind it, adds an isolated order's own margin to its position's, and frees a closed share of it pro rata.
- * Not known when the order leaves no position.
+ * Not known when the order leaves no position; none (the venue then reports `liquidationPx: null`) for a long no fall can
+ * liquidate.
  */
-export function liquidationAfterFill({ tiers, held, order, margin, priceStep }: LiquidationAfterFill): MaybeKnown<Amount> {
+export function liquidationAfterFill({ tiers, held, order, margin, priceStep }: LiquidationAfterFill): LiquidationPrice {
   const opposes = held.size !== ZERO && held.size > ZERO === (order.side === 'sell');
   const closes = opposes ? min(abs(held.size), order.amount) : ZERO;
   const amount = order.reduceOnly ? closes : order.amount;
@@ -128,5 +129,6 @@ export function liquidationAfterFill({ tiers, held, order, margin, priceStep }: 
     cash = add(kept, sub(posted, signed(cost)));
   }
   const price = liquidationPriceOf({ tiers, size, cash, step: priceStep });
-  return price === null ? { known: false } : { known: true, value: price };
+  if (price === null) return { known: false };
+  return price === ZERO ? { known: false, none: true } : { known: true, value: price };
 }

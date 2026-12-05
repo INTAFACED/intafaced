@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installSnippets, renderSecurityHeaders } from './render-security-headers.mjs';
+import { installSnippets, renderSecurityHeaders, signingSecurityHeaders } from './render-security-headers.mjs';
 
 const customer = dirname(dirname(fileURLToPath(import.meta.url)));
 const read = (name) => readFileSync(join(customer, name), 'utf8');
@@ -13,6 +13,7 @@ const read = (name) => readFileSync(join(customer, name), 'utf8');
 const conf = read('nginx.conf').replace(/#.*$/gm, '');
 const FULL = '/etc/nginx/snippets/security-headers.conf';
 const API = '/etc/nginx/snippets/security-headers-api.conf';
+const SIGN = '/etc/nginx/snippets/security-headers-sign.conf';
 
 /** Brace-matched `location ... { }` blocks of the server, with their match expression. */
 function locations(source) {
@@ -43,7 +44,18 @@ test('every nginx location that sets add_header includes a security-headers snip
     assert.ok(body.includes(`include ${match.startsWith('^~ /api/') ? API : FULL};`), `location ${match} drops the security headers`);
   }
   const included = [...conf.matchAll(/include (\/etc\/nginx\/snippets\/[^;]+);/g)].map((m) => m[1]);
-  assert.deepEqual([...new Set(included)].sort(), [API, FULL].sort(), 'only the two shipped snippets are included');
+  assert.deepEqual([...new Set(included)].sort(), [API, FULL, SIGN].sort(), 'only the three shipped snippets are included');
+});
+
+test('the signing host serves the signing page alone, and the page can send nothing', () => {
+  const sign = conf.slice(conf.indexOf('server_name ~^sign\\.;'));
+  assert.ok(sign.includes(`include ${SIGN};`), 'the signing host has its own headers');
+  assert.doesNotMatch(sign, /proxy_pass|index\.html|\badd_header\b/);
+  assert.match(conf.slice(0, conf.indexOf('server_name ~^sign')), /location = \/sign\.html \{ return 404; \}/);
+  const csp = signingSecurityHeaders()['Content-Security-Policy'];
+  for (const part of ["default-src 'none'", "connect-src 'none'", "form-action 'none'", "frame-ancestors 'none'"])
+    assert.ok(csp.includes(part), part);
+  assert.doesNotMatch(csp, /https?:|unsafe-eval|\*/);
 });
 
 test('the status badge alone keeps its own cache life; every other /api/ answer is no-store', () => {
@@ -122,8 +134,8 @@ test('nginx accepts the config with the snippets in place', (t) => {
       .replaceAll('svc-edge:4000', '127.0.0.1:1')
       .replaceAll('svc-ws:4014', '127.0.0.1:1')
       // nginx -t binds the listen sockets; port 80 needs root, which a CI runner's user is not.
-      .replace(/listen 80;/, 'listen 127.0.0.1:18080;')
-      .replace(/listen \[::\]:80;/, 'listen 127.0.0.1:18081;');
+      .replaceAll('listen 80;', 'listen 127.0.0.1:18080;')
+      .replaceAll('listen [::]:80;', 'listen 127.0.0.1:18081;');
     const config = join(temp, 'nginx.conf');
     writeFileSync(
       config,
