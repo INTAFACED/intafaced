@@ -272,6 +272,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Review long': 'Review long',
   'Review short': 'Review short',
   'Review open': 'Review: open {side}',
+  'Review market': 'Market',
   'Review side': 'Side',
   'Limit price': 'Limit price',
   'Review exit': '{price} {quote}, attached to this order once you confirm it',
