@@ -19,7 +19,7 @@ import { formatAmount, parseAmount, sub, type Amount } from '@intafaced/ledger-c
 import { logMappedUpstreamError, toCcxtError } from '../ccxt-errors.js';
 import { BUYBACK_CALLER, BUYBACK_INVALID } from './buyback-order.js';
 import type { BuybackIocBuyInput, BuybackIocBuyResult } from './trade-service/buyback.js';
-import { ORDER_FINAL } from './types.js';
+import { ORDER_FINAL } from './order-status.js';
 
 export const BUYBACK_IOC_BUY_PATH = '/internal/buyback/ioc-buy';
 

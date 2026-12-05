@@ -13,7 +13,7 @@
  * positions are not closed.
  */
 import { formatAmount, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
-import { ORDER_FINAL, isOrderStatus } from '../spot/types.js';
+import { ORDER_FINAL, isOrderStatus } from '../spot/order-status.js';
 import { CopyError } from './errors.js';
 import { mirrorDivergence } from './mirror-events.js';
 

@@ -4,7 +4,8 @@
 // bounds every vitest run, which otherwise sizes itself to the whole machine, so builders sharing one box don't each take
 // all of it (project-state#3420: three memory fills on 20 Nov): its maxWorkers, through the shared TEST_BUDGET that
 // every package spreads, and the Customer app's config; and the console's `next build` (localNextBuild). (It bounded
-// the pre-push typecheck and rust:check too until 22 Nov, when both moved to CI only.)
+// rust:check until 22 Nov, when it moved to CI only.) It bounds the pre-push typecheck of the changed packages too
+// (pre-push-changed.mjs: turbo's --concurrency, project-state#4355).
 // turbo.json passes it through to the tasks turbo starts.
 const LOCAL_JOBS = 'INTAFACED_LOCAL_JOBS';
 
