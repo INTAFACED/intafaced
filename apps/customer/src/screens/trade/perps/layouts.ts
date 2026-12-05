@@ -486,16 +486,45 @@ export function resetBorder(desk: DeskWorkspaceV2, path: string): DeskWorkspaceV
   return base ? moveBorder(desk, path, base.at) : desk;
 }
 
-/** Every border put back where the layout's preset (or scratch) has it, when it holds the same panels. */
-export function resetBorders(desk: DeskWorkspaceV2): DeskWorkspaceV2 {
-  const base = baseOf(desk);
-  const ids = (d: DeskWorkspaceV2) =>
-    d.panels
-      .map((p) => p.id)
-      .sort()
-      .join(' ');
-  if (ids(base) !== ids(desk)) return desk;
-  return { ...desk, panels: desk.panels.map((p) => ({ ...p, grid: { ...base.panels.find((b) => b.id === p.id)!.grid } })) };
+/** What a layout's Reset can do: put it back as its preset, nothing (it is as its preset), or nothing (it has no preset). */
+export type ResetState = 'can' | 'at-preset' | 'scratch';
+
+const presetOf = (desk: DeskWorkspaceV2): DeskPerpPresetId | undefined => DESK_PERP_PRESET_IDS.find((one) => one === desk.preset);
+
+/** Whether a layout made from a preset can be reset to it: it has other panels, or one in another place or size. */
+export function resetStateOf(desk: DeskWorkspaceV2): ResetState {
+  const preset = presetOf(desk);
+  if (!preset) return 'scratch';
+  const base = DESK_PERP_PRESETS[preset];
+  const same =
+    desk.panels.length === base.panels.length &&
+    base.panels.every((b) => desk.panels.some((p) => p.id === b.id && p.type === b.type && sameGrid(p.grid, b.grid)));
+  return same ? 'at-preset' : 'can';
+}
+
+/**
+ * A layout made from a preset put back as the preset: its panels, places and sizes, whatever was added, removed, moved or
+ * resized since. A panel the preset and the layout share keeps its settings (a chart's interval) and its link group; one
+ * the preset gets back joins its preset group, the order's panels the order's group, on the desk's market. A layout with
+ * no preset, or one already as its preset, is returned as it is.
+ */
+export function resetLayout(desk: DeskWorkspaceV2, deskMarket: DeskLinkContext): DeskWorkspaceV2 {
+  if (resetStateOf(desk) !== 'can') return desk;
+  const base = DESK_PERP_PRESETS[presetOf(desk)!];
+  const kept = (b: DeskPanel) => desk.panels.find((p) => p.id === b.id && p.type === b.type);
+  const panels = base.panels.map((b) => ({ ...b, settings: { ...(kept(b)?.settings ?? b.settings) }, grid: { ...b.grid } }));
+  let links = desk.links ? linksOn(desk, deskMarket) : undefined;
+  for (const gone of desk.panels.filter((p) => !panels.some((b) => b.id === p.id && b.type === p.type)))
+    if (links) links = leaveGroup(links, gone.id);
+  const order = orderColour(desk);
+  const presetOrder = orderColour(base);
+  for (const back of base.panels.filter((b) => !kept(b))) {
+    const colour = base.links?.members[back.id];
+    if (colour === undefined) continue;
+    const to = isOrderSet(back) || colour === presetOrder ? (order ?? colour) : colour;
+    links = joinGroup(links ?? { members: {}, groups: {} }, back.id, to, deskMarket);
+  }
+  return { ...desk, panels, ...(links ? { links } : {}) };
 }
 
 /** Whether a panel shows the whole account, so no market is chosen or linked in it. */

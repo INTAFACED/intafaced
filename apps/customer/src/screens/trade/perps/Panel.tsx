@@ -5,6 +5,7 @@ import { TableViewsProvider, type TableViews } from '../../../features/trade/ven
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
+import type { ResetState } from './layouts';
 import { PanelMarketProvider } from './panel-market';
 
 /** What a panel's header acts on: the market it shows and how a market chosen in it travels, and the frame for its menu. */
@@ -15,25 +16,25 @@ export type PanelHead = {
   listing?: readonly VenueMarket[];
   choose: (symbol: string) => void;
   restore: () => void;
-  /** Whether the layout still holds its preset's panels, so its borders have a place to go back to; absent, yes. */
-  canRestore?: boolean;
+  /** Whether Reset layout can put the layout back as its preset, or why not (`resetStateOf`); absent, it can. */
+  reset?: ResetState;
   /** What drags the panel by its name; absent, it stays where it is. */
   grip?: React.HTMLAttributes<HTMLElement>;
   /** The room's root inside the palette scope, where the menu's list is drawn so it keeps Lime A. */
   layer: React.RefObject<HTMLDivElement | null>;
   /** The panel's link group: its square's number (`none` when in no group) and spoken name; absent, group 1. */
   link?: { group: string; label: string };
-  /** The menu's own items, before putting the borders back (joining a link group). */
+  /** The menu's own items, before Reset layout (joining a link group). */
   items?: readonly MenuItemSpec[];
 };
 
-/** What every panel's menu holds: the panel's own items, then putting the borders back. */
+const RESET_LABEL = { can: 'Reset layout', 'at-preset': 'Reset layout at preset', scratch: 'Reset layout scratch' } as const;
+
+/** What every panel's menu holds: the panel's own items, then Reset layout, saying why when there is nothing to reset. */
 export function usePanelItems(head: PanelHead): MenuItemSpec[] {
   const { t } = perpsCopy.useCopy();
-  return [
-    ...(head.items ?? []),
-    { key: 'restore', label: t('Put the borders back'), disabled: head.canRestore === false, onSelect: head.restore },
-  ];
+  const reset = head.reset ?? 'can';
+  return [...(head.items ?? []), { key: 'restore', label: t(RESET_LABEL[reset]), disabled: reset !== 'can', onSelect: head.restore }];
 }
 
 /**
