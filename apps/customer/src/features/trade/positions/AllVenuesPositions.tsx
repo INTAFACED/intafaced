@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Button, Select } from '@intafaced/ui/lit';
 import { ScrollTable, Waiting } from '../../more';
 import { useFocusOn } from '../../../shared/focus-on';
+import { useReveal } from '../../../shared/reveal';
 import { TabList, usePolled } from '../../protocol';
 import { closeWorstPrice } from '../../../screens/trade/futures/VenueBlotter';
 import { compareDecimal } from '../../../data/decimal';
@@ -734,6 +735,12 @@ function IsolatedMargin({
   const draft = useRef<{ direction: 'add' | 'remove'; amount: string; id: string } | null>(null);
   const now = read.data && 'value' in read.data ? read.data : null;
   const bringIntoView = useFocusOn<HTMLInputElement>(rowKey(row), { block: 'center' });
+  const revealAfter = useReveal<HTMLParagraphElement>(
+    after ? `${after.margin}:${after.liquidationPrice.known ? after.liquidationPrice.value : ''}` : '',
+    {
+      onMount: true,
+    },
+  );
 
   async function change(direction: 'add' | 'remove') {
     setProblem(null);
@@ -830,7 +837,7 @@ function IsolatedMargin({
       ) : null}
       <OutcomeLine result={result} owner={owner} venueId={row.venue.id} />
       {after ? (
-        <p data-testid="position-margin-after">
+        <p ref={revealAfter} data-testid="position-margin-after">
           {t('marginAfter', {
             venue: row.venue.name,
             margin: after.margin,

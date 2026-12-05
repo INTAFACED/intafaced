@@ -150,6 +150,7 @@ test(`${J} #1 opens Account metrics: equity, free, used margin and margin ratio 
 
 test(`${J} #2 adds margin to a position: a signed venue margin change; margin and liquidation price after, from the venue`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
   const s = state();
@@ -199,6 +200,9 @@ test(`${J} #2 adds margin to a position: a signed venue margin change; margin an
   await expect(
     page.getByTestId('positions-all').locator(`tr[data-venue="${venue.id}"][data-symbol="${BTC}"] [data-cell="margin"]`),
   ).toHaveText(after.margin, { timeout: 20_000 });
+  // The margin and liquidation price after, as the venue read them back, read whole on screen at 1440x900.
+  await expect(panel.getByTestId('position-margin-after')).toBeInViewport({ ratio: 1 });
+  await stepPicture();
   await ledgerUntouched(s);
 });
 
