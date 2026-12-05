@@ -95,7 +95,9 @@ async function ordersPage() {
   await press(q('[data-testid="perps-menu-settings"]'));
   await press(q('[data-testid="perps-settings-tab-orders"]'));
 }
-const indicators = () => [...document.querySelectorAll('[data-testid="perps-fly-studies"] .lo-fly-row--plain')].map((el) => el.textContent);
+/** The names of the indicators the menu lists (a row's note on why it draws nothing is not its name). */
+const indicators = () =>
+  [...document.querySelectorAll('[data-testid="perps-fly-studies"] .lo-fly-row--plain .lo-fly-label')].map((el) => el.textContent);
 
 beforeEach(() => {
   door.version = 0;
