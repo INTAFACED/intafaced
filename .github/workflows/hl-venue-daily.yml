@@ -164,6 +164,18 @@ jobs:
           path: packages/venue-hyperliquid/recordings
           retention-days: 7
           if-no-files-found: error
+      # A red live run keeps what the log alone can't show (#13780): each failed step's screenshot, step picture and page
+      # snapshot (error-context.md), and every stack service's whole log, where the next step prints only each one's
+      # last 100 lines (service logs are value-free, as they are printed into public job logs: screening-boot-log.ts). TEST funds only; the pages show the funded TEST wallet's address, never its key.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && steps.plan.outputs.files != ''
+        with:
+          name: hl-venue-daily-failure
+          path: |
+            /tmp/intafaced-real-app/results
+            ${{ env.LOCAL_STACK_STATE }}/logs
+          retention-days: 7
+          if-no-files-found: warn
       - name: Stack logs
         if: failure() && steps.plan.outputs.files != ''
         run: |
