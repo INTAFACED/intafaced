@@ -104,7 +104,13 @@ export function TooltipContent({
 // ---- Chart overlay: marks drawn over a chart's canvas at the chart's own pixel positions ------------------------
 
 /** A layer over a drawn chart: fills its host, lets the pointer through except on its marks. */
-export function ChartOverlay({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+export function ChartOverlay({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement> & {
+  /** The overlay as drawn, for a room that lays its marks out against the other labels over the chart. */
+  ref?: React.Ref<HTMLDivElement>;
+}) {
   return <div {...props} className={clsx('lt-chart-overlay', className)} />;
 }
 

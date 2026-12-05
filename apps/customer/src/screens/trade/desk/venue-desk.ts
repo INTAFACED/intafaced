@@ -1,6 +1,7 @@
 import { VENUE_SPOT_OTHER_ORDER_TYPES } from '@intafaced/contracts/spot-order-types';
 import { venueBound } from '@intafaced/contracts/venue-price';
 import { formatAmount, parseAmount } from '../../../shared/money';
+import { priceStepOf } from '../perps/price-step';
 import {
   canonicalDecimal,
   draftId,
@@ -190,7 +191,7 @@ export function ticketProblem(
     return null;
   }
   if (!fields.price.trim() || !isDecimal(fields.price)) return 'price';
-  if (!onStep(fields.price, market.tickSize)) return 'price_step';
+  if (!onStep(fields.price, priceStepOf(market, fields.price))) return 'price_step';
   if (market.kind === 'spot' && market.minOrderNotional != null) {
     const notional = valueOf(fields.amount, valuedAt(fields.side, fields.price, ask) ?? fields.price);
     if (notional !== null && parseAmount(notional) < parseAmount(market.minOrderNotional)) return 'below_min';

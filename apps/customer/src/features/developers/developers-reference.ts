@@ -1456,6 +1456,15 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     summary: 'Which venue your order goes to, its expected fill and fees, and why that venue',
   },
   {
+    name: 'venueWithdrawals',
+    method: 'GET',
+    path: '/api/v1/venue/withdrawals',
+    product: 'accounts',
+
+    summary:
+      'Every withdrawal you signed from your venue account, as the venue reports it now: pending, done or failed, with its hash and fees or "not known"',
+  },
+  {
     name: 'venueWithdrawal',
     method: 'GET',
     path: '/api/v1/venue/withdrawals/:nonce',
