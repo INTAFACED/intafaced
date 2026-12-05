@@ -95,6 +95,11 @@ const sign = (a: Amount): -1 | 0 | 1 => compare(a, ZERO);
  * before the first fill: a trade already open then, and one still open after the last fill, is not closed here and is
  * left out. A fill that crosses zero closes one trade and opens the next; its amount and fees split by size, and the
  * venue's realised result stays with the closing part.
+ *
+ * A fill that names the position before it (`positionBefore`, the venue's own) is believed over `startPosition` and
+ * over what the fills before it added up to: where they differ (a position read taken at another moment than the fills,
+ * or a fill the read left out), the market is set to the venue's position, and a trade then in progress is dropped
+ * rather than paired across the gap; it is recorded again from the next time the market is flat (#13682).
  */
 export function roundTrips(fills: readonly UserVenueFill[], startPosition: ReadonlyMap<string, Amount>): RoundTrip[] {
   const ordered = [...fills].sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime());
@@ -105,6 +110,11 @@ export function roundTrips(fills: readonly UserVenueFill[], startPosition: Reado
     let s = state.get(f.symbol);
     // A market already open at the start is followed but not recorded until it is flat.
     if (!s) state.set(f.symbol, (s = { position: start, largest: ZERO, parts: isZero(start) ? [] : null }));
+    if (f.positionBefore !== undefined && compare(f.positionBefore, s.position) !== 0) {
+      s.position = f.positionBefore;
+      s.largest = abs(f.positionBefore);
+      s.parts = isZero(f.positionBefore) ? [] : null;
+    }
     const part = (
       { amount, venueFee, builderFee }: { amount: Amount; venueFee: Amount; builderFee: Amount },
       { opening, split }: { opening: boolean; split: boolean },
