@@ -41,20 +41,6 @@
   font-weight: 700;
   transition: none;
 }
-/* The account panel's ranges as the redesign's code draws them (issue 13769): 13px bold, 8px ends, 4px corners, no motion, and
-   the chosen one lifted by its fill (the kit's chosen segment) where the words keep one colour. */
-.account-timeframes[data-lit-segmented='ranges'] > .lit-segmented > button {
-  padding-inline: 0.571428571rem;
-  border-radius: var(--if-r-xs);
-  color: var(--lit-text-2);
-  font-size: 0.928571429rem;
-  font-weight: 700;
-  transition: none;
-}
-.account-timeframes[data-lit-segmented='ranges'] > .lit-segmented > button[aria-pressed='true'] {
-  color: var(--lit-text-2);
-  background: color-mix(in srgb, var(--lit-text-1) 14%, var(--lit-solid-bg-raised));
-}
 :where(.rd) .tab-pill:not(.tab-pill--active) {
   gap: 0;
   padding: 0 0.8571rem;
