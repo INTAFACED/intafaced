@@ -100,6 +100,7 @@ function render(
   onSettled = vi.fn(),
   cancelsPerAction: number | null = 20,
   handle?: React.Ref<FlattenHoldHandle>,
+  heldKey: (venueClientOrderId: string) => string | undefined = () => undefined,
 ) {
   venueReads.positions = positions;
   venueReads.orders = orders;
@@ -114,7 +115,7 @@ function render(
         closeSlippageBps={1000}
         closeWorst={closeWorstPrice}
         cancelsPerAction={cancelsPerAction}
-        heldKey={() => undefined}
+        heldKey={heldKey}
         venueName="TEST venue"
         onSettled={onSettled}
         handle={handle}
@@ -361,6 +362,42 @@ describe('Flatten everything (J-derivatives-33)', () => {
     expect(verdict()?.getAttribute('data-verdict')).toBe('clear');
     expect(lines().map((l) => l.getAttribute('data-state'))).toEqual(['done', 'done']);
     expect([...host.querySelectorAll('button')].filter((b) => b.textContent?.startsWith('Retry'))).toHaveLength(0);
+  });
+
+  it('#2 cancels an order whose cancel elsewhere got no definite answer: Flatten sends its own, never reads back that one (#12586)', async () => {
+    // The spot room's Cancel on this browser's own PURR-USDC buy got no definite answer, so the door holds `cancel:<key>`
+    // as an unknown action: sent under that key again, it is only read back and never reaches the venue.
+    const held = `order:${OWNER}:purr-usdc:d1`;
+    const desk = `cancel:${held}`;
+    venueReads.orders = [order('PURR-USDC', '0xb1')];
+    const unknown: ActionResult = { kind: 'unknown', clientOrderId: null, nonce: '1' };
+    const run = vi.fn<RunAction>(async (intent, opts) => {
+      if (intent.kind !== 'cancel_order') return filled;
+      if ((opts?.actionKey ?? desk) === desk) return unknown;
+      venueReads.orders = [];
+      return cancelled;
+    });
+    venueReads.byClientId = order('PURR-USDC', '0xb1');
+    render(run, [], [order('PURR-USDC', '0xb1')], vi.fn(), 20, undefined, (id) => (id === '0xb1' ? held : undefined));
+    venueReads.byClientId = order('PURR-USDC', '0xb1');
+    await hold();
+    const [intent, opts] = run.mock.calls[0]!;
+    expect(intent).toMatchObject({ kind: 'cancel_order', symbol: 'PURR-USDC', clientOrderKey: held });
+    expect(opts?.actionKey).toMatch(new RegExp(`^${desk}:flat`));
+    expect(lines().map((l) => l.getAttribute('data-state'))).toEqual(['done']);
+    expect(verdict()?.getAttribute('data-verdict')).toBe('clear');
+  });
+
+  it('#2 a second Flatten after a cancel with no definite answer sends that cancel again under a key of its own (#12586)', async () => {
+    const run = vi.fn<RunAction>(async () => ({ kind: 'unknown', clientOrderId: null, nonce: '1' }));
+    venueReads.byClientId = order('BTC-PERP', '0xa1');
+    render(run, [], [order('BTC-PERP', '0xa1')], vi.fn(), 20);
+    await hold();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
+    await hold();
+    expect(run).toHaveBeenCalledTimes(2);
+    const [first, second] = run.mock.calls.map((c) => c[1]?.actionKey);
+    expect(first).not.toBe(second);
   });
 
   it('is not shown with no position and no order', () => {
