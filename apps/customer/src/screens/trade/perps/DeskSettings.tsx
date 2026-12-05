@@ -22,7 +22,8 @@ import {
   type DeskSettingsValue,
 } from './desk-settings';
 import { perpsSettingsCopy } from './settings-copy';
-import { ChartSettingsPage, type ChartPage } from './DeskChartSettings';
+import { ALL_CHART_KEYS, ChartSettingsPage, type ChartPage } from './DeskChartSettings';
+import { useDeskChartSwitches } from './desk-chart-switches';
 import { ShortcutsDialog } from './DeskShortcuts';
 import { CheckRow, OverlayIcon, OverlaySelect, ResetKey, SwitchRow } from './overlay-parts';
 import { useSettingsKey, useShortcutsKey } from './trading-keys';
@@ -33,7 +34,7 @@ import { DailyLossRule } from '../../../features/trade/risk/DailyLossParts';
 import { dailyLossCopy } from '../../../features/trade/risk/daily-loss-copy';
 import './desk-settings.css';
 
-type Page = 'display' | 'orders' | 'daily-loss' | ChartPage;
+type Page = 'display' | 'orders' | 'daily-loss' | ChartPage | 'reset';
 
 /**
  * The top bar's settings key: a small menu (Settings, Privacy mode, Keyboard shortcuts, Help) and the settings dialog
@@ -123,8 +124,15 @@ export function DeskSettingsKey({
 }
 
 type PageLabel =
-  'Page display' | 'Page orders' | 'Page daily loss' | 'Page chart display' | 'Page chart price' | 'Page chart data' | 'Page chart trading';
-const PAGES: readonly { group: 'Group app' | 'Group chart'; items: readonly { id: Page; label: PageLabel }[] }[] = [
+  | 'Page display'
+  | 'Page orders'
+  | 'Page daily loss'
+  | 'Page chart display'
+  | 'Page chart price'
+  | 'Page chart data'
+  | 'Page chart trading'
+  | 'Page reset';
+const PAGES: readonly { group: 'Group app' | 'Group chart' | 'Group all'; items: readonly { id: Page; label: PageLabel }[] }[] = [
   {
     group: 'Group app',
     items: [
@@ -142,6 +150,7 @@ const PAGES: readonly { group: 'Group app' | 'Group chart'; items: readonly { id
       { id: 'chart-trading', label: 'Page chart trading' },
     ],
   },
+  { group: 'Group all', items: [{ id: 'reset', label: 'Page reset' }] },
 ];
 const labelOf = (page: Page): PageLabel => PAGES.flatMap((group) => group.items).find((item) => item.id === page)!.label;
 
@@ -161,6 +170,12 @@ function SettingsDialog({
   returnTo: () => HTMLElement | null;
 }) {
   const { t } = perpsSettingsCopy.useCopy();
+  // The page Reset settings was opened from, where its Cancel goes back to.
+  const [before, setBefore] = useState<Page>(page === 'reset' ? 'display' : page);
+  const choose = (next: Page) => {
+    if (next === 'reset' && page !== 'reset') setBefore(page);
+    setPage(next);
+  };
   return (
     <Dialog
       title={t('Dialog title')}
@@ -182,7 +197,7 @@ function SettingsDialog({
                   className={item.id === page ? 'lo-nav-btn is-active' : 'lo-nav-btn'}
                   aria-current={item.id === page ? 'page' : undefined}
                   data-testid={`perps-settings-tab-${item.id}`}
-                  onClick={() => setPage(item.id)}
+                  onClick={() => choose(item.id)}
                 >
                   {t(item.label)}
                 </Button>
@@ -197,6 +212,8 @@ function SettingsDialog({
             <OrdersPage record={record} />
           ) : page === 'daily-loss' ? (
             <DailyLossPage owner={owner} />
+          ) : page === 'reset' ? (
+            <ResetPage record={record} back={() => setPage(before)} />
           ) : (
             <ChartSettingsPage page={page} />
           )}
@@ -286,14 +303,65 @@ function DisplayPage() {
           {t('Sound trading')}
         </CheckRow>
       </div>
-      <ResetKey
-        testId="perps-settings-display-reset"
-        onClick={() =>
-          savePreferences({ accessibleColours: false, hideBalances: false, soundLoading: false, soundTrading: false, deskKeys: true })
-        }
-      >
+      <ResetKey testId="perps-settings-display-reset" onClick={() => savePreferences(DISPLAY_DEFAULTS)}>
         {t('Reset')}
       </ResetKey>
+    </div>
+  );
+}
+
+/** Every App Display choice as shipped: Display's own Reset and Reset settings put these back. */
+const DISPLAY_DEFAULTS = { accessibleColours: false, hideBalances: false, soundLoading: false, soundTrading: false, deskKeys: true };
+
+/**
+ * Reset settings: what it puts back and what it keeps, then a confirm. Confirmed, Display, Orders and every Chart page
+ * go back to their defaults at once, and the dialog shows Display; Cancel changes nothing and goes back to the page it
+ * was opened from. The daily loss limit (the venue account's own rule), the layouts and the chart's interval,
+ * indicators, comparisons and drawings are kept.
+ */
+function ResetPage({ record, back }: { record: DeskSettingsRecord; back: () => void }) {
+  const { t } = perpsSettingsCopy.useCopy();
+  const chart = useDeskChartSwitches();
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const loading = record.record.status === 'loading';
+  const confirm = async () => {
+    setProblem(null);
+    setBusy(true);
+    savePreferences(DISPLAY_DEFAULTS);
+    const done = await chart.resetSettings(ALL_CHART_KEYS.switches, ALL_CHART_KEYS.look);
+    setBusy(false);
+    if (done.ok) back();
+    else setProblem(t('Not saved', { code: done.code }));
+  };
+  return (
+    <div data-testid="perps-settings-reset" role="group" aria-label={t('Reset title')}>
+      <div className="lo-section-title">{t('Reset title')}</div>
+      <p className="lo-disclosure">{t('Reset what')}</p>
+      <p className="lo-disclosure">{t('Reset kept')}</p>
+      {loading ? <p role="status">{t('Loading')}</p> : null}
+      {problem ? (
+        <p role="alert" className="lo-disclosure" data-testid="perps-settings-reset-problem">
+          {problem}
+        </p>
+      ) : null}
+      <div className="lo-reset-block">
+        <div className="lo-divider" />
+        <div className="lo-reset-row">
+          <Button
+            tone="bare"
+            className="lo-reset"
+            disabled={busy || loading}
+            onClick={() => void confirm()}
+            data-testid="perps-settings-reset-confirm"
+          >
+            {t('Reset confirm')}
+          </Button>
+          <Button tone="bare" className="lo-reset" onClick={back} data-testid="perps-settings-reset-cancel">
+            {t('Reset cancel')}
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }
