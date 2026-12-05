@@ -18,7 +18,7 @@ test('desk at 390x844: the drawing palette leaves the price plot uncovered so ta
   });
   await routeDeskSettings(page);
 
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 

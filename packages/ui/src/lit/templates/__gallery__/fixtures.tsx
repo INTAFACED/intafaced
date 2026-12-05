@@ -394,8 +394,6 @@ type RoomStateExtras = {
   notices?: Parameters<typeof OverviewTemplate>[0]['notices'];
 };
 
-// ---- the eight rooms ----------------------------------------------------------------------------------------
-
 function Overview(c: Ctx) {
   const partial = c.state === 'partial';
   return (

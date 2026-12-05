@@ -62,8 +62,6 @@ export class MemoryProjectionStore implements ProjectionStore {
 
   constructor(readonly chainId: number) {}
 
-  // ── Chain of record ───────────────────────────────────────────────────────
-
   #canonical(): StoredBlock[] {
     return [...this.#blocks.values()].filter((b) => b.status === 'canonical').sort((a, b) => a.height - b.height);
   }
@@ -79,8 +77,6 @@ export class MemoryProjectionStore implements ProjectionStore {
   async earliestHeight(): Promise<number | null> {
     return this.#canonical()[0]?.height ?? null;
   }
-
-  // ── Projection ────────────────────────────────────────────────────────────
 
   async applyBlock(block: ChainBlock): Promise<ApplyOutcome> {
     assertValidBlock(block);
@@ -302,8 +298,6 @@ export class MemoryProjectionStore implements ProjectionStore {
 
     return removed;
   }
-
-  // ── Reads ─────────────────────────────────────────────────────────────────
 
   /** Newest version per key, which is what "current" means in this design. */
   #currentLevels(market: string, side: BookSide, atHeight: number): LevelRow[] {

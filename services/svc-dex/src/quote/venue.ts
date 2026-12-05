@@ -5,9 +5,7 @@ import type { VenueKind as RouterVenueKind } from '../router-quote.js';
 /**
  * WHERE A PRICE IS ALLOWED TO COME FROM.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * THE FAILURE THIS FILE EXISTS TO MAKE IMPOSSIBLE
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `router-quote.ts` is arithmetic: give it venue quotes and it says where the
  * order should go. Until this module existed, the only thing that supplied those
@@ -22,9 +20,7 @@ import type { VenueKind as RouterVenueKind } from '../router-quote.js';
  * So a price may enter this service by exactly one road: a `QuoteVenue`, which
  * has to have really fetched a book from something, and has to say when.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHY THIS EXTENDS `LiquiditySource` RATHER THAN REPLACING IT
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `packages/venue-adapter` already IS the §27 venue fabric — the "own
  * CCXT-class layer" the spec asks for. `LiquiditySource` carries the venue
@@ -47,7 +43,7 @@ import type { VenueKind as RouterVenueKind } from '../router-quote.js';
  * Everything in venue-adapter (`isRoutable`, `consolidateBook`, `planRoute`)
  * therefore works on these adapters unchanged.
  *
- * ── The property that must not be broken ────────────────────────────────────
+ * ── The property that must not be broken
  *
  * `source.ts`'s header states it: the internal book implements the same
  * interface as everyone else, so the router has no notion of "ours" versus
@@ -56,7 +52,7 @@ import type { VenueKind as RouterVenueKind } from '../router-quote.js';
  * is ranked on effective price alone. There is no internal-preference thumb on
  * the scale anywhere in svc-dex's path.
  *
- * ── No third-party connectivity library ─────────────────────────────────────
+ * ── No third-party connectivity library
  *
  * §27: _"Our own CCXT-class layer, built past it… **No third-party connectivity
  * library in the money path** — Doctrine 5 applies."_ The `ccxt` package is not
@@ -71,9 +67,7 @@ import type { VenueKind as RouterVenueKind } from '../router-quote.js';
  *     Doctrine forbids without exception. Reading the venue's own strings costs
  *     one adapter each and keeps the last decimal place.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * CUSTODY
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `LiquiditySource` declares `submit()` because it is also the Fiat Plane's
  * execution port. **Every adapter in svc-dex refuses it.** They declare

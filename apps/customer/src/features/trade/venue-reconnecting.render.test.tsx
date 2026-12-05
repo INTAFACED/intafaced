@@ -15,6 +15,8 @@ const session = vi.hoisted(() => ({
       if (path === '/venue/status') return venueStatus(options.signal);
       throw new Error(`unexpected ${path}`);
     },
+    // Convert's markets and balances: never answered here, so only venue mode decides what it shows.
+    call: () => new Promise(() => undefined),
   },
 }));
 vi.mock('../session', () => ({ useSession: () => session }));
@@ -25,6 +27,8 @@ import { VaultsRoom } from './vaults/VaultsRoom';
 import { loadOrdersPanel } from '../money';
 import TradeDeskScreen from '../../screens/trade/desk/index';
 import FuturesScreen from '../../screens/trade/futures/index';
+import PerpsScreen from '../../screens/trade/perps/index';
+import ConvertScreen from '../../screens/trade/convert/index';
 
 const OrdersPanel = await loadOrdersPanel();
 const WORDS = 'Reconnecting to the trading service. This opens when it answers.';
@@ -57,11 +61,14 @@ const ROOMS: Array<[string, () => ReactElement]> = [
   ['/trade/vaults', () => <VaultsRoom />],
   ['Activity’s Orders tab', () => <OrdersPanel />],
   ['/trade/spot/:pair', () => <TradeDeskScreen path="/trade/spot/BTC-USDC" search="" params={{ pair: 'BTC-USDC' }} />],
+  // The perp desk reading venue mode itself (no opener handed it a read).
+  ['the perp desk', () => <PerpsScreen path="/trade/futures" search="" params={{}} />],
+  ['/trade/convert', () => <ConvertScreen path="/trade/convert" search="" params={{}} />],
 ];
 
 const statusLines = () => [...host.querySelectorAll('[role="status"]')].map((node) => node.textContent ?? '');
 
-describe('a venue room while the venue status read keeps failing, #13031', () => {
+describe('a venue room while the venue status read keeps failing, #13031 #13156', () => {
   it.each(ROOMS)('%s says nothing extra while the first read is pending', async (_name, room) => {
     venueStatus.mockReturnValue(new Promise(() => undefined));
     act(() => root.render(room()));

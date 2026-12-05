@@ -9,7 +9,7 @@ import { parseAmount, type Amount } from '@intafaced/ledger-client/money';
  * design whose central property can only be observed in production is a design
  * nobody has checked.
  *
- * ── EVM adapter lives at `evm/source.ts` ────────────────────────────────────
+ * ── EVM adapter lives at `evm/source.ts`
  *
  * SOCKET §13 `socket.evm-rpc` is closed: `EvmChainSource` walks a real JSON-RPC
  * endpoint (read-only `PublicClient`, logs by block hash, typed refusals on
@@ -19,7 +19,7 @@ import { parseAmount, type Amount } from '@intafaced/ledger-client/money';
  * inventing an empty book. `MemoryChainSource` stays the hermetic reference
  * implementation for reorg/projection proofs that must not need a node.
  *
- * ── The one demand this port makes of any implementation ────────────────────
+ * ── The one demand this port makes of any implementation
  *
  * **Events carry absolute state, never a delta.** A `book_level` event says
  * "the total resting at this price is now X", not "add X". A `position` event
@@ -203,7 +203,7 @@ export interface ChainSource {
   /**
    * The canonical tip. `null` when the source has no chain to report.
    *
-   * ── `null` IS NOT WHERE A FAILURE GOES ────────────────────────────────────
+   * ── `null` IS NOT WHERE A FAILURE GOES
    *
    * The ingest loop reads `null` as *nothing to do*: no error, no halt, no
    * alert. That is exactly right for `NullChainSource`, which genuinely has no
@@ -231,8 +231,6 @@ export interface ChainSource {
   blockAt(height: number): Promise<ChainBlock | null>;
 }
 
-// ── Validation ──────────────────────────────────────────────────────────────
-//
 // Parsed at the port boundary rather than deeper in, so an adapter that yields
 // a malformed price fails where the adapter can be blamed. Every amount becomes
 // a scaled bigint here and stays one until it is formatted for the wire — a

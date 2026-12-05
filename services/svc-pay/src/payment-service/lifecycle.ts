@@ -58,8 +58,6 @@ import {
   toPayment,
 } from './internal.js';
 
-// ── Payment lifecycle ──────────────────────────────────────────────────────
-
 /**
  * `created`. Nothing has been asked of a rail yet and no value has moved.
  *
