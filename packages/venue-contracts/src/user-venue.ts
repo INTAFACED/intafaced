@@ -1981,12 +1981,13 @@ export interface VenuePerpetualPrice {
 }
 
 /**
- * A spot market's last 24 hours as the venue publishes them in one public read, no account: the day's highest and lowest
- * price and its volume in the base asset (`baseVolume`) and in the quote asset (`volume`). A figure the venue does not
- * publish is left out, never made from a part of the day (a tape that answers only its newest trades).
+ * A spot market's last 24 hours as the venue publishes them in one public read, no account: its price 24 hours
+ * ago (`openPrice`), the day's highest and lowest price and its volume in the base asset (`baseVolume`) and in the quote
+ * asset (`volume`). A figure the venue does not publish is left out, never made from a part of the day (a tape that answers only its newest trades).
  */
 export interface VenueSpotDay {
   readonly symbol: string;
+  readonly openPrice?: Amount;
   readonly highPrice?: Amount;
   readonly lowPrice?: Amount;
   readonly baseVolume?: Amount;
