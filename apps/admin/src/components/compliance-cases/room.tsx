@@ -27,7 +27,7 @@ function keep(q: RoomQuery, extra: Record<string, string | null | undefined>): R
   return { inbox: q.inboxId, limit: q.limit !== null ? String(q.limit) : null, ...extra };
 }
 
-export function Preview({ c }: { c: ComplianceCase }) {
+function Preview({ c }: { c: ComplianceCase }) {
   return (
     <section className="dk-stack" aria-label="Case preview" data-testid="case-preview">
       <h3>{c.name}</h3>

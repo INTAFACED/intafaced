@@ -9,6 +9,7 @@ import {
   fmtAmount,
   fmtPct,
   fmtPrice,
+  openSpot,
   pickSource,
   useMarkets,
   useSparklines,
@@ -105,19 +106,26 @@ function useTimeframeChanges(symbols: readonly string[], tf: ScreenTimeframe, ti
   };
 }
 
-const EMPTY = { status: 'empty' } as const;
-
-/** The markets of one kind, their prices and, for perpetuals, their funding: our listing's spot markets or the venue's own contracts. */
+/**
+ * The markets of one kind, their prices and, for perpetuals, their funding, from the one market catalogue: the spot markets
+ * that take an order (the venue's while its door is on here, our own book's where it is off; intafaced issue 13383), or the
+ * venue's own contracts.
+ */
 function useScreenMarkets(kind: ScreenKind) {
-  const spot = { markets: useMarkets(), tickers: useTickers({ intervalMs: 5000 }) };
+  const own = useMarkets();
+  const ownTickers = useTickers({ intervalMs: 5000 });
   const states = useVenueMarketStates();
   const prices = useVenueTickers();
-  const venue = useMemo(() => {
-    const { perpetuals, tickers } = pickSource(states, EMPTY, EMPTY, prices);
+  return useMemo(() => {
+    const catalogue = pickSource(states, own, ownTickers, prices);
+    if (kind === 'spot') return { ...openSpot(catalogue), funding: undefined };
     const listed = states.status === 'ready' ? states.data.value.markets : [];
-    return { markets: perpetuals, tickers, funding: Object.fromEntries(listed.map((m) => [m.symbol, m.funding1h ?? null])) };
-  }, [states, prices]);
-  return kind === 'spot' ? { ...spot, funding: undefined } : venue;
+    return {
+      markets: catalogue.perpetuals,
+      tickers: catalogue.tickers,
+      funding: Object.fromEntries(listed.map((m) => [m.symbol, m.funding1h ?? null])),
+    };
+  }, [kind, states, own, ownTickers, prices]);
 }
 
 export function ScreenerRoom() {

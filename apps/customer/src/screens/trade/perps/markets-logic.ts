@@ -4,6 +4,7 @@
  * Every figure stays a decimal string: sorting compares scaled bigints (the kit's `sortRowsBy`), never floats.
  */
 import { mul } from '@intafaced/money-math';
+import type { SortState } from '@intafaced/ui/lit/templates';
 import type { MarketRow } from '@intafaced/ui/lit';
 import type { TickerRow } from '../../../data';
 import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
@@ -22,12 +23,62 @@ export const isVenueList = (id: string) => id === PERPS_LIST || id === SPOT_LIST
 export const deskPathOf = (kind: 'perpetual' | 'spot', symbol: string) =>
   `/trade/${kind === 'spot' ? 'spot' : 'futures'}/${encodeURIComponent(symbol)}`;
 
+/** The Markets panel's tabs: every market of the desk's kind, the person's own lists, and the day's risers and fallers among them. */
+export type MarketsTab = 'all' | 'favourites' | 'gainers' | 'losers';
+export const MARKETS_TABS: readonly MarketsTab[] = ['all', 'favourites', 'gainers', 'losers'];
+/** The lists the Gainers and Losers tabs show, kept with the layout as a person's own list is; never stored as a watchlist. */
+export const GAINERS_LIST = 'venue-gainers';
+export const LOSERS_LIST = 'venue-losers';
+/** Favourites when the person has no list of their own yet: an empty list, never the venue's perpetuals. */
+export const FAVOURITES_LIST = 'own-favourites';
+
+/** The tab a kept list belongs to: the built-in lists name theirs; any other id is one of the person's own lists. */
+export function tabOf(list: string): MarketsTab {
+  return isVenueList(list) ? 'all' : list === GAINERS_LIST ? 'gainers' : list === LOSERS_LIST ? 'losers' : 'favourites';
+}
+
+/** The list a tab opens: All opens the desk's own list (`all`, the perpetuals unless given); Favourites opens the person's first list, or the empty Favourites while they have none. */
+export function listOfTab(tab: MarketsTab, ownFirst: string | null, all: string = PERPS_LIST): string {
+  if (tab === 'all') return all;
+  if (tab === 'gainers') return GAINERS_LIST;
+  if (tab === 'losers') return LOSERS_LIST;
+  return ownFirst ?? FAVOURITES_LIST;
+}
+
+/** A decimal as a scaled bigint, or null when it is missing or not a decimal. */
+const scaledOrNull = (value: string | null): bigint | null => {
+  if (value === null) return null;
+  try {
+    return parseAmount(value);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The day's movers: Gainers holds the rows whose 24 h change is above zero, Losers those below it; a row whose change the
+ * venue doesn't publish, or that hasn't moved, is in neither. The rows keep the list's order: the desk's table sorts them.
+ */
+export function moversOf(rows: readonly DeskRow[], tab: 'gainers' | 'losers'): DeskRow[] {
+  return rows.filter((r) => {
+    const change = scaledOrNull(r.dayChangePct);
+    if (change === null) return false;
+    return tab === 'gainers' ? change > 0n : change < 0n;
+  });
+}
+
+/** The order a movers tab opens in, until the person sorts by a header: biggest move first, by the exact decimal. */
+export function moversOpening(tab: 'gainers' | 'losers'): SortState {
+  return { columnId: 'dayChangePct', direction: tab === 'gainers' ? 'desc' : 'asc' };
+}
+
 /** One watchlist row: the kit's market row, with the venue's own figures behind it (plain decimals, for the sort). */
 export interface DeskRow extends MarketRow {
   /** The venue's market, or null for a saved symbol the venue doesn't list now. */
   market: VenueMarket | null;
   /** A perpetual this desk trades: a pick opens it here. A spot pair opens its own desk; an unlisted one, nothing. */
   kind: 'perpetual' | 'spot' | 'unlisted';
+  /** The venue's mark, or its last price where it publishes no mark (a spot pair). */
   mark: string | null;
   /** The price's move over the last 24 hours, signed, in money and as a ratio; null where the venue publishes none. */
   dayChange: string | null;
@@ -44,10 +95,10 @@ export type Tickers = Readonly<Record<string, TickerRow>>;
 
 export function rowOf(symbol: string, listing: readonly VenueMarket[], tickers: Tickers = {}): DeskRow {
   const market = listing.find((m) => m.symbol === symbol) ?? null;
-  const mark = market?.mark.known ? market.mark.value : null;
   const fundingPct = market?.funding.known ? percentOf(market.funding.value.rate) : null;
   const openInterest = market ? openInterestValue(market) : null;
   const ticker = market ? tickers[symbol] : undefined;
+  const mark = market?.mark.known ? market.mark.value : (ticker?.last ?? null);
   return {
     id: symbol,
     symbol: market?.baseAsset ?? symbol,

@@ -1,19 +1,22 @@
 /**
  * Compare, snapshot and export for one chart. Compared markets are lines read at the chart's own interval, on a scale
- * of their own (left) or, in percent mode, rebased with the chart to the same start. How many may be added is the
+ * of their own (left) or, in percent mode, rebased with the chart to the same start. On the perp desk, which draws
+ * prices only, they share the candles' scale, read as percent change since the first bar in view. How many may be added is the
  * owner's compare cap: a blank cap refuses every add. Snapshot is a PNG of the chart at its size; the link names the
  * market, interval and style only; a public page is refused because no publishing store exists.
  */
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Candle } from '../../data/types';
 import { usePreferences } from '../../shared/preferences';
 import { useChartCandles, type ChartInterval } from '../trade/chart/candles';
-import { toLinePoint } from '../trade/chart/chart-data';
+import { priceFormat, toLinePoint, toSeconds } from '../trade/chart/chart-data';
+import { useChartOptionsInPlace } from '../../shared/chart-stage';
+import { chartValue } from '../../shared/chart-value';
 import type { DeskMarket } from '../trade/desk/market';
 import { zoneName } from '../trade/desk/time';
 import { barsCsv, chartLink, fileStem, visibleBars } from './chart-files';
-import type { ChartHost, ChartSeries } from './chart-host';
-import { firstHeldValue, percentBase, rebasePoints, type ChartStyle, type DrawnPoint } from './chart-style';
+import { barNumber, type ChartHost, type ChartSeries } from './chart-host';
+import { firstHeldValue, PERCENT_PRICE_FORMAT, percentBase, rebasePoints, type ChartStyle, type DrawnPoint } from './chart-style';
 import { chartsCopy } from './copy';
 import { ChartLookContext, compareSeriesLook } from './chart-look';
 import { OWNER_VALUE_UNSET, ownerValue, useChartOwnerCounts, useChartOwnerValues } from './owner-values';
@@ -22,7 +25,7 @@ import { boxColours } from '../../shared/box-colours';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const COMPARE_TOKENS = ['--if-ma-1', '--if-ma-2', '--if-ma-3'] as const;
-export const PUBLISH_UNAVAILABLE = 'trade.chart.publish_unavailable' as const;
+const PUBLISH_UNAVAILABLE = 'trade.chart.publish_unavailable' as const;
 
 /** What a compared line reports: how it went, and in percent mode its base and first drawn value (0.00 when rebased). */
 export interface LineReport {
@@ -31,10 +34,67 @@ export interface LineReport {
   first: string;
 }
 
+/** The candles' price scale read as percent change since the first bar in view, with compared lines drawn on it. */
+interface SharedScale {
+  /** The first time in view, epoch seconds. */
+  from: number;
+  /** The main market's close there: 0%. */
+  base: number;
+  priceFormat: Record<string, unknown>;
+}
+
+const firstInView = <T,>(items: readonly T[], time: (item: T) => number, from: number): T | undefined =>
+  items.find((item) => time(item) >= from) ?? items[items.length - 1];
+
+/**
+ * The scale the perp desk's compared lines share with its candles, null while nothing is compared. The candles keep
+ * their prices, so the indicators, drawings and orders on them stay in place; only what the scale says is percent.
+ */
+function useSharedScale(host: ChartHost | null, bars: readonly Candle[], desk: boolean, compares: boolean): SharedScale | null {
+  const { language } = usePreferences();
+  const on = desk && compares;
+  const scrolled = useCallback(
+    (changed: () => void) => {
+      if (!host || !on) return () => undefined;
+      const time = host.chart.timeScale();
+      time.subscribeVisibleLogicalRangeChange(changed);
+      return () => time.unsubscribeVisibleLogicalRangeChange(changed);
+    },
+    [host, on],
+  );
+  const from = useSyncExternalStore(scrolled, () => (host && on ? (host.chart.timeScale().getVisibleRange()?.from ?? 0) : 0));
+  const first = on ? firstInView(bars, (bar) => toSeconds(bar.t), from) : undefined;
+  const zero = first ? chartValue(first.c) : 0;
+  const tickSize = host?.tickSize;
+  const scale = useMemo<SharedScale | null>(
+    () =>
+      tickSize && zero > 0
+        ? {
+            from,
+            base: zero,
+            priceFormat: {
+              ...priceFormat(tickSize),
+              formatter: (price: number) => PERCENT_PRICE_FORMAT.formatter((price / zero - 1) * 100),
+            },
+          }
+        : null,
+    [from, zero, tickSize],
+  );
+  const main = useMemo(() => ({ current: host?.main ?? null }), [host]);
+  useChartOptionsInPlace(
+    main,
+    desk && host !== null,
+    () => ({ priceFormat: scale?.priceFormat ?? priceFormat(host!.tickSize, language) }),
+    JSON.stringify([scale?.base, tickSize, language]),
+  );
+  return scale;
+}
+
 /**
  * One compared market: its candles at the chart's interval, drawn as a line. The parent keys it by symbol and colour
  * token, so a line that moves to another slot is made again with its own colour, scale and data. In percent mode the
- * line is rebased to its own first bar, on the same right-hand scale as the main series.
+ * line is rebased to its own first bar, on the same right-hand scale as the main series. On a shared scale it is drawn
+ * from the main market's price at the first bar in view, so both move by the same height for the same percent.
  */
 function CompareLine({
   host,
@@ -42,6 +102,7 @@ function CompareLine({
   interval,
   token,
   percent,
+  shared,
   onReport,
 }: {
   host: ChartHost;
@@ -49,6 +110,7 @@ function CompareLine({
   interval: ChartInterval;
   token: string;
   percent: boolean;
+  shared: SharedScale | null;
   onReport: (symbol: string, report: LineReport) => void;
 }) {
   const read = useChartCandles(symbol, interval);
@@ -68,8 +130,12 @@ function CompareLine({
   }, [host, symbol, token]);
   const look = useContext(ChartLookContext);
   useEffect(() => {
-    series.current?.applyOptions({ priceScaleId: percent ? 'right' : 'left', ...compareSeriesLook(look, symbol) });
-  }, [percent, host, look, symbol]);
+    series.current?.applyOptions({
+      priceScaleId: percent || shared ? 'right' : 'left',
+      ...(shared ? { priceFormat: shared.priceFormat } : {}),
+      ...compareSeriesLook(look, symbol),
+    });
+  }, [percent, shared, host, look, symbol]);
   useEffect(() => {
     const line = series.current;
     if (read.status !== 'ready') {
@@ -78,20 +144,22 @@ function CompareLine({
       return;
     }
     const points = read.data.map(toLinePoint) as DrawnPoint[];
-    const base = percentBase(points);
-    if (percent && base === null) {
+    const start = shared ? firstInView(points, (point) => point.time, shared.from) : undefined;
+    const base = percentBase(start ? [start] : points);
+    if ((percent || shared) && base === null) {
       line?.setData([]);
       onReport(symbol, { state: 'error', base: '', first: '' });
       return;
     }
-    line?.setData(percent && base !== null ? rebasePoints(points, base) : points);
+    if (shared && base !== null) line?.setData(points.map((point) => ({ ...point, value: (Number(point.value) / base) * shared.base })));
+    else line?.setData(percent && base !== null ? rebasePoints(points, base) : points);
     const first = line ? firstHeldValue(line) : undefined;
     onReport(symbol, {
       state: 'ready',
       base: percent && base !== null ? String(base) : '',
       first: percent && first !== undefined ? first.toFixed(2) : '',
     });
-  }, [read, symbol, onReport, host, percent]);
+  }, [read, symbol, onReport, host, percent, shared]);
   return null;
 }
 
@@ -124,7 +192,7 @@ export function CompareTools({
   /** The bars the chart draws now, in the order its visible range counts them. */
   bars: readonly Candle[];
   percent: boolean;
-  /** Absent where the main chart draws prices only (the perp desk): no percent switch is offered. */
+  /** Absent on the perp desk: no percent switch is offered, and compared lines share the candles' scale, read as percent. */
   onPercent?: (percent: boolean) => void;
   /** The compared markets, when the caller keeps them (the perp desk keeps them with the account); else kept here. */
   compared?: readonly string[];
@@ -164,12 +232,15 @@ export function CompareTools({
     [],
   );
 
+  const shares = !onPercent;
+  const shared = useSharedScale(host, bars, shares, added.length > 0);
+
   // Percent mode is drawn by the series themselves (rebased to their own first bar), so the library's own percent mode
   // stays off. Lines keep their own scale only while prices are shown.
   useEffect(() => {
     if (!host) return;
-    host.chart.applyOptions({ leftPriceScale: { visible: !percent && added.length > 0, mode: 0 } });
-  }, [host, percent, added.length]);
+    host.chart.applyOptions({ leftPriceScale: { visible: !percent && !shares && added.length > 0, mode: 0 } });
+  }, [host, percent, shares, added.length]);
 
   const add = (symbol: string | undefined) => {
     if (!symbol) return;
@@ -213,10 +284,10 @@ export function CompareTools({
       setNote({ text: t('Link to copy', { link }) });
     }
   };
-  // The bars the chart draws (a replay's frozen bars while it runs): the visible range indexes that array.
+  // The bars the chart draws (a replay's frozen bars while it runs) that are in view.
   const exportBars = () => {
     const range = host?.chart.timeScale().getVisibleLogicalRange() ?? null;
-    const shown = visibleBars(bars, range);
+    const shown = visibleBars(bars, range, (bar) => (host ? barNumber(host.chart, bar) : null));
     const csv = barsCsv(shown, market.symbol, interval, zoneName(timeZone) ?? dateTimeFormatter().resolvedOptions().timeZone);
     download(`${fileStem(market.symbol, interval)}.csv`, URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), true);
   };
@@ -231,6 +302,7 @@ export function CompareTools({
           interval={interval}
           token={COMPARE_TOKENS[i % COMPARE_TOKENS.length]!}
           percent={percent}
+          shared={shared}
           onReport={onReport}
         />
       ))

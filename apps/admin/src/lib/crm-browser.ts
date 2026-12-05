@@ -77,8 +77,6 @@ export function crmRelative(value: string, now = Date.now()): string {
     if (Math.abs(seconds) >= size || unit === 'minute') return RELATIVE.format(Math.round(seconds / size), unit);
   return RELATIVE.format(0, 'minute');
 }
-/** Whole days a due date is past, or 0 when it is not overdue. */
-export const crmOverdueDays = (value: string, now = Date.now()) => Math.max(0, Math.floor((now - Date.parse(value)) / 86400000));
 /** Local calendar days between a due date and now: 0 for the same day, 1 for any time yesterday (even 10 minutes ago). */
 export function crmOverdueCalendarDays(value: string, now = Date.now()): number {
   const startOfDay = (time: number) => {

@@ -25,11 +25,13 @@ import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import type { ChartOrderHost } from '../../charts/chart-host';
 import { snapToTick } from '../../charts/trading/chart-orders';
 import { pricePane } from '../../charts/trading/ChartTrading';
+import { BreakevenAnswer } from './BreakevenAnswer';
+import type { BreakevenNote } from './use-breakeven';
 import { exitOf, netAt, openingStop, rAt, samePrice, type FeeBasis } from './exit-figures';
 import { exitLinesCopy } from './exit-lines-copy';
 import { useDeskView } from './desk-view';
 import { ChartLookContext, drawsOrderKind, orderKindOf } from '../../charts/chart-look';
-import { LABEL_NEAR_PX, LABEL_START_PX, placeLabel, type PlacedLabel } from './label-rows';
+import { chartOwnLabel, LABEL_START_PX, placeKey, placeLabel, type PlacedLabel } from './label-rows';
 import { refusalOf, useExitSigner, useSignPrepared, type Refusal } from './VenueProtect';
 import { closingSide, protectionClientId } from './venue-protect-logic';
 
@@ -56,19 +58,6 @@ function money(t: T, value: string | null, quote: string): string {
   return `${value.startsWith('-') ? '' : '+'}${displayAmount(value, 2)} ${quote}`;
 }
 
-/**
- * The chart's attribution logo (the library's own link, which the licence keeps on the chart), as a label already set
- * on its row: a line's label near that row is set after the logo, never over it.
- */
-function attributionLabel(chart: HTMLElement): PlacedLabel[] {
-  const logo = chart.querySelector('#tv-attr-logo');
-  if (!logo) return [];
-  const box = logo.getBoundingClientRect();
-  if (box.width === 0 || box.height === 0) return [];
-  const frame = chart.getBoundingClientRect();
-  return [{ y: box.top - frame.top + box.height / 2, start: box.left - frame.left, end: box.right - frame.left }];
-}
-
 export interface ExitLinesProps {
   host: ChartOrderHost | null;
   market: VenueMarket;
@@ -81,6 +70,7 @@ export interface ExitLinesProps {
   /** Breakeven for this position (`useBreakeven`), and whether one is running. */
   breakeven: (symbol: string) => void;
   breakevenBusy: boolean;
+  breakevenNote: BreakevenNote | null;
   /** After a move was sent: the desk reads the venue again. */
   onChanged: () => void;
 }
@@ -95,6 +85,7 @@ export function ExitLines({
   movesInPlace,
   breakeven,
   breakevenBusy,
+  breakevenNote,
   onChanged,
 }: ExitLinesProps) {
   const { t } = exitLinesCopy.useCopy();
@@ -305,33 +296,39 @@ export function ExitLines({
   const entryY = drag?.kind === 'entry' ? drag.y : yOf(position.entryPrice);
   const entryFigures = drag?.kind === 'entry' && dragged ? figures(dragged) : null;
   // The labels' row positions: the stop first at the kit's inset, then the target, then the entry, each set after any
-  // earlier label whose price sits within LABEL_NEAR_PX of its own. Breakeven sits on a row of its own under the entry
-  // label (above it when one of these labels is there): the entry's own row ends at the chart's position label ("Long 1 ·
+  // earlier label whose price sits within LABEL_NEAR_PX of its own. Breakeven sits off the entry label's row, where it
+  // covers no label (`placeKey`): the entry's own row ends at the chart's position label ("Long 1 ·
   // +2.90", drawn by the chart at the pane's far edge), which a mark after the entry label would cover on a phone.
   const lineY = (kind: 'stop' | 'target', order: VenueOrder | null) => {
     const held = order?.trigger?.price ?? null;
     if (!held) return null;
     return drag?.kind === kind ? drag.y : yOf(held);
   };
-  const placed: PlacedLabel[] = attributionLabel(host.element);
+  const logoBox = host.element.querySelector('#tv-attr-logo')?.getBoundingClientRect();
+  const chartBox = host.element.getBoundingClientRect();
+  const placed: PlacedLabel[] = logoBox
+    ? [{ y: (logoBox.top + logoBox.bottom) / 2 - chartBox.top, start: logoBox.left - chartBox.left, end: logoBox.right - chartBox.left }]
+    : [];
   const place = (key: 'stop' | 'target' | 'entry', y: number | null) =>
     y === null ? LABEL_START_PX : placeLabel(placed, y, sizes[key]?.w ?? 0, look.stackLabels);
   const stopX = place('stop', lineY('stop', shownStop));
   const targetX = place('target', lineY('target', shownTarget));
   const entryX = place('entry', look.openPositions ? entryY : null);
   const actions = { w: sizes.actions?.w ?? 0, h: sizes.actions?.h ?? 0 };
-  const actionsRow = (() => {
-    if (entryY === null) return 0;
-    const apart = (sizes.entry?.h ?? 0) / 2 + actions.h / 2 + 2;
-    const free = (centre: number) =>
-      !placed.some(
-        (p) =>
-          p.y !== entryY && Math.abs(p.y - centre) < actions.h / 2 + LABEL_NEAR_PX / 2 && p.start < entryX + actions.w && entryX < p.end,
-      );
-    const below = entryY + apart;
-    const above = entryY - apart;
-    return free(below) || !free(above) ? below : above;
-  })();
+  const plotEnd = host.element.clientWidth - host.main.priceScale().width();
+  const chartLabelledRows = [
+    position.markPrice,
+    liquidation,
+    ...openOrders.filter((o) => o.symbol === market.symbol && !o.trigger).map((o) => o.price),
+  ]
+    .map(yOf)
+    .filter((y) => y !== null);
+  const actionsAt = placeKey(
+    [...placed.filter((p) => p.y !== entryY), ...chartLabelledRows.map((y) => chartOwnLabel(y, plotEnd))],
+    { row: entryY ?? 0, start: entryX, apart: (sizes.entry?.h ?? 0) / 2 + actions.h / 2 + 2 },
+    actions,
+    { top: pane.top, bottom: pane.top + pane.height, end: plotEnd },
+  );
   // The lines are drawn only once the chart reads a price back from a pixel (it has its bars): before then a line could
   // be pressed but never dropped at a price.
   const edges = { top: priceAt(pane.top), bottom: priceAt(pane.top + pane.height) };
@@ -375,8 +372,8 @@ export function ExitLines({
               <ChartMark
                 kind="menu"
                 // The menu hangs from its top: half its height above its row's centre.
-                y={actionsRow - actions.h / 2}
-                x={entryX}
+                y={actionsAt.y - actions.h / 2}
+                x={actionsAt.x}
                 ref={measure('actions')}
                 data-testid="exit-line-entry-actions"
               >
@@ -404,6 +401,7 @@ export function ExitLines({
           {t('Lines fixed')}
         </p>
       ) : null}
+      <BreakevenAnswer note={breakevenNote} />
       {note && (
         <p
           className={NOTE_CLASS[note.tone]}
