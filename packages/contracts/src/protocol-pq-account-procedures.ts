@@ -86,14 +86,15 @@ export const PROTOCOL_PQ_ACCOUNT_TURN_ON = defineProcedure({
 
 /**
  * svc-trade asks, as an authenticated service, which post-quantum account a wallet owns: the venue door sends money only
- * to the person's own account (J-wallet-27 #3). The chain is the record; nothing is kept.
+ * to the person's own account (J-wallet-27 #3). The chain is the record; nothing is kept. A POST although it only reads:
+ * a service caller's signature is checked against the request's body, and a GET has none.
  */
 export const PROTOCOL_PQ_ACCOUNT_OF = defineProcedure({
   service: 'svc-protocol',
   transport: 'trpc',
   access: { caller: 'service', callers: ['svc-trade'] },
   name: 'protocol.pqAccount.of',
-  kind: 'query',
+  kind: 'mutation',
   path: 'pqAccount.of',
   refusals: {},
   input: protocolPqAccountOfInputSchema,

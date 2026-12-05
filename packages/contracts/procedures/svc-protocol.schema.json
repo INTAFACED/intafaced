@@ -12105,7 +12105,7 @@
     "protocol.pqAccount.of": {
       "service": "svc-protocol",
       "transport": "trpc",
-      "kind": "query",
+      "kind": "mutation",
       "path": "pqAccount.of",
       "access": {
         "caller": "service",
