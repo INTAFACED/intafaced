@@ -111,7 +111,7 @@ export async function routeDeskSettings(page, namespace = 'trade.desk.settings',
 
 /**
  * The demo wallet connected from the desk once its bar is drawn. On a phone connectDemoWallet opens the Order part for the
- * ticket's connect key and puts back the part the desk opened on.
+ * ticket's connect key, then shows the Chart part.
  */
 export async function connectDeskWallet(page) {
   await page
