@@ -3,7 +3,7 @@
 // hidden from the beta and from the menus; and every dialog or popover opened from it keeps Lime A's key colour.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, vi } from 'vitest';
+import { afterEach, beforeEach, vi, type Mock } from 'vitest';
 import type {
   VenueFeeRates,
   VenueFill,
@@ -21,6 +21,10 @@ import { savePreferences } from '../../../../shared/preferences';
 import PerpsScreen from '..';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+/** Every signed action the desk asks for; it never settles unless a test answers it. */
+const { hoistedSigned } = vi.hoisted(() => ({ hoistedSigned: vi.fn() }));
+export const signed: Mock = hoistedSigned;
 
 export const mockState: {
   markets: VenueMarket[];
@@ -202,12 +206,12 @@ vi.mock('../../../../features/trade/venue/VenueKit', async (original) => {
       fills: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.fills }, failure: null, reload: vi.fn() },
       reload: vi.fn(),
     }),
-    // A signed action never settles here: the sweep below only opens what each press opens.
+    // A signed action is counted and never settles here unless a test answers it: the sweep only opens what each press opens.
     useVenueActions: () => ({
-      run: vi.fn(() => {
+      run: (...args: Parameters<typeof hoistedSigned>) => {
         mockState.venueCalls.push('run');
-        return new Promise(() => undefined);
-      }),
+        return hoistedSigned(...args);
+      },
       resend: vi.fn(),
     }),
     // Every venue read and preview answers as a venue that is down: nothing is sent, and each dialog still opens.
@@ -341,6 +345,8 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   localStorage.clear();
+  signed.mockReset();
+  signed.mockImplementation(() => new Promise(() => undefined));
   mockState.reads = [];
   mockState.candles = {};
   mockState.options = null;

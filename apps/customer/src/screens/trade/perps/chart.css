@@ -219,6 +219,18 @@
   flex: 1;
   min-block-size: 12rem;
 }
+/* What the chart says at its oldest candle, over the plot's top, clear of the Volume line. */
+.chart-body > .older-note {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 0.428571429rem;
+  inset-inline: 6rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.857142857rem;
+  text-align: center;
+  pointer-events: none;
+}
 /* A new range or interval being read: the last candles stay, dimmed, under a line at the plot's top that says so. */
 .chart-body[aria-busy='true'] > .lt-stack-tight {
   opacity: 0.55;
