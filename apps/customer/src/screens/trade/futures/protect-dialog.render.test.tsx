@@ -112,6 +112,7 @@ const ARMED_STOP: ProtectionView = {
   venueOrderId: 'ord-1',
   failure: null,
   cancelReason: null,
+  placedAt: '2026-12-05T10:40:16.000Z',
 };
 
 const preparedVenueProtection = (actionKey: string) => ({
@@ -441,5 +442,60 @@ describe('ProtectDialog moving a stop to the wrong side of the mark', () => {
       "The venue reports no last traded price for this market, so the new trigger can't be checked. Nothing was cancelled: your stop loss at 2300 still rests",
     );
     expect(host.querySelector('[data-testid="protection-move"]')).not.toBeNull();
+  });
+});
+
+// A position that had a stop and lost it (cancelled at the venue or by hand while it stayed open) is said in
+// Exit orders; one with a stop armed, or whose fills are not read, says nothing.
+describe('Exit orders on a position that lost its stop', () => {
+  const OPENING = [
+    {
+      fillId: 'f1',
+      venueClientOrderId: '0xentry',
+      symbol: 'ETH-PERP',
+      side: 'buy' as const,
+      price: '3001',
+      amount: '0.3',
+      role: 'taker' as const,
+      venueFee: '0.1',
+      builderFee: '0',
+      feeAsset: 'USDC',
+      realisedPnl: null,
+      filledAt: '2026-12-05T10:40:14.000Z',
+    },
+  ];
+  const render = (fills: typeof OPENING | null) =>
+    act(() => {
+      root.render(
+        <ProtectDialog
+          market={MARKET}
+          position={POSITION}
+          side="long"
+          owner={OWNER}
+          venueName="TEST Venue"
+          run={vi.fn()}
+          onClose={() => undefined}
+          fills={fills}
+        />,
+      );
+    });
+  const warning = () => host.querySelector('[data-testid="protection-lost-stop"]');
+
+  it('says the stop was cancelled while the position stayed open', () => {
+    mockProtections.list = [{ ...ARMED_STOP, status: 'cancelled' }];
+    render(OPENING);
+    expect(warning()?.textContent).toBe('No stop: your stop loss at 2,300 was cancelled while this position stayed open.');
+    expect(warning()?.getAttribute('role')).toBe('alert');
+  });
+
+  it('says nothing while a stop is armed, when the venue ended it with a position, or with no fills read', () => {
+    render(OPENING);
+    expect(warning()).toBeNull();
+    mockProtections.list = [{ ...ARMED_STOP, status: 'cancelled', cancelReason: 'position_closed' }];
+    render(OPENING);
+    expect(warning()).toBeNull();
+    mockProtections.list = [{ ...ARMED_STOP, status: 'cancelled' }];
+    render(null);
+    expect(warning()).toBeNull();
   });
 });

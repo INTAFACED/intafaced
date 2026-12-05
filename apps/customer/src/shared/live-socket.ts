@@ -4,7 +4,8 @@
  * chart-binding.ts) and stop when the room goes; the handlers of the render that started them are the ones called,
  * so a room's handlers read the values that started the feed.
  *
- * - `useLiveSocket`: the app's one live stream; no other file opens a socket (garden/no-raw-stream). Opens `url`
+ * - `useLiveSocket`, and `openLiveStream` for a module that keeps one socket for many rooms: the app's only live streams;
+ *   no other file opens a socket (garden/no-raw-stream). Opens `url`
  *   (none while `null`); after a close it reports `reconnecting` and opens it again `retryMs` later, and a socket that
  *   cannot be opened is tried again `retryMs` later. Every event is dropped while `admit()` is false, and a message or
  *   close after the feed stopped is dropped too; an error is still reported while `admit()` holds.
