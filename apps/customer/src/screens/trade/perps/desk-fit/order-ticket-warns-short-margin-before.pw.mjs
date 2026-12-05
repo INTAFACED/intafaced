@@ -62,7 +62,7 @@ for (const [width, height] of [
     await short.scrollIntoViewIfNeeded();
     await expect(short).toBeInViewport({ ratio: 1 });
     await expect(short).toContainText(/Not enough margin for this order: it needs .+ more\./);
-    await expect(short.getByRole('link', { name: 'Add money' })).toHaveAttribute('href', '/trade/perps?open=account');
+    await expect(short.getByRole('link', { name: 'Add money' })).toHaveAttribute('href', '/trade/futures?open=account');
     await expect(review).toBeDisabled();
 
     // Reduce-only: the order adds no margin, so nothing is held.
