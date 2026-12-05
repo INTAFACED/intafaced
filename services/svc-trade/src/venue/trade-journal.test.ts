@@ -11,7 +11,10 @@ import {
   type UserVenueOrder,
   type UserVenueOrderRecord,
   type UserVenuePosition,
+  type PreparedVenueAction,
   type VenueCandle,
+  type VenueIntent,
+  type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import {
   candlesCover,
@@ -21,9 +24,12 @@ import {
   roundTo,
   roundTrips,
   TradeJournalError,
+  triggerMovesOf,
   type JournalVenue,
+  type TriggerMove,
 } from './trade-journal.js';
 import { InMemoryTradeJournalStore } from './trade-journal-store.js';
+import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 
 const at = (hhmmss: string) => new Date(`2026-11-20T${hhmmss}.000Z`);
 
@@ -703,10 +709,87 @@ describe('trade journal: the "keeping my rules" line (J-portfolio-19)', () => {
       ...(moved ? [trigger('SOL-PERP', close, 'stop_loss', moved, at('10:01:00'), null)] : []),
     ];
   };
-  const rules = (side: 'long' | 'short', exit: string, c: VenueCandle[], orders: UserVenueOrderRecord[], warned = null as never) => {
+  const rules = (
+    side: 'long' | 'short',
+    exit: string,
+    c: VenueCandle[],
+    orders: UserVenueOrderRecord[],
+    warned = null as never,
+    moves: readonly TriggerMove[] = [],
+  ) => {
     const t = trip(side, exit);
-    return journalTrade(t, plannedLevels(t, orders), { candles: c, funding: [], warned }).rules;
+    return journalTrade(t, plannedLevels(t, orders, moves), { candles: c, funding: [], warned }).rules;
   };
+
+  it('a stop widened in place (the venue reports only where it stands now) and then hit is capped at the stop it was placed with (#13683)', async () => {
+    const owner = '0x1111111111111111111111111111111111111111';
+    const account = { venueId: 'test-venue', owner, subAccount: null };
+    const store = new InMemoryPreparedActionStore();
+    const took: VenueSubmitOutcome = { definite: true, accepted: true, venueRef: null, order: null, asOf: at('10:00:00') };
+    const act = async (key: string, intent: VenueIntent, when: Date, outcome: VenueSubmitOutcome, cloid: string | null = null) => {
+      const prepared = partial<PreparedVenueAction>({
+        venueId: account.venueId,
+        account,
+        intent,
+        venueClientOrderId: cloid,
+        builderFee: null,
+      });
+      await store.insertOnce('user-1', key, prepared, when);
+      await store.signOnce('user-1', key, { digest: '0x', signature: '0x', signedBy: owner } as never, when);
+      await store.recordOutcome('user-1', key, outcome, when);
+    };
+    // Placed at 95 with the entry, then moved in place to 90 (a widened stop); a later move the venue refused counts nothing.
+    const stopTrigger = { price: a('95'), source: 'mark' as const, role: 'stop_loss' as const };
+    await act(
+      'order:sl',
+      {
+        kind: 'place_order',
+        symbol: 'SOL-PERP',
+        side: 'sell',
+        type: 'market',
+        amount: a('1'),
+        price: a('80'),
+        timeInForce: 'IOC',
+        reduceOnly: true,
+        clientOrderKey: 'sl',
+        builderFee: null,
+        trigger: stopTrigger,
+      } as VenueIntent,
+      at('10:00:10'),
+      took,
+      '0xstop',
+    );
+    const move = (to: string): VenueIntent => ({
+      kind: 'move_trigger',
+      symbol: 'SOL-PERP',
+      venueClientOrderId: '0xSTOP',
+      triggerPrice: a(to),
+      price: a(to),
+    });
+    await act(`trigger-move:${owner}:0xstop:90`, move('90'), at('10:01:00'), took);
+    await act(`trigger-move:${owner}:0xstop:85`, move('85'), at('10:01:30'), {
+      definite: true,
+      accepted: false,
+      refusal: { venueId: 'test-venue', code: 'venue_rejected', detail: 'TEST refusal' } as never,
+      asOf: at('10:01:30'),
+    });
+    const moves = await triggerMovesOf(store, 'user-1', owner);
+    expect(moves).toEqual([{ venueClientOrderId: '0xstop', from: a('95'), to: a('90'), at: at('10:01:00') }]);
+
+    // The venue's history holds one stop order, at its trigger now (90), placed when it was first placed.
+    const inPlace = trigger('SOL-PERP', 'sell', 'stop_loss', '90', at('10:00:10'), '0xentry');
+    const stopOrder = { ...inPlace, order: { ...inPlace.order, venueClientOrderId: '0xstop' } };
+    // The price fell through the first stop (95) to 92 and the trade closed there: minus 1R (5) less fees (0.2).
+    expect(rules('long', '92', candles('92', '100', '92'), [stopOrder], null as never, moves)).toEqual({
+      verdict: 'capped',
+      netPnl: '-5.2',
+      oneR: '5',
+      widenedStop: '90',
+      dailyLoss: null,
+    });
+    const t = trip('long', '92');
+    expect(plannedLevels(t, [stopOrder], moves)).toMatchObject({ stop: a('95'), laterStops: [a('90')] });
+  });
 
   it('a widened stop that lost more than 1R is capped at its first stop: minus 1R less its fees', () => {
     const r = rules('long', '92', candles('92', '100', '92'), stops('long', '95', '90'));

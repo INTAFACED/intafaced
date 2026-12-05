@@ -116,6 +116,7 @@ import { registerVipRest } from './spot/vip-rest.js';
 import { installRouteInventory } from './route-inventory.js';
 import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
 import { SqlTradeJournalStore } from './venue/trade-journal-store.js';
+import { triggerMovesOf } from './venue/trade-journal.js';
 import { UserVenueDoorError, parseBuilderFee } from './venue/user-venue-door.js';
 import { wireUserVenue } from './venue/wire.js';
 import { wireVenueAgents } from './venue/agents-wire.js';
@@ -1232,6 +1233,8 @@ export const appRouter = createTradeRouter(
         now: () => new Date(),
         // The warnings the daily loss limit gave, for the "keeping my rules" line (J-portfolio-19 #4).
         warned: (key) => dailyLossStore.warned(key),
+        // The stops moved in place through the door, for where each stop stood (J-portfolio-19: a widened stop).
+        triggerMoves: ({ userId, owner }) => triggerMovesOf(userVenueStore, userId, owner),
       }
     : null,
   venueDailyLoss,
