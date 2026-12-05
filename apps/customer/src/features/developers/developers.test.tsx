@@ -228,3 +228,33 @@ describe('the published developer values', () => {
     expect(termsView({ status: 'failed', code: 'trade.developer_hosts_unset' })).toEqual({ kind: 'failed' });
   });
 });
+
+describe("the portal on the desk's kit (#13328)", () => {
+  const items = () =>
+    renderToString(<DevelopersRoutes path="/developers" />)
+      .split('<li')
+      .filter((item) => /data-section-state="/.test(item));
+
+  it('draws every section as a row with its state at the end: a tag when its page is elsewhere or waits, an arrow when it is here', () => {
+    const rows = items();
+    expect(rows).toHaveLength(SECTIONS.length);
+    for (const row of rows) {
+      expect(row).toMatch(/^ class="lt-row lt-row-between"/);
+      const end = row.slice(row.indexOf('</a>'));
+      if (row.includes('data-section-state="page"')) expect(end).toContain('lt-arrow-go');
+      else expect(end).toMatch(/class="lit-tag"[^>]*>(Published|Not in this beta|Not published)/);
+    }
+  });
+
+  it('filters the changelog with the kit controls: the area select named by its words alone, the breaking box beside its words', () => {
+    const html = renderToString(
+      <SessionProvider>
+        <DevelopersRoutes path="/developers/changelog" />
+      </SessionProvider>,
+    );
+    const label = /<span id="([^"]+)">Area<\/span><select aria-labelledby="([^"]+)"/.exec(html);
+    expect(label?.[1]).toBeTruthy();
+    expect(label?.[2]).toBe(label?.[1]);
+    expect(html).toMatch(/<label class="lt-field"><input type="checkbox"[^>]*\/><span>Breaking changes only<\/span><\/label>/);
+  });
+});
