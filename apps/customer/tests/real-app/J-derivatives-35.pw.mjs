@@ -397,7 +397,8 @@ test(`${J} #4 closes a position, moves its stop and cancels an order while stopp
   await continueInWallet(page);
   await continueInWallet(page);
   await expect.poll(async () => (await stopAt('2400')).length, { timeout: 20_000 }).toBe(1);
-  expect(await stopAt('2300')).toHaveLength(0);
+  // The new stop rests before the old one is cancelled (a move never leaves the position without one): the old one goes next.
+  await expect.poll(async () => (await stopAt('2300')).length, { timeout: 20_000 }).toBe(0);
   await expect(dialog.locator('li[data-kind="stop_loss"][data-status="armed"]')).toHaveCount(1, { timeout: 15_000 });
   await expect(dialog.locator('li[data-kind="stop_loss"][data-status="armed"]')).toContainText('2400', { timeout: 15_000 });
   await expect(dialog.getByTestId('protection-refusal')).toHaveCount(0);
