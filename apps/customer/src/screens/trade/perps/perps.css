@@ -11,6 +11,11 @@
   gap: 0;
 }
 
+/* The desk is calm as the redesign's is: overlays move, data does not, so its loading bars stand still. */
+.pd .lt-ghost .lt-ghost-item {
+  animation: none;
+}
+
 /* The frame fills the window below where it starts, less the space the page keeps under it (PerpsFrame's fitToWindow sets
    --pd-top and --pd-below); each panel scrolls alone. */
 .pd-room {
@@ -255,18 +260,41 @@
 [data-type='scanner'] > .widget-title {
   margin-block-end: 0.5714rem;
 }
-/* The row's market search: the redesign's magnifier, opening into a field when it has focus. On the chart the field is
-   the market's name itself. */
-.pd-panel-head:where(:not(.chart-header)) > .pd-panel-search {
+/* The orders title's TEST mark hangs a pixel below its line: room enough to keep it off the note under it, the table
+   still starting where chart-fills-panel-until-book-fits expects it. */
+[data-type='orders'] > .widget-title {
+  margin-block-end: 0.2857rem;
+}
+/* The head's cells, as the redesign draws them: the link square in a cell 45 wide, its square 17 in from the tile's
+   edge, then the market search in a cell as wide as what it shows; each closed by a divider the head's full height. */
+.pd-panel-head > .pd-head-cell {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: stretch;
+  box-sizing: border-box;
+  border-inline-end: 1px solid var(--lit-line);
+}
+.pd-panel-head > .pd-head-link {
+  inline-size: 3.2143rem;
+  padding-inline-start: 1.2143rem;
+}
+.pd-panel-head > .pd-head-search {
   flex: 0 1 auto;
   min-inline-size: 0;
-  margin-inline-start: 2.4286rem;
+  padding-inline: 0.6429rem 0.8571rem;
+}
+/* The row's market search: the redesign's magnifier, opening into a field when it has focus. On the chart the field is
+   the market's name itself. */
+.pd-panel-head:where(:not(.chart-header)) .pd-panel-search {
+  flex: 0 1 auto;
+  min-inline-size: 0;
 }
 .pd .pd-panel-search [data-part='box'] {
-  inline-size: 1.7143rem;
+  inline-size: 1rem;
   min-block-size: 1.7143rem;
-  padding-inline: 0.3571rem;
-  gap: 0.3571rem;
+  padding-inline: 0;
+  gap: 0.5rem;
   border-color: transparent;
   background: transparent;
   color: var(--muted);
@@ -282,10 +310,12 @@
 .pd :is([data-type='asset'], [data-type='option-chain']) .pd-panel-search [data-part='box'] input {
   padding: 0;
   color: var(--text);
-  font-weight: 600;
+  font-size: 0.9286rem;
+  font-weight: 700;
 }
 .pd .pd-panel-search:focus-within [data-part='box'] {
   inline-size: 9rem;
+  padding-inline: 0.3571rem;
   border-color: var(--border);
 }
 .pd-panel-search [data-part='before'] {
@@ -339,10 +369,63 @@
   block-size: 8rem;
 }
 
+/* The top bar and, on a phone, the bar of the desk's parts under it: one head. A computer draws only the top bar. */
+.pd-head {
+  display: contents;
+}
+
 /* A phone, or a narrow window: the panels stack and the page scrolls. */
 @container room (max-width: 1023px) {
   .pd-room {
     block-size: auto;
+  }
+  /* One part of the layout at a time: the head stays at the top, the shown part under it, Long and Short at the foot. */
+  .pd-head {
+    position: sticky;
+    inset-block-start: var(--if-banner-offset, 0rem);
+    z-index: 45;
+    display: block;
+    background: var(--panel);
+  }
+  :where(.rd) .pd-head > .topbar {
+    position: relative;
+    inset-block-start: auto;
+  }
+  /* A layout with more parts than the window is wide scrolls its bar, never the page. */
+  .pd-phone-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .pd-phone-part[hidden] {
+    display: none !important;
+  }
+  .pd-room:has(> .pd-foot-pair) {
+    padding-block-end: 5rem;
+  }
+  .pd-room > .pd-foot-pair {
+    position: fixed;
+    inset-inline: 0.75rem;
+    inset-block-end: calc(env(safe-area-inset-bottom, 0rem) + 0.5rem);
+    z-index: 44;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+  /* A phone draws the app's dock at the foot: the bar stands over it. */
+  @media (max-width: 767px) {
+    .pd-room > .pd-foot-pair {
+      inset-block-end: calc(var(--lit-dock-h, 0rem) + env(safe-area-inset-bottom, 0rem) + 0.5rem);
+    }
+  }
+  .pd-room:has(:is(input, textarea, select, [contenteditable='true']):focus) > .pd-foot-pair {
+    display: none;
+  }
+  /* A panel not drawn yet holds a panel's height, so the ones after it stay below the screen until it is drawn. */
+  .pd-later {
+    min-block-size: 20rem;
+  }
+  .pd-later[data-tall] {
+    min-block-size: 28rem;
   }
   .pd-frame,
   .pd-split {

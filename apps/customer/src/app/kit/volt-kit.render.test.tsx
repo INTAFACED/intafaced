@@ -345,10 +345,21 @@ describe('the Volt kit page (intafaced issue 9302), with Volt the only look (iss
       });
     await type('12.3');
     expect(input.value).toBe('12.3');
+    await type('12,3');
+    expect(input.value, 'a comma types the decimal point, kept as typed').toBe('12,3');
+    expect(input.getAttribute('aria-invalid'), 'and is an amount').toBeNull();
+    await type('1,000');
+    expect(input.value, 'a comma that could group thousands stays as typed').toBe('1,000');
+    expect(box.querySelector('[role="alert"]')?.textContent, 'and is refused, never read as 1').toBe('No thousands separators');
     await type('12.345');
-    expect(input.value, 'a decimal past the asset’s is refused').toBe('12.3');
+    expect(input.value, 'a decimal past the asset’s stays as typed, never cut to another number').toBe('12.345');
+    expect(input.getAttribute('aria-invalid'), 'and marks the box invalid').toBe('true');
+    expect(box.querySelector('[role="alert"]')?.textContent, 'and says why').toBe('Up to 2 decimal places');
     await type('12.3.');
-    expect(input.value, 'a second mark is refused').toBe('12.3');
+    expect(input.value, 'a second mark stays as typed too').toBe('12.3.');
+    expect(box.querySelector('[role="alert"]')?.textContent).toBe('One decimal point only');
+    await type('12.3');
+    expect(input.getAttribute('aria-invalid'), 'fixed, it is an amount again').toBeNull();
     await type('7.');
     await act(async () => {
       input.focus();

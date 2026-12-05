@@ -171,6 +171,11 @@ export const ENFORCED = {
     must: /BOUNDARY SCAN FAILED — scope is EMPTY/,
     note: 'refuses when it reads no source file or finds no service schemas, instead of reporting no violation over nothing.',
   },
+  'venue-offers': {
+    kind: 'guard',
+    must: /venue-offer-scan: no real adapter found \(packages\/\*\/src\/not-offered\.ts\): nothing to compare, refused\./,
+    note: "compares each real adapter's NOT_OFFERED with the screens; with no adapter found it refuses rather than passing over nothing.",
+  },
   custody: {
     kind: 'guard',
     must: /CUSTODY SCAN FAILED — cannot read the module registry/,

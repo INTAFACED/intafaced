@@ -5,6 +5,7 @@ import { draftId, keys, type VenueMarket, type VenueOrder, type VenuePosition } 
 import { outcomeText, useDeskSigning, useVenueApi, type RunAction } from '../../../features/trade/venue/VenueKit';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
+import { flattenHowWords } from './flatten-words';
 import {
   cancelsGoneAreDone,
   exitDoorKeysOf,
@@ -48,7 +49,8 @@ export function FlattenHold({
   onSettled,
   handle,
 }: {
-  positions: readonly VenuePosition[];
+  /** Null while the desk's positions read has no answer: the hold then sends nothing and says why. */
+  positions: readonly VenuePosition[] | null;
   orders: readonly VenueOrder[];
   markets: readonly VenueMarket[];
   owner: string;
@@ -84,7 +86,8 @@ export function FlattenHold({
   const closeId = (p: VenuePosition) => `${p.symbol}:${p.side}:${p.size}`;
   const exitDoorKeys = useRef(new Map<string, string>());
 
-  const anything = positions.length > 0 || orders.length > 0;
+  const unread = positions === null;
+  const anything = unread || positions.length > 0 || orders.length > 0;
   const sessionSigns = signing?.live != null;
 
   const show = (next: FlattenLeg[]) => {
@@ -198,7 +201,8 @@ export function FlattenHold({
       const [read, exits] = await Promise.all([readAccount(), venue.protections(owner).catch(() => null)]);
       if (exits?.ok) exitDoorKeys.current = exitDoorKeysOf(exits.data.protections);
       const nowOrders = 'failed' in read ? orders : read.orders;
-      const nowPositions = 'failed' in read ? positions : read.positions;
+      if ('failed' in read && positions === null) return;
+      const nowPositions = 'failed' in read ? (positions ?? []) : read.positions;
       const draft = draftId();
       const plan = planLegs(nowOrders, nowPositions, (p) => {
         const tick = tickOf(p.symbol);
@@ -232,7 +236,7 @@ export function FlattenHold({
     });
 
   const start = () => {
-    if (running.current || timer.current || !anything) return;
+    if (running.current || timer.current || !anything || unread) return;
     setHolding(true);
     timer.current = setTimeout(() => {
       timer.current = null;
@@ -255,7 +259,7 @@ export function FlattenHold({
         tone="secondary"
         className="xd-hold"
         data-holding={holding || undefined}
-        aria-disabled={busy || !anything || undefined}
+        aria-disabled={busy || !anything || unread || undefined}
         aria-describedby="venue-flatten-how"
         onPointerDown={start}
         onPointerUp={stop}
@@ -272,8 +276,14 @@ export function FlattenHold({
         {busy ? t('Flattening') : t('Flatten')}
       </Button>
       <span id="venue-flatten-how" className="xd-risk-note">
-        {t('Flatten how', { orders: String(orders.length), positions: String(positions.length), pct: pct ?? '—' })}{' '}
-        {sessionSigns ? t('Flatten session signs') : t('Flatten wallet signs')}
+        {unread ? (
+          t('Flatten unread')
+        ) : (
+          <>
+            {flattenHowWords({ t }, orders.length, positions.length, pct)}
+            {anything ? ` ${sessionSigns ? t('Flatten session signs') : t('Flatten wallet signs')}` : null}
+          </>
+        )}
       </span>
       {legs.length > 0 ? (
         <ol className="xd-risk-note" data-testid="venue-flatten-legs" aria-label={t('Flatten legs')}>

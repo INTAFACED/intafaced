@@ -256,6 +256,71 @@ describe('preview', () => {
     expect(cut.order?.locked).toBe(a('13.725'));
   });
 
+  it('a resting close whose position shrank since: its margin comes from free at the fill, or it is cancelled (#13107)', async () => {
+    for (const freeLeft of ['all', '100'] as const) {
+      const { sim, account, run } = world();
+      const other = wallet('preview-counterparty');
+      const otherAccount: UserVenueAccount = { venueId: sim.venue.id, owner: other.address, subAccount: null };
+      const runOther = async (intent: VenueIntent) => {
+        const prepared = await sim.prepare(otherAccount, other.signer, intent);
+        return sim.submit(prepared, await other.sign(prepared));
+      };
+      const leverage: VenueIntent = { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 100_000, marginMode: 'isolated' };
+      for (const [acct, go] of [
+        [account, run],
+        [otherAccount, runOther],
+      ] as const) {
+        sim.deposit(acct, 'USDC', a('100000'), `dep:${acct.owner}`);
+        await go(leverage);
+      }
+      const perp = (key: string, over: Partial<PlaceUserOrderIntent>) =>
+        order({ symbol: 'BTC-PERP', price: a('60000'), clientOrderKey: key, ...over });
+      // A 0.5 long at 10x.
+      await runOther(perp('order:counterparty:1', { side: 'sell' }));
+      await run(perp('order:preview-trader:long', { side: 'buy' }));
+      // A resting sell of 0.5 at 61,000, placed against the long: it closes, so it locks its fees alone, 13.725.
+      const close = perp('order:preview-trader:close', { side: 'sell', price: a('61000') });
+      const placed = await run(close);
+      if (!placed.definite || !placed.accepted) throw new Error('expected the sell to rest');
+      expect(placed.order?.locked).toBe(a('13.725'));
+      // The long then closes another way, reduce-only, so the resting sell would now open a 0.5 short.
+      await runOther(perp('order:counterparty:2', { side: 'buy' }));
+      await run(perp('order:preview-trader:reduce', { side: 'sell', reduceOnly: true, timeInForce: 'IOC' }));
+      expect((await sim.positions(account)).value.filter((p) => p.size !== 0n)).toEqual([]);
+      const usdc = async () => (await sim.balances(account)).value.find((b) => b.asset === 'USDC')!;
+      if (freeLeft === '100') {
+        // Free cut to 100 USDC (the withdrawal's fee is 1).
+        const free = (await usdc()).free;
+        await run({
+          kind: 'withdraw',
+          asset: 'USDC',
+          amount: sub(free, a('101')),
+          destination: account.owner,
+          withdrawalKey: 'withdraw:preview-trader:1',
+        });
+        expect((await usdc()).free).toBe(a('100'));
+      }
+
+      // It is met: opening a 0.5 short needs 0.5 × 61,000 / 10 = 3,050 of margin, the fees on top.
+      await runOther(perp('order:counterparty:3', { side: 'buy', price: a('61000') }));
+      const resting = (await sim.orderByClientId(account, venueClientOrderId(sim.venue.id, close.clientOrderKey))).value;
+      const positions = (await sim.positions(account)).value.filter((p) => p.size !== 0n);
+      if (freeLeft === 'all') {
+        // Free covers it: the short opens on its whole margin, and that margin is all that stays locked.
+        expect(resting?.status).toBe('filled');
+        expect(positions).toEqual([expect.objectContaining({ side: 'short', size: a('0.5'), margin: a('3050') })]);
+        expect((await usdc()).locked).toBe(a('3050'));
+      } else {
+        // Free does not: nothing trades, the order is cancelled for margin, and its fee lock is back in free.
+        expect(resting).toMatchObject({ status: 'canceled', cancelReason: 'margin', locked: 0n, filled: 0n });
+        expect(positions).toEqual([]);
+        expect(await usdc()).toMatchObject({ free: a('113.725'), locked: 0n });
+        // The counterparty's buy found nothing to meet and rests.
+        expect((await sim.openOrders(otherAccount)).value.map((o) => o.status)).toEqual(['open']);
+      }
+    }
+  });
+
   it('fill: a spot sell across two bids gives the amount and its volume-weighted price, rounded down, as the fills land', async () => {
     const { sim, account, run } = world();
     await seedTestVenue(sim);
