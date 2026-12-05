@@ -149,7 +149,7 @@ jobs:
     name: 'Journeys revert: find the culprit'
     if: inputs.journeys != '' && inputs.confirm == ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 10 # healthy run: under a minute
+    timeout-minutes: 75 # healthy run: under a minute; a spent API budget waits up to 61 for its reset
     permissions:
       contents: read
       actions: read # the red run and its journey report
@@ -179,6 +179,7 @@ jobs:
           STEPS: ${{ inputs.journeys }}
           RED_RUN: ${{ inputs.red_run }}
           BASE: ${{ inputs.base }}
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
         run: node tooling/ci/journeys-revert.mjs find
       # The probe legs: each candidate on its own runner at once, or one binary search past MAX_LEGS.
       - name: Plan the probes
@@ -451,7 +452,7 @@ jobs:
     needs: confirm-run
     if: ${{ !cancelled() && (inputs.confirm == 'true' || inputs.confirm == 'settle') && needs.confirm-run.result != 'skipped' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # healthy run: seconds
+    timeout-minutes: 70 # healthy run: seconds; a spent API budget waits up to 61 for its reset
     permissions:
       contents: read
       issues: write # comment on the journey's break issue
@@ -473,6 +474,7 @@ jobs:
           SETTLE: ${{ inputs.confirm == 'settle' && 'true' || '' }}
           RED_RUN: ${{ inputs.red_run }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
         run: node tooling/ci/journeys-revert.mjs back
 
   revert-open:
@@ -482,7 +484,7 @@ jobs:
     needs: [revert-find, revert-probe, revert-control, bisect]
     if: ${{ !cancelled() && ((needs.revert-probe.outputs.culprit != '' && needs.revert-control.outputs.passes == 'true') || (needs.bisect.outputs.culprit != '' && inputs.red_run != '')) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10 # healthy run: under a minute
+    timeout-minutes: 75 # healthy run: under a minute; a spent API budget waits up to 61 for its reset
     # An App token: a pull request opened with GITHUB_TOKEN starts no workflow, so its seal would never run. The App's
     # key is INTAFACED_APP_KEY in the `ci-review` environment, which allows main alone (the `factory` environment holds
     # no FACTORY_APP_KEY, so the revert could never open: run 42637865386).
@@ -512,6 +514,7 @@ jobs:
           JOBS: ${{ inputs.jobs }}
           RED_RUN: ${{ inputs.red_run }}
           BASE: ${{ inputs.base }}
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
         run: node tooling/ci/journeys-revert.mjs open
 
   # Every journeys red revert-find confirms (it names the failing steps): start the settle run of those steps alone on
@@ -525,7 +528,7 @@ jobs:
     needs: revert-find
     if: ${{ !cancelled() && inputs.journeys != '' && needs.revert-find.result == 'success' && needs.revert-find.outputs.steps != '' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # healthy run: seconds
+    timeout-minutes: 70 # healthy run: seconds; a spent API budget waits up to 61 for its reset
     permissions:
       contents: read
       actions: write # start the settle run (this workflow, confirm: settle)
@@ -543,4 +546,5 @@ jobs:
           STEPS: ${{ needs.revert-find.outputs.steps }}
           RED_RUN: ${{ inputs.red_run }}
           REASON: ${{ needs.revert-find.outputs.unknown || 'started beside the probe and the control, which may still name the merge' }}
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
         run: node tooling/ci/journeys-revert.mjs settle

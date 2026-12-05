@@ -25,7 +25,7 @@ import {
   type Amount,
 } from '@intafaced/ledger-client/money';
 import type { JournalTradeFigures, ReplayBar, TradeJournal } from '@intafaced/contracts/trade-journal-procedures';
-import type { JournalBook, KeptReplay, TradeJournalStore } from './trade-journal-store.js';
+import { journalTradeComplete, sameFills, type JournalBook, type KeptReplay, type TradeJournalStore } from './trade-journal-store.js';
 import { REPLAY_BARS_BEFORE_ENTRY, TRADE_JOURNAL_MAX_DAYS, TRADE_JOURNAL_MAX_TRADES } from '@intafaced/contracts/trade-journal-procedures';
 import {
   isTestVenue,
@@ -39,8 +39,10 @@ import {
   type UserVenueOrderRecord,
   type VenueCandle,
   type VenueCandleInterval,
+  venueClientOrderId,
 } from '@intafaced/venue-contracts';
 import type { DailyLossWarnedOrder } from './daily-loss-limit-store.js';
+import type { PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
 
 export type TradeJournalCode = 'trade.journal_unavailable' | 'trade.journal_request_invalid' | 'trade.journal_wallet_not_own';
 
@@ -95,6 +97,11 @@ const sign = (a: Amount): -1 | 0 | 1 => compare(a, ZERO);
  * before the first fill: a trade already open then, and one still open after the last fill, is not closed here and is
  * left out. A fill that crosses zero closes one trade and opens the next; its amount and fees split by size, and the
  * venue's realised result stays with the closing part.
+ *
+ * A fill that names the position before it (`positionBefore`, the venue's own) is believed over `startPosition` and
+ * over what the fills before it added up to: where they differ (a position read taken at another moment than the fills,
+ * or a fill the read left out), the market is set to the venue's position, and a trade then in progress is dropped
+ * rather than paired across the gap; it is recorded again from the next time the market is flat .
  */
 export function roundTrips(fills: readonly UserVenueFill[], startPosition: ReadonlyMap<string, Amount>): RoundTrip[] {
   const ordered = [...fills].sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime());
@@ -105,6 +112,11 @@ export function roundTrips(fills: readonly UserVenueFill[], startPosition: Reado
     let s = state.get(f.symbol);
     // A market already open at the start is followed but not recorded until it is flat.
     if (!s) state.set(f.symbol, (s = { position: start, largest: ZERO, parts: isZero(start) ? [] : null }));
+    if (f.positionBefore !== undefined && compare(f.positionBefore, s.position) !== 0) {
+      s.position = f.positionBefore;
+      s.largest = abs(f.positionBefore);
+      s.parts = isZero(f.positionBefore) ? [] : null;
+    }
     const part = (
       { amount, venueFee, builderFee }: { amount: Amount; venueFee: Amount; builderFee: Amount },
       { opening, split }: { opening: boolean; split: boolean },
@@ -183,14 +195,16 @@ export function roundTo(a: Amount, places: number): Amount {
 
 /**
  * The stop and target the trade opened with: the first stop-loss and take-profit trigger orders on its market that close
- * it, attached to the order of its first fill, else placed before its second fill. `laterStops` are the stop-loss
- * trigger prices placed after that stop and before the close: where the person moved it (J-portfolio-19).
+ * it, attached to its entry order (the order of its first fill), else placed before another order's first fill.
+ * `laterStops` are the stop-loss trigger prices placed after that stop and before the close: where the person moved it
+ * (J-portfolio-19).
  */
 export function plannedLevels(
   trip: RoundTrip,
   orders: readonly UserVenueOrderRecord[],
+  moves: readonly TriggerMove[] = [],
 ): { stop: Amount | null; target: Amount | null; laterStops: readonly Amount[] } {
-  const timeline = stopTimeline(trip, orders);
+  const timeline = stopTimeline(trip, orders, moves);
   return {
     stop: timeline[0]?.price ?? null,
     target: firstLevel(trip, orders, 'take_profit')?.order.trigger?.price ?? null,
@@ -199,16 +213,88 @@ export function plannedLevels(
 }
 
 /**
- * Where the trade's stop stood: the stop it opened with (`plannedLevels`), then each stop-loss trigger placed after it
- * and before the close, with the time each was placed (J-charts-desk-20, the trade's replay).
+ * Where the trade's stop stood: the stop it opened with (`plannedLevels`), then each stop-loss trigger placed or moved to
+ * after it and before the close, with the time of each (J-charts-desk-20, the trade's replay; J-portfolio-19).
  */
-function stopTimeline(trip: RoundTrip, orders: readonly UserVenueOrderRecord[]): { price: Amount; placedAt: Date }[] {
+function stopTimeline(
+  trip: RoundTrip,
+  orders: readonly UserVenueOrderRecord[],
+  moves: readonly TriggerMove[],
+): { price: Amount; placedAt: Date }[] {
   const first = firstLevel(trip, orders, 'stop_loss');
   if (!first) return [];
   const closedAt = trip.closedAt.getTime();
   return levelOrders(trip, orders, 'stop_loss')
     .filter((r) => r === first || (r.placedAt.getTime() > first.placedAt.getTime() && r.placedAt.getTime() < closedAt))
-    .flatMap((r) => (r.order.trigger ? [{ price: r.order.trigger.price, placedAt: r.placedAt }] : []));
+    .flatMap((r) => stopsOf(r, moves, closedAt))
+    .sort((a, b) => a.placedAt.getTime() - b.placedAt.getTime());
+}
+
+/**
+ * Where one stop order stood. A venue that moves a trigger in place (`movesTriggersInPlace`) reports the order at its
+ * trigger now, so a stop moved through our door stands first where it was placed (the move's `from`), then at each move
+ * the venue took before the close. A first move whose `from` is not known (an order our door did not place) starts at
+ * that move.
+ */
+function stopsOf(r: UserVenueOrderRecord, moves: readonly TriggerMove[], closedAt: number): { price: Amount; placedAt: Date }[] {
+  if (!r.order.trigger) return [];
+  const id = r.order.venueClientOrderId?.toLowerCase();
+  const moved = id
+    ? moves.filter((m) => m.venueClientOrderId === id && m.at.getTime() >= r.placedAt.getTime() && m.at.getTime() < closedAt)
+    : [];
+  const [firstMove] = moved;
+  if (!firstMove) return [{ price: r.order.trigger.price, placedAt: r.placedAt }];
+  const from = firstMove.from;
+  return [...(from === null ? [] : [{ price: from, placedAt: r.placedAt }]), ...moved.map((m) => ({ price: m.to, placedAt: m.at }))];
+}
+
+/** A resting stop or target moved in place through our door (protections.ts `move`), as the venue took it. */
+interface TriggerMove {
+  /** The order's venue client id, lower case. */
+  readonly venueClientOrderId: string;
+  /** Its trigger before this move: where our door placed it for its first move, else the move before; null when not known. */
+  readonly from: Amount | null;
+  readonly to: Amount;
+  /** When the move was stored by the door. */
+  readonly at: Date;
+}
+
+/**
+ * The trigger moves of one venue account the venue took, oldest first, from the door's own record of the actions it
+ * prepared (`trigger-move:<owner>:` keys): a venue that moves triggers in place keeps no trace of where they stood.
+ */
+async function triggerMovesOf(
+  store: Pick<PreparedActionStore, 'listByPrefix' | 'placedOrder'>,
+  userId: string,
+  owner: string,
+): Promise<readonly TriggerMove[]> {
+  const rows = (await store.listByPrefix(userId, `trigger-move:${owner}:`))
+    .filter((r) => r.prepared.intent.kind === 'move_trigger' && r.lastOutcome?.definite === true && r.lastOutcome.accepted)
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.businessKey.localeCompare(b.businessKey));
+  const last = new Map<string, Amount>();
+  const out: TriggerMove[] = [];
+  for (const r of rows) {
+    const intent = r.prepared.intent;
+    if (intent.kind !== 'move_trigger') continue;
+    const id = intent.venueClientOrderId.toLowerCase();
+    const before = last.get(id);
+    const from = before ?? placedTrigger(await store.placedOrder(userId, id), id);
+    out.push({ venueClientOrderId: id, from, to: intent.triggerPrice, at: r.createdAt });
+    last.set(id, intent.triggerPrice);
+  }
+  return out;
+}
+
+/** The trigger price our door placed the order `id` with, from the stored action that placed it; null when none. */
+function placedTrigger(row: StoredVenueAction | null, id: string): Amount | null {
+  if (!row) return null;
+  const intent = row.prepared.intent;
+  if (intent.kind === 'place_order') return row.prepared.venueClientOrderId?.toLowerCase() === id ? (intent.trigger?.price ?? null) : null;
+  if (intent.kind === 'place_orders')
+    return (
+      intent.orders.find((o) => venueClientOrderId(row.prepared.venueId, o.clientOrderKey).toLowerCase() === id)?.trigger?.price ?? null
+    );
+  return null;
 }
 
 /** The trade's trigger orders of one role on its market that close it, oldest placed first. */
@@ -219,16 +305,20 @@ function levelOrders(trip: RoundTrip, orders: readonly UserVenueOrderRecord[], r
     .sort((a, b) => a.placedAt.getTime() - b.placedAt.getTime());
 }
 
-/** The one the trade opened with: attached to the order of its first fill, else placed before its second fill. */
+/**
+ * The one the trade opened with: attached to its entry order, else placed before the first fill of another order. The
+ * venue may fill the entry order in several pieces, at one time or over minutes: none of them ends the search.
+ * An entry sent without a client order id is told apart by time alone: its pieces filled at once share the first's.
+ */
 function firstLevel(
   trip: RoundTrip,
   orders: readonly UserVenueOrderRecord[],
   role: 'stop_loss' | 'take_profit',
 ): UserVenueOrderRecord | null {
-  const [firstPart, secondPart] = trip.parts;
-  const entryOrder = firstPart?.venueClientOrderId ?? null;
+  const entryOrder = trip.parts[0]?.venueClientOrderId ?? null;
   const openedAt = trip.openedAt.getTime();
-  const before = secondPart ? secondPart.filledAt.getTime() : trip.closedAt.getTime();
+  const nextOrder = trip.parts.find((p) => p.filledAt.getTime() > openedAt && (entryOrder === null || p.venueClientOrderId !== entryOrder));
+  const before = (nextOrder?.filledAt ?? trip.closedAt).getTime();
   const list = levelOrders(trip, orders, role);
   const attached = entryOrder ? list.find((r) => r.order.parentClientOrderId === entryOrder) : undefined;
   const atOpen = list.find((r) => r.placedAt.getTime() >= openedAt && r.placedAt.getTime() < before);
@@ -465,6 +555,12 @@ export interface TradeJournalDeps {
    * for the "keeping my rules" line. Absent: no warning is known, and none is guessed.
    */
   readonly warned?: (key: { userId: string; venueId: string; owner: string }) => Promise<readonly DailyLossWarnedOrder[]>;
+  /**
+   * The door's own record of the actions it prepared (prepared-action-store.ts), for the stops and targets this person
+   * moved in place (`triggerMovesOf`): the venue reports a moved trigger only where it stands now. Absent: no move is
+   * known, and none is guessed.
+   */
+  readonly doorActions?: Pick<PreparedActionStore, 'listByPrefix' | 'placedOrder'>;
 }
 
 export interface TradeJournalInput {
@@ -536,13 +632,14 @@ export async function workTradeJournal(
     );
   const account = await deps.account(input.owner, input.subAccount ?? null);
 
-  const [markets, fills, positions, orders, funding, warnings] = await Promise.all([
+  const [markets, fills, positions, orders, funding, warnings, moves] = await Promise.all([
     venue.markets(null),
     venue.fills(account, since),
     venue.positions(account),
     historyOf(account),
     fundingOrUnknown(fundingOf, account, since),
     deps.warned ? deps.warned({ userId, venueId: venue.venue.id, owner: account.owner }) : Promise.resolve([]),
+    deps.doorActions ? triggerMovesOf(deps.doorActions, userId, account.owner) : Promise.resolve([]),
   ]);
   const warnedBy = new Map(warnings.map((w) => [w.venueClientOrderId.toLowerCase(), w]));
   const perps = new Set(markets.value.filter((m) => m.kind === 'perpetual').map((m) => m.symbol));
@@ -556,10 +653,18 @@ export async function workTradeJournal(
     .sort((a, b) => b.closedAt.getTime() - a.closedAt.getTime())
     .slice(0, input.limit);
 
+  const book = { venueId: account.venueId, owner: account.owner, subAccount: account.subAccount };
+  const keptComplete = new Map(
+    (await deps.store.list(book, since, TRADE_JOURNAL_MAX_TRADES))
+      .filter((r) => journalTradeComplete(r.trade))
+      .map((r) => [r.trade.tradeId, r.trade] as const),
+  );
   const candleReads = new Map<string, Promise<readonly VenueCandle[]>>();
   const replays: KeptReplay[] = [];
   const worked = await Promise.all(
     trips.map(async (trip) => {
+      const kept = keptComplete.get(trip.tradeId);
+      if (kept && sameFills(kept.fillIds, [...new Set(trip.parts.map((p) => p.fillId))])) return kept;
       // From 10 bars before the entry bar, so the trade's replay keeps the bars it starts on; the figures read from the
       // entry bar on.
       const from = new Date(bucketOf(trip.openedAt) - REPLAY_BARS_BEFORE_ENTRY * MINUTE_MS);
@@ -575,18 +680,17 @@ export async function workTradeJournal(
           return w ? [w] : [];
         })[0] ?? null;
       const candles = await read;
-      const trade = journalTrade(trip, plannedLevels(trip, orders.value), { candles, funding: funding?.value ?? null, warned });
+      const trade = journalTrade(trip, plannedLevels(trip, orders.value, moves), { candles, funding: funding?.value ?? null, warned });
       replays.push({
         tradeId: trade.tradeId,
         complete: trade.excursion.complete,
         interval: JOURNAL_CANDLE_INTERVAL,
         bars: replayBarsOf(trip, candles),
-        stops: stopTimeline(trip, orders.value).map((x) => ({ price: formatAmount(x.price), placedAt: x.placedAt.toISOString() })),
+        stops: stopTimeline(trip, orders.value, moves).map((x) => ({ price: formatAmount(x.price), placedAt: x.placedAt.toISOString() })),
       });
       return trade;
     }),
   );
-  const book = { venueId: account.venueId, owner: account.owner, subAccount: account.subAccount };
   await deps.store.keep(book, worked, now);
   await deps.store.keepReplays(book, replays, now);
   const onVenue = new Set(worked.map((t) => t.tradeId));

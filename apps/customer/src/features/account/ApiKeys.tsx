@@ -60,7 +60,7 @@ export function stateOf(key: ApiKeyRecord, now: number): 'stateRevoked' | 'state
 }
 
 /** Who or what revoked a key, as the service recorded it; a key revoked before causes were kept says so. */
-export function revokedByKey(key: ApiKeyRecord): ApiKeysPlainKey {
+function revokedByKey(key: ApiKeyRecord): ApiKeysPlainKey {
   return key.revokedBy ? `revokedBy_${key.revokedBy}` : 'revokedBy_unknown';
 }
 

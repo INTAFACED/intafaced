@@ -35,7 +35,7 @@ function draw(status: 'ready' | 'signed-out' = 'ready') {
     root.render(
       <div data-palette="lime-a" className="pd" ref={layer}>
         <DeskSettingsProvider value={record(status)}>
-          <DeskSettingsKey container={layer} />
+          <DeskSettingsKey container={layer} keyMarket="BTC-PERP" />
         </DeskSettingsProvider>
       </div>,
     ),
@@ -121,7 +121,7 @@ describe('the perp desk’s settings menu', () => {
       ['Jump to layout', 'Option or Alt 1–8'],
       ['New layout', 'Option or Alt N'],
       ['Switch panel', 'Shift ↑ ↓ ← →'],
-      ['Search', '/'],
+      ['Search', '/ Ctrl or ⌘ K'],
       ['Open Settings', ','],
       ['Open or close these shortcuts', 'Ctrl or ⌘ /'],
       ['Close a menu or dialog', 'Esc'],
@@ -139,7 +139,7 @@ describe('the perp desk’s settings menu', () => {
       'Buy limit at the ask: ShiftB',
       'Sell limit at the bid: ShiftS',
       'Edit the size: ShiftQ',
-      'Hold to flatten everything, as the Flatten button: F',
+      'Hold to close and cancel open on BTC-PERP: the chart, ladder or asset panel in use, else the desk’s market: F',
     ]);
     act(() => testId('perps-shortcuts-tab-chart')!.click());
     expect(titles()).toEqual(['Drawings', 'Full chart']);

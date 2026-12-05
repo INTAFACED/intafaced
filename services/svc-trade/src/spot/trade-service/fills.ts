@@ -29,6 +29,7 @@ import {
   type AuthAttribution,
 } from '../auth-attribution.js';
 import { TradeError, type Market, type OrderRecord } from '../types.js';
+import { startSpotOrder } from '../order-status.js';
 import { BUYBACK_HOUSE_MAKER, BUYBACK_INVALID, buybackAttribution, isBuybackUser } from '../buyback-order.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 import { isCloseWait, keepEngineLeft, stampBooked } from './fill-booking.js';
@@ -553,7 +554,7 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
         hold_asset, hold_amount, fee_discount_bps, seeded, session_id, api_key_id
       ) VALUES (
         ${fill.makerOrderId}, ${HOUSE_MM_USER_UUID}, ${market.id}, ${makerSide}, ${'limit'},
-        ${formatAmount(price)}::numeric, ${formatAmount(qty)}::numeric, ${'open'}, ${'PO'},
+        ${formatAmount(price)}::numeric, ${formatAmount(qty)}::numeric, ${startSpotOrder('house_maker')}, ${'PO'},
         ${makerHoldAsset}, ${formatAmount(makerHoldAmount)}::numeric, ${0}, ${true},
         ${mmAttribution.sessionId}, ${mmAttribution.apiKeyId}
       )
