@@ -2754,11 +2754,12 @@ export async function seedSpotTestListings(ctx) {
   }
 }
 
-/** List the TEST paper option contracts (`TEST_OPTION_LISTINGS`) once each, through the repo's own seed tool. */
+/** List the TEST paper option contracts (`TEST_OPTION_LISTINGS`) and the one TEST live contract once each, through the repo's own seed tool. */
 export async function seedOptionTestListings(ctx) {
   const { createRequire } = await import('node:module');
   const postgres = createRequire(path.join(REPO, 'services', 'svc-trade', 'package.json'))('postgres');
-  const { TEST_OPTION_LISTINGS, localTestDatabaseUrl, insertOptionTestListing } = await import('./seed-options-test-listing.mjs');
+  const { TEST_OPTION_LISTINGS, localTestDatabaseUrl, insertOptionTestListing, insertLiveOptionTestListing } =
+    await import('./seed-options-test-listing.mjs');
   const databaseUrl = localTestDatabaseUrl(localDbUrl(ctx));
   assertActiveLocalStack({ stateDir: ctx.paths.stateDir });
   const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
@@ -2767,6 +2768,8 @@ export async function seedOptionTestListings(ctx) {
       const row = await insertOptionTestListing(sql, listing);
       ctx.log(`TEST paper option ${row.symbol} listed as ${row.id} (${MARKERS.label})`);
     }
+    const live = await insertLiveOptionTestListing(sql);
+    ctx.log(`TEST live option ${live.symbol} listed as ${live.id}, its orders refused (${MARKERS.label})`);
   } finally {
     await sql.end();
   }

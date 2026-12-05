@@ -30,3 +30,8 @@ export const protocolPqAccountPrepareOutputSchema = z.object({ typedData: protoc
 export const protocolPqAccountTurnOnInputSchema = z
   .object({ ...keys, deadline, signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/) })
   .strict();
+
+/** svc-trade's question: the post-quantum account this wallet owns, so a send goes only to the person's own (J-wallet-27 #3). */
+export const protocolPqAccountOfInputSchema = z.object({ owner: address }).strict();
+/** The account's address as the chain reports it; null when the wallet has none, or the account is not set up here. */
+export const protocolPqAccountOfOutputSchema = z.object({ owner: address, account: address.nullable() });

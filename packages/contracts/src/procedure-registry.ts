@@ -2313,7 +2313,12 @@ import {
   PROTOCOL_TX_BUILD_REPLACEMENT,
 } from './protocol-chain-procedures.js';
 
-import { PROTOCOL_PQ_ACCOUNT_STATUS, PROTOCOL_PQ_ACCOUNT_PREPARE, PROTOCOL_PQ_ACCOUNT_TURN_ON } from './protocol-pq-account-procedures.js';
+import {
+  PROTOCOL_PQ_ACCOUNT_STATUS,
+  PROTOCOL_PQ_ACCOUNT_PREPARE,
+  PROTOCOL_PQ_ACCOUNT_TURN_ON,
+  PROTOCOL_PQ_ACCOUNT_OF,
+} from './protocol-pq-account-procedures.js';
 
 import {
   PROTOCOL_HEALTH,
@@ -5288,6 +5293,7 @@ const part_protocol_pq_account_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_PQ_ACCOUNT_STATUS,
   PROTOCOL_PQ_ACCOUNT_PREPARE,
   PROTOCOL_PQ_ACCOUNT_TURN_ON,
+  PROTOCOL_PQ_ACCOUNT_OF,
 ];
 
 const part_protocol_procedures: readonly ProcedureRecord[] = [

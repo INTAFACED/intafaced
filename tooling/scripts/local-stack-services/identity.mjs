@@ -68,9 +68,12 @@ export async function confirmLocalFounderEmails({ STATE, marker, edgeUrl, say })
  *   refusal stays on, so sign-up's and sign-in's "the list is not set" can be seen (J-identity-01 #9, J-identity-22 #1).
  * - `rows`: the TEST copy of Hyperliquid's restricted list, the unsigned config rows (`SANCTIONED_LIST_ROWS`, read on a
  *   dev stack only) (J-identity-22 #2).
+ * - `only`: the caller's own list alone, without the unsigned rows a dev stack otherwise adds to it, as a list
+ *   was before a row was added (J-identity-22 #2).
  */
 function screeningSwitch(env) {
   const mode = process.env.LOCAL_STACK_IDENTITY_SCREENING;
+  if (mode === 'only') return { ...env, INTAFACED_UNSIGNED_SANCTIONS_ROWS: 'off' };
   if (mode !== 'unset' && mode !== 'rows') return env;
   const out = { ...env };
   delete out.INTAFACED_SANCTIONS_REGIONS;

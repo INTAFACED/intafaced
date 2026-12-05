@@ -12,6 +12,7 @@ import { embeddedWalletCopy } from '../embedded-wallet/embedded-wallet-copy';
 import { embeddedWalletClient } from '../embedded-wallet/provider-client';
 import { createPostQuantumApi } from './post-quantum-api';
 import { postQuantumCopy } from './post-quantum-copy';
+import { PqMoneyIn } from './PqMoneyIn';
 import { keysBack, POST_QUANTUM_PATH, signingLink } from './signing-link';
 
 const VISIT_KEY = 'intafaced.post-quantum-visit';
@@ -52,7 +53,7 @@ export function PostQuantumLink() {
 }
 
 /**
- * /uc/safe/post-quantum (J-wallet-27 #1, #2): what the account does, and turning it on. The passkeys and their post-quantum
+ * /uc/safe/post-quantum (J-wallet-27 #1, #2, #3): what the account does, turning it on, and moving money into it. The passkeys and their post-quantum
  * keys are made on the separate signing page; it comes back with two public keys, the person's own wallet approves them, and
  * the chain says the account is theirs.
  */
@@ -176,6 +177,7 @@ export function PostQuantumRoom() {
                   <dd data-pq-approver={account.backupKey}>{t('canApprove')}</dd>
                 </div>
               </dl>
+              {userId ? <PqMoneyIn api={api} userId={userId} account={account} onRefusal={setRefusal} /> : null}
             </>
           ) : keys ? (
             <p role="status">{t('ready')}</p>

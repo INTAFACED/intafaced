@@ -6,6 +6,7 @@ import { navigate } from '../../../app/location';
 import { useVenueMarketStates, useVenueTickers } from '../../../data';
 import { isVerifyFirst } from '../../../shared/api';
 import { VerifyFirstNote } from '../../../shared/verify-first';
+import { venueMarketNamed } from '../desk/market';
 import '../desk/venue-widgets.css';
 import { Button } from '@intafaced/ui/lit';
 import { parseAmount } from '../../../shared/money';
@@ -63,7 +64,7 @@ import { VenueRoutes } from './VenueRoutes';
 import { VenueCollateral, VenueTiers } from './VenueRisk';
 import { ExitLines } from './ExitLines';
 import { feeBasis, netAt } from './exit-figures';
-import { withOwnRates } from './own-rates';
+import { withOwnRates, type FeeWait } from './own-rates';
 import { useBreakeven } from './use-breakeven';
 import { positionLines, restingLines } from './risk-strip';
 import type { ChartOrderLine } from '../chart/PriceChart';
@@ -179,6 +180,11 @@ export interface ChartLayers {
   openOrders: number;
   /** Brings the ticket up on a side; with a fill, its size too, and with a price, a limit order there in review. */
   toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => void;
+  /**
+   * The flatten hold on this market alone, as the F key holds it over this panel: its position closed and its open orders
+   * cancelled once held 0.65 s; letting go earlier sends nothing. Absent where the desk has no flatten (spot).
+   */
+  flatten?: { hold: () => void; letGo: () => void };
 }
 
 /** The account's record the chart's layers are drawn from. */
@@ -277,10 +283,12 @@ function Desk({
   const perps = (listing ?? []).filter((m) => m.kind === 'perpetual');
   const down = markets.failure?.code === 'trade.venue.venue_down';
   const header = <VenueHeader status={status} title={t('Futures on venue')} />;
+  const unread = !markets.data && !kept && markets.failure !== null && !isVerifyFirst(markets.failure);
   const alerts = (
     <>
       <ActionLimitWarning venueName={status.venue.displayName} />
       {down || markets.failure ? <ReadProblem failure={markets.failure} venueName={status.venue.displayName} /> : null}
+      {markets.failure && !isVerifyFirst(markets.failure) ? <MarketsUnread degraded={unread} reload={markets.reload} /> : null}
     </>
   );
   if (listing && perps.length > 0)
@@ -321,12 +329,88 @@ function Desk({
     return <UnverifiedDesk status={status} requested={requested} frame={frame} header={header} refused={refused} />;
   if (!markets.data)
     return (
-      <div data-testid="if-futures" className="lt-stack" data-venue="on">
-        {alerts}
-        <GatedList status={status} />
-      </div>
+      <PublicListingDesk
+        status={status}
+        requested={requested}
+        frame={frame}
+        header={header}
+        alerts={alerts}
+        refused={
+          <div data-testid="if-futures" className="lt-stack" data-venue="on">
+            {alerts}
+            <GatedList status={status} />
+          </div>
+        }
+      />
     );
   return refused;
+}
+
+/**
+ * The markets read's failure, said plainly with Try again. `degraded`: nothing was kept from an earlier answer, so
+ * the desk stands on the venue's public market list (PublicListingDesk), its positions, orders, Close and Cancel kept, and
+ * new orders wait for the list.
+ */
+function MarketsUnread({ degraded, reload }: { degraded: boolean; reload: () => void }) {
+  const { t } = futuresVenueCopy.useCopy();
+  return (
+    <div className="lt-row" role="status" data-testid="venue-markets-unread">
+      <p className="lt-quiet">{t(degraded ? 'Markets unread degraded' : 'Markets unread kept')}</p>
+      <Button tone="secondary" onClick={reload} data-testid="venue-markets-retry">
+        {t('Markets try again')}
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * The desk whose own markets read failed with nothing kept: the frame drawn from the venue's public market list
+ * (`/venue/market-states`, the specs alone), so the positions and open orders stay with their Close and Cancel keys, and
+ * the ticket waits for the full list. `refused` while the public list doesn't answer either.
+ */
+function PublicListingDesk({
+  status,
+  requested,
+  frame,
+  header,
+  alerts,
+  refused,
+}: {
+  status: VenueUp;
+  requested: string | null;
+  frame: DeskFrame;
+  header: React.ReactNode;
+  alerts: React.ReactNode;
+  refused: React.ReactNode;
+}) {
+  const states = useVenueMarketStates();
+  const tickers = useVenueTickers();
+  if (states.status === 'loading')
+    return (
+      <div data-testid="if-futures" className="lt-stack" data-venue="on">
+        {alerts}
+        <div role="status" aria-busy="true" data-testid="venue-markets-reading">
+          <Skeleton shape="chart" />
+        </div>
+      </div>
+    );
+  const listing = states.status === 'ready' ? publicMarkets(states.data, tickers.status === 'ready' ? tickers.data : null) : [];
+  const perps = listing.filter((m) => m.kind === 'perpetual');
+  if (perps.length === 0) return refused;
+  return (
+    <div data-testid="if-futures" className="xd" data-venue="on" data-listing="public">
+      <Contracts
+        status={status}
+        listing={listing}
+        perps={perps}
+        requested={requested}
+        header={header}
+        alerts={alerts}
+        frame={frame}
+        ordersWait
+      />
+    </div>
+  );
 }
 
 /**
@@ -441,6 +525,7 @@ function Contracts({
   header,
   alerts,
   frame,
+  ordersWait = false,
 }: {
   status: VenueUp;
   listing: VenueMarket[];
@@ -449,9 +534,11 @@ function Contracts({
   header: React.ReactNode;
   alerts: React.ReactNode;
   frame: DeskFrame;
+  /** The listing is the venue's public one, specs alone (PublicListingDesk): no new order is offered until the full list reads. */
+  ordersWait?: boolean;
 }) {
   const { t } = futuresVenueCopy.useCopy();
-  const listed = (symbol: string | null) => listedPerps.find((m) => m.symbol === symbol)?.symbol;
+  const listed = (symbol: string | null) => venueMarketNamed(listedPerps, symbol)?.symbol;
   const [chosen, setChosen] = useState<string>(listed(requested) ?? listedPerps[0]!.symbol);
   const [unlisted, setUnlisted] = useState<string | null>(requested !== null && !listed(requested) ? requested : null);
   const [addressed, setAddressed] = useState(requested);
@@ -480,12 +567,12 @@ function Contracts({
     addressTo(symbol);
   };
   const shownSymbol = (listedPerps.find((m) => m.symbol === chosen) ?? listedPerps[0]!).symbol;
-  useWhenSet(requested !== null && !listed(requested) ? shownSymbol : null, (symbol) => addressTo(symbol, true));
+  useWhenSet(requested !== null && listed(requested) !== requested ? shownSymbol : null, (symbol) => addressTo(symbol, true));
   useOwnMadeWalletConnectedOnEveryDevice();
   const unverified = useUnverified();
   const connected = useOwner();
   const owner = unverified ? null : connected;
-  const perps = useOwnRates(listedPerps, owner, status.venue.id);
+  const { perps, feeWait } = useOwnRates(listedPerps, owner, status.venue.id);
   const market = perps.find((m) => m.symbol === shownSymbol) ?? perps[0]!;
   const { hideBalances, events } = useDeskView();
   const reloadAccount = useCallback(() => reloadVenueAccount(owner, { positions: true }), [owner]);
@@ -507,7 +594,7 @@ function Contracts({
   const holdTicket = () => {
     if (ticketRef.current && !ticketRef.current.closest('[data-trading-keys]')) holdInView(ticketRef.current);
   };
-  const breakeven = useBreakeven(owner ?? '', reloadAccount);
+  const breakeven = useBreakeven(owner ?? '', reloadAccount, session.signing);
   const ticketHandle = useRef<TicketHandle | null>(null);
   const pendingTicket = useRef<((h: TicketHandle) => void) | null>(null);
   const takeTicket = useCallback((h: TicketHandle | null) => {
@@ -619,11 +706,18 @@ function Contracts({
       positionUnread: !positionsAnswered,
       openOrders: ordersNow.filter((o) => o.symbol === shown.symbol).length,
       toTicket: toTicketOn(shown),
+      flatten: { hold: () => keys.holdFlatten(shown.symbol), letGo: keys.letGoFlatten },
     };
   };
   const ticket = unverified ? (
     <div className="lt-stack" ref={ticketRef}>
       <VerifyFirstNote />
+    </div>
+  ) : ordersWait ? (
+    <div className="lt-stack" ref={ticketRef} data-testid="venue-ticket-waits">
+      <p className="lt-quiet">{t('Ticket waits for markets')}</p>
+      <WalletBar />
+      {owner ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
     </div>
   ) : (
     <div className="lt-stack" ref={ticketRef}>
@@ -647,6 +741,7 @@ function Contracts({
           approval={
             owner && needsSession ? (cancel) => <ApproveDeskSheet session={session} owner={owner} status={status} onClose={cancel} /> : null
           }
+          feeWait={feeWait}
           handle={takeTicket}
         />
       ) : null}
@@ -750,21 +845,25 @@ export function FrameHost({ frame, parts }: { frame: DeskFrame; parts: DeskParts
 
 /** How often the desk reads the account's fee rates: a tier moves with days of volume, not seconds. */
 const FEE_TIER_POLL_MS = 60_000;
+const FEE_TIER_RETRY_MS = 10_000;
 
 /**
  * The listed perpetuals with the person's own fee rates where the listing names none (`own-rates.ts`): read from the
  * venue's `/fee-tier` answer for their address, the same read the account panel's fees tab shares.
  */
-function useOwnRates(perps: VenueMarket[], owner: string | null, venueId: string): VenueMarket[] {
+function useOwnRates(perps: VenueMarket[], owner: string | null, venueId: string): { perps: VenueMarket[]; feeWait: FeeWait | null } {
   const venue = useVenueApi();
   const needed = owner !== null && perps.some((m) => !m.makerFeeBps.known || !m.takerFeeBps.known);
   const tier = useVenueRead(
     (signal) => (needed && owner ? venue.feeTier(owner, signal, venueId) : Promise.resolve(null)),
     needed ? `acct-tier:${venueId}:${owner}` : 'acct-tier:off',
     FEE_TIER_POLL_MS,
+    undefined,
+    FEE_TIER_RETRY_MS,
   );
   const own = needed ? (tier.data?.value.account?.perpetual ?? null) : null;
-  return useMemo(() => withOwnRates(perps, own), [perps, own]);
+  const priced = useMemo(() => withOwnRates(perps, own), [perps, own]);
+  return { perps: priced, feeWait: needed && tier.data === null ? { detail: tier.failure?.message || null } : null };
 }
 
 /** A position's fee basis from the account's fills and the market it is on (J-derivatives-32). */
@@ -1014,13 +1113,21 @@ function MarginStep({
   const [problem, setProblem] = useState<string | null>(null);
   const draft = useRef(draftId());
 
+  const cap = market.maxLeverageBps;
+  const typed = Number(times);
+  const typedBps = Number.isInteger(typed) && typed >= 1 ? leverageBpsOf(typed) : null;
+
   async function sign() {
     setProblem(null);
-    const n = Number(times);
-    // Only the shape is checked here. The cap is the venue's: a leverage above it is sent to the venue's prepare, which
-    // refuses it on its face, naming its cap, before the wallet is asked (nothing is signed or changed).
-    if (!Number.isInteger(n) || n < 1) return setProblem(t('Leverage whole'));
-    const bps = leverageBpsOf(n);
+    setResult(null);
+    if (typedBps === null) return setProblem(t('Leverage whole'));
+    const bps = typedBps;
+    // Above the cap the venue publishes for this market: refused here, naming the cap, before a session, the wallet or
+    // the venue is asked. The venue's prepare still refuses it on its face if the cap moved since it was read.
+    if (cap !== null && bps > cap)
+      return setProblem(
+        t('Leverage above cap', { times: String(leverageTimes(bps)), cap: String(leverageTimes(cap)), symbol: market.symbol }),
+      );
     const answer = await run(
       { kind: 'update_leverage', symbol: market.symbol, leverageBps: bps, marginMode: mode },
       { actionKey: keys.leverage(owner, market.symbol, mode, bps, draft.current) },
@@ -1068,6 +1175,14 @@ function MarginStep({
         <span>{t('Leverage x')}</span>
         <input inputMode="numeric" aria-label={t('Leverage x')} value={times} onChange={(e) => setTimes(e.target.value)} />
       </label>
+      <p className="lt-hint" data-line="cap" data-testid="venue-leverage-cap">
+        {cap === null
+          ? t('Leverage cap none', { symbol: market.symbol })
+          : t('Leverage cap', { times: String(leverageTimes(cap)), symbol: market.symbol })}
+      </p>
+      {typedBps !== null && (cap === null || typedBps <= cap) ? (
+        <MarginDifference owner={owner} symbol={market.symbol} leverageBps={typedBps} mode={mode} />
+      ) : null}
       <Button tone="secondary" disabled={disabled} onClick={() => void sign()}>
         {t('Sign leverage')}
       </Button>
@@ -1078,6 +1193,61 @@ function MarginStep({
       ) : null}
       <OutcomeLine result={result} owner={owner} />
     </section>
+  );
+}
+
+/**
+ * What signing this leverage would do to the open position's margin on this market, by the venue's own rule, stated
+ * before anything is signed (J-derivatives-05 #4). With no open position no margin moves, and nothing is shown; a venue
+ * that states no difference says so.
+ */
+function MarginDifference({
+  owner,
+  symbol,
+  leverageBps,
+  mode,
+}: {
+  owner: string;
+  symbol: string;
+  leverageBps: number;
+  mode: VenueMarginMode;
+}) {
+  const { t } = futuresVenueCopy.useCopy();
+  const venue = useVenueApi();
+  const read = useVenueRead(
+    (signal) => venue.leverageChange(owner, { symbol, leverageBps, marginMode: mode }, signal),
+    `levchg:${owner}:${symbol}:${mode}:${leverageBps}`,
+    VENUE_POLL_MS,
+  );
+  if (read.failure)
+    return read.failure.code === 'trade.venue.not_offered' ? (
+      <p className="lt-hint" data-testid="venue-leverage-difference" data-line="no-difference">
+        {t('Leverage no difference', { symbol })}
+      </p>
+    ) : null;
+  const change = read.data?.value;
+  if (!change || /^0(\.0*)?$/.test(change.positionSize)) return null;
+  const diff = change.difference;
+  return (
+    <div data-testid="venue-leverage-difference">
+      <dl>
+        <dt>{t('Leverage margin now')}</dt>
+        <dd className="lt-num" data-line="margin-now">
+          {change.marginNow}
+        </dd>
+        <dt>{t('Leverage margin after', { times: String(leverageTimes(change.leverageBps)) })}</dt>
+        <dd className="lt-num" data-line="margin-after">
+          {change.marginAfter}
+        </dd>
+      </dl>
+      <p data-line="difference" data-difference={diff}>
+        {/^0(\.0*)?$/.test(diff)
+          ? t('Leverage margin same')
+          : diff.startsWith('-')
+            ? t('Leverage margin released', { amount: diff.slice(1) })
+            : t('Leverage margin posted', { amount: diff })}
+      </p>
+    </div>
   );
 }
 
