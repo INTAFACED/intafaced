@@ -248,7 +248,17 @@ export function Field({ label, hint, error, before, after, id, className, ...res
  * the option is a value to see (a line colour drawn in its colour).
  */
 export type SelectOption =
-  string | { value: string; label: string; lang?: string; dir?: 'ltr' | 'rtl'; disabled?: boolean; style?: React.CSSProperties };
+  | string
+  | {
+      value: string;
+      label: string;
+      lang?: string;
+      dir?: 'ltr' | 'rtl';
+      disabled?: boolean;
+      style?: React.CSSProperties;
+      /** The option's own marks (`data-halted`), where a room's tests tell one kind of choice from another. */
+      marks?: DataMarks;
+    };
 
 export type SelectProps = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'children'> & {
   /** The words over the select (or, in a row, at its start); words a room marks with their language stay marked. */
@@ -279,7 +289,7 @@ export function Select({ label, options, onChange, hint, layout, className, ...r
               {o}
             </option>
           ) : (
-            <option key={value} value={value} lang={o.lang} dir={o.dir} disabled={o.disabled} style={o.style}>
+            <option {...o.marks} key={value} value={value} lang={o.lang} dir={o.dir} disabled={o.disabled} style={o.style}>
               {o.label}
             </option>
           );

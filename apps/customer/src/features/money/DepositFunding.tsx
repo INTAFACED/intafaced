@@ -81,7 +81,11 @@ export function DepositNetworkPicker({ asset, catalogue, networkId, onNetwork, r
           : [
               { value: '', label: t('networkPick') },
               ...networks.map((network) => ({ value: network.id, label: network.label })),
-              ...halted.map((row) => ({ value: row.networkId, label: t('networkOffOption', { network: row.label }) })),
+              ...halted.map((row) => ({
+                value: row.networkId,
+                label: t('networkOffOption', { network: row.label }),
+                marks: { 'data-halted': 'true' },
+              })),
             ]
       }
       hint={
