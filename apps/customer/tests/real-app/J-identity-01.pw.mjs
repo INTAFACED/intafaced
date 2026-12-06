@@ -318,6 +318,13 @@ test.describe('a passkey or a wallet', () => {
     const bare = await (await browser.newContext({ baseURL: PASSKEY_ORIGIN })).newPage();
     await openSheet(bare);
     await expect(sheet(bare).getByRole('button', { name: /social|google|apple/i })).toHaveCount(0);
+    // The ways in on the sheet are these four and no other: no social sign-in of any name.
+    await expect(sheet(bare).getByRole('form', { name: 'Sign in or create your account', exact: true }).getByRole('button')).toHaveText([
+      'Continue',
+      'Use a passkey',
+      'Connect a wallet',
+      'Use a password',
+    ]);
     await sheet(bare).getByRole('button', { name: 'Connect a wallet', exact: true }).click();
     await expect(sheetRefusal(bare)).toContainText('No wallet answered in this browser. Nothing was signed in.');
     await expect(sheetRefusal(bare).locator('small')).toHaveText('Reference · wallet.none_in_browser');
@@ -337,6 +344,12 @@ test.describe('a passkey or a wallet', () => {
     // Refused, nothing made: no session in this browser and no account menu.
     expect((await page.context().cookies()).some((cookie) => cookie.name === 'ifc_rt')).toBe(false);
     await expect(page.getByRole('button', { name: 'Account menu', exact: true, includeHidden: true })).toHaveCount(0);
+    // And no account was made for it: the same wallet, asked again, still signs in to none.
+    const again = page.waitForResponse((r) => r.url().includes('auth.walletSignIn'));
+    await sheet(page).getByRole('button', { name: 'Connect a wallet', exact: true }).click();
+    const { error: againError } = await (await again).json();
+    expect(againError?.data?.intafacedCode ?? againError?.data?.cause?.code ?? againError?.data?.code).toBe('auth.invalid_credentials');
+    expect((await page.context().cookies()).some((cookie) => cookie.name === 'ifc_rt')).toBe(false);
     await sheet(page).getByLabel('Email or phone number', { exact: true }).fill(nobody.email);
     // A passkey of no account: identity answers a name it does not know as it answers any other (decoy keys), so no key
     // in this browser answers, nothing is sent to be verified, and the sheet says so in words.
