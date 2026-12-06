@@ -6,12 +6,13 @@ import { z } from 'zod';
 import { withPayoutLock, payoutTransaction } from './payout-admission.js';
 import { transaction } from '@intafaced/db';
 import {
+  classifyPostOutcome,
   formatAmount,
-  LedgerError,
   parseAmount,
   POST_IN_FLIGHT_BOUND_SECONDS,
   provesPostNotCommitted,
   recipes,
+  refusedWith,
   userAvailable,
   withdrawalHoldAccount,
   type Amount,
@@ -501,12 +502,12 @@ export class UserMoneyService {
           const tx = await postPayRecipe(this.ledger, call);
           return { state: 'reversed' as const, id: tx.id };
         } catch (err) {
-          if (err instanceof LedgerError && err.code === 'ledger.insufficient_funds') {
-            // A first post: proof that nothing committed. `again`: the key read back absent after the in-flight bound, which
-            // is how the post-outcome contract decides that earlier attempts are dead, so this single-attempt refusal is the
-            // only post that could still land, and it did not.
-            return provesPostNotCommitted(err) ? { state: 'unfunded' as const } : { state: 'unsure' as const };
-          }
+          // A first post: proof that nothing committed. `again`: the key read back absent after the in-flight bound, which
+          // is how the post-outcome contract decides that earlier attempts are dead, so this single-attempt refusal is the
+          // only post that could still land, and it did not.
+          if (refusedWith(err, ['ledger.insufficient_funds'])) return { state: 'unfunded' as const };
+          // A refusal of a retried post: an earlier attempt may still commit, so the reversal stays started.
+          if (classifyPostOutcome(err) === 'refused') return { state: 'unsure' as const };
           throw err;
         }
       },
