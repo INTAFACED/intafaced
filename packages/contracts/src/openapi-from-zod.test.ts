@@ -33,11 +33,14 @@ describe('CARD G-developer OpenAPI from Zod 4', () => {
     expect(missing.reason).toBe('schema_unregistered');
   });
 
-  it('refuses FIX OpenAPI — svc-fix is not recut this PR', () => {
-    const result = generateOpenApiFromZod({ surface: 'svc-fix' });
+  it('refuses FIX OpenAPI — FIX is reached through an adapter', () => {
+    const result = generateOpenApiFromZod({ surface: 'fix' });
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.reason).toBe('svc_fix_not_this_pr');
+    // The refusal names the adapter that reaches FIX, never a service name.
+    expect(result.detail).toMatch(/adapter/);
+    expect(result.detail).not.toMatch(/svc-fix/);
   });
 
   it('generates OpenAPI from existing Zod 4 schemas made before the adapter loads', () => {

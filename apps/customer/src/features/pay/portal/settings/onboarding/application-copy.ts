@@ -128,7 +128,6 @@ const en = {
   otherApproved: 'Your business is verified with its verification reference, so no application is needed.',
   otherPending: 'Your verification reference is being reviewed, so no application is needed while it is.',
 
-  // ---- plain words for refusals
   rTypeUnset: 'That business type isn’t open for verification. Pick another.',
   rCountry: 'That business type can’t verify in this country. Pick another country.',
   rExists: 'An application is already open for another type. Change its type instead.',

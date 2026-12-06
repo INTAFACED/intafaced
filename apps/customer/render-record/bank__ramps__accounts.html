@@ -59,7 +59,7 @@
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
@@ -89,6 +89,7 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
+<p class="room-blocker" role="note" data-room-blocker="bank-ramps">Waits for: a payment partner, so a bank account can be linked and verified</p>
 <div class="legacy-room">
 <div lang="en" style="display: contents;">
 <div class="lt-room" data-template="settings" data-state="ready" data-mode="simple">
@@ -147,17 +148,17 @@
 <form novalidate="" aria-label="Link a bank account">
 <div class="lit-field-control">
 <label for="_r_5_">Name for this account</label>
-<input maxlength="64" autocomplete="off" id="_r_5_" aria-describedby="_r_5_-hint" value="">
+<input maxlength="64" autocomplete="off" id="_r_5_" aria-describedby="_r_5_-hint" data-slot="input" value="">
 <span id="_r_5_-hint" data-part="hint">Up to 64 characters, such as "Salary account".</span>
 </div>
 <div class="lit-field-control">
 <label for="_r_6_">Account holder</label>
-<input maxlength="140" autocomplete="name" id="_r_6_" aria-describedby="_r_6_-hint" value="">
+<input maxlength="140" autocomplete="name" id="_r_6_" aria-describedby="_r_6_-hint" data-slot="input" value="">
 <span id="_r_6_-hint" data-part="hint">Your name as your bank shows it.</span>
 </div>
 <div class="lit-field-control">
 <label for="_r_7_">IBAN</label>
-<input maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false" id="_r_7_" aria-describedby="_r_7_-hint" value="">
+<input maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false" id="_r_7_" aria-describedby="_r_7_-hint" data-slot="input" value="">
 <span id="_r_7_-hint" data-part="hint">Two letters, two check digits and the account number. Spaces are fine.</span>
 </div>
 <div class="lt-actions">

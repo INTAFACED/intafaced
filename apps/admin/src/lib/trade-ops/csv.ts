@@ -55,8 +55,6 @@ export function exportFilename(scope: string, asOfIso: string): string {
   return `intafaced-${safeScope(scope)}-${stamp}.csv`;
 }
 
-// ── Datasets the desk can really export ─────────────────────────────────────
-
 export const EXPORT_DATASETS = ['open_orders', 'kill_switch_audit', 'restriction_history', 'chart_controls_audit'] as const;
 export type ExportDataset = (typeof EXPORT_DATASETS)[number];
 

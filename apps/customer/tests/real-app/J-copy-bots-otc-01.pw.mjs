@@ -5,7 +5,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { EDGE, ORIGIN, ROOT, api, fromUnits, journeyState, tool, signOutBrowser, toUnits } from './stack.mjs';
-import { fundedTrader, signIn, signUp, verify } from './desk.mjs';
+import { fundedTrader, signIn, signUp, verify, verifyBasic } from './desk.mjs';
 import { listLeader, takeBest } from './copy.mjs';
 import { answerAfterNavigation } from './navigation.mjs';
 import { refusalText } from '../../../../tooling/scripts/local-test-gates.mjs';
@@ -441,13 +441,7 @@ test(`${J} #5 presses Start copying: below the copy verification level, under a 
   await testDeposit(owner, 'USDC', '1000', depositRef('follower'));
   // Verified at basic, which opens the copy room, but the TEST copy level is full.
   const unverified = await signUp(page, 'jcn');
-  await page.goto('/verification');
-  await page.getByLabel(/^Level to request/).selectOption({ label: 'Basic' });
-  await page.getByLabel('Country code', { exact: true }).fill('DE');
-  await page.getByRole('button', { name: 'Review request', exact: true }).click();
-  await page.getByRole('button', { name: 'Submit this request', exact: true }).click();
-  await expect(page.getByText('Your reviewed request', { exact: true })).toBeVisible();
-  tool('local-test-gates.mjs', 'verify');
+  await verifyBasic(unverified);
   // Their own TEST wallet with TEST USDC on the venue, so the wizard's own free-balance check passes.
   const unverifiedKey = testWalletKey();
   const unverifiedOwner = privateKeyToAccount(unverifiedKey).address.toLowerCase();

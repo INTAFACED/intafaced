@@ -5,9 +5,10 @@
  * - Dragging the stop or the target line shows, at the pointer, the price snapped to the venue's tick, what closing the
  *   whole position there nets after the venue's fee and ours in and out, and the R it makes against the stop the position
  *   opened with. Nothing is sent while dragging.
- * - Letting go asks our door for the one action that moves that venue order in place (`/protections/move`); the person
- *   signs it and it is sent under `trigger-move:<owner>:<client id>:<price>`, the same on every retry. The line moves
- *   only once the venue's open orders hold it there; a refusal is shown in the venue's words and the line stays put.
+ * - Letting go moves that venue order (`useMoveTrigger`): in place where the venue moves one in place, else a new order
+ *   placed and then the old one cancelled, each signed by the person under keys that are the same on every retry until
+ *   the venue answers it (a later move to that price is a new try). The line moves only once the venue's open orders
+ *   hold it there; a refusal is shown in the venue's words and the line stays put.
  * - With no stop resting, the entry line drags out a new reduce-only stop for the whole position, on the venue's mark.
  * - Breakeven on the entry line moves the stop to the fee-adjusted breakeven (`useBreakeven`).
  *
@@ -16,11 +17,13 @@
 import { useContext, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
-import { displayAmount } from '../../../shared/money';
+import { displayAmount, parseAmount } from '../../../shared/money';
 import { useChartOverlay, useChartPricesInView } from '../../../shared/chart-overlay';
 import { chartValue } from '../../../shared/chart-value';
+import { useMediaQuery } from '../../../shared/outside';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import { outcomeText, useVenueApi, useWhenConnected } from '../../../features/trade/venue/VenueKit';
+import { useMoveTrigger } from './use-move-trigger';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import type { ChartOrderHost } from '../../charts/chart-host';
 import { snapToTick } from '../../charts/trading/chart-orders';
@@ -31,7 +34,7 @@ import { exitOf, netAt, openingStop, rAt, samePrice, type FeeBasis } from './exi
 import { exitLinesCopy } from './exit-lines-copy';
 import { useDeskView } from './desk-view';
 import { ChartLookContext, drawsOrderKind, orderKindOf } from '../../charts/chart-look';
-import { LABEL_NEAR_PX, LABEL_START_PX, placeLabel, type PlacedLabel } from './label-rows';
+import { chartOwnLabel, LABEL_START_PX, placeKey, placeLabel, type PlacedLabel } from './label-rows';
 import { refusalOf, useExitSigner, useSignPrepared, type Refusal } from './VenueProtect';
 import { closingSide, protectionClientId } from './venue-protect-logic';
 
@@ -42,6 +45,8 @@ type Note = { tone: 'good' | 'bad'; text: string; code?: string | null };
 
 /** A pointer that moves less than this many pixels between down and up is a press on the line, not a drag. */
 const DRAG_MIN_PX = 4;
+/** On a phone, Breakeven's row stands a finger's press from the entry label's, so neither takes the other's. */
+const TOUCH_APART_PX = 46;
 const NOTE_CLASS = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
 
 const deviceStore = (): Storage | null => {
@@ -65,8 +70,6 @@ export interface ExitLinesProps {
   position: VenuePosition | null;
   openOrders: readonly VenueOrder[];
   basis: FeeBasis | null;
-  /** The venue moves a resting trigger order in place (status `movesTriggersInPlace`): only then do the lines drag. */
-  movesInPlace: boolean;
   /** Breakeven for this position (`useBreakeven`), and whether one is running. */
   breakeven: (symbol: string) => void;
   breakevenBusy: boolean;
@@ -82,7 +85,6 @@ export function ExitLines({
   position,
   openOrders,
   basis,
-  movesInPlace,
   breakeven,
   breakevenBusy,
   breakevenNote,
@@ -91,10 +93,12 @@ export function ExitLines({
   const { t } = exitLinesCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const { hideBalances } = useDeskView();
+  const wide = useMediaQuery('(min-width: 1024px)');
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
   const connected = useWhenConnected(owner);
   const exitSigner = useExitSigner(owner);
+  const moveTrigger = useMoveTrigger(owner);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [note, setNote] = useState<Note | null>(null);
   const [busy, setBusy] = useState(false);
@@ -130,17 +134,19 @@ export function ExitLines({
     return { net, r: rAt(net, riskNet) };
   };
 
-  // The entry, stop, target and liquidation price stay on the chart however far they sit from the bars, so each line can
-  // be read and dragged, and a new stop can be dragged out anywhere between the entry and liquidation.
   const liquidation = position?.liquidationPrice.known ? position.liquidationPrice.value : null;
+  const orderPrices = openOrders
+    .filter((o) => o.symbol === market.symbol && (o.status === 'open' || o.status === 'partially_filled' || o.trigger?.state === 'waiting'))
+    .filter((o) => drawsOrderKind(look, orderKindOf(o)))
+    .map((o) => o.trigger?.price ?? o.price);
   const inView: string[] = [];
   for (const price of [
     look.openPositions ? position?.entryPrice : null,
     shownStop?.trigger?.price,
     shownTarget?.trigger?.price,
-    liquidation,
+    ...orderPrices,
   ]) {
-    if (price && !hideBalances) inView.push(price);
+    if (price && parseAmount(price) > 0n && !hideBalances) inView.push(price);
   }
   useChartPricesInView(host, inView.map(chartValue), inView.join(','));
 
@@ -181,22 +187,20 @@ export function ExitLines({
     void work(async () => {
       const chosen = exitSigner();
       if ('refusal' in chosen) return setNote({ tone: 'bad', text: chosen.refusal.message, code: chosen.refusal.code });
-      const asked = await connected(() =>
-        venue.moveTrigger({
-          owner,
-          symbol: market.symbol,
-          venueClientOrderId: order.venueClientOrderId!,
-          triggerPrice: to,
-          signer: chosen.signer,
-        }),
-      );
-      if (!asked.ok) return setNote({ tone: 'bad', text: t('Not moved', { detail: asked.message }), code: asked.code ?? null });
-      const result = await sign(asked.data);
-      const refused = refusalOf(result, (r) => outcomeText(v, r));
-      answered(
-        refused ? { ...refused, message: t('Venue refused move', { detail: refused.message }) } : null,
-        t(kind === 'stop' ? 'Stop moved' : 'Target moved', { price: displayAmount(to) }),
-      );
+      const moved = await moveTrigger({
+        owner,
+        symbol: market.symbol,
+        venueClientOrderId: order.venueClientOrderId!,
+        triggerPrice: to,
+        signer: chosen.signer,
+      });
+      if (moved.ok) return answered(null, t(kind === 'stop' ? 'Stop moved' : 'Target moved', { price: displayAmount(to) }));
+      if (moved.by === 'unfinished') return setNote({ tone: 'bad', text: t('No answer'), code: null });
+      setNote({
+        tone: 'bad',
+        text: t(moved.by === 'door' ? 'Not moved' : 'Venue refused move', { detail: moved.message }),
+        code: moved.code,
+      });
     });
 
   /** The entry line dragged out with no stop resting: a new reduce-only stop for the whole position at `at`. */
@@ -291,9 +295,9 @@ export function ExitLines({
         data-net={f.net ?? ''}
         data-r={f.r ?? ''}
         data-dragging={moving ? 'true' : 'false'}
-        disabled={busy || !movesInPlace}
+        disabled={busy}
         aria-label={t(kind === 'stop' ? 'Stop handle' : 'Target handle', { symbol: market.symbol, price: displayAmount(held) })}
-        {...(movesInPlace ? handlers(kind) : {})}
+        {...handlers(kind)}
       >
         {words}
         {moving ? ` · ${t('Not sent')}` : ''}
@@ -304,33 +308,40 @@ export function ExitLines({
   const entryY = drag?.kind === 'entry' ? drag.y : yOf(position.entryPrice);
   const entryFigures = drag?.kind === 'entry' && dragged ? figures(dragged) : null;
   // The labels' row positions: the stop first at the kit's inset, then the target, then the entry, each set after any
-  // earlier label whose price sits within LABEL_NEAR_PX of its own. Breakeven sits on a row of its own under the entry
-  // label (above it when one of these labels is there): the entry's own row ends at the chart's position label ("Long 1 ·
+  // earlier label whose price sits within LABEL_NEAR_PX of its own. Breakeven sits off the entry label's row, where it
+  // covers no label (`placeKey`): the entry's own row ends at the chart's position label ("Long 1 ·
   // +2.90", drawn by the chart at the pane's far edge), which a mark after the entry label would cover on a phone.
   const lineY = (kind: 'stop' | 'target', order: VenueOrder | null) => {
     const held = order?.trigger?.price ?? null;
     if (!held) return null;
     return drag?.kind === kind ? drag.y : yOf(held);
   };
-  const placed: PlacedLabel[] = [];
+  const logoBox = host.element.querySelector('#tv-attr-logo')?.getBoundingClientRect();
+  const chartBox = host.element.getBoundingClientRect();
+  const placed: PlacedLabel[] = logoBox
+    ? [{ y: (logoBox.top + logoBox.bottom) / 2 - chartBox.top, start: logoBox.left - chartBox.left, end: logoBox.right - chartBox.left }]
+    : [];
   const place = (key: 'stop' | 'target' | 'entry', y: number | null) =>
     y === null ? LABEL_START_PX : placeLabel(placed, y, sizes[key]?.w ?? 0, look.stackLabels);
   const stopX = place('stop', lineY('stop', shownStop));
   const targetX = place('target', lineY('target', shownTarget));
   const entryX = place('entry', look.openPositions ? entryY : null);
   const actions = { w: sizes.actions?.w ?? 0, h: sizes.actions?.h ?? 0 };
-  const actionsRow = (() => {
-    if (entryY === null) return 0;
-    const apart = (sizes.entry?.h ?? 0) / 2 + actions.h / 2 + 2;
-    const free = (centre: number) =>
-      !placed.some(
-        (p) =>
-          p.y !== entryY && Math.abs(p.y - centre) < actions.h / 2 + LABEL_NEAR_PX / 2 && p.start < entryX + actions.w && entryX < p.end,
-      );
-    const below = entryY + apart;
-    const above = entryY - apart;
-    return free(below) || !free(above) ? below : above;
-  })();
+  const plotEnd = host.element.clientWidth - host.main.priceScale().width();
+  const chartLabelledRows = [
+    position.markPrice,
+    liquidation,
+    ...openOrders.filter((o) => o.symbol === market.symbol && !o.trigger).map((o) => o.price),
+  ]
+    .map(yOf)
+    .filter((y) => y !== null);
+  const touching = (sizes.entry?.h ?? 0) / 2 + actions.h / 2 + 2;
+  const actionsAt = placeKey(
+    [...placed.filter((p) => p.y !== entryY), ...chartLabelledRows.map((y) => chartOwnLabel(y, plotEnd))],
+    { row: entryY ?? 0, start: entryX, apart: wide ? touching : Math.max(touching, TOUCH_APART_PX) },
+    actions,
+    { top: pane.top, bottom: pane.top + pane.height, end: plotEnd },
+  );
   // The lines are drawn only once the chart reads a price back from a pixel (it has its bars): before then a line could
   // be pressed but never dropped at a price.
   const edges = { top: priceAt(pane.top), bottom: priceAt(pane.top + pane.height) };
@@ -374,8 +385,8 @@ export function ExitLines({
               <ChartMark
                 kind="menu"
                 // The menu hangs from its top: half its height above its row's centre.
-                y={actionsRow - actions.h / 2}
-                x={entryX}
+                y={actionsAt.y - actions.h / 2}
+                x={actionsAt.x}
                 ref={measure('actions')}
                 data-testid="exit-line-entry-actions"
               >
@@ -398,11 +409,6 @@ export function ExitLines({
   return (
     <div className="lt-stack-tight lt-tight" data-testid="exit-lines">
       {overlay}
-      {!movesInPlace && (stop || target) ? (
-        <p className="lt-note" role="status" data-testid="exit-lines-fixed">
-          {t('Lines fixed')}
-        </p>
-      ) : null}
       <BreakevenAnswer note={breakevenNote} />
       {note && (
         <p

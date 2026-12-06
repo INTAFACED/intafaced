@@ -23,11 +23,21 @@ const FRAME_CAP_MS = 8000;
  */
 export const BOOT_SCRIPT = `(function () {
   var html = document.documentElement;
+  // the frame leaves the page once it is done (or at once where it never shows), so nothing outside #root matches a
+  // page's own selectors (issue 13567); the script runs in the head, before the frame is parsed
+  var drop = function () {
+    var go = function () {
+      var frame = document.getElementById('boot-frame');
+      if (frame) frame.remove();
+    };
+    if (document.readyState === 'loading') addEventListener('DOMContentLoaded', go);
+    else go();
+  };
   try {
-    if (${JSON.stringify(HOME_PATHS)}.indexOf(location.pathname) < 0) return;
+    if (${JSON.stringify(HOME_PATHS)}.indexOf(location.pathname) < 0) return drop();
     var view = {};
     try { view = JSON.parse(localStorage.getItem(${JSON.stringify(VIEW_KEY)}) || '{}') || {}; } catch (e) {}
-    if (view.layoutMode === 'pro') return;
+    if (view.layoutMode === 'pro') return drop();
     html.setAttribute('data-boot', 'home');
     // Home's root ends the frame; before it, the shell and its loading states ("Opening room…") are still the frame's
     // to cover, and any other content with no loading state left is not Home. Checked once per DOM batch, and the
@@ -40,6 +50,7 @@ export const BOOT_SCRIPT = `(function () {
     };
     var done = function () {
       html.removeAttribute('data-boot');
+      drop();
       watch.disconnect();
       removeEventListener('error', done, true);
       clearTimeout(cap);
@@ -53,6 +64,7 @@ export const BOOT_SCRIPT = `(function () {
     var cap = setTimeout(done, ${FRAME_CAP_MS});
   } catch (e) {
     html.removeAttribute('data-boot');
+    drop();
   }
 })();
 `;

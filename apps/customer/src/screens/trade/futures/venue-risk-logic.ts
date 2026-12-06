@@ -39,6 +39,15 @@ export function roomLeft(market: VenueMarket): string | null {
   return formatAmount(room > 0n ? room : 0n);
 }
 
+/**
+ * The ticket's Margin asset choices: the market's settle asset first, then each asset the venue account holds, never
+ * the market's own margin balance under its own name (Hyperliquid's `USDC-PERP`): that balance is what the settle
+ * asset already draws on, so offering it again would offer the same money twice, one of them refused.
+ */
+export function marginAssetChoices(market: Pick<VenueMarket, 'quoteAsset' | 'marginBalance'>, held: readonly string[]): string[] {
+  return [...new Set([market.quoteAsset, ...held.filter((asset) => asset !== market.marginBalance)])];
+}
+
 /** The assets the venue takes as margin on the market, or null where it publishes no list. */
 export function takenAssets(market: VenueMarket): string[] | null {
   return market.collateral?.known ? market.collateral.value.map((c) => c.asset) : null;
@@ -133,7 +142,9 @@ export interface ProjectedVenueTier {
 
 /**
  * The venue margin tier an order (or split batch) places the position in, from the venue's published `marginTiers` and
- * current open positions (J-derivatives-02 #6). Returns `null` when the venue publishes no tiers.
+ * current open positions (J-derivatives-02 #6). Returns `null` when the venue publishes no tiers. Only what the order
+ * leaves open counts: an order against the position first closes it and only the part past it opens a new one, so one
+ * that only reduces it places it in no new tier.
  */
 export function projectedVenueTier(
   market: Pick<VenueMarket, 'symbol' | 'marginTiers'>,
@@ -156,7 +167,10 @@ export function projectedVenueTier(
   const held = positions.find((p) => p.symbol === market.symbol && parseAmount(p.size) > 0n);
   const same = held && held.side === orderSide ? held : null;
   const current = same ? tierIndex((parseAmount(same.size) * parseAmount(same.entryPrice) + ONE - 1n) / ONE) : null;
-  if (reduceOnly) {
+  const add = parseAmount(addSize);
+  const against = held && !same ? parseAmount(held.size) : 0n;
+  const opens = same ? parseAmount(same.size) + add : add > against ? add - against : 0n;
+  if (reduceOnly || opens === 0n) {
     const t = tiers[(current ?? 1) - 1]!;
     return {
       current,
@@ -166,8 +180,7 @@ export function projectedVenueTier(
       confirmRequired: false,
     };
   }
-  const totalSize = (same ? parseAmount(same.size) : 0n) + parseAmount(addSize);
-  const notional = (totalSize * parseAmount(price) + ONE - 1n) / ONE;
+  const notional = (opens * parseAmount(price) + ONE - 1n) / ONE;
   const projected = tierIndex(notional);
   const t = tiers[projected - 1]!;
   return {

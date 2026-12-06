@@ -1,7 +1,7 @@
 // volt-room: /view
 import { copy, t as copyText, Text } from './copy';
 import { useMemo, useState } from 'react';
-import { Button, Checkbox, Segmented } from '@intafaced/ui/lit';
+import { Button, Checkbox, Segmented, Select } from '@intafaced/ui/lit';
 import { SettingsTemplate } from '@intafaced/ui/lit/templates';
 import { UI_DISPLAY_CURRENCIES, type UiDisplayCurrency } from '@intafaced/contracts/ui-view-preferences';
 import {
@@ -107,59 +107,58 @@ export function View() {
               <h2>
                 <Text k="view.display" />
               </h2>
-              <label className="lt-field">
-                <span>
-                  <Text k="view.language" />
-                </span>
-                <select
-                  aria-label={copyText('view.language')}
-                  value={preferences.language}
-                  onChange={(event) => {
-                    const language = canonicalUiLocale(event.target.value);
-                    if (language) save({ language });
-                  }}
-                >
-                  {offeredLocales.map((language) => (
-                    <option key={language.code} value={language.code} lang={language.code} dir={uiDirection(language.code)}>
-                      {language.nativeName}
-                    </option>
-                  ))}
-                </select>
-                <small>
-                  {!hasWritten ? (
+              <Select
+                layout="row"
+                label={<Text k="view.language" />}
+                aria-label={copyText('view.language')}
+                value={preferences.language}
+                options={offeredLocales.map((language) => ({
+                  value: language.code,
+                  label: language.nativeName,
+                  lang: language.code,
+                  dir: uiDirection(language.code),
+                }))}
+                onChange={(value) => {
+                  const language = canonicalUiLocale(value);
+                  if (language) save({ language });
+                }}
+                hint={
+                  !hasWritten ? (
                     <Text k="view.language.fallback" params={{ language: descriptor.englishName }} />
                   ) : hasFallback ? (
                     <Text k="view.language.partial" params={{ language: descriptor.englishName }} />
                   ) : (
                     <Text k="view.published.translations.are.used.where.available.new" />
-                  )}
-                </small>
-                {currentSave?.language && (
-                  <p role="status" className="lt-hint">
-                    {acknowledgement}
-                  </p>
-                )}
-              </label>
-              <label className="lt-field">
-                <span>
-                  <Text k="view.up.and.down.colors" />
-                </span>
-                <select
-                  aria-label={copyText('view.up.and.down.colors')}
-                  value={preferences.upColor}
-                  onChange={(event) => {
-                    save({ upColor: event.target.value as 'green' | 'red' });
-                  }}
-                >
-                  <option value="green" lang={copy.forLocale(preferences.language).languageFor('view.green.up.red.down')}>
-                    {copyText('view.green.up.red.down')}
-                  </option>
-                  <option value="red" lang={copy.forLocale(preferences.language).languageFor('view.red.up.green.down')}>
-                    {copyText('view.red.up.green.down')}
-                  </option>
-                </select>
-              </label>
-              <div className="lt-field">
+                  )
+                }
+              />
+              {currentSave?.language && (
+                <p role="status" className="lt-hint">
+                  {acknowledgement}
+                </p>
+              )}
+              <Select
+                layout="row"
+                label={<Text k="view.up.and.down.colors" />}
+                aria-label={copyText('view.up.and.down.colors')}
+                value={preferences.upColor}
+                options={[
+                  {
+                    value: 'green',
+                    label: copyText('view.green.up.red.down'),
+                    lang: copy.forLocale(preferences.language).languageFor('view.green.up.red.down'),
+                  },
+                  {
+                    value: 'red',
+                    label: copyText('view.red.up.green.down'),
+                    lang: copy.forLocale(preferences.language).languageFor('view.red.up.green.down'),
+                  },
+                ]}
+                onChange={(value) => {
+                  save({ upColor: value as 'green' | 'red' });
+                }}
+              />
+              <div className="lt-field" data-layout="row">
                 <span>
                   <Text k="view.default.view" />
                 </span>
@@ -185,48 +184,36 @@ export function View() {
                   save({ hideBalances: value });
                 }}
               />
-              <label className="lt-field">
-                <span>
-                  <Text k="view.display.currency" />
-                </span>
-                <select
-                  aria-label={copyText('view.display.currency')}
-                  value={preferences.displayCurrency}
-                  onChange={(event) => {
-                    save({ displayCurrency: event.target.value as UiDisplayCurrency });
-                  }}
-                >
-                  {UI_DISPLAY_CURRENCIES.map((code) => (
-                    <option key={code} value={code}>
-                      {code}
-                    </option>
-                  ))}
-                </select>
-                <small>
-                  <Text k="view.display.currency.hint" />
-                </small>
-              </label>
-              <label className="lt-field">
-                <span>
-                  <Text k="view.time.zone" />
-                </span>
-                <select
-                  aria-label={copyText('view.time.zone')}
-                  value={preferences.timeZone}
-                  onChange={(event) => {
-                    save({ timeZone: event.target.value as 'UTC' | 'UTC+8' | 'device' });
-                  }}
-                >
-                  <option value="UTC">UTC</option>
-                  <option value="UTC+8">UTC+8</option>
-                  <option value="device" lang={copy.forLocale(preferences.language).languageFor('view.device.time.zone')}>
-                    {copyText('view.device.time.zone')}
-                  </option>
-                </select>
-                <small>
-                  <Text k="view.daily.labels.independent" />
-                </small>
-              </label>
+              <Select
+                layout="row"
+                label={<Text k="view.display.currency" />}
+                aria-label={copyText('view.display.currency')}
+                value={preferences.displayCurrency}
+                options={UI_DISPLAY_CURRENCIES}
+                onChange={(value) => {
+                  save({ displayCurrency: value as UiDisplayCurrency });
+                }}
+                hint={<Text k="view.display.currency.hint" />}
+              />
+              <Select
+                layout="row"
+                label={<Text k="view.time.zone" />}
+                aria-label={copyText('view.time.zone')}
+                value={preferences.timeZone}
+                options={[
+                  'UTC',
+                  'UTC+8',
+                  {
+                    value: 'device',
+                    label: copyText('view.device.time.zone'),
+                    lang: copy.forLocale(preferences.language).languageFor('view.device.time.zone'),
+                  },
+                ]}
+                onChange={(value) => {
+                  save({ timeZone: value as 'UTC' | 'UTC+8' | 'device' });
+                }}
+                hint={<Text k="view.daily.labels.independent" />}
+              />
             </section>
             <TradingSettings />
             <DeskSettingsLink />
@@ -274,7 +261,7 @@ export function View() {
 }
 function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) {
   return (
-    <Checkbox checked={checked} onCheckedChange={onChange}>
+    <Checkbox layout="row" checked={checked} onCheckedChange={onChange}>
       {label}
     </Checkbox>
   );

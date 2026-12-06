@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PLACE_PANEL, placeOf, whosTradingHref } from './places';
+import { PLACE_PANEL, chartFocusHref, layoutHref, layoutOf, placeOf, whosTradingHref } from './places';
 
 // The addresses of the journal, the risk rules and a perpetual's market analytics open the desk with that part open,
 // from the address alone, so a reload opens it again.
@@ -35,8 +35,37 @@ describe('the places the desk opens from an address', () => {
     expect(PLACE_PANEL['whos-trading']).toBe('asset');
   });
 
+  it('the layout holding the Scanner, where /trade/screener forwards (issue 13043)', () => {
+    expect(placeOf('/trade/futures?open=scanner')).toBe('scanner');
+    expect(placeOf('/trade/futures?open=scanner&layout=trade-1')).toBe('scanner');
+    expect(PLACE_PANEL.scanner).toBe('scanner');
+  });
+
+  it("a market's Chart focus layout, where /charts/:symbol is to forward (issue 13043)", () => {
+    expect(chartFocusHref('BTC-PERP', 'perpetual')).toBe('/trade/futures?symbol=BTC-PERP&open=chart');
+    expect(chartFocusHref('BTC-USDC', 'spot')).toBe('/trade/spot/BTC-USDC?open=chart');
+    expect(placeOf(chartFocusHref('BTC-PERP', 'perpetual'))).toBe('chart');
+    expect(placeOf(chartFocusHref('BTC-USDC', 'spot'))).toBe('chart');
+    expect(placeOf('/trade/futures?open=chart&layout=chart-focus-ab12')).toBe('chart');
+  });
+
   it('nothing for the desk on its own, or a part opened another way', () => {
     for (const path of ['/trade/futures', '/trade/futures?symbol=ETH-PERP', '/trade/futures?open=settings', '/trade/futures?open=alerts'])
       expect(placeOf(path), path).toBeNull();
+  });
+});
+
+// Issue 13286: each layout has its own address, which keeps the market and the place it is on.
+describe("a layout's address", () => {
+  it('names the layout, and nothing when the address has none', () => {
+    expect(layoutOf('/trade/futures?symbol=BTC-PERP&layout=chart-focus-1')).toBe('chart-focus-1');
+    expect(layoutOf('/trade/futures?symbol=BTC-PERP')).toBeNull();
+    expect(layoutOf('/trade/futures?layout=')).toBeNull();
+  });
+
+  it('changes only the layout, keeping the market, the place and the hash', () => {
+    expect(layoutHref('/trade/futures?symbol=ETH-PERP', 'pnl-2')).toBe('/trade/futures?symbol=ETH-PERP&layout=pnl-2');
+    expect(layoutHref('/trade/journal?trade=t1&layout=trade#x', 'pnl')).toBe('/trade/journal?trade=t1&layout=pnl#x');
+    expect(layoutOf(layoutHref('/trade/spot/ETH-USDC', 'a b&c'))).toBe('a b&c');
   });
 });

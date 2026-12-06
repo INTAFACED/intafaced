@@ -11,6 +11,8 @@ import { guestNotificationsRouter } from './guests/router.js';
 import { guestVerificationRouter } from './guests/verification-router.js';
 import { supportChartsRouter } from './alerts/support-charts-router.js';
 import { statusPageRouter, type StatusPageDeps } from './status-page/router.js';
+import { securityPageRouter, type SecurityPageDeps } from './security-page/router.js';
+import { MemorySecurityCheckBook } from './security-page/book.js';
 import { navMetricsRouter } from './nav-metrics/router.js';
 import { telegramRouter } from './telegram/router.js';
 import type { TelegramDesk } from './telegram/desk.js';
@@ -370,8 +372,11 @@ export function createNotifyRouter(
     attached: () => false,
   },
   telegram?: TelegramDesk,
+  /** The public Security page; unwired, it is off and keeps no readings past this process. */
+  securityPage: SecurityPageDeps = { book: new MemorySecurityCheckBook(), on: false },
 ) {
   return router({
+    securityPage: securityPageRouter(securityPage),
     telegram: telegramRouter(telegram),
     reconciliationAlertFeed: reconAlertFeedRouter(reconAlertFeed.store, reconAlertFeed.attached),
     guestNotifications: guestNotificationsRouter(guests),

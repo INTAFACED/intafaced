@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from 'react';
 import { usePreferences } from '../../shared/preferences';
 import { Button, Failure, Field } from '../../shared/ui';
+import { Select } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { RailForm, filled, type Key } from './rail-form';
 import { date } from './components';
@@ -195,48 +196,35 @@ export function RecipientBook({
           )}
         </div>
 
-        <label className="lt-field" htmlFor={countryField}>
-          <span>{t('country')}</span>
-          <select
-            id={countryField}
-            value={country}
-            onChange={(event) =>
+        <Select
+          id={countryField}
+          label={t('country')}
+          value={country}
+          onChange={(next) =>
+            edit(() => {
+              setCountry(next);
+              setRailId('');
+              setValues({});
+            })
+          }
+          options={[
+            { value: '', label: '' },
+            ...countries.map((row) => ({ value: row.country, label: names.of(row.country) ?? row.country })),
+          ]}
+        />
+        {country && (
+          <Select
+            id={railField}
+            label={t('howPaid')}
+            value={rail?.rail ?? ''}
+            onChange={(next) =>
               edit(() => {
-                setCountry(event.target.value);
-                setRailId('');
+                setRailId(next);
                 setValues({});
               })
             }
-          >
-            <option value="" />
-            {countries.map((row) => (
-              <option key={row.country} value={row.country}>
-                {names.of(row.country) ?? row.country}
-              </option>
-            ))}
-          </select>
-        </label>
-        {country && (
-          <label className="lt-field" htmlFor={railField}>
-            <span>{t('howPaid')}</span>
-            <select
-              id={railField}
-              value={rail?.rail ?? ''}
-              onChange={(event) =>
-                edit(() => {
-                  setRailId(event.target.value);
-                  setValues({});
-                })
-              }
-            >
-              <option value="" />
-              {offered.map((id) => (
-                <option key={id} value={id}>
-                  {t(`rail_${id}` as Key)}
-                </option>
-              ))}
-            </select>
-          </label>
+            options={[{ value: '', label: '' }, ...offered.map((id) => ({ value: id, label: t(`rail_${id}` as Key) }))]}
+          />
         )}
         {rail && (
           <>

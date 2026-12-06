@@ -1,5 +1,6 @@
 import { parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  VenueReadsHeldError,
   VenueRefusalError,
   refuseTestVenueOutsideTest,
   type AsOf,
@@ -443,6 +444,9 @@ export abstract class HyperliquidCore {
       // An order, cancel or leverage change is an L1 action whose EIP-712 domain names chain 1337 (signing.ts L1_DOMAIN),
       // which no wallet signs on: it is signed by the trading session's agent key, approved once by the owner's wallet.
       tradesSignedBy: 'session_key',
+      // Hyperliquid's "Nonces and API wallets": a master account keeps one unnamed agent and up to three named ones; a fourth
+      // name is refused. The trading session's key, the protections, grid and auto top-up keys are each named.
+      namedAgentsOnMain: 3,
       // `cancel_orders`: Hyperliquid's `cancelByCloid` names any resting order by its client id, so an order this page
       // or this stack did not place (another browser's, or a run's that was cut short) is still cancelled from the desk.
       // Hyperliquid publishes no cap on cancels in one action, only their weight (1, plus 1 per 40); this adapter declares
@@ -492,8 +496,6 @@ export abstract class HyperliquidCore {
       if (!/^[a-z0-9]{1,15}$/.test(dex)) throw new Error(`a perp DEX is named by its lower-case name, as xyz, not ${JSON.stringify(dex)}`);
     }
   }
-
-  // ── transport ──────────────────────────────────────────────────────────
 
   /**
    * A read. Any failure to get a readable answer is `venue_down`: nothing was changed by a read. `fresh` goes to the venue
@@ -699,10 +701,10 @@ export abstract class HyperliquidCore {
       // The read a 429 refused is the one sent when its hold ends (`held`), whatever the clock says by then.
       const heldMs = held ? 0 : this.readsHeldUntilMs - this.clock().getTime();
       if (heldMs > 0) {
-        throw refusal(
+        throw new VenueReadsHeldError(
           this.venue.id,
-          'venue_down',
           `info ${String(body.type)} not sent: the venue's rate limit holds reads for ${Math.ceil(heldMs / 1000)} s more`,
+          heldMs,
         );
       }
       const res = await this.fetchImpl(`${this.baseUrl}/info`, {
@@ -730,6 +732,11 @@ export abstract class HyperliquidCore {
           await new Promise((r) => setTimeout(r, holdMs));
           return await this.readOnce(body, false, true);
         }
+        throw new VenueReadsHeldError(
+          this.venue.id,
+          `info ${String(body.type)} answered HTTP 429`,
+          this.readsHeldUntilMs - this.clock().getTime(),
+        );
       }
       if (!res.ok) throw refusal(this.venue.id, 'venue_down', `info ${String(body.type)} answered HTTP ${res.status}`);
       if (answer === undefined) throw new Error('the answer is not JSON');
@@ -751,8 +758,6 @@ export abstract class HyperliquidCore {
   protected user(account: UserVenueAccount): string {
     return (account.subAccount ?? account.owner).toLowerCase();
   }
-
-  // ── markets ────────────────────────────────────────────────────────────
 
   /**
    * The venue's listing. Read again after `MARKETS_TTL_MS`, or sooner when a

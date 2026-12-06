@@ -417,8 +417,8 @@ describe('HTTP answers', () => {
       const [status, out] = await answerTestVenue(sim, 'POST', path, JSON.stringify(encodeVenueWire(body)));
       return { status, out: decodeVenueWire<any>(JSON.parse(JSON.stringify(out))), raw: out as any };
     };
-    // Five levels a side on each of the fifteen laddered TEST markets (BTC-USDC, BTC-PERP, ETH-PERP, XAU-PERP, XSTK-PERP, XSTD-PERP, XLIQ-PERP, XFND-PERP, XBIL-PERP, XCRS-PERP, XTGM-PERP, XJRL-PERP, XEXA-PERP, XEXB-PERP, XCRB-PERP).
-    expect((await call('/test/seed', {})).out.orders).toBe(150);
+    // Five levels a side on each of the seventeen laddered TEST markets (BTC-USDC, BTC-PERP, ETH-PERP, XAU-PERP, XSTK-PERP, XSTD-PERP, XLIQ-PERP, XFND-PERP, XBIL-PERP, XCRS-PERP, XTGM-PERP, XJRL-PERP, XEXA-PERP, XEXB-PERP, XCRB-PERP, XCDK-PERP, XCST-PERP).
+    expect((await call('/test/seed', {})).out.orders).toBe(170);
     expect((await call('/test/seed', {})).out.orders).toBe(0);
     expect((await call('/test/deposit', { account, asset: 'USDC', amount: a('70000'), depositRef: 'dep:http' })).out.credited).toBe(true);
     expect((await call('/test/deposit', { account, asset: 'USDC', amount: a('70000'), depositRef: 'dep:http' })).out.credited).toBe(false);
@@ -497,6 +497,8 @@ describe('HTTP answers', () => {
       'XEXB-PERP',
       'XRPY-PERP',
       'XCRB-PERP',
+      'XCDK-PERP',
+      'XCST-PERP',
     ]);
 
     // A resting order placed while trading stays as it is through every state change.
@@ -564,6 +566,15 @@ describe('HTTP answers', () => {
     const equity = (await call('/markets', { account: null })).raw.value.find((m: { symbol: string }) => m.symbol === 'T16EQ-USD');
     expect(equity).toMatchObject({ kind: 'spot', quoteAsset: 'USD', assetClass: 'equity' });
     expect((await call('/test/market-add', { ...add, symbol: 'T16AF-USDC', assetClass: 'bond' })).status).toBe(400);
+    // J-charts-desk-25 #7: the times in force it offers are the venue's three unless the TEST control names fewer.
+    expect(listed.timeInForce).toEqual(['GTC', 'IOC', 'ALO']);
+    expect((await call('/test/market-add', { ...add, symbol: 'T16TF-USDC', baseAsset: 'T16TF', timeInForce: ['IOC', 'GTC'] })).status).toBe(
+      200,
+    );
+    const fewer = (await call('/markets', { account: null })).raw.value.find((m: { symbol: string }) => m.symbol === 'T16TF-USDC');
+    expect(fewer.timeInForce).toEqual(['GTC', 'IOC']);
+    for (const timeInForce of [[], ['FOK'], ['GTC', 'GTC'], 'GTC'])
+      expect((await call('/test/market-add', { ...add, symbol: 'T16TG-USDC', baseAsset: 'T16TG', timeInForce })).status).toBe(400);
     // An order rests on it at once, and its own largest order applies.
     sim.deposit(account, 'USDC', a('1000'), 'dep:added');
     const resting = await run(

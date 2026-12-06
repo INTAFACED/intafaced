@@ -27,7 +27,6 @@ import {
   POST_IN_FLIGHT_BOUND_SECONDS,
 } from '@intafaced/ledger-client';
 import { AUTH_ATTRIBUTION_MISSING } from './auth-attribution.js';
-import { DROP_COPY_SOURCE_REST, type DropCopyFillWire } from './drop-copy-ingest.js';
 
 import { TradeError, type Market } from './types.js';
 import { type HoldUnknownAlert } from './hold-outcome.js';
@@ -171,7 +170,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
   let matching: StubMatching;
   let perks: StubPerks;
   let trade: TradeService;
-  let dropCopySeen: DropCopyFillWire[];
   let btcusdt: Market;
   /** A second market with fat fees, so a rank discount is visible in integer bps. */
   let ethusdt: Market;
@@ -222,17 +220,13 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
     bus = new MemoryEventBus('svc-trade');
     matching = new StubMatching();
     perks = new StubPerks();
-    dropCopySeen = [];
     trade = new LayeredTradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
       marketSlippageCapBps: 150,
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-      dropCopyIngest: {
-        postFill: async (fill) => {
-          dropCopySeen.push(fill);
-        },
-      },
+      // A TEST paper starting amount: a paper option order holds its cost from the paper options book (paper-options.ts).
+      paperOptionsStartBalance: amt('1000'),
     });
 
     btcusdt = await trade.listMarket({
@@ -453,10 +447,9 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(emitted).toHaveLength(2);
       expect(emitted.map((e) => e.payload.userId).sort()).toEqual([ALICE, BOB].sort());
       expect(emitted.every((e) => e.payload.sourceModule === 'trade')).toBe(true);
-      expect(dropCopySeen).toHaveLength(0);
     });
 
-    it('API-key place fill hitches drop-copy as rest; never ui', async () => {
+    it('an API-key place fill settles once', async () => {
       await fund(BOB, 'BTC', '5');
       await fund(ALICE, 'USDT', '1000');
       const bobKey = { ...principalFor(BOB), kid: 'key-bob' };
@@ -478,41 +471,7 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
         price: amt('100'),
         clientOrderId: 'alice-rest-dc',
       });
-      expect(dropCopySeen.length).toBeGreaterThan(0);
-      expect(dropCopySeen.every((f) => f.source === DROP_COPY_SOURCE_REST)).toBe(true);
-      expect(dropCopySeen.every((f) => String(f.source) !== 'ui')).toBe(true);
-      expect(dropCopySeen.every((f) => typeof f.price === 'string' && typeof f.qty === 'string')).toBe(true);
       expect(postsWithReason('trade.fill')).toHaveLength(1);
-    });
-
-    it("an API-key order's drop-copy fills carry the order's own CumQty, LeavesQty and AvgPx from the book (#11610)", async () => {
-      await fund(BOB, 'BTC', '5');
-      await fund(ALICE, 'USDT', '1000');
-      const cheap = await rest(BOB, btcusdt, 'sell', '1', '100', 'bob-dc-tot-1');
-      const dear = await rest(BOB, btcusdt, 'sell', '1', '101', 'bob-dc-tot-2');
-      matching.scriptFills(
-        [
-          { makerOrderId: cheap.id, makerAccountId: BOB, price: '100', qty: '1' },
-          { makerOrderId: dear.id, makerAccountId: BOB, price: '101', qty: '1' },
-        ],
-        { restRemainder: '1' },
-      );
-      const aliceKey = { ...principalFor(ALICE), kid: 'key-alice' };
-      const taker = await trade.placeOrder(aliceKey, {
-        marketId: btcusdt.id,
-        side: 'buy',
-        type: 'limit',
-        qty: amt('3'),
-        price: amt('101'),
-        clientOrderId: 'alice-dc-totals',
-      });
-      // Bob placed by session, so only Alice's two fills are copied; each carries her order's totals at that fill.
-      const seen = dropCopySeen.filter((f) => f.orderId === taker.id);
-      expect(dropCopySeen).toHaveLength(2);
-      expect(seen.map((f) => [f.price, f.qty, f.cumQty, f.leavesQty, f.avgPx])).toEqual([
-        ['100', '1', '1', '2', '100'],
-        ['101', '1', '2', '1', '100.5'],
-      ]);
     });
 
     it('settles user take against house MM seed maker (marketMakerMakerFill)', async () => {
@@ -1635,24 +1594,33 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       takerBps: 20,
     };
 
+    /** A paper call with its complete terms: a contract size of 1, as the test stacks' paper contracts are listed. */
+    async function listPaperOption(): Promise<Market> {
+      const listed = await trade.listMarket({
+        ...grid,
+        symbol: 'BTC/USDC-OPT-PAPER',
+        quoteAsset: 'USDC',
+        kind: 'options',
+        optionType: 'call',
+        optionStrike: amt('100'),
+        // Thirty days from the run's own clock: a fixed date passes in the year-ahead run and the contract is expired.
+        optionExpiryAt: new Date(Date.now() + 30 * 86_400_000),
+        paper: true,
+      });
+      await sql`UPDATE trade.markets SET contract_size = 1 WHERE id = ${listed.id}`;
+      return (await trade.marketById(listed.id)) ?? listed;
+    }
+
     async function fillCount(): Promise<string> {
       const rows = await sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM trade.fills`;
       return rows[0]?.n ?? '0';
     }
 
     it('inserts a paper option limit at hold 0 and does not call matching.submit', async () => {
-      const paper = await trade.listMarket({
-        ...grid,
-        symbol: 'BTC/USDT-OPT-PAPER',
-        kind: 'options',
-        optionType: 'call',
-        optionStrike: amt('100'),
-        optionExpiryAt: new Date('2027-06-01T00:00:00.000Z'),
-        paper: true,
-      });
+      const paper = await listPaperOption();
       expect(paper.paper).toBe(true);
 
-      const maker = await rest(BOB, paper, 'sell', '1', '10', 'bob-paper-opt');
+      const maker = await rest(BOB, paper, 'buy', '1', '10', 'bob-paper-opt');
       const taker = await rest(ALICE, paper, 'buy', '1', '10', 'alice-paper-opt');
 
       expect(matching.submitted).toEqual([]);
@@ -1666,8 +1634,8 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(postsWithReason('order.hold')).toHaveLength(0);
       expect(postsWithReason('trade.fill')).toHaveLength(0);
       expect(ledger.journal()).toEqual([]);
-      expect(await heldFor(BOB, 'BTC', maker.id)).toBe('0');
-      expect(await heldFor(ALICE, 'USDT', taker.id)).toBe('0');
+      expect(await heldFor(BOB, 'USDC', maker.id)).toBe('0');
+      expect(await heldFor(ALICE, 'USDC', taker.id)).toBe('0');
       // The paper insert path stores the lifecycle proof as a JSON object too, not the text of one.
       const stored = await sql<Array<{ kind: string; action: string | null }>>`
         SELECT jsonb_typeof(lifecycle_proof) AS kind, lifecycle_proof->>'action' AS action FROM trade.orders WHERE id = ${maker.id}
@@ -1676,16 +1644,8 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
     });
 
     it('refuses a paper fill before trade.fills and before recipes.tradeFill', async () => {
-      const paper = await trade.listMarket({
-        ...grid,
-        symbol: 'BTC/USDT-OPT-PAPER',
-        kind: 'options',
-        optionType: 'call',
-        optionStrike: amt('100'),
-        optionExpiryAt: new Date('2027-06-01T00:00:00.000Z'),
-        paper: true,
-      });
-      const maker = await rest(BOB, paper, 'sell', '1', '10', 'bob-paper-fill');
+      const paper = await listPaperOption();
+      const maker = await rest(BOB, paper, 'buy', '1', '10', 'bob-paper-fill');
       const taker = await rest(ALICE, paper, 'buy', '1', '10', 'alice-paper-fill');
 
       let caught: unknown;
@@ -1750,16 +1710,8 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
     });
 
     it('does not throw trade.hold_uncovered when a paper order never filled', async () => {
-      const paper = await trade.listMarket({
-        ...grid,
-        symbol: 'BTC/USDT-OPT-PAPER',
-        kind: 'options',
-        optionType: 'call',
-        optionStrike: amt('100'),
-        optionExpiryAt: new Date('2027-06-01T00:00:00.000Z'),
-        paper: true,
-      });
-      const maker = await rest(BOB, paper, 'sell', '1', '10', 'bob-paper-cancel');
+      const paper = await listPaperOption();
+      const maker = await rest(BOB, paper, 'buy', '1', '10', 'bob-paper-cancel');
       const taker = await rest(ALICE, paper, 'buy', '1', '10', 'alice-paper-cancel');
 
       // A fill event must not leave a phantom trade.fills row that later

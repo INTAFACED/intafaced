@@ -1,5 +1,6 @@
 // World: none
 import { test, expect } from './journey.mjs';
+import { academyStaff } from './academy-staff.mjs';
 import { EDGE, ORIGIN, api, journeyState, signOutBrowser } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { answerAfterNavigation } from './navigation.mjs';
@@ -44,19 +45,9 @@ async function outlineRows(who, itemSlug) {
   return res.body.result.data.items;
 }
 
-/** Staff act through Academy's admin door with the stack's TEST founder session, the same door the ops desk uses. */
-let staffDoor;
-async function staff(procedure, input) {
-  staffDoor ??= (async () => {
-    const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-    const ctx = await gates.makeContext({ log: () => {} });
-    const founders = await gates.approverSessions(ctx);
-    return { ctx, token: await founders.a.tradeOpsToken() };
-  })();
-  const { ctx, token } = await staffDoor;
-  const res = await ctx.edge.mutate('academy', procedure, input, token);
-  expect(res.status, res.text.slice(0, 300)).toBe(200);
-}
+/** Staff act through Academy's admin door as the stack's TEST founder A (academy-staff.mjs). */
+const asStaff = academyStaff();
+const staff = (procedure, input) => asStaff('mutate', procedure, input);
 const setPrerequisites = (itemSlug, prerequisites) => staff('admin.setItemPrerequisites', { itemSlug, prerequisites });
 
 /** A TEST quiz staff publish on one item for steps #6 and #7, and take down at the end. */

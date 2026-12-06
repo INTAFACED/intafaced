@@ -62,7 +62,7 @@
  *
  * Full names what the change can reach, never what a pull request runs: no pull request runs the full suite. A full
  * change, or a pick past PR_MAX_FILES, runs the bounded set (pullPick: its changed and named journeys, the map's
- * always-run list and the CANARY), in at most 60 shards (journey-shards.mjs PR_MAX_SHARDS); main's full run after the
+ * always-run list, the journeys recorded running the files it changes and the CANARY), in at most 60 shards (journey-shards.mjs PR_MAX_SHARDS); main's full run after the
  * merge judges the rest, as OWNER 249 (3) says. The seal holds the pull request to the same set.
  *
  *   node tooling/ci/journey-touch.mjs --base origin/main     (this checkout's branch against a base; prints what to run)
@@ -97,6 +97,7 @@ import {
   REACH_MAP_MODE,
   alwaysRun,
   builtMap,
+  fileReach,
   headWanted,
   isTest,
   loadMap,
@@ -136,6 +137,9 @@ export const JOURNEY_CI = [
   'tooling/ci/journey-carry.test.mjs',
   'tooling/ci/journey-verdict.mjs',
   'tooling/ci/journey-verdict.test.mjs',
+  // The proven list a run off main is judged against (journey-verdict.mjs judgeOwn), and its writer.
+  'tooling/ci/proven-steps.json',
+  'tooling/ci/proven-steps.mjs',
   // The hosted beta's rule the verdict runs (notOnBeta).
   'tooling/ci/beta-hides.mjs',
   'tooling/ci/beta-proof-held.json',
@@ -656,8 +660,8 @@ export const PR_MAX_FILES = 100;
  * suite. A pick of PR_MAX_FILES journey files or fewer stands as it is. A change journeyTouch calls full (a path the
  * map can't narrow, shared setup, a script, the workflow, a path no rule places), or one whose pick is past the bound,
  * runs the bounded set: the journey files it changes (`atHead`, as journeyTouch reads them), the journeys it names
- * (`named`, namedInputs), the journeys the map can't speak for (alwaysRun, when the map in `reach` is usable) and the
- * CANARY, which boot the whole stack and the app and prove it still serves other areas; main's full run after the
+ * (`named`, namedInputs), the journeys the map can't speak for (alwaysRun, when the map in `reach` is usable), the
+ * journeys recorded running the files it changes (ranChanged, within PR_MAX_FILES) and the CANARY, which boot the whole stack and the app and prove it still serves other areas; main's full run after the
  * merge judges the rest, and main-bisect reverts a red there (OWNER 249 (3): "a PR runs only the journeys it touches,
  * the full suite runs on main after a merge"). `mainJudges` lists the paths that put it there. (Failure it prevents:
  * in the 48 hours to 20 Nov 2026, 174 of 233 merged pull requests picked the full run, about 1,400 runner-minutes each,
@@ -682,6 +686,7 @@ export function pullPick(paths, touch, { atHead = () => true, reach = null, name
       ),
     };
   const always = mapOk ? alwaysRun(reach.map, journeyFiles) : [];
+  const ranIt = mapOk ? ranChanged(paths, reach) : null;
   const own = [...new Set(paths ?? [])]
     .map((p) => [p, pathKind(p)])
     .filter(([p, k]) => k.kind === 'file' && atHead(p))
@@ -700,7 +705,7 @@ export function pullPick(paths, touch, { atHead = () => true, reach = null, name
   const newer = (f) => known && !journeyFiles.has(f) && !changed.has(f);
   const canary = CANARY.every(newer) ? CANARY : CANARY.filter((f) => !newer(f));
   const files = withSiblings(
-    [...own, ...sweep, ...(named?.files ?? []), ...always, ...canary, ...(room?.files ?? [])],
+    [...own, ...sweep, ...(named?.files ?? []), ...always, ...canary, ...(room?.files ?? []), ...(ranIt?.files ?? [])],
     known ? journeyFiles : null,
   );
   const cause = over
@@ -709,8 +714,44 @@ export function pullPick(paths, touch, { atHead = () => true, reach = null, name
         .slice(0, 3)
         .map((x) => `${x.path}: ${x.why}`)
         .join('; ')}${touch.full.length > 3 ? `; ${touch.full.length - 3} more` : ''})`;
-  const bounded = `${cause}, so it runs ${named ? `the journeys it names (${named.ids.join(', ')}), ` : ''}${own.length ? `the ${own.length} journey file(s) it changes, ` : ''}${sweep.length ? `the ${sweep.length} run file(s) with no journey steps it changes (${sweep.join(', ')}), ` : ''}${room ? `the ${room.files.length} journey file(s) the map records reaching the ${room.paths} path(s) it can narrow (it draws a Customer room or kit part: ${room.part}), ` : ''}the ${always.length} journey file(s) the map can't speak for and the CANARY; main's full run after the merge judges the rest`;
+  const bounded = `${cause}, so it runs ${named ? `the journeys it names (${named.ids.join(', ')}), ` : ''}${own.length ? `the ${own.length} journey file(s) it changes, ` : ''}${sweep.length ? `the ${sweep.length} run file(s) with no journey steps it changes (${sweep.join(', ')}), ` : ''}${room ? `the ${room.files.length} journey file(s) the map records reaching the ${room.paths} path(s) it can narrow (it draws a Customer room or kit part: ${room.part}), ` : ''}${ranIt ? `the ${ranIt.files.length} journey file(s) recorded running ${ranIt.paths} of the files it changes${ranIt.left ? ` (${ranIt.left} more ran in too many journeys to fit ${PR_MAX_FILES})` : ''}, ` : ''}the ${always.length} journey file(s) the map can't speak for and the CANARY; main's full run after the merge judges the rest`;
   return { mode: 'files', full: [], files, bounded: printable(bounded), mainJudges: touch.full.map((x) => x.path) };
+}
+
+/**
+ * The journey files recorded running the very files a change touches (journey-reach-map.mjs fileReach: a customer source
+ * file's own record, a service source file whose functions ran), for pullPick's bounded set: the changed files taken
+ * most specific first (fewest journeys), each whole, while the files gathered stay within PR_MAX_FILES; a file that ran
+ * in more than that is left to main's full run. Only adds to the bounded set: it never narrows a change. Null when no
+ * changed file has a record that fits. `reach` is pullPick's, with a usable map. Returns { files, paths, left }.
+ * (Failure it prevents: a change to a service sends its pick to the bounded set, since nearly every journey reaches each
+ * service, and that set held none of the journeys that run the changed file itself. #12793 changed svc-identity's
+ * enroll-passkey.ts, which 61 of 410 journeys ran; its bounded set was 15 files without J-more-catalogue-09, whose #7 went
+ * red on main: revert #12811. tooling/ci/revert-replay.test.mjs replays it.)
+ */
+export function ranChanged(paths, reach) {
+  const each = [];
+  for (const p of [...new Set(paths ?? [])].sort()) {
+    const k = pathKind(p);
+    if (!k.product) continue;
+    const files = fileReach(reach.map, k.as ?? p)
+      .map((i) => reach.map.journeys[i])
+      .filter((f) => reach.journeyFiles.has(f));
+    if (files.length) each.push({ p, files });
+  }
+  each.sort((a, b) => a.files.length - b.files.length || (a.p < b.p ? -1 : 1));
+  const picked = new Set();
+  let used = 0;
+  let left = 0;
+  for (const { files } of each) {
+    const next = files.filter((f) => !picked.has(f));
+    if (picked.size + next.length > PR_MAX_FILES) left++;
+    else {
+      for (const f of next) picked.add(f);
+      used++;
+    }
+  }
+  return used ? { files: [...picked].sort(), paths: used, left } : null;
 }
 
 /**

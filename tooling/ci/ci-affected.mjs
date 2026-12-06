@@ -20,7 +20,7 @@
  *   node tooling/ci/ci-affected.mjs --filters
  *   node tooling/ci/ci-affected.mjs --seal
  *
- * `push:main` and a merge queue's commit (`merge_group`, what main becomes) always classify as full (the trunk seal).
+ * `push:main` always classifies as full (the trunk seal).
  */
 import { execFileSync } from 'node:child_process';
 import { readdirSync, realpathSync, writeFileSync } from 'node:fs';
@@ -320,12 +320,9 @@ export function buildFilters(files, edges = readEdges(), base = 'origin/main') {
   return [...out];
 }
 
-/**
- * A run that tests everything whatever changed: a push to main, and a merge queue's commit (`merge_group`), which is the
- * next main itself, holding several pull requests at once, so the affected selection of any one of them says too little.
- */
+/** A run that tests everything whatever changed: a push to main. */
 export function runsEverything(env) {
-  return (env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'push') || env.GITHUB_EVENT_NAME === 'merge_group';
+  return env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'push';
 }
 
 export const SHARD_COUNT = 16;
@@ -379,6 +376,12 @@ export function sealNeeded(flags, results) {
   if (flags.rust && results.rust !== 'success') problems.push(`rust was ${results.rust || 'missing'} (the change reaches Rust)`);
   // The look gate, when a pull request changes what a Customer room draws: skipped or missing is a failure then.
   if (flags.look && results.look !== 'success') problems.push(`look was ${results.look || 'missing'} (the change draws a Customer room)`);
+  // The guards that judge a pull request by main's rules (ci.yml's Rules from main job, project-state#4413), on every pull
+  // request: skipped or missing is a failure then. A run made before ci.yml had the job has none: merge origin/main and push.
+  if (flags.rules && results.rules !== 'success')
+    problems.push(
+      `rules was ${results.rules || 'missing'} (main's rules judge every pull request${results.rules ? '' : ': merge origin/main and push, so CI runs the Rules from main job'})`,
+    );
   // A job that ran and did not succeed is red whatever this classification says. The run's own `changes` job may judge
   // a different tree (the pull request merged onto main) and ask for tests this one doesn't; a red there must never
   // pass. (The CI review on 21b74e6e, 22 Nov 2026: a reader main gained after the branch point.)
@@ -387,6 +390,7 @@ export function sealNeeded(flags, results) {
     ['tests-full', testsNeeded],
     ['rust', flags.rust],
     ['look', flags.look],
+    ['rules', flags.rules],
   ]) {
     if (!needed && ranRed(results[name])) problems.push(`${name} ran and was ${results[name]} (a job that ran red stays red)`);
   }
@@ -449,10 +453,12 @@ function runSeal() {
     affected: process.env.AFFECTED === 'true',
     rust: process.env.RUST === 'true',
     look: process.env.LOOK === 'true',
+    rules: process.env.RULES === 'true',
   };
   const results = {
     changes: process.env.CHANGES,
     gates: process.env.GATES,
+    rules: process.env.RULES_RESULT,
     build: process.env.BUILD,
     'tests-full': process.env.T_FULL,
     rust: process.env.RUST_RESULT,
@@ -495,7 +501,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   const rustCratesLine = `rust_crates=${flags.rust ? rustScope(files, { forceFull }) : ''}`;
   if (args.includes('--github-output') && process.env.GITHUB_OUTPUT)
     writeFileSync(process.env.GITHUB_OUTPUT, `${rustCratesLine}\n`, { flag: 'a' });
-  // Only a pull request's run: main's look is the daily look gate, and a merge queue's commit was sealed on its pull requests.
+  // Only a pull request's run: main's look is the daily look gate.
   flags.look = process.env.GITHUB_EVENT_NAME === 'pull_request' && reachesLook(files);
   if (args.includes('--github-output')) {
     githubOutput(flags, flags.affected && !flags.full ? testedPackages(affectedFilters(files, readEdges(files), diffBase())) : []);

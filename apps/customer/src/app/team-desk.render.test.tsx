@@ -36,6 +36,14 @@ const personal = 'Personal' as const;
 const business = 'Business' as const;
 
 describe('/ops and /platform room', () => {
+  it.each(['not_operator', 'enabled', 'signed_out', 'checking'] as const)(
+    'renders its %s view outside the older wrapper (issue 13990)',
+    (kind) => {
+      const html = renderToString(<TeamDeskView href="https://console.example.com/ops" check={{ kind }} mode={personal} />);
+      expect(html).toContain('class="team-desk"');
+      expect(html).not.toMatch(/legacy-room|if-business/);
+    },
+  );
   it('has a back link and says honestly that the tools live in a separate console', () => {
     const html = renderToString(<TeamDeskView href={undefined} check={{ kind: 'not_operator' }} mode={personal} />);
     expect(html).toContain('Back to home');

@@ -1,12 +1,13 @@
 import { useMemo } from 'react';
 import { StateBlock } from '@intafaced/ui/lit';
-import { DeskTemplate, ListSelect, Skeleton, Table, type Notice } from '@intafaced/ui/lit/templates';
+import { DeskTemplate, ListSelect, Skeleton, Table } from '@intafaced/ui/lit/templates';
 import type { VenueMarketState, VenueMarketStates } from '../../../data/venue-market-states';
 import { navigate } from '../../../app/location';
 import { displayAmount } from '../../../shared/money';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
 import { CHART_INTERVALS } from '../chart/candles';
 import { ChartSourceContext, type ChartSource } from '../chart/chart-source';
+import { venueMarketNamed } from '../desk/market';
 import { EmptyBook, EmptyChart, EmptyContract, EmptyTicket } from './EmptyDesk';
 import { ContractCandles } from './FuturesChart';
 import { ModeStrip } from './ModeStrip';
@@ -16,14 +17,15 @@ import { deskCopy } from './desk-copy';
 /**
  * The futures desk for a person who is not signed in, on a deployment whose venue door is on: the perpetuals
  * the venue lists (`GET /api/v1/venue/market-states`), each with the venue's chart (`/venue/chart-candles`) and live
- * book (`svc-ws` `book` stream), all public. Every figure is the venue's; nothing comes from our own book. The ticket is
- * drawn with every control off and says to sign in: a signed-in person gets the venue desk itself.
+ * book (`svc-ws` `book` stream), all public. Every figure is the venue's; nothing comes from our own book. The ticket's
+ * controls are off and its button signs in, and nothing is asked before it (J-cex-spot-01 #1): a signed-in person gets the
+ * venue desk itself.
  */
 export function PublicVenueDesk({ states, requested }: { states: VenueMarketStates; requested: string | null }) {
   const { t } = deskCopy.useCopy();
   const venue = states.value.venue.displayName;
   const perps = states.value.markets.filter((m) => m.kind === 'perpetual');
-  const market = perps.find((m) => m.symbol === requested) ?? perps[0] ?? null;
+  const market = venueMarketNamed(perps, requested) ?? perps[0] ?? null;
   const source = useMemo<ChartSource>(
     () => ({
       kind: 'venue',
@@ -36,18 +38,6 @@ export function PublicVenueDesk({ states, requested }: { states: VenueMarketStat
     }),
     [states.venueId, venue, states.value.test, states.asOf],
   );
-  const notices: Notice[] = [
-    {
-      id: 'sign-in',
-      refusal: {
-        variant: 'refused',
-        title: t('Sign in title'),
-        body: t('Sign in body'),
-        action: { label: t('Sign in'), href: `/login?redirect=${encodeURIComponent('/trade/futures')}` },
-      },
-    },
-  ];
-
   return (
     <div data-screen="futures" data-venue="public">
       <DeskTemplate
@@ -55,7 +45,6 @@ export function PublicVenueDesk({ states, requested }: { states: VenueMarketStat
         title={t('Futures desk')}
         mode="pro"
         state={{ kind: 'ready' }}
-        notices={notices}
         instrument={
           market ? (
             <section aria-label={t('Contract')} className="lt-row" data-testid="venue-public-contracts">
@@ -83,7 +72,7 @@ export function PublicVenueDesk({ states, requested }: { states: VenueMarketStat
           )
         }
         book={market ? <VenueBook market={market} /> : <EmptyBook />}
-        ticket={<EmptyTicket why={market ? t('Sign in ticket reason', { contract: market.symbol }) : undefined} />}
+        ticket={<EmptyTicket signIn why={market ? t('Sign in ticket reason', { contract: market.symbol }) : undefined} />}
       />
     </div>
   );
