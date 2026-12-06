@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { OwnerPasskey, useSession, type PasskeyAssertion } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, Field } from '@intafaced/ui/lit';
+import { Button, Field, Radio } from '@intafaced/ui/lit';
 import { Failure, Loading } from './kit-parts';
 import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
@@ -163,10 +163,9 @@ export function FreezeAccount() {
         <fieldset disabled={busy}>
           <legend>{t('reasonLabel')}</legend>
           {FREEZE_REASONS.map((value) => (
-            <label key={value} className="lt-field">
-              <input type="radio" name="freeze-reason" value={value} checked={reason === value} onChange={() => setReason(value)} />{' '}
+            <Radio key={value} name="freeze-reason" value={value} checked={reason === value} onSelect={() => setReason(value)}>
               {t(REASON_KEYS[value] as 'reasonPersonal')}
-            </label>
+            </Radio>
           ))}
         </fieldset>
         <Field
