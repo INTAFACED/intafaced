@@ -69,6 +69,10 @@ export const venueAccountCopy = defineCopy('trade.futures.venue.account', {
   'Bills note':
     'Each line as the venue reports it, with the venue’s own id. Our builder fee on each fill is ours: it shows the ledger entry we booked it under.',
   'Bills none': 'The venue reports no bill on this account.',
+  'Bills unpublished funding': 'Funding payments: not published by this venue.',
+  'Bills unpublished fills': 'Closes: not published by this venue.',
+  'Bills unpublished liquidations': 'Liquidation fees: not published by this venue.',
+  'Bills unpublished builderFees': 'Our builder fees: not published by this venue.',
   'Col time': 'Time',
   'Col type': 'Type',
   'Col amount': 'Amount',
