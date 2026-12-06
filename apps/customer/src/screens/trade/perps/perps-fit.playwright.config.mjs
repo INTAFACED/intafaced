@@ -16,8 +16,10 @@ const out = process.env.PERPS_FIT_DIST ?? join(tmpdir(), 'intafaced-perps-fit-di
  */
 const config = defineConfig({
   testDir: here,
-  testMatch: 'perps-fit.pw.mjs',
-  workers: 1,
+  testMatch: 'desk-fit/*.pw.mjs',
+  // Two at once: each test has its own page, its own routes and its own demo node on an ephemeral port, so none shares
+  // state; one at a time the step took 12m41s of the Money browser checks' 20 minutes and a healthy run was cancelled.
+  workers: 2,
   retries: 0,
   timeout: 60000,
   expect: { timeout: 10000 },

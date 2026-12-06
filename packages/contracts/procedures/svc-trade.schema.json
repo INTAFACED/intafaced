@@ -7745,6 +7745,9 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 64
+          },
+          "prepare": {
+            "type": "boolean"
           }
         },
         "required": ["botId"]
@@ -8394,6 +8397,13 @@
           "verdict": "accept",
           "input": {
             "botId": "USDC"
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "botId": "USDC",
+            "prepare": true
           }
         },
         {
@@ -11882,6 +11892,9 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 64
+          },
+          "prepare": {
+            "type": "boolean"
           }
         },
         "required": ["ruleId"]
@@ -12239,6 +12252,13 @@
           "verdict": "accept",
           "input": {
             "ruleId": "7b1e4c2a-9d3f-5a6b-8c7d-1e2f3a4b5c6d"
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "ruleId": "7b1e4c2a-9d3f-5a6b-8c7d-1e2f3a4b5c6d",
+            "prepare": true
           }
         },
         {
@@ -19760,6 +19780,432 @@
         }
       ]
     },
+    "trade.facts.coin": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "facts.coin",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {
+        "trade.coin_facts_source_unset": "PRECONDITION_FAILED",
+        "trade.coin_facts_unavailable": "SERVICE_UNAVAILABLE"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "asset": {
+            "type": "string",
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,30}\\S)\\s*$"
+          }
+        },
+        "required": ["asset"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "known"
+              },
+              "asset": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "symbol": {
+                "type": "string",
+                "minLength": 1
+              },
+              "marketCap": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^\\d+(\\.\\d{1,18})?$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "circulatingSupply": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^\\d+(\\.\\d{1,18})?$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "totalSupply": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^\\d+(\\.\\d{1,18})?$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "maxSupply": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^\\d+(\\.\\d{1,18})?$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "description": {
+                "type": ["string", "null"]
+              },
+              "updatedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "readAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "source": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                },
+                "required": ["name", "url"],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "status",
+              "asset",
+              "name",
+              "symbol",
+              "marketCap",
+              "circulatingSupply",
+              "totalSupply",
+              "maxSupply",
+              "description",
+              "updatedAt",
+              "readAt",
+              "source"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "unknown"
+              },
+              "asset": {
+                "type": "string",
+                "minLength": 1
+              },
+              "readAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "source": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                },
+                "required": ["name", "url"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["status", "asset", "readAt", "source"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "asset": "BTC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "asset": ""
+          }
+        }
+      ]
+    },
+    "trade.facts.headlines": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "facts.headlines",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {
+        "trade.headlines_source_unset": "PRECONDITION_FAILED",
+        "trade.headlines_unavailable": "SERVICE_UNAVAILABLE"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "asset": {
+            "type": "string",
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,30}\\S)\\s*$"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,62}\\S)\\s*$"
+          }
+        },
+        "required": ["asset"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "asset": {
+            "type": "string",
+            "minLength": 1
+          },
+          "headlines": {
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "publishedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                }
+              },
+              "required": ["title", "url", "source", "publishedAt"],
+              "additionalProperties": false
+            }
+          },
+          "sources": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "unread": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["name", "url", "unread"],
+              "additionalProperties": false
+            }
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": ["asset", "headlines", "sources", "readAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "asset": "BTC",
+            "name": "Bitcoin"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "asset": ""
+          }
+        }
+      ]
+    },
+    "trade.facts.optionsVolume": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "facts.optionsVolume",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {
+        "trade.options_volume_source_unset": "PRECONDITION_FAILED",
+        "trade.options_volume_unavailable": "SERVICE_UNAVAILABLE"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "asset": {
+            "type": "string",
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,30}\\S)\\s*$"
+          }
+        },
+        "required": ["asset"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "known"
+              },
+              "asset": {
+                "type": "string",
+                "minLength": 1
+              },
+              "volume": {
+                "type": "string",
+                "pattern": "^\\d+(\\.\\d{1,18})?$"
+              },
+              "readAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "source": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                },
+                "required": ["name", "url"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["status", "asset", "volume", "readAt", "source"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "none"
+              },
+              "asset": {
+                "type": "string",
+                "minLength": 1
+              },
+              "readAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "source": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                },
+                "required": ["name", "url"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["status", "asset", "readAt", "source"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "asset": "BTC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "asset": ""
+          }
+        }
+      ]
+    },
     "trade.journal.closedTrades": {
       "service": "svc-trade",
       "module": "trade",
@@ -21133,9 +21579,42 @@
                 "test": {
                   "type": "boolean"
                 },
+                "quoteSource": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "instrument": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        },
+                        "at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["name", "instrument", "url", "at"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "quoteReason": {
-                  "type": "string",
-                  "const": "no_quote_feed"
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["no_quote_feed", "no_outside_contract", "quote_unread"]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -21155,6 +21634,7 @@
                 "chanceOfProfit",
                 "delta",
                 "test",
+                "quoteSource",
                 "quoteReason"
               ],
               "additionalProperties": false
@@ -21175,8 +21655,15 @@
             ]
           },
           "quoteReason": {
-            "type": "string",
-            "const": "no_quote_feed"
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "no_quote_feed"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": ["rows", "nextCursor", "reason", "quoteReason"],
@@ -21193,6 +21680,190 @@
         {
           "verdict": "refuse",
           "input": 42
+        }
+      ]
+    },
+    "trade.options.paperAccount": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "options.paperAccount",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:read"
+      },
+      "refusals": {
+        "trade.paper_options_balance_unset": "PRECONDITION_FAILED"
+      },
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "asset": {
+            "type": "string"
+          },
+          "startBalance": {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+          },
+          "cash": {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+          },
+          "held": {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+          },
+          "buyingPower": {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+          },
+          "paper": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": ["asset", "startBalance", "cash", "held", "buyingPower", "paper"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
+    "trade.options.paperPositions": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "options.paperPositions",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:read"
+      },
+      "refusals": {
+        "trade.paper_options_balance_unset": "PRECONDITION_FAILED"
+      },
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "marketId": {
+              "type": "string"
+            },
+            "symbol": {
+              "type": "string"
+            },
+            "underlying": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "enum": ["call", "put"]
+            },
+            "strike": {
+              "type": "string",
+              "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+            },
+            "expiry": {
+              "type": "string"
+            },
+            "side": {
+              "type": "string",
+              "const": "long"
+            },
+            "qty": {
+              "type": "string",
+              "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+            },
+            "contractSize": {
+              "type": "string",
+              "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+            },
+            "avgPrice": {
+              "type": "string",
+              "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+            },
+            "cost": {
+              "type": "string",
+              "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+            },
+            "realized": {
+              "type": "string",
+              "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+            },
+            "mark": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "unrealized": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "settledAt": {
+              "type": ["string", "null"]
+            },
+            "settleMark": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "paper": {
+              "type": "boolean",
+              "const": true
+            }
+          },
+          "required": [
+            "marketId",
+            "symbol",
+            "underlying",
+            "type",
+            "strike",
+            "expiry",
+            "side",
+            "qty",
+            "contractSize",
+            "avgPrice",
+            "cost",
+            "realized",
+            "mark",
+            "unrealized",
+            "settledAt",
+            "settleMark",
+            "paper"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept"
         }
       ]
     },
@@ -22171,6 +22842,17 @@
               "readable": {
                 "type": "boolean"
               },
+              "unread": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["rate_limited", "refused", "no_answer"]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "profit": {
                 "anyOf": [
                   {
@@ -22189,7 +22871,7 @@
                 "type": ["string", "null"]
               }
             },
-            "required": ["from", "readable", "profit", "asOf", "lastReadAt"],
+            "required": ["from", "readable", "unread", "profit", "asOf", "lastReadAt"],
             "additionalProperties": false
           },
           "offer": {
@@ -22465,6 +23147,17 @@
               "readable": {
                 "type": "boolean"
               },
+              "unread": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["rate_limited", "refused", "no_answer"]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "profit": {
                 "anyOf": [
                   {
@@ -22483,7 +23176,7 @@
                 "type": ["string", "null"]
               }
             },
-            "required": ["from", "readable", "profit", "asOf", "lastReadAt"],
+            "required": ["from", "readable", "unread", "profit", "asOf", "lastReadAt"],
             "additionalProperties": false
           },
           "offer": {
@@ -22766,6 +23459,17 @@
               "readable": {
                 "type": "boolean"
               },
+              "unread": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["rate_limited", "refused", "no_answer"]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "profit": {
                 "anyOf": [
                   {
@@ -22784,7 +23488,7 @@
                 "type": ["string", "null"]
               }
             },
-            "required": ["from", "readable", "profit", "asOf", "lastReadAt"],
+            "required": ["from", "readable", "unread", "profit", "asOf", "lastReadAt"],
             "additionalProperties": false
           },
           "offer": {

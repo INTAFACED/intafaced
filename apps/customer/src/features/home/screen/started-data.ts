@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useWhenSet } from '../../../shared/outside';
 import { startedPasskeysSchema } from '@intafaced/contracts/started-checklist-reads';
-import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 import { IDENTITY_WEBAUTHN_LIST } from '@intafaced/contracts/identity-webauthn-procedures';
 import type { ZodType } from 'zod';
 import { NOTIFY_ALERTS } from '@intafaced/contracts/notify-notify-procedures';
@@ -20,7 +19,6 @@ import {
   readLastOpen,
   securityStatus,
   tradeStatus,
-  verificationStatus,
   writeDismissed,
   writeLastOpen,
   type EverRead,
@@ -159,22 +157,21 @@ const fromProbe = <T>(resource: Resource<T>, read: (data: T) => StepStatus): Ste
 
 /**
  * "Has this ever happened" from a one-line, kind-filtered read of the money history. The bank refuses (403) the
- * history of an account that is not verified yet; nothing can have moved there, so that refusal reads as "not yet"
- * while verification is not done. Any other failure is unknown, never done.
+ * history of an account that is not verified yet; nothing can have moved there, so that refusal reads as "not yet".
+ * Any other failure is unknown, never done.
  */
-function ever(resource: Resource<{ found: boolean }>, verify: StepStatus): EverRead {
+function ever(resource: Resource<{ found: boolean }>): EverRead {
   if (resource.status === 'loading') return 'loading';
   if (resource.status === 'ready') return resource.data.found ? 'found' : 'none';
-  return notVerified(resource.failure) && (verify === 'todo' || verify === 'review') ? 'none' : 'failed';
+  return notVerified(resource.failure) ? 'none' : 'failed';
 }
 
 /**
- * The six Get started steps, each from a real record: the session (register), verification, passkeys, the venue's
+ * The five Get started steps, each from a real record: the session (register), passkeys, the venue's
  * balances for the person's trading account (add money), the money history and the venue's fills (first trade) and price alerts. Nothing is
  * stored on this device, so clearing the browser changes no step. A read that fails is `unknown`, never `done`.
  */
-export function useGetStarted(enabled: boolean): Step[] {
-  const kyc = useRecordProbe(enabled, 'kyc', IDENTITY_KYC_STATUS, { limit: 10 });
+function useGetStarted(enabled: boolean): Step[] {
   const passkeys = useProbe(enabled, 'passkeys', IDENTITY_WEBAUTHN_LIST, { limit: 10 }, startedPasskeysSchema);
   const alerts = useRecordProbe(enabled, 'alerts', NOTIFY_ALERTS, { limit: 100 });
   const venue = useVenueAccounts(enabled);
@@ -182,17 +179,15 @@ export function useGetStarted(enabled: boolean): Step[] {
   const trades = useEver(enabled, 'trade', { kind: ['trade', 'convert'] });
 
   return useMemo(() => {
-    const verify = fromProbe(kyc, verificationStatus);
     return buildSteps({
       // Home is only drawn for a signed-in person: the account exists.
       register: 'done',
-      verify,
       secure: fromProbe(passkeys, (data) => securityStatus(data.length)),
       deposit: depositStatus(venue.accounts),
-      trade: tradeStatus(ever(trades, verify), venue.trades),
+      trade: tradeStatus(ever(trades), venue.trades),
       alert: fromProbe(alerts, (data) => alertStatus(data.items)),
     });
-  }, [kyc, passkeys, alerts, venue, trades]);
+  }, [passkeys, alerts, venue, trades]);
 }
 
 /**

@@ -1,4 +1,5 @@
-import { Component, Suspense, lazy, type MouseEvent, type ReactNode } from 'react';
+import { Component, Suspense, type MouseEvent, type ReactNode } from 'react';
+import { lazyRoom, retryFailedRooms } from '../shared/lazy-room';
 import { Page, EmptyState, Button } from '../shared/ui';
 import { RoomLoading } from './RoomLoading';
 import { deskPairLabel, findRoom, resolveAlias, roomTitle, type Room } from './navigation';
@@ -13,9 +14,7 @@ import { useKeepKeyboardFocusVisible } from '../shared/keyboard-focus';
 import { useCustomerRoomArrival } from '../shared/room-arrival';
 import { useWhenSet } from '../shared/outside';
 import { useDocumentTitle } from '../shared/document-title';
-import { hiddenFeatureFor, isDevBuild, type Feature } from './feature-registry';
-import { betaHides } from './beta-volt';
-import { BetaNotInVolt } from './BetaNotInVolt';
+import { betaAddressRedirect, blockedFeatureFor, hiddenFeatureFor, isDevBuild, type Feature } from './feature-registry';
 import { useBetaAccess } from './BetaAccess';
 import { LegacyRoom, preloadAccountRoutes, type LegacyArea } from './LegacyRoom';
 import { matchPath } from './path-match';
@@ -26,42 +25,47 @@ import { SessionNotice } from './SessionNotice';
 import { rememberShellRoute } from '../features/protocol/shell-state';
 import { TeamDesk, teamConsoleHref } from './TeamDesk';
 import { SessionRetryPanel, SignInPanel } from './SignInPanel';
+import { askForBank } from './ask-for-bank';
+import { DESK_PATH, openWayIn, useWayIn, useWayInVisits } from './way-in';
+import { publicAuthContext } from '../features/public/auth-context';
 import { matchMoreRoute } from '../features/more/more-room-routes';
 
 // Rooms outside the customer doors load on demand, so a first visit to Home does not download them.
 const loadPublic = () => import('../features/public/PublicRoutes').then((m) => ({ default: m.PublicRoutes }));
 const loadProtocol = () => import('../features/protocol/ProtocolRoutes').then((m) => ({ default: m.ProtocolRoutes }));
 const loadWeb3Shell = () => import('./Web3Shell').then((m) => ({ default: m.Web3Shell }));
-const PublicRoutes = lazy(loadPublic);
+const PublicRoutes = lazyRoom(loadPublic);
 // A backtest result shared by link (AL-report-03) loads only when one is opened.
-const SharedResultRoute = lazy(() => import('../features/quant/SharedResultRoute'));
-const ProtocolRoutes = lazy(loadProtocol);
-const Web3Shell = lazy(loadWeb3Shell);
-const DevFeatures = lazy(() => import('./DevFeatures').then((m) => ({ default: m.DevFeatures })));
+const SharedResultRoute = lazyRoom(() => import('../features/quant/SharedResultRoute'));
+const WayInSheet = lazyRoom(() => import('../features/public/way-in/WayInSheet'));
+const ProtocolRoutes = lazyRoom(loadProtocol);
+const Web3Shell = lazyRoom(loadWeb3Shell);
+const DevFeatures = lazyRoom(() => import('./DevFeatures').then((m) => ({ default: m.DevFeatures })));
 // The Volt kit (intafaced issue 9302): every building block in the chosen look, for the owner's one approval. It opens only
 // at `/kit`, which no room or menu links to.
-const VoltKit = lazy(() => import('./kit/VoltKit'));
+const VoltKit = lazyRoom(() => import('./kit/VoltKit'));
 
 class RoomBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
   }
+  readonly retry = () => {
+    retryFailedRooms();
+    this.setState({ failed: false });
+  };
   override render() {
-    return this.state.failed ? <RoomFailure /> : this.props.children;
+    return this.state.failed ? <RoomFailure retry={this.retry} /> : this.props.children;
   }
 }
-function RoomFailure() {
+function RoomFailure({ retry }: { retry: () => void }) {
   const { t } = appCopy.useCopy();
   return (
     <div className="legacy-room">
       <Page title={t('This room could not open')}>
-        <EmptyState
-          title={t('The interface encountered an error')}
-          action={<Button onClick={() => location.reload()}>{t('Reload the app')}</Button>}
-        >
+        <EmptyState title={t('The interface encountered an error')} action={<Button onClick={retry}>{t('Try again')}</Button>}>
           {t(
-            'Reload to try again. You will need to sign in again. An unconfirmed financial request must still be checked before retrying.',
+            'Try again to open this room. Trying again does not sign you out. An unconfirmed financial request must still be checked before retrying.',
           )}
         </EmptyState>
       </Page>
@@ -76,6 +80,26 @@ function DevRibbon({ feature }: { feature: Feature }) {
     <div className="dev-ribbon" role="note">
       {t('Hidden from customers: {reason}', { reason: feature.reason })}
     </div>
+  );
+}
+
+/** Pages that are themselves part of signing in with a password: their "Sign in" goes back to the sign-in page. */
+const SIGN_IN_PAGES = new Set([
+  '/login',
+  '/findPwd',
+  '/completePasswordReset',
+  '/cannot-sign-in',
+  '/recover-account',
+  '/freeze/confirm',
+  '/appeal',
+]);
+
+function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: string }) {
+  const { t } = shellCopy.useCopy();
+  return (
+    <p className="room-blocker" role="note" data-room-blocker={feature.id}>
+      {t('Waits for: {reason}', { reason: waitsFor })}
+    </p>
   );
 }
 
@@ -103,16 +127,32 @@ export function App() {
   const path = current.split('?')[0] ?? '/';
   const search = current.slice(path.length);
   const room = findRoom(path);
-  const { session, restoring, restoreFailed, retryRestore } = useSession();
+  const { api, session, restoring, restoreFailed, retryRestore } = useSession();
   // The beta's build reads what the account can use and draws the menus again when it changes (beta-volt.ts).
   useBetaAccess();
   const dev = isDevBuild();
   const devFeatures = dev && path === '/dev/features';
   const voltKit = !room && path === '/kit';
   const hidden = hiddenFeatureFor(path, search);
-  // One redirect rule per render, in this order: an alias row, signed-in `/`. No path is redirected for being hidden, in any
-  // build, so the Docker image opens exactly what `vite dev` opens.
-  const redirectTo = room?.alias ? resolveAlias(room, path, search) : path === '/' && session ? '/home' : undefined;
+  const wayIn = useWayIn();
+  const visits = useWayInVisits();
+  // The first screen is the live desk, and sign-up is a sheet over it: `/` and
+  // `/register` open the desk for a visitor, `/register` with the sheet. Signed in, both are Home.
+  const arrival = path === '/' || path === '/register';
+  useWhenSet(path === '/register' && !restoring && !session ? search : null, (query) => {
+    const { invite, hasReturn, destination } = publicAuthContext(path, query);
+    const email = new URLSearchParams(query).get('email')?.slice(0, 320);
+    openWayIn({ step: 'start', email, invite, returnTo: hasReturn ? destination : undefined });
+  });
+  // One redirect rule per render, in this order: an alias row, the two arrival pages, then (beta build only) a room the beta keeps
+  // off, to the nearest room it shows.
+  const redirectTo = room?.alias
+    ? resolveAlias(room, path, search)
+    : arrival && !restoring
+      ? session
+        ? '/home'
+        : DESK_PATH
+      : betaAddressRedirect(path);
   useCustomerRoomArrival(path, devFeatures || !room || !['public', 'team', 'web3'].includes(room.area), Boolean(redirectTo));
   const teamHref = room?.area === 'team' ? teamConsoleHref(current, import.meta.env.VITE_TEAM_URL, import.meta.env.DEV) : undefined;
   useWhenSet(redirectTo ?? null, (to) => navigate(to + location.hash, true));
@@ -144,6 +184,15 @@ export function App() {
     // another route with a `#` stays inside the app: a full reload would re-run the boot refresh and flash the loading state.
     if (url.hash && url.pathname === location.pathname && url.search === location.search) return;
     event.preventDefault();
+    // "Sign in" opens the sheet over the page. The sign-in page itself, for a password, is the sheet's own "Use a password".
+    const visitor = !session && !restoring;
+    if (visitor && (url.pathname === '/register' || (url.pathname === '/login' && !SIGN_IN_PAGES.has(path)))) {
+      const { invite, hasReturn, destination } = publicAuthContext(url.pathname, url.search);
+      return openWayIn({ step: 'start', invite, returnTo: hasReturn ? destination : undefined });
+    }
+    // A trading room's "Verify" asks only for the trading checks' name and country, never the Verification room.
+    if (session && url.pathname === '/verification' && room?.area === 'trade') return openWayIn({ step: 'checks' });
+    if (session && url.pathname === '/verification' && /^\/bank(\/|$)/.test(path)) void askForBank(api);
     navigate(url.pathname + url.search + url.hash);
   }
   // The Academy opens for a visitor with no account too (J-academy-01): its signed-out view reads only published content.
@@ -170,6 +219,7 @@ export function App() {
     else if (room.area === 'person') quiet(preloadAccountRoutes);
     if (isMerchantArea(path)) quiet(preloadMerchantChrome);
   });
+  const blocked = room && !isMerchantArea(path) ? blockedFeatureFor(path) : undefined;
   const ribbon = dev && hidden && !devFeatures && !isMerchantArea(path) ? <DevRibbon feature={hidden} /> : null;
   const fallback = <RoomLoading label={t('Opening room')} />;
   // While a room's code loads, the bar is drawn already: no page opens on bare black. A Web3 room keeps the bare
@@ -213,7 +263,6 @@ export function App() {
         </Page>
       </div>
     );
-  else if (betaHides(path)) body = <BetaNotInVolt />;
   else if (room?.screen) {
     const Screen = screens[room.screen];
     body = (
@@ -238,11 +287,12 @@ export function App() {
     // A signed-in person reading help, status, notices, fees or the developer pages keeps the app header.
     <Shell door={undefined} path={path}>
       {ribbon}
-      <div className="legacy-room">
+      {/* The public frame carries its own element base (shared/styles.css), so no older wrapper (issue 13990). */}
+      <RoomBoundary key={path}>
         <Suspense fallback={fallback}>
           <PublicRoutes path={path} SharedResult={SharedResultRoute} framed />
         </Suspense>
-      </div>
+      </RoomBoundary>
     </Shell>
   ) : room?.area === 'public' || guestRequest ? (
     <div className="legacy-room">
@@ -265,21 +315,32 @@ export function App() {
       <Web3Shell path={path}>
         <RoomBoundary key={path}>
           {ribbon}
-          {betaHides(path) ? <BetaNotInVolt /> : <ProtocolRoutes path={path} />}
+          <ProtocolRoutes path={path} />
         </RoomBoundary>
       </Web3Shell>
     </Suspense>
   ) : (
     <Shell door={room?.door} path={path}>
       {ribbon}
-      {body}
+      {blocked?.waitsFor && <RoomBlocker feature={blocked} waitsFor={blocked.waitsFor} />}
+      <RoomBoundary key={path}>{body}</RoomBoundary>
     </Shell>
   );
+  const coveredByModal = wayIn ? true : undefined;
   return (
-    <div onClick={followLink}>
-      <ApplyView />
-      <AccountViewSync />
-      <RoomBoundary key={room?.area === 'web3' ? 'web3' : path}>{content}</RoomBoundary>
-    </div>
+    <>
+      <div onClick={followLink} aria-hidden={coveredByModal}>
+        <ApplyView />
+        <AccountViewSync />
+        <RoomBoundary key={`${room?.area === 'web3' ? 'web3' : path}:${visits}`}>{content}</RoomBoundary>
+      </div>
+      {wayIn ? (
+        <div onClick={followLink}>
+          <Suspense fallback={null}>
+            <WayInSheet way={wayIn} />
+          </Suspense>
+        </div>
+      ) : null}
+    </>
   );
 }

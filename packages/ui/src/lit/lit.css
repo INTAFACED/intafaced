@@ -93,6 +93,8 @@
   --lit-radius-tile: var(--if-r-md);
   --lit-radius-key: var(--if-r-md);
   --lit-radius-control: var(--if-r-sm);
+  --lit-radius-mark: var(--if-r-2xs);
+  --lit-radius-chip: var(--if-r-xs);
   --lit-ease: var(--if-ease);
   --lit-ease-spring: var(--if-ease);
   --lit-t-quick: var(--if-t-fast);
@@ -135,6 +137,22 @@
   --lit-type-micro-line: var(--if-leading-xs);
   --lit-type-micro-weight: var(--if-weight-xs);
   --lit-type-micro-tracking: 0;
+  --lit-type-pane-size: var(--if-text-xl);
+  --lit-type-pane-line: var(--if-leading-xl);
+  --lit-type-pane-weight: var(--if-weight-xl);
+  --lit-type-pane-tracking: 0;
+  --lit-type-caption-size: var(--if-text-2xs);
+  --lit-type-caption-line: var(--if-leading-2xs);
+  --lit-type-caption-weight: var(--if-weight-2xs);
+  --lit-type-caption-tracking: 0;
+  --lit-type-readout-size: var(--if-text-xs);
+  --lit-type-readout-line: var(--if-leading-xs);
+  --lit-type-readout-weight: var(--if-weight-xs);
+  --lit-type-readout-tracking: 0;
+  --lit-type-notice-size: var(--if-text-md);
+  --lit-type-notice-line: var(--if-leading-md);
+  --lit-type-notice-weight: var(--if-weight-md);
+  --lit-type-notice-tracking: 0;
 }
 
 /* Volt, dark: the look. */
@@ -227,6 +245,8 @@
   --lit-radius-tile: 8px;
   --lit-radius-key: 999px;
   --lit-radius-control: 6px;
+  --lit-radius-mark: 0.142857143rem;
+  --lit-radius-chip: 4px;
   --lit-ease: ease-out;
   --lit-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
   --lit-t-quick: 120ms;
@@ -269,6 +289,22 @@
   --lit-type-micro-line: 15px;
   --lit-type-micro-weight: 500;
   --lit-type-micro-tracking: 0;
+  --lit-type-pane-size: 1.5rem;
+  --lit-type-pane-line: 1.928571429rem;
+  --lit-type-pane-weight: 400;
+  --lit-type-pane-tracking: -0.007142857rem;
+  --lit-type-caption-size: 0.75rem;
+  --lit-type-caption-line: 1rem;
+  --lit-type-caption-weight: 600;
+  --lit-type-caption-tracking: 0.035714286rem;
+  --lit-type-readout-size: 0.821428571rem;
+  --lit-type-readout-line: 1.5rem;
+  --lit-type-readout-weight: 400;
+  --lit-type-readout-tracking: 0;
+  --lit-type-notice-size: 1.071428571rem;
+  --lit-type-notice-line: 1.428571429rem;
+  --lit-type-notice-weight: 400;
+  --lit-type-notice-tracking: 0;
 }
 
 /* Volt, light: written and tested, behind the scheme switch; the beta is dark only. */
@@ -439,8 +475,8 @@
   --if-fg-2: var(--lit-text-2);
   --if-fg-3: var(--lit-text-3);
   --if-fg-disabled: var(--lit-text-disabled);
-  --if-overlay-hover: color-mix(in srgb, var(--lit-text-1) 12%, transparent);
-  --if-overlay-press: color-mix(in srgb, var(--lit-text-1) 18%, transparent);
+  --if-overlay-hover: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
+  --if-overlay-press: color-mix(in srgb, var(--lit-text-1) 15%, transparent);
   --if-overlay-disabled: color-mix(in srgb, var(--lit-text-1) 6%, transparent);
   --if-lime: var(--lit-text-1);
   --if-lime-hover: color-mix(in srgb, var(--lit-text-1) 88%, var(--lit-page));
@@ -569,8 +605,8 @@
   --if-fg-2: var(--lit-text-2);
   --if-fg-3: var(--lit-text-3);
   --if-fg-disabled: var(--lit-text-disabled);
-  --if-overlay-hover: color-mix(in srgb, var(--lit-text-1) 12%, transparent);
-  --if-overlay-press: color-mix(in srgb, var(--lit-text-1) 18%, transparent);
+  --if-overlay-hover: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
+  --if-overlay-press: color-mix(in srgb, var(--lit-text-1) 15%, transparent);
   --if-overlay-disabled: color-mix(in srgb, var(--lit-text-1) 6%, transparent);
   --if-lime: var(--lit-text-1);
   --if-lime-hover: color-mix(in srgb, var(--lit-text-1) 88%, var(--lit-page));

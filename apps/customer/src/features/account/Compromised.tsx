@@ -2,11 +2,11 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { COMPROMISE_NOTE_MAX, type CompromiseCase, type CompromiseChecklistItem } from '@intafaced/contracts/identity-compromise';
 import type { ApiResult } from '../../shared/api';
-import { useSession } from '../session';
+import { OwnerPasskey, useSession, type PasskeyAssertion } from '../session';
 import { useResource } from '../../shared/resource';
 import { usePreferences } from '../../shared/preferences';
 import { Button, Field } from '@intafaced/ui/lit';
-import { SettingsTemplate } from '@intafaced/ui/lit/templates';
+import { SettingsTemplate, TextAreaField } from '@intafaced/ui/lit/templates';
 import { Failure, Loading } from './kit-parts';
 import { stamp } from '../../shared/time';
 import { compromiseCopy as copy } from './compromise-copy';
@@ -102,10 +102,15 @@ function Start() {
     if (password.length === 0) return setProblem(true);
     setProblem(false);
     form.current?.reset();
+    await secure({ password });
+  }
+
+  async function secure(proof: { password: string } | { passkey: PasskeyAssertion }) {
+    if (busy) return;
     setBusy(true);
     setFailure(null);
     try {
-      const answer = await api.call(IDENTITY_ACCOUNT_COMPROMISED_START, { password });
+      const answer = await api.call(IDENTITY_ACCOUNT_COMPROMISED_START, proof);
       if (!answer.ok) return setFailure(answer);
       // This sign-in ended too, so the page says so and reads nothing more: the next sign-in shows the case.
       setSecured(true);
@@ -155,6 +160,7 @@ function Start() {
           <Button type="submit" tone="primary" disabled={busy}>
             {busy ? t('working') : t('start')}
           </Button>
+          <OwnerPasskey disabled={busy} onAnswer={(passkey) => void secure({ passkey })} />
         </div>
       </form>
     </section>
@@ -262,23 +268,18 @@ function StolenFunds({ open, onFiled }: { open: CompromiseCase; onFiled: () => v
       {filed && <p role="status">{t('stolenFiled')}</p>}
       {failure && <Failure result={failure} />}
       <form onSubmit={submit} noValidate>
-        <label className="lt-field">
-          <span>{t('stolenField')}</span>
-          <textarea
-            lang="und"
-            value={body}
-            onChange={(event) => {
-              const next = event.target.value;
-              setBody(next);
-              if (next.trim().length > 0) setFiled(false);
-            }}
-            rows={5}
-            disabled={busy}
-          />
-          <small className="lt-hint">
-            {problem ? t(problem, { max: COMPROMISE_NOTE_MAX }) : t('stolenHint', { max: COMPROMISE_NOTE_MAX })}
-          </small>
-        </label>
+        <TextAreaField
+          label={t('stolenField')}
+          hint={problem ? t(problem, { max: COMPROMISE_NOTE_MAX }) : t('stolenHint', { max: COMPROMISE_NOTE_MAX })}
+          lang="und"
+          value={body}
+          onChange={(next) => {
+            setBody(next);
+            if (next.trim().length > 0) setFiled(false);
+          }}
+          rows={5}
+          disabled={busy}
+        />
         <div className="lt-actions">
           <Button type="submit" tone="primary" disabled={busy}>
             {t('stolenSend')}

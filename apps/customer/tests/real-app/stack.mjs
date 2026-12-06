@@ -1,3 +1,4 @@
+import { answerAfterNavigation } from './navigation.mjs';
 import { execFile, execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -254,6 +255,18 @@ const run = (script, args, timeout) =>
   });
 
 /**
+ * Gives `fetch` a new connection pool, so the next request opens its own socket. Edge closes an idle kept-alive socket
+ * after 72 s; a worker blocked in a stack tool does not see it, and a request sent as the block ends goes out on the
+ * closed socket ("other side closed"). Requests already in flight finish on the old pool. Node has no
+ * public name for its own pool; real-app-fresh-sockets.test.mjs fails if a Node release moves it.
+ */
+function freshSockets() {
+  const pool = Symbol.for('undici.globalDispatcher.1');
+  // Unset until the process's first fetch: there is no old socket to leave behind.
+  if (globalThis[pool]) globalThis[pool] = new globalThis[pool].constructor();
+}
+
+/**
  * A stack tool, as `node tooling/scripts/<script> ...args`; returns its output. A failure, a timeout included, carries
  * the tool's own stdout and stderr.
  */
@@ -263,6 +276,8 @@ export function tool(script, ...args) {
     return run(script, args, TOOL_CAP_MS);
   } catch (error) {
     throw toolError(error, script, args);
+  } finally {
+    freshSockets();
   }
 }
 
@@ -452,10 +467,6 @@ export async function nextMailedCode(email, seen = 0, waitMs = 20_000, purpose =
 }
 
 /**
- * Sign up through /register as a real person would: details, then the mailed code. `who` needs handle, email and
- * password; the country and birth date are TEST answers. Lands signed in, off /register.
- */
-/**
  * A fresh TEST person: a handle that starts with `prefix`, its LOCAL-TEST address, and a TEST password made for this run,
  * kept only in the run file (mode 600). Nothing is signed up.
  */
@@ -464,22 +475,71 @@ export function testPerson(prefix) {
   return { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
 }
 
-export async function signUpInBrowser(page, who, { country = 'DE', dateOfBirth = '1990-05-01', accountType = 'individual' } = {}) {
+/** One identity call as the open page makes it: its own origin, cookies and device. */
+async function identityCall(page, procedure, input) {
+  const { status, text } = await page.evaluate(
+    async ([path, body]) => {
+      const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+      return { status: res.status, text: await res.text() };
+    },
+    [`/api/identity/trpc/${procedure}`, JSON.stringify(input)],
+  );
+  if (status !== 200) throw new Error(`${procedure} refused: ${status} ${text.slice(0, 300)}`);
+  return JSON.parse(text).result.data;
+}
+
+/**
+ * A new TEST person's account, made in this browser through the same three calls the sign-up sheet makes: the code to the
+ * address, the code back, then the details. `who` needs handle, email and password; the country and birth date are TEST
+ * answers. Lands signed in, on `landing`, and returns what the trading checks answered. The sheet itself is J-identity-01's.
+ */
+export async function signUpInBrowser(
+  page,
+  who,
+  { country = 'DE', dateOfBirth = '1990-05-01', accountType = 'individual', landing = '/home' } = {},
+) {
   actedAs(who);
   const seen = mailedCodes(who.email).length;
-  await page.goto('/register');
-  if (accountType === 'business') await page.getByRole('radio', { name: /Business/ }).check();
-  await page.getByLabel('Email address').fill(who.email);
-  await page.getByLabel('Handle').fill(who.handle);
-  await page.getByLabel('Password').fill(who.password);
-  await page.getByLabel('Country you live in').selectOption(country);
-  await page.getByRole('radio', { name: 'No, I am not a US person' }).check();
-  await page.getByLabel('Date of birth').fill(dateOfBirth);
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await page.getByRole('heading', { name: 'Check your email' }).waitFor();
-  await page.getByLabel('Code from the email').fill(await nextMailedCode(who.email, seen));
-  await page.getByRole('button', { name: 'Confirm and open my account' }).click();
-  await page.waitForURL((url) => url.pathname !== '/register');
+  await page.goto('/login');
+  const { flowId } = await identityCall(page, 'auth.loginCodeRequest', { identifier: who.email });
+  const opened = await identityCall(page, 'auth.loginWithCode', { flowId, code: await nextMailedCode(who.email, seen) });
+  if (opened.next !== 'about_you') throw new Error(`${who.email} already has an account`);
+  const { trading } = await identityCall(page, 'auth.signUpFinish', {
+    flowId: opened.flowId,
+    ticket: opened.ticket,
+    email: who.email,
+    legalName: 'TEST Person',
+    handle: who.handle,
+    password: who.password,
+    country,
+    usPerson: false,
+    dateOfBirth,
+    accountType,
+  });
+  // The page restores the session as it loads and the answer sets new cookies: a sign-out before it would be undone.
+  await answerAfterNavigation(
+    page,
+    (res) => res.url().includes('auth.refresh'),
+    () => page.goto(landing),
+  );
+  return trading;
+}
+
+/**
+ * These TEST people's accounts, made while the owner's sanctions list is blank, so the trading checks could not run and
+ * the accounts hold no level. Each is signed out again; `restart` World.
+ */
+export async function signUpUnchecked(page, ...people) {
+  await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: 'off' });
+  try {
+    for (const who of people) {
+      const { state } = await signUpInBrowser(page, who);
+      if (state !== 'not_run') throw new Error(`the trading checks answered "${state}" for ${who.email} with the list blank`);
+      await signOutBrowser(page.context());
+    }
+  } finally {
+    await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: undefined });
+  }
 }
 
 /** TEST funding through the real ledger; `ref` makes a replay of the same deposit. */

@@ -63,12 +63,14 @@ export const loginCodeAccepted = z.object({
  */
 export const ACCOUNT_TYPES = ['individual', 'business'] as const;
 
-export const signUpAccepted = z.object({
-  accepted: z.literal(true),
-  next: z.literal('confirm_email'),
-  flowId: z.string().guid(),
-  resendAfterSeconds: z.number().int().positive(),
-});
+/** `auth.loginWithCode` for a new address: no account and no session yet, and the ticket its details finish with. */
+export const signUpOpened = z.object({ next: z.literal('about_you'), flowId: z.string().guid(), ticket: z.string() });
+
+/**
+ * How a new account's trading checks ended. `held`: a person reviews it, and nothing says why. `not_run`: nothing was
+ * cleared (`code` says why, such as the owner's blank list), and the person gives their name and country again later.
+ */
+export const signUpTradingSchema = z.object({ state: z.enum(['cleared', 'held', 'not_run']), code: z.string().optional() });
 
 export const socialProviderName = z.string().regex(/^[a-z0-9-]{1,32}$/);
 
@@ -384,6 +386,17 @@ export const webauthnShape = z.object({
   }),
   clientExtensionResults: z.record(z.string(), jsonValueSchema).optional(),
 });
+
+/**
+ * A call's own fields beside the person's proof that the account is theirs: its password, or the answer of one of its
+ * passkeys. Signed in, the challenge comes from `auth.ownerProofOptions`; signed out, from `webauthn.authOptions`.
+ */
+export function withOwnerProof<Shape extends z.core.$ZodLooseShape>(shape: Shape, passwordMax = 200) {
+  return z.union([
+    z.object({ ...shape, password: z.string().min(1).max(passwordMax) }).strict(),
+    z.object({ ...shape, passkey: webauthnShape }).strict(),
+  ]);
+}
 
 export const completeInput = z
   .object({

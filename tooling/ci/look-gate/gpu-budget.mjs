@@ -9,9 +9,9 @@
  * Money on an opaque surface is the gate's `money` check. The gate renders at a device pixel ratio of 1, so the canvas
  * rule catches a buffer sized past its cap by hand; the cap itself (1.5 on a 3x phone) is fx/tier.ts's, tested there.
  */
-export const MAX_BLURRED = 3;
-export const MAX_CANVASES = 1;
-export const MAX_DPR = 1.5;
+const MAX_BLURRED = 3;
+const MAX_CANVASES = 1;
+const MAX_DPR = 1.5;
 
 /** Runs in the page (page.evaluate): every blurred surface, canvas and 3D object, with its box in page coordinates. */
 export function measureGpu() {
@@ -62,7 +62,7 @@ export function measureGpu() {
  * The most boxes that share any one screenful (a window of the viewport's height sliding down the page). A pinned box
  * (fixed or sticky) is in every screenful.
  */
-export function mostInOneScreen(boxes, screen) {
+function mostInOneScreen(boxes, screen) {
   const pinned = boxes.filter((b) => b.pinned).length;
   const flowing = boxes.filter((b) => !b.pinned);
   let most = 0;

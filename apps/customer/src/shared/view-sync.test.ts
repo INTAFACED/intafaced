@@ -291,4 +291,19 @@ describe('the desk’s display fields on the account view record', () => {
     expect(await sync(server, phone).pull()).toBe('synced');
     expect(phone.get()).toMatchObject({ soundLoading: true, soundTrading: true });
   });
+
+  // intafaced#13361: the desk's single keys turned off are kept with the account, so a second device has them off too.
+  it('writes the desk’s single keys turned off into the record, and a second device reads them off', async () => {
+    const server = accountServer({ version: 1, value: { theme: 'dark' } });
+    const laptop = device({ deskKeys: true });
+    const view = sync(server, laptop);
+    expect(await view.pull()).toBe('synced');
+    laptop.set({ deskKeys: false });
+    expect(await view.push()).toBe('synced');
+    expect(server.record().value).toEqual({ theme: 'dark', deskKeys: false });
+
+    const phone = device({ deskKeys: true });
+    expect(await sync(server, phone).pull()).toBe('synced');
+    expect(phone.get()).toMatchObject({ deskKeys: false });
+  });
 });

@@ -35,6 +35,7 @@ import {
   type VenuePreview,
 } from '../../../features/trade/venue-api';
 import { useVenueApi, type ActionResult, type RunAction } from '../../../features/trade/venue/VenueKit';
+import { useDeskView } from '../futures/desk-view';
 import type { ChartOrderHost } from '../../charts/chart-host';
 import { OWNER_VALUE_UNSET, ownerValue, useChartOwnerCounts } from '../../charts/owner-values';
 import { protectionCheck, samePrice, snapToTick } from '../../charts/trading/chart-orders';
@@ -53,7 +54,7 @@ type Move =
   | { stage: 'review'; order: VenueOrder; price: string; intent: OrderIntent; actionKey: string; preview: VenuePreview };
 
 /** The code the chart's refusal carries, the same as the workbench chart's (C-ops-02). */
-export const ORDER_ENTRY_REFUSED = 'trade.chart.order_entry_refused' as const;
+const ORDER_ENTRY_REFUSED = 'trade.chart.order_entry_refused' as const;
 
 /** A pointer that moves less than this many pixels between down and up is a click on the line, not a drag. */
 const DRAG_MIN_PX = 4;
@@ -143,7 +144,11 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
   const placeDraft = useRef<{ fields: string; id: string } | null>(null);
   const moveDraft = useRef<{ key: string; id: string } | null>(null);
 
-  const lineOrders = useMemo(() => (openOrders ?? []).filter((order) => isLineOrder(order, market.symbol)), [openOrders, market.symbol]);
+  const { hideBalances } = useDeskView();
+  const lineOrders = useMemo(
+    () => (hideBalances ? [] : (openOrders ?? []).filter((order) => isLineOrder(order, market.symbol))),
+    [hideBalances, openOrders, market.symbol],
+  );
 
   // The overlay follows the chart: the pointer's price on the price pane, the context menu, and a redraw on a pan, a
   // zoom, a resize and while the price scale moves with new bars.
@@ -169,7 +174,7 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
     },
   });
 
-  const projected = open && !locked && onStep(price.trim(), market.tickSize) ? price.trim() : null;
+  const projected = open && !locked && !hideBalances && onStep(price.trim(), market.tickSize) ? price.trim() : null;
 
   // The lines on the library's own canvas: the projected order dashed, each open order solid with its side and size.
   const token = (s: Side) => (s === 'buy' ? '--if-up' : '--if-down');

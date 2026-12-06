@@ -7,9 +7,7 @@ import type { VenueOrderStatus, VenueOrderType } from './account.js';
 /**
  * THE USER-SIGNED VENUE — orders the customer signs, on an account the customer owns.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHY THIS IS NOT `TradeAdapter`
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `TradeAdapter` (adapter.ts) is us acting as a broker: we hold a trade-only API
  * key and route OUR flow. At launch INTAFACED holds no customer money (OWNER
@@ -39,9 +37,7 @@ import type { VenueOrderStatus, VenueOrderType } from './account.js';
  * Types and pure functions only. No transport, no venue names, no keys.
  */
 
-// ════════════════════════════════════════════════════════════════════════════
 // WHO THE ACCOUNT IS, AND WHO SIGNS
-// ════════════════════════════════════════════════════════════════════════════
 
 /** The customer's own account on a venue. Identified by the wallet that owns it. */
 export interface UserVenueAccount {
@@ -71,9 +67,7 @@ export interface VenueSigner {
   readonly address: string;
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // INTENTS — what the customer asked for, before anything is signed
-// ════════════════════════════════════════════════════════════════════════════
 
 export type VenueTimeInForce = 'GTC' | 'IOC' | 'ALO';
 
@@ -293,6 +287,24 @@ export interface WithdrawIntent {
   readonly destination: string;
   /** Business key of this withdrawal: what the caller stores the prepared, signed action under (see `prepare`). */
   readonly withdrawalKey: string;
+}
+
+/**
+ * Send USDC from this account to another account on the same venue (Hyperliquid's `usdSend`), signed by the owner's
+ * wallet on the MAIN account. Nothing leaves the venue. A venue may charge a one-time fee to open an account that has
+ * never held anything. svc-trade's door sends only to the person's own post-quantum account
+ * (J-wallet-27 #3); the venue itself sends wherever the owner signed. The fee shows on the arrival it opened
+ * (`UserVenueArrival.accountFee`).
+ */
+export interface UsdSendIntent {
+  readonly kind: 'usd_send';
+  /** Lowercase address of the venue account the USDC goes to. */
+  readonly destination: string;
+  readonly asset: string;
+  /** What leaves this account. Always positive. */
+  readonly amount: Amount;
+  /** Business key of this send (`pq-send:<owner>:<moment>`): what the prepared, signed action is stored under. */
+  readonly sendKey: string;
 }
 
 export interface ApproveBuilderFeeIntent {
@@ -541,6 +553,7 @@ export type VenueIntent =
   | CancelUserOrdersIntent
   | ScheduleCancelIntent
   | WithdrawIntent
+  | UsdSendIntent
   | ApproveBuilderFeeIntent
   | ApproveAgentIntent
   | RevokeAgentIntent
@@ -561,6 +574,7 @@ export type VenueIntentKind = VenueIntent['kind'];
 /** Actions only the owner wallet may sign. */
 export const OWNER_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueIntentKind>([
   'withdraw',
+  'usd_send',
   'approve_builder_fee',
   'approve_agent',
   'revoke_agent',
@@ -578,6 +592,7 @@ export const OWNER_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueInt
 
 /** Actions signed on the owner's MAIN account only, never on a sub-account. */
 export const MAIN_ACCOUNT_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueIntentKind>([
+  'usd_send',
   'create_sub_account',
   'sub_account_transfer',
   'move_position',
@@ -597,9 +612,7 @@ export type VenueMarginMode = 'cross' | 'isolated';
 export type VenueAccountMode = 'standard' | 'unified' | 'portfolio_margin';
 export const VENUE_ACCOUNT_MODES: readonly VenueAccountMode[] = ['standard', 'unified', 'portfolio_margin'];
 
-// ════════════════════════════════════════════════════════════════════════════
 // PREPARED → SIGNED → SUBMITTED
-// ════════════════════════════════════════════════════════════════════════════
 
 /**
  * What the wallet is asked to sign. Produced by `prepare()`; nothing is sent.
@@ -689,9 +702,7 @@ export function needsReadBack(outcome: VenueSubmitOutcome): outcome is Extract<V
   return !outcome.definite;
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // REFUSALS — typed, named, never a plausible-looking rejected order
-// ════════════════════════════════════════════════════════════════════════════
 
 export type VenueRefusalCode =
   /** The venue is down or unreachable. Its controls refuse with this; nothing is sent. */
@@ -802,6 +813,8 @@ export interface VenueRefusal {
   readonly code: VenueRefusalCode;
   /** The venue's own words, or ours where the refusal is ours. Never a raw code alone. */
   readonly detail: string;
+  /** Whole seconds until asking again can help, when the venue named it (its rate limit holding reads); absent otherwise. */
+  readonly retryAfterSeconds?: number;
 }
 
 export class VenueRefusalError extends Error {
@@ -811,12 +824,31 @@ export class VenueRefusalError extends Error {
   }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
+/**
+ * A read not sent because the venue's rate limit holds reads for a while (a 429 answered, its hold not over yet). The venue
+ * is up: the read waits. It stays a `venue_down` refusal for every caller that only knows that code; a reader that can wait
+ * tells it apart by this class and reads again once `heldForMs` has passed.
+ */
+export class VenueReadsHeldError extends VenueRefusalError {
+  readonly heldForMs: number;
+  constructor(venueId: string, detail: string, heldForMs: number) {
+    const held = Math.max(0, heldForMs);
+    super({ venueId, code: 'venue_down', detail, ...(held > 0 ? { retryAfterSeconds: Math.ceil(held / 1000) } : {}) });
+    this.heldForMs = held;
+    this.name = 'VenueReadsHeldError';
+  }
+}
+
 // READS — the venue's record, each with its as-of time
-// ════════════════════════════════════════════════════════════════════════════
 
 /** A figure the venue may not publish. `known: false` is shown as "not known", never as 0. */
 export type MaybeKnown<T> = { readonly known: true; readonly value: T } | { readonly known: false };
+
+/**
+ * A position's liquidation price: the venue's figure; `none` when the venue gives none because the account's money covers
+ * the position at this size, so no fall in price liquidates it shown in words, never as 0; else not known.
+ */
+export type LiquidationPrice = MaybeKnown<Amount> | { readonly known: false; readonly none: true };
 
 /**
  * The venue's own figures for one builder address (OWNER 288 change 1e), per fee asset: what it has credited the builder
@@ -906,6 +938,12 @@ export interface UserVenueFill {
   /** Realised result the venue reports for a closing fill; `null` on an opening fill or spot. */
   readonly realisedPnl: Amount | null;
   readonly filledAt: Date;
+  /**
+   * The signed position on the fill's market just before it, as the venue reports it on the fill (above zero: long).
+   * Absent where the venue names none. The trade journal pairs fills from it (svc-trade trade-journal.ts), so a
+   * position read taken at another moment than the fills never shifts the pairing.
+   */
+  readonly positionBefore?: Amount;
 }
 
 export interface UserVenueOrder {
@@ -940,9 +978,10 @@ export interface UserVenueOrder {
    * other trigger order attached to the same entry filled first, so this one never closes what that one already did;
    * `scheduled_cancel` when the account's scheduled cancel (`schedule_cancel`, J-cex-spot-07) reached its time;
    * `self_trade` when the account's own new order would have traded with it and the venue's self-trade rule
-   * (`selfTrade`, `cancel_resting`) cancelled it instead (J-derivatives-04 #7).
+   * (`selfTrade`, `cancel_resting`) cancelled it instead (J-derivatives-04 #7); `margin` when, at its fill, the account
+   * no longer had the margin for what it would open (the position it was to close had shrunk since it was placed).
    */
-  readonly cancelReason?: 'position_closed' | 'linked' | 'scheduled_cancel' | 'self_trade' | null;
+  readonly cancelReason?: 'position_closed' | 'linked' | 'scheduled_cancel' | 'self_trade' | 'margin' | null;
   /** Where the order came from, as the venue reports it (J-derivatives-04 #2). Absent on an older adapter. */
   readonly origin?: VenueOrderOrigin;
   /** The venue's own id for what placed it (e.g. a liquidation part id `liq-1-1`), when not the person directly. */
@@ -991,8 +1030,8 @@ export interface UserVenuePosition {
   readonly marginMode: VenueMarginMode;
   readonly margin: Amount;
   readonly leverageBps: number;
-  /** `known: false` where the venue publishes none — never read as "far away". */
-  readonly liquidationPrice: MaybeKnown<Amount>;
+  /** `known: false` where the venue publishes none — never read as "far away"; `none` where no fall liquidates it. */
+  readonly liquidationPrice: LiquidationPrice;
   /**
    * The margin the venue requires to keep this position open (J-derivatives-05 #2: the margin ratio is this over the
    * position's margin and its unrealised result). Absent or `known: false` where the venue publishes none.
@@ -1014,7 +1053,7 @@ export interface UserVenueIsolatedMargin {
   readonly removable: Amount;
   readonly free: Amount;
   readonly asset: string;
-  readonly liquidationPrice: MaybeKnown<Amount>;
+  readonly liquidationPrice: LiquidationPrice;
   /** The venue's words for its removal limit, shown as written. */
   readonly rule: string;
 }
@@ -1059,6 +1098,11 @@ export interface UserVenueAccountSummary {
    * already counted. Absent where the venue reports none: the app then refuses a move out before anything is signed.
    */
   readonly withdrawable?: Amount;
+  /**
+   * What the account's cross positions can lose before the venue liquidates them: its cross value less their maintenance
+   * requirement. `known: false` where the venue's answer doesn't give it; absent where the adapter reads none.
+   */
+  readonly crossAvailable?: MaybeKnown<Amount>;
   /**
    * The account's cross margin as the venue judges it (J-derivatives-26), or `null` with no cross position open (and on a
    * venue that reads none). Absent where the venue reports no cross figure at all.
@@ -1143,7 +1187,6 @@ export interface UserVenuePortfolioMarginRule {
   readonly eligible: boolean;
 }
 
-// ── Liquidation and its aftermath, as the venue reports them (J-derivatives-07) ─────────────────────────────────────
 // The venue liquidates, charges its fee and runs its insurance fund and auto-deleveraging: every figure below is the
 // venue's own, with the venue's ids, and the app computes none of them. INTAFACED runs no fund, and our ledger posts
 // nothing for a liquidation (the launch money model).
@@ -1188,7 +1231,6 @@ export interface UserVenueLiquidationStatus {
   readonly feeRule: string | null;
 }
 
-// ── Venue vaults, as the venue publishes them (J-derivatives-31) ──────────────────────────────────────────────────
 // A vault is the venue's: the venue runs it, holds its money, sets its lock-up and the leader's profit share, and counts a
 // depositor's position in their account value. Every figure below is the venue's own; `null` is a figure the venue does
 // not publish, never a zero or a guess of ours.
@@ -1250,7 +1292,6 @@ export interface UserVenueVaultHoldings {
   readonly transfers: readonly UserVenueVaultTransfer[];
 }
 
-// ── Staking, as the venue publishes it (J-cex-spot-21) ─────────────────────────────────────────────────────────────
 // Staking is the venue's: it lists the validators, sets the reward rate, the delegation lock-up, the unstaking queue and
 // its limit, and the fee discount a stake earns on its own fee. Every figure is the venue's; `null` is one it does not
 // publish, never a zero or a guess of ours.
@@ -1512,6 +1553,11 @@ export interface UserVenueArrival {
   readonly amount: Amount;
   /** The venue's own time for the credit. */
   readonly arrivedAt: Date;
+  /**
+   * On the transfer in that opened the account: the one-time fee the venue took out of what was sent, so `amount` is what
+   * arrived after it (J-wallet-27 #3). Absent on every other credit.
+   */
+  readonly accountFee?: Amount;
 }
 
 /** The venue's id for one on-chain deposit: the same transfer always gives the same id, so a replay credits nothing. */
@@ -1652,6 +1698,11 @@ export interface UserVenueMarginTier {
   readonly fromNotional: Amount;
   readonly maxLeverageBps: number;
   readonly maintenanceRate: Amount;
+  /**
+   * Taken off `notional * maintenanceRate` at this tier, on a venue that judges a position on its value at the mark
+   * (`position-liquidation.ts`). Absent: the venue takes the rate on the position's entry value, with nothing off.
+   */
+  readonly maintenanceDeduction?: Amount;
 }
 
 /**
@@ -1964,12 +2015,13 @@ export interface VenuePerpetualPrice {
 }
 
 /**
- * A spot market's last 24 hours as the venue publishes them in one public read, no account: the day's highest and lowest
- * price and its volume in the base asset (`baseVolume`) and in the quote asset (`volume`). A figure the venue does not
- * publish is left out, never made from a part of the day (a tape that answers only its newest trades).
+ * A spot market's last 24 hours as the venue publishes them in one public read, no account: its price 24 hours
+ * ago (`openPrice`), the day's highest and lowest price and its volume in the base asset (`baseVolume`) and in the quote
+ * asset (`volume`). A figure the venue does not publish is left out, never made from a part of the day (a tape that answers only its newest trades).
  */
 export interface VenueSpotDay {
   readonly symbol: string;
+  readonly openPrice?: Amount;
   readonly highPrice?: Amount;
   readonly lowPrice?: Amount;
   readonly baseVolume?: Amount;
@@ -1998,6 +2050,13 @@ export interface VenueBookLevel {
 /** What a `watchBook` caller hears. */
 export interface VenueBookListener {
   readonly onBook: (book: AsOf<VenueBook>) => void;
+  readonly onRefusal: (refusal: VenueRefusal) => void;
+}
+
+/** What a `watchTrades` caller hears: the market's newest prints now (none is an empty list), then each new one. */
+export interface VenueTradesListener {
+  /** New prints, oldest first, each told once per watch. */
+  readonly onTrades: (prints: readonly VenuePrint[]) => void;
   readonly onRefusal: (refusal: VenueRefusal) => void;
 }
 
@@ -2181,8 +2240,8 @@ export interface VenueOrderPreview {
     readonly marginMode: VenueMarginMode;
     /** Margin the order posts at its limit price (zero for reduce-only). */
     readonly initialMargin: MaybeKnown<Amount>;
-    /** Of the position after the order fills in full; `known: false` where the venue publishes none. */
-    readonly liquidationPrice: MaybeKnown<Amount>;
+    /** Of the position after the order fills in full; `known: false` where the venue publishes none; `none` where no fall liquidates it. */
+    readonly liquidationPrice: LiquidationPrice;
     /**
      * The venue margin tier this order puts the position into (J-derivatives-02 #6), where the venue publishes margin
      * tiers; `null` or absent when the venue publishes no tiers. `confirmRequired` is true when an opening order moves
@@ -2198,9 +2257,7 @@ export interface VenueOrderPreview {
   } | null;
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // THE INTERFACE
-// ════════════════════════════════════════════════════════════════════════════
 
 export interface UserVenueDescriptor extends VenueDescriptor {
   /**
@@ -2222,6 +2279,12 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    * end date is the venue's own `validUntil: null` and is not bounded by this.
    */
   readonly agentValidityMaxMs?: number;
+  /**
+   * How many named agents the venue keeps on an owner's main account at once: approving a key under a new name
+   * when that many live named agents already hold the places is refused by the venue. A key under a name already in use
+   * replaces that one and takes no new place. A venue that declares none is never refused in advance by us, only by itself.
+   */
+  readonly namedAgentsOnMain?: number;
   /**
    * How far an agent permission approved on one of the owner's sub-accounts reaches (J-agents-21 #3 and its money line):
    * `own_account_only` when the venue lets that agent trade the sub-account it was approved on and nothing else, so the
@@ -2248,16 +2311,17 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly replacesCarryBuilderFee?: boolean;
   /**
    * True when this venue moves a resting trigger order's price in place (`move_trigger`, J-derivatives-32), the order
-   * unchanged if it refuses. A venue that declares none has its stops and targets moved from the position's exit orders.
+   * unchanged if it refuses. On a venue that declares none, svc-trade moves one by placing it anew, then cancelling the old.
    */
   readonly movesTriggersInPlace?: boolean;
   /** The most orders this venue cancels in one signed action (`cancel_orders`). None declared: one cancel per signature. */
   readonly cancelsPerAction?: number;
   /**
    * The venue's own scheduled cancel (`schedule_cancel`, J-cex-spot-07): declared, with the least time ahead it accepts a
-   * cancel time (`minLeadMs`). A venue that declares none offers no scheduled cancel, and the app says so.
+   * cancel time (`minLeadMs`) and, where the venue publishes one, the most times a day it fires one for an account
+   * (`firesPerDay`). A venue that declares none offers no scheduled cancel, and the app says so.
    */
-  readonly scheduledCancel?: { readonly minLeadMs: number };
+  readonly scheduledCancel?: { readonly minLeadMs: number; readonly firesPerDay?: number };
   /**
    * The position modes this venue offers (J-derivatives-05 #3): `one_way` holds one net position per contract, `hedge` a
    * long and a short side by side. A venue that declares none is read as one-way only (`positionModesOf`): a mode nobody
@@ -2277,6 +2341,19 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    */
   readonly tradesSignedBy?: VenueTradeSigner;
   readonly withdrawalAssets?: Readonly<Record<string, string>>;
+  /**
+   * The chain a withdrawal from this venue is paid on, to the person's own wallet (INTAFACED/intafaced#13178): where the
+   * venue's bridge or sender pays it, which can differ from the network the wallet signs on. A move that forwards what
+   * arrived to a pay-in on another chain is refused before anything is signed. A venue that declares none has no payout
+   * chain promised for it (`withdrawalChainOf` reads null).
+   */
+  readonly withdrawalChainId?: number;
+}
+
+/** The chain `venue` pays a withdrawal on, as it declares it; null when it declares none or what it declares is no chain id. */
+export function withdrawalChainOf(venue: Pick<UserVenueDescriptor, 'withdrawalChainId'>): number | null {
+  const id = venue.withdrawalChainId;
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
 export type VenueTradeSigner = 'owner_wallet' | 'session_key';
@@ -2303,6 +2380,38 @@ export function positionModesOf(venue: UserVenueDescriptor): readonly VenuePosit
 }
 
 /** The venue's scheduled cancel as it records it for one account: when it cancels, and what it last did. */
+/**
+ * The scheduled cancels signed for one account through svc-trade's door and the venue's answers, from svc-trade's store:
+ * kept across restarts and shared by every instance, unlike anything an adapter holds in memory.
+ */
+export interface SignedScheduledCancels {
+  /** A signed change whose answer is not known, with no answered change after it: the schedule is not known. */
+  readonly unanswered: boolean;
+  /** Each change the venue accepted, oldest first: when it was prepared, and the time it set (`null`: removed). */
+  readonly accepted: readonly { readonly preparedAt: Date; readonly cancelsAt: Date | null }[];
+}
+
+/**
+ * The record from each scheduled cancel signed for one account, oldest first: when it was prepared, its intent, and the
+ * venue's answer (`null`: none recorded yet, so it may have gone out). A later definite answer makes an earlier lost one
+ * moot, as the venue holds one schedule and the later change replaced it.
+ */
+export function signedScheduledCancelsOf(
+  sent: readonly { readonly preparedAt: Date; readonly intent: ScheduleCancelIntent; readonly outcome: VenueSubmitOutcome | null }[],
+): SignedScheduledCancels {
+  let unanswered = false;
+  const accepted: { preparedAt: Date; cancelsAt: Date | null }[] = [];
+  for (const { preparedAt, intent, outcome } of sent) {
+    if (!outcome?.definite) {
+      unanswered = true;
+      continue;
+    }
+    unanswered = false;
+    if (outcome.accepted) accepted.push({ preparedAt, cancelsAt: intent.time === null ? null : new Date(intent.time) });
+  }
+  return { unanswered, accepted };
+}
+
 export interface UserVenueScheduledCancel {
   /** When the venue cancels every open order of the account; `null` when nothing is scheduled. */
   readonly cancelsAt: Date | null;
@@ -2337,7 +2446,6 @@ export function isTestVenue(venue: UserVenueDescriptor): boolean {
 export interface UserVenue {
   readonly venue: UserVenueDescriptor;
 
-  // ── market reads, no account ───────────────────────────────────────────
   /** Markets this venue lists for this account and region. Throws `VenueRefusalError('venue_down')` when down. */
   markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>>;
 
@@ -2410,18 +2518,25 @@ export interface UserVenue {
   trades?(symbol: string, limit: number): Promise<AsOf<readonly VenuePrint[]>>;
 
   /**
+   * The same prints pushed as they happen: `listener` hears the newest now (oldest first, an empty list when none is
+   * held), then each new print once, until the returned stop is called. A refusal while watching is told to `onRefusal`
+   * and the watch keeps going; the next prints heard mean it is back. A venue with no push leaves this out.
+   */
+  watchTrades?(symbol: string, listener: VenueTradesListener): () => void;
+
+  /**
    * The newest `limit` candles of `symbol`'s own prints on `interval`, oldest first, no account (J-cex-spot-01 #5: the
    * desk's chart; J-charts-desk-01: the chart workbench). When `since` is given, only candles whose bucket starts at or
-   * after `since` are returned (at most the newest `limit` of those). Refuses `unknown_market` for a symbol it does not
+   * after `since` are returned (at most the newest `limit` of those). When `openBefore` is given, only candles that open before
+   * it: a chart dragged back reads its older candles a page at a time, and an empty answer is the venue's end. Refuses `unknown_market` for a symbol it does not
    * list. Optional, as `trades`.
    */
   candles?(
     symbol: string,
     interval: VenueCandleInterval,
-    query: number | { readonly limit: number; readonly since?: Date },
+    query: number | { readonly limit: number; readonly since?: Date; readonly openBefore?: Date },
   ): Promise<AsOf<readonly VenueCandle[]>>;
 
-  // ── signed actions ─────────────────────────────────────────────────────
   /**
    * Build the payload `signer` will sign for `intent`. Sends nothing.
    *
@@ -2461,7 +2576,6 @@ export interface UserVenue {
    */
   submit(prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome>;
 
-  // ── account reads, the venue's record ──────────────────────────────────
   balances(account: UserVenueAccount): Promise<AsOf<readonly UserVenueBalance[]>>;
   openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>>;
   /** `null` is a confirmed miss: the venue has no order with this client id. */
@@ -2512,9 +2626,11 @@ export interface UserVenue {
 
   /**
    * The venue's scheduled cancel for this account (J-cex-spot-07), as the venue records it. Present only on a venue whose
-   * descriptor declares `scheduledCancel`.
+   * descriptor declares `scheduledCancel`. `signed` is svc-trade's own record of the scheduled cancels signed for the
+   * account through its door: a venue that publishes no read of the schedule it holds answers from it, and without it
+   * says the schedule is not known; a venue that reads its own schedule ignores it.
    */
-  scheduledCancel?(account: UserVenueAccount): Promise<AsOf<UserVenueScheduledCancel>>;
+  scheduledCancel?(account: UserVenueAccount, signed?: SignedScheduledCancels): Promise<AsOf<UserVenueScheduledCancel>>;
   /**
    * The venue's published fee tiers, and with an account its tier, counted volume and rates as the venue reports them
    * (J-cex-spot-10 #2 #6). Absent on an adapter that does not read them; the door then refuses `not_offered`.
@@ -2631,9 +2747,7 @@ export function hasSubAccountReads(venue: UserVenue): venue is UserVenue & UserV
   return typeof v.subAccounts === 'function' && typeof v.transfer === 'function';
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // PURE GUARDS every implementation and every caller share
-// ════════════════════════════════════════════════════════════════════════════
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BUSINESS_KEY_RE = /^[a-z][a-z0-9.-]*:.+$/;
@@ -2713,6 +2827,18 @@ export function assertSignerMaySign(account: UserVenueAccount, signer: VenueSign
       throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'a transfer must be positive' });
     }
     assertBusinessKey(venueId, intent.moveKey, 'move key');
+  }
+  if (intent.kind === 'usd_send') {
+    if (typeof intent.destination !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(intent.destination)) {
+      throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'a send names the address of the account it goes to' });
+    }
+    if (intent.destination.toLowerCase() === account.owner.toLowerCase()) {
+      throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'a send goes to another account, not this one' });
+    }
+    if (typeof intent.amount !== 'bigint' || compare(intent.amount, ZERO) <= 0) {
+      throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'a send must be positive' });
+    }
+    assertBusinessKey(venueId, intent.sendKey, 'send key');
   }
   if (intent.kind === 'create_sub_account') assertBusinessKey(venueId, intent.subAccountKey, 'sub-account key');
   if (intent.kind === 'update_isolated_margin') {

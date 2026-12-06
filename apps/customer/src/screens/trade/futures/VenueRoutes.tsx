@@ -29,9 +29,14 @@ import {
   type RunAction,
 } from '../../../features/trade/venue/VenueKit';
 import { futuresRoutesCopy } from './routes-copy';
+import { BuilderFeeAmount, carriesBuilderFee } from '../../../features/trade/venue/VenueReview';
 import { approvalAtConfirm, approvalState } from './venue-routes-logic';
 import { useChecklistHold } from './PreTradeChecklist';
 import type { Checklist } from './pre-trade-checklist';
+import { useOpeningHolds } from './OpeningHolds';
+import type { ProjectedVenueTier } from './venue-risk-logic';
+import { DailyLossRefused, dailyLossRefusal } from '../../../features/trade/risk/DailyLossParts';
+import type { CountedDailyLoss } from '../../../features/trade/risk/daily-loss-source';
 
 /**
  * ROUTING OVER THE VENUES THE PERSON CAN SIGN FOR (J-derivatives-28). Shown only when the deployment has more than one
@@ -56,7 +61,7 @@ function useHealthText() {
       : t('Venue down since', { since: asOf(v.health.since), reason: v.health.reason ?? t('No reason given') });
 }
 
-export function useMarketVenues(owner: string, symbol: string, side: 'buy' | 'sell') {
+function useMarketVenues(owner: string, symbol: string, side: 'buy' | 'sell') {
   const venue = useVenueApi();
   return useVenueRead((signal) => venue.marketVenues(symbol, owner, side, signal), `routes:${owner}:${symbol}:${side}`, VENUE_POLL_MS);
 }
@@ -266,7 +271,7 @@ function VenueLeverage({
 /** "Why this venue", in words, from the router's reason and the figures it ranked on (J-derivatives-28 #2). */
 type RoutesT = ReturnType<typeof futuresRoutesCopy.useCopy>['t'];
 
-export function routeWhy(t: RoutesT, route: RoutePreview): string {
+function routeWhy(t: RoutesT, route: RoutePreview): string {
   const chosen = route.chosen;
   if (!chosen) return t('Why none');
   const next = route.others[0];
@@ -340,19 +345,25 @@ export function RoutedReview({
   route,
   intent,
   size,
+  rows,
   status,
   owner,
   run,
   resend,
   confirmLabel,
   checklist,
+  dailyLoss = null,
+  tier = null,
   onSent,
   onClose,
+  after,
 }: {
   title: string;
   route: RoutePreview;
   intent: OrderIntent;
   size?: ReactNode;
+  /** The order's own rows (its side, a limit's price, the stop and target typed), read from the order this review sends. */
+  rows?: ReactNode;
   status: VenueUp;
   owner: string;
   run: RunAction;
@@ -360,14 +371,23 @@ export function RoutedReview({
   confirmLabel: string;
   /** The person's pre-trade checklist: it holds an opening order at Confirm until every item is ticked. */
   checklist: Checklist;
+  /**
+   * The person's daily loss limit (J-derivatives-35): past an advisory limit an opening order waits at Confirm for the
+   * same "open it anyway" the single and split reviews ask; closes are never held.
+   */
+  dailyLoss?: CountedDailyLoss | null;
+  /** The margin tier this order moves into on the venue chosen (J-derivatives-02 #6): a tier that asks a confirm holds it. */
+  tier?: ProjectedVenueTier | null;
   onSent: (result: ActionResult) => void;
   onClose: () => void;
+  /** What follows the order once it is sent: the stop and target attached to it. */
+  after?: ReactNode;
 }) {
   const { t } = futuresRoutesCopy.useCopy();
   const venue = useVenueApi();
   const chosen = route.chosen;
   const p = chosen?.preview.value ?? null;
-  const carries = p ? !(p.builderFee.known && /^0(\.0+)?$/.test(p.builderFee.value.amount)) : false;
+  const carries = p ? carriesBuilderFee(p) : false;
   const approval = useVenueRead(
     (signal) => (chosen && carries ? venue.builderFeeApproval(owner, signal, chosen.venueId) : Promise.resolve(null)),
     `route-approval:${chosen?.venueId ?? ''}:${owner}`,
@@ -380,6 +400,14 @@ export function RoutedReview({
   const [approvalDraft] = useState(() => draftId());
   const [result, setResult] = useState<ActionResult | null>(null);
   const hold = useChecklistHold(checklist, intent);
+  const lossRefused = result?.kind === 'refused' ? dailyLossRefusal(result.code) : null;
+  const holds = useOpeningHolds({
+    symbol: intent.symbol,
+    reduceOnly: intent.reduceOnly,
+    tier,
+    leverageBps: p?.perpetual?.leverageBps ?? null,
+    dailyLoss,
+  });
   const fee = status.builder?.feeBps ?? null;
   const approvedAmount = approval.data && 'value' in approval.data ? approval.data.value : null;
   const approvalNow = approvalState(carries, fee, { approved: approvedAmount, failed: approval.failure !== null });
@@ -393,7 +421,7 @@ export function RoutedReview({
   }
 
   async function confirm() {
-    if (!chosen || busy) return;
+    if (!chosen || busy || holds.waits) return;
     // The checklist holds an opening order until every item is ticked: Confirm names the first one left, nothing is sent.
     if (hold.held()) return;
     setBusy(true);
@@ -475,6 +503,7 @@ export function RoutedReview({
                 </dd>
               </div>
               {size}
+              {rows}
               <div>
                 <dt>{t('Expected fill')}</dt>
                 <dd className="lt-num" data-line="route-fill">
@@ -499,14 +528,7 @@ export function RoutedReview({
               <div>
                 <dt>{t('Our builder fee')}</dt>
                 <dd className="lt-num" data-line="builder-fee">
-                  {!carries ? (
-                    t('Builder none spot buy')
-                  ) : (
-                    <>
-                      <Known value={p!.builderFee.known ? { known: true, value: p!.builderFee.value.amount } : { known: false }} />{' '}
-                      {p!.builderFee.known ? p!.builderFee.value.asset : ''}
-                    </>
-                  )}
+                  <BuilderFeeAmount preview={p!} />
                 </dd>
               </div>
               <div>
@@ -572,7 +594,7 @@ export function RoutedReview({
                 {t('Approval limit words', { venue: chosen.displayName, detail: approvalLimit(approving) ?? '' })}
               </p>
             ) : (
-              <OutcomeLine result={approving} owner={owner} venueId={chosen.venueId} />
+              <OutcomeLine result={approving} owner={owner} venueId={chosen.venueId} approval={{}} />
             )}
           </section>
         ) : null}
@@ -581,12 +603,14 @@ export function RoutedReview({
             {t('Declined words', { venue: chosen.displayName })}
           </p>
         ) : null}
+        {chosen ? holds.ticks : null}
         {chosen ? hold.ticks : null}
         {chosen ? (
           <Button
             tone="primary"
             disabled={
               busy ||
+              holds.waits ||
               step === 'approval' ||
               approvalNow === 'reading' ||
               (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed')
@@ -613,6 +637,8 @@ export function RoutedReview({
             {t('Sent to venue', { venue: chosen.displayName, ref: filled.venueRef ?? filled.order?.venueOrderId ?? t('Not known') })}
           </p>
         ) : null}
+        {lossRefused ? <DailyLossRefused view={dailyLoss} code={lossRefused} /> : null}
+        {after}
       </div>
     </Sheet>
   );

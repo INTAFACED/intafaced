@@ -94,7 +94,7 @@ import { MARKET_LISTING_PIN_IEEE, MARKET_LISTING_PIN_UNSET, MARKET_LISTING_SET_U
 /**
  * THE VENDOR LIFECYCLE ROUTER — Stage 3 (§8.7, `market.vendors`).
  *
- * ── WHY THE SCHEMAS STILL LIVE HERE AND NOT IN `packages/contracts` ────────
+ * ── WHY THE SCHEMAS STILL LIVE HERE AND NOT IN `packages/contracts`
  *
  * §15.2 required a contracts PR first for CROSS-SERVICE work, and Stage 1's
  * comment here predicted that Stage 2's stake read would earn one. On building
@@ -126,7 +126,7 @@ import { MARKET_LISTING_PIN_IEEE, MARKET_LISTING_PIN_UNSET, MARKET_LISTING_SET_U
  * platform does not sell into. Their authority comes from `market:ops`, which is
  * never on a user session (packages/auth WITHHELD_FROM_SESSION).
  *
- * ── AND WHY STAGE 3's TWO READS CARRY NEITHER ──────────────────────────────
+ * ── AND WHY STAGE 3's TWO READS CARRY NEITHER
  *
  * `profile` and `listed` are `publicProcedure`: no scope, no jurisdiction guard,
  * and genuinely reachable unauthenticated — svc-edge forwards a request with no
@@ -675,8 +675,6 @@ export function createMarketRouter(
           mapError(err);
         }
       }),
-
-    // ── market.commerce ──────────────────────────────────────────────────────
 
     /**
      * Whether this deployment has a house commission rate. Blank config is the

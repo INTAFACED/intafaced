@@ -1,9 +1,7 @@
 /**
  * THE PARTIAL-LIQUIDATION LADDER FOR ISOLATED PERPS.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT WAS MISSING, AND WHY IT MATTERED
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * The tracker row `trade.futures` reads "Perps: isolated margin, funding,
  * partial-liquidation ladder". Two of those three were built. The third was not:
@@ -25,9 +23,7 @@
  * tranche sizing, `maxTrancheBps`, and a target that a liquidation restores TO
  * rather than stopping AT. This file is that adoption, in perp terms.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE ONE PIECE OF PERP ALGEBRA THAT IS NOT OBVIOUS
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * On a loan, selling collateral RAISES the borrower's health because it retires
  * debt. On an isolated perp it does not, and a design that assumes it does will
@@ -60,9 +56,7 @@
  *      bankruptcy, it is a full close, and the shortfall is the insurance fund's
  *      — the arithmetic says so rather than a special case asserting it.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHICH WAY EACH FIGURE ROUNDS, AND WHO PAYS FOR IT
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * Lifted deliberately from `loans/risk.ts`, because the argument is the same one
  * and a second, differently-rounded copy of it would be a defect:
@@ -88,9 +82,7 @@
  * comparison that flips is at the boundary and the boundary is where every
  * liquidation happens.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT THIS FILE STILL DOES NOT DO
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * · It does not deliver a margin call, and therefore it does not run a grace
  *   clock. The ADR is explicit that "a margin call that cannot be delivered is
@@ -134,8 +126,6 @@ export class FuturesLadderError extends Error {
 
 export const LADDER_POLICY_INCOHERENT = 'trade.ladder_policy_incoherent';
 export const DEPTH_UNKNOWN = 'trade.depth_unknown';
-
-// ── C15: margin-call delivery before grace / seizure ─────────────────────────
 
 /**
  * C15 / ADR done bar 6: "A margin call with no transport does not start a grace
@@ -186,8 +176,6 @@ export function mayLiquidateFromExpiredMarginCallGrace(input: {
   if (input.graceExpiresAt == null) return false;
   return input.now.getTime() >= input.graceExpiresAt.getTime();
 }
-
-// ── The depth-referenced tier table ──────────────────────────────────────────
 
 /**
  * One rung of the maintenance table.
@@ -338,8 +326,6 @@ export function maintenanceBpsFor(notional: Amount, depthNotional: Amount, polic
   /* c8 ignore next */
   return policy.tiers[policy.tiers.length - 1]!.maintenanceBps;
 }
-
-// ── The rung ─────────────────────────────────────────────────────────────────
 
 export interface LadderInput {
   readonly position: LiquidationPosition;
@@ -505,7 +491,7 @@ export function planLadderRung(input: LadderInput): LadderRung {
  * direction still costs the trader real money: an over-sized rung sells a
  * position that did not need selling, and there is no posting that gives it back.
  *
- * ── WHY THIS IS NOT ONE DIVISION ────────────────────────────────────────────
+ * ── WHY THIS IS NOT ONE DIVISION
  *
  * Within a single maintenance tier the condition is linear. Keep `k`, and since
  * equity does not move (see the header) the whole constraint is on the
@@ -522,7 +508,7 @@ export function planLadderRung(input: LadderInput): LadderRung {
  * tier over-closes — on the counterexample the property found, by about 0.2% of
  * the position, silently and every time.
  *
- * ── THE SEARCH, AND WHY IT IS EXACT ─────────────────────────────────────────
+ * ── THE SEARCH, AND WHY IT IS EXACT
  *
  * The requirement is NON-DECREASING in `k`, all the way across the tier table:
  * notional rises with `k`, `maintenanceBpsFor` never falls as notional rises
@@ -583,8 +569,6 @@ export function healthRatioBps(equity: Amount, maintenanceRequired: Amount): num
   const bps = (equity * BPS_BIG) / maintenanceRequired;
   return bps > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(bps);
 }
-
-// ── Rung → ledger door calls ──────────────────────────────────────────────────
 
 export interface LadderPlan {
   readonly liquidate: true;

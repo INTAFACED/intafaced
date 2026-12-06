@@ -372,8 +372,6 @@ app.get<{ Params: { userId: string } }>('/internal/reputation/:userId', async (r
   return reputationOnPublicDoor(snapshot, programmeVouch(record?.status, true));
 });
 
-// ── The sweeps ───────────────────────────────────────────────────────────────
-
 async function sweep(): Promise<SweepPassHanded | null> {
   try {
     const settled = await p2p.sweepSettlements(100);

@@ -59,7 +59,7 @@
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
@@ -77,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -140,86 +140,111 @@
 </button>
 </div>
 </header>
-<ul class="lt-rows">
-<li>
-<article class="lt-stack">
-<header class="lt-title-row">
+<table class="lt-table" data-mode="simple">
+<caption class="lt-sr">Your spaces</caption>
+<thead>
+<tr>
+<th scope="col" data-align="start">Space</th>
+<th scope="col" data-align="end">Balance</th>
+<th scope="col" data-align="end">Target</th>
+<th scope="col" data-align="start">Lock</th>
+<th scope="col" data-align="start">Reference</th>
+<th scope="col" data-align="end">Actions</th>
+</tr>
+</thead>
+<tbody>
+<tr data-testid="money-space" data-space="s0" data-row="">
+<td data-label="Space" data-align="start">
+<bdi>
 <div class="lt-lines">
-<h3>Main</h3>
-<p class="lt-hint">USDT · Primary · included in your account balances</p>
+<strong>Main</strong>
+<span class="lt-hint">USDT · Primary · included in your account balances</span>
 </div>
-<strong class="lt-mono lt-nowrap">3,800.00 USDT</strong>
-</header>
-<dl class="lt-kv">
-<div>
-<dt>
-<span lang="en" dir="ltr" data-i18n="customer.money.rooms.target">Target</span>
-</dt>
-<dd>
+</bdi>
+</td>
+<td data-label="Balance" data-align="end">
+<bdi>
+<span class="lt-mono lt-nowrap">3,800.00 USDT</span>
+</bdi>
+</td>
+<td data-label="Target" data-align="end">
+<bdi>
+<div class="lt-lines">
+<span class="lt-mono">
 <span lang="en" dir="ltr" data-i18n="customer.money.space.noGoal">No savings target</span>
-</dd>
+</span>
 </div>
-<div>
-<dt>
-<span lang="en" dir="ltr" data-i18n="customer.money.rooms.bank.lock">Lock</span>
-</dt>
-<dd>None</dd>
+</bdi>
+</td>
+<td data-label="Lock" data-align="start">
+<bdi>
+<div class="lt-lines">
+<span class="lt-mono lt-nowrap">None</span>
+<dl class="lt-kv">
+</dl>
 </div>
-<div>
-<dt>
-<span lang="en" dir="ltr" data-i18n="customer.money.rooms.space.reference">Reference</span>
-</dt>
-<dd>
+</bdi>
+</td>
+<td data-label="Reference" data-align="start">
+<bdi>
 <details>
 <summary>Details</summary>
 <span lang="zxx">s0</span>
 </details>
-</dd>
-</div>
-</dl>
+</bdi>
+</td>
+<td data-label="Actions" data-align="end">
+<bdi>
 <div class="lt-actions">
 <a class="lt-button lt-button-secondary" href="/bank/transfers?from=s0">
 <span lang="en" dir="ltr" data-i18n="customer.money.rooms.transfer">Transfer</span>
 </a>
 </div>
-</article>
-</li>
-<li>
-<article class="lt-stack">
-<header class="lt-title-row">
+</bdi>
+</td>
+</tr>
+<tr data-testid="money-space" data-space="s1" data-row="">
+<td data-label="Space" data-align="start">
+<bdi>
 <div class="lt-lines">
-<h3>Rent</h3>
-<p class="lt-hint">USDT · Space</p>
+<strong>Rent</strong>
+<span class="lt-hint">USDT · Space</span>
 </div>
-<strong class="lt-mono lt-nowrap">300.00 USDT</strong>
-</header>
-<dl class="lt-kv">
-<div>
-<dt>
-<span lang="en" dir="ltr" data-i18n="customer.money.rooms.target">Target</span>
-</dt>
-<dd>
+</bdi>
+</td>
+<td data-label="Balance" data-align="end">
+<bdi>
+<span class="lt-mono lt-nowrap">300.00 USDT</span>
+</bdi>
+</td>
+<td data-label="Target" data-align="end">
+<bdi>
+<div class="lt-lines">
+<span class="lt-mono">
 <span lang="en" dir="ltr" data-i18n="customer.money.space.noGoal">No savings target</span>
-</dd>
+</span>
 </div>
-<div>
-<dt>
-<span lang="en" dir="ltr" data-i18n="customer.money.rooms.bank.lock">Lock</span>
-</dt>
-<dd>None</dd>
+</bdi>
+</td>
+<td data-label="Lock" data-align="start">
+<bdi>
+<div class="lt-lines">
+<span class="lt-mono lt-nowrap">None</span>
+<dl class="lt-kv">
+</dl>
 </div>
-<div>
-<dt>
-<span lang="en" dir="ltr" data-i18n="customer.money.rooms.space.reference">Reference</span>
-</dt>
-<dd>
+</bdi>
+</td>
+<td data-label="Reference" data-align="start">
+<bdi>
 <details>
 <summary>Details</summary>
 <span lang="zxx">s1</span>
 </details>
-</dd>
-</div>
-</dl>
+</bdi>
+</td>
+<td data-label="Actions" data-align="end">
+<bdi>
 <div class="lt-actions">
 <a class="lt-button lt-button-secondary" href="/bank/transfers?from=s1">
 <span lang="en" dir="ltr" data-i18n="customer.money.rooms.transfer">Transfer</span>
@@ -231,44 +256,51 @@
 <span lang="en" dir="ltr" data-i18n="customer.money.rooms.archive.label">Archive label</span>
 </button>
 </div>
-</article>
-</li>
-<li>
-<article class="lt-stack">
-<header class="lt-title-row">
+</bdi>
+</td>
+</tr>
+<tr data-testid="money-space" data-space="s2" data-row="">
+<td data-label="Space" data-align="start">
+<bdi>
 <div class="lt-lines">
-<h3>Long term</h3>
-<p class="lt-hint">BTC · Space</p>
+<strong>Long term</strong>
+<span class="lt-hint">BTC · Space</span>
 </div>
-<strong class="lt-mono lt-nowrap">0.04 BTC</strong>
-</header>
-<dl class="lt-kv">
-<div>
-<dt>
-<span lang="en" dir="ltr" data-i18n="customer.money.rooms.target">Target</span>
-</dt>
-<dd>
+</bdi>
+</td>
+<td data-label="Balance" data-align="end">
+<bdi>
+<span class="lt-mono lt-nowrap">0.04 BTC</span>
+</bdi>
+</td>
+<td data-label="Target" data-align="end">
+<bdi>
+<div class="lt-lines">
+<span class="lt-mono">
 <span lang="en" dir="ltr" data-i18n="customer.money.space.noGoal">No savings target</span>
-</dd>
+</span>
 </div>
-<div>
-<dt>
-<span lang="en" dir="ltr" data-i18n="customer.money.rooms.bank.lock">Lock</span>
-</dt>
-<dd>None</dd>
+</bdi>
+</td>
+<td data-label="Lock" data-align="start">
+<bdi>
+<div class="lt-lines">
+<span class="lt-mono lt-nowrap">None</span>
+<dl class="lt-kv">
+</dl>
 </div>
-<div>
-<dt>
-<span lang="en" dir="ltr" data-i18n="customer.money.rooms.space.reference">Reference</span>
-</dt>
-<dd>
+</bdi>
+</td>
+<td data-label="Reference" data-align="start">
+<bdi>
 <details>
 <summary>Details</summary>
 <span lang="zxx">s2</span>
 </details>
-</dd>
-</div>
-</dl>
+</bdi>
+</td>
+<td data-label="Actions" data-align="end">
+<bdi>
 <div class="lt-actions">
 <a class="lt-button lt-button-secondary" href="/bank/transfers?from=s2">
 <span lang="en" dir="ltr" data-i18n="customer.money.rooms.transfer">Transfer</span>
@@ -280,9 +312,11 @@
 <span lang="en" dir="ltr" data-i18n="customer.money.rooms.archive.label">Archive label</span>
 </button>
 </div>
-</article>
-</li>
-</ul>
+</bdi>
+</td>
+</tr>
+</tbody>
+</table>
 </section>
 </div>
 </section>

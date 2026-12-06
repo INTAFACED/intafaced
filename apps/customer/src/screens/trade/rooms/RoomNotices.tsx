@@ -3,7 +3,7 @@
  * request, and a freshness chip. Status is a shape plus a word, never colour alone.
  */
 import type { ReactNode } from 'react';
-import { Button, StateBlock, formatAsOf } from '@intafaced/ui/lit';
+import { Button, StateBlock } from '@intafaced/ui/lit';
 import { FreshnessChip } from '@intafaced/ui/lit/templates';
 import type { Words } from './refusals';
 import { VerifyFirstNote } from '../../../shared/verify-first';
@@ -31,10 +31,6 @@ export function Freshness({ asOf, refused = false, now }: { asOf: number | null;
   return <FreshnessChip asOf={asOf} refused={refused} staleAfterMs={STALE_AFTER_MS} now={now} showAsOf={asOf !== null} />;
 }
 
-export function asOfText(asOf: number | null): string {
-  return asOf === null ? 'not read' : (formatAsOf(asOf) ?? 'unknown');
-}
-
 /**
  * What happened to the last write, and the note of any request still unconfirmed. `onCheck` re-reads the original from
  * the service; the room decides what "the original" is. Nothing here sends anything.
@@ -54,27 +50,27 @@ export function WriteNotice({
   const pendingId = note.state === 'pending' ? note.pending.id : outcome.kind === 'uncertain' ? outcome.id : null;
   return (
     <div className="lt-stack" aria-live="polite">
-      {outcome.kind === 'done' && done ? <p className="m-0 text-sm text-fg">{done}</p> : null}
+      {outcome.kind === 'done' && done ? <p className="lt-text lt-small">{done}</p> : null}
       {outcome.kind === 'refused' ? <Refusal words={outcome.words} size="inline" /> : null}
       {outcome.kind === 'blocked' ? (
-        <p role="alert" className="m-0 text-sm text-warn">
+        <p role="alert" className="lt-note lt-note-warn">
           {BLOCK_WORDS[outcome.reason]}
         </p>
       ) : null}
       {outcome.kind === 'uncertain' ? (
-        <p role="alert" className="m-0 text-sm text-warn">
+        <p role="alert" className="lt-note lt-note-warn">
           {outcome.words.title}. {outcome.words.body}
         </p>
       ) : null}
       {note.state === 'unreadable' ? (
-        <p role="alert" className="m-0 text-sm text-warn">
+        <p role="alert" className="lt-note lt-note-warn">
           {BLOCK_WORDS.unreadable}
         </p>
       ) : null}
       {pendingId ? (
-        <div className="flex flex-wrap items-center gap-3 text-sm text-fg-2">
+        <div className="lt-note flex flex-wrap items-center gap-3">
           <span>
-            Unconfirmed request <span className="font-mono text-fg">{pendingId}</span>. New requests stay locked until it is checked.
+            Unconfirmed request <span className="lt-mono">{pendingId}</span>. New requests stay locked until it is checked.
           </span>
           {onCheck ? (
             <Button size="sm" onClick={() => onCheck(pendingId)}>

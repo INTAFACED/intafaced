@@ -5,6 +5,7 @@ import { act, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useSearchKey } from './trading-keys';
+import { savePreferences } from '../../../shared/preferences';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -62,6 +63,30 @@ describe("the desk's / key", () => {
     window.removeEventListener('keydown', appBar);
   });
 
+  it('Ctrl or ⌘ with K puts focus in the same market search, from a field too, as the menu\'s "Search markets, Ctrl K" says (#13365)', () => {
+    act(() => root.render(<Desk chart />));
+    for (const init of [
+      { key: 'k', ctrlKey: true },
+      { key: 'K', metaKey: true },
+      { key: 'k', metaKey: true },
+    ]) {
+      named('Note').focus();
+      const e = press(named('Note'), init);
+      expect(e.defaultPrevented, JSON.stringify(init)).toBe(true);
+      expect(document.activeElement, JSON.stringify(init)).toBe(named('Chart search'));
+    }
+    named('Note').focus();
+    expect(press(named('Note'), { key: 'k' }).defaultPrevented).toBe(false);
+    expect(press(named('Note'), { key: 'k', ctrlKey: true, altKey: true }).defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(named('Note'));
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    document.body.append(dialog);
+    expect(press(named('Note'), { key: 'k', ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(named('Note'));
+    dialog.remove();
+  });
+
   it('typed inside a field it is a slash, and with a modifier or a dialog open it does nothing', () => {
     act(() => root.render(<Desk chart />));
     named('Note').focus();
@@ -75,5 +100,21 @@ describe("the desk's / key", () => {
     expect(press(document.body).defaultPrevented).toBe(false);
     expect(document.activeElement).not.toBe(named('Chart search'));
     dialog.remove();
+  });
+
+  it("with the desk's keys switched off, neither / nor Ctrl or ⌘ K moves to the search (#12966)", () => {
+    act(() => root.render(<Desk chart />));
+    savePreferences({ deskKeys: false });
+    try {
+      expect(press(document.body).defaultPrevented).toBe(false);
+      for (const chord of [{ ctrlKey: true }, { metaKey: true }])
+        expect(press(document.body, { key: 'k', code: 'KeyK', ...chord }).defaultPrevented).toBe(false);
+      expect(document.activeElement).not.toBe(named('Chart search'));
+    } finally {
+      savePreferences({ deskKeys: true });
+    }
+    // On again, Ctrl K moves there.
+    expect(press(document.body, { key: 'k', code: 'KeyK', ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(named('Chart search'));
   });
 });

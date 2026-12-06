@@ -3,18 +3,18 @@
  * the person has put the list away. Pure logic: the screen reads the real answers (identity, security, the venue's
  * figures for the person's trading account, activity, alerts) and hands them in; nothing here calls a service.
  */
+import { isHiddenPath } from './deps';
 import { HOME_LINKS } from './links';
 
-export type StepId = 'register' | 'verify' | 'secure' | 'deposit' | 'trade' | 'alert';
+export type StepId = 'register' | 'secure' | 'deposit' | 'trade' | 'alert';
 
 /**
  * done      the real data says so
  * todo      the real data says not yet
- * review    started and waiting on us (verification submitted, not yet decided)
  * checking  the answer has not arrived yet
  * unknown   the answer could not be read; never shown as done
  */
-export type StepStatus = 'done' | 'todo' | 'review' | 'checking' | 'unknown';
+export type StepStatus = 'done' | 'todo' | 'checking' | 'unknown';
 
 export interface Step {
   id: StepId;
@@ -23,13 +23,7 @@ export interface Step {
   href: string;
 }
 
-export const STEP_ORDER: readonly StepId[] = ['register', 'verify', 'secure', 'deposit', 'trade', 'alert'];
-
-/** Verification: a held level above "none" is done; a submitted record still pending is "in review". */
-export function verificationStatus(answer: { tier: string; records: ReadonlyArray<{ status: string }> }): StepStatus {
-  if (answer.tier !== 'none') return 'done';
-  return answer.records.some((record) => record.status === 'pending') ? 'review' : 'todo';
-}
+export const STEP_ORDER: readonly StepId[] = ['register', 'secure', 'deposit', 'trade', 'alert'];
 
 /** Security: one passkey is enough. An authenticator app cannot be read from here (see the PR notes). */
 export const securityStatus = (passkeys: number): StepStatus => (passkeys > 0 ? 'done' : 'todo');
@@ -98,9 +92,8 @@ export function tradeStatus(history: EverRead, venue: VenueTrades): StepStatus {
 export function buildSteps(statuses: Record<StepId, StepStatus>): Step[] {
   const hrefs: Record<StepId, string> = {
     register: HOME_LINKS.account,
-    verify: HOME_LINKS.verification,
     secure: HOME_LINKS.security,
-    deposit: HOME_LINKS.deposit,
+    deposit: isHiddenPath(HOME_LINKS.deposit) ? HOME_LINKS.fundVenue : HOME_LINKS.deposit,
     trade: HOME_LINKS.firstTrade,
     alert: HOME_LINKS.priceAlert,
   };
@@ -125,8 +118,6 @@ export function progress(steps: readonly Step[]): Progress {
     settled: steps.every((step) => step.status !== 'checking'),
   };
 }
-
-// --- Putting the list away ---------------------------------------------------------------------------------------
 
 export const dismissKey = (userId: string): string => `intafaced.customer.home.started.v1:${userId}`;
 

@@ -196,8 +196,8 @@ function sameTotals(before: ReadonlyMap<string, Amount>, balances: readonly User
 }
 
 /**
- * The venue's credits from outside, or null when it reads none: a venue that refuses the read `not_offered` (Hyperliquid's
- * test network) reads none, and its changes are named by fills or published as `other`. Once a venue answers `not_offered`,
+ * The venue's credits from outside, or null when it reads none: a venue that refuses the read `not_offered` (one that
+ * publishes no arrivals) reads none, and its changes are named by fills or published as `other`. Once a venue answers `not_offered`,
  * `noArrivalsVenues` remembers it so subsequent balance changes do not re-ask that venue forever.
  */
 async function readArrivals(

@@ -8,10 +8,12 @@ import {
   policyGaps,
   ticketBlock,
   ticketCost,
+  utcCalendarDaysUntil,
   timeLeft,
   UNLIMITED,
   type BlockInput,
   type Leg,
+  paperUse,
 } from './model';
 
 const leg = (side: Leg['side'], right: Leg['right'], strike: string, premium: string, qty = '1'): Leg => ({
@@ -214,6 +216,21 @@ describe('policy gaps and time left', () => {
   });
 });
 
+describe('days left to an expiry day', () => {
+  it('counts whole UTC days: today 0, then 1 and 3, and moves on at midnight UTC', () => {
+    const now = Date.parse('2026-12-01T10:00:00Z');
+    expect(utcCalendarDaysUntil('2026-12-01', now)).toBe(0);
+    expect(utcCalendarDaysUntil('2026-12-02', now)).toBe(1);
+    expect(utcCalendarDaysUntil('2026-12-04', now)).toBe(3);
+    const lastMinute = Date.parse('2026-12-01T23:59:00Z');
+    expect(utcCalendarDaysUntil('2026-12-01', lastMinute)).toBe(0);
+    expect(utcCalendarDaysUntil('2026-12-02', lastMinute)).toBe(1);
+    expect(utcCalendarDaysUntil('2026-12-02', lastMinute + 60_000)).toBe(0);
+    expect(utcCalendarDaysUntil('2026-11-30', now)).toBe(-1);
+    expect(utcCalendarDaysUntil('nonsense', now)).toBeNull();
+  });
+});
+
 describe('chart geometry', () => {
   it('maps the payoff into whole-number chart units with profit up', () => {
     const a = analyse([leg('buy', 'call', '100', '5')])!;
@@ -229,5 +246,31 @@ describe('chart geometry', () => {
 
   it('is null with fewer than two points', () => {
     expect(chartGeometry([])).toBeNull();
+  });
+});
+
+describe('paperUse: a paper order against the paper options balance (#13806)', () => {
+  const base = { buyingPower: '800', side: 'buy' as const, price: '500', size: '1', contractSize: '0.1' };
+  it('a buy uses its cost, price × size × contract size, and leaves the rest', () => {
+    expect(paperUse({ ...base, size: '2' })).toEqual({ buyingPower: '800', use: '100', after: '700', total: '100', short: false });
+  });
+  it('a buy that costs more than the buying power is short; one that costs exactly it is not', () => {
+    expect(paperUse({ ...base, size: '17' })?.short).toBe(true);
+    expect(paperUse({ ...base, size: '16' })).toMatchObject({ use: '800', after: '0', short: false });
+  });
+  it('a sell uses none of it: it closes contracts held and brings its price in', () => {
+    expect(paperUse({ ...base, side: 'sell', buyingPower: '0' })).toEqual({
+      buyingPower: '0',
+      use: '0',
+      after: '0',
+      total: '50',
+      short: false,
+    });
+  });
+  it('nothing until size, price and contract size are usable numbers', () => {
+    expect(paperUse({ ...base, size: '' })).toBeNull();
+    expect(paperUse({ ...base, price: '' })).toBeNull();
+    expect(paperUse({ ...base, contractSize: '' })).toBeNull();
+    expect(paperUse({ ...base, price: '-1' })).toBeNull();
   });
 });

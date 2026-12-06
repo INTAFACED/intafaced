@@ -45,20 +45,13 @@ import {
 } from '@intafaced/contracts/trade-rfq-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { callAs } from '../../../shared/api';
-import { TRADE_OPTIONS_CATALOGUE, TRADE_OPTIONS_POLICY } from '@intafaced/contracts/trade-options-procedures';
+import {
+  TRADE_OPTIONS_CATALOGUE,
+  TRADE_OPTIONS_PAPER_ACCOUNT,
+  TRADE_OPTIONS_PAPER_POSITIONS,
+  TRADE_OPTIONS_POLICY,
+} from '@intafaced/contracts/trade-options-procedures';
 
-export { otcFillSchema, otcQuoteSchema };
-export {
-  algoListSchema,
-  algoPolicySchema,
-  deskStatusSchema,
-  rfqBoardSchema,
-  optionsPolicySchema,
-  greeksSchema,
-  batchItemSchema,
-  batchSchema,
-  icebergAnswerSchema,
-} from '@intafaced/contracts/trade-rooms';
 export type {
   AlgoResult,
   AlgoListPage,
@@ -74,10 +67,14 @@ export type {
 
 /** One contract's figures. An unpublished figure is null; `test` marks illustrative ones. */
 export type OptionQuote = ProcedureOutput<typeof TRADE_OPTIONS_CATALOGUE>['rows'][number];
+/** The caller's paper options balance (paper figures only, never a real balance). */
+export type PaperOptionsAccount = ProcedureOutput<typeof TRADE_OPTIONS_PAPER_ACCOUNT>;
+/** One paper option position, open or settled at expiry. */
+export type PaperOptionPosition = ProcedureOutput<typeof TRADE_OPTIONS_PAPER_POSITIONS>[number];
 export type PovBasis = 'traded_volume' | 'opposite_liquidity';
 
 /** Schedules the room lists at a time. The service refuses a list read without a limit. */
-export const ALGO_LIST_PAGE = 50;
+const ALGO_LIST_PAGE = 50;
 /** A schedule as `algo.createTwap` answers it; `algo.get` also sends its children and planned slice sizes. */
 export type AlgoParent = ProcedureOutput<typeof TRADE_ALGO_CREATE_TWAP> &
   Partial<Pick<ProcedureOutput<typeof TRADE_ALGO_GET>, 'children' | 'plannedSliceQtys'>>;
@@ -189,6 +186,8 @@ export function createRoomApi(api: ApiClient) {
     optionsCatalogue: (underlying: string, signal?: AbortSignal) =>
       api.call(TRADE_OPTIONS_CATALOGUE, { underlying, limit: 500 }, { signal }),
     optionsPolicy: (signal?: AbortSignal) => callAs(api, TRADE_OPTIONS_POLICY, undefined, optionsPolicySchema, { signal }),
+    paperOptionsAccount: (signal?: AbortSignal) => api.call(TRADE_OPTIONS_PAPER_ACCOUNT, undefined, { signal }),
+    paperOptionsPositions: (signal?: AbortSignal) => api.call(TRADE_OPTIONS_PAPER_POSITIONS, undefined, { signal }),
     markets: (signal?: AbortSignal) => api.rest('/markets', z.array(listedMarketSchema), { query: { limit: 500 }, signal }),
     greeks: (input: GreeksInput, signal?: AbortSignal) =>
       api.rest('/greeks/what-if', greeksSchema, { method: 'POST', body: input, signal }),

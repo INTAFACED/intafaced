@@ -6,6 +6,7 @@ export const venueCopy = defineCopy('trade.venue', {
   TEST: 'TEST',
   'Venue TEST note': 'Every figure here is a TEST figure from a TEST venue.',
   'Not known': 'not known',
+  'Liquidation none': 'none at this size: your account’s money covers it',
   'As of': 'As of {time}',
   Venue: 'Venue',
   'Trading mode': 'Trading mode',
@@ -14,6 +15,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Fee bps': '{bps} bps',
   'Fee line spot': 'Fees on {symbol}: maker {maker}, taker {taker} (the venue’s); our builder fee on a sell: {builder}; a buy carries none',
   'Builder fee blank spot': 'not published, so no sell can be placed',
+  Reconnecting: 'Reconnecting to the trading service. This opens when it answers.',
 
   // Wallet
   'Your wallet': 'Your wallet',
@@ -35,10 +37,10 @@ export const venueCopy = defineCopy('trade.venue', {
   'Venue unavailable': 'The venue is not answering: {detail}',
   'Venue refused': '{detail}',
   'Read failed': 'Couldn’t read the venue: {detail}',
+  'Read held': 'Reading the venue again in a moment…',
   'Read stale': 'The venue hasn’t answered for a while, so its figures are hidden until it does.',
   'Reading markets': 'Reading the venue’s markets…',
 
-  // Balances
   Balances: 'Venue balances',
   Asset: 'Asset',
   Free: 'Free',
@@ -48,6 +50,8 @@ export const venueCopy = defineCopy('trade.venue', {
 
   // Orders and history
   'Open orders': 'Open orders',
+  'Finished orders': 'Finished orders',
+  Perpetual: 'Perpetual',
   'Trade history': 'Trade history',
   Positions: 'Positions',
   Market: 'Market',
@@ -70,8 +74,8 @@ export const venueCopy = defineCopy('trade.venue', {
   'Cancel again': 'Cancel again',
   'No open orders': 'No open orders on the venue.',
   'No fills': 'No fills on the venue.',
-  'Order of fills': '{type} order · {count} fills',
-  'Order of fills no type': 'One order · {count} fills',
+  'Order of fills': { one: '{type} order · {count} fill', other: '{type} order · {count} fills' },
+  'Order of fills no type': { one: 'One order · {count} fill', other: 'One order · {count} fills' },
   'Average price': 'Average price',
   status_open: 'Open',
   status_partially_filled: 'Partly filled',
@@ -79,6 +83,7 @@ export const venueCopy = defineCopy('trade.venue', {
   status_canceled: 'Cancelled',
   status_rejected: 'Rejected',
   status_expired: 'Expired',
+  'Status part filled': 'Part filled: {unfilled} not filled, cancelled',
   side_buy: 'Buy',
   side_sell: 'Sell',
   side_long: 'Long',
@@ -122,11 +127,14 @@ export const venueCopy = defineCopy('trade.venue', {
   'Builder approved': 'Signed, up to {bps} bps',
   'Builder approval not needed': 'Not needed: this order carries no builder fee',
   'Builder none spot buy': 'None: the venue charges no builder fee on a spot buy',
+  'Builder none no fill': 'None: at this price the order would fill nothing now',
   'Builder fee discount': 'Builder fee discount',
   'Builder discount coupon': 'Coupon {code}: {pct}% off our builder fee, never the venue’s',
   'Builder discount rank': 'Your rank: {pct}% off our builder fee, never the venue’s',
   'Builder not approved': 'Not signed: your wallet signs an approval of up to {bps} bps before the order',
   'Approve in wallet': 'Approve our builder fee in your wallet',
+  'Approve our fee': 'Approve our fee',
+  'Order placed': 'Order placed.',
   'Confirm and sign': 'Confirm and sign',
   'Close review': 'Back',
   'Waiting wallet': 'Waiting for your wallet…',
@@ -134,12 +142,18 @@ export const venueCopy = defineCopy('trade.venue', {
   'Outcome open': 'Open on the venue.',
   'Outcome filled': 'Filled on the venue.',
   'Outcome partly': 'Partly filled on the venue.',
+  'Outcome part filled': 'Filled {filled} of {amount} on the venue. The other {unfilled} did not fill and is cancelled.',
   'Outcome cancelled': 'Cancelled on the venue; its lock is released.',
   'Outcome done': 'The venue accepted it.',
+  'Outcome fee approved': 'Our builder fee is approved. Your order is not sent: press {confirm} to send it.',
+  'Outcome fee approved plain': 'Our builder fee is approved. Your order is not sent.',
+  'Outcome fee refused': 'The venue refused the builder fee approval: {detail}. Your order is not sent.',
   'Outcome refused': 'The venue refused it: {detail}',
   'Outcome id conflict':
     'Refused before your wallet was asked: this client order id was already used for a different order. That order is untouched; nothing was signed or sent.',
   'Outcome unknown': 'Not known: the venue gave no definite answer. It is being read back by its client id; nothing is sent again.',
+  'Outcome unknown cancel':
+    'Not known: the venue gave no definite answer to the cancel. Press again to send a new cancel; a cancel sent twice finds the order gone.',
   'Outcome rejected wallet': 'You cancelled in your wallet. Nothing was signed or sent.',
   'Outcome wallet failed': '{message}',
   'Outcome step up': 'Refused before your wallet was asked: {detail}',
@@ -158,7 +172,6 @@ export const venueCopy = defineCopy('trade.venue', {
   'Enter amount': 'Enter an amount.',
   'Enter price': 'Enter a price.',
 
-  // Withdraw
   Withdraw: 'Withdraw to your wallet',
   'Withdraw amount': 'Amount to withdraw',
   'Withdraw asset': 'Asset',
@@ -181,6 +194,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Sub-accounts why':
     'A sub-account is a second account on the venue under your same wallet. Moving coins between your accounts is not a sale: each coin keeps its acquired date and cost.',
   'Sub-accounts not offered': 'This venue offers no sub-accounts: {detail}',
+  'Sub-accounts not published': 'This venue offers no sub-accounts.',
   'No sub-accounts': 'You have no sub-accounts on this venue.',
   'Sub-account name': 'Name for a new sub-account',
   'Open sub-account': 'Open sub-account',
@@ -193,6 +207,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Choose sub-account': 'Choose a sub-account.',
 
   // The trading session, on a venue whose orders a session key signs (session-signer.ts)
+  'Session ask': 'Let the desk place your orders',
   'Session title': 'Trading session',
   'Session why':
     'On {venue}, your wallet cannot sign orders on its network. A trading session key made on this device signs your orders, cancels and closes, with no wallet prompt. Your wallet signs one approval for it; the key can trade and can never withdraw or approve.',

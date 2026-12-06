@@ -1,8 +1,8 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { useSession } from '../session';
+import { OwnerPasskey, useSession, type PasskeyAssertion } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, Field } from '@intafaced/ui/lit';
+import { Button, Field, Radio } from '@intafaced/ui/lit';
 import { Failure, Loading } from './kit-parts';
 import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
@@ -24,7 +24,7 @@ import { useMounted } from '../../shared/outside';
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
 /**
- * Freeze account in Security (slice I-account-lifecycle-08): the person's own freeze. It needs the current password and a reason,
+ * Freeze account in Security (slice I-account-lifecycle-08): the person's own freeze. It needs the current password or a passkey, and a reason,
  * signs out every device and key, and moves no money. The page says so before the button and shows "You froze this account"
  * afterwards. The frozen card offers the person's own lift (I-account-lifecycle-09): before the owner's waiting time has passed it
  * refuses with the seconds left; after it, a fresh authenticator code or passkey confirms the lift. A blank waiting time refuses.
@@ -49,12 +49,12 @@ export function FreezeAccount() {
     `self-freeze:${userId}`,
   );
 
-  async function freeze(password: string) {
+  async function freeze(proof: { password: string } | { passkey: PasskeyAssertion }) {
     if (busy) return;
     setBusy(true);
     setFailure(null);
     try {
-      const answer = await api.call(IDENTITY_AUTH_SELF_FREEZE, { reason, password });
+      const answer = await api.call(IDENTITY_AUTH_SELF_FREEZE, { reason, ...proof });
       if (!mounted.current) return;
       if (!answer.ok) return setFailure(answer);
       setNote(t('frozenNote'));
@@ -98,7 +98,7 @@ export function FreezeAccount() {
     if (password.length === 0) return setProblem(true);
     setProblem(false);
     form.current?.reset();
-    void freeze(password);
+    void freeze({ password });
   }
 
   if (status.resource.status === 'loading') return <Loading />;
@@ -163,10 +163,9 @@ export function FreezeAccount() {
         <fieldset disabled={busy}>
           <legend>{t('reasonLabel')}</legend>
           {FREEZE_REASONS.map((value) => (
-            <label key={value} className="lt-field">
-              <input type="radio" name="freeze-reason" value={value} checked={reason === value} onChange={() => setReason(value)} />{' '}
+            <Radio key={value} name="freeze-reason" value={value} checked={reason === value} onSelect={() => setReason(value)}>
               {t(REASON_KEYS[value] as 'reasonPersonal')}
-            </label>
+            </Radio>
           ))}
         </fieldset>
         <Field
@@ -183,6 +182,7 @@ export function FreezeAccount() {
           <Button type="submit" tone="primary" disabled={busy}>
             {busy ? t('working') : t('freezeAsk')}
           </Button>
+          <OwnerPasskey disabled={busy} onAnswer={(passkey) => void freeze({ passkey })} />
         </div>
       </form>
     </section>
