@@ -46,7 +46,7 @@ export const moveOutCopy = defineCopy('trade.account.moveOut', {
   venueRefused: '{venue} refused the withdrawal. Nothing moved.',
   withdrawalFailed: '{venue} reports the withdrawal failed and returned it to your trading account.',
   withdrawalPending:
-    '{venue} hasn’t paid the withdrawal in the time the room waits. It is on its way to your wallet; nothing more was sent.',
+    '{venue} hasn’t paid the withdrawal of {amount} {asset} in the time the room waits. It is on its way to your wallet; nothing more was sent.',
   checkAgain: 'Check again',
   arrivedUnknown: '{venue} doesn’t report what reached your wallet, so the room sends nothing on. The money is in your own wallet.',
 });
