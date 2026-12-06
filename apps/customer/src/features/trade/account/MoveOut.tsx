@@ -184,6 +184,7 @@ export function MoveOut({
       });
     }
     localStorage.setItem(sentKey(w.nonce), sent.hash);
+    keep(owner, { ...kept, arrived: left });
     await follow(w, left, sent.hash);
   };
 
@@ -218,6 +219,13 @@ export function MoveOut({
   const arrive = async (kept: KeptWithdrawal) => {
     setRefusal(null);
     setStage({ at: 'paying', kept });
+    // Already sent on: the wallet's balance no longer shows the arrival, so the move is followed by its send.
+    const tx = localStorage.getItem(sentKey(kept.nonce));
+    if (tx && kept.arrived) {
+      const read = await account.withdrawal(owner, kept.nonce);
+      const w = read.ok ? read.data.value : null;
+      if (w) return follow(w, kept.arrived, tx);
+    }
     const { arrival, w } = await followWithdrawal({
       read: async () => {
         const read = await account.withdrawal(owner, kept.nonce);

@@ -68,6 +68,7 @@ let intents: VenueIntent[] = [];
 let stepUpFields: Record<string, unknown>[] = [];
 let withdrawal: VenueWithdrawal | null = null;
 let paidLater: VenueWithdrawal | null = null;
+let credited = true;
 let balances: bigint[] = [];
 let balanceReads = 0;
 let sends: { to: string; data: string }[] = [];
@@ -86,7 +87,7 @@ vi.mock('../../session', () => ({
         data: {
           payIn: { address: PAY_IN, token: TOKEN, tokenDecimals: 6, chainId: 84532 },
           partnerFee: null,
-          credits: sends.length ? [{ txHash: SENT, status: 'available' }] : [],
+          credits: sends.length && credited ? [{ txHash: SENT, status: 'available' }] : [],
         },
       }),
     },
@@ -159,6 +160,7 @@ beforeEach(() => {
   stepUpFields = [];
   withdrawal = null;
   paidLater = null;
+  credited = true;
   balances = [];
   balanceReads = 0;
   sends = [];
@@ -226,6 +228,31 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
     await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-done"]')).not.toBeNull(), { timeout: 5_000 });
     expect(sends).toHaveLength(1);
     expect(host.querySelector('[data-leg="withdrawal"] [data-tx]')!.getAttribute('data-tx')).toBe(paidTx);
+  });
+
+  it('follows a send the partner has not yet credited by that send after a reload, never sending again', async () => {
+    withdrawal = await recordedWithdrawal();
+    credited = false;
+    balances = [3_000_000n, 14_500_000n];
+    const summary = await recordedSummary();
+    render(summary);
+    await moveOut('12.5');
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-unconfirmed"]')).not.toBeNull(), { timeout: 5_000 });
+    expect(sends).toHaveLength(1);
+    act(() => root.unmount());
+    root = createRoot(host);
+    render(summary);
+    const kept = host.querySelector('[data-testid="move-out-on-its-way"]');
+    expect(kept?.getAttribute('data-nonce')).toBe(NONCE);
+    // The send left the wallet, so its balance is back where it was; the partner credits it now.
+    balances = [3_000_000n];
+    balanceReads = 0;
+    credited = true;
+    await act(async () => [...kept!.querySelectorAll('button')].find((b) => b.textContent === 'Check again')!.click());
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-done"]')).not.toBeNull(), { timeout: 5_000 });
+    expect(intents).toHaveLength(1);
+    expect(sends).toHaveLength(1);
+    await settle();
   });
 
   it("keeps a withdrawal on its way when nothing arrives in the room's wait, across a reload, and sends nothing", async () => {

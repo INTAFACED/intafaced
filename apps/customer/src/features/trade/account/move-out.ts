@@ -36,6 +36,8 @@ export interface KeptWithdrawal {
   readonly nonce: string;
   readonly amount: string;
   readonly before: string | null;
+  /** What arrived and was sent on to the pay-in, once the wallet's send is out: the move is then followed by that send. */
+  readonly arrived?: string;
 }
 
 /** Where the room keeps the withdrawal it is following for this wallet. */
@@ -47,7 +49,8 @@ export function parseKeptWithdrawal(text: string | null): KeptWithdrawal | null 
     const raw = JSON.parse(text) as Partial<KeptWithdrawal>;
     if (typeof raw.nonce !== 'string' || !raw.nonce || typeof raw.amount !== 'string') return null;
     const before = typeof raw.before === 'string' && /^\d+$/.test(raw.before) ? raw.before : null;
-    return { nonce: raw.nonce, amount: raw.amount, before };
+    const arrived = typeof raw.arrived === 'string' && /^\d+(\.\d+)?$/.test(raw.arrived) ? raw.arrived : undefined;
+    return { nonce: raw.nonce, amount: raw.amount, before, ...(arrived ? { arrived } : {}) };
   } catch {
     return null;
   }
