@@ -72,7 +72,10 @@ const PAGE_KEYS: Record<ChartPage, { switches: readonly ChartSwitch[]; look: rea
     ],
   },
   'chart-data': { switches: ['showTime', 'showChange', 'timeScale'], look: [] },
-  'chart-trading': { switches: [], look: ['openOrders', 'orderKinds', 'openPositions', 'pnlUnit', 'stackLabels', 'optionOrders'] },
+  'chart-trading': {
+    switches: [],
+    look: ['openOrders', 'orderKinds', 'openPositions', 'pnlUnit', 'stackLabels', 'optionOrders', 'optionPositions'],
+  },
 };
 
 /** What Reset settings puts back of the chart: every page's switches and drawing settings at once. */
@@ -582,6 +585,13 @@ function TradingPage(parts: Parts) {
       </div>
       <div className="lo-settings-part">
         <LookSwitchRow {...parts} id="optionOrders" label="Option orders" note="Option orders note" />
+        <LookSwitchRow
+          {...parts}
+          id="optionPositions"
+          label="Option positions"
+          note="Option positions note"
+          off={!chart.look.openPositions}
+        />
       </div>
       <div className="lo-settings-part">
         <SwitchRow {...parts} id="orderButton" label="Order button" note="Order button note" drawn={false} />

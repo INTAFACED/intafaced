@@ -244,8 +244,12 @@ export function OptionTicket({
             {ticket.review ? (
               <>
                 <KeyValue rows={kvRows(ticket.rows)} />
-                <span>{o(ticket.paperNothingHeld ? 'Paper cost note' : 'Cost note')}</span>
+                <span>{o(ticket.paper ? 'Paper cost note' : 'Cost note')}</span>
               </>
+            ) : ticket.paperRows.length > 0 ? (
+              <span data-testid="perps-option-buying-power">
+                <KeyValue rows={kvRows(ticket.paperRows)} />
+              </span>
             ) : null}
           </div>
           <div className="lo-ticket-actions">

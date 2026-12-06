@@ -13,7 +13,8 @@ import { placesOf } from '../desk/text';
 import type { OptionTimeInForce } from '@intafaced/contracts/desk-settings-preferences';
 import { optionsCopy } from './copy';
 import { isComplete, isOpen } from './ChainTab';
-import { ticketBlock, ticketCost, timeLeft, type Side } from './model';
+import { paperUse, ticketBlock, ticketCost, timeLeft, type PaperUse, type Side } from './model';
+import { usePaperOptionsAccount } from './data';
 import { kvRows, PickField, useFigure } from './shared';
 
 /** What the person typed for the contract; a room that draws its payoff from the same numbers holds it (`entry`). */
@@ -86,6 +87,23 @@ export function useOptionTicket({ market, hasContracts = true, policy, writer, e
     size,
     price,
   });
+  // A paper contract is bought from the paper options balance (svc-trade `paper-options.ts`): a buy holds its cost while
+  // it is open, so one above the buying power is refused before it is sent, and a blank starting amount refuses them all.
+  const isPaper = Boolean(market?.paper);
+  const paperRead = usePaperOptionsAccount(isPaper && writer.signedIn);
+  const paperAccount = isPaper && paperRead.status === 'ready' ? paperRead.data : null;
+  const paper: PaperUse | null =
+    market && paperAccount
+      ? paperUse({ buyingPower: paperAccount.buyingPower, side, price, size, contractSize: market.contractSize ?? '' })
+      : null;
+  const paperBlock =
+    !isPaper || block
+      ? null
+      : paperRead.status === 'refused' && paperRead.code === 'trade.paper_options_balance_unset'
+        ? 'paperUnset'
+        : paper?.short
+          ? 'paperShort'
+          : null;
 
   const cost = (preview: Preview | null) =>
     market && market.strike && market.optionType
@@ -104,7 +122,7 @@ export function useOptionTicket({ market, hasContracts = true, policy, writer, e
       : null;
 
   async function startReview() {
-    if (!market || block) return;
+    if (!market || block || paperBlock) return;
     setReviewing(true);
     setFailure(null);
     const draft: Draft = {
@@ -157,16 +175,22 @@ export function useOptionTicket({ market, hasContracts = true, policy, writer, e
   const quote = market?.quote ?? '';
   const reviewCost = review ? cost(review.preview) : null;
   const money = (a: { amount: string; asset: string }) => figure(`${fmtAmount(a.amount, { places: 8 })} ${a.asset}`);
-  // The service records a paper order with no hold (svc-trade preview returns holdAmount 0 for paper). Only then is
-  // "nothing is held" true; any other figure the service sends is shown as it is.
-  const heldAmount = review?.preview.holdAmount ?? null;
-  const paperNothingHeld = Boolean(market?.paper) && heldAmount !== null && dec(heldAmount) === 0n;
+  const paperAsset = paperAccount?.asset ?? quote;
+  const paperMoney = (amount: string) => figure(`${fmtAmount(amount, { places: 8 })} ${paperAsset}`);
+  // A paper order is held against the paper balance, never a real one; its rows say what it does to that balance.
+  const paperRows = paper
+    ? [
+        { label: t('Paper buying power'), value: paperMoney(paper.buyingPower) },
+        { label: t('Paper order uses'), value: paperMoney(paper.use) },
+        { label: t('Paper buying power after'), value: paperMoney(paper.after) },
+        { label: side === 'buy' ? t('Paper total cost') : t('Paper total received'), value: paperMoney(paper.total) },
+      ]
+    : [];
   const rows = reviewCost
-    ? paperNothingHeld
+    ? isPaper
       ? [
           { label: reviewCost.direction === 'pay' ? t('Premium you pay') : t('Premium you receive'), value: money(reviewCost.premium) },
-          { label: t('Fee, estimate'), value: reviewCost.fee ? figure(`${fmtAmount(reviewCost.fee, { places: 8 })} ${quote}`) : null },
-          { label: t('Held by the service'), value: t('Paper nothing held') },
+          ...paperRows,
         ]
       : [
           { label: reviewCost.direction === 'pay' ? t('Premium you pay') : t('Premium you receive'), value: money(reviewCost.premium) },
@@ -187,7 +211,8 @@ export function useOptionTicket({ market, hasContracts = true, policy, writer, e
     ? (market?.expiryDatetime ?? null)
     : `${formatAsOf(expiryAt, { now })} ${timeLeft(market?.expiryDatetime, now) ? t('in {time}', { time: timeLeft(market?.expiryDatetime, now)! }) : t('Expired')}`;
 
-  const words = block ? (block === 'noContract' && !hasContracts ? t('No contracts listed') : t(`Block ${block}`)) : null;
+  const shown = block ?? paperBlock;
+  const words = shown ? (shown === 'noContract' && !hasContracts ? t('No contracts listed') : t(`Block ${shown}`)) : null;
   return {
     entry: { side, size, price },
     setSide,
@@ -207,7 +232,8 @@ export function useOptionTicket({ market, hasContracts = true, policy, writer, e
     rows,
     premium: cost(null)?.premium ?? null,
     direction: cost(null)?.direction ?? null,
-    paperNothingHeld,
+    paper: isPaper,
+    paperRows,
     open,
     setOpen,
     confirm:
@@ -221,13 +247,14 @@ export function useOptionTicket({ market, hasContracts = true, policy, writer, e
             }}
           >
             <p className="lt-hint">
-              {t(paperNothingHeld ? 'Confirm paper body' : 'Confirm order body', {
+              {t(isPaper ? 'Confirm paper body' : 'Confirm order body', {
                 side: side === 'buy' ? t('Buy') : t('Sell'),
                 size: figure(fmtAmount(review.draft.amount, { places: 8 })),
                 contract: review.draft.symbol,
                 price: figure(`${fmtAmount(review.draft.price ?? null, { places: 8 })} ${quote}`),
                 total: money(reviewCost.total),
                 kind: market?.paper ? t('Paper') : t('Live'),
+                use: paper ? paperMoney(paper.use) : '—',
               })}
             </p>
             <KeyValue rows={kvRows(rows)} />
@@ -334,7 +361,7 @@ export function Ticket(props: TicketProps) {
         <div className="lt-stack">
           <h3 className="m-0 text-base font-medium text-fg">{t('Cost before you confirm')}</h3>
           <KeyValue rows={kvRows(ticket.rows)} />
-          <p className="lt-hint">{ticket.paperNothingHeld ? t('Paper cost note') : t('Cost note')}</p>
+          <p className="lt-hint">{ticket.paper ? t('Paper cost note') : t('Cost note')}</p>
         </div>
       ) : null}
 
