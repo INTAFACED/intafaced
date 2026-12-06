@@ -595,7 +595,12 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
     expect(resultText).toContain('TEST');
     expect([figureOf(spotText), figureOf(resultText), wordText.trim()], `payoff row ${i + 1}`).toEqual([spot, result, word]);
   }
-  await expect(page.getByTestId('perps-chart')).toBeVisible();
+  // The chart follows the picked contract: the chart panel turns into that contract's own chart, named by its strike and
+  // kind, with its quote, the stack's TEST bid and ask on it (`TEST_OPTION_LISTINGS`: 1,830 and 1,890).
+  const contractChart = page.getByTestId('perps-chart').getByTestId('perps-contract-chart');
+  await expect(contractChart).toBeVisible();
+  await expect(contractChart.getByRole('heading', { level: 2 })).toHaveText(/^BTC .*\b65,000 Call$/);
+  await expect(contractChart.getByTestId('perps-contract-quote')).toHaveText('Bid 1,830 TEST · Ask 1,890 TEST');
   await stepPicture(page);
 });
 
