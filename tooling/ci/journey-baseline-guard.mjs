@@ -34,9 +34,9 @@
  * - `money`, `regression` entries and their issues' state lines: the journeys verdict and the reader check those.
  * - Who wrote the PR. Like the gate-file guard, this is about what changes, not who changes it.
  *
- * WHERE IT RUNS: the `gates` job of ci.yml (Doctrine gates, which the CI merge seal needs), on pull requests, from
- * main's copy of this file in a worktree, so a PR can't loosen the rule it is judged by. It reads the base's baseline
- * from origin/main and the PR's from the checkout. It does nothing when the PR leaves the baseline unchanged.
+ * WHERE IT RUNS: the `rules` job of ci.yml (Rules from main, which the CI merge seal needs), on pull requests, from
+ * main's checkout, so a PR can't loosen the rule it is judged by. It reads the base's baseline from origin/main and the
+ * PR's from its working folder, the PR merged onto main. It does nothing when the PR leaves the baseline unchanged.
  *
  * Usage:
  *   node tooling/ci/journey-baseline-guard.mjs [--repo owner/name] [--base-ref origin/main]

@@ -82,7 +82,10 @@ test("the owner's record is read at its attic tag, the rows at project-state mai
   const got = await readOwnerRecord('t', get(200));
   assert.equal(got.ref, REF);
   assert.equal(got.text, OWNER);
-  assert.ok(calls.some((p) => p === `/repos/INTAFACED/project-state/contents/OWNER.md?ref=${OWNER_COMMIT}`), 'OWNER.md is read at the attic commit, by SHA');
+  assert.ok(
+    calls.some((p) => p === `/repos/INTAFACED/project-state/contents/OWNER.md?ref=${OWNER_COMMIT}`),
+    'OWNER.md is read at the attic commit, by SHA',
+  );
   assert.ok(!calls.some((p) => /OWNER\.md\?ref=(main|attic-)/.test(p)), 'never at main or at the movable tag name');
   assert.match(OWNER_COMMIT, /^[0-9a-f]{40}$/);
   await assert.rejects(readOwnerRecord('t', get(404)), /could not read project-state OWNER.md: HTTP 404/);

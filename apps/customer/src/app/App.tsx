@@ -14,7 +14,7 @@ import { useKeepKeyboardFocusVisible } from '../shared/keyboard-focus';
 import { useCustomerRoomArrival } from '../shared/room-arrival';
 import { useWhenSet } from '../shared/outside';
 import { useDocumentTitle } from '../shared/document-title';
-import { betaAddressRedirect, hiddenFeatureFor, isDevBuild, type Feature } from './feature-registry';
+import { betaAddressRedirect, blockedFeatureFor, hiddenFeatureFor, isDevBuild, type Feature } from './feature-registry';
 import { useBetaAccess } from './BetaAccess';
 import { LegacyRoom, preloadAccountRoutes, type LegacyArea } from './LegacyRoom';
 import { matchPath } from './path-match';
@@ -76,6 +76,15 @@ function DevRibbon({ feature }: { feature: Feature }) {
     <div className="dev-ribbon" role="note">
       {t('Hidden from customers: {reason}', { reason: feature.reason })}
     </div>
+  );
+}
+
+function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: string }) {
+  const { t } = shellCopy.useCopy();
+  return (
+    <p className="room-blocker" role="note" data-room-blocker={feature.id}>
+      {t('Waits for: {reason}', { reason: waitsFor })}
+    </p>
   );
 }
 
@@ -168,6 +177,7 @@ export function App() {
     else if (room.area === 'person') quiet(preloadAccountRoutes);
     if (isMerchantArea(path)) quiet(preloadMerchantChrome);
   });
+  const blocked = room && !isMerchantArea(path) ? blockedFeatureFor(path) : undefined;
   const ribbon = dev && hidden && !devFeatures && !isMerchantArea(path) ? <DevRibbon feature={hidden} /> : null;
   const fallback = <RoomLoading label={t('Opening room')} />;
   // While a room's code loads, the bar is drawn already: no page opens on bare black. A Web3 room keeps the bare
@@ -271,6 +281,7 @@ export function App() {
   ) : (
     <Shell door={room?.door} path={path}>
       {ribbon}
+      {blocked?.waitsFor && <RoomBlocker feature={blocked} waitsFor={blocked.waitsFor} />}
       <RoomBoundary key={path}>{body}</RoomBoundary>
     </Shell>
   );

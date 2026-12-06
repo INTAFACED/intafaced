@@ -33,7 +33,7 @@ import type { BotVerificationPolicy } from '../algo/bots-verification.js';
 import type { Timeframe } from '@intafaced/exchange-contract';
 import type { EventBus } from '@intafaced/events';
 import { requireScope, type Principal } from '@intafaced/auth';
-import { formatAmount, InsufficientFundsError, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, refusedWith, type Amount } from '@intafaced/ledger-client';
 import type { TradeLedger } from '../trade-ledger.js';
 import { queryTakerVolumeFromFills } from './candles.js';
 import { listAlgoParents, type AlgoListQuery } from '../algo/algo-list.js';
@@ -820,7 +820,8 @@ export class TradeService {
             );
             return { orderId: order.id };
           } catch (err) {
-            if (err instanceof InsufficientFundsError) {
+            // Named the schedule's refusal only when the child's hold provably booked nothing.
+            if (refusedWith(err, ['ledger.insufficient_funds']) && err instanceof Error) {
               throw new TradeError(err.message, 'trade.algo_insufficient_balance');
             }
             throw err;
