@@ -417,7 +417,7 @@
 :where(.rd) .color-chip {
   width: 0.857142857rem;
   height: 0.857142857rem;
-  border-radius: 0.142857143rem;
+  border-radius: var(--lit-radius-mark);
   background: var(--chip);
   flex: 0 0 auto;
 }
@@ -456,7 +456,7 @@
 }
 :where(.rd) .account-head h2 {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: var(--lit-type-pane-size);
   font-weight: 400;
   letter-spacing: -0.007142857rem;
 }
@@ -524,7 +524,7 @@
 :where(.rd) .overview-title {
   margin: 0.428571429rem 0 0.285714286rem;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--lit-type-caption-size);
   font-weight: 600;
   letter-spacing: 0.035714286rem;
   text-transform: uppercase;
@@ -760,7 +760,7 @@
   margin-inline-start: 0.428571429rem;
   overflow: hidden;
   color: var(--text);
-  font-size: 0.821428571rem;
+  font-size: var(--lit-type-readout-size);
   white-space: nowrap;
 }
 :where(.rd) .ohlc-k {
@@ -895,7 +895,7 @@
 }
 :where(.rd) .widget-title {
   margin: 1.142857143rem 1rem 0;
-  font-size: 1.5rem;
+  font-size: var(--lit-type-pane-size);
   font-weight: 400;
   line-height: 1.928571429rem;
   letter-spacing: -0.007142857rem;
@@ -1078,7 +1078,7 @@
 :where(.rd) .search-group-title {
   padding: 0.571428571rem 0.285714286rem 0.285714286rem;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--lit-type-caption-size);
   font-weight: 600;
   letter-spacing: 0.028571429rem;
   text-transform: uppercase;

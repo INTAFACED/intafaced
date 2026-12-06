@@ -128,7 +128,7 @@
   padding-block: 0;
   padding-inline: 0.571428571rem 0.857142857rem;
   border: 0;
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
   background: none;
   font-family: inherit;
 }
@@ -209,17 +209,17 @@
 .order-bar > :is(.buy-btn, .short-btn) {
   block-size: 1.714285714rem;
   padding-inline: 0.571428571rem;
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
   font-size: 0.928571429rem;
   font-weight: 700;
 }
 .pdc :is(.order-bar, .chart-footer) > .position-pill {
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
 }
 .chart-footer :is(.tf, .interval-btn) {
   block-size: 2.285714286rem;
   padding-inline: 0.285714286rem;
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
 }
 .chart-footer .interval .interval-btn {
   justify-content: center;
@@ -231,7 +231,7 @@
 .chart-footer > .autoscale {
   justify-content: center;
   inline-size: 2.571428571rem;
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
 }
 
 /* The range buttons, or on a chart too narrow for their row (a phone) one Range menu in their place (S13): exactly one
@@ -318,7 +318,7 @@
   place-items: center;
   inline-size: 1.571428571rem;
   block-size: 1.571428571rem;
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
   background: var(--lit-solid-bg-raised);
   color: var(--muted);
   pointer-events: auto;

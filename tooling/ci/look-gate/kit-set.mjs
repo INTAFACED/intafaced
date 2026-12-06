@@ -31,9 +31,12 @@ const DESK_SET = {
   easing: '^--(?:lit-ease(?:-[a-z]+)?|if-ease(?:-[a-z]+)?)$',
 };
 
-/** A kit part's class around the browser's own control (a field, a choice, a date, an amount, a key). */
+/**
+ * A kit part's class around the browser's own control (a field, a choice, a date, an amount, a key), or on it: a chart's
+ * mark drawn as a button (ChartMark) and a folding section's head (Disclosure) are the kit's own buttons (#13976).
+ */
 const KIT_CONTROL_WRAPPER =
-  '^(?:lit|lt)-[a-z-]*(?:field|choice|radio|date|amount|search|select|chip|segment|tab|switch|check|pick|sort|star|stepper|toggle|input|key|button|tip|legal)';
+  '^(?:lit|lt)-[a-z-]*(?:field|choice|radio|date|amount|search|select|chip|segment|tab|switch|check|pick|sort|star|stepper|toggle|input|key|button|tip|legal|chart-mark|disclosure-head)';
 
 /** The config measureKit takes. */
 export const KIT_CONFIG = { oldNames: OLD_NAMES, deskSet: DESK_SET, controlWrapper: KIT_CONTROL_WRAPPER };
