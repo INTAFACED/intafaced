@@ -145,6 +145,25 @@ describe('/trade/perps, the new perp desk', () => {
     expect(frame.style.gridTemplateColumns).toBe(start);
   });
 
+  it('makes the link square of a panel that can change its group a key opening the groups to join (#13829)', () => {
+    render(perps());
+    const ticket = () => host.querySelector('[data-testid="perps-ticket"]')!;
+    const key = ticket().querySelector<HTMLButtonElement>('.pd-panel-head button.pd-link-key');
+    expect(key).not.toBeNull();
+    expect(key!.getAttribute('aria-haspopup')).toBe('menu');
+    const group = ticket().querySelector('.pd-panel-head .color-chip')!.getAttribute('data-group');
+    expect(key!.getAttribute('aria-label')).toBe(`Link group ${group}, on BTC-PERP`);
+    act(() => key!.click());
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    expect(items.map((el) => el.textContent)).toContain(`Link group ${group} (in use)`);
+    const join = items.find((el) => /^Link to group \d$/.test(el.textContent ?? ''))!;
+    const to = join.textContent!.slice(-1);
+    act(() => join.click());
+    expect(ticket().querySelector('.pd-panel-head .color-chip')!.getAttribute('data-group')).toBe(to);
+    // The account panel follows no market, so it has no square at all.
+    expect(host.querySelector('[data-testid="perps-account"] .pd-link-key')).toBeNull();
+  });
+
   it('puts the preset back from the menu after a panel was removed and a border moved, not greyed out for good (#13358)', () => {
     render(perps());
     const frame = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
