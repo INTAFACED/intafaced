@@ -222,9 +222,9 @@ export function Panel({
 /**
  * The header's search key: pressing the magnifier opens its field. It shows the market; a symbol or coin typed into it
  * (any case) and Enter moves the desk to that market, or, in a list panel (`narrow`), narrows that panel alone to it. A
- * name no market has is marked and changes nothing, and Escape or leaving the field puts the market back. Its list of
- * markets is drawn while the field has focus, the only time the browser offers it, so a desk at rest holds one market
- * list (the chart's), not one per panel; the field names its role, a combobox, as it would with its list always drawn.
+ * name no market has is marked and changes nothing, and Escape or leaving the field puts the market back. Its list's
+ * markets are drawn while the field has focus, the only time the browser offers them, so a desk at rest holds one market
+ * list (the chart's), not one per panel; the list itself is always there, so the field stays a combobox.
  */
 function MarketSearch({ head, narrow }: { head: PanelHead; narrow?: (market: VenueMarket) => void }) {
   const { t } = perpsCopy.useCopy();
@@ -244,7 +244,6 @@ function MarketSearch({ head, narrow }: { head: PanelHead; narrow?: (market: Ven
             <Search aria-hidden="true" />
           </label>
         }
-        role="combobox"
         list={list}
         autoComplete="off"
         spellCheck={false}
@@ -270,13 +269,7 @@ function MarketSearch({ head, narrow }: { head: PanelHead; narrow?: (market: Ven
           e.currentTarget.blur();
         }}
       />
-      {searching ? (
-        <datalist id={list}>
-          {head.perps.map((m) => (
-            <option key={m.symbol} value={m.symbol} />
-          ))}
-        </datalist>
-      ) : null}
+      <datalist id={list}>{searching ? head.perps.map((m) => <option key={m.symbol} value={m.symbol} />) : null}</datalist>
     </>
   );
 }
