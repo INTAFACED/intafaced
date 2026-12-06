@@ -110,7 +110,7 @@ const holdsGrant = (amount) => units(amount) >= units(TESTNET_GRANT.amount);
 
 /**
  * The accounts that may get a testnet send now: owned by a recorded token, cleared to trade (the trading checks' clear or
- * any approved level; never a full verification alone, J-wallet-22), with no
+ * any approved level; a full verification is not needed, J-wallet-22), with no
  * send record of their own, and under the per-person cap counting every send record that person's accounts already
  * have. Candidates themselves take no place under the cap: one with no wallet yet would otherwise keep that person's
  * later account from ever being sent (testnetStep checks the cap again as it picks the one to send).

@@ -160,9 +160,12 @@ if (!available) {
       expect(await count('mail_outbox')).toBe(4);
       // A new address is mailed a code too: it proves the address before any account is made (J-identity-01 #5).
       expect(sent.map((m) => m.email)).toEqual([real.email, `nobody${counter}@example.com`]);
-      // No guess finishes the unknown name's flow or the frozen account's, and a wrong guess counts the same.
+      // No guess finishes the unknown name's flow or the frozen account's, and a wrong guess counts the same. The new
+      // address holds a real code, so its guess is one that code is not.
+      const mailedNew = sent.find((m) => m.email === `nobody${counter}@example.com`)?.code;
       for (const a of answers.slice(1)) {
-        expect(await refusal(anon().auth.loginWithCode({ flowId: a.flowId, code: '000000' }))).toMatchObject({ code: 'auth.code_invalid' });
+        const guess = a === answers[3] && mailedNew === '000000' ? '111111' : '000000';
+        expect(await refusal(anon().auth.loginWithCode({ flowId: a.flowId, code: guess }))).toMatchObject({ code: 'auth.code_invalid' });
       }
       expect(await sessionsOf(frozen.userId)).toBe(1);
     });
