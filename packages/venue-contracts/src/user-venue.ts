@@ -824,6 +824,21 @@ export class VenueRefusalError extends Error {
   }
 }
 
+/**
+ * A read not sent because the venue's rate limit holds reads for a while (a 429 answered, its hold not over yet). The venue
+ * is up: the read waits. It stays a `venue_down` refusal for every caller that only knows that code; a reader that can wait
+ * tells it apart by this class and reads again once `heldForMs` has passed.
+ */
+export class VenueReadsHeldError extends VenueRefusalError {
+  readonly heldForMs: number;
+  constructor(venueId: string, detail: string, heldForMs: number) {
+    const held = Math.max(0, heldForMs);
+    super({ venueId, code: 'venue_down', detail, ...(held > 0 ? { retryAfterSeconds: Math.ceil(held / 1000) } : {}) });
+    this.heldForMs = held;
+    this.name = 'VenueReadsHeldError';
+  }
+}
+
 // READS — the venue's record, each with its as-of time
 
 /** A figure the venue may not publish. `known: false` is shown as "not known", never as 0. */
@@ -2265,6 +2280,12 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    */
   readonly agentValidityMaxMs?: number;
   /**
+   * How many named agents the venue keeps on an owner's main account at once: approving a key under a new name
+   * when that many live named agents already hold the places is refused by the venue. A key under a name already in use
+   * replaces that one and takes no new place. A venue that declares none is never refused in advance by us, only by itself.
+   */
+  readonly namedAgentsOnMain?: number;
+  /**
    * How far an agent permission approved on one of the owner's sub-accounts reaches (J-agents-21 #3 and its money line):
    * `own_account_only` when the venue lets that agent trade the sub-account it was approved on and nothing else, so the
    * venue itself holds the agent account's cap; `owner_accounts` when the venue lets it act for the owner's other
@@ -2290,7 +2311,7 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly replacesCarryBuilderFee?: boolean;
   /**
    * True when this venue moves a resting trigger order's price in place (`move_trigger`, J-derivatives-32), the order
-   * unchanged if it refuses. A venue that declares none has its stops and targets moved from the position's exit orders.
+   * unchanged if it refuses. On a venue that declares none, svc-trade moves one by placing it anew, then cancelling the old.
    */
   readonly movesTriggersInPlace?: boolean;
   /** The most orders this venue cancels in one signed action (`cancel_orders`). None declared: one cancel per signature. */

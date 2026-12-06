@@ -378,6 +378,8 @@ export type UserVenueDoorCode =
   | 'trade.venue_action_key_reserved'
   | 'trade.venue_session_key_reused'
   | 'trade.venue_session_pending'
+  // Every named-agent place on the main account is held by another named agent, so the venue would refuse the approval.
+  | 'trade.venue_session_places_full'
   | 'trade.venue_session_none'
   | 'trade.venue_session_unavailable'
   | 'trade.public_agent_key_seed'
@@ -452,6 +454,13 @@ export interface PrepareOptions extends DoorCaller {
    * owner's agent bound, own-agent-trading.ts): the owner's spot protection is not applied.
    */
   readonly ownWorstPrice?: boolean;
+  /**
+   * Set only by a stop move (protections.ts `create` with `replaces`, or `move` on a venue that moves no trigger in place):
+   * the venue's client id of the resting stop or take profit the new one replaces, checked there as resting, of the same
+   * role, symbol and side. The one-whole-close rule
+   * judges the new one without it, as it judges a `replace_order`.
+   */
+  readonly replacesClose?: string;
 }
 
 export class UserVenueDoorError extends Error {
@@ -501,6 +510,12 @@ const ORDER_RETRY_INFIX = ':retry:';
  */
 const cancelNotTaken = (row: StoredVenueAction): boolean =>
   row.signature !== null && !(row.lastOutcome?.definite === true && row.lastOutcome.accepted);
+/**
+ * A move of a stop or take profit the venue definitely answered: that move is done. The next press to the same trigger
+ * (a stop dragged away and back) is a new move under its own try, never the old one replayed while the venue holds
+ * another trigger. An unsigned or unanswered move is still the same action, sent at most once.
+ */
+const moveAnswered = (row: StoredVenueAction): boolean => row.signature !== null && row.lastOutcome?.definite === true;
 /**
  * A press by the person, not one of our own senders (an agent account, a live run, Convert, the protection engine), which
  * prepare and submit a cancel under the key they chose and read its stored answer themselves.
@@ -2421,10 +2436,14 @@ export class UserVenueDoor {
    * together; a part one doesn't count. A new resting order that would close the whole position is refused when a
    * whole-position order of its own role already rests, and a resting whole close that is neither (a reduce-only limit)
    * is refused when both rest. An immediate close (IOC, a market close) is never refused here: it rests nothing. A
-   * replacement is judged without the order it replaces. In a batch, each order is judged as if the batch's earlier
+   * replacement, or a stop move's new stop (`replacesClose`), is judged without the order it replaces. In a batch, each order is judged as if the batch's earlier
    * orders already rest beside what the venue holds. Nothing is prepared or stored when refused.
    */
-  private async assertOneWholeClose(venue: UserVenue, account: UserVenueAccount, intent: VenueIntent): Promise<void> {
+  private async assertOneWholeClose(
+    venue: UserVenue,
+    account: UserVenueAccount,
+    { intent, replacesClose }: { intent: VenueIntent; replacesClose: string | null },
+  ): Promise<void> {
     const orders =
       intent.kind === 'place_order'
         ? [intent]
@@ -2450,7 +2469,7 @@ export class UserVenueDoor {
       // Closing only: the order is on the other side of the position, and covers all of it.
       if (!position || (position.side === 'long') === (order.side === 'buy') || order.amount < position.size) continue;
       resting ??= (await venue.openOrders(account)).value;
-      const replaced = intent.kind === 'replace_order' ? intent.venueClientOrderId : null;
+      const replaced = intent.kind === 'replace_order' ? intent.venueClientOrderId : replacesClose;
       const whole = resting.filter(
         (o) =>
           o.symbol === order.symbol &&
@@ -2693,7 +2712,9 @@ export class UserVenueDoor {
         ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), refusedOrder)
         : (intent.kind === 'cancel_order' || intent.kind === 'cancel_orders') && personPresses(caller)
           ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), cancelNotTaken)
-          : this.businessKey(intent, req.actionKey);
+          : intent.kind === 'move_trigger' && personPresses(caller)
+            ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), moveAnswered)
+            : this.businessKey(intent, req.actionKey);
     const deadlineAt = parseRequestDeadline(req.requestDeadline);
     // J-cex-spot-04 #7: a fresh action whose request deadline has passed is refused before any step-up, venue call or
     // hold. A replay of an already-stored key is waived so retries still see their stored action.
@@ -2857,7 +2878,10 @@ export class UserVenueDoor {
     // account's, whose funding is held to the person's cap.
     if (finalIntent.kind === 'move_position') await this.assertOwnSubAccount(principal, venue, account, finalIntent.subAccount);
     if (finalIntent.kind === 'amend_order' || finalIntent.kind === 'replace_order') await this.assertNoRaise(venue, account, finalIntent);
-    await this.assertOneWholeClose(venue, account, finalIntent);
+    await this.assertOneWholeClose(venue, account, {
+      intent: finalIntent,
+      replacesClose: finalIntent.kind === 'place_order' ? (opts.replacesClose ?? null) : null,
+    });
     const identityGates = await this.assertIdentityAdmits(principal.userId, finalIntent);
     finalIntent = await eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order));
     // The person's own daily loss limit, on a fresh opening order of theirs. An agent account's orders keep its own

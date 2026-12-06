@@ -1,4 +1,4 @@
-# Money, notifications, coin room, account settings, perp desk and phone menu browser checks (Playwright, mocked API, no services), on
+# Money, notifications, coin room, account settings, the way in, perp desk and phone menu browser checks (Playwright, mocked API, no services), on
 # each pull request and push to main that touches the customer app or what it is built from; the merge seal waits for them
 # when they run and fails on their red (#8708).
 name: Customer Money browser checks
@@ -75,8 +75,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm exec playwright test --config apps/customer/src/features/account/screen/account.playwright.config.mjs
 
+      # The way in (sign in, create account and its code) walked at a phone's and a desk's size, every control pressed (#13833).
+      - name: Way in at phone and desk size
+        if: ${{ !cancelled() }}
+        run: pnpm exec playwright test --config apps/customer/src/features/public/way-in.playwright.config.mjs
+
       # The perp desk's docked frame on the demo world: the whole chart shows above the positions panel (#12036). Three
-      # workers on this four-core runner, so the step stays well inside the job's limit.
+      # workers on this four-core runner, so the step stays well inside the job's limit (#13967).
       - name: Perp desk frame on the demo world
         if: ${{ !cancelled() }}
         run: pnpm exec playwright test --config apps/customer/src/screens/trade/perps/perps-fit.playwright.config.mjs

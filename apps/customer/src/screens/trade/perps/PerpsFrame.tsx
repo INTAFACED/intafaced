@@ -22,6 +22,7 @@ import { measurePanels, settlePanels } from './desk-settle';
 import { askedToOpen } from './popover';
 import { PLACE_PANEL, layoutHref, layoutOf, useDeskPlace } from './places';
 import { useSearchKey, useTradingKeys } from './trading-keys';
+import { useBoundKeys } from './desk-keys';
 import { holdsOrders, leavingOrders, ordersPlaceOf, showingOrders } from './orders-place';
 import {
   activeLayout,
@@ -71,6 +72,14 @@ import { TopBar } from './frame/TopBar';
  * order ticket, the book, the positions and orders, the markets, the options: those the layout has), the chart first, and
  * one Long and Short is always in reach: the chart's own, the ticket's, or a bar at the window's foot.
  */
+/** The chart ids the person's layouts name (each chart panel's `settings.chartId`). */
+function liveChartIds(state: PerpLayouts): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const layout of state.layouts)
+    for (const panel of layout.desk.panels) if (typeof panel.settings.chartId === 'string') ids.add(panel.settings.chartId);
+  return ids;
+}
+
 export function PerpsFrame(parts: DeskParts) {
   const { t } = perpsCopy.useCopy();
   const options = useDeskOptions();
@@ -82,7 +91,7 @@ export function PerpsFrame(parts: DeskParts) {
   const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other.symbol } };
   const names = presetNames(t);
   const presets = presetIdsOf(parts.kind);
-  const oneChart = parts.chartPanel !== undefined;
+  const oneChart = parts.kind === 'spot';
   const { book, layouts: held, unkept, problem, hidden, drawnAs } = useLayoutsDesk();
   const [first] = useState(() => book.firstOf(firstLayouts(names, markets, presets)));
   const state: PerpLayouts = held ?? first;
@@ -196,10 +205,11 @@ export function PerpsFrame(parts: DeskParts) {
     if (!wide && order) return void setPicked('order');
     ticket.show();
   });
-  const chartPair = parts.chartPanel === undefined && !(options.contract !== null && holdsOptions(desk));
+  const chartPair = !(options.contract !== null && holdsOptions(desk));
   const ownPair =
     tab === 'order' || (tab === 'chart' && chartPair) || (tab === 'book' && desk.panels.some((panel) => panel.type === 'depth'));
-  const footPair = !wide && tree !== null && parts.kind === 'perpetual' && !ownPair && !ticket.open;
+  // An open ticket (the perp ticket or the option ticket) takes the foot: the bar would cover its keys.
+  const footPair = !wide && tree !== null && parts.kind === 'perpetual' && !ownPair && !ticket.open && !options.ticket;
   const ticketBox = boxOf('order-entry');
   const fit = useCallback((el: HTMLDivElement | null) => {
     layer.current = el;
@@ -214,14 +224,20 @@ export function PerpsFrame(parts: DeskParts) {
     });
     if (from === 'scratch') setGallery(true);
   };
+  const boundKeys = useBoundKeys();
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) =>
-    layoutKey(e, move, () => {
-      const now = keyed.current;
-      if (!adding) now.back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      if (adding && now.first) return now.first.focus();
-      now.focusFirst = true;
-      setAdding(true);
-    }),
+    layoutKey(
+      e,
+      move,
+      () => {
+        const now = keyed.current;
+        if (!adding) now.back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        if (adding && now.first) return now.first.focus();
+        now.focusFirst = true;
+        setAdding(true);
+      },
+      boundKeys,
+    ),
   );
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => panelKey(e, layer.current));
   const [inUse, setInUse] = useState<string | null>(null);
@@ -263,6 +279,7 @@ export function PerpsFrame(parts: DeskParts) {
     openAlert: (symbol: string, price?: string) => setAlertDialog({ mode: 'create', symbol, price }),
     ordersAt: ordersPlace ? path : null,
     orderShown: ordersPlace?.order ?? null,
+    liveCharts: () => liveChartIds(state),
   };
   return (
     <RoomFrame

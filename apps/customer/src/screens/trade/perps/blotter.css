@@ -61,7 +61,7 @@
   .pd-blotter .lt-table thead .lt-sort {
     min-block-size: 2.75rem;
     padding-inline: 0.75rem;
-    border-radius: var(--if-r-xs);
+    border-radius: var(--lit-radius-chip);
     box-shadow: inset 0 0 0 1px var(--lit-line-strong);
   }
 }
@@ -76,26 +76,25 @@
   color: var(--lit-down-text);
 }
 
-/* Every order's status is the redesign's pill: a cancelled or rejected one in the down colour, a filled one in the up
-   colour, any other outlined in the quiet line colour. */
+/* Every order's status is the redesign's pill (S21): 26px tall, corners 4, 13px, 6px in from its outline. A cancelled or
+   rejected one is outlined in the down colour at a quarter and written in it, a filled one the same in the up colour, any
+   other outlined in the quiet line colour; none is filled. */
 .pd-blotter td[data-cell='status'] > bdi {
   display: inline-block;
-  padding: 1px 0.5714rem;
+  padding: 0 0.4286rem;
   border: 1px solid var(--lit-line);
-  border-radius: 0.7143rem;
+  border-radius: 0.2857rem;
   color: var(--lit-text-2);
-  font-size: 0.7857rem;
-  line-height: 1.2143rem;
+  font-size: 0.9286rem;
+  line-height: 1.7143rem;
 }
 .pd-blotter td[data-status='canceled'] > bdi,
 .pd-blotter td[data-status='rejected'] > bdi {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--lit-down) 18%, var(--lit-solid-bg));
+  border-color: color-mix(in srgb, var(--lit-down) 25%, transparent);
   color: var(--lit-down-text);
 }
 .pd-blotter td[data-status='filled'] > bdi {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--lit-up) 18%, var(--lit-solid-bg));
+  border-color: color-mix(in srgb, var(--lit-up) 25%, transparent);
   color: var(--lit-up-text);
 }
 
@@ -417,7 +416,7 @@
   max-inline-size: 16rem;
   margin: 0;
   color: var(--lit-text-3);
-  font-size: 1.0714rem;
+  font-size: var(--lit-type-notice-size);
 }
 /* A narrow panel at a computer (a 1440 window's quarter): the tables take the smaller type and closer columns, so a
    recent order's market, status, side, type, amount and filled lie whole in the panel; wider, the redesign's 13px. */
@@ -427,7 +426,8 @@
       padding-inline-end: 0.5714rem;
     }
     .pd-blotter .lt-table thead th,
-    .pd-blotter .lt-table-scroll .lt-table tbody td {
+    .pd-blotter .lt-table-scroll .lt-table tbody td,
+    .pd-blotter td[data-cell='status'] > bdi {
       font-size: 0.8571rem;
     }
   }

@@ -1,0 +1,18 @@
+{
+  "jsonrpc": "2.0",
+  "result": {
+    "timestamp": 1796519563150,
+    "instrument_name": "ETH-26MAR27-2000-P",
+    "best_bid_price": 0.5285,
+    "best_ask_price": 0.546,
+    "mark_iv": 77.76,
+    "open_interest": 4932,
+    "underlying_price": 1341.86,
+    "stats": {
+      "volume": 8
+    },
+    "greeks": {
+      "delta": -0.76423
+    }
+  }
+}

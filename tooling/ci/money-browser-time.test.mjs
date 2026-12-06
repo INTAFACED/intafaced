@@ -18,7 +18,7 @@ test('the perp desk frame checks run three at a time, so the Money browser check
   const { default: config } = await import(new URL(`../../${DESK_CONFIG}`, import.meta.url).href);
   assert.ok(
     Number.isInteger(config.workers) && config.workers >= 3,
-    `${DESK_CONFIG} runs ${config.workers} worker(s): 222 desk checks one at a time take 13.7 of the job's 20 minutes`,
+    `${DESK_CONFIG} runs ${config.workers} worker(s): at two, the desk checks took 11 minutes and the job 18.9 of its 20 (main run 47621750556)`,
   );
   assert.notEqual(config.fullyParallel, true, 'the tests of one file stay in order, in one worker');
 });
