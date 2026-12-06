@@ -329,7 +329,7 @@ test('a planted failing tooling test refuses, timeout or not; so does any other 
 
 test("each package's own test script runs as CI's pnpm test runs it, its vitest narrowed", () => {
   const t = ['/r/a.ts'];
-  // svc-fix: Maven's tests first, then vitest.
+  // Maven's tests first, then vitest.
   assert.match(
     packageTestCommand('node scripts/run-mvn.mjs test && vitest run', t),
     /^node scripts\/run-mvn\.mjs test && vitest related --run --passWithNoTests --maxWorkers=2 +'\/r\/a\.ts'$/,
