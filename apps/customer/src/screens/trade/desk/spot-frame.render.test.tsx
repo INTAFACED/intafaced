@@ -138,7 +138,10 @@ vi.mock('../../../shared/resource', () => ({
       ? { resource: { status: 'ready', data: { asOf: ASOF, value: held.listing } }, reload: vi.fn() }
       : { resource: { status: 'loading' }, reload: vi.fn() },
 }));
-vi.mock('../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
+vi.mock('../../../data/hooks', async (original) => ({
+  ...(await original<typeof import('../../../data/hooks')>()),
+  useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }),
+}));
 vi.mock('../../../data', async (original) => ({
   ...(await original<typeof import('../../../data')>()),
   useVenueTickers: () => ({ status: 'empty' }),
