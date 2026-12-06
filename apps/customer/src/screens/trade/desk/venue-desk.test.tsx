@@ -6,6 +6,12 @@ vi.mock('../../../features/session', async (actual) => ({
   ...(await actual<typeof import('../../../features/session')>()),
   useSession: () => ({ api: {}, userId: 'u1' }),
 }));
+// The trading access identity's kyc.status gives; a static render reads none, so each test sets the one it draws.
+const access = vi.hoisted(() => ({ now: 'loading' as 'loading' | 'unread' | 'verified' | 'verify' | 'review' }));
+vi.mock('./venue-access', async (actual) => ({
+  ...(await actual<typeof import('./venue-access')>()),
+  useTradeAccess: () => access.now,
+}));
 import { OrdersTable } from '../../../features/trade/venue/VenueKit';
 import { builderApproved, requiredBuilderFeeBps } from '../../../features/trade/venue/VenueReview';
 import type { AsOf, OrderIntent, VenueMarket, VenueOrder, VenuePreview, VenueUp } from '../../../features/trade/venue-api';
@@ -508,6 +514,29 @@ describe('a person not verified for trading', () => {
     expect(html).not.toContain('data-cell="free"');
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Deposit<\/button>/);
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Withdraw<\/button>/);
+  });
+
+  it('held by the checks (J-cex-spot-01 #2 and #3): each order button off with "under review", never the way to Verify or why', () => {
+    access.now = 'review';
+    try {
+      const status = { available: true, venue: { id: 'test-venue', displayName: 'TEST venue' }, test: true, builder: null } as VenueUp;
+      const html = renderToStaticMarkup(<VenueVerifyDesk status={status} symbol="BTC-USDC" />);
+      const shown = text(html);
+      expect(html).toContain('data-testid="if-desk" data-market="BTC-USDC" data-venue="on" data-access="review"');
+      expect(html).toMatch(
+        /<button[^>]*disabled[^>]*aria-describedby="dk-reason-buy"[^>]*>|<button[^>]*aria-describedby="dk-reason-buy"[^>]*disabled/,
+      );
+      expect(shown.match(/Your account is under review/g)).toHaveLength(2);
+      expect(shown).toContain('Orders wait until the review is done. Nothing was sent.');
+      expect(shown).not.toContain('Verify your identity first');
+      expect(shown).not.toContain('Verify now');
+      expect(html).not.toContain('href="/verification"');
+      expect(shown).not.toMatch(/screen|sanction|watch ?list/i);
+      expect(html).toMatch(/<section[^>]*aria-label="Your venue account"[^>]*data-access="review"/);
+      expect(shown).toContain('open once the review is done');
+    } finally {
+      access.now = 'loading';
+    }
   });
 });
 
