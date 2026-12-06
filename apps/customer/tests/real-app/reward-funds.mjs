@@ -13,6 +13,7 @@ import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
 import { TEST_VENUE_DEPOSIT_ADDRESS } from '../../../../tooling/scripts/local-test-venue.mjs';
 import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueBalance, venueRecord } from './venue.mjs';
 import { claimCoverUnits } from './claim-cover.mjs';
+import { ownerDoor } from './venue-room.mjs';
 
 const ASSET = 'USDC';
 const SELL_SIZE = 0.5;
@@ -102,28 +103,8 @@ export function rewardFunds({ J, RUN, operators }) {
     return row;
   };
 
-  /** One action through svc-trade's user-venue door as `who`: prepare, sign with the TEST key, submit. */
-  async function door(who, intent, actionKey) {
-    const session = await api(who);
-    const signer = { role: 'owner', address: traderOwner };
-    const prepared = await session.post('/api/v1/venue/prepare', {
-      owner: traderOwner,
-      signer,
-      intent,
-      ...(actionKey ? { actionKey } : {}),
-    });
-    expect(prepared.status, JSON.stringify(prepared.body).slice(0, 400)).toBe(200);
-    const p = prepared.body.prepared;
-    const t = p.typedData;
-    const signature = await traderKey.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
-    const sent = await session.post('/api/v1/venue/submit', {
-      actionKey: prepared.body.actionKey,
-      signature: { digest: p.digest, signature, signedBy: traderOwner },
-    });
-    expect(sent.status, JSON.stringify(sent.body).slice(0, 400)).toBe(200);
-    expect(sent.body.outcome, JSON.stringify(sent.body.outcome).slice(0, 400)).toMatchObject({ definite: true, accepted: true });
-    return sent.body;
-  }
+  /** One action through svc-trade's user-venue door as `who`, signed by the file's TEST trader key. */
+  const door = ownerDoor(traderKey);
 
   /**
    * Builder fees the TEST venue credits us on this file's own sells: the file's TEST trader approves our builder fee and
@@ -148,7 +129,8 @@ export function rewardFunds({ J, RUN, operators }) {
     const cap = markets.body.value.find((m) => m.symbol === 'BTC-USDC').builderFeeCapBps.value;
     await door(who, { kind: 'approve_builder_fee', builder, maxFeeBps: cap }, `approve-builder:${traderOwner}:${J}`);
     const buyer = `${J}-buyer-${RUN}`;
-    await testDeposit(otherTraderKey(buyer).address, 'USDC', '200000', `seed:${buyer}:USDC:${Date.now()}`);
+    // Enough TEST USDC behind the bid for every sell (0.5 BTC at 59990 is 29995), twice over.
+    await testDeposit(otherTraderKey(buyer).address, 'USDC', String(BigInt(sells) * 60_000n), `seed:${buyer}:USDC:${Date.now()}`);
     const bid = await otherTraderRun(buyer, {
       kind: 'place_order',
       symbol: 'BTC-USDC',
@@ -226,11 +208,12 @@ export function rewardFunds({ J, RUN, operators }) {
    * holds free there (so the venue holds tokens to pay the sweep's withdrawal, a retry's claim of an earlier attempt's
    * fees included: claim-cover.mjs), then the TEST
    * venue records a claim of those fees (its TEST claim control). svc-trade books the claim collected and sweeps what
-   * our builder account holds above the TEST float to the rewards wallet.
+   * our builder account holds above the TEST float to the rewards wallet. `at` is our builder address, as the venue
+   * status names it; by default the one earnBuilderFees read, for a file that earns its fees its own way.
    */
-  async function claimOurBuilderFees() {
+  async function claimOurBuilderFees(at = builder) {
     expect(testChain().chain, 'this journey needs the stack TEST chain').toBe('running');
-    expect(builder, 'earnBuilderFees ran first').toBeTruthy();
+    expect(at, 'earnBuilderFees ran first, or the builder address is given').toBeTruthy();
     const { createWalletClient, encodeFunctionData, http, parseAbiItem } = await import('viem');
     const chain = {
       id: CHAIN_ID,
@@ -238,13 +221,13 @@ export function rewardFunds({ J, RUN, operators }) {
       nativeCurrency: { name: 'TEST ETH', symbol: 'ETH', decimals: 18 },
       rpcUrls: { default: { http: [GATE_URL] } },
     };
-    const totals = await venueRecord(traderOwner, '/builder-totals', { builder });
+    const totals = await venueRecord(traderOwner, '/builder-totals', { builder: at });
     expect(totals.value, 'the TEST venue reports its builder totals').toMatchObject({ known: true });
     const unclaimed = totals.value.value.assets.find((a) => a.asset === ASSET)?.unclaimed ?? '0';
     expect(claimCoverUnits(unclaimed), `our ${ASSET} builder fees unclaimed at the TEST venue: ${unclaimed}`).toBeGreaterThan(0n);
     // The sweep withdraws what our builder account holds above the float once the claim lands, so what it already holds
     // free (a float, or anything an earlier sweep left) is covered too.
-    const free = (await venueBalance(builder, ASSET)).free;
+    const free = (await venueBalance(at, ASSET)).free;
     const cover = claimCoverUnits(unclaimed, free);
     // Each TEST funding gives the trader 100 TEST USD (and its gas): as many as the cover needs, at most MAX_FUNDINGS.
     for (let i = 0; i === 0 || (await chainUsd(traderOwner)) < cover; i += 1) {
@@ -265,7 +248,7 @@ export function rewardFunds({ J, RUN, operators }) {
     });
     await mineBlocks(4);
     expect(await chainUsd(TEST_VENUE_DEPOSIT_ADDRESS)).toBe(before + cover);
-    const claimed = await testVenue('/test/builder-claim', { builder });
+    const claimed = await testVenue('/test/builder-claim', { builder: at });
     expect(claimed.status, JSON.stringify(claimed.body)).toBe(200);
   }
 
