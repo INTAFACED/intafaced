@@ -680,10 +680,7 @@ export function DeskScanner({
         <PopoverTrigger ref={head} render={<Button tone="bare" className="scan-title" />} title={s('saved')} data-testid="perps-scan-saved">
           <span>{saves.openScreen?.name ?? t('Untitled scan')}</span>
           <span className="scan-sort" aria-hidden="true">
-            <span className="sort-up">
-              <DeskIcon name="chevron" />
-            </span>
-            <DeskIcon name="chevron" />
+            <DeskIcon name="upDown" />
           </span>
         </PopoverTrigger>
         <PopoverContent align="start" sideOffset={2} className="pds-form" aria-label={s('saved')}>

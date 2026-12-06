@@ -315,7 +315,7 @@
 :where(.rd) .scan-title {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.928571429rem;
   margin: 1.142857143rem 1.142857143rem 0;
   color: var(--text);
   font-size: 1.5rem;
@@ -325,14 +325,7 @@
 }
 :where(.rd) .scan-sort {
   display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0;
-  color: var(--muted);
-}
-:where(.rd) .scan-sort .sort-up {
-  transform: rotate(180deg);
-  margin-block-end: -0.214285714rem;
+  color: var(--text);
 }
 :where(.rd) .scan-empty {
   flex: 1;
@@ -558,6 +551,6 @@
   transform: rotate(-90deg);
 }
 :where(.rd) .scan-sort .icon {
-  width: 0.714285714rem;
-  height: 0.714285714rem;
+  width: 0.5rem;
+  height: 0.857142857rem;
 }
