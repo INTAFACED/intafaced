@@ -98,7 +98,11 @@ export function measureKit({ oldNames, deskSet, controlWrapper }) {
   };
   const declarations = (r) => {
     let text = '';
-    for (let i = 0; i < r.style.length; i++) text += r.style.item(i) + ':' + r.style.getPropertyValue(r.style.item(i)) + ';';
+    // A custom property's definition (a scope mapping one name onto another) reads nothing until a style uses it.
+    for (let i = 0; i < r.style.length; i++) {
+      const p = r.style.item(i);
+      if (!p.startsWith('--')) text += p + ':' + r.style.getPropertyValue(p) + ';';
+    }
     return text;
   };
 
@@ -110,7 +114,7 @@ export function measureKit({ oldNames, deskSet, controlWrapper }) {
     if (el) for (const n of new Set(names)) put('token', 'reads ' + n, el);
   }
   for (const el of room.querySelectorAll('[style]')) {
-    const names = (el.getAttribute('style') || '').match(old);
+    const names = declarations({ style: el.style }).match(old);
     if (names && !isKit(el)) for (const n of new Set(names)) put('token', 'reads ' + n, el);
   }
 
@@ -182,7 +186,8 @@ export function measureKit({ oldNames, deskSet, controlWrapper }) {
       const f = family(c.fontFamily);
       if (set.font.size && !set.font.has(f)) put('scale', 'font ' + f, el);
       const s = px(c.fontSize);
-      if (set.size.length && !near(set.size, s, 0.25)) put('scale', 'type size ' + round(s) + 'px', el);
+      // Text at size 0 is never drawn (a gap trick or a hidden label): no size to judge.
+      if (s > 0 && set.size.length && !near(set.size, s, 0.25)) put('scale', 'type size ' + round(s) + 'px', el);
     }
     const r = el.getBoundingClientRect();
     const half = Math.min(r.width, r.height) / 2;
@@ -204,6 +209,8 @@ export function measureKit({ oldNames, deskSet, controlWrapper }) {
     const table = el.closest('table, [role="table"], [role="grid"], [role="treegrid"]');
     if (isKit(el) || (table && kitClass(table))) continue;
     const h = el.getBoundingClientRect().height;
+    // A row with no words of its own (a spacer, a virtual list's filler) is no row a person reads.
+    if (!el.innerText?.trim()) continue;
     if (h < 2 * Math.min(...set.row) && !near(set.row, h, 1)) put('scale', 'row height ' + round(h) + 'px', el);
   }
   return out;
