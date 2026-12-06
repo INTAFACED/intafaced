@@ -673,6 +673,7 @@ const bankFeatureRows = {
     reason:
       "Salary by direct deposit is rail.bank: the partner bank's account details and the payroll network's credits and reversals; with no network wired every salary read refuses rail.bank, and the reversal window is an owner value: blank, a reversal refuses bank.direct_deposit_reversal_window_unset",
     unlock: 'J-bank-30 passing on main',
+    waitsFor: 'a payroll partner, so a salary can be paid into your account',
   },
   'bank-account': {
     label: 'Your bank account',
@@ -680,6 +681,7 @@ const bankFeatureRows = {
     reason:
       "Onboarding, information requests, reviews, closure and data requests are the partner bank's; the owner's requirements, an answer's size cap and the reopen window are owner values: blank, each refuses with its own code",
     unlock: 'J-bank-17 #1 #2 #4 #5 #6 passing on main',
+    waitsFor: 'the partner bank, which opens, reviews and closes your bank account',
   },
   'bank-limits': {
     label: 'Limits, fees and plan',
@@ -687,6 +689,7 @@ const bankFeatureRows = {
     reason:
       "Limits come from the bank's send quote and plans from the owner's table; a blank account fee table says not set, and a paid plan refuses bank.plan_fee_unwired until a plan-fee recipe exists",
     unlock: 'J-bank-16 #6 passing on main',
+    waitsFor: 'published account fees, and a way to pay for a plan',
   },
   'bank-statements': {
     label: 'Statements and exports',
@@ -694,6 +697,7 @@ const bankFeatureRows = {
     reason:
       'Statements, ledgers and trades are signed by svc-bank; a balance snapshot at a past date refuses bank.statement_balances_unavailable until the ledger offers a past-balance read, and background export jobs are not built',
     unlock: 'J-portfolio-11 passing on main',
+    waitsFor: 'a record of past balances: a statement lists your lines and shows no balance at an earlier date',
   },
   'bank-calendar': {
     label: 'Money calendar',
@@ -737,6 +741,7 @@ const bankFeatureRows = {
     reason:
       'Eligibility, card limits and cardholder terms are owner values (blank refuses bank.card_eligibility_unset); a real card needs rail.card and printing needs hardware, so cards here are simulation records',
     unlock: 'J-bank-13 #1 to #7 passing on main',
+    waitsFor: 'a card issuer and published card terms: a card made here is a simulation, not a real card',
   },
   'bank-add-money': {
     label: 'Add money',
