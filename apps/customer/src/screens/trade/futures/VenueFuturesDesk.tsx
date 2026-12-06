@@ -594,6 +594,14 @@ function Contracts({
   const holdTicket = () => {
     if (ticketRef.current && !ticketRef.current.closest('[data-trading-keys]')) holdInView(ticketRef.current);
   };
+  // On the public list no ticket takes an order, so every key that brings one up says why instead, in the
+  // ticket's own words: it brings the waiting ticket up and puts focus on its line.
+  const waitsWhy = useRef<HTMLParagraphElement | null>(null);
+  const sayTicketWaits = () => {
+    needTicket();
+    holdTicket();
+    waitsWhy.current?.focus({ preventScroll: true });
+  };
   const breakeven = useBreakeven(owner ?? '', reloadAccount, session.signing);
   const ticketHandle = useRef<TicketHandle | null>(null);
   const pendingTicket = useRef<((h: TicketHandle) => void) | null>(null);
@@ -605,6 +613,7 @@ function Contracts({
     pending(h);
   }, []);
   const toTicket = (s: 'buy' | 'sell', fill?: TicketFill) => {
+    if (ordersWait) return sayTicketWaits();
     needTicket();
     setSide(s);
     if (fill) ticketHandle.current?.fill(s, fill);
@@ -613,6 +622,7 @@ function Contracts({
   const flattenHold = useRef<FlattenHoldHandle | null>(null);
   const keys: DeskKeys = {
     trade: (s, type, on) => {
+      if (ordersWait) return sayTicketWaits();
       needTicket();
       setSide(s);
       if (on && on.symbol !== market.symbol) {
@@ -625,6 +635,7 @@ function Contracts({
       ticketHandle.current?.key(s, type);
     },
     focusSize: () => {
+      if (ordersWait) return sayTicketWaits();
       needTicket();
       holdTicket();
       ticketHandle.current?.focusSize();
@@ -633,7 +644,7 @@ function Contracts({
     letGoFlatten: () => flattenHold.current?.stop(),
   };
   const toTicketOn = (shown: VenueMarket) => (s: 'buy' | 'sell', fill?: TicketFill) => {
-    if (shown.symbol === market.symbol) return toTicket(s, fill);
+    if (ordersWait || shown.symbol === market.symbol) return toTicket(s, fill);
     needTicket();
     pendingTicket.current = fill ? (h) => h.fill(s, fill) : null;
     setSide(s);
@@ -641,11 +652,13 @@ function Contracts({
     holdTicket();
   };
   const placeAgain = (order: VenueOrder, fill: TicketFill) => {
+    if (ordersWait) return null;
     const listed = perps.find((m) => m.symbol === order.symbol);
     return listed ? () => toTicketOn(listed)(order.side, fill) : null;
   };
   const unlistedNotice = unlisted ? <UnlistedNotice owner={owner} unlisted={unlisted} shown={market.symbol} /> : null;
   const toTicketField = () => {
+    if (ordersWait) return sayTicketWaits();
     needTicket();
     holdTicket();
     ticketRef.current?.querySelector<HTMLElement>('input:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true });
@@ -715,7 +728,9 @@ function Contracts({
     </div>
   ) : ordersWait ? (
     <div className="lt-stack" ref={ticketRef} data-testid="venue-ticket-waits">
-      <p className="lt-quiet">{t('Ticket waits for markets')}</p>
+      <p className="lt-quiet" ref={waitsWhy} tabIndex={-1}>
+        {t('Ticket waits for markets')}
+      </p>
       <WalletBar />
       {owner ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
     </div>
