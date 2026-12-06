@@ -1,6 +1,6 @@
 import { initTRPC, TRPCError, type AnyProcedure, type AnyRouter } from '@trpc/server';
 import type { Principal, Scope } from '@intafaced/auth';
-import { requireScope, requireTier, AuthError, hasScope, FOUNDER_SESSION_SCOPE_ALLOWLIST } from '@intafaced/auth';
+import { requireScope, requireTier, tradeTier, AuthError, hasScope, FOUNDER_SESSION_SCOPE_ALLOWLIST } from '@intafaced/auth';
 import type { AccessDecision, KycTier, ModuleId, Plane } from '@intafaced/config';
 import { checkAccess } from '@intafaced/config';
 import { P2P_DELIST_REASONS, type P2pDelistReason } from './p2p-delist.js';
@@ -574,6 +574,12 @@ export interface GuardOptions {
   /** Which plane the call runs on. Drives the §22 sovereignty branch. */
   plane?: Plane;
   /**
+   * The jurisdiction check reads the trading checks' clear (`trd`) as `basic`, as the venue door's own routes do
+   * (`tradeTier`): only for a call on the person's own venue account, where the venue holds their funds and not ours.
+   * `tier`, when named, is still read on the approved level alone.
+   */
+  tradeClear?: boolean;
+  /**
    * The signed-in person is the caller. A service may forward that person's
    * principal on the same request; scope checks do not notice. Set this so the
    * service is refused here, instead of a service file comparing the caller name.
@@ -639,7 +645,7 @@ function refuseJurisdiction(ctx: Context & { principal: Principal }, guards: Gua
     module: guards.module,
     plane: guards.plane ?? 'fiat',
     region: ctx.region,
-    kycTier: ctx.principal.tier,
+    kycTier: guards.tradeClear ? tradeTier(ctx.principal) : ctx.principal.tier,
   });
   if (!decision.allowed) {
     const cause = new JurisdictionError(decision);

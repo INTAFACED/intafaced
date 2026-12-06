@@ -63,6 +63,8 @@ export type Access =
       readonly module?: ModuleId;
       readonly plane?: Plane;
       readonly tier?: KycTier;
+      /** The module's jurisdiction check reads the trading checks' clear as `basic` (`GuardOptions.tradeClear`): a call on the person's own venue account only. */
+      readonly tradeClear?: true;
       readonly person?: boolean;
       /** The person's own session: an API key or a sub-account is refused FORBIDDEN with this code (`GuardOptions.ownSession`). */
       readonly ownSession?: string;
