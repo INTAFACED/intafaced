@@ -966,7 +966,7 @@ test(`${J} #7 opens usage by agent, day and task: totals match the sum of sealed
     expect(refused).toHaveLength(1);
     expect(refused[0].task).toBe('own.run');
     const named = `No rate is published for ${refused[0].task}, the rate this run is billed at, so it does not run. Nothing runs free.`;
-    await expect(refusal).toHaveText(`${named} Reference · agents.price_unset`);
+    await expect(refusal).toHaveText(`${named} agents.price_unset`);
     await expect(tableIn(main(page), 'Runs').getByRole('row').filter({ hasText: 'agents.price_unset' })).toContainText(named);
     // Nothing ran free: no new executed run, and no failed one either.
     expect(await secondRuns('executed')).toEqual(executedBefore);

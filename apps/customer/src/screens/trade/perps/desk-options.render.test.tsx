@@ -296,8 +296,16 @@ describe("the perp desk's Options layout", () => {
     ]);
     expect(controls.querySelector('select')).not.toBeNull();
     expect(host.querySelector('[aria-label="Side, type and expiry"]')).toBeNull();
-    const heads = [...part('chain').querySelectorAll('[role="columnheader"]')].map((h) => h.textContent);
-    expect(heads).toEqual(['', 'Strike ', 'Vol', 'OI', 'COP', 'Delta', 'Ask']);
+  });
+
+  it('J-12921 names each figure column in full, as the redesign does, its short name drawn for a narrow chain only', () => {
+    const heads = [...part('chain').querySelectorAll('[role="columnheader"]')];
+    const full = heads.map((h) => h.querySelector('.pdo-head-full')?.textContent ?? h.textContent);
+    expect(full).toEqual(['', 'Strike ', 'Volume', 'Open interest', 'Chance of profit', 'Delta', 'Ask']);
+    const short = heads.map((h) => h.querySelector('.pdo-head-short'));
+    expect(short.map((s) => s?.textContent ?? null)).toEqual([null, null, 'Vol', 'OI', 'COP', 'Delta', null]);
+    // The short name is for the eye alone: a screen reader reads each column by its full name.
+    expect(short.filter(Boolean).every((s) => s!.getAttribute('aria-hidden') === 'true')).toBe(true);
   });
 
   it("pressing a row anywhere, or Enter or Space on it, opens its ticket on one contract at the ask; its chevron doesn't", async () => {

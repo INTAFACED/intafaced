@@ -41,7 +41,7 @@ import { OWNER_VALUE_UNSET, ownerValue, useChartOwnerCounts } from '../../charts
 import { protectionCheck, samePrice, snapToTick } from '../../charts/trading/chart-orders';
 import { pricePane } from '../../charts/trading/ChartTrading';
 import { chartOrdersCopy } from './venue-chart-orders-copy';
-import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
+import { Button, ChartMark, ChartOverlay, Field, Select } from '@intafaced/ui/lit';
 
 type Side = 'buy' | 'sell';
 type T = ReturnType<typeof chartOrdersCopy.useCopy>['t'];
@@ -458,15 +458,15 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
             )}
             {menu && !locked && (
               <ChartMark kind="menu" y={menu.y} x={menu.x} role="menu" aria-label={t('Order menu')}>
-                <button type="button" role="menuitem" onClick={() => openTicketAt(menu.price, 'buy')}>
+                <Button tone="bare" type="button" role="menuitem" onClick={() => openTicketAt(menu.price, 'buy')}>
                   {t('Menu buy', { price: displayAmount(menu.price) })}
-                </button>
-                <button type="button" role="menuitem" onClick={() => openTicketAt(menu.price, 'sell')}>
+                </Button>
+                <Button tone="bare" type="button" role="menuitem" onClick={() => openTicketAt(menu.price, 'sell')}>
                   {t('Menu sell', { price: displayAmount(menu.price) })}
-                </button>
-                <button type="button" role="menuitem" onClick={() => setMenu(null)}>
+                </Button>
+                <Button tone="bare" type="button" role="menuitem" onClick={() => setMenu(null)}>
                   {t('Menu close')}
-                </button>
+                </Button>
               </ChartMark>
             )}
           </ChartOverlay>,
@@ -492,46 +492,41 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
       {open && (
         <form className="lt-stack-tight lt-tight" aria-label={t('Ticket title')} onSubmit={place}>
           <fieldset className="lt-row" disabled={locked || busy}>
-            <label className="lt-field">
-              <span>{t('Side')}</span>
-              <select
-                value={side}
-                onChange={(event) => {
-                  setSide(event.target.value as Side);
-                  setReview(null);
-                }}
-              >
-                <option value="buy">{t('Buy')}</option>
-                <option value="sell">{t('Sell')}</option>
-              </select>
-            </label>
-            <label className="lt-field">
-              <span>{t('Limit price', { quote: market.quoteAsset })}</span>
-              <input
-                ref={priceField}
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                value={price}
-                onChange={(event) => {
-                  setPrice(event.target.value);
-                  setReview(null);
-                }}
-              />
-            </label>
-            <label className="lt-field">
-              <span>{t('Amount', { base: market.baseAsset })}</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                value={amount}
-                onChange={(event) => {
-                  setAmount(event.target.value);
-                  setReview(null);
-                }}
-              />
-            </label>
+            <Select
+              label={t('Side')}
+              value={side}
+              options={[
+                { value: 'buy', label: t('Buy') },
+                { value: 'sell', label: t('Sell') },
+              ]}
+              onChange={(value) => {
+                setSide(value as Side);
+                setReview(null);
+              }}
+            />
+            <Field
+              label={t('Limit price', { quote: market.quoteAsset })}
+              ref={priceField}
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={price}
+              onChange={(event) => {
+                setPrice(event.target.value);
+                setReview(null);
+              }}
+            />
+            <Field
+              label={t('Amount', { base: market.baseAsset })}
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={amount}
+              onChange={(event) => {
+                setAmount(event.target.value);
+                setReview(null);
+              }}
+            />
             <Button tone="primary" size="sm" type="submit">
               {t('Place')}
             </Button>

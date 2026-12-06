@@ -234,6 +234,9 @@ function Chain({
   const [day, setDay] = useState<string | null>(kept.day ?? null);
   const [falling, setFalling] = useState(kept.falling ?? true);
   const [shown, setShown] = useState<string | null>(null);
+  // Whether the expiry list was last reached by the pointer: Chromium rings a native list on a click as if by keyboard,
+  // where the redesign's list, a key, rings only from the keyboard (issue 13829). A key pressed in it brings the ring back.
+  const [byPointer, setByPointer] = useState(false);
   // As the redesign's options picture (S02) names it, "Exp Dec 4 (5D)": the year only when it isn't this one's.
   const expiryLabel = (one: string) => {
     const date = formatListDay(one, now);
@@ -318,7 +321,13 @@ function Chain({
             keep({ right: next });
           }}
         />
-        <span className="lo-select-wrap">
+        <span
+          className="lo-select-wrap"
+          data-pointer={byPointer || undefined}
+          onPointerDown={() => setByPointer(true)}
+          onKeyDown={() => setByPointer(false)}
+          onBlur={() => setByPointer(false)}
+        >
           <Select
             label={o('Expiry')}
             value={expiry ?? ''}
@@ -350,11 +359,17 @@ function Chain({
               {o('Strike')} <DeskIcon name="sortUp" />
             </Button>
           </span>
-          {(['Vol', 'OI', 'COP', 'Delta', side === 'buy' ? 'Ask' : 'Bid'] as const).map((head) => (
-            <span key={head} className="chain-cell" role="columnheader">
-              {t(head)}
+          {CHAIN_FIGURES.map(([short, full]) => (
+            <span key={short} className="chain-cell" role="columnheader">
+              <span className="pdo-head-full">{t(full)}</span>
+              <span className="pdo-head-short" aria-hidden="true">
+                {t(short)}
+              </span>
             </span>
           ))}
+          <span className="chain-cell" role="columnheader">
+            {t(side === 'buy' ? 'Ask' : 'Bid')}
+          </span>
         </div>
         {rows.slice(0, at).map(line)}
         {mark === null ? null : (
@@ -370,6 +385,17 @@ function Chain({
     </>
   );
 }
+
+/**
+ * The chain's figure columns, each named in full as the redesign's options picture (S02, issue 12921) names them, and by
+ * its short name only in a chain too narrow for the full one (options.css, `chain` container).
+ */
+const CHAIN_FIGURES = [
+  ['Vol', 'Volume'],
+  ['OI', 'Open interest'],
+  ['COP', 'Chance of profit'],
+  ['Delta', 'Delta'],
+] as const;
 
 /**
  * Where the chain's figures come from: an outside market's quotes, named with the time of the latest read, and what any
