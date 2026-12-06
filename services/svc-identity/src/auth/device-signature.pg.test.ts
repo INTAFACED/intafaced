@@ -449,6 +449,40 @@ if (!(await postgresAvailable(URL))) {
     await expect(stepUp({ ...rest, signature: good })).rejects.toMatchObject({ code: 'auth.device_signature_invalid' });
   });
 
+  // A key id is a uuid, and both paths judge it through one helper, so an upper-case spelling approves on each.
+  it('the withdrawal token takes an upper-case spelling of the key id', async () => {
+    const user = await newUser();
+    const key = await addKey(user);
+    const challenge = await deviceKeys.challenge(user.principal);
+    if (!challenge.required) throw new Error('a device with a key is asked to sign');
+    const signature = key.sign(deviceApprovalMessage({ keyId: key.keyId, challengeId: challenge.challengeId, ...WITHDRAW_TOKEN_APPROVAL }));
+    const token = await auth.stepUp({
+      ...user.who,
+      totpCode: code(user.secret),
+      deviceApproval: { keyId: key.keyId.toUpperCase(), challengeId: challenge.challengeId, signature } as never,
+    });
+    expect(token.scopes).toContain('trade:withdraw');
+  });
+
+  it('a device-signed step-up takes an upper-case spelling of the key id', async () => {
+    const user = await newUser();
+    const key = await addKey(user);
+    const [scope] = Object.keys(DEVICE_SIGNED_ACTIONS) as Array<keyof typeof DEVICE_SIGNED_ACTIONS>;
+    const begun = await stepUps.begin(user.who, beginInput(scope!, FIELDS[scope!]));
+    const message = deviceApprovalMessage({
+      keyId: key.keyId,
+      challengeId: begun.challengeId,
+      scope: scope!,
+      payloadHash: begun.payloadHash,
+    });
+    const done = await stepUps.complete(user.who, {
+      challengeId: begun.challengeId,
+      totpCode: code(user.secret),
+      deviceApproval: { keyId: key.keyId.toUpperCase(), signature: key.sign(message) } as never,
+    });
+    expect(done.scope).toBe(scope);
+  });
+
   it('actionApproval.createSamePerson, which proves its factor through auth.stepUp, approves nothing unsigned on a keyed device', async () => {
     const user = await newUser();
     await addKey(user);
