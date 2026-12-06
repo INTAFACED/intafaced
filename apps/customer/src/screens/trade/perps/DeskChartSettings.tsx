@@ -72,10 +72,7 @@ const PAGE_KEYS: Record<ChartPage, { switches: readonly ChartSwitch[]; look: rea
     ],
   },
   'chart-data': { switches: ['showTime', 'showChange', 'timeScale'], look: [] },
-  'chart-trading': {
-    switches: [],
-    look: ['openOrders', 'orderKinds', 'openPositions', 'pnlUnit', 'stackLabels', 'optionOrders', 'optionPositions'],
-  },
+  'chart-trading': { switches: [], look: ['openOrders', 'orderKinds', 'openPositions', 'pnlUnit', 'stackLabels', 'optionOrders'] },
 };
 
 const MODE_LABELS = { candles: 'Type candles', bars: 'Type bars', line: 'Type line', area: 'Type area' } as const;
@@ -128,7 +125,7 @@ export function ChartSettingsPage({ page }: { page: ChartPage }) {
   };
   const keys = PAGE_KEYS[page];
   return (
-    <div data-testid={`perps-settings-${page}`}>
+    <div data-testid={`perps-settings-${page}`} className={page === 'chart-display' ? undefined : 'lo-chart-rows'}>
       {page === 'chart-display' ? <DisplayPage {...parts} /> : null}
       {page === 'chart-price' ? <PricePage {...parts} /> : null}
       {page === 'chart-data' ? <DataPage {...parts} /> : null}
@@ -155,9 +152,19 @@ interface Parts {
 }
 
 /** One of the nine switches, with its words; one the desk's chart doesn't draw is shown off and disabled. */
-function SwitchRow({ t, chart, sw, id, label, note, drawn = true }: Parts & { id: ChartSwitch; label: Key; note: Key; drawn?: boolean }) {
+function SwitchRow({
+  t,
+  chart,
+  sw,
+  id,
+  label,
+  note,
+  drawn = true,
+  plain = false,
+}: Parts & { id: ChartSwitch; label: Key; note: Key; drawn?: boolean; plain?: boolean }) {
   return (
     <Row
+      plain={plain}
       label={t(label)}
       help={t(note)}
       why={drawn ? undefined : t(note)}
@@ -187,13 +194,15 @@ function LookSwitchRow({
   label,
   note,
   off = false,
-}: Parts & { id: LookSwitch; label: Key; note?: Key; off?: boolean }) {
+  plain = false,
+}: Parts & { id: LookSwitch; label: Key; note?: Key; off?: boolean; plain?: boolean }) {
   return (
     <Row
       label={t(label)}
       help={note ? t(note) : undefined}
       checked={chart.look[id]}
       disabled={off}
+      plain={plain}
       onChange={(next) => look(lookPatch(id, next))}
       testId={`perps-settings-chart-${id}`}
     />
@@ -486,7 +495,7 @@ function PricePage(parts: Parts) {
       </div>
       <div className="lo-settings-part">
         <h3 className="lo-section-title">{t('Markers')}</h3>
-        <LookSwitchRow {...parts} id="mainMarkers" label="Main market" />
+        <LookSwitchRow {...parts} id="mainMarkers" label="Main market" plain />
         <Checks
           {...parts}
           off={!mainMarkers}
@@ -496,8 +505,9 @@ function PricePage(parts: Parts) {
             { id: 'mainName', label: 'Name on label' },
           ]}
         />
-        <LookSwitchRow {...parts} id="countdown" label="Countdown" note="Countdown note" />
-        <LookSwitchRow {...parts} id="compareMarkers" label="Compared markets" />
+        {/* The redesign's fourth tick under the main market; its own setting, so the main market's switch never locks it. */}
+        <Checks {...parts} off={false} ids={[{ id: 'countdown', label: 'Countdown' }]} />
+        <LookSwitchRow {...parts} id="compareMarkers" label="Compared markets" plain />
         <Checks
           {...parts}
           off={!compareMarkers}
@@ -507,7 +517,7 @@ function PricePage(parts: Parts) {
             { id: 'compareName', label: 'Name on label' },
           ]}
         />
-        <LookSwitchRow {...parts} id="studyMarkers" label="Indicators" />
+        <LookSwitchRow {...parts} id="studyMarkers" label="Indicators" plain />
         <Checks
           {...parts}
           off={!studyMarkers}
@@ -516,12 +526,12 @@ function PricePage(parts: Parts) {
             { id: 'studyLastLabel', label: 'Last value label' },
           ]}
         />
-        <SwitchRow {...parts} id="showName" label="Symbol name" note="Symbol name note" drawn={false} />
+        <SwitchRow {...parts} id="showName" label="Symbol name" note="Symbol name note" drawn={false} plain />
       </div>
       <div className="lo-settings-part">
         <h3 className="lo-section-title">{t('Scales')}</h3>
-        <SwitchRow {...parts} id="priceScale" label="Price scale" note="Price scale note" />
-        <SwitchRow {...parts} id="logScale" label="Log scale" note="Log scale note" />
+        <SwitchRow {...parts} id="priceScale" label="Price scale" note="Price scale note" plain />
+        <SwitchRow {...parts} id="logScale" label="Log scale" note="Log scale note" plain />
       </div>
     </>
   );
@@ -533,12 +543,12 @@ function DataPage(parts: Parts) {
     <>
       <div className="lo-settings-part">
         <h3 className="lo-section-title">{t('Status line')}</h3>
-        <SwitchRow {...parts} id="showTime" label="Status time" note="Status time note" />
-        <SwitchRow {...parts} id="showChange" label="Status change" note="Status change note" />
+        <SwitchRow {...parts} id="showTime" label="Status time" note="Status time note" plain />
+        <SwitchRow {...parts} id="showChange" label="Status change" note="Status change note" plain />
       </div>
       <div className="lo-settings-part">
         <h3 className="lo-section-title">{t('Scales')}</h3>
-        <SwitchRow {...parts} id="timeScale" label="Time scale" note="Time scale note" />
+        <SwitchRow {...parts} id="timeScale" label="Time scale" note="Time scale note" plain />
       </div>
     </>
   );
@@ -579,13 +589,6 @@ function TradingPage(parts: Parts) {
       </div>
       <div className="lo-settings-part">
         <LookSwitchRow {...parts} id="optionOrders" label="Option orders" note="Option orders note" />
-        <LookSwitchRow
-          {...parts}
-          id="optionPositions"
-          label="Option positions"
-          note="Option positions note"
-          off={!chart.look.openPositions}
-        />
       </div>
       <div className="lo-settings-part">
         <SwitchRow {...parts} id="orderButton" label="Order button" note="Order button note" drawn={false} />
