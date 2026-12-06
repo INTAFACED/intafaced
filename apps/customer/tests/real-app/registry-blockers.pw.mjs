@@ -22,7 +22,13 @@ import { publishedNotices } from './notices.mjs';
 const SWEEP = {
   deposit: { at: '/uc/recharge', shows: 'Needs a payment partner, which is not connected.' },
   withdraw: { at: '/uc/withdraw', shows: 'no custody signer is set up' },
-  'repeat-buy': { silent: 'the room does not say that scheduled transfers are switched off' },
+  // The room names its blocker from the bank's auto-invest policy as it answers ("Automated investing is disabled",
+  // "Conversion is not connected"); the TEST stack switches scheduling on, so the form opens here and neither line shows.
+  // repeat-buy-blocker.render.test.tsx guards both lines against the policy's answers.
+  'repeat-buy': {
+    proof:
+      'the room names scheduling off or conversion unconnected only while the bank policy says so; the TEST stack turns both on, and repeat-buy-blocker.render.test.tsx proves each line',
+  },
   'bank-recovery-claim': { proof: 'its reason is that its journey does not yet prove the claim' },
   'bank-direct-debits': { at: '/bank/direct-debits', shows: 'not a scheme, not a creditor anyone knows' },
   'bank-rules': { at: '/bank/rules', shows: 'Not connected in this build, so nothing is sent here.' },
