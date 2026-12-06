@@ -131,6 +131,8 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Open P&L': 'Open P&L on the entry line',
   'Pnl amount': 'Amount',
   'Pnl percent': 'Percent of the entry value',
+  'Pnl percent tip': 'The position’s open P&L divided by its entry value, the entry price times the size, to two places.',
+  'Pnl percent tip label': 'How the percent is worked out',
   'Stack labels': 'Stack labels',
   'Stack labels note': 'Labels whose prices sit close are set side by side instead of over each other.',
   Gridlines: 'Gridlines',
