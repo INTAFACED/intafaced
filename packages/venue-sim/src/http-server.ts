@@ -58,7 +58,7 @@ import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketCon
  *   POST /test/deposit-route {asset, route: {network,how} | null}   the venue's route for an asset its bridge does not take
  *        /test/deficit {account,asset,amount,lossRef}     a loss past margin booked as a deficit: the balance may go below zero
  *        /test/stake {account,asset,amount,stakeRef}      a TEST stake: free into locked, reported in the balance's lockedBy.staked
- *        /test/switches {venueDown?,unlistPerpetuals?,declaredAgentPermissionReach?,amendsInPlace?,cancelsPerAction?,scheduledCancelMinLeadMs?,tradesSignedBy?,withdrawalFee?,networkFee?,withdrawalArrivalSeconds?,withdrawalsHeld?,depositExplorerTxUrl?,otherFeesUnpublished?,builderModeRequirementUnpublished?,crossTiersUnpublished?}   each fee a MaybeKnown<Amount>
+ *        /test/switches {venueDown?,unlistPerpetuals?,declaredAgentPermissionReach?,amendsInPlace?,movesTriggersInPlace?,cancelsPerAction?,scheduledCancelMinLeadMs?,tradesSignedBy?,withdrawalFee?,networkFee?,withdrawalArrivalSeconds?,withdrawalsHeld?,depositExplorerTxUrl?,otherFeesUnpublished?,builderModeRequirementUnpublished?,crossTiersUnpublished?}   each fee a MaybeKnown<Amount>
  *        /test/account-mode {account,mode?,actionsToday?,unreported?,refuseSwitch?}   the account's mode (J-derivatives-29),
  *                                                         the day's action count, the mode withheld from reads, a mode
  *                                                         switch the venue refuses with that reason (null: takes it)
@@ -85,7 +85,9 @@ import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketCon
  *                                                         on release (and reports currently waiting counts in `heldReads`;
  *                                                         J-derivatives-33 #3);
  *                                                         `refuseTriggerMoves` (the venue's reason, or null) refuses each
- *                                                         move of a resting stop or take profit, nothing moved;
+ *                                                         move of a resting stop or take profit, nothing moved: in place,
+ *                                                         or the new order placed for one (its client order key
+ *                                                         `trigger-move:`) where the venue moves none in place;
  *                                                         `refuseClose` {symbol,reason} refuses every reduce-only order
  *                                                         on that market definitely, in the reason's words, applying
  *                                                         nothing (null: takes them again; J-derivatives-33 #4)
@@ -509,8 +511,9 @@ export interface AccountSwitches {
    */
   holdAccountReads: boolean;
   /**
-   * The venue's reason for refusing every move of a resting stop or take profit on this account (`move_trigger`,
-   * J-derivatives-32 #4), answered as its definite refusal with nothing moved; null (the default) takes each move.
+   * The venue's reason for refusing every move of a resting stop or take profit on this account (`move_trigger`, or the
+   * new order placed for a move under a `trigger-move:` key where none moves in place; J-derivatives-32 #4), answered as
+   * its definite refusal with nothing moved; null (the default) takes each move.
    */
   refuseTriggerMoves: string | null;
   /** Every reduce-only order on `symbol` is refused definitely with `reason`, applying nothing; null takes them. */
@@ -835,7 +838,17 @@ export async function answerTestVenue(
     }
     const prepared = body.prepared;
     const intent = prepared && typeof prepared === 'object' && 'intent' in prepared ? prepared.intent : null;
-    const moving = !!intent && typeof intent === 'object' && 'kind' in intent && intent.kind === 'move_trigger';
+    // A move in place, or, where the venue moves none in place, the new stop or target placed for it (svc-trade's
+    // protections.ts `move` keys it `trigger-move:`).
+    const moving =
+      !!intent &&
+      typeof intent === 'object' &&
+      'kind' in intent &&
+      (intent.kind === 'move_trigger' ||
+        (intent.kind === 'place_order' &&
+          'clientOrderKey' in intent &&
+          typeof intent.clientOrderKey === 'string' &&
+          intent.clientOrderKey.startsWith('trigger-move:')));
     if (path === '/submit' && mine?.refuseTriggerMoves && moving) {
       // The venue's definite no to a move: nothing applied, the order resting as it was.
       const refusal = { venueId: sim.venue.id, code: 'venue_rejected', detail: mine.refuseTriggerMoves };
@@ -1041,6 +1054,10 @@ async function route(
         if (typeof body.amendsInPlace !== 'boolean') throw new VenueWireError('amendsInPlace must be true or false');
         sim.declareAmendsInPlace(body.amendsInPlace);
       }
+      if (body.movesTriggersInPlace !== undefined) {
+        if (typeof body.movesTriggersInPlace !== 'boolean') throw new VenueWireError('movesTriggersInPlace must be true or false');
+        sim.declareMovesTriggersInPlace(body.movesTriggersInPlace);
+      }
       if (body.cancelsPerAction !== undefined) {
         const n = body.cancelsPerAction;
         if (n !== null && !(typeof n === 'number' && Number.isInteger(n) && n > 1))
@@ -1113,6 +1130,7 @@ async function route(
         builderTotalsUnknown: sim.switches.builderTotalsUnknown,
         declaredAgentPermissionReach: sim.venue.agentPermissionReach,
         amendsInPlace: sim.venue.amendsInPlace === true,
+        movesTriggersInPlace: sim.venue.movesTriggersInPlace === true,
         cancelsPerAction: sim.venue.cancelsPerAction ?? null,
         scheduledCancelMinLeadMs: sim.venue.scheduledCancel?.minLeadMs ?? null,
         tradesSignedBy: sim.venue.tradesSignedBy ?? null,

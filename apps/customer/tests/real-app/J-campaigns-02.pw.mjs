@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { signIn } from './desk.mjs';
+import { signIn, verifyBasic } from './desk.mjs';
 import { CHAIN_ID, TOKEN_USD, fundOnTestChain, testChain, walletSection } from './dex.mjs';
 import { api, fund, journeyState, signOutBrowser, signUpInBrowser, STACK_PORTS, stackUrl, tool } from './stack.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
@@ -338,7 +338,7 @@ test(`${J} #1 does the first step by its real event, a deposit of TEST USDC from
   await signUpInBrowser(page, me);
   await signOutBrowser(page.context());
   // Basic verification is what trading needs; the campaign's claim needs full, which comes in #3.
-  await verifyAs(page, me, 'Basic', 'basic');
+  await verifyBasic(me);
   expect(fund(me.email, 'USDT', '500').tx).toBeTruthy();
   expect(fund(me.email, 'BTC', '0.01').tx).toBeTruthy();
   // Starts: a wallet connected. The person's own TEST wallet (a key kept in this run's state, holding nothing real).
@@ -519,7 +519,7 @@ test(`${J} #3 claims inside the claim window: one reward intent; the status read
   const other = person(`jc02nw${tag}`.slice(0, 20));
   await signUpInBrowser(otherPage, other);
   await signOutBrowser(otherPage.context());
-  await verifyAs(otherPage, other, 'Basic', 'basic');
+  await verifyBasic(other);
   expect(fund(other.email, 'USDT', '500').tx).toBeTruthy();
   const noWallet = await liveCampaign(`TEST no wallet ${tag}`, ONE_TRADE());
   await call(other, 'POST', 'participation.join', { campaignId: noWallet.id });

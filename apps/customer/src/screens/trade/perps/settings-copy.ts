@@ -157,9 +157,6 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Option orders': 'Include option orders on underlying',
   'Option orders note':
     'Each resting option order on this market’s asset is drawn as a dashed line at its contract’s strike, named by the contract. Paper contracts say TEST.',
-  'Option positions': 'Include option positions on underlying',
-  'Option positions note':
-    'Each open paper option position on this market’s asset is drawn at its contract’s strike, named by the contract and its size. It only matters while open positions are shown.',
   'Shortcuts title': 'Keyboard shortcuts',
   'Shortcuts close': 'Close keyboard shortcuts',
   'Shortcut groups': 'Shortcut groups',
