@@ -23,12 +23,48 @@ describe('the box venue weight budget', () => {
     expect(b.used({ lane: 'background' })).toBe(60);
   });
 
-  it("one account's person reads stop at its share; another account's still go", async () => {
+  it("one account's person reads stop at its share while another account reads; the other's still go", async () => {
     const { b } = setup({ waitMs: 0 });
+    expect((await b.admit('person', '0xb', 20)).ok).toBe(true);
     expect((await b.admit('person', '0xA', 20)).ok).toBe(true);
     expect((await b.admit('person', '0xa', 20)).ok).toBe(true);
     expect(await b.admit('person', '0xa', 20)).toMatchObject({ ok: false, refusal: { reason: 'account_share_spent' } });
     expect((await b.admit('person', '0xb', 20)).ok).toBe(true);
+  });
+
+  it("J-derivatives-03 #1: one person alone on the box spends the persons' whole room, past perAccount (#13849)", async () => {
+    const { b } = setup({ waitMs: 0 });
+    expect((await b.admit('background', null, 20)).ok).toBe(true);
+    // Background holds its floor, so all 80 left are the persons'; with nobody else reading, this desk's review goes.
+    for (let i = 0; i < 4; i += 1) expect((await b.admit('person', '0xa', 20)).ok).toBe(true);
+    expect(b.used({ user: '0xa' })).toBe(80);
+    expect(b.share('0xa')).toBe(100);
+  });
+
+  it('once a second account waits for room, the first is held to its half', async () => {
+    let nowMs = Date.parse('2026-12-05T00:00:00.000Z');
+    const sleeping: Array<{ ms: number; wake: () => void }> = [];
+    const b = new WeightBudget(
+      { limit: 100, background: 60, backgroundFloor: 20, perAccount: 30, waitMs: 5_000 },
+      () => new Date(nowMs),
+      (ms) => new Promise<void>((wake) => sleeping.push({ ms, wake })),
+    );
+    expect((await b.admit('person', '0xa', 20)).ok).toBe(true);
+    nowMs += 10_000;
+    for (let i = 0; i < 3; i += 1) expect((await b.admit('person', '0xa', 20)).ok).toBe(true);
+    expect(b.share('0xa')).toBe(80);
+    nowMs += 47_000;
+    // 80 spent by 0xa, 20 kept for background's floor: 0xb waits 3 s for 0xa's first read to leave the window.
+    const waiting = b.admit('person', '0xb', 20);
+    await Promise.resolve();
+    expect(sleeping.map((s) => s.ms)).toEqual([3_000]);
+    expect(b.share('0xa')).toBe(40);
+    nowMs += 3_000;
+    sleeping.shift()!.wake();
+    expect((await waiting).ok).toBe(true);
+    // 0xb now reads too: 0xa, holding 60 of its last minute, is past its half, so the room 0xa's reads free goes to 0xb.
+    expect(b.used({ user: '0xa' })).toBe(60);
+    expect(b.share('0xa')).toBe(40);
   });
 
   it("a person's read past the box's limit waits for room, then goes", async () => {

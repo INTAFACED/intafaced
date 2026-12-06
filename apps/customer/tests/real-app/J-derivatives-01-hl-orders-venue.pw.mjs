@@ -7,6 +7,7 @@ import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
   connectVenueWallet,
+  expectVenuePrice,
   continueInWallet,
   hyperliquidForThisFile,
   openVenueDesk,
@@ -339,12 +340,12 @@ test(`${J} #8 confirms Open long and signs: the venue opens one position; a doub
   await stepPicture();
 });
 
-test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, leverage and liquidation price as exact decimals as the venue reports them, with an as-of time, on Hyperliquid's test network`, async ({
+test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, leverage and liquidation price as the venue reports them, each price at its market's own digits with the exact figure on hover, with an as-of time, on Hyperliquid's test network`, async ({
   page,
   stepPicture,
 }) => {
   test.setTimeout(240_000);
-  const { owner } = await desk(page);
+  const { owner, market } = await desk(page);
   const room = page.getByTestId('venue-positions');
   await expect(row(page)).toBeVisible({ timeout: 20_000 });
   // The mark moves between two reads: read the venue and the room together until one poll agrees.
@@ -352,16 +353,13 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
     const p = await positionOf(owner);
     expect(p, `the ${SYMBOL} position #8 opened`).not.toBeNull();
     await expect(row(page).locator('[data-cell="size"]')).toHaveText(p.size, { timeout: 2_000 });
-    await expect(row(page).locator('[data-cell="entry"]')).toHaveText(p.entryPrice, { timeout: 2_000 });
-    await expect(row(page).locator('[data-cell="mark"]')).toHaveText(p.markPrice, { timeout: 2_000 });
+    await expectVenuePrice(row(page).locator('[data-cell="entry"]'), p.entryPrice, market.tickSize, { timeout: 2_000 });
+    await expectVenuePrice(row(page).locator('[data-cell="mark"]'), p.markPrice, market.tickSize, { timeout: 2_000 });
     await expect(row(page).locator('[data-cell="unrealised"]')).toHaveText(p.unrealisedPnl, { timeout: 2_000 });
     await expect(row(page).locator('[data-cell="margin"]')).toHaveText(p.margin, { timeout: 2_000 });
-    await expect(row(page).locator('[data-cell="liquidation"]')).toHaveText(
-      p.liquidationPrice.known ? p.liquidationPrice.value : 'not known',
-      {
-        timeout: 2_000,
-      },
-    );
+    if (p.liquidationPrice.known)
+      await expectVenuePrice(row(page).locator('[data-cell="liquidation"]'), p.liquidationPrice.value, market.tickSize, { timeout: 2_000 });
+    else await expect(row(page).locator('[data-cell="liquidation"]')).toHaveText('not known', { timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   // The leverage and margin mode as the venue reports them: isolated at LEVERAGE times, set in #6.
   const p = await positionOf(owner);
