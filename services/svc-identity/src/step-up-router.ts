@@ -40,7 +40,10 @@ function toTrpc(err: unknown): never {
     const code =
       err.code === 'step_up.not_found'
         ? 'NOT_FOUND'
-        : err.code === 'step_up.expired' || err.code === 'step_up.session_mismatch'
+        : err.code === 'step_up.expired' ||
+            err.code === 'step_up.session_mismatch' ||
+            err.code === 'step_up.device_signature_required' ||
+            err.code === 'step_up.device_signature_invalid'
           ? 'PRECONDITION_FAILED'
           : 'BAD_REQUEST';
     throw new TRPCError({ code, message: err.message, cause: err });
@@ -92,6 +95,7 @@ export function createStepUpRouter(stepUps: CustomerStepUpService) {
                 ...(input.totpCode ? { totpCode: input.totpCode } : {}),
                 ...(input.recoveryCode ? { recoveryCode: input.recoveryCode } : {}),
                 ...(input.webauthn ? { webauthn: input.webauthn } : {}),
+                ...(input.deviceApproval ? { deviceApproval: input.deviceApproval } : {}),
               },
             );
           } catch (err) {

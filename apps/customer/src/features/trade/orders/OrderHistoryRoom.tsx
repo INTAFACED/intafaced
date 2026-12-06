@@ -1,6 +1,7 @@
 // volt-room: /trade/orders
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, EmptyState, DateInput } from '@intafaced/ui/lit';
+import { SelectField } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { useDataEnv } from '../../../data/hooks';
 import type { ApiResult } from '../../../shared/api';
@@ -166,16 +167,12 @@ export function OrderHistoryRoom({ path }: { path: string }) {
               <span>{t('filterTo')}</span>
               <DateInput type="date" value={params.to} onChange={(event) => setParams({ ...params, to: event.target.value })} />
             </label>
-            <label className="lt-field">
-              <span>{t('filterSize')}</span>
-              <select value={String(params.size)} onChange={(event) => setParams({ ...params, size: Number(event.target.value) })}>
-                {PAGE_SIZES.map((size) => (
-                  <option key={size} value={String(size)}>
-                    {size}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <SelectField
+              label={t('filterSize')}
+              value={String(params.size)}
+              onChange={(picked) => setParams({ ...params, size: PAGE_SIZES.find((size) => String(size) === picked) ?? params.size })}
+              options={PAGE_SIZES.map(String)}
+            />
             {filtering ? <Button onClick={() => setParams({ ...NO_PARAMS, size: params.size })}>{t('filterClear')}</Button> : null}
           </form>
           <p className="lt-hint">

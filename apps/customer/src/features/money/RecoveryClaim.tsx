@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { recoveryClaimMessage } from '@intafaced/contracts/identity-recovery';
 import { Button, EmptyState, Failure, Loading } from '../../shared/ui';
 import { useSession } from '../session';
-import { readRecoveryKey, signWithRecoveryKey } from '../account';
+import { readRecoveryKey, recoveryKeyPoint, signWithRecoveryKey } from '../account';
 import { date, funds, useBankRecord } from './components';
 import { type RecoveryAccount, type RecoveryEstate, type RecoverySweep } from './contracts';
 import { DepthPanel, DisabledActions, Fact } from './DepthParts';
@@ -157,7 +157,7 @@ function ClaimForm({ estate, onDone }: { estate: RecoveryEstate; onDone: (done: 
     const found = read.map((key) => {
       if (key === undefined) return t('keyEmpty');
       if (key === null) return t('keyInvalid');
-      const id = `${key.publicKey.x}.${key.publicKey.y}`;
+      const id = recoveryKeyPoint(key);
       if (seen.has(id)) return t('keyTwice');
       seen.add(id);
       return null;

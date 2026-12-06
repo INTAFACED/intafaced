@@ -5,7 +5,7 @@
  */
 import { useMemo, useState } from 'react';
 import { useLeadMode } from '../../../features/trade/lead-mode';
-import { Button, Field, Segmented } from '@intafaced/ui/lit';
+import { Button, Field, Segmented, Switch } from '@intafaced/ui/lit';
 import { DecimalInput, KeyValue } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPrice } from '../rooms/ui';
 import { WriteNotice } from '../rooms/RoomNotices';
@@ -109,8 +109,8 @@ export function IcebergTab({ markets }: { markets: readonly ExecMarket[] }) {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
-      <section aria-label={t('New iceberg')} className="flex flex-col gap-3 rounded-md border border-line bg-panel p-3">
-        <h3 className="m-0 text-md font-medium text-fg">{t('New iceberg')}</h3>
+      <section aria-label={t('New iceberg')} className="lt-panel">
+        <h3 className="lt-panel-title">{t('New iceberg')}</h3>
         <PickField
           label={t('Market')}
           value={symbol}
@@ -118,19 +118,10 @@ export function IcebergTab({ markets }: { markets: readonly ExecMarket[] }) {
           onChange={setSymbol}
         />
         {leadMode.isLead ? (
-          <div className="flex items-center gap-2 text-sm text-fg">
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                role="switch"
-                checked={false}
-                disabled
-                aria-describedby="iceberg-not-lead"
-                onChange={() => undefined}
-              />
-              {t('Lead trade')}
-            </label>
-            <span id="iceberg-not-lead" className="text-muted">
+          <div className="lt-small flex items-center gap-2">
+            <Switch checked={false} disabled label={t('Lead trade')} aria-describedby="iceberg-not-lead" onChange={() => undefined} />
+            <span aria-hidden="true">{t('Lead trade')}</span>
+            <span id="iceberg-not-lead" className="lt-note">
               {t('Iceberg orders are never lead trades, so followers don’t copy them.')}
             </span>
           </div>
@@ -220,7 +211,7 @@ export function IcebergTab({ markets }: { markets: readonly ExecMarket[] }) {
         </Button>
         <WriteNotice writer={writer} onCheck={(id) => void checkPending(id)} done={t('Iceberg placed')} />
         {note ? (
-          <p role="status" className="m-0 text-sm text-warn">
+          <p role="status" className="lt-note lt-note-warn">
             {note}
           </p>
         ) : null}
@@ -240,7 +231,7 @@ export function IcebergTab({ markets }: { markets: readonly ExecMarket[] }) {
         />
       </section>
       <section aria-label={t('Open orders')} className="flex min-w-0 flex-col gap-2">
-        <h3 className="m-0 text-md font-medium text-fg">{t('Your open orders')}</h3>
+        <h3 className="lt-panel-title">{t('Your open orders')}</h3>
         <Gate load={open}>
           {() => (
             <BlotterTable

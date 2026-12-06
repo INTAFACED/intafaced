@@ -40,8 +40,16 @@ import { listAlgoParents, type AlgoListQuery } from '../algo/algo-list.js';
 import { type AlgoResult } from '../algo/algo-result.js';
 import { type AlgoSchedulerView } from '../algo/scheduler-heartbeat.js';
 import { describeAlgoPolicy, type AlgoPolicySummary } from '../algo/algo-policy.js';
+import type { OptionQuoteSource } from './options-outside-quotes.js';
 import { listOptionsCatalogue, type OptionsCatalogueQuery } from './options-catalogue.js';
 import type { OptionTestQuotes } from './options-test-quotes.js';
+import {
+  NO_PAPER_OPTION_MARKS,
+  PaperOptionsBook,
+  type PaperOptionMarkSource,
+  type PaperOptionPosition,
+  type PaperOptionsAccount,
+} from './paper-options.js';
 import {
   optionsExercises as optionsExercisesDoor,
   optionsMarginPreview as optionsMarginPreviewDoor,
@@ -62,7 +70,6 @@ import type { RankPerksSource } from './rank-perks.js';
 import { UNWIRED_IFC_DISCOUNT, type IfcDiscountSource } from './fee-ifc.js';
 import { NoopAffiliateAccrue, type AffiliateAccruePort } from './affiliate-accrue.js';
 import { NoopAffiliatePayout, type AffiliatePayoutPort } from './affiliate-payout.js';
-import { NoopDropCopyIngest, type DropCopyIngestPort } from './drop-copy-ingest.js';
 import { NoSubAccounts, type SubAccountOwnershipSource } from './sub-account-ownership.js';
 import { type EmailProofSource } from './email-proof.js';
 import {
@@ -196,6 +203,15 @@ export interface TradeServiceOptions {
   optionsSettlementAssetLaw?: string;
   /** TEST figures for the paper option contracts (`TRADE_OPTIONS_TEST_QUOTES`). Absent: no figures. */
   optionsTestQuotes?: OptionTestQuotes;
+  /** An outside options market's quotes for the listed contracts (`TRADE_OPTIONS_QUOTE_SOURCE`). Absent: none. */
+  optionsQuoteSource?: OptionQuoteSource | null;
+  /**
+   * The paper options starting amount (`TRADE_PAPER_OPTIONS_START_BALANCE`, paper-options.ts). Absent or null: unset, so
+   * every paper option order and read refuses `trade.paper_options_balance_unset`.
+   */
+  paperOptionsStartBalance?: Amount | null;
+  /** The underlyings' marks paper option positions settle against at expiry. Absent: none, so they wait. */
+  paperOptionMarks?: PaperOptionMarkSource;
   /**
    * Opaque D7 settlement-fixing config (`TRADE_OPTIONS_SETTLEMENT_FIXING`).
    *
@@ -331,11 +347,6 @@ export interface TradeServiceOptions {
    */
   affiliatePayout?: AffiliatePayoutPort;
 
-  /**
-   * FIX drop-copy ingest after a real house fill. Default noop (ingest dark).
-   * Failures must not unwind the ledger settle.
-   */
-  dropCopyIngest?: DropCopyIngestPort;
   /**
    * After a spot fill is stored. Copy records a partial or filled trail row
    * when the order is a placed mirror. A throwing sink is logged and does
@@ -572,6 +583,7 @@ export type TradeServiceInternal = { [K in keyof TradeService]: TradeService[K] 
   spotEnabled: TradeService['spotEnabled'];
   futuresEnabled: TradeService['futuresEnabled'];
   optionsSettlementAssetLaw: TradeService['optionsSettlementAssetLaw'];
+  paperOptions: TradeService['paperOptions'];
   optionsSettlementFixing: TradeService['optionsSettlementFixing'];
   futuresSettlementFixing: TradeService['futuresSettlementFixing'];
   futuresSettleAssets: TradeService['futuresSettleAssets'];
@@ -595,7 +607,6 @@ export type TradeServiceInternal = { [K in keyof TradeService]: TradeService[K] 
   algoStore: TradeService['algoStore'];
   affiliateAccrue: TradeService['affiliateAccrue'];
   affiliatePayout: TradeService['affiliatePayout'];
-  dropCopyIngest: TradeService['dropCopyIngest'];
   onCopyMirrorFill: TradeService['onCopyMirrorFill'];
   onHoldUnknownAlert: TradeService['onHoldUnknownAlert'];
   holdUnknownTakerMaxAgeMs: TradeService['holdUnknownTakerMaxAgeMs'];
@@ -625,7 +636,6 @@ export type TradeServiceInternal = { [K in keyof TradeService]: TradeService[K] 
   settleFill: TradeService['settleFill'];
   notifyAffiliateAccrue: TradeService['notifyAffiliateAccrue'];
   notifyCopyMirrorFill: TradeService['notifyCopyMirrorFill'];
-  notifyDropCopyFill: TradeService['notifyDropCopyFill'];
   notifyAffiliatePayout: TradeService['notifyAffiliatePayout'];
   assertOwnerFeeSchedulePublished: TradeService['assertOwnerFeeSchedulePublished'];
   feeScheduleAt: TradeService['feeScheduleAt'];
@@ -685,6 +695,9 @@ export class TradeService {
   /** Opaque P0-05 ADR stamp; empty refuses options listing (SOCKET §13). */
   private readonly optionsSettlementAssetLaw: string;
   private readonly optionsTestQuotes: OptionTestQuotes | undefined;
+  private readonly optionsQuoteSource: OptionQuoteSource | null;
+  /** Paper option balances, holds, fills and positions: svc-trade's own practice figures, never posted. */
+  private readonly paperOptions: PaperOptionsBook;
   /** Opaque D7 fixing stamp; empty refuses options listing (after P0-05). */
   private readonly optionsSettlementFixing: string;
   /** Opaque dated-futures fixing stamp; empty refuses style=dated listing. */
@@ -718,8 +731,6 @@ export class TradeService {
   private readonly affiliateAccrue: AffiliateAccruePort;
   /** Best-effort identity payout after accrue (never fails the fill). */
   private readonly affiliatePayout: AffiliatePayoutPort;
-  /** Best-effort FIX drop-copy hitch after settle (never fails the fill). */
-  private readonly dropCopyIngest: DropCopyIngestPort;
   private readPlatformPauses: () => Promise<PauseSnapshot> = async () => NO_PAUSES;
   private onCopyMirrorFill?: (notice: {
     orderId: string;
@@ -750,6 +761,13 @@ export class TradeService {
     // Empty defaults — P0-05 / D7 unset means refuse options listing, never invent law.
     this.optionsSettlementAssetLaw = options.optionsSettlementAssetLaw ?? '';
     this.optionsTestQuotes = options.optionsTestQuotes;
+    this.optionsQuoteSource = options.optionsQuoteSource ?? null;
+    this.paperOptions = new PaperOptionsBook(sql, {
+      startBalance: options.paperOptionsStartBalance ?? null,
+      quotes: options.optionsTestQuotes ?? new Map(),
+      outside: options.optionsQuoteSource ?? null,
+      marks: options.paperOptionMarks ?? NO_PAPER_OPTION_MARKS,
+    });
     this.optionsSettlementFixing = options.optionsSettlementFixing ?? '';
     this.futuresSettlementFixing = options.futuresSettlementFixing ?? '';
     this.futuresSettleAssets = options.futuresSettleAssets ?? [];
@@ -776,7 +794,6 @@ export class TradeService {
     this.algoStore = options.algoStore ?? new SqlTwapParentStore(sql);
     this.affiliateAccrue = options.affiliateAccrue ?? new NoopAffiliateAccrue();
     this.affiliatePayout = options.affiliatePayout ?? new NoopAffiliatePayout();
-    this.dropCopyIngest = options.dropCopyIngest ?? new NoopDropCopyIngest();
     this.onCopyMirrorFill = options.onCopyMirrorFill;
     this.onHoldUnknownAlert = options.onHoldUnknownAlert;
     this.ifcDiscount = options.ifcDiscount ?? UNWIRED_IFC_DISCOUNT;
@@ -899,20 +916,6 @@ export class TradeService {
     const market = await this.marketById(marketId);
     if (!market) throw new TradeError(`market ${marketId} not found`, 'trade.market_not_found');
     return this.assertLifecycleAction(market, 'PLACE');
-  }
-
-  /**
-   * The lifecycle proof for an order placed on matching by another service (svc-fix's FIX gateway), by the symbol it
-   * received: the same gate spot placement passes, so a halt or a limit-only market refuses it the same way.
-   */
-  async lifecycleProofForSymbol(
-    symbol: string,
-    action: 'PLACE' | 'PLACE_POST_ONLY',
-    orderType: string,
-  ): Promise<{ marketId: string; proof: LifecycleAdmissionProof }> {
-    const market = await this.marketBySymbol(symbol);
-    if (!market) throw new TradeError(`market ${symbol} not found`, 'trade.market_not_found');
-    return { marketId: market.id, proof: await this.assertLifecycleAction(market, action, orderType) };
   }
 
   private async assertLifecycleAction(
@@ -1166,7 +1169,14 @@ export class TradeService {
   }
 
   optionsCatalogue(principal: Principal, query: OptionsCatalogueQuery) {
-    return listOptionsCatalogue(this.sql, principal, query, this.optionsSettlementAssetLaw, this.optionsTestQuotes);
+    return listOptionsCatalogue(
+      this.sql,
+      principal,
+      query,
+      this.optionsSettlementAssetLaw,
+      this.optionsTestQuotes,
+      this.optionsQuoteSource,
+    );
   }
 
   optionsPositions(principal: Principal) {
@@ -1175,6 +1185,23 @@ export class TradeService {
 
   optionsExercises(principal: Principal, jobsEnabled: boolean) {
     return optionsExercisesDoor(principal, { ...this.optionsDoorConfig(), jobsEnabled });
+  }
+
+  /** The caller's paper options balance: starting amount, cash, what open paper orders hold, and buying power. */
+  async paperOptionsAccount(principal: Principal): Promise<PaperOptionsAccount> {
+    requireScope(principal, 'trade:read');
+    return this.paperOptions.account(principal.userId);
+  }
+
+  /** The caller's paper option positions, open and settled, marked at each contract's bid. */
+  async paperOptionsPositions(principal: Principal): Promise<PaperOptionPosition[]> {
+    requireScope(principal, 'trade:read');
+    return this.paperOptions.positions(principal.userId);
+  }
+
+  /** Expires open paper option orders and settles paper positions on contracts past expiry (a job, not a request). */
+  settlePaperOptions(now: Date = this.now()) {
+    return this.paperOptions.settleExpired(now);
   }
 
   optionsMarginPreview(principal: Principal) {
@@ -1444,10 +1471,6 @@ export class TradeService {
     qty: Amount;
   }): Promise<void> {
     return fillFlow.notifyCopyMirrorFill(this.internal, notice);
-  }
-
-  private async notifyDropCopyFill(input: fillFlow.DropCopyFillNotice): Promise<void> {
-    return fillFlow.notifyDropCopyFill(this.internal, input);
   }
 
   private async notifyAffiliatePayout(input: {
