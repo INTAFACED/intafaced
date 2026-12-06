@@ -3,6 +3,9 @@ import type { ApiVersion } from '@intafaced/contracts/api-versions';
 import { ApiVersionDefaults } from '../api-version-default.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
+import { deviceApprovalMessage, WITHDRAW_TOKEN_APPROVAL, type WithdrawTokenApproval } from '@intafaced/contracts/device-signature';
+import { verifyHybrid } from './hybrid-signature.js';
+import { liveDeviceKeyOfSession } from './live-device-key.js';
 import { z } from 'zod';
 import { transaction, type Queryable } from '@intafaced/db';
 import {
@@ -240,6 +243,8 @@ export class AuthError extends Error {
       | 'identity.passkey_limit'
       | 'auth.webauthn_invalid'
       | 'auth.webauthn_not_enrolled'
+      | 'auth.device_signature_required'
+      | 'auth.device_signature_invalid'
       | 'auth.webauthn_unconfigured'
       | 'identity.screening_unset'
       | 'auth.domain_not_allowed'
@@ -4062,6 +4067,7 @@ export class AuthService {
     sessionId: string;
     totpCode?: string;
     webauthn?: AuthenticationResponseJSON;
+    deviceApproval?: WithdrawTokenApproval;
   }): Promise<{ accessToken: string; expiresAt: Date; scopes: Scope[] }> {
     const hasTotp = typeof input.totpCode === 'string' && input.totpCode.length > 0;
     const hasWebauthn = input.webauthn !== undefined && input.webauthn !== null;
@@ -4079,6 +4085,7 @@ export class AuthService {
         .sql`SELECT id FROM sessions WHERE id = ${input.sessionId} AND user_id = ${input.userId} AND revoked = false AND expires_at > now()`,
     );
     if (!sessions[0]) throw new AuthError('Session is no longer valid', 'auth.session_invalid');
+    await this.requireDeviceSignature(input);
     if (hasTotp) {
       if (!user.totp_secret) {
         throw new AuthError('Enrol two-factor authentication before withdrawing', 'auth.mfa_not_enrolled');
@@ -4120,6 +4127,26 @@ export class AuthService {
       { ...this.tokens, accessTtlSeconds: Math.min(this.tokens.accessTtlSeconds, STEP_UP_TTL_SECONDS) },
     );
     return { accessToken: token, expiresAt, scopes };
+  }
+
+  /**
+   * A session on a trusted device that holds a signing key takes the withdrawal token only with that key's signature, both
+   * halves, over a single-use challenge. Decided before the second factor, so a refusal spends no code.
+   */
+  private async requireDeviceSignature(input: {
+    userId: string;
+    sessionId: string;
+    deviceApproval?: WithdrawTokenApproval;
+  }): Promise<void> {
+    const key = await liveDeviceKeyOfSession(this.sql, { userId: input.userId, sessionId: input.sessionId, now: new Date() });
+    if (!key) return;
+    const approval = input.deviceApproval;
+    if (!approval) throw new AuthError('This device must sign this confirmation', 'auth.device_signature_required');
+    const held = await this.challenges.take(approval.challengeId, 'device-approval');
+    const message = deviceApprovalMessage({ keyId: key.id, challengeId: approval.challengeId, ...WITHDRAW_TOKEN_APPROVAL });
+    if (held?.userId !== input.userId || approval.keyId !== key.id || !verifyHybrid(key.publicKey, message, approval.signature)) {
+      throw new AuthError('This device’s signature did not verify', 'auth.device_signature_invalid');
+    }
   }
 
   /**

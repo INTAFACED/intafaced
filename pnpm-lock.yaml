@@ -1342,6 +1342,9 @@ importers:
       '@intafaced/telemetry':
         specifier: workspace:*
         version: link:../../packages/telemetry
+      '@noble/post-quantum':
+        specifier: 0.7.1
+        version: 0.7.1
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0
