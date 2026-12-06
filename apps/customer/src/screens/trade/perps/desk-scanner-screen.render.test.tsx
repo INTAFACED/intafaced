@@ -274,6 +274,21 @@ it('a perpetual scan offers no timeframe but 24 hours, and no high or low', asyn
   expect(headers()).toEqual(['Market', 'Mark', '24h', 'Volume']);
 });
 
+it('hides the Last or Mark column when its box is cleared, as every other column (the screener room offered it)', async () => {
+  await screenSpot({ Quote: 'USDT' });
+  await press('Columns');
+  await toggle('Last');
+  expect(headers()).toEqual(['Market', 'Change 24h', 'Volume 24h']);
+  await toggle('Last');
+  expect(headers()).toEqual(['Market', 'Last', 'Change 24h', 'Volume 24h']);
+
+  await press('Clear filters');
+  await press('Top volume');
+  await press('Columns');
+  await toggle('Mark');
+  expect(headers()).toEqual(['Market', '24h', 'Funding 1h', 'Volume']);
+});
+
 it('switches between table and charts; each shows the same markets in the same order', async () => {
   await screenSpot({ Quote: 'USDT' });
   await press('Biggest gainers');

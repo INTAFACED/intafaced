@@ -666,13 +666,30 @@
 .pdc-book[data-only='book'] .lt-book-pick {
   line-height: 2rem;
 }
-.pdc-book[data-only='book'] .lt-book-last-price {
+/* Where the last price is only shown (the spot desk's book), the ladder panel's 21px pill. */
+.pdc-book[data-only='book'] span.lt-book-last-price {
   display: inline-flex;
   align-items: center;
   block-size: 1.5rem;
   padding-inline: 0.5714rem;
   border-radius: 0.2857rem;
   font-weight: 700;
+}
+/* The desk book's last price is the redesign ladder's last-price key (issue 13829): a round pill 24 tall, its figure 13px
+   bold with 16px ends, its fill alone changing under the pointer and while pressed, at once. A press puts the price on
+   the ticket. The order book panel's ladder draws the same key. */
+.pdc-book button.lt-book-last-price {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  block-size: 1.7143rem;
+  padding-inline: 1.1429rem;
+  border-radius: 999rem;
+  font-size: 0.9286rem;
+  font-weight: 700;
+  line-height: 1;
+  transition: none;
 }
 
 /* The spot desk's strip under the order bar: the venue's figures, the interval keys and the chart's market and DOM. */

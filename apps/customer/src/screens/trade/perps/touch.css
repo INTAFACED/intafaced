@@ -239,3 +239,11 @@
     grid-template-rows: auto minmax(var(--pd-touch), auto);
   }
 }
+
+/* The book's last-price key (issue 13829) takes the press's height itself, as the book's price rows do. */
+@container room (max-width: 1023px) {
+  .pd .pdc-book button.lt-book-last-price {
+    min-block-size: var(--pd-touch);
+    min-inline-size: var(--pd-touch);
+  }
+}

@@ -835,6 +835,8 @@ export function BookColumn({
   };
   const pick = (price: string, side: 'ask' | 'bid') =>
     side === 'ask' ? layers.toTicket('buy', { price, size }) : layers.toTicket('sell', { price, size: ownSize ?? smallestAt(price) });
+  // The last price, on the side the ticket is on: a buy takes the book's size as an ask does, a sell as a bid does.
+  const pickLast = (price: string) => pick(price, (layers.ticketSide ?? 'buy') === 'buy' ? 'ask' : 'bid');
   const unverified = useUnverified();
   const tape = useVenueTape(symbol, TAPE_ROWS);
   const bookAt = useFreshAsOf(book.data);
@@ -879,8 +881,10 @@ export function BookColumn({
         spread: t('Spread'),
         last: t('Last trade'),
         pick: (price) => t('Pick price', { price }),
+        pickLast: (price) => t('Pick last price', { price }),
       }}
       onPick={spot ? spot.onPickPrice : pick}
+      onPickLast={spot ? undefined : pickLast}
       rowMarks={(_, side) => ({ 'data-testid': spot ? 'venue-book-row' : 'perps-book-row', 'data-side': side })}
       priceMarks={{ 'data-testid': spot ? 'venue-book-price' : 'perps-book-price' }}
       amountMarks={{ 'data-testid': spot ? 'venue-book-amount' : 'perps-book-amount' }}

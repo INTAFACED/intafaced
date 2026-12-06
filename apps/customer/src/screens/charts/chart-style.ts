@@ -7,7 +7,8 @@
  */
 import type { Candle } from '../../data/types';
 import { chartValue } from '../../shared/chart-value';
-import { toSeconds } from '../trade/chart/chart-data';
+import type { DeskChartMode } from './chart-look';
+import { toBar, toLinePoint, toSeconds } from '../trade/chart/chart-data';
 
 export const CHART_STYLES = ['candles', 'bars', 'line', 'area', 'columns', 'heikin-ashi'] as const;
 export type ChartStyle = (typeof CHART_STYLES)[number];
@@ -148,4 +149,16 @@ export function firstHeldValue(series: { dataByIndex(index: number, mismatchDire
   const at = series.dataByIndex(0, NEAREST_RIGHT) as Partial<Record<'close' | 'value', number>> | null | undefined;
   const value = at ? (at.close ?? at.value) : undefined;
   return typeof value === 'number' ? value : undefined;
+}
+
+/**
+ * The main series' points for the candles from index `from` on. Heikin Ashi bars are worked from every bar before them, so
+ * the whole run is worked and its tail taken; a column takes the up colour when it closed at or above its open.
+ */
+export function mainPoints(mode: DeskChartMode, candles: readonly Candle[], from: number, c: { up: string; down: string }): unknown[] {
+  if (mode === 'heikin-ashi') return heikinAshi(candles).slice(from);
+  const tail = candles.slice(from);
+  if (mode === 'columns')
+    return tail.map((x) => ({ ...toLinePoint(x), color: chartValue(x.c) >= chartValue(x.o) ? c.up : c.down }));
+  return mode === 'line' || mode === 'area' ? tail.map(toLinePoint) : tail.map(toBar);
 }
