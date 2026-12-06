@@ -56,6 +56,21 @@
  *
  *   node tooling/ci/bug-test-base.mjs --merged <pr> --issue <n>       (CI: the merge commit a merged fix replays)
  *   node tooling/ci/bug-test-base.mjs --issue <n> --base HEAD^1 --install
+ *
+ * A check written after a bug's fix, in a pull request of its own, has no code before it that still holds the bug: its
+ * merge commit's first parent already has the fix. The Bug test on the found code workflow
+ * (.github/workflows/bug-test-found.yml, project-state#4434) replays one on the code the bug was found on: started by
+ * hand on the default branch with the bug, the merged pull request that adds the check and the commit the bug was found
+ * on. `--found-fix` ties the pull request to the bug only by its merge commit's own message (a closing word for the
+ * bug, as the pull request read when it merged), and takes the found commit only when it is on the default branch's
+ * history before that merge. Which commit the bug was found on is the bug's own record (the beta build the walk saw),
+ * and the reader of this run (project-state tooling/board/four.mjs) counts it only when the commit it names is that
+ * record's: this run names it in its verdict. `--found-code` then checks out that commit whole, installs it, puts the
+ * check files in as main has them and runs them; then the same on main. Only a check that fails there by its own
+ * check and passes on main is shown: "`<test>` fails on the code #N was found on (<sha>) and passes on main":
+ *
+ *   node tooling/ci/bug-test-base.mjs --found-fix <pr> --issue <n> --found <sha>   (CI: the check and the found commit)
+ *   node tooling/ci/bug-test-base.mjs --issue <n> --found-code <sha> --files '<path> ...'
  */
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -63,6 +78,7 @@ import {
   appendFileSync,
   copyFileSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -231,14 +247,16 @@ export function judgeVitest(absFile, reports) {
   const tests = entries.flatMap((e) => e.assertionResults ?? []);
   const failed = tests.filter((t) => t.status === 'failed');
   const caught = failed.find((t) => (t.failureMessages ?? []).some(ownVitestCheck));
-  if (caught) return { state: 'caught', why: `${caught.fullName}: ${firstLine(caught.failureMessages.find(ownVitestCheck))}` };
+  if (caught)
+    return { state: 'caught', test: caught.fullName, why: `${caught.fullName}: ${firstLine(caught.failureMessages.find(ownVitestCheck))}` };
   const fileError = entries.map((e) => firstLine(e.message)).find(Boolean);
   if (fileError && !tests.length) return { state: 'not-loaded', why: fileError };
   if (failed.length)
     return { state: 'other-error', why: `${failed[0].fullName}: ${firstLine(failed[0].failureMessages?.[0]) || 'failed'}` };
   if (fileError) return { state: 'other-error', why: fileError };
   if (!tests.some((t) => t.status === 'passed')) return { state: 'no-tests', why: 'every test in it was skipped' };
-  return { state: 'passes', why: `${tests.filter((t) => t.status === 'passed').length} test(s) passed` };
+  const passed = tests.filter((t) => t.status === 'passed').map((t) => t.fullName);
+  return { state: 'passes', passed, why: `${passed.length} test(s) passed` };
 }
 
 /** The same from the node:test reporter's lines (bug-test-base-reporter.mjs). */
@@ -247,7 +265,7 @@ export function judgeNode(absFile, lines) {
   const own = (e) => e.error && (e.error.code === 'ERR_ASSERTION' || OWN_CHECK.test(e.error.name));
   // A skipped or TODO test's failure is not a check: node:test lets it fail and the run pass.
   const caught = events.find((e) => !e.passed && !e.skipped && own(e));
-  if (caught) return { state: 'caught', why: `${caught.name}: ${caught.error.name}: ${caught.error.message}` };
+  if (caught) return { state: 'caught', test: caught.name, why: `${caught.name}: ${caught.error.name}: ${caught.error.message}` };
   const failed = events.filter((e) => !e.passed && !e.skipped);
   // A file that could not load is one failure named after the file, and no test of it ran.
   const fileLevel = failed.find((e) => absFile.endsWith(`/${e.name}`) || e.name === absFile);
@@ -261,7 +279,8 @@ export function judgeNode(absFile, lines) {
       why: `${real[0].name}: ${real[0].error ? `${real[0].error.name}: ${real[0].error.message}` : 'failed'}`,
     };
   if (!events.some((e) => e.passed && !e.skipped)) return { state: 'no-tests', why: 'every test in it was skipped' };
-  return { state: 'passes', why: `${events.filter((e) => e.passed && !e.skipped).length} test(s) passed` };
+  const passed = events.filter((e) => e.passed && !e.skipped).map((e) => e.name);
+  return { state: 'passes', passed, why: `${passed.length} test(s) passed` };
 }
 
 /**
@@ -484,7 +503,7 @@ function runVitestPackage(pkg, files, out) {
       );
       return { report: readJson(report), status: r.status };
     });
-    results.push({ file, ...judgeVitestRuns(join(ROOT, file), runs) });
+    results.push({ file, ...judgeVitestRuns(join(ROOT, file), runs), statuses: runs.map((x) => x.status) });
   }
   return results;
 }
@@ -510,7 +529,7 @@ function runNode(file, out) {
         .filter(Boolean)
         .map((l) => JSON.parse(l))
     : [];
-  return { file, ...agreed(judgeNode(join(ROOT, file), lines), [r.status]) };
+  return { file, ...agreed(judgeNode(join(ROOT, file), lines), [r.status]), statuses: [r.status] };
 }
 
 /**
@@ -684,6 +703,79 @@ async function merged(prNumber, issueNumber) {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sha=${fix.sha}\n`);
 }
 
+/**
+ * Whether merged pull request `pr` adds a check for bug `issue` that may be replayed on the code the bug was found on
+ * (`found`: the commit GitHub resolved the named one to, `{ sha, onMain, beforeMerge }`). Read only from records nobody
+ * can edit later: its merge commit's message (`message`, the pull request's words as it merged) names the bug with a
+ * closing word; its body, its branch and links added since are not read. `files`: GitHub's list of its changed files
+ * (`{ filename, status, previous_filename }`), whole. A pull request that changes `.github/` is not judged by a run of
+ * CI it changed. Pure: `{ sha, files }` (the checks it adds or changes, runnable here) or `{ refusal }`.
+ */
+export function foundFix({ pr, issue, files = [], message = '', found = {}, main = 'main' }) {
+  const n = pr?.number;
+  if (!pr?.merged_at || !pr.merge_commit_sha) return { refusal: `#${n} is not merged` };
+  if (pr.base?.ref !== main) return { refusal: `#${n} merged into ${pr.base?.ref}, not ${main}` };
+  if (!issue || issue.pull_request) return { refusal: `#${issue?.number} is not an issue` };
+  if (!(issue.labels ?? []).some((l) => (l.name ?? l) === 'bug')) return { refusal: `#${issue.number} is not a \`bug\` issue` };
+  if (issue.state !== 'closed') return { refusal: `#${issue.number} is open: a check counts for a fixed bug only` };
+  if (!bugCandidates({ body: message }).includes(Number(issue.number)))
+    return { refusal: `#${n}'s merge commit does not say it fixes or closes #${issue.number}, so its check is not shown to be that bug's` };
+  if (files.length !== Number(pr.changed_files))
+    return { refusal: `GitHub listed ${files.length} of #${n}'s ${pr.changed_files} changed files, so its change is not read whole` };
+  const ci = files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean)).filter((f) => f.startsWith('.github/'));
+  if (ci.length)
+    return { refusal: `#${n} changes ${ci.map((f) => `\`${f}\``).join(', ')}: a check that changes CI is not judged by a run of it` };
+  const checks = files.filter((f) => f.status !== 'removed' && TEST_NAME.test(f.filename)).map((f) => f.filename);
+  if (!checks.length) return { refusal: `#${n} adds or changes no test file that runs here` };
+  if (!/^[0-9a-f]{40}$/.test(found.sha ?? '')) return { refusal: 'the commit the bug was found on is not a commit of this repository' };
+  if (!found.onMain) return { refusal: `the found commit ${found.sha.slice(0, 12)} is not on ${main}'s history` };
+  if (!found.beforeMerge)
+    return { refusal: `the found commit ${found.sha.slice(0, 12)} is not before #${n}'s merge, so the check was already there` };
+  return { sha: found.sha, files: checks };
+}
+
+/**
+ * The check a merged pull request adds for a bug and the commit the bug was found on, written to GITHUB_OUTPUT as
+ * `sha=<found commit>` and `files=<checks>`: main's copy of this script reads the pull request, its files, its merge
+ * commit, the bug and the named commit, and refuses (`foundFix`) unless they hold. A record it can't read stops it.
+ */
+async function foundSetup(prNumber, issueNumber, named) {
+  const repo = process.env.GITHUB_REPOSITORY ?? 'INTAFACED/intafaced';
+  const main = process.env.DEFAULT_BRANCH || 'main';
+  const headers = { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json' };
+  const get = async (path) => {
+    const res = await githubFetch(`https://api.github.com/repos/${repo}/${path}`, { headers });
+    if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${path}`);
+    return res.json();
+  };
+  const all = async (path) => {
+    const out = [];
+    for (let page = 1; ; page += 1) {
+      const got = await get(`${path}?per_page=100&page=${page}`);
+      out.push(...got);
+      if (got.length < 100) return out;
+    }
+  };
+  if (!/^[0-9a-f]{10,40}$/.test(named ?? '')) throw new Error('--found takes the commit the bug was found on, 10 to 40 hex digits');
+  const pr = await get(`pulls/${prNumber}`);
+  const issue = await get(`issues/${issueNumber}`);
+  const files = (await all(`pulls/${prNumber}/files`)).map((f) => ({
+    filename: f.filename,
+    status: f.status,
+    previous_filename: f.previous_filename,
+  }));
+  const message = pr.merge_commit_sha ? ((await get(`commits/${pr.merge_commit_sha}`)).commit?.message ?? '') : '';
+  const sha = (await get(`commits/${named}`)).sha;
+  const onMain = ['behind', 'identical'].includes((await get(`compare/${main}...${sha}`)).status);
+  const beforeMerge = pr.merge_commit_sha ? (await get(`compare/${sha}...${pr.merge_commit_sha}`)).status === 'ahead' : false;
+  const fix = foundFix({ pr, issue, files, message, found: { sha, onMain, beforeMerge }, main });
+  if (fix.refusal) throw new Error(fix.refusal);
+  console.log(
+    `#${prNumber}'s merge commit fixes #${issueNumber}; its checks ${fix.files.join(', ')} are judged on ${sha.slice(0, 12)} and on ${main}`,
+  );
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sha=${sha}\nfiles=${fix.files.join(' ')}\n`);
+}
+
 /** A workflow command's message as the runner reads it: a test's name or error may hold `%` or a line break (#4322). */
 export function commandData(text) {
   return String(text).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
@@ -828,6 +920,115 @@ function runOnFix(results, out) {
   }
 }
 
+/**
+ * The verdict of a check replayed on the code bug `issue` was found on (`sha`) and on main: `before` and `after`, each
+ * file's outcome there. Shown only when it fails on the found code by its own check and passes on main. Pure.
+ */
+export function foundVerdict({ issue, sha, before, after }) {
+  const lines = [];
+  const say = (level, text) => lines.push({ level, text });
+  for (const b of before) {
+    const a = after.find((x) => x.file === b.file);
+    const same = a?.state === 'passes' && (a.passed ?? []).includes(b.test) && (a.statuses ?? []).every((x) => x === 0);
+    if (b.state === 'caught' && same)
+      say('notice', `\`${b.file}\` fails on the code #${issue} was found on (${sha}) and passes on main, by its own check (${b.why}).`);
+    else if (b.state === 'caught' && a?.state === 'passes')
+      say(
+        'error',
+        `\`${b.file}\` fails on the code #${issue} was found on by its own check (${b.why}), but on main that test ("${b.test}") did not pass in a run that exited cleanly, so it does not show the fix.`,
+      );
+    else if (b.state === 'caught')
+      say(
+        'error',
+        `\`${b.file}\` fails on the code #${issue} was found on by its own check (${b.why}), but it does not pass on main (${a ? `${a.state}: ${a.why}` : 'not run'}), so it does not show the fix.`,
+      );
+    else if (b.state === 'passes') say('error', `\`${b.file}\` passes on the code #${issue} was found on, so it does not catch #${issue}.`);
+    else if (b.state === 'gap' || !b.state) say('warning', `\`${b.file}\` is not run here: ${b.why ?? 'not a test this job runs'}.`);
+    else
+      say(
+        'error',
+        `\`${b.file}\` is not shown failing on the code #${issue} was found on (${b.state}: ${b.why}): it must fail by its own expect or assert.`,
+      );
+  }
+  return { ok: lines.some((l) => l.level === 'notice'), lines };
+}
+
+/** Each of `files` run where the checkout stands: [{ file, state, why }]. */
+function runChecks(files, out) {
+  const results = [];
+  const vitest = new Map();
+  for (const file of files) {
+    const pkg = packageOf(file);
+    const kind = kindOf(file, readFileSync(join(ROOT, file), 'utf8'), pkg.json);
+    if (kind === 'node') results.push(runNode(file, out));
+    else if (kind === 'vitest') vitest.set(pkg.dir, { pkg, files: [...(vitest.get(pkg.dir)?.files ?? []), file] });
+    else results.push({ file, state: 'gap', why: kind?.gap ?? 'not a test this job runs' });
+  }
+  for (const { pkg, files: f } of vitest.values()) results.push(...runVitestPackage(pkg, f, out));
+  return results;
+}
+
+/**
+ * The checks `files`, as main (HEAD) has them, run on the commit bug `issue` was found on (`found`), checked out whole
+ * with its own install, then on HEAD with its own. Their install, build and tests run only here, fenced. The checkout
+ * ends back at HEAD.
+ */
+function foundCheck(issue, found, files) {
+  // Each phase starts from its commit alone: nothing one phase built, generated or installed (ignored files too) is
+  // left for the other, and each phase's reports go to a folder of its own.
+  if (git(['status', '--porcelain', '--untracked-files=no']).trim())
+    throw new Error('the checkout has changes of its own; run this on a clean checkout of main');
+  const head = git(['rev-parse', 'HEAD']).trim();
+  const sha = git(['rev-parse', `${found}^{commit}`]).trim();
+  const texts = new Map(files.map((f) => [f, git(['show', `${head}:${f}`])]));
+  const dirs = [];
+  const fresh = () => {
+    const out = mkdtempSync(join(tmpdir(), 'bug-test-found-'));
+    copyFileSync(REPORTER, join(out, 'reporter.mjs'));
+    dirs.push(out);
+    return out;
+  };
+  const clean = () => git(['clean', '-ffdxq']);
+  const installs = () => run('pnpm', ['install', '--frozen-lockfile'], ROOT).status === 0;
+  let before;
+  let after;
+  try {
+    git(['checkout', '-q', '--detach', sha]);
+    clean();
+    const there = new Set(files.filter((f) => spawnSync('git', ['cat-file', '-e', `${sha}:${f}`], { cwd: ROOT }).status === 0));
+    try {
+      for (const [f, text] of texts) {
+        mkdirSync(dirname(join(ROOT, f)), { recursive: true });
+        writeFileSync(join(ROOT, f), text);
+      }
+      before = installs()
+        ? runChecks(files, fresh())
+        : files.map((file) => ({ file, state: 'not-loaded', why: `the code #${issue} was found on does not install` }));
+    } finally {
+      for (const f of files) {
+        if (there.has(f)) git(['checkout', sha, '--', f]);
+        else rmSync(join(ROOT, f), { force: true });
+      }
+      git(['reset', '--quiet']);
+    }
+    git(['checkout', '-q', '--detach', head]);
+    clean();
+    after = installs() ? runChecks(files, fresh()) : files.map((file) => ({ file, state: 'not-loaded', why: 'main does not install' }));
+  } finally {
+    if (git(['rev-parse', 'HEAD']).trim() !== head) git(['checkout', '-q', '--force', '--detach', head]);
+    for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  }
+  const v = foundVerdict({ issue, sha, before, after });
+  const summary = [`### A check for #${issue}, run on the code it was found on (${sha}) and on main`, ''];
+  for (const l of v.lines) {
+    console.log(`::${l.level}::${commandData(l.text)}`);
+    summary.push(`- ${l.level}: ${l.text}`);
+  }
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join('\n')}\n`);
+  process.stdout.write(fenced(summary.join('\n')));
+  return v.ok;
+}
+
 async function main(argv) {
   if (argv.includes('--which')) return which();
   const arg = (name) => {
@@ -837,8 +1038,21 @@ async function main(argv) {
   const issue = arg('--issue');
   if (!/^\d+$/.test(issue ?? ''))
     throw new Error(
-      'usage: node tooling/ci/bug-test-base.mjs --issue <n> [--base <rev>] [--install] | --which | --merged <pr> --issue <n>',
+      'usage: node tooling/ci/bug-test-base.mjs --issue <n> [--base <rev>] [--install] | --which | --merged <pr> --issue <n> | --found-fix <pr> --issue <n> --found <sha> | --issue <n> --found-code <sha> --files <paths>',
     );
+  if (argv.includes('--found-fix')) {
+    const pr = arg('--found-fix');
+    if (!/^\d+$/.test(pr ?? '')) throw new Error("--found-fix takes the merged pull request's number");
+    return foundSetup(Number(pr), Number(issue), arg('--found'));
+  }
+  if (argv.includes('--found-code')) {
+    const files = String(arg('--files') ?? '')
+      .split(/\s+/)
+      .filter(Boolean);
+    if (!files.length || !files.every((f) => TEST_NAME.test(f))) throw new Error('--files takes the check files to replay');
+    if (!foundCheck(Number(issue), arg('--found-code'), files)) process.exitCode = 1;
+    return;
+  }
   if (argv.includes('--merged')) {
     const pr = arg('--merged');
     if (!/^\d+$/.test(pr ?? '')) throw new Error("--merged takes the merged pull request's number");
