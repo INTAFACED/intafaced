@@ -1353,6 +1353,41 @@
   }
 }
 
+/*
+ * Chart Price, Data and Trading (the redesign's S07b-d, px at 1710x985): a switch row 24 tall, its ticks under it at its
+ * own edge, the first tick's middle 25 under the switch's and a radio's 24; 8 between a switch and the row before it.
+ * A switch under a section's title (Main market, Price scale, Time) has regular words; one heading its own group (Show
+ * open orders) stays bold. A section title's middle sits 24 above a radio's and 32 above a switch's.
+ */
+.pd .lo-chart-rows .lo-switch-row {
+  min-block-size: 1.7143rem;
+  margin: 0;
+}
+.pd .lo-chart-rows .lo-switch-row--plain > .lo-row-label {
+  font-weight: 400;
+}
+.pd .lo-chart-rows .lo-subchecks {
+  padding-inline-start: 0;
+}
+.pd .lo-chart-rows :is(.lo-switch-row, .lo-subchecks, .lo-field) + .lo-switch-row,
+.pd .lo-chart-rows .lo-settings-part + .lo-settings-part {
+  margin-block-start: 0.5714rem;
+}
+.pd .lo-chart-rows .lo-radios {
+  margin-block-start: 0;
+}
+.pd .lo-chart-rows .lo-section-title {
+  margin-block-start: 0.8214rem;
+}
+.pd .lo-chart-rows legend.lo-section-title {
+  margin-block-end: 0.2857rem;
+}
+.pd .lo-chart-rows .lo-section-title + .lo-switch-row {
+  margin-block-start: 0.8214rem;
+}
+.pd .lo-chart-rows .lo-field {
+  margin-block-end: 0;
+}
 /* A key a person can change (DeskShortcuts.tsx): its keys, as drawn, are one key that takes the next press. */
 :where(.pd) .lo-key-edit {
   display: inline-flex;
