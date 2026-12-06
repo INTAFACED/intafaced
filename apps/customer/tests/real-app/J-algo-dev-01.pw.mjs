@@ -76,6 +76,10 @@ test(`${J} #1 opens Algo dev from the Trade menu: every room listed, quick start
   await expect(page.getByRole('region', { name: 'Your strategies' }).getByRole('table')).toHaveCount(0);
   await expect(page.getByText('Simulated only.')).toBeVisible();
   await stepPicture();
+  // At svc-quant's own doors: the quick start reads no step done, the library holds no strategy and no run is stored.
+  expect(await quantOk('quickStart', {})).toEqual({ strategy: false, backtest: false, paperRun: false });
+  expect(await libraryRows()).toEqual([]);
+  expect(await runs()).toEqual([]);
 
   // Each room in the list opens its own page.
   for (const [name, path] of ROOMS.filter(([room]) => ['Studio', 'Backtest', 'Sandbox'].includes(room))) {
@@ -243,6 +247,21 @@ test(`${J} #3 types the signal rule inputs: a blank required input refuses by na
   await expect(builder.getByLabel('Slow average (bars)')).toHaveAttribute('aria-invalid', 'true');
   await expect(builder.getByTestId('quant-generated-source')).toHaveCount(0);
   expect(compiled).toEqual([400]);
+  // At svc-quant's own door: the same rules refuse by the blank input's name, and nothing is stored or run.
+  const rules = (slow, average = 'sma') => ({
+    modules: {
+      symbol: 'BTC/USDT',
+      barSize: '1h',
+      signal: { kind: 'ma_cross', average, fast: '3', slow },
+      sizing: { kind: 'quantity', value: '0.01' },
+      exit: { stopLossPercent: '', takeProfitPercent: '' },
+    },
+  });
+  const blank = await quant('studio.compile', rules(''));
+  expect(blank.status, JSON.stringify(blank.body).slice(0, 400)).toBe(400);
+  expect(refusalOf(blank.body)).toBe('quant.param_unset — signal.slow is blank; fill it in before the rules run');
+  expect(await libraryRows()).toEqual([]);
+  expect(await runs()).toEqual([]);
 
   // A slow average no slower than the fast one is out of range, by name.
   await builder.getByLabel('Slow average (bars)').fill('3');
@@ -270,6 +289,14 @@ test(`${J} #3 types the signal rule inputs: a blank required input refuses by na
   await expect(source).toContainText('const fast = ema(closes, 3);');
   await expect(source).not.toContainText('The rules changed');
   await stepPicture();
+  // The door generates the source the builder shows for the same rules, line for line, with slow declared as required.
+  const generated = await quantOk('studio.compile', rules('5', 'ema'));
+  for (const line of generated.source
+    .split('\n')
+    .map((text) => text.trim())
+    .filter(Boolean))
+    await expect(source).toContainText(line);
+  expect(generated.inputs.find((input) => input.name === 'signal.slow')).toMatchObject({ required: true, value: '5' });
 
   // Nothing was saved: the library is still empty. Clear the form for the next step (the second press confirms).
   await expect(page.getByText('No strategy is saved yet.')).toBeVisible();
@@ -923,6 +950,7 @@ test(`${J} #8 opens Charts and Orders and trades and presses Download CSV: the e
 
 test(`${J} #9 opens run history, renames a run, compares two side by side and filters the log to warnings: newest first with label, version and outcome; the result stays the same; no ranking by return; only warning lines show`, async ({
   page,
+  stepPicture,
 }) => {
   const { window, backtest } = run.read();
   if (!window || !backtest) throw new Error(`${J} #6 stored no run, so the history has nothing to show`);
@@ -934,6 +962,16 @@ test(`${J} #9 opens run history, renames a run, compares two side by side and fi
   await expect(rows).toHaveCount(2);
   const started = await rows.evaluateAll((list) => list.map((row) => row.dataset.started));
   expect([...started].sort().reverse()).toEqual(started);
+  // At svc-quant's own door: the same two runs, in the same order, newest first, each finished ok at a version, unnamed.
+  const stored = await runs();
+  expect(stored.map((row) => row.runId)).toEqual(await rows.evaluateAll((list) => list.map((row) => row.dataset.runId)));
+  expect(stored.map((row) => row.started)).toEqual([...stored.map((row) => row.started)].sort().reverse());
+  expect(stored.map((row) => row.runId)).toContain(backtest.runId);
+  for (const row of stored) {
+    expect(row).toMatchObject({ outcome: 'ok', label: null });
+    expect(row.strategyVersion).toBeGreaterThan(0);
+    expect(row.finished).not.toBeNull();
+  }
   for (const row of await rows.all()) {
     await expect(row.locator('td').nth(2)).toHaveText(/^v\d+$/);
     await expect(row.locator('td').nth(3)).toHaveText('Finished');
@@ -950,6 +988,15 @@ test(`${J} #9 opens run history, renames a run, compares two side by side and fi
   await mine.getByRole('button', { name: 'Open' }).click();
   await expect(page.getByTestId('quant-bar-result')).toHaveAttribute('data-run-id', backtest.runId);
   const before = await totals(page.getByTestId('quant-bar-result'));
+  // The stored result as the door reads it, before the rename: what the run holds, apart from its label.
+  const held = (result) => ({
+    totals: result.totals,
+    trades: result.trades,
+    equity: result.equity,
+    metrics: result.metrics,
+    log: result.log,
+  });
+  const storedBefore = held(await quantOk('backtest.result', { runId: backtest.runId }));
   await mine.getByRole('button', { name: 'Rename' }).click();
   await mine.getByLabel('Label').fill('TEST hourly cross');
   await mine.getByRole('button', { name: 'Save label' }).click();
@@ -959,6 +1006,10 @@ test(`${J} #9 opens run history, renames a run, compares two side by side and fi
   await expect(result).toHaveAttribute('data-run-id', backtest.runId);
   await expect(result.getByTestId('quant-bar-total-net')).toHaveAttribute('data-value', backtest.net);
   expect(await totals(result)).toEqual(before);
+  // At the door: the run carries the label, and its stored result is the same, field for field.
+  expect((await runs()).find((row) => row.runId === backtest.runId)).toMatchObject({ label: 'TEST hourly cross', outcome: 'ok' });
+  expect(held(await quantOk('backtest.result', { runId: backtest.runId }))).toEqual(storedBefore);
+  expect(toUnits(storedBefore.totals.net)).toBe(toUnits(backtest.net));
 
   // A third run: #6's inputs with heavier TEST slippage make the same trades and cost more, so it returns less than #6.
   // Newest, it heads the list without the best return: a ranking by return could never put it first.
@@ -1014,4 +1065,8 @@ test(`${J} #9 opens run history, renames a run, compares two side by side and fi
   expect(warnings).toBeGreaterThan(0);
   await expect(lines).toHaveCount(warnings);
   expect(new Set(await lines.evaluateAll((list) => list.map((line) => line.dataset.level)))).toEqual(new Set(['warn']));
+  // The stored run's own log, at the door, holds as many warning lines as the filtered screen shows.
+  expect(storedBefore.log.filter((line) => line.level === 'warn')).toHaveLength(warnings);
+  expect(storedBefore.log).toHaveLength(levels.length);
+  await stepPicture();
 });
