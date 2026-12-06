@@ -395,7 +395,7 @@ function ScanResults({
             labels={{
               caption: s('results'),
               market: s('col_symbol'),
-              price: kind === 'spot' ? s('col_last') : t('Mark'),
+              ...(has('last') ? { price: kind === 'spot' ? s('col_last') : t('Mark') } : {}),
               ...(has('volume') ? { volume: kind === 'spot' ? s('col_volume') : t('Volume') } : {}),
             }}
             rows={loading ? [] : rows}
@@ -574,7 +574,9 @@ export function DeskScanner({
                     ? kind === 'spot'
                       ? s('col_change', { tf: s(`tfShort_${tf}`) })
                       : s('col_change', { tf: s('tfShort_24h') })
-                    : s(column === 'volume' && kind === 'perpetual' ? 'col_volume_perpetual' : `col_${column}`)}
+                    : column === 'last' && kind === 'perpetual'
+                      ? t('Mark')
+                      : s(column === 'volume' && kind === 'perpetual' ? 'col_volume_perpetual' : `col_${column}`)}
                 </Checkbox>
               ))}
             </div>

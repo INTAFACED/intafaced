@@ -326,6 +326,8 @@ export type TextAreaProps = Omit<React.TextareaHTMLAttributes<HTMLTextAreaElemen
   /** The line under the box: a hint, or why what was typed is refused (with `aria-invalid`). */
   hint?: string;
   onChange?: (value: string) => void;
+  /** The box itself, so the room can move focus to it (a chat's box after a ready-made reply). */
+  ref?: React.Ref<HTMLTextAreaElement>;
 };
 
 /** A few lines of free text: the browser's own text box, in the kit's field, its words above it and its hint below. */
