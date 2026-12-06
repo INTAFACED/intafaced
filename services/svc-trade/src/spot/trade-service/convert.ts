@@ -7,7 +7,7 @@
 import { TradingControlError } from '../../controls/trading-controls.js';
 import { businessPayload } from '../../controls/business-payload.js';
 import { requireScope, type Principal } from '@intafaced/auth';
-import { formatAmount, LedgerError, parseAmount, userAvailable, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, refusedWith, userAvailable, type Amount } from '@intafaced/ledger-client';
 import { withMoneySpan } from '../../tracing.js';
 import { assertMarketOpen, assertQty, assertSettlementRails, assertSpotSurface, assertTradable } from '../risk.js';
 import { DROP_COPY_SOURCE_RFQ } from '../drop-copy-ingest.js';
@@ -182,13 +182,14 @@ export async function convertExecuteFor(
         // A definite refusal posted nothing that is still held (customer
         // shortfall posts nothing; house shortfall already released the
         // customer hold), so the quote must not stay `bound`. Unknown
-        // outcomes stay bound: effects may exist and recovery needs them.
+        // outcomes stay bound: effects may exist and recovery needs them, and a
+        // shortfall of a retried hold is one: its earlier attempt may still book.
         if (
-          (err instanceof LedgerError && err.code === 'ledger.insufficient_funds') ||
+          refusedWith(err, ['ledger.insufficient_funds']) ||
           (err instanceof TradeError && err.code === 'trade.convert_liquidity_unavailable')
         ) {
           await svc.convertStore.saveOpen(stored.quote);
-          await markConvertRefusal(svc.sql, stored.quote.quoteId, err.code);
+          await markConvertRefusal(svc.sql, stored.quote.quoteId, err instanceof TradeError ? err.code : 'ledger.insufficient_funds');
         }
         throw err;
       }

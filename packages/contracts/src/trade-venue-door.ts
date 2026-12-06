@@ -1358,6 +1358,12 @@ export interface ProtectionRequest {
   /** The entry order's own client order key, for a take profit or stop loss attached to it. */
   attachTo?: string;
   /**
+   * A stop move: the venue's client id of the resting stop or take profit of the same role this one replaces. The new one
+   * is placed while the old one still rests, and the old one is cancelled once the venue took it, so a move never leaves
+   * the position unprotected; the one-whole-close rule judges the new one without the one it replaces.
+   */
+  replaces?: string;
+  /**
    * Who signs a trigger order that rests on the venue: the owner's wallet when absent, or the trading session's key on a
    * venue whose trades only a session key signs (status `tradesSignedBy: session_key`).
    */

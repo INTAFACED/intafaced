@@ -315,6 +315,11 @@
       "service": "trade",
       "value": "5000",
       "note": "LOCAL TEST ONLY, not an owner decision: captures order book snapshots every 5 seconds for downloadable historical book datasets (RC-cex-spot-05; J-cex-spot-15 #10). Blank refuses trade.history_book_interval_unset and makes no book dataset."
+    },
+    "TRADE_PAPER_OPTIONS_START_BALANCE": {
+      "service": "trade",
+      "value": "100000",
+      "note": "TEST paper options starting amount per account, in USDC paper figures; never a real balance (#13806)."
     }
   }
 }

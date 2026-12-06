@@ -5,8 +5,17 @@ import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, formatAmount, marketMaker, parseAmount as amt, recipes, userAvailable } from '@intafaced/ledger-client';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  LedgerError,
+  MemoryLedger,
+  formatAmount,
+  marketMaker,
+  parseAmount as amt,
+  recipes,
+  stampPostAttempts,
+  userAvailable,
+} from '@intafaced/ledger-client';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Market } from '../spot/types.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from '../spot/testing.js';
@@ -578,6 +587,32 @@ describe('svc-trade convert-settle (H8a PG-hard)', () => {
         });
         expect(ledger.journal()).toHaveLength(journalBefore);
         expect(await avail('USDT')).toBe(usdt);
+        expect(ledger.reconcile()).toEqual({ ok: true });
+      });
+      it('a retried customer hold refused after its earlier attempt booked: the quote stays bound, never reopened', async () => {
+        await fundUser('USDT', '1000');
+        const quoted = await trade.convertQuote(principal, { symbol: btcusdt.symbol, side: 'buy', qty: amt('1') });
+        const postRecipe = ledger.postRecipe.bind(ledger);
+        // The hold's first attempt commits and its reply is lost; the client's retry is refused for funds.
+        const spy = vi.spyOn(ledger, 'postRecipe').mockImplementation(async (call) => {
+          const done = await postRecipe(call);
+          if (call.recipe !== 'orderHold') return done;
+          spy.mockRestore();
+          const err = new LedgerError('short', 'ledger.insufficient_funds');
+          stampPostAttempts(err, 2);
+          throw err;
+        });
+        await expect(trade.convertExecute(principal, { quoteId: quoted.quoteId })).rejects.toMatchObject({
+          code: 'ledger.insufficient_funds',
+        });
+        expect(reasons('order.hold')).toHaveLength(1);
+        expect(reasons('order.hold.released')).toHaveLength(0);
+        expect((await new SqlConvertQuoteStore(sql).load(quoted.quoteId))?.lifecycle).toBe('bound');
+        // Recovery finds the hold it booked and settles once.
+        const settled = await trade.convertExecute(principal, { quoteId: quoted.quoteId });
+        expect(settled.outAmount).toBe(quoted.outAmount);
+        expect(reasons('order.hold')).toHaveLength(1);
+        expect(fillPosts()).toHaveLength(1);
         expect(ledger.reconcile()).toEqual({ ok: true });
       });
     });
