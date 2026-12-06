@@ -22,6 +22,7 @@ import { measurePanels, settlePanels } from './desk-settle';
 import { askedToOpen } from './popover';
 import { PLACE_PANEL, layoutHref, layoutOf, useDeskPlace } from './places';
 import { useSearchKey, useTradingKeys } from './trading-keys';
+import { useBoundKeys } from './desk-keys';
 import { holdsOrders, leavingOrders, ordersPlaceOf, showingOrders } from './orders-place';
 import {
   activeLayout,
@@ -207,7 +208,8 @@ export function PerpsFrame(parts: DeskParts) {
   const chartPair = !(options.contract !== null && holdsOptions(desk));
   const ownPair =
     tab === 'order' || (tab === 'chart' && chartPair) || (tab === 'book' && desk.panels.some((panel) => panel.type === 'depth'));
-  const footPair = !wide && tree !== null && parts.kind === 'perpetual' && !ownPair && !ticket.open;
+  // An open ticket (the perp ticket or the option ticket) takes the foot: the bar would cover its keys.
+  const footPair = !wide && tree !== null && parts.kind === 'perpetual' && !ownPair && !ticket.open && !options.ticket;
   const ticketBox = boxOf('order-entry');
   const fit = useCallback((el: HTMLDivElement | null) => {
     layer.current = el;
@@ -222,14 +224,20 @@ export function PerpsFrame(parts: DeskParts) {
     });
     if (from === 'scratch') setGallery(true);
   };
+  const boundKeys = useBoundKeys();
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) =>
-    layoutKey(e, move, () => {
-      const now = keyed.current;
-      if (!adding) now.back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      if (adding && now.first) return now.first.focus();
-      now.focusFirst = true;
-      setAdding(true);
-    }),
+    layoutKey(
+      e,
+      move,
+      () => {
+        const now = keyed.current;
+        if (!adding) now.back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        if (adding && now.first) return now.first.focus();
+        now.focusFirst = true;
+        setAdding(true);
+      },
+      boundKeys,
+    ),
   );
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => panelKey(e, layer.current));
   const [inUse, setInUse] = useState<string | null>(null);

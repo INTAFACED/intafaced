@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { lazyRoom } from '../shared/lazy-room';
 import { RoomLoading } from './RoomLoading';
 import { appCopy } from './app-copy';
+import { findRoom } from './navigation';
 
 const TradeRoutes = lazyRoom(() => import('../features/trade/TradeRoutes').then((module) => ({ default: module.TradeRoutes })));
 const PayRoutes = lazyRoom(() => import('../features/pay/PayRoutes').then((module) => ({ default: module.PayRoutes })));
@@ -19,11 +20,9 @@ const isAlgoRoom = (path: string) => /^\/quant(?:[/?#]|$)/.test(path);
 export type LegacyArea = 'money' | 'trade' | 'pay' | 'more' | 'person';
 
 /**
- * Rooms in the other areas that draw only with the desk's kit parts (a kit template, kit tables and controls), so they
- * sit outside the old element sheet too. Every `person` room does (the account and rewards rooms), and every Support
- * room (`/support` and under it), whose own element defaults are in features/more/support-room.css.
+ * Every Support room (`/support` and under it) draws only with the desk's kit parts too, with its own element defaults
+ * in features/more/support-room.css, so it sits outside the old element sheet as well.
  */
-const DESK_PATHS: ReadonlySet<string> = new Set(['/uc/assets', '/uc/innovation/myorders']);
 const isSupport = (path: string) => path === '/support' || path.startsWith('/support/');
 
 /**
@@ -46,6 +45,8 @@ const MONEY_DESK_PATHS: ReadonlySet<string> = new Set([
  * Renders an old view inside the new shell. Its element selectors (`button`, `a`, `h1`, `table`, …)
  * are scoped to `.legacy-room` in `shared/styles.css`, so they cannot reach new screens.
  * `path` is the OLD route path plus query (for example `/exchange/BTC-USDT`), because the old views read it.
+ * A room that draws only with the desk's kit parts (a kit template, kit tables and controls) sits outside that sheet, in
+ * `.desk-room`: every `person` room, and each room whose row is marked `kit` (`Room.kit`).
  */
 export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
   const { t } = appCopy.useCopy();
@@ -63,7 +64,7 @@ export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
     );
   const route = (path.split('?')[0] ?? path).replace(/(.)\/$/, '$1');
   const moneyDesk = MONEY_DESK_PATHS.has(route);
-  const desk = area === 'person' || DESK_PATHS.has(route) || (area === 'more' && isSupport(route));
+  const desk = area === 'person' || findRoom(route)?.kit === true || (area === 'more' && isSupport(route));
   return (
     <div
       className={
