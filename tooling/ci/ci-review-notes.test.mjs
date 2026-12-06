@@ -19,7 +19,12 @@ function run(args, extraEnv = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ci-review-notes-'));
   const calls = join(dir, 'gh-calls');
   writeFileSync(calls, '');
-  writeFileSync(join(dir, 'gh'), `#!/bin/sh\necho "$*" >> '${calls}'\ncase "$*" in *pulls/*) echo ${HEAD};; esac\ncat > /dev/null\n`);
+  // The pull request already carries an older head's notes comment, as #14116 did, so an edit would be the write.
+  const listed = join(dir, 'comments');
+  const old = { id: 5, body: `<!-- ci-review-notes -->\n**CI review notes on ${'b'.repeat(40)}**` };
+  writeFileSync(listed, `${JSON.stringify(old)}\n`);
+  const answer = `case "$*" in *pulls/*) echo ${HEAD};; *-X*) ;; *comments*) cat '${listed}';; esac`;
+  writeFileSync(join(dir, 'gh'), `#!/bin/sh\necho "$*" >> '${calls}'\n${answer}\ncat > /dev/null\n`);
   chmodSync(join(dir, 'gh'), 0o755);
   const summary = join(dir, 'summary');
   const output = join(dir, 'output');
@@ -66,7 +71,9 @@ test('a notes run writes the notes to the job summary and the log, and no pull r
   assert.ok(pass.log.includes(NOTE), 'and in the run log');
   assert.ok(!writesComment(pass.gh), `no comment written or edited: ${pass.gh}`);
   assert.doesNotMatch(pass.output, /^notes=/m, 'no notes handed on to a posting job');
-  // The notes command that posted or edited the comment is gone: run as the old notes job ran it, it writes nothing.
+});
+
+test('the notes command that posted or edited the comment is gone: run as its job ran it, it writes nothing', () => {
   const notes = run(['notes']);
   assert.ok(!writesComment(notes.gh), `the notes job wrote a comment: ${notes.gh}`);
   assert.notEqual(notes.code, 0, 'no notes command');
