@@ -93,12 +93,29 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW }) {
   );
 }
 
-/** The last layer: a tRPC read the recording's tester made, exact or the same procedure with other input. */
+/**
+ * The last layer: a tRPC read the recording's tester made, exact or the same procedure with other input. An account
+ * record (`preferences.get`) names the record it answers, so another record's answer never stands in for it: one the
+ * tester never read is the record of a person who never saved it, as identity answers one.
+ */
 function recordedTrpc(href, method) {
   if (method !== 'GET') return null;
   const key = callKey(method, href);
   if (Object.hasOwn(RECORDING.trpc, key)) return RECORDING.trpc[key];
   const path = new URL(href, 'http://x').pathname;
+  if (path === '/api/identity/trpc/preferences.get') return neverSaved(href);
   const near = Object.keys(RECORDING.trpc).find((k) => new URL(k.slice(k.indexOf(' ') + 1), 'http://x').pathname === path);
   return near ? RECORDING.trpc[near] : null;
+}
+
+/** An account record nobody saved, under the name asked for; null for a read naming no record (refused). */
+function neverSaved(href) {
+  let namespace;
+  try {
+    namespace = JSON.parse(new URL(href, 'http://x').searchParams.get('input') ?? 'null')?.namespace;
+  } catch {
+    return null;
+  }
+  if (typeof namespace !== 'string' || !namespace) return null;
+  return { status: 200, json: { result: { data: { namespace, version: 0, value: null } } } };
 }

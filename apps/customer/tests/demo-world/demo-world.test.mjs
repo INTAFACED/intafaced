@@ -20,6 +20,7 @@ import {
   venueTradesReadSchema,
 } from '@intafaced/contracts/trade-venue-door';
 import { tradingSessionStatusSchema } from '@intafaced/contracts/protocol-trading-session';
+import { DESK_SETTINGS_NAMESPACE, deskSettingsPreferenceSchema } from '@intafaced/contracts/desk-settings-preferences';
 import { privateKeyToAccount } from 'viem/accounts';
 import { demoChain } from './chain.mjs';
 import { DEMO_NOW, RECORDING, callKey, demoAnswer, recordedAnswer } from './index.mjs';
@@ -108,6 +109,21 @@ describe('the demo world', () => {
 
   it('answers the Convert room with no conversions yet, never a failed read', () => {
     expect(venueConvertHistorySchema.parse(read('/api/v1/venue/convert/history?owner=0xabc').json).conversions).toEqual([]);
+  });
+
+  it("answers an account record the recording never read as that record, never saved, never another record's answer (#13828)", () => {
+    const pref = (namespace) => read(`/api/identity/trpc/preferences.get?input=${encodeURIComponent(JSON.stringify({ namespace }))}`);
+    // The desk's settings (its Orders page, its drawing tools): read under their own name, so the desk draws them.
+    expect(deskSettingsPreferenceSchema.parse(pref(DESK_SETTINGS_NAMESPACE).json.result.data)).toEqual({
+      namespace: DESK_SETTINGS_NAMESPACE,
+      version: 0,
+      value: null,
+    });
+    // A record the tester did read still answers as recorded.
+    expect(pref('ui.view').json.result.data.namespace).toBe('ui.view');
+    // A read naming no record is refused.
+    expect(read('/api/identity/trpc/preferences.get?input=%7B%7D')).toBeNull();
+    expect(read('/api/identity/trpc/preferences.get?input=not-json')).toBeNull();
   });
 
   it('keeps nothing about the tester the recording was made with', () => {
