@@ -4,6 +4,7 @@ import { parseCustodyLayer, resolveOwnOrderBook } from '@intafaced/ledger-client
 import { parseOwnerIntegerEnv } from './owner-int-env.js';
 import { COIN_FACTS_SOURCES } from './market-facts/coin-facts.js';
 import { HEADLINES_SOURCES } from './market-facts/headlines.js';
+import { OPTION_QUOTE_SOURCES } from './spot/options-outside-quotes.js';
 
 // Both, and they are not alternatives. `edgeEnvSchema` authenticates the USER a
 // request claims to carry; `internalServiceEnvSchema` authenticates the SERVICE
@@ -336,8 +337,8 @@ const schema = serviceEnvSchema
             .filter((p) => p !== '');
           if (parts.length === 0) return null;
           const values = parts.map((p) => parseOwnerIntegerEnv(p));
-          if (values.some((v) => v === null || v <= 0)) return null;
-          return values as number[];
+          if (!values.every((v): v is number => v !== null && v > 0)) return null;
+          return values;
         }),
 
       /** How often the dead-man switch checks for countdowns past their deadline. Default 5s. */
@@ -505,6 +506,13 @@ const schema = serviceEnvSchema
        * exactly dev or test. Set only by the local stack's launcher.
        */
       TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS: z.string().default(''),
+
+      /**
+       * Where the options chain reads each listed contract's bid, ask, volatility, open interest, volume and delta
+       * (spot/options-outside-quotes.ts). Blank shows none (`no_quote_feed`); `deribit` reads Deribit's public market
+       * data, which takes no key and no sign-up. Quotes only: our option orders stay paper.
+       */
+      TRADE_OPTIONS_QUOTE_SOURCE: z.enum(OPTION_QUOTE_SOURCES).default(''),
 
       /**
        * Where the desk's asset panel reads a coin's market cap, supply and description (`facts.coin`,

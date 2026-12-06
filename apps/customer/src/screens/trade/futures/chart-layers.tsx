@@ -40,7 +40,6 @@ export function chartLayersOf(
             position={heldThere}
             openOrders={ordersNow}
             basis={heldThere ? basisIn(heldThere, fillsNow, perps, status) : null}
-            movesInPlace={status.movesTriggersInPlace === true}
             breakeven={(symbol) => void breakeven.run(symbol, 'chart')}
             breakevenBusy={breakeven.busy}
             breakevenNote={breakeven.noteAt('chart', shown.symbol)}
