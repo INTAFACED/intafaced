@@ -6,8 +6,9 @@
  *   whole position there nets after the venue's fee and ours in and out, and the R it makes against the stop the position
  *   opened with. Nothing is sent while dragging.
  * - Letting go asks our door for the one action that moves that venue order in place (`/protections/move`); the person
- *   signs it and it is sent under `trigger-move:<owner>:<client id>:<price>`, the same on every retry. The line moves
- *   only once the venue's open orders hold it there; a refusal is shown in the venue's words and the line stays put.
+ *   signs it and it is sent under `trigger-move:<owner>:<client id>:<price>`, the same on every retry until the venue
+ *   answers it (a later move to that price is a new try). The line moves only once the venue's open orders hold it there;
+ *   a refusal is shown in the venue's words and the line stays put.
  * - With no stop resting, the entry line drags out a new reduce-only stop for the whole position, on the venue's mark.
  * - Breakeven on the entry line moves the stop to the fee-adjusted breakeven (`useBreakeven`).
  *
@@ -16,7 +17,7 @@
 import { useContext, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
-import { displayAmount } from '../../../shared/money';
+import { displayAmount, parseAmount } from '../../../shared/money';
 import { useChartOverlay, useChartPricesInView } from '../../../shared/chart-overlay';
 import { chartValue } from '../../../shared/chart-value';
 import { useMediaQuery } from '../../../shared/outside';
@@ -134,17 +135,19 @@ export function ExitLines({
     return { net, r: rAt(net, riskNet) };
   };
 
-  // The entry, stop, target and liquidation price stay on the chart however far they sit from the bars, so each line can
-  // be read and dragged, and a new stop can be dragged out anywhere between the entry and liquidation.
   const liquidation = position?.liquidationPrice.known ? position.liquidationPrice.value : null;
+  const orderPrices = openOrders
+    .filter((o) => o.symbol === market.symbol && (o.status === 'open' || o.status === 'partially_filled' || o.trigger?.state === 'waiting'))
+    .filter((o) => drawsOrderKind(look, orderKindOf(o)))
+    .map((o) => o.trigger?.price ?? o.price);
   const inView: string[] = [];
   for (const price of [
     look.openPositions ? position?.entryPrice : null,
     shownStop?.trigger?.price,
     shownTarget?.trigger?.price,
-    liquidation,
+    ...orderPrices,
   ]) {
-    if (price && !hideBalances) inView.push(price);
+    if (price && parseAmount(price) > 0n && !hideBalances) inView.push(price);
   }
   useChartPricesInView(host, inView.map(chartValue), inView.join(','));
 

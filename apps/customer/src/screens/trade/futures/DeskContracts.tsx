@@ -146,6 +146,12 @@ export function Contracts({
     return listed ? () => toTicketOn(listed)(order.side, fill) : null;
   };
   const unlistedNotice = unlisted ? <UnlistedNotice owner={owner} unlisted={unlisted} shown={market.symbol} /> : null;
+  /** The session panel above the ticket, in view, with its Start focused when the session's state is read. */
+  const toSessionPanel = () => {
+    const panel = ticketRef.current?.querySelector<HTMLElement>('[data-testid="venue-session"]');
+    panel?.scrollIntoView?.({ block: 'nearest' });
+    panel?.querySelector<HTMLElement>('[data-testid="venue-session-start"]')?.focus({ preventScroll: true });
+  };
   const riskRow: AccountRowBase = {
     status,
     perps,
@@ -192,6 +198,7 @@ export function Contracts({
           side={side}
           setSide={setSide}
           disabled={needsSession}
+          toSession={toSessionPanel}
           feeWait={feeWait}
           handle={takeTicket}
         />
