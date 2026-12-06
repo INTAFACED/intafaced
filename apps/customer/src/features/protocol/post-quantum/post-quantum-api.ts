@@ -3,6 +3,7 @@ import {
   PROTOCOL_PQ_ACCOUNT_STATUS,
   PROTOCOL_PQ_ACCOUNT_TURN_ON,
 } from '@intafaced/contracts/protocol-pq-account-procedures';
+import { venueArrivalsSchema, venueBalancesSchema } from '@intafaced/contracts/protocol-venue-account';
 import type { ApiClient } from '../../../shared/api';
 import type { PqKeys } from './signing-link';
 
@@ -16,4 +17,23 @@ export function createPostQuantumApi(api: ApiClient) {
     prepare: (keys: PqKeys) => api.call(PROTOCOL_PQ_ACCOUNT_PREPARE, keys),
     turnOn: (signed: PqKeys & { deadline: string; signature: string }) => api.call(PROTOCOL_PQ_ACCOUNT_TURN_ON, signed, { keepSessionFor }),
   };
+}
+
+/**
+ * The post-quantum account's money on the venue (J-wallet-27 #3), through svc-trade's user-venue door: the account's
+ * balance and the credits into it as the venue reports them, the transfer in that opened it with the venue's one-time
+ * fee. Nothing here moves money.
+ */
+export function createPqMoneyApi(api: ApiClient) {
+  return {
+    balances: (address: string, signal?: AbortSignal) =>
+      api.rest('/venue/balances', venueBalancesSchema, { query: { owner: address.toLowerCase() }, signal }),
+    arrivals: (address: string, signal?: AbortSignal) =>
+      api.rest('/venue/arrivals', venueArrivalsSchema, { query: { owner: address.toLowerCase() }, signal }),
+  };
+}
+
+/** A send's business key: the wallet and the moment it was asked for, kept until the venue answers it definitely. */
+export function pqSendKey(owner: string, askedAt: number): string {
+  return `pq-send:${owner.toLowerCase()}:${askedAt}`;
 }

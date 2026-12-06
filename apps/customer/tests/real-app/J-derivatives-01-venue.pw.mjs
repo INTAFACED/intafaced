@@ -6,6 +6,8 @@ import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
   continueInWallet,
+  expectVenuePrice,
+  marketTick,
   openVenueDesk,
   sameDecimal,
   shownBalance,
@@ -507,7 +509,7 @@ test(`${J} #8 confirms Open long and signs: the venue opens one position; a doub
   expect(sameDecimal(positions[0].size, OPEN.size)).toBe(true);
 });
 
-test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, leverage and liquidation price as exact decimals as the venue reports them, with an as-of time`, async ({
+test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, leverage and liquidation price as the venue reports them, each price at its market's own digits with the exact figure on hover, with an as-of time`, async ({
   page,
 }) => {
   const { owner } = await desk(page);
@@ -516,15 +518,17 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
   await expect(row).toBeVisible({ timeout: 15_000 });
   const [p] = (await venueRecord(owner, '/positions')).value;
   await expect(row.locator('[data-cell="size"]')).toHaveText(p.size);
-  await expect(row.locator('[data-cell="entry"]')).toHaveText(p.entryPrice);
-  await expect(row.locator('[data-cell="mark"]')).toHaveText(p.markPrice);
+  const tick = await marketTick(owner, SYMBOL);
+  await expectVenuePrice(row.locator('[data-cell="entry"]'), p.entryPrice, tick);
+  await expectVenuePrice(row.locator('[data-cell="mark"]'), p.markPrice, tick);
   await expect(row.locator('[data-cell="unrealised"]')).toHaveText(p.unrealisedPnl);
   await expect(row.locator('[data-cell="margin"]')).toHaveText(p.margin);
   // The leverage and margin mode as the venue reports them: 10x isolated, set in #5 and #6.
   expect(p.leverageBps).toBe(100_000);
   expect(p.marginMode).toBe('isolated');
   await expect(row.locator('[data-cell="leverage"]')).toHaveText(`${p.leverageBps / 10_000}x Isolated`);
-  await expect(row.locator('[data-cell="liquidation"]')).toHaveText(p.liquidationPrice.known ? p.liquidationPrice.value : 'not known');
+  if (p.liquidationPrice.known) await expectVenuePrice(row.locator('[data-cell="liquidation"]'), p.liquidationPrice.value, tick);
+  else await expect(row.locator('[data-cell="liquidation"]')).toHaveText('not known');
   // The as-of line names a time, not only the words: en-GB medium date and time ("As of 14 Nov 2026, 12:20:33"), or the
   // venue's own ISO time when the person's time zone can't format it (VenueKit useAsOfText; the TEST stack shows that).
   await expect(room.getByTestId('venue-as-of')).toHaveText(
