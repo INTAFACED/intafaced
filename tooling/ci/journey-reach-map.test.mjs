@@ -864,8 +864,10 @@ test('planted: a screen no journey opened takes none from the registry that load
   const desk = `${SRC}/screens/trade/perps`;
   const real = customerImporters();
   const own = (f) => f.startsWith(`${desk}/`);
-  // /trade/futures alone opens the desk now (#13518); planted here is the desk as it was, loaded by the registry alone.
+  // /trade/futures opens the desk (#11379; /trade/perps forwards there since #13518) and the venue Spot page opens it
+  // since #12918; planted here is the desk as it was, loaded by the registry alone.
   const opener = `${SRC}/screens/trade/futures/index.tsx`;
+  const spotGate = `${SRC}/screens/trade/desk/VenueSpotGate.tsx`;
   const every = LOADERS.journeys.map((_, i) => i);
   const [bank] = LOADERS.customer[`${SRC}/features/bank/Cards.tsx`];
   const perps = {
@@ -884,7 +886,7 @@ test('planted: a screen no journey opened takes none from the registry that load
     importers: Object.fromEntries(
       Object.entries(real.importers)
         .filter(([f]) => own(f))
-        .map(([f, by]) => [f, by.map((one) => (one === opener ? `${SRC}/app/screens.ts` : one))]),
+        .map(([f, by]) => [f, by.filter((one) => one !== spotGate).map((one) => (one === opener ? `${SRC}/app/screens.ts` : one))]),
     ),
     screens: [`${desk}/index.tsx`],
   };
@@ -1381,7 +1383,6 @@ test('the harness: what tooling/scripts and the real-app files run in Node, foll
     'packages/contracts',
     'apps/customer/src/app/path-match.ts', // ../../src/app/path-match.ts from a real-app file
     'apps/customer/deployment/host-dispatch.mjs', // from tooling/scripts/local-test-stack.mjs
-    'services/svc-fix/scripts/ensure-toolchain.mjs',
   ])
     assert.ok(h.includes(p), `${p} is part of the harness`);
   assert.equal(h.includes('services/svc-tax'), false, 'a service the harness does not import is not the harness');

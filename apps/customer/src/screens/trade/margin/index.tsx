@@ -118,7 +118,7 @@ export default function MarginScreen(_props: ScreenProps) {
           <span className="inline-flex flex-col">
             <span>{stateOf(p)}</span>
             {call ? (
-              <span className="text-xs text-warn">
+              <span className="lt-label lt-warn">
                 {t('Margin call called', { n: String(call.sequence), health: `${bpsToPct(call.healthBps)}%` })}
               </span>
             ) : null}
@@ -149,8 +149,8 @@ export default function MarginScreen(_props: ScreenProps) {
       {/* The Trade bar sits in the content column below, under the title, so it lines up with the room. */}
       <div className="mx-auto flex w-full max-w-(--if-container-max) flex-col gap-8 px-(--if-gutter) py-6">
         <header className="lt-stack">
-          <h1 className="text-xl font-semibold text-fg">{t('Margin account')}</h1>
-          <p className="max-w-3xl text-base text-fg-2">{t('Margin intro')}</p>
+          <h1 className="lt-title">{t('Margin account')}</h1>
+          <p className="lt-text lt-muted max-w-3xl">{t('Margin intro')}</p>
         </header>
         <ModeStrip />
 
@@ -182,7 +182,7 @@ export default function MarginScreen(_props: ScreenProps) {
 
         {userId ? (
           <section aria-labelledby="margin-health" className="lt-stack">
-            <h2 id="margin-health" className="text-md font-medium text-fg">
+            <h2 id="margin-health" className="lt-panel-title">
               {t('Position health')}
             </h2>
             <Table
@@ -209,13 +209,13 @@ export default function MarginScreen(_props: ScreenProps) {
                 )
               }
             />
-            <p className="text-xs text-fg-2">{t('Band note')}</p>
+            <p className="lt-label">{t('Band note')}</p>
           </section>
         ) : null}
 
         <section aria-labelledby="margin-rules" className="grid gap-6 lg:grid-cols-2">
           <div className="lt-stack">
-            <h2 id="margin-rules" className="text-md font-medium text-fg">
+            <h2 id="margin-rules" className="lt-panel-title">
               {t('Margin rules')}
             </h2>
             <KeyValue
@@ -231,7 +231,7 @@ export default function MarginScreen(_props: ScreenProps) {
             <StateBlock kind="refused" title={t('Switch mode')} body={t('Switch mode reason')} />
           </div>
           <div className="lt-stack">
-            <h2 className="text-md font-medium text-fg">{t('Spot margin')}</h2>
+            <h2 className="lt-panel-title">{t('Spot margin')}</h2>
             <StateBlock
               kind="refused"
               title={t('Spot margin title')}
@@ -241,14 +241,14 @@ export default function MarginScreen(_props: ScreenProps) {
             <ButtonLink tone="quiet" size="sm" href="/bank/loans">
               {t('Bank loans')}
             </ButtonLink>
-            <h2 className="mt-4 text-md font-medium text-fg">{t('How liquidation works')}</h2>
-            <ul className="flex list-disc flex-col gap-2 pl-5 text-sm text-fg-2">
+            <h2 className="lt-panel-title">{t('How liquidation works')}</h2>
+            <ul className="lt-note m-0 flex list-disc flex-col gap-2 ps-5">
               <li>{t('Liquidation point 1')}</li>
               <li>{t('Liquidation point 2')}</li>
               <li>{t('Liquidation point 3')}</li>
               <li>
                 {t('Liquidation point 4')}{' '}
-                <a className="text-accent-text underline" href="/trade/futures">
+                <a className="lt-link" href="/trade/futures">
                   {t('ADL notice')}
                 </a>
               </li>

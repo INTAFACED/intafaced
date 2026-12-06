@@ -9,7 +9,7 @@
  * `now = new Date()` so that hitch is live without a trade-service recut.
  */
 
-import { formatAmount, LedgerError, type LedgerClient } from '@intafaced/ledger-client';
+import { formatAmount, refusedWith, type LedgerClient } from '@intafaced/ledger-client';
 import { postRecipeRequest, type PostRecipeCall, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { TradeError } from '../spot/types.js';
 import { assertFirmConvertQuote, legsForConvert, type BoundConvertFill } from './quote.js';
@@ -149,15 +149,17 @@ export async function postConvertSettle(ledger: ConvertLedger, plan: ConvertSett
   try {
     await ledger.postRecipe(plan.hold);
   } catch (err) {
-    if (err instanceof LedgerError && err.code === 'ledger.insufficient_funds') await releaseStrandedHouseHold(ledger, plan);
+    // Only a shortfall that proves the customer hold never booked releases the legacy house hold.
+    if (refusedWith(err, ['ledger.insufficient_funds'])) await releaseStrandedHouseHold(ledger, plan);
     throw err;
   }
   try {
     await ledger.postRecipe(plan.mmHold);
   } catch (err) {
     // Only a definite house shortfall compensates. Any other failure (timeout,
-    // unknown outcome) may have booked the house hold: do not release then.
-    if (!(err instanceof LedgerError) || err.code !== 'ledger.insufficient_funds') throw err;
+    // unknown outcome, a refusal of a retried call whose earlier attempt may
+    // still book) may have booked the house hold: do not release then.
+    if (!refusedWith(err, ['ledger.insufficient_funds'])) throw err;
     await ledger.postRecipe(plan.holdRelease);
     throw liquidityUnavailable();
   }

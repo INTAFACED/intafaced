@@ -8,8 +8,19 @@
  * SHA-256 of `p256.<x>.<y>` (the JWK's base64url coordinates). The fingerprint is computed with Web Crypto, so the
  * browser and the service get the same bytes. Kinds `passkey` and `guardian` are named in the table for later and are
  * refused today (`identity.recovery_kind_not_wired`).
+ *
+ * A new key is a hybrid pair (`device-signature.ts`): ML-DSA-65 and P-256 made together, both signing every
+ * claim, both checked. Its fingerprint is the hex SHA-256 of `hybridKeyMaterial`. A P-256 key made before keeps working
+ * exactly as it did; each stored key names its algorithm (`p256.v1` or `mldsa65+p256.v1`).
  */
 import { z } from 'zod';
+import {
+  HYBRID_ALG,
+  hybridKeyFingerprint,
+  hybridPublicKeySchema,
+  hybridSignatureSchema,
+  type HybridPublicKey,
+} from './device-signature.js';
 
 export const RECOVERY_KEY_KINDS = ['key', 'passkey', 'guardian'] as const;
 export type RecoveryKeyKind = (typeof RECOVERY_KEY_KINDS)[number];
@@ -28,6 +39,28 @@ const base64url = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
  */
 export const recoveryPublicJwkSchema = z.object({ kty: z.literal('EC'), crv: z.literal('P-256'), x: base64url, y: base64url }).strict();
 export type RecoveryPublicJwk = z.infer<typeof recoveryPublicJwkSchema>;
+
+/** The algorithm a P-256 recovery key names. */
+export const RECOVERY_P256_ALG = 'p256.v1' as const;
+export const RECOVERY_KEY_ALGS = [RECOVERY_P256_ALG, HYBRID_ALG] as const;
+export type RecoveryKeyAlg = (typeof RECOVERY_KEY_ALGS)[number];
+
+/** A recovery key's public half: a hybrid pair, or a P-256 key made before (its JWK, which names no `alg`). */
+export const recoveryPublicKeySchema = z.union([hybridPublicKeySchema, recoveryPublicJwkSchema]);
+export type RecoveryPublicKey = z.infer<typeof recoveryPublicKeySchema>;
+
+export function isHybridRecoveryKey(key: RecoveryPublicKey): key is HybridPublicKey {
+  return 'alg' in key;
+}
+
+export function recoveryKeyAlg(key: RecoveryPublicKey): RecoveryKeyAlg {
+  return isHybridRecoveryKey(key) ? key.alg : RECOVERY_P256_ALG;
+}
+
+/** The fingerprint of either kind of key, each over its own material. */
+export async function recoveryPublicKeyFingerprint(key: RecoveryPublicKey): Promise<string> {
+  return isHybridRecoveryKey(key) ? hybridKeyFingerprint(key) : recoveryKeyFingerprint(key);
+}
 
 export const RECOVERY_FINGERPRINT_RE = /^[0-9a-f]{64}$/;
 export const RECOVERY_LABEL_MAX = 64;
@@ -53,6 +86,9 @@ export const recoveryKeyRowSchema = z
   .object({
     id: z.string().guid(),
     kind: z.enum(RECOVERY_KEY_KINDS),
+    /** The key's algorithm: `p256.v1` for a P-256 key, the hybrid pair's id for a hybrid one. Absent from a
+     * service that predates it, which only ever held `p256.v1` keys. */
+    alg: z.enum(RECOVERY_KEY_ALGS).optional(),
     label: z.string(),
     fingerprint: z.string().regex(RECOVERY_FINGERPRINT_RE),
     createdAt: z.string().datetime({ offset: true }),
@@ -161,9 +197,15 @@ export type RecoveryEstate = z.infer<typeof recoveryEstateSchema>;
 export const recoveryEstatesSchema = z.object({ estates: z.array(recoveryEstateSchema) }).strict();
 export const RECOVERY_CLAIM_SIGNATURES_MAX = 32;
 
-export const recoveryClaimSignatureSchema = z
-  .object({ publicKey: recoveryPublicJwkSchema, signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/) })
-  .strict();
+/**
+ * One key's signature on a claim. A hybrid key signs `hybridSignedText(alg, recoveryClaimMessage(...))` with both halves;
+ * a P-256 key made before signs the claim text itself, as it always did.
+ */
+export const recoveryClaimSignatureSchema = z.union([
+  z.object({ publicKey: hybridPublicKeySchema, signature: hybridSignatureSchema }).strict(),
+  z.object({ publicKey: recoveryPublicJwkSchema, signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/) }).strict(),
+]);
+export type RecoveryClaimSignature = z.infer<typeof recoveryClaimSignatureSchema>;
 export const recoveryClaimVerifyRequestSchema = z
   .object({
     userId: z.string().guid(),
