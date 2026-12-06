@@ -2,7 +2,8 @@
 import { test, expect } from './journey.mjs';
 import { journeyState, signOutBrowser } from './stack.mjs';
 import { signIn, signUp } from './desk.mjs';
-import { venueForThisFile } from './venue.mjs';
+import { MINUTE, minuteStart } from './clock.mjs';
+import { testVenue, venueForThisFile } from './venue.mjs';
 
 // J-charts-desk-13, in the running app (docs/roadmap/journeys.json): a signed-in person reads market news on /trade/news
 // and the economic calendar on /trade/calendar, filters both, and opens a symbol's news widget on the chart. No news data
@@ -114,12 +115,31 @@ test(`${J} #3 opens the economic calendar and highlights events: the layout with
   await expect(page.locator('[data-news-table]')).toHaveCount(0);
 });
 
-test(`${J} #4 opens a symbol's news widget on the chart: the widget with the same notice`, async ({ page }) => {
+/**
+ * TEST prints on this file's own TEST venue's BTC-PERP across the last 24 hours, so its chart has candles to draw (with
+ * none the desk chart shows its empty state, and no chart).
+ */
+async function seedChartPrints(symbol) {
+  const nowMin = minuteStart(Date.now());
+  const entries = [];
+  for (let i = 0; i < 25; i += 1)
+    entries.push({
+      tradedAt: new Date(nowMin - (24 - i) * 60 * MINUTE).toISOString(),
+      price: String(60000 + i),
+      amount: '0.02',
+      takerSide: i % 2 === 0 ? 'buy' : 'sell',
+    });
+  const seeded = await testVenue('/test/seed-prints', { symbol, entries });
+  expect(seeded.status, JSON.stringify(seeded.body)).toBe(200);
+}
+
+test(`${J} #4 opens a symbol's news widget on the chart: the widget with the same notice`, async ({ page, stepPicture }) => {
+  await seedChartPrints('BTC-PERP');
   await signIn(page, account());
   // The desk's Chart focus address for the TEST venue's BTC-PERP: `chartFocusHref('BTC-PERP', 'perpetual')`.
   await page.goto('/trade/futures?symbol=BTC-PERP&open=chart');
   const chart = page.getByTestId('perps-chart');
-  await expect(chart.getByTestId('pc-host')).toBeVisible({ timeout: 30_000 });
+  await expect(chart.getByTestId('pc-host').locator('canvas').first()).toBeVisible({ timeout: 30_000 });
   const widget = chart.getByRole('region', { name: 'News for BTC-PERP', exact: true });
   // Closed until the person opens it from the chart's menu.
   await expect(widget).toHaveCount(0);
@@ -134,6 +154,7 @@ test(`${J} #4 opens a symbol's news widget on the chart: the widget with the sam
   await expect(notice).toContainText(NEWS_NOTICE);
   await expect(notice.locator('code')).toHaveText('feed.news');
   await expect(widget).toContainText('The store holds no items for BTC-PERP, so there is nothing to list.');
+  await stepPicture();
   await widget.getByRole('link', { name: 'Open news for every market', exact: true }).click();
   await expect(page).toHaveURL(/\/trade\/news$/);
   await expectNotice(page, NEWS_NOTICE);
