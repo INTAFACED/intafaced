@@ -9,6 +9,8 @@ import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueUp } from '../../../features/trade/venue-api';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { displayAmount } from '../../../shared/money';
+import { fmtPct } from '../../../data';
+import { dec, decOrNull, ratio } from '../../../data/decimal';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { useBalance } from '../futures/desk-view';
 import { DeskDailyLoss } from '../../../features/trade/risk/DailyLossParts';
@@ -159,6 +161,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
   const all = useAccountHistory(owner, 'all');
   const ranged = useAccountHistory(owner, READ_OF[range]);
   const today = todayChange(day.data?.value.pnl ?? null);
+  const todayRatio = dayChangeRatio(day.data?.value ?? null);
   const history = ranged.data?.value ?? null;
   const now = new Date();
   const whole = all.data?.value.accountValue;
@@ -197,7 +200,15 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
           <DeskIcon name="triangle" />
           <span className="pos lt-num">
             {shown(today.startsWith('-') ? today : `+${today}`)} {asset}
-          </span>{' '}
+          </span>
+          {todayRatio === null ? null : (
+            <>
+              {' '}
+              <span className="pos lt-num" data-testid="perps-account-today-pct">
+                ({shown(fmtPct(todayRatio))})
+              </span>
+            </>
+          )}{' '}
           <span className="muted">{t('Today')}</span>
         </p>
       )}
@@ -255,6 +266,12 @@ const DAY_START_NEAR_MS = 90 * 60_000;
  * `DAY_START_NEAR_MS`, else the first after it within that; with neither, or none published, null: never the window's change.
  */
 export function dayPnl(pnl: PnlSeries | null): string | null {
+  const span = daySpan(pnl);
+  return span ? subtractDecimals(span.last.value, span.from.value) : null;
+}
+
+/** The two points of the P&L series today's change is taken between (dayPnl), or null. */
+function daySpan(pnl: PnlSeries | null): { from: { at: string; value: string }; last: { at: string; value: string } } | null {
   if (!pnl?.known || pnl.value.length === 0) return null;
   const last = pnl.value[pnl.value.length - 1]!;
   const lastAt = Date.parse(last.at);
@@ -263,7 +280,22 @@ export function dayPnl(pnl: PnlSeries | null): string | null {
   const near = (p: { at: string }) => Math.abs(Date.parse(p.at) - start) <= DAY_START_NEAR_MS;
   const before = pnl.value.filter((p) => Date.parse(p.at) <= start && near(p)).at(-1);
   const from = before ?? pnl.value.find((p) => Date.parse(p.at) > start && near(p));
-  return from ? subtractDecimals(last.value, from.value) : null;
+  return from ? { from, last } : null;
+}
+
+/**
+ * Today's change as a ratio of the account's value where the day began: dayPnl over the venue's own account value at the
+ * very point the change is taken from. Null when the venue publishes no value at that point, or it is zero: never a
+ * value from another time.
+ */
+function dayChangeRatio(history: { pnl: PnlSeries; accountValue: PnlSeries } | null): string | null {
+  const span = daySpan(history?.pnl ?? null);
+  const values = history?.accountValue;
+  if (!span || !values?.known) return null;
+  const at = Date.parse(span.from.at);
+  const start = dec(values.value.find((p) => Date.parse(p.at) === at)?.value);
+  const change = dec(subtractDecimals(span.last.value, span.from.value));
+  return start === null || change === null ? null : decOrNull(ratio(change, start));
 }
 
 /** Today's change as the account panels show it. */
