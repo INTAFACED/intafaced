@@ -44,7 +44,7 @@ test('spot desk at 390x844, by touch: every field a trader types or picks in has
   await page.goto('/trade/spot/PURR-USDC');
   await connectDemoWallet(page, { signedIn: true });
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
-  // The spot desk is the new desk's frame (#12918): a phone shows one part at a time, the ticket on Order.
+  // The spot desk is the new desk's frame: a phone shows one part at a time, the ticket on Order.
   for (const [part, expected] of [
     ['Chart', ['Search markets']],
     ['Order', ['Price', 'Amount', 'Total']],
