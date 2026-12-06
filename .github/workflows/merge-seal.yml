@@ -296,7 +296,9 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-          sparse-checkout: tooling/ci/seal-app-check.mjs
+          sparse-checkout: |
+            tooling/ci/seal-app-check.mjs
+            tooling/ci/run-jobs.mjs
           sparse-checkout-cone-mode: false
       - name: Mint the seal App's token
         id: app-token

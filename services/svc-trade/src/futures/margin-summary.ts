@@ -1,10 +1,10 @@
 /**
  * Account margin summary. Exact decimal strings. A null input nulls every
- * figure that depends on it and names the field. Buying power is computed only
- * from a published haircut; a blank haircut is `haircut_unset`, never a guess.
+ * figure that depends on it and names the field. Buying power is the one the
+ * open's admission check uses (`collateralFigures`), passed in, never worked out
+ * a second way; a blank haircut is `haircut_unset`, never a guess.
  */
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
-import { collateralCredit } from './haircut-credit.js';
 
 export const MISSING_INPUT = 'missing_input' as const;
 export const HAIRCUT_UNSET_SUMMARY = 'haircut_unset' as const;
@@ -85,6 +85,8 @@ export function summarizeMargin(input: {
   readonly positions: readonly MarginSummaryPosition[];
   readonly available: string | null;
   readonly haircutBps: number | null;
+  /** The admission's buying power in `asset` (`PositionService.collateralFigures`); null when it was not read. */
+  readonly buyingPower: string | null;
   readonly asset?: string | null;
 }): MarginSummary {
   const missing: MarginSummaryMissing[] = [];
@@ -131,9 +133,8 @@ export function summarizeMargin(input: {
   let buyingPower: string | null = null;
   if (input.haircutBps == null) {
     missing.push({ field: 'TRADE_COLLATERAL_HAIRCUT_BPS', code: HAIRCUT_UNSET_SUMMARY });
-  } else if (input.available != null && initial.value != null) {
-    const credit = collateralCredit(parseAmount(input.available), input.haircutBps);
-    buyingPower = formatAmount((credit - initial.value) as Amount);
+  } else {
+    buyingPower = input.buyingPower;
   }
 
   return {
