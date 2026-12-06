@@ -47,7 +47,7 @@ import {
 import { zoneName } from '../desk/time';
 import { direction, fmtPct, useVenueTickers, venuePrices } from '../../../data';
 import type { ChartLayers, SpotChart } from '../futures/VenueFuturesDesk';
-import { limitTimeInForce, useDeskView } from '../futures/desk-view';
+import { useDeskView } from '../futures/desk-view';
 import { engineProtectionLines } from '../futures/chart-lines';
 import { smallestSize } from '../futures/value-size';
 import { futuresVenueCopy } from '../futures/venue-copy';
@@ -901,7 +901,7 @@ export function BookColumn({
   const bookAt = useFreshAsOf(book.data);
   const levels = BOOK_ZOOM[zoom]!;
   const asks = book.data?.value.asks.slice(0, levels) ?? [];
-  const postOnly = limitTimeInForce(useDeskView().orders, market.timeInForce) === 'ALO';
+  const postOnly = layers.limitTif === 'ALO';
   const limitAt = (postOnly ? book.data?.value.bids[0]?.price : book.data?.value.asks[0]?.price) ?? null;
   const bids = book.data?.value.bids.slice(0, levels) ?? [];
   const rows = [...asks, ...bids, ...(tape.data?.value ?? [])];

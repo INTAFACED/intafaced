@@ -3,6 +3,7 @@ import type { VenueFill, VenueMarket, VenueOrder, VenuePosition, VenueUp } from 
 import type { ChartOrderLine } from '../chart/PriceChart';
 import type { ChartOrderHost } from '../../charts/chart-host';
 import type { TicketFill } from './VenueTicket';
+import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 
 /**
  * The desk's parts, each a widget wired once in `Contracts`, for the frame to lay out: the perp desk (screens/trade/perps)
@@ -97,6 +98,11 @@ export interface ChartLayers {
   toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => void;
   /** The side the ticket is on now, for a price handed to it with no side of its own (the book's last price). */
   ticketSide?: 'buy' | 'sell';
+  /**
+   * The time in force a limit on `shown` starts on, as Shift+B there would send it: the ticket's chosen one on its own
+   * market, else the saved default. The book's Long limit key shows the best bid under Post only, else the best ask.
+   */
+  limitTif: VenueTimeInForce;
   /**
    * The flatten hold on this market alone, as the F key holds it over this panel: its position closed and its open orders
    * cancelled once held 0.65 s; letting go earlier sends nothing. Absent where the desk has no flatten (spot).
