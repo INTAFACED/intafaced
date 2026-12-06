@@ -108,6 +108,45 @@ export function readChangelogEntries(raw: unknown): ChangelogEntry[] | null {
   return out;
 }
 
+/** The console's own reply of entries (what `readChangelogEntries` made), read again in the browser whole or not at all. */
+export function readEntryViews(raw: unknown): ChangelogEntry[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out: ChangelogEntry[] = [];
+  for (const e of raw) {
+    if (
+      !isRecord(e) ||
+      typeof e.id !== 'string' ||
+      typeof e.title !== 'string' ||
+      typeof e.body !== 'string' ||
+      (e.status !== 'draft' && e.status !== 'published') ||
+      !strOrNull(e.publishedAt) ||
+      !(e.area === null || isArea(e.area)) ||
+      typeof e.breaking !== 'boolean' ||
+      !strOrNull(e.addedOn) ||
+      !strOrNull(e.releaseOn) ||
+      !strOrNull(e.migrationNote) ||
+      typeof e.authorId !== 'string' ||
+      typeof e.createdAt !== 'string'
+    )
+      return null;
+    out.push({
+      id: e.id,
+      title: e.title,
+      body: e.body,
+      status: e.status,
+      publishedAt: e.publishedAt,
+      area: e.area,
+      breaking: e.breaking,
+      addedOn: e.addedOn,
+      releaseOn: e.releaseOn,
+      migrationNote: e.migrationNote,
+      authorId: e.authorId,
+      createdAt: e.createdAt,
+    });
+  }
+  return out;
+}
+
 export interface ChangelogDraftInput {
   readonly title: string;
   readonly body: string;

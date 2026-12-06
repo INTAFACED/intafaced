@@ -1,7 +1,7 @@
 /** Browser hop for the changelog desk. Same-origin BFF only; changes go through the notify desks' change hop. */
 import { isRecord } from '@intafaced/contracts/guards';
 import type { Part } from '@/lib/part';
-import { readChangelogEntries, type ChangelogDeskView } from './changelog-model';
+import { readEntryViews, type ChangelogDeskView } from './changelog-model';
 import { publishApprovalOf, type PublishApproval } from './incidents-model';
 
 /** One part of the desk's reply, read whole or not at all: a failed part as sent, an ok part only through `read`. */
@@ -39,7 +39,7 @@ export async function fetchChangelogDesk(): Promise<ChangelogDeskView | null> {
     if (!res.ok) return null;
     const body: unknown = await res.json();
     if (!isRecord(body) || typeof body.asOf !== 'string' || typeof body.me !== 'string') return null;
-    const entries = partOf(body.entries, readChangelogEntries);
+    const entries = partOf(body.entries, readEntryViews);
     const approvals = partOf(body.approvals, readApprovals);
     return entries && approvals ? { entries, approvals, me: body.me, asOf: body.asOf } : null;
   } catch {
