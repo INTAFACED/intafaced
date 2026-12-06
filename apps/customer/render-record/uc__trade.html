@@ -110,7 +110,7 @@
 </li>
 </ul>
 </nav>
-<div data-testid="acct-body" class="acct-body legacy-room">
+<div data-testid="acct-body" class="acct-body">
 <div lang="en" style="display: contents;">
 <div lang="en" dir="ltr">
 <div class="lt-room" data-template="settings" data-state="ready" data-mode="simple">
@@ -127,8 +127,8 @@
 <h2>
 <span lang="en" dir="ltr" data-i18n="customer.account.view.display">General</span>
 </h2>
-<label class="lt-field">
-<span>
+<label class="lt-field" data-layout="row">
+<span id="_r_3_-label">
 <span lang="en" dir="ltr" data-i18n="customer.account.view.language">Language</span>
 </span>
 <select aria-label="Language">
@@ -140,8 +140,8 @@
 <span lang="en" dir="ltr" data-i18n="customer.account.view.published.translations.are.used.where.available.new">Anything not translated is shown in English.</span>
 </small>
 </label>
-<label class="lt-field">
-<span>
+<label class="lt-field" data-layout="row">
+<span id="_r_4_-label">
 <span lang="en" dir="ltr" data-i18n="customer.account.view.up.and.down.colors">Up colour</span>
 </span>
 <select aria-label="Up colour">
@@ -149,7 +149,7 @@
 <option value="red" lang="en">Red for up, green for down</option>
 </select>
 </label>
-<div class="lt-field">
+<div class="lt-field" data-layout="row">
 <span>
 <span lang="en" dir="ltr" data-i18n="customer.account.view.default.view">Default view</span>
 </span>
@@ -161,12 +161,12 @@
 <span lang="en" dir="ltr" data-i18n="customer.account.view.default.view.hint">Simple shows less at a time. Pro shows everything at once. You can switch any time from the top bar.</span>
 </small>
 </div>
-<label class="lt-field">
+<label class="lt-field" data-layout="row">
 <input type="checkbox">
 <span>Hide balance values</span>
 </label>
-<label class="lt-field">
-<span>
+<label class="lt-field" data-layout="row">
+<span id="_r_5_-label">
 <span lang="en" dir="ltr" data-i18n="customer.account.view.display.currency">Display currency</span>
 </span>
 <select aria-label="Display currency">
@@ -179,8 +179,8 @@
 <span lang="en" dir="ltr" data-i18n="customer.account.view.display.currency.hint">Home and Money show your values in this unit. With no BTC price, or no exchange rate for the currency, they stay in dollars and say so.</span>
 </small>
 </label>
-<label class="lt-field">
-<span>
+<label class="lt-field" data-layout="row">
+<span id="_r_6_-label">
 <span lang="en" dir="ltr" data-i18n="customer.account.view.time.zone">Time zone</span>
 </span>
 <select aria-label="Time zone">
@@ -207,10 +207,10 @@
 </label>
 <small id="trading-reset-note">Off keeps the amount, so the next order starts from the same size.</small>
 <form>
-<label class="lt-field">
-<span>Quick sizes</span>
-<input inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="trading-sizes-note" aria-invalid="false" value="">
-</label>
+<div class="lit-field-control">
+<label for="_r_7_">Quick sizes</label>
+<input inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="trading-sizes-note" aria-invalid="false" id="_r_7_" value="">
+</div>
 <small id="trading-sizes-note">Amounts in the asset you trade, separated by commas, up to 6. They fill the Amount field and never send an order. Blank shows no quick sizes.</small>
 <button type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Save quick sizes</button>
 </form>

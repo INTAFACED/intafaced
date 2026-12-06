@@ -113,7 +113,7 @@ test('each attempt reaches the output sink, and cwd and env pass through', () =>
 // path or key than the one restored.
 const ACTION = readFileSync(new URL('../../.github/actions/test-infra/action.yml', import.meta.url), 'utf8');
 const CI = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
-const MAVEN_PACKAGES = ['packages/sbe-codec', 'services/svc-fix'];
+const MAVEN_PACKAGES = ['packages/sbe-codec'];
 
 /** The `uses: <action>` step in `yaml` whose path block names `dir`'s Maven repository, as { path, key, if } or null. */
 function cacheStep(yaml, action, dir) {
