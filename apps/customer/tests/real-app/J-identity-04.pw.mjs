@@ -6,7 +6,7 @@ import { test, expect } from './journey.mjs';
 import { ORIGIN, ROOT, mailedLines, signUpInBrowser, stackFile } from './stack.mjs';
 import { PASSKEY_ORIGIN, addAuthenticator, addPasskey, forgetSession, nextCode, virtualAuthenticator } from './identity-factors.mjs';
 import { installTestWallet } from './test-wallet.mjs';
-import { askCode, usePassword } from './way-in.mjs';
+import { askCode, openSignUp, usePassword } from './way-in.mjs';
 
 // J-identity-04, in the running app (docs/roadmap/journeys.json): I turn on two-factor sign-in and check my Security
 // centre. Tests titled "J-identity-04 #<n>" prove a whole step; the others prove part of one and say which.
@@ -516,7 +516,7 @@ test(`${J} #8 the anti-phishing code sets with a confirmation, rides on later se
   async function noticeMail() {
     const before = mailedLines(who.email, 'login-code').length;
     const other = await page.context().browser().newPage({ baseURL: PASSKEY_ORIGIN });
-    await other.goto('/register');
+    await openSignUp(other);
     await askCode(other, who.email);
     await other.getByRole('dialog', { name: 'Enter the code', exact: true }).waitFor();
     await other.close();
