@@ -63,8 +63,23 @@
     transform: none;
   }
 }
+/* ... and leave the same way: each stays drawn, marked data-leaving, until this has played (leaving.ts). */
+:where(.pd) [data-leaving] {
+  animation: lo-leave var(--if-dur-100) var(--if-ease-medium) forwards;
+  pointer-events: none;
+}
+@keyframes lo-leave {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--if-enter-drop)));
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  :where(.pd) .lo-menu {
+  :where(.pd) :is(.lo-menu, [data-leaving]) {
     animation: none;
   }
 }
@@ -226,6 +241,11 @@
   font-size: 0.9286rem;
   font-weight: 600;
   cursor: pointer;
+}
+:where(.pd) .lo-reset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5714rem;
 }
 :where(.pd) .lo-select-wrap {
   position: relative;
@@ -802,6 +822,7 @@
 .pd input.lo-check {
   inline-size: 1.2857rem;
   block-size: 1.2857rem;
+  transition: none;
 }
 .pd :is(.lo-check, .lo-radio)::before {
   content: none;
@@ -916,6 +937,8 @@
 /* The close key: the kit's "×" word kept for the reader, a 16px cross drawn in its place. */
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > button {
   display: inline-flex;
+  border-radius: 0.4286rem;
+  transition: none;
   align-items: center;
   justify-content: center;
   min-block-size: 0;
@@ -978,8 +1001,8 @@
   justify-content: flex-start;
   cursor: pointer;
 }
-.pd .lo-shortcuts-body .lo-tab:hover {
-  color: var(--lo-soft);
+.pd .lo-shortcuts-body .lo-tab {
+  border-radius: 0.2857rem;
 }
 .pd .lo-shortcuts-body .lo-tab[aria-selected='true'] {
   color: var(--lo-text);
@@ -1009,6 +1032,10 @@
   margin: 0;
 }
 .pd fieldset:is(.lo-field) {
+  /* The box its screen-reader-only legend (`lit-sr`, absolute) is placed in: inside the page's own scroll area. Without
+     it the legend under the chart type's colour choice was placed past the dialog's foot, so scrolling a control into
+     view on a phone scrolled the dialog itself and cut its head (intafaced issue 13831). */
+  position: relative;
   min-inline-size: 0;
   padding: 0;
   border: 0;
@@ -1080,7 +1107,9 @@
 }
 .pd .lo-select-wrap .lt-select-button {
   min-block-size: 2.2857rem;
+  padding-inline: 0.7143rem 2rem;
   font-size: 0.9286rem;
+  transition: none;
 }
 .pd .lo-select-wrap > span {
   position: absolute;

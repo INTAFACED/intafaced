@@ -11,7 +11,8 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { chartValue } from '../../../shared/chart-value';
 import { usePreferences } from '../../../shared/preferences';
-import { useChartOptionsInPlace } from '../../../shared/chart-stage';
+import { removeAfterItsPartsLetGo, useChartOptionsInPlace } from '../../../shared/chart-stage';
+import { clearingTop } from '../../../shared/chart-overlay';
 import type { Candle } from '../../../data/types';
 import type { ChartInterval } from './candles';
 import type { ChartApi, ChartHost, ChartSeries } from '../../charts/chart-host';
@@ -155,6 +156,10 @@ export interface PriceChartProps {
   bare?: boolean;
   /** How many of the newest candles it opens on; absent, all of them. */
   opensOn?: number;
+  /** Set while the newest bar is out of view: the library's label would show an older bar's price, so it is not drawn. */
+  behind?: boolean;
+  /** Set once no candle is older than the first: a drag back stops there. */
+  stopsAtFirst?: boolean;
 }
 
 /** The price pane's share of the chart's height against the volume pane's 1: three to one, or almost all of it while folded. */
@@ -180,7 +185,16 @@ const RIGHT_OFFSET = 6;
 /** The axes' type size, as the redesign draws them; the price scale's tick labels keep clear of its tags at it. */
 const AXIS_TYPE = 13;
 
-const removeAfterItsPartsLetGo = (api: ChartApiLike) => queueMicrotask(() => api.remove());
+/**
+ * The band at the plot's top the room lays a strip over, in pixels: `--pc-clear-top` on the chart's element, in rem (the
+ * perp desk's order strip in a wide room). Unset, or in any other unit, there is none.
+ */
+function clearTopOf(el: HTMLElement | null): number {
+  if (!el) return 0;
+  const value = getComputedStyle(el).getPropertyValue('--pc-clear-top').trim();
+  if (!value.endsWith('rem')) return 0;
+  return parseFloat(value) * parseFloat(getComputedStyle(el.ownerDocument.documentElement).getPropertyValue('font-size'));
+}
 
 interface Zone {
   language: string;
@@ -219,6 +233,8 @@ export function PriceChart({
   showVolume = true,
   bare = false,
   opensOn,
+  behind = false,
+  stopsAtFirst = false,
 }: PriceChartProps) {
   const { upColor, accessibleColours, language } = usePreferences();
   const host = useRef<HTMLDivElement>(null);
@@ -364,6 +380,7 @@ export function PriceChart({
     own = main.current = api.addSeries(lib[SERIES_KIND[mode]], {
       ...seriesColours(mode, c, ownColour()),
       priceFormat: clearOfTags,
+      autoscaleInfoProvider: clearingTop(() => clearTopOf(host.current)),
     });
     own.attachPrimitive(clearance.primitive);
     // The axis follows the first series on it (the averages were added first), so they carry the price format too.
@@ -447,6 +464,7 @@ export function PriceChart({
   const lookKey = JSON.stringify(look);
   const { priceScale, timeScale: timeScaleOn, logScale, gridLines } = view;
   const lookOptions = chartLookOptions(look, gridLines);
+  useChartOptionsInPlace(chart, ready > 0, { timeScale: { fixLeftEdge: stopsAtFirst } }, String(stopsAtFirst));
   useChartOptionsInPlace(
     chart,
     ready > 0,
@@ -467,9 +485,10 @@ export function PriceChart({
       return {
         ...(mode === 'candles' ? {} : seriesColours(mode, mode === 'bars' && !own ? { ...c, ...parts.other } : c, own)),
         ...mainSeriesLook(look, symbol, mode === 'candles' ? { up: c.up, down: c.down, parts } : null),
+        ...(behind ? { lastValueVisible: false, title: '' } : {}),
       };
     },
-    JSON.stringify([ready, mode, colourToken, symbol, lookKey, accessibleColours]),
+    JSON.stringify([ready, mode, colourToken, symbol, lookKey, accessibleColours, behind]),
   );
 
   useChartOptionsInPlace(
@@ -533,7 +552,12 @@ export function PriceChart({
       {/* The plot's own positioned box: the order marks drawn over it (VenueChartOrders, portalled into the host's parent)
           take their coordinates from the plot's top, not from above the legend strip. */}
       <div className="lt-canvas">
-        <div ref={host} data-testid="pc-host" className="lt-chart-host" />
+        <div
+          ref={host}
+          data-testid="pc-host"
+          className="lt-chart-host"
+          data-price-lines={orderLines.length ? orderLines.map((line) => line.title ?? line.side).join(' | ') : undefined}
+        />
       </div>
     </div>
   );

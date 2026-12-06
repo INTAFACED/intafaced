@@ -560,7 +560,9 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
    *   to a position over the account's leverage (none to close one, and only what the account's resting orders on that
    *   side do not already close), as `openOrders` reports a resting order's lock;
    * - the fee asset: spot fees in the asset received, perp fees in the perp collateral; our builder fee in the same;
-   * - the role: taker when the order meets the book's resting levels now or is IOC/market, maker otherwise.
+   * - the role: taker when the order meets the book's resting levels now or is IOC/market, maker otherwise; a post-only
+   *   order that would meet them is refused by the venue (`badAloPxRejected`), so its preview names that refusal,
+   *   charges nothing and prices no liquidation.
    * The venue publishes no pre-trade liquidation price: it is worked out from its margin tiers (`margin.ts`) as
    * if the order fills in full, what meets the book now at its prices and the rest at the limit, or not known.
    */
@@ -573,7 +575,6 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     // A trigger order rests unseen until its price is crossed: what it would fill now is not what it will do.
     if (intent.trigger) throw refusal(venueId, 'not_offered', 'a trigger order is not previewed: it fills only once its price is crossed');
     const perp = m.kind === 'perpetual';
-    if (!perp && intent.reduceOnly) throw refusal(venueId, 'not_offered', 'reduce-only is for perpetuals');
 
     const user = this.user(account);
     const dex: Record<string, Json> = m.dex ? { dex: m.dex.name } : {};
@@ -590,6 +591,16 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     const contra = arr(levels[intent.side === 'buy' ? 1 : 0], 'l2Book side');
     const takes: Array<{ qty: Amount; price: Amount }> = [];
     let left = intent.amount;
+    const crossesNow = (raw: Json | undefined): boolean => {
+      if (raw === undefined) return false;
+      const price = amt(obj(raw, 'l2Book level').px, 'level px');
+      return intent.side === 'buy' ? compare(price, intent.price) <= 0 : compare(price, intent.price) >= 0;
+    };
+    const venueRefuses: VenueOrderPreview['refusal'] =
+      intent.timeInForce === 'ALO' && crossesNow(contra[0])
+        ? { venueId, code: 'venue_rejected', detail: 'post-only order would take liquidity' }
+        : null;
+    if (venueRefuses) left = ZERO;
     for (const raw of contra) {
       if (left === ZERO) break;
       const level = obj(raw, 'l2Book level');
@@ -649,7 +660,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         marginMode: lev.type === 'isolated' ? 'isolated' : 'cross',
         initialMargin: { known: true, value: initialMargin },
         liquidationPrice:
-          venueFee.known && builderFee.known
+          !venueRefuses && venueFee.known && builderFee.known
             ? await this.liquidationAfter(account, m, {
                 intent,
                 state: obj(held, 'clearinghouseState'),
@@ -675,12 +686,11 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       // The account's own rates from `userFees`, as the venue charges them now (J-cex-spot-10 #1).
       rates: { makerFeeBps: maker, takerFeeBps: taker },
       perpetual,
+      refusal: venueRefuses,
       // What would fill now needs a walk of the venue's book (l2Book) at this size; until it is read, not known.
       fill: { known: false },
     });
   }
-
-  // ── prepare ────────────────────────────────────────────────────────────
 
   async prepare(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent): Promise<PreparedVenueAction> {
     this.checkAccount(account);
@@ -956,6 +966,21 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
           'time',
         );
       }
+      case 'usd_send': {
+        if (account.subAccount !== null)
+          throw refusal(venueId, 'not_offered', 'a send from a sub-account is not offered: move the funds to the main account first');
+        if (intent.asset !== PERP_COLLATERAL_ASSET)
+          throw refusal(venueId, 'not_offered', `only ${PERP_COLLATERAL_ASSET} (the perpetual account's USDC) is sent here`);
+        if (compare(intent.amount, ZERO) <= 0) throw refusal(venueId, 'venue_rejected', 'a send must be positive');
+        const problem = sizeProblem(intent.amount, WITHDRAW_DECIMALS);
+        if (problem) throw refusal(venueId, 'venue_rejected', `send: ${problem}`);
+        return userSigned(
+          'HyperliquidTransaction:UsdSend',
+          'usdSend',
+          { destination: intent.destination.toLowerCase(), amount: toWire(intent.amount) },
+          'time',
+        );
+      }
       case 'spot_perps_transfer': {
         // The venue's `usdClassTransfer` (J-derivatives-29 #2): USDC between this account's own spot and perps balances,
         // signed by the owner's wallet. The venue's sub-account form (" subaccount:<address>" in the amount) is not built.
@@ -1066,6 +1091,8 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     if (sizeIssue) throw refusal(venueId, 'venue_rejected', `${m.symbol}: ${sizeIssue}`);
     const priceIssue = priceProblem(intent.price, m.szDecimals, m.kind);
     if (priceIssue) throw refusal(venueId, 'venue_rejected', `${m.symbol}: ${priceIssue}`);
+    if (m.kind !== 'perpetual' && intent.reduceOnly && !intent.trigger)
+      throw refusal(venueId, 'not_offered', 'reduce-only is for perpetuals');
     // Key order is the SDK's (order_request_to_order_wire, order_type_to_wire): the hash depends on it.
     return {
       a: m.asset,
@@ -1079,8 +1106,6 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       c: venueClientOrderId(venueId, intent.clientOrderKey),
     };
   }
-
-  // ── submit ─────────────────────────────────────────────────────────────
 
   async submit(prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome> {
     const venueId = this.venue.id;

@@ -10,6 +10,7 @@ import {
   PROTECTION_KINDS,
   PROTECTION_SOURCES,
   draftId,
+  heldReadSeconds,
   keys,
   walletTypedData,
   type OrderIntent,
@@ -20,9 +21,11 @@ import {
   type ProtectionView,
   type VenueLegOutcome,
   type VenueMarket,
+  type VenueFill,
   type VenuePosition,
   type VenuePreview,
 } from '../../../features/trade/venue-api';
+import { lostStop } from './lost-stop';
 import {
   AsOfLine,
   Known,
@@ -40,7 +43,7 @@ import {
   type RunAction,
 } from '../../../features/trade/venue/VenueKit';
 import { signWithSessionKey, useConnectWallet, useWallet } from '../../../features/protocol';
-import { whenConnected } from '../../../features/trade/venue/session-signer';
+import { whenConnected, type SessionSigning } from '../../../features/trade/venue/session-signer';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { useBalance, useDeskView } from './desk-view';
 import { venueProtectCopy } from './venue-protect-copy';
@@ -64,8 +67,8 @@ type Field = 'triggerPrice' | 'limitPrice' | 'trailingDistance';
  * refuses), else the owner's wallet. With no session on such a venue it answers the desk's refusal, and nothing is
  * prepared.
  */
-export function useExitSigner(owner: string): () => ExitSigner | { refusal: Refusal } {
-  const exitSigner = useExitSignerChoice(owner);
+export function useExitSigner(owner: string, given?: SessionSigning | null): () => ExitSigner | { refusal: Refusal } {
+  const exitSigner = useExitSignerChoice(owner, given);
   const v = venueCopy.useCopy().t;
   return useCallback(() => {
     const choice = exitSigner();
@@ -80,11 +83,13 @@ export function useExitSigner(owner: string): () => ExitSigner | { refusal: Refu
  * desk's live one signs nothing. An action the door holds as signed already answers its recorded outcome and is never
  * signed again. The desk hears the answer of one with a client order id: an order, which the agent permission is not.
  */
-export function useSignPrepared(owner: string) {
+export function useSignPrepared(owner: string, given?: SessionSigning | null) {
   const venue = useVenueApi();
   const wallet = useWallet();
   const connect = useConnectWallet(wallet.sign);
-  const signing = useDeskSigning();
+  // Not given: the session of the desk this room sits in (DeskSigningContext), as `useExitSigner`.
+  const fromDesk = useDeskSigning();
+  const signing = given === undefined ? fromDesk : given;
   const { events } = useDeskView();
   const v = venueCopy.useCopy().t;
   const sign = useCallback(
@@ -173,6 +178,7 @@ export function ProtectDialog({
   venueName,
   run,
   onClose,
+  fills = null,
 }: {
   market: VenueMarket;
   /** The venue's position now; null once it is gone. */
@@ -183,6 +189,8 @@ export function ProtectDialog({
   venueName: string;
   run: RunAction;
   onClose: () => void;
+  /** The account's fills, to tell when the open position began (lost-stop.ts); null or absent: no lost stop is claimed. */
+  fills?: readonly VenueFill[] | null;
 }) {
   const { t } = venueProtectCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -199,6 +207,11 @@ export function ProtectDialog({
   const [outcome, setOutcome] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [sending, setSending] = useState(false);
+  const [waiting, setWaiting] = useState<number | null>(null);
+  const waitStop = useRef<AbortController | null>(null);
+  const leaves = useCallback((el: HTMLDivElement | null) => {
+    if (el === null) waitStop.current?.abort();
+  }, []);
   const busy = useRef(false);
   const counter = useRef(0);
   const list = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
@@ -208,6 +221,7 @@ export function ProtectDialog({
   const quantityValue = sizeToClose(typedQuantity, size);
   const covers = size && quantityValue.trim() ? coverage(quantityValue, size) : null;
   const mine = (list.data?.protections ?? []).filter((p) => p.symbol === market.symbol);
+  const lost = position ? lostStop(position, mine, fills) : null;
 
   async function arm() {
     if (busy.current) return;
@@ -236,8 +250,13 @@ export function ProtectDialog({
     busy.current = true;
     setSending(true);
     try {
-      const created = await connected(() => venue.createProtection(request));
-      if (!created.ok) return setRefusal({ message: created.message, code: created.code ?? null });
+      const created = await connected(() => createThroughHolds(request));
+      if (left()) return;
+      if (!created.ok)
+        return setRefusal({
+          message: heldReadSeconds(created) !== null ? t('Arm still waiting') : created.message,
+          code: created.code ?? null,
+        });
       if (created.data.restsOn !== 'venue') {
         setOutcome(t('Armed on engine'));
         return;
@@ -252,6 +271,16 @@ export function ProtectDialog({
       list.reload();
     }
   }
+
+  async function createThroughHolds(request: ProtectionRequest) {
+    waitStop.current?.abort();
+    const stop = new AbortController();
+    waitStop.current = stop;
+    const created = await venue.createProtection(request, { onWait: setWaiting, signal: stop.signal });
+    if (!stop.signal.aborted) setWaiting(null);
+    return created;
+  }
+  const left = () => waitStop.current?.signal.aborted === true;
 
   /**
    * Move a stop that rests on the venue to a new trigger (J-derivatives-35 #4): the venue holds a trigger order, so its old
@@ -293,7 +322,7 @@ export function ProtectDialog({
       if (notCancelled) return { refusal: notCancelled };
       const clientOrderId = protectionClientId(Date.now(), counter.current++);
       const created = await connected(() =>
-        venue.createProtection({
+        createThroughHolds({
           owner,
           symbol: p.symbol,
           kind: p.kind,
@@ -305,7 +334,11 @@ export function ProtectDialog({
           signer: chosen.signer,
         }),
       );
-      if (!created.ok) return { refusal: { message: t('Move unprotected', { detail: created.message }), code: created.code ?? null } };
+      if (left()) return { refusal: { message: t('Move unprotected', { detail: t('Arm still waiting') }), code: null } };
+      if (!created.ok) {
+        const detail = heldReadSeconds(created) !== null ? t('Arm still waiting') : created.message;
+        return { refusal: { message: t('Move unprotected', { detail }), code: created.code ?? null } };
+      }
       if (created.data.restsOn !== 'venue') return { moved: true };
       const placed = refusalOf(await sign(created.data), (r) => outcomeText(v, r));
       return placed ? { refusal: { message: t('Move unprotected', { detail: placed.message }), code: placed.code } } : { moved: true };
@@ -325,7 +358,7 @@ export function ProtectDialog({
       closeLabel={ui('closeDialog')}
       closeLang={uiLanguage('closeDialog')}
     >
-      <div className="lt-stack" data-testid="protect-dialog">
+      <div className="lt-stack" data-testid="protect-dialog" ref={leaves}>
         <div role="group" aria-label={t('Protection kind')}>
           {PROTECTION_KINDS.map((k) => (
             <Button key={k} tone={kind === k ? 'primary' : 'secondary'} aria-pressed={kind === k} onClick={() => setKind(k)}>
@@ -360,6 +393,11 @@ export function ProtectDialog({
         <Button tone="primary" disabled={sending} aria-busy={sending || undefined} onClick={() => void arm()}>
           {t('Arm protection')}
         </Button>
+        {waiting !== null ? (
+          <p className="lt-quiet" role="status" data-testid="protection-waiting">
+            {t('Arm waiting', { count: String(waiting) })}
+          </p>
+        ) : null}
         <RefusalAlert refusal={refusal} />
         {outcome ? (
           <p role="status" data-testid="protection-outcome">
@@ -368,6 +406,7 @@ export function ProtectDialog({
         ) : null}
         <section className="lt-stack" aria-label={t('Listed title')} data-testid="protection-list">
           <h3 className="lt-panel-title">{t('Listed title')}</h3>
+          {lost ? <LostStopWarning stop={lost} testId="protection-lost-stop" /> : null}
           {list.failure ? (
             <p className="lt-callout lt-callout-bad">{list.failure.message}</p>
           ) : mine.length === 0 ? (
@@ -813,5 +852,16 @@ export function ReverseDialog({
         ) : null}
       </div>
     </Sheet>
+  );
+}
+
+/** A position that had a stop and has none now: said on its row and in its Exit orders. */
+export function LostStopWarning({ stop, testId }: { stop: ProtectionView; testId: string }) {
+  const { t } = venueProtectCopy.useCopy();
+  const price = stop.currentTrigger ?? stop.triggerPrice;
+  return (
+    <p className="lt-callout lt-callout-bad" role="alert" data-testid={testId} data-protection={stop.id}>
+      {price === null ? t('Lost stop no price') : t('Lost stop', { price: displayAmount(price) })}
+    </p>
   );
 }

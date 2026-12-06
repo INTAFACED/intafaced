@@ -112,7 +112,7 @@ describe('assertSignerMaySign', () => {
     },
   );
 
-  it('keeps withdrawal, every approval, every sub-account action, a market margin move, a spot-perps move, a mode change, a vault move and every staking action owner-only', () => {
+  it('keeps withdrawal, a send to another account, every approval, every sub-account action, a market margin move, a spot-perps move, a mode change, a vault move and every staking action owner-only', () => {
     expect([...OWNER_ONLY_INTENTS].sort()).toEqual([
       'approve_agent',
       'approve_builder_fee',
@@ -126,6 +126,7 @@ describe('assertSignerMaySign', () => {
       'staking_delegate',
       'staking_transfer',
       'sub_account_transfer',
+      'usd_send',
       'vault_transfer',
       'withdraw',
     ]);

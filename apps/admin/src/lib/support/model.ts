@@ -112,9 +112,9 @@ export function claimGate(ticket: { status: string; assigneeId: string | null },
   return { ok: true };
 }
 
-/* ------------------------------------------------------------------ *
+/* *
  * Desk actions: what a founder can send, checked before the network
- * ------------------------------------------------------------------ */
+ */
 
 export const STATUS_CHOICES: readonly TicketStatus[] = ['open', 'pending', 'on_hold', 'resolved', 'closed'];
 

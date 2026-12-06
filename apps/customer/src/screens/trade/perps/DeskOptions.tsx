@@ -10,7 +10,7 @@ import { isComplete, isOpen } from '../options/ChainTab';
 import { useCheckStatus } from '../options/check';
 import { optionsCopy } from '../options/copy';
 import { useOptionMarkets, useOptionOrders, useOptionQuotes, useOptionsPolicy } from '../options/data';
-import { analyse, policyGaps, timeLeft, type Right, type Side } from '../options/model';
+import { analyse, utcCalendarDaysUntil, policyGaps, timeLeft, type Right, type Side } from '../options/model';
 import { OrdersTab } from '../options/OrdersTab';
 import { PayoffResult } from '../options/PayoffResult';
 import { RefusedRegion, useFigure } from '../options/shared';
@@ -24,6 +24,7 @@ import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
 import { keptSettings, useDeskSettingsRecord } from './desk-settings';
 import { OptionTicket, switchSide, useContractName } from './OptionTicket';
+import { useLeaving } from './leaving';
 import { deskOptionsCopy } from './options-copy';
 import './redesign-panels.css';
 import './options.css';
@@ -129,7 +130,7 @@ export function OptionChain({
       ) : null}
     </>
   );
-  const open = options.ticket && market !== null;
+  const ticket = useLeaving(options.ticket ? market : null);
   return (
     <div className="rd pd-own pdo">
       {bar
@@ -161,7 +162,7 @@ export function OptionChain({
             bar,
           )
         : null}
-      {open ? null : notice}
+      {ticket.shown ? null : notice}
       {view === 'Returns' ? (
         <div className="pdo-page">
           <OptionPayoff options={options} />
@@ -183,10 +184,11 @@ export function OptionChain({
           keep={keepChain}
         />
       )}
-      {open ? (
+      {ticket.shown ? (
         <OptionTicket
-          market={market}
-          quote={quotes.get(market.symbol)}
+          market={ticket.shown}
+          leave={ticket}
+          quote={quotes.get(ticket.shown.symbol)}
           policy={paperOnly(policy)}
           writer={writer}
           entry={options.entry}
@@ -231,6 +233,12 @@ function Chain({
   const [day, setDay] = useState<string | null>(kept.day ?? null);
   const [falling, setFalling] = useState(kept.falling ?? true);
   const [shown, setShown] = useState<string | null>(null);
+  const expiryLabel = (one: string) => {
+    const date = formatDay(one);
+    const left = utcCalendarDaysUntil(one, now);
+    if (left === null || left < 0) return date;
+    return left === 0 ? o('Expiry today', { date }) : o('Expiry days left', { date, days: String(left) });
+  };
   if (markets.status === 'refused') return <RefusedRegion code={markets.code} />;
   if (markets.status === 'loading' || markets.status === 'empty') return <StateBlock kind="loading" rows={3} />;
   if (markets.status === 'error')
@@ -312,7 +320,7 @@ function Chain({
           <Select
             label={o('Expiry')}
             value={expiry ?? ''}
-            options={days.map((one) => ({ value: one, label: formatDay(one) }))}
+            options={days.map((one) => ({ value: one, label: expiryLabel(one) }))}
             onChange={(next) => {
               setDay(next);
               keep({ day: next });

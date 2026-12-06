@@ -1,5 +1,5 @@
-// A preview the venue's request limit holds is asked again by itself once the hold has passed; a preview changes nothing.
-// A prepare (which may spend a step-up approval) and a submit are never asked again by themselves.
+// A call the venue's request limit holds is asked again by itself once the hold has passed, for calls that change nothing
+// at the venue: a preview, and a prepare (stored under its business key, nothing sent).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { heldReadSeconds, PREVIEW_HOLD_WAIT_MAX_MS, throughHeldReads, venueApi } from './venue-api';
@@ -58,20 +58,20 @@ describe('throughHeldReads', () => {
 });
 
 describe('the venue door', () => {
-  it('a prepare or a submit the limit held is answered as it came, never sent again', async () => {
-    const rest = vi.fn(async (_path: string, _schema: unknown, _opts?: { body?: unknown }): Promise<ApiResult<unknown>> => held(2));
+  it('a prepare the limit held is sent again, the same prepare, once the hold has passed; a submit never is', async () => {
+    const rest = vi.fn(async (path: string, _schema: unknown, _opts?: { body?: unknown }): Promise<ApiResult<unknown>> => {
+      if (path === '/venue/prepare') return rest.mock.calls.length === 1 ? held(2) : { ok: true, data: 'prepared' };
+      return held(2);
+    });
     const client: Partial<ApiClient> = { rest: rest as ApiClient['rest'] };
     const door = venueApi(client as ApiClient);
-    const input = {
-      owner: '0x1111111111111111111111111111111111111111',
-      intent: { kind: 'cancel_all' } as never,
-      actionKey: 'k',
-      stepUpApprovalId: 'step-up-1',
-    };
+    const input = { owner: '0x1111111111111111111111111111111111111111', intent: { kind: 'cancel_all' } as never, actionKey: 'k' };
     const prepared = door.prepare(input);
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(await prepared).toEqual(held(2));
-    expect(rest.mock.calls.filter(([path]) => path === '/venue/prepare')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(await prepared).toEqual({ ok: true, data: 'prepared' });
+    const bodies = rest.mock.calls.map(([, , opts]) => opts?.body);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toEqual(bodies[0]);
 
     rest.mockClear();
     const submitted = door.submit('k', { digest: '0x', signature: '0x', signedBy: '0x' });

@@ -14,9 +14,7 @@ import { useKeepKeyboardFocusVisible } from '../shared/keyboard-focus';
 import { useCustomerRoomArrival } from '../shared/room-arrival';
 import { useWhenSet } from '../shared/outside';
 import { useDocumentTitle } from '../shared/document-title';
-import { hiddenFeatureFor, isDevBuild, type Feature } from './feature-registry';
-import { betaHides } from './beta-volt';
-import { BetaNotInVolt } from './BetaNotInVolt';
+import { betaAddressRedirect, blockedFeatureFor, hiddenFeatureFor, isDevBuild, type Feature } from './feature-registry';
 import { useBetaAccess } from './BetaAccess';
 import { LegacyRoom, preloadAccountRoutes, type LegacyArea } from './LegacyRoom';
 import { matchPath } from './path-match';
@@ -81,6 +79,15 @@ function DevRibbon({ feature }: { feature: Feature }) {
   );
 }
 
+function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: string }) {
+  const { t } = shellCopy.useCopy();
+  return (
+    <p className="room-blocker" role="note" data-room-blocker={feature.id}>
+      {t('Waits for: {reason}', { reason: waitsFor })}
+    </p>
+  );
+}
+
 const isAcademyPath = (path: string) => path === '/academy' || path.startsWith('/academy/');
 // The launch catalogue and a launch's page open signed out too (J-more-catalogue-11): they read only published events.
 // Eligibility and basis inside them still ask the visitor to sign in. The issuer forms under /launch stay private.
@@ -112,9 +119,7 @@ export function App() {
   const devFeatures = dev && path === '/dev/features';
   const voltKit = !room && path === '/kit';
   const hidden = hiddenFeatureFor(path, search);
-  // One redirect rule per render, in this order: an alias row, signed-in `/`. No path is redirected for being hidden, in any
-  // build, so the Docker image opens exactly what `vite dev` opens.
-  const redirectTo = room?.alias ? resolveAlias(room, path, search) : path === '/' && session ? '/home' : undefined;
+  const redirectTo = room?.alias ? resolveAlias(room, path, search) : path === '/' && session ? '/home' : betaAddressRedirect(path);
   useCustomerRoomArrival(path, devFeatures || !room || !['public', 'team', 'web3'].includes(room.area), Boolean(redirectTo));
   const teamHref = room?.area === 'team' ? teamConsoleHref(current, import.meta.env.VITE_TEAM_URL, import.meta.env.DEV) : undefined;
   useWhenSet(redirectTo ?? null, (to) => navigate(to + location.hash, true));
@@ -172,6 +177,7 @@ export function App() {
     else if (room.area === 'person') quiet(preloadAccountRoutes);
     if (isMerchantArea(path)) quiet(preloadMerchantChrome);
   });
+  const blocked = room && !isMerchantArea(path) ? blockedFeatureFor(path) : undefined;
   const ribbon = dev && hidden && !devFeatures && !isMerchantArea(path) ? <DevRibbon feature={hidden} /> : null;
   const fallback = <RoomLoading label={t('Opening room')} />;
   // While a room's code loads, the bar is drawn already: no page opens on bare black. A Web3 room keeps the bare
@@ -215,7 +221,6 @@ export function App() {
         </Page>
       </div>
     );
-  else if (betaHides(path)) body = <BetaNotInVolt />;
   else if (room?.screen) {
     const Screen = screens[room.screen];
     body = (
@@ -269,13 +274,14 @@ export function App() {
       <Web3Shell path={path}>
         <RoomBoundary key={path}>
           {ribbon}
-          {betaHides(path) ? <BetaNotInVolt /> : <ProtocolRoutes path={path} />}
+          <ProtocolRoutes path={path} />
         </RoomBoundary>
       </Web3Shell>
     </Suspense>
   ) : (
     <Shell door={room?.door} path={path}>
       {ribbon}
+      {blocked?.waitsFor && <RoomBlocker feature={blocked} waitsFor={blocked.waitsFor} />}
       <RoomBoundary key={path}>{body}</RoomBoundary>
     </Shell>
   );

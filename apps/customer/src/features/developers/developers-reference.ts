@@ -1015,7 +1015,7 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'accounts',
 
     summary:
-      "Candles of the venue's own prints on one listed market, oldest first, up to 720 bars with an optional start time, signed in or out",
+      "Candles of the venue's own prints on one listed market, oldest first, up to 720 bars with an optional start or end time, signed in or out",
   },
   {
     name: 'venueFundingHistory',
@@ -1416,6 +1416,14 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     summary: 'The same public order book pushed as it moves, as server-sent events, signed in or out',
   },
   {
+    name: 'venuePublicTradesStream',
+    method: 'GET',
+    path: '/api/v1/venue/public-trades/stream',
+    product: 'accounts',
+
+    summary: 'The venue’s public trades on a listed market pushed as they happen, as server-sent events, signed in or out',
+  },
+  {
     name: 'venueTickers',
     method: 'GET',
     path: '/api/v1/venue/tickers',
@@ -1454,6 +1462,15 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'accounts',
 
     summary: 'Which venue your order goes to, its expected fill and fees, and why that venue',
+  },
+  {
+    name: 'venueWithdrawals',
+    method: 'GET',
+    path: '/api/v1/venue/withdrawals',
+    product: 'accounts',
+
+    summary:
+      'Every withdrawal you signed from your venue account, as the venue reports it now: pending, done or failed, with its hash and fees or "not known"',
   },
   {
     name: 'venueWithdrawal',

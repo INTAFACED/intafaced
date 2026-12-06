@@ -141,6 +141,37 @@ const SHAPES = {
       </>
     ),
   },
+  eye: {
+    box: '0 0 16 16',
+    shape: (
+      <>
+        <path
+          d="M1.4 8s2.4-4.6 6.6-4.6S14.6 8 14.6 8s-2.4 4.6-6.6 4.6S1.4 8 1.4 8Z"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.25"
+          strokeLinejoin="round"
+        />
+        <circle cx="8" cy="8" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.25" />
+      </>
+    ),
+  },
+  'eye-off': {
+    box: '0 0 16 16',
+    shape: (
+      <>
+        <path
+          d="M1.4 8s2.4-4.6 6.6-4.6S14.6 8 14.6 8s-2.4 4.6-6.6 4.6S1.4 8 1.4 8Z"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.25"
+          strokeLinejoin="round"
+        />
+        <circle cx="8" cy="8" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.25" />
+        <path d="m2.4 13.6 11.2-11.2" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+      </>
+    ),
+  },
   kebab: {
     box: '0 0 16 16',
     shape: (

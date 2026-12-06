@@ -15,10 +15,10 @@ import { useApi } from '../../session';
 import { usePolled } from '../../protocol';
 import { Waiting } from '../../more';
 import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { AsOfLine, TestMark } from '../venue/volt/VoltVenue';
 import { positionsCopy } from './positions-copy';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type View = z.output<typeof riskAlertsViewSchema>;
 type List = z.output<typeof riskAlertListSchema>;
@@ -28,13 +28,7 @@ type T = ReturnType<typeof positionsCopy.useCopy>['t'];
 /** The alert's time in the person's own time zone, to the second, with the exact instant on the element. */
 function When({ iso }: { iso: string }) {
   const { timeZone } = usePreferences();
-  let text: string;
-  try {
-    text = dateTimeFormatter({ timeZone, dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(new Date(iso));
-  } catch {
-    text = iso;
-  }
-  return <time dateTime={iso}>{text}</time>;
+  return <time dateTime={iso}>{stamp(iso, timeZone, undefined, true)}</time>;
 }
 
 const kindWords = (t: T, a: Alert) =>

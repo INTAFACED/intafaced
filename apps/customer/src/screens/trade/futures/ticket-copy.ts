@@ -141,7 +141,6 @@ export const ticketCopy = defineCopy('trade.futures.ticket', {
   'Review to see cost': 'Review to see the all-in cost before you open.',
   'All in cost': 'All-in cost',
 
-  // Mark
   Mark: 'Mark',
   'Mark price': 'Mark price',
   'Stale mark': 'Stale mark',

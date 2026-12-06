@@ -27,10 +27,7 @@ export type ApiResult<T> =
       code?: string;
       status?: number;
       requestId?: string;
-      /**
-       * Whole seconds until a retry can help, as the service sent it: on `auth.too_many_attempts`, and on a venue read held
-       * for the venue's request limit (svc-trade's `trade.venue.venue_down` with `retryAfterSeconds`).
-       */
+      /** Whole seconds until a retry can help, as the service sent it (`auth.too_many_attempts`, a busy venue's 503). */
       retryAfterSeconds?: number;
       /** Only on sign-in's `auth.account_frozen`, sent after the password verified: which state the account is in. */
       accountState?: 'frozen' | 'closed';
@@ -114,7 +111,7 @@ export function createApiClient(
     credentials?: 'same-origin' | 'include' | 'omit';
     /** Per-request timeout. Default 15 s; session refresh uses a shorter one (see session-restore.ts). */
     timeoutMs?: number;
-    onUnauthorized?: (requestToken: string | undefined) => void;
+    onUnauthorized?: (requestToken: string | undefined) => unknown;
   } = {},
 ) {
   const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
@@ -125,13 +122,20 @@ export function createApiClient(
     input: unknown,
     raw: boolean,
     requestOptions: RequestOptions & { idempotencyKey?: string },
+    successor?: string,
   ): Promise<ApiResult<T>> {
     if (requestOptions.signal?.aborted) return authoredRefusal('aborted', { key: 'beforeDispatch' });
     if (method !== 'GET' && options.canWrite && !options.canWrite()) return authoredRefusal('aborted', { key: 'accountChanged' });
     // A JSON content type on a body-less request (DELETE /orders/:id) makes Fastify answer 400 FST_ERR_CTP_EMPTY_JSON_BODY.
     const headers: Record<string, string> = input === undefined ? {} : { 'content-type': 'application/json' };
     const overridden = requestOptions.bearer !== undefined;
-    const token = requestOptions.bearer ?? options.token?.();
+    const token = requestOptions.bearer ?? successor ?? options.token?.();
+    const readAgain = async (): Promise<ApiResult<T> | undefined> => {
+      const answer = options.onUnauthorized?.(token);
+      if (method !== 'GET' || successor !== undefined) return undefined;
+      const next = await answer;
+      return typeof next === 'string' && next !== token ? request(url, method, schema, input, raw, requestOptions, next) : undefined;
+    };
     // A refusal of an override token, or of a call that owns its 401, never counts as the session ending.
     const sessionEnds = (code?: string) => !overridden && !(code !== undefined && requestOptions.keepSessionFor?.includes(code));
     if (token) headers.authorization = `Bearer ${token}`;
@@ -169,7 +173,8 @@ export function createApiClient(
                         ? 'unreachable'
                         : 'uncertain'
                       : 'error';
-          if (reason === 'unauthorized' && sessionEnds()) options.onUnauthorized?.(token);
+          const again = reason === 'unauthorized' && sessionEnds() ? await readAgain() : undefined;
+          if (again) return again;
           return authoredRefusal(
             reason,
             reason === 'unreachable'
@@ -201,10 +206,12 @@ export function createApiClient(
         const message = error?.message ?? data?.message;
         // The service's own reference for this request, when it sends one (error body or `x-request-id`). Never made up.
         const requestId = error?.data?.requestId ?? response.headers.get('x-request-id') ?? undefined;
+        const retryAfterSeconds = error?.data?.retryAfterSeconds ?? data?.retryAfterSeconds;
         let reason: RefusalReason = 'error';
         if (response.status === 401) {
           reason = 'unauthorized';
-          if (sessionEnds(code)) options.onUnauthorized?.(token);
+          const again = sessionEnds(code) ? await readAgain() : undefined;
+          if (again) return again;
         } else if (response.status === 403) reason = 'forbidden';
         else if (response.status === 404) reason = 'not_mounted';
         else if (response.status === 501) reason = 'not_supported';
@@ -229,11 +236,7 @@ export function createApiClient(
               : { ok: false as const, reason, message, status: response.status }),
           ...(code ? { code } : {}),
           ...(requestId ? { requestId } : {}),
-          ...(error?.data?.retryAfterSeconds
-            ? { retryAfterSeconds: error.data.retryAfterSeconds }
-            : data?.retryAfterSeconds
-              ? { retryAfterSeconds: data.retryAfterSeconds }
-              : {}),
+          ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
           ...(code === 'auth.account_frozen' && error?.data?.accountState ? { accountState: error.data.accountState } : {}),
           ...(error?.data?.p2pLimit ? { p2pLimit: error.data.p2pLimit } : {}),
           ...(code === 'auth.device_authorisation_required' && error?.data?.deviceAuthorisation

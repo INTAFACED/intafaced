@@ -23,6 +23,7 @@ import {
   positionModesOf,
   ordersTakenTogether,
   type AsOf,
+  type LiquidationPrice,
   type MaybeKnown,
   type VenueBuilderAccountMode,
   type VenueBuilderTotals,
@@ -95,6 +96,7 @@ import {
   type UserVenueSession,
   type UserVenueSubAccountReads,
   type UserVenueTransfer,
+  type UsdSendIntent,
   type UserVenueWithdrawal,
   type UserVenueMarginChange,
   type VenueAssetAmount,
@@ -476,6 +478,13 @@ const ALERTS_KEPT = 500;
 export const TEST_VENUE_FIGURE_STALE_AFTER_MS = 60_000;
 
 /**
+ * TEST: the one-time fee the TEST venue takes from a `usd_send` that opens an account which has never held anything, as
+ * Hyperliquid charges 1 USDC to open one (J-wallet-27 #3). It comes out of what is sent, so the new account holds the
+ * rest; an account already open pays nothing.
+ */
+export const TEST_VENUE_ACCOUNT_FEE = '1';
+
+/**
  * TEST: the longest an agent permission with an end date may last on the TEST venue (J-agents-21 #19), 180 days. A real
  * venue's adapter declares its own; this TEST value stands in on test stacks only.
  */
@@ -516,7 +525,7 @@ export interface SimSwitches {
   /** The venue publishes no cross maintenance tiers (J-derivatives-25 #5): a switch to cross is refused before it is signed. */
   crossTiersUnpublished: boolean;
   loseAnswers: number;
-  /** Strict real-venue mode: `arrivals()` refuses `not_offered`, as Hyperliquid offers no arrivals endpoint. */
+  /** Strict real-venue mode: `arrivals()` refuses `not_offered`, as a venue that publishes no arrivals does. */
   arrivalsNotOffered: boolean;
   /**
    * Strict real-venue mode: the venue charges by account tier (`feeStatus().ratesByTier = true`), so
@@ -820,15 +829,18 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
    * TEST: whether the descriptor declares a scheduled cancel, and the least time ahead it takes one (J-cex-spot-07 #1:
    * "not offered by this venue" where it has none). `null` declares none. A door reads it when it connects.
    */
-  declareScheduledCancel(minLeadMs: number | null): void {
+  declareScheduledCancel(minLeadMs: number | null, firesPerDay?: number): void {
     const { scheduledCancel: _dropped, ...rest } = this.venue;
-    this.venue = minLeadMs === null ? rest : { ...rest, scheduledCancel: { minLeadMs } };
+    this.venue =
+      minLeadMs === null ? rest : { ...rest, scheduledCancel: { minLeadMs, ...(firesPerDay !== undefined ? { firesPerDay } : {}) } };
   }
 
   /**
    * The venue's own scheduled cancels that reached their time: every open order of each such account is cancelled once
    * and its lock released, whatever placed it, and the schedule is cleared. Run on every call to the venue and on the
    * server's own timer, so it fires when nobody is talking to the venue. Returns how many orders it cancelled.
+   * The schedule is taken off before any cancel: each cancel moves the book, and a book push reads it mid-loop (a call to
+   * the venue, which runs this sweep again), which must find nothing left to fire.
    */
   runScheduledCancels(): number {
     const now = this.clock();
@@ -836,6 +848,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     for (const state of this.accounts.values()) {
       const at = state.scheduled.cancelsAt;
       if (at === null || at.getTime() > now.getTime()) continue;
+      state.scheduled = { cancelsAt: null, lastFired: state.scheduled.lastFired };
       let canceled = 0;
       for (const order of state.orders.values()) {
         if (!isLive(order)) continue;
@@ -934,6 +947,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
   /** Perpetuals whose index the venue does not publish now (`setIndexPublished`). */
   private readonly indexUnpublished = new Set<string>();
+  /** TEST: each perpetual's price 24 hours ago as the venue publishes it (`setDayOpen`); none published by default. */
+  private readonly dayOpens = new Map<string, Amount>();
   /** True when this simulator runs in strict real-venue mode. */
   readonly realVenue: boolean;
   /** Markets whose fees were explicitly overridden via `setMarketFees` (respected even in `ratesByTier` mode). */
@@ -1382,6 +1397,22 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     this.samplePrices(symbol);
   }
 
+  /**
+   * TEST control: the perpetual's price 24 hours ago as the venue publishes it (Hyperliquid's `prevDayPx`), from which its
+   * 24 h move is read (J-charts-desk-24 #5); null publishes none again, the simulator's default. The simulator keeps no
+   * day of marks, so without this no perpetual has a 24 h figure. The mark itself is not moved.
+   */
+  setDayOpen(symbol: string, price: Amount | null): void {
+    const market = this.market(symbol);
+    if (market.kind !== 'perpetual') refuse(this.venue.id, 'not_offered', `${symbol} is cash spot: it has no 24 h price here`);
+    if (price === null) {
+      this.dayOpens.delete(symbol);
+      return;
+    }
+    if (compare(price, ZERO) <= 0) refuse(this.venue.id, 'venue_rejected', 'a price 24 hours ago must be above zero');
+    this.dayOpens.set(symbol, price);
+  }
+
   /** TEST control: whether the venue publishes the perpetual's index now (J-derivatives-08 #6). Unpublished, no sample is kept. */
   setIndexPublished(symbol: string, published: boolean): void {
     const market = this.market(symbol);
@@ -1620,8 +1651,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return true;
   }
 
-  // ── UserVenue: market reads ────────────────────────────────────────────
-
   async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
     this.up();
     const state = account ? this.account(account) : null;
@@ -1714,7 +1743,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       const markPrice = m.kind === 'perpetual' ? this.marks.get(m.symbol) : undefined;
       if (markPrice === undefined) continue;
       const indexPrice = this.indexUnpublished.has(m.symbol) ? undefined : this.indexes.get(m.symbol);
-      list.push({ symbol: m.symbol, markPrice, ...(indexPrice === undefined ? {} : { indexPrice }) });
+      const openPrice = this.dayOpens.get(m.symbol);
+      list.push({
+        symbol: m.symbol,
+        markPrice,
+        ...(indexPrice === undefined ? {} : { indexPrice }),
+        ...(openPrice === undefined ? {} : { openPrice }),
+      });
     }
     return this.asOf(list);
   }
@@ -1796,23 +1831,25 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
   /**
    * The newest `limit` candles of `symbol`'s prints on `interval`, oldest first; an interval with no print is not sent.
-   * When `since` is given, only buckets opening at or after `since` are returned.
+   * When `since` is given, only buckets opening at or after `since` are returned; with `openBefore`, only those before it.
    * TEST: only the prints the simulator keeps (`PRINTS_KEPT`) are counted.
    */
   async candles(
     symbol: string,
     interval: VenueCandleInterval,
-    query: number | { readonly limit: number; readonly since?: Date },
+    query: number | { readonly limit: number; readonly since?: Date; readonly openBefore?: Date },
   ): Promise<AsOf<readonly VenueCandle[]>> {
     this.up();
     const market = this.market(symbol);
     const stepMs = VENUE_CANDLE_INTERVALS[interval] * 1000;
     const limit = typeof query === 'number' ? query : query.limit;
     const sinceMs = typeof query === 'number' ? undefined : query.since?.getTime();
+    const beforeMs = typeof query === 'number' ? undefined : query.openBefore?.getTime();
     const out: VenueCandle[] = [];
     for (const p of this.prints.get(market.symbol) ?? []) {
       const openMs = Math.floor(p.tradedAt.getTime() / stepMs) * stepMs;
       if (sinceMs !== undefined && openMs < sinceMs) continue;
+      if (beforeMs !== undefined && openMs >= beforeMs) continue;
       if (!this.kept('candles', market.symbol, p.tradedAt)) continue;
       const last = out[out.length - 1];
       if (last && last.openAt.getTime() === openMs)
@@ -2053,8 +2090,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       perpetual,
     });
   }
-
-  // ── UserVenue: signed actions ──────────────────────────────────────────
 
   async prepare(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent): Promise<PreparedVenueAction> {
     return this.prepareAction({ account, signer, intent }, 'signed');
@@ -2305,6 +2340,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       }
       case 'sub_account_transfer':
         this.subAccountOf(account.owner, intent.subAccount);
+        return;
+      case 'usd_send':
+        this.checkSend(state, intent);
         return;
       case 'spot_perps_transfer': {
         if (state.mode !== 'standard')
@@ -2632,8 +2670,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     }
     return outcome;
   }
-
-  // ── UserVenue: account reads ───────────────────────────────────────────
 
   async balances(account: UserVenueAccount): Promise<AsOf<readonly UserVenueBalance[]>> {
     this.up();
@@ -3669,8 +3705,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     }
   }
 
-  // ── liquidation and its aftermath (J-derivatives-07) ─────────────────────────────────────────────────────────────
-
   /** The position's liquidation state on `symbol` and the venue's rules for it. A market it liquidates nothing on refuses. */
   async liquidationStatus(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueLiquidationStatus>> {
     this.up();
@@ -3796,12 +3830,43 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return this.asOf([...this.account(account).agents.values()]);
   }
 
-  // ── UserVenueSubAccountReads ───────────────────────────────────────────
-
   async subAccounts(account: UserVenueAccount): Promise<AsOf<readonly UserVenueSubAccount[]>> {
     this.up();
     this.mainOnly(account);
     return this.asOf([...this.account(account).subAccounts.values()]);
+  }
+
+  /** An account has been opened once anything reached it: a deposit, a credit, or a balance it holds. */
+  private isOpen(state: AccountState): boolean {
+    if (state.deposits.size > 0 || state.arrivals.length > 0) return true;
+    for (const b of state.balances.values()) if (b.free !== ZERO || b.locked !== ZERO) return true;
+    return false;
+  }
+
+  /** Why the TEST venue refuses this send, or null: only USDC, more than an unopened account's fee, within free USDC. */
+  private sendProblem(
+    state: AccountState,
+    intent: UsdSendIntent,
+  ): { code: 'venue_rejected' | 'insufficient_balance'; detail: string } | null {
+    if (intent.asset !== 'USDC') return { code: 'venue_rejected', detail: 'only USDC is sent between accounts' };
+    const free = state.balances.get(intent.asset)?.free ?? ZERO;
+    if (compare(intent.amount, free) > 0)
+      return {
+        code: 'insufficient_balance',
+        detail: `this account holds ${formatAmount(free)} ${intent.asset} free; ${formatAmount(intent.amount)} is more than that`,
+      };
+    const to = this.accounts.get(accountKey({ venueId: this.venue.id, owner: intent.destination.toLowerCase(), subAccount: null }));
+    if ((!to || !this.isOpen(to)) && compare(intent.amount, parseAmount(TEST_VENUE_ACCOUNT_FEE)) <= 0)
+      return {
+        code: 'venue_rejected',
+        detail: `the account it goes to is not open yet, and opening it takes a one-time fee of ${TEST_VENUE_ACCOUNT_FEE} ${intent.asset}: send more than that`,
+      };
+    return null;
+  }
+
+  private checkSend(state: AccountState, intent: UsdSendIntent): void {
+    const problem = this.sendProblem(state, intent);
+    if (problem) refuse(this.venue.id, problem.code, problem.detail);
   }
 
   async transfer(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueTransfer | null>> {
@@ -3861,8 +3926,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private mainOnly(account: UserVenueAccount): void {
     if (account.subAccount !== null) refuse(this.venue.id, 'not_offered', 'sub-accounts and transfers are read on the main account');
   }
-
-  // ── internals ──────────────────────────────────────────────────────────
 
   /** A balance below zero is money the venue made up: fail loudly, never report it. */
   private assertNoNegativeBalance(): void {
@@ -4695,6 +4758,26 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         state.subAccounts.set(id, { subAccount: id, name: intent.name.trim() });
         this.account({ venueId: this.venue.id, owner: state.owner, subAccount: id });
         return accepted(id, null);
+      }
+      case 'usd_send': {
+        const problem = this.sendProblem(state, intent);
+        if (problem) return refused(problem.code, problem.detail);
+        const to = this.account({ venueId: this.venue.id, owner: intent.destination.toLowerCase(), subAccount: null });
+        const fee = this.isOpen(to) ? ZERO : parseAmount(TEST_VENUE_ACCOUNT_FEE);
+        const arrivedAmount = sub(intent.amount, fee);
+        const from = this.balance(state, intent.asset);
+        from.free = sub(from.free, intent.amount);
+        const into = this.balance(to, intent.asset);
+        into.free = add(into.free, arrivedAmount);
+        to.arrivals.push({
+          arrivalId: `send:${state.owner}:${prepared.nonce}`,
+          kind: 'transfer_in',
+          asset: intent.asset,
+          amount: arrivedAmount,
+          arrivedAt: this.clock(),
+          ...(fee === ZERO ? {} : { accountFee: fee }),
+        });
+        return accepted(prepared.nonce, null);
       }
       case 'sub_account_transfer': {
         const subState = this.account({ venueId: this.venue.id, owner: state.owner, subAccount: intent.subAccount });
@@ -5780,7 +5863,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
    * isolated-margin formula, not any real venue's; a real venue's adapter
    * reports the venue's figure.
    */
-  private liquidationPrice(market: SimMarketConfig, p: PositionState): MaybeKnown<Amount> {
+  private liquidationPrice(market: SimMarketConfig, p: PositionState): LiquidationPrice {
     // A cross position has no liquidation price of its own: the account's cross equity is judged (`crossMarginOf`).
     if (p.marginMode === 'cross') return { known: false };
     const notional = mul(p.entryPrice, p.size);
@@ -5789,7 +5872,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     const maintenance = mul(notional, rate);
     const cushion = div(sub(p.margin, maintenance), p.size, 'floor');
     const price = p.side === 'long' ? sub(p.entryPrice, cushion) : add(p.entryPrice, cushion);
-    return { known: true, value: max(ZERO, price) };
+    return price > ZERO ? { known: true, value: price } : { known: false, none: true };
   }
 
   /** The venue's liquidation rules on `symbol`; a market it liquidates nothing on refuses `not_offered`. */
