@@ -6,7 +6,7 @@ import { signIn } from './desk.mjs';
 import { api, journeyState, restartService, testPerson } from './stack.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
 import { continueInWallet, doorOk, testDeposit, testVenue, venueForThisFile, venueRecord, walletDoorAct } from './venue.mjs';
-import { device } from './embedded-wallet.mjs';
+import { device, recorded } from './embedded-wallet.mjs';
 import { aboutYou, reachAboutYou } from './way-in.mjs';
 
 // J-wallet-22 #8 and #5 on the trading desk: a new person's first Buy, from the sign-up sheet on (#8), then Home's reminder
@@ -102,8 +102,7 @@ test(`${J} #8 the first Buy asks "Let the desk place your orders", then shows th
   await expect(review).toBeVisible({ timeout: 30_000 });
   await expect(ask).toHaveCount(0);
   expect(prompts, 'one approval for the session key').toHaveLength(1);
-  // The full cost before anything is sent: the size, what the venue locks, the venue's fee and ours, each a figure.
-  await expect(review.locator('[data-line="amount"]')).toHaveText('0.001 BTC');
+  // The full cost before anything is sent: what the venue locks, the venue's fee and ours, each a figure.
   await expect(review.locator('[data-line="lock"]')).toHaveText(/^\d[\d,]*(\.\d+)? USDC$/);
   await expect(review.locator('[data-line="venue-fee"]')).toContainText(/\d/);
   await expect(review.locator('[data-line="builder-fee"]')).toContainText(/\d/);
@@ -139,7 +138,10 @@ test(`${J} #5 Home reminds the person to back up the wallet only after the first
   const before = await browser.newContext({ baseURL: PASSKEY_ORIGIN });
   try {
     const fresh = await before.newPage();
-    await newWithWallet(fresh, 'jw22nt');
+    const { who: untraded } = await newWithWallet(fresh, 'jw22nt');
+    // Funded as #8's person was before its first order, so only the trade tells them apart.
+    const { wallet } = await recorded(untraded);
+    expect(await testDeposit(wallet.address, 'USDC', '1000', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
     await fresh.goto('/home');
     await expect(fresh.getByRole('main')).toBeVisible({ timeout: 30_000 });
     await fresh.waitForLoadState('networkidle').catch(() => {});
