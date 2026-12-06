@@ -1,5 +1,6 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { connectDeskWallet, node, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
+import { LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 
@@ -61,3 +62,48 @@ test('desk at 1710x985: the chart foot shows the word Auto-scale beside its lock
   await page.mouse.click(off.word.left + off.word.width / 2, keyBox.y + keyBox.height / 2);
   await expect(key).toHaveAttribute('aria-pressed', 'true');
 });
+
+// A chart narrower than the word's room (the spot desk at 1440, its book beside it) keeps the foot inside its own column:
+// every part whole, Auto-scale never running past the chart into the book, and the key still named Auto-scale.
+for (const [where, path] of [
+  ['futures', '/trade/futures'],
+  ['spot', '/trade/spot/PURR-USDC'],
+])
+  test(`${where} desk at 1440x900: the chart foot, Auto-scale included, lies whole inside the chart's column (#12921)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await prepareDemoPage(page, {
+      signedIn: true,
+      node: node.url,
+      refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+    });
+    await page.goto(path);
+    await connectDeskWallet(page);
+    await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+    const chart = page.getByTestId('perps-chart');
+    await expect(chart.locator('.chart-footer')).toBeVisible();
+    await expect(chart.getByRole('button', { name: 'Auto-scale', exact: true })).toHaveAttribute('data-testid', 'perps-chart-autoscale');
+    const foot = await chart.evaluate((panel) => {
+      const column = panel.querySelector('.pdc-main').getBoundingClientRect();
+      const row = panel.querySelector('.chart-footer');
+      const drawn = [...row.querySelectorAll('*')].filter((el) => {
+        const box = el.getBoundingClientRect();
+        return box.width > 2 && box.height > 2 && getComputedStyle(el).visibility !== 'hidden';
+      });
+      const parts = drawn
+        .filter((el) => el.children.length === 0 && el.textContent.trim() !== '')
+        .map((el) => {
+          const box = el.getBoundingClientRect();
+          return { text: el.textContent.trim(), left: box.left, right: box.right, cut: el.scrollWidth > el.clientWidth + 1 };
+        });
+      return { start: column.left, end: column.right, spill: row.scrollWidth - row.clientWidth, parts };
+    });
+    const at = JSON.stringify(foot);
+    expect(foot.spill, at).toBeLessThanOrEqual(0);
+    for (const part of foot.parts) {
+      expect(part.cut, `${part.text} cut: ${at}`).toBe(false);
+      expect(part.left, `${part.text}: ${at}`).toBeGreaterThanOrEqual(foot.start - 0.5);
+      expect(part.right, `${part.text}: ${at}`).toBeLessThanOrEqual(foot.end + 0.5);
+    }
+  });

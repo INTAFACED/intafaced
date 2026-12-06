@@ -254,6 +254,20 @@
 .chart-footer .autoscale:disabled + .autoscale-name {
   cursor: default;
 }
+/* A wide room's chart with no room for the word on its foot's one line (the spot desk at 1440, 487 wide beside its book):
+   the lock stands alone, as before, and the word stays its name for a screen reader. A phone's foot wraps, so keeps it. */
+@container room (min-width: 1024px) {
+  @container pdc (max-width: 38rem) {
+    .chart-footer .autoscale-name {
+      position: absolute;
+      inline-size: 0;
+      block-size: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+}
 
 /* The range buttons, or on a chart too narrow for their row (a phone) one Range menu in their place (S13): exactly one
    of the two shows. A 1440 window's chart, the book beside it, keeps the row in the smaller type above. */
