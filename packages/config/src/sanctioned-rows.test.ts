@@ -29,11 +29,12 @@ import {
  * default, signed by you, with counsel reviewing at launch prep. Until a list exists, the live app lets nobody in."
  */
 const ROWS_LIST = screeningListFromRows();
+const AGREED_CODES = ['CU', 'IR', 'KP', 'SY', 'UA-43', 'UA-40', 'UA-14', 'UA-09', 'UA-65', 'UA-23'];
 const PRODUCTION_LIKE = ['prod', 'staging', undefined, '', 'production', 'DEV'] as const;
 
 describe('the rows', () => {
   it('are the agreed set, one per jurisdiction, each citing OFAC and marked as the agents’ reading', () => {
-    expect(SANCTIONED_LIST_ROWS.map((r) => r.region)).toEqual(['CU', 'IR', 'KP', 'SY', 'UA-43', 'UA-40', 'UA-14', 'UA-09']);
+    expect(SANCTIONED_LIST_ROWS.map((r) => r.region)).toEqual(AGREED_CODES);
     for (const r of SANCTIONED_LIST_ROWS) {
       expect(r.sourceUrl, r.region).toBe(OFAC_SANCTIONS_PROGRAMS_URL);
       expect(r.reading, r.region).toBe(SANCTIONED_ROW_READING);
@@ -110,8 +111,8 @@ describe('which list a process screens with', () => {
     expect(sanctionedRowsSigned([])).toBe(false);
   });
 
-  it('an env list replaces the rows, on test and in production', () => {
-    for (const appEnv of ['test', 'prod']) {
+  it('an env list replaces the rows in production', () => {
+    for (const appEnv of ['prod']) {
       const list = configuredScreeningList({
         APP_ENV: appEnv,
         [SANCTIONS_REGIONS_ENV]: 'AA:TEST override',
@@ -128,17 +129,53 @@ describe('which list a process screens with', () => {
     ).not.toThrow();
   });
 
-  it('`none` keeps its attribution rule and replaces the rows', () => {
+  it.each(['dev', 'test'])('on APP_ENV=%s an env list adds to the unsigned rows, so a TEST list never serves North Korea', (appEnv) => {
+    const env = {
+      APP_ENV: appEnv,
+      [SANCTIONS_REGIONS_ENV]: 'AA:TEST stand-in, CU:TEST own reason',
+      [SANCTIONS_SOURCE_ENV]: 'TEST record',
+    };
+    const list = configuredScreeningList(env);
+    expect(list.regions.map((r) => r.region)).toEqual(['AA', 'CU', ...AGREED_CODES.filter((c) => c !== 'CU')]);
+    expect(list.regions.find((r) => r.region === 'CU')?.reason).toBe('TEST own reason');
+    expect(list.regions.find((r) => r.region === 'KP')?.source).toBe(SANCTIONED_ROWS_SOURCE_UNSIGNED);
+    expect(list.source).toBe('TEST record');
+    expect(list.declaration).toBe('listed');
+    const kp = checkAccess({ module: 'identity', region: 'KP', plane: 'fiat', kycTier: 'none', screening: list });
+    expect(kp.allowed).toBe(false);
+    expect(checkCitizenship({ citizenship: 'KP', screening: list }).allowed).toBe(false);
+    expect(checkAccess({ module: 'identity', region: 'DE', plane: 'fiat', kycTier: 'none', screening: list }).allowed).toBe(true);
+    // Switched off, the env list alone, as before.
+    expect(configuredScreeningList({ ...env, [UNSIGNED_SANCTIONS_ROWS_ENV]: 'off' }).regions.map((r) => r.region)).toEqual(['AA', 'CU']);
+  });
+
+  it('signed rows keep the operator override as it is, on test too', () => {
+    const signed = SANCTIONED_LIST_ROWS.map((r) => ({ ...r, signature: { signedBy: 'TEST', signedAt: '2026-11-10', record: 'TEST' } }));
+    const list = configuredScreeningList(
+      { APP_ENV: 'test', [SANCTIONS_REGIONS_ENV]: 'AA:TEST override', [SANCTIONS_SOURCE_ENV]: 'TEST record' },
+      signed,
+    );
+    expect(list.regions.map((r) => r.region)).toEqual(['AA']);
+  });
+
+  it('`none` keeps its attribution rule and replaces the rows in production; on test the rows still apply', () => {
     expect(() => configuredScreeningList({ APP_ENV: 'test', [SANCTIONS_REGIONS_ENV]: SCREENING_REVIEWED_EMPTY })).toThrow(
       ScreeningListError,
     );
-    const list = configuredScreeningList({
+    const prod = configuredScreeningList({
+      APP_ENV: 'prod',
+      [SANCTIONS_REGIONS_ENV]: SCREENING_REVIEWED_EMPTY,
+      [SANCTIONS_SOURCE_ENV]: 'TEST record',
+    });
+    expect(prod.declaration).toBe('reviewed-empty');
+    expect(prod.regions).toEqual([]);
+    const test = configuredScreeningList({
       APP_ENV: 'test',
       [SANCTIONS_REGIONS_ENV]: SCREENING_REVIEWED_EMPTY,
       [SANCTIONS_SOURCE_ENV]: 'TEST record',
     });
-    expect(list.declaration).toBe('reviewed-empty');
-    expect(list.regions).toEqual([]);
+    expect(test.declaration).toBe('listed');
+    expect(test.regions.map((r) => r.region)).toEqual(AGREED_CODES);
   });
 
   it('INTAFACED_UNSIGNED_SANCTIONS_ROWS=off keeps dev/test unset, and never touches production or signed rows', () => {
@@ -166,7 +203,7 @@ describe('which list a process screens with', () => {
 });
 
 describe('residence and citizenship read the same rows', () => {
-  it.each(['CU', 'IR', 'KP', 'SY', 'UA-43', 'UA-40', 'UA-14', 'UA-09'])('a citizen of %s is refused, wherever they live', (citizenship) => {
+  it.each(AGREED_CODES)('a citizen of %s is refused, wherever they live', (citizenship) => {
     const d = checkCitizenship({ citizenship, screening: ROWS_LIST });
     expect(d.allowed).toBe(false);
     expect(d.code).toBe('denied.region_blocked');
@@ -180,7 +217,7 @@ describe('residence and citizenship read the same rows', () => {
   });
 
   it('a listed subdivision covers only itself: the rest of Ukraine, and Ukraine as a whole, are served', () => {
-    for (const region of ['UA-43', 'UA-40', 'UA-14', 'UA-09']) {
+    for (const region of ['UA-43', 'UA-40', 'UA-14', 'UA-09', 'UA-65', 'UA-23']) {
       expect(checkAccess({ module: 'pay', plane: 'fiat', region, kycTier: 'full', screening: ROWS_LIST, business: [] }).code, region).toBe(
         'denied.region_blocked',
       );
@@ -195,6 +232,19 @@ describe('residence and citizenship read the same rows', () => {
     expect(checkCitizenship({ citizenship: 'UA-30', screening: ROWS_LIST }).allowed).toBe(true);
     // Ukraine alone cannot say whether a person is served, so sign-up asks for the region.
     expect(hasSubdivisionRows('UA', ROWS_LIST, [])).toBe(true);
+  });
+
+  it.each(['UA-65', 'UA-23'])('%s refuses a sign-up and a trade like the other Ukrainian rows', (region) => {
+    // Sign-up reads residence as svc-identity's sign-up does: the identity module at tier none.
+    const signUp = checkAccess({ module: 'identity', plane: 'fiat', region, kycTier: 'none', screening: ROWS_LIST, business: [] });
+    expect(signUp.code).toBe('denied.region_blocked');
+    expect(signUp.blockedBy).toBe('screening');
+    const trade = checkAccess({ module: 'trade', plane: 'fiat', region, kycTier: 'full', screening: ROWS_LIST, business: [] });
+    expect(trade.code).toBe('denied.region_blocked');
+    expect(trade.blockedBy).toBe('screening');
+    const citizen = checkCitizenship({ citizenship: region, screening: ROWS_LIST });
+    expect(citizen.code).toBe('denied.region_blocked');
+    expect(citizen.blockedBy).toBe('screening');
   });
 
   it('an unlisted citizenship is served', () => {

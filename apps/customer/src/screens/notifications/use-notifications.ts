@@ -9,21 +9,29 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { useSession } from '../../features/session/session';
 import type { ApiResult } from '../../shared/api';
-import type { Loadable } from './deps';
-import { useDataEnv, useSource } from './deps';
-import { announceChange, listNotifications, markAllRead, markRead, onChange, unreadCount, type Notification } from './notify-api';
+import type { Loadable } from './data';
+import { useDataEnv, useSource } from './data';
+import {
+  announceChange,
+  inboxPolicy,
+  listNotifications,
+  markAllRead,
+  markRead,
+  onChange,
+  unreadCount,
+  type InboxPolicy,
+  type Notification,
+} from './notify-api';
 import type { NotifyMarket } from './notify-view';
+import { marketRow } from '@intafaced/contracts/customer-screens-notifications-use-notifications';
 
 /**
  * The poller adds up to 20% to a source's first wait, so a 50 s interval means the count is read again every 50 to 60 s: a fill shows on the
  * bell within a minute (UI-SPEC 5.12 acceptance).
  */
-export const UNREAD_INTERVAL_MS = 50_000;
+const UNREAD_INTERVAL_MS = 50_000;
 const MARKETS_INTERVAL_MS = 300_000;
-
-const marketRow = z
-  .object({ id: z.string(), base: z.string(), quote: z.string(), spot: z.boolean().optional(), paper: z.boolean().optional() })
-  .passthrough();
+const POLICY_INTERVAL_MS = 300_000;
 
 /** The signed-in person's unread count, polled every 60 s; `null` until the first answer (and if the service can't be reached). */
 export function useUnreadCount(): number | null {
@@ -50,11 +58,39 @@ export function useUnreadCount(): number | null {
 }
 
 /**
+ * The owner's inbox settings (svc-notify `notify.inboxPolicy`): the page size the Notifications page lists by and the
+ * bell's unread cap. Each is null until the owner sets it; nothing here invents one.
+ */
+export function useInboxPolicy(): Loadable<InboxPolicy> {
+  const env = useDataEnv();
+  const source = useMemo(
+    () =>
+      env.poller.source<InboxPolicy>(
+        'notify-inbox-policy',
+        async (signal) => {
+          const result = await inboxPolicy(env.api, signal);
+          return result.ok
+            ? { ok: true, data: result.data }
+            : { ok: false, reason: result.reason, code: result.code, status: result.status };
+        },
+        { intervalMs: POLICY_INTERVAL_MS },
+      ),
+    [env],
+  );
+  return useSource(source);
+}
+
+/** The badge's text: the exact count, or "<cap>+" above the owner's cap. With no cap set, always the exact count. */
+export function badgeText(unread: number, cap: number | null): string {
+  return cap !== null && unread > cap ? `${cap}+` : String(unread);
+}
+
+/**
  * Market id -> names, so "bought 0.00015 on <id>" can say "BTC". `settled` turns true once the list has answered, ready or not, and stays
  * true (a later retry does not take a drawn list away); before that the map is empty, and a fill drawn from it would read "Your buy order
  * was filled." and open Trades unfiltered. `useInboxView` holds such rows until then.
  */
-export function useMarketNames(): { settled: boolean; markets: ReadonlyMap<string, NotifyMarket> } {
+function useMarketNames(): { settled: boolean; markets: ReadonlyMap<string, NotifyMarket> } {
   const env = useDataEnv();
   const source = useMemo(
     () =>

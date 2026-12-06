@@ -9,6 +9,7 @@ import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pService } from './p2p-service.js';
 import { parseAdContentRules, type AdContentRules } from './ad-content-rules.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-ads-merchant-05 / J-p2p-03 #5: an ad's terms are screened against compliance's content rules at post and at edit,
@@ -65,7 +66,12 @@ describe('svc-p2p ad content rules at post and edit (P-ads-merchant-05)', () => 
   }, 30_000);
 
   const service = (adContentRules: AdContentRules = RULES) =>
-    new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), { instruments, feeBps: 0, adContentRules, sellBalanceAtPost: true });
+    new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
+      instruments,
+      feeBps: 0,
+      adContentRules,
+      sellBalanceAtPost: true,
+    });
 
   let n = 0;
   const ad = (terms: string, key = `content-${++n}`) => ({

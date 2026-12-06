@@ -4,7 +4,8 @@
  * original schedule back from the service, never by sending again.
  */
 import { useState } from 'react';
-import { Button, Field, Input, type Loadable } from '../rooms/ui';
+import { Button, Field } from '@intafaced/ui/lit';
+import type { Loadable } from '../rooms/ui';
 import { WriteNotice } from '../rooms/RoomNotices';
 import { roomWords } from '../rooms/refusals';
 import { useRoomApi } from '../rooms/read';
@@ -99,26 +100,11 @@ export function AlgoTab({
         onCreated={setSelected}
         onCheck={(id) => void check(id)}
       />
-      <div className="flex min-w-0 flex-col gap-3">
+      <div className="lt-stack">
         {capability && !capability.createEnabled ? <Why>{t('Create off banner')}</Why> : null}
         {capability && !capability.jobsEnabled ? <Why>{t('Scheduler off banner')}</Why> : null}
-        <div className="flex flex-wrap items-end gap-2">
-          <Field label={t('Open by id')} hint={t('Any schedule id you have, for example from another device')} className="min-w-64 flex-1">
-            <Input
-              aria-label={t('Open by id')}
-              value={typedId}
-              onValueChange={setTypedId}
-              density="dense"
-              onKeyDown={(e) => e.key === 'Enter' && void openById()}
-            />
-          </Field>
-          <Button variant="secondary" size={32} disabled={!typedId.trim() || !userId} onClick={() => void openById()}>
-            {t('Open')}
-          </Button>
-        </div>
-        {openNote ? <Why>{openNote}</Why> : null}
         {checkNote ? (
-          <p role="status" className="m-0 text-sm text-fg">
+          <p role="status" className="lt-text lt-small">
             {checkNote}
           </p>
         ) : null}
@@ -135,6 +121,20 @@ export function AlgoTab({
         {selectedRow ? (
           <AlgoDetail row={selectedRow} onClone={(parent) => setPrefill({ values: valuesFrom(parent), token: Date.now() })} />
         ) : null}
+        <div className="lt-field-row">
+          <Field
+            label={t('Open by id')}
+            hint={t('Any schedule id you have, for example from another device')}
+            className="min-w-64 flex-1"
+            value={typedId}
+            onChange={(e) => setTypedId(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && void openById()}
+          />
+          <Button size="sm" disabled={!typedId.trim() || !userId} onClick={() => void openById()}>
+            {t('Open')}
+          </Button>
+        </div>
+        {openNote ? <Why>{openNote}</Why> : null}
       </div>
       <ConfirmDialog
         open={action !== null}

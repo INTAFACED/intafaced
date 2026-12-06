@@ -10,8 +10,12 @@
  *   edit is on its way and a drop during a bar replay send nothing.
  * - Alerts are created and managed on the alerts page; the chart shows their levels and moves them, nothing else.
  * - The person's chart setting can take the levels off the chart (Chart settings, Alerts); the list under it stays.
+ *
+ * `ChartAlerts` is the full chart's, on our own markets; the perp desk draws `AlertLevels` with the venue market's alerts
+ * (`DeskChartAlerts`), which its alerts panel lists.
  */
 import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { chartValue } from '../../../shared/chart-value';
 import { createPortal } from 'react-dom';
 import { useSession } from '../../../features/session/session';
 import type { DeskMarket } from '../../trade/desk/market';
@@ -21,7 +25,10 @@ import type { ChartHost } from '../chart-host';
 import { chartsCopy } from '../copy';
 import { samePrice, snapToTick } from '../trading/chart-orders';
 import { pricePane } from '../trading/ChartTrading';
-import { alertsOnMarket, ALERTS_PAGE } from './chart-alerts';
+import { alertHandleStarts, alertsOnMarket, ALERTS_PAGE } from './chart-alerts';
+import { boxColours } from '../../../shared/box-colours';
+import { useChartOverlay } from '../../../shared/chart-overlay';
+import { ChartMark, ChartOverlay } from '@intafaced/ui/lit';
 
 type Note = { tone: 'good' | 'bad'; text: string };
 
@@ -39,6 +46,44 @@ const CONDITION_KEY = {
   less_than: 'Chart alert below',
 } as const satisfies Record<AlertCondition, string>;
 
+/** Where the first alert handle on a line starts and the gap between two labels on one row: the desk's own (label-rows). */
+const HANDLE_FIRST_PX = 8;
+const HANDLE_GAP_PX = 8;
+/** Every label drawn over a chart: the kit's marks (exit lines, Breakeven, orders) and the workbench's order handles. */
+const LABELS = '.lt-chart-mark, .ct-line, .ct-plus';
+
+type Starts = Readonly<Record<string, number>>;
+
+/**
+ * Where each alert handle in `overlay` starts so none covers another label on the chart: at the line's inline
+ * start, or just past every other label at its height (the position's entry, Breakeven, an order, another alert).
+ */
+function handleStarts(overlay: HTMLElement): Starts {
+  const handles = [...overlay.querySelectorAll<HTMLElement>('[data-mark="alert"]')];
+  const stage = overlay.parentElement;
+  const others = stage ? [...stage.querySelectorAll<HTMLElement>(LABELS)].filter((el) => !overlay.contains(el)) : [];
+  const box = overlay.getBoundingClientRect();
+  const rtl = getComputedStyle(overlay).direction === 'rtl';
+  const along = (rect: DOMRect) =>
+    rtl ? { start: box.right - rect.right, end: box.right - rect.left } : { start: rect.left - box.left, end: rect.right - box.left };
+  const starts = alertHandleStarts(
+    handles.map((el) => {
+      const rect = el.getBoundingClientRect();
+      return { top: rect.top - box.top, bottom: rect.bottom - box.top, width: rect.width };
+    }),
+    others
+      .map((el) => el.getBoundingClientRect())
+      .filter((rect) => rect.width > 0)
+      .map((rect) => ({ ...along(rect), top: rect.top - box.top, bottom: rect.bottom - box.top })),
+    HANDLE_FIRST_PX,
+    HANDLE_GAP_PX,
+  );
+  return Object.fromEntries(handles.map((el, i) => [el.dataset.alertId ?? '', starts[i] ?? HANDLE_FIRST_PX]));
+}
+
+const sameStarts = (a: Starts, b: Starts) =>
+  Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([id, x]) => Math.abs((b[id] ?? -1) - x) < 0.5);
+
 export function ChartAlerts({
   host,
   market,
@@ -51,16 +96,9 @@ export function ChartAlerts({
   /** The person's chart setting: the alert levels drawn on the chart. Off, the alerts stay listed under it. */
   levels?: boolean;
 }) {
-  const { t } = chartsCopy.useCopy();
-  const { api, userId } = useSession();
+  const { userId } = useSession();
   const alerts = useAlerts();
   const markets = useAlertMarkets();
-  const [drag, setDrag] = useState<{ id: string; y: number; from: number } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<Note | null>(null);
-  const [, setFrame] = useState(0);
-  const signedIn = userId !== null;
-
   const shown = useMemo(
     () =>
       alerts.state.status === 'ready' && markets.status === 'ready'
@@ -68,6 +106,53 @@ export function ChartAlerts({
         : [],
     [alerts.state, markets, market.symbol, userId],
   );
+  return <AlertLevels host={host} market={market} shown={shown} reload={alerts.reload} replaying={replaying} levels={levels} listed />;
+}
+
+/** The alerts in `shown` as levels on the chart, each dragged to move it; `listed` also names them under the chart. */
+export function AlertLevels({
+  host,
+  market,
+  shown,
+  reload,
+  replaying = false,
+  levels,
+  listed,
+}: {
+  host: ChartHost | null;
+  market: Pick<DeskMarket, 'quote' | 'tickSize'>;
+  shown: readonly PriceAlert[];
+  /** Reads the alerts again, after one was moved. */
+  reload: () => void;
+  replaying?: boolean;
+  levels: boolean;
+  listed: boolean;
+}) {
+  const { t } = chartsCopy.useCopy();
+  const { api, userId } = useSession();
+  const [drag, setDrag] = useState<{ id: string; y: number; from: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<Note | null>(null);
+  const [starts, setStarts] = useState<Starts>({});
+  const signedIn = userId !== null;
+
+  const layOut = (overlay: HTMLDivElement | null) => {
+    if (!overlay) return;
+    const place = () =>
+      setStarts((now) => {
+        const next = handleStarts(overlay);
+        return sameStarts(now, next) ? now : next;
+      });
+    place();
+    const stage = overlay.parentElement;
+    if (!stage) return;
+    const watch = new MutationObserver((changes) => {
+      if (changes.some((change) => !overlay.contains(change.target))) place();
+    });
+    watch.observe(stage, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class'] });
+    return () => watch.disconnect();
+  };
+
   const words = (alert: PriceAlert) =>
     t('Chart alert level', {
       condition: t(CONDITION_KEY[alert.condition ?? 'greater_than']),
@@ -75,42 +160,22 @@ export function ChartAlerts({
       quote: market.quote,
     });
 
-  // The handles follow the chart: redrawn on a pan, a zoom, a resize and while the price scale moves with new bars.
-  useEffect(() => {
-    if (!host || !signedIn) return;
-    let queued = false;
-    const redraw = () => {
-      if (queued) return;
-      queued = true;
-      requestAnimationFrame(() => {
-        queued = false;
-        setFrame((n) => n + 1);
-      });
-    };
-    host.chart.timeScale().subscribeVisibleLogicalRangeChange(redraw);
-    const resize = new ResizeObserver(redraw);
-    resize.observe(host.element);
-    const timer = window.setInterval(redraw, 1000);
-    return () => {
-      host.chart.timeScale().unsubscribeVisibleLogicalRangeChange(redraw);
-      resize.disconnect();
-      window.clearInterval(timer);
-    };
-  }, [host, signedIn]);
+  // The handles follow the chart: redrawn on a pan, a zoom, a resize and when the price scale has moved with new bars.
+  useChartOverlay(signedIn ? host : null, {});
 
   // The levels on the library's own canvas, dotted, so they read apart from orders (solid) and the order preview (dashed).
   const lineKey = shown.map((alert) => `${alert.id}:${alert.targetPrice}:${alert.status}`).join(',');
   useEffect(() => {
     if (!host || !levels) return;
-    const colour = getComputedStyle(document.documentElement).getPropertyValue('--if-fg').trim();
+    const colour = boxColours(host.element)('--if-fg');
     const lines = shown.map((alert) =>
       host.main.createPriceLine({
-        price: Number(alert.targetPrice),
+        price: chartValue(alert.targetPrice),
         color: colour,
         lineWidth: 1,
         lineStyle: 1,
         axisLabelVisible: true,
-        title: t('Chart alert title'),
+        title: '',
       }),
     );
     return () => {
@@ -135,22 +200,22 @@ export function ChartAlerts({
     } finally {
       setBusy(false);
       // Read again either way: the line shows what the service holds, never the pointer's guess.
-      alerts.reload();
+      reload();
     }
   };
 
-  const onDown = (event: ReactPointerEvent<HTMLButtonElement>, alert: PriceAlert) => {
+  const onDown = (event: ReactPointerEvent<HTMLElement>, alert: PriceAlert) => {
     if (busy || replaying || !host) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     const top = host.element.getBoundingClientRect().top;
     setDrag({ id: alert.id, y: event.clientY - top, from: event.clientY - top });
   };
-  const onMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+  const onMove = (event: ReactPointerEvent<HTMLElement>) => {
     if (!drag || !host) return;
     setDrag({ ...drag, y: event.clientY - host.element.getBoundingClientRect().top });
   };
-  const onUp = (event: ReactPointerEvent<HTMLButtonElement>, alert: PriceAlert) => {
+  const onUp = (event: ReactPointerEvent<HTMLElement>, alert: PriceAlert) => {
     if (!drag || !host) return;
     const y = event.clientY - host.element.getBoundingClientRect().top;
     const from = drag.from;
@@ -166,29 +231,30 @@ export function ChartAlerts({
   const paneTop = host ? pricePane(host).top : 0;
   const paneHeight = host ? pricePane(host).height : 0;
   const yOf = (price: string) => {
-    const y = host ? host.main.priceToCoordinate(Number(price)) : null;
+    const y = host ? host.main.priceToCoordinate(chartValue(price)) : null;
     return y === null || y < 0 || y > paneHeight ? null : paneTop + y;
   };
 
   const overlay =
     stage && host && levels
       ? createPortal(
-          <div className="ct-overlay" data-testid="chart-alerts-overlay">
+          <ChartOverlay data-testid="chart-alerts-overlay" ref={layOut}>
             {shown.map((alert) => {
               const y = drag?.id === alert.id ? drag.y : yOf(alert.targetPrice);
               if (y === null) return null;
               return (
-                <button
+                <ChartMark
                   key={alert.id}
-                  type="button"
-                  className="ct-line ct-line--alert"
+                  as="button"
+                  kind="alert"
+                  y={y}
+                  x={starts[alert.id]}
                   data-testid="chart-alert-line"
                   data-alert-id={alert.id}
                   data-price={alert.targetPrice}
                   data-status={alert.status}
                   disabled={busy || replaying}
                   aria-label={t('Chart alert handle', { level: words(alert) })}
-                  style={{ insetBlockStart: `${y}px` }}
                   onPointerDown={(event) => onDown(event, alert)}
                   onPointerMove={onMove}
                   onPointerUp={(event) => onUp(event, alert)}
@@ -196,16 +262,28 @@ export function ChartAlerts({
                   onLostPointerCapture={onCancel}
                 >
                   {words(alert)}
-                </button>
+                </ChartMark>
               );
             })}
-          </div>,
+          </ChartOverlay>,
           stage,
         )
       : null;
 
+  const said = note ? (
+    <p className={listed ? 'cw-note' : 'lt-note'} role="status" data-testid="chart-alerts-note" data-tone={note.tone}>
+      {note.text}
+    </p>
+  ) : null;
+  if (!listed)
+    return (
+      <>
+        {overlay}
+        {said}
+      </>
+    );
   return (
-    <div className="ct-bar" data-testid="chart-alerts">
+    <div className="lt-toolbar" data-testid="chart-alerts">
       {overlay}
       <ul className="ct-alerts" aria-label={t('Chart alerts list')}>
         {shown.map((alert) => (
@@ -223,11 +301,7 @@ export function ChartAlerts({
       <a className="cw-link" href={ALERTS_PAGE}>
         {t('Chart alerts manage')}
       </a>
-      {note ? (
-        <p className="cw-note" role="status" data-testid="chart-alerts-note" data-tone={note.tone}>
-          {note.text}
-        </p>
-      ) : null}
+      {said}
     </div>
   );
 }

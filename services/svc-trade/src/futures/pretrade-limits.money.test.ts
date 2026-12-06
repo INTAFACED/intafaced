@@ -1,7 +1,5 @@
-import { PositionService, TradeService, readyTestAdmission } from '../controls/test-admission.js';
+import { PositionService, TradeService, layeredTradeService, layeredPositionService } from '../controls/test-admission.js';
 import { toCcxtError } from '../ccxt-errors.js';
-import { PositionService as ProductionPositionService } from './position-service.js';
-import { TradeService as ProductionTradeService } from '../spot/trade-service.js';
 /**
  * Owner pre-trade limits (#4725) — PG-hard money proof.
  *
@@ -16,7 +14,7 @@ import { TradeService as ProductionTradeService } from '../spot/trade-service.js
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import { MemoryLedger, formatAmount, parseAmount as amt, recipes, userAvailable } from '@intafaced/ledger-client';
@@ -26,11 +24,16 @@ import { memoryMarkBook } from './mark-source.js';
 import { FuturesError, type OpenPositionInput } from './position-service.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
 import { LIMIT_MAX_LOSS, LIMIT_MAX_ORDER, LIMIT_MAX_POSITION, MAX_ORDER_UNSET } from './pretrade-limits.js';
-import { installPreTradeCredit } from './pretrade-credit.js';
-import { installNativeQtyUpAmend } from '../spot/qty-up-amend.js';
+import { installPreTradeCredit, withPreTradeCreditPlace, withPreTradeCreditOpen } from './pretrade-credit.js';
 import type { Market } from '../spot/types.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from '../spot/testing.js';
 import { tradeServiceSource } from '../spot/trade-service/source.testkit.js';
+import { withNativeQtyUpAmend } from '../spot/qty-up-amend.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
+
+// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
+const LayeredTradeService = layeredTradeService(withPreTradeCreditPlace, withNativeQtyUpAmend);
+const LayeredPositionService = layeredPositionService(withPreTradeCreditOpen);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -45,7 +48,7 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
   try {
-    const container = await new PostgreSqlContainer(IMAGE)
+    const container = await testPostgres(IMAGE)
       .withDatabase('intafaced_limits_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -79,7 +82,6 @@ const onlyPosition = (n: string) => setLimits({ order: BIG, position: n, loss: B
 const onlyLoss = (n: string) => setLimits({ order: BIG, position: BIG, loss: n });
 
 installPreTradeCredit();
-installNativeQtyUpAmend(TradeService);
 
 describe('owner pre-trade limits (#4725, PG-hard)', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -154,7 +156,7 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
     bus = new MemoryEventBus('svc-trade');
     matching = new StubMatching();
     marks = memoryMarkBook();
-    trade = new TradeService(sql, ledger, matching, new StubPerks(), bus, {
+    trade = new LayeredTradeService(sql, tradeLedgerOver(ledger), matching, new StubPerks(), bus, {
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
       marketSlippageCapBps: 150,
@@ -163,7 +165,7 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
       convertQuoteTtlMs: 60_000,
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
     });
-    positions = new PositionService(sql, ledger, {
+    positions = new LayeredPositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -196,28 +198,20 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
 
   describe('TRADE_MAX_ORDER on spot placeOrder', () => {
     it('boot wrappers: a spot limit above TRADE_MAX_ORDER is trade.limit_max_order (422) with no hold, and the exact cap is allowed', async () => {
-      const place = ProductionTradeService.prototype.placeOrder;
-      const open = ProductionPositionService.prototype.open;
-      await import('../ledger-client.js');
+      onlyOrder('3');
+      const holdsBefore = holdPosts().length;
+      let caught: unknown;
       try {
-        onlyOrder('3');
-        const holdsBefore = holdPosts().length;
-        let caught: unknown;
-        try {
-          await limitBuy('2', '2', 'boot-over');
-        } catch (err) {
-          caught = err;
-        }
-        expect(caught).toMatchObject({ name: 'TradeError', code: LIMIT_MAX_ORDER });
-        expect(toCcxtError(caught)?.status).toBe(422);
-        expect(holdPosts()).toHaveLength(holdsBefore);
-        const exact = await limitBuy('1', '3', 'boot-exact');
-        expect(exact.clientOrderId).toBe('boot-exact');
-        expect(holdPosts().length).toBeGreaterThan(holdsBefore);
-      } finally {
-        ProductionTradeService.prototype.placeOrder = place;
-        ProductionPositionService.prototype.open = open;
+        await limitBuy('2', '2', 'boot-over');
+      } catch (err) {
+        caught = err;
       }
+      expect(caught).toMatchObject({ name: 'TradeError', code: LIMIT_MAX_ORDER });
+      expect(toCcxtError(caught)?.status).toBe(422);
+      expect(holdPosts()).toHaveLength(holdsBefore);
+      const exact = await limitBuy('1', '3', 'boot-exact');
+      expect(exact.clientOrderId).toBe('boot-exact');
+      expect(holdPosts().length).toBeGreaterThan(holdsBefore);
     });
 
     it('limit order: limit-1 tick and exactly the limit pass, limit+1 tick refuses before any hold', async () => {
@@ -298,12 +292,46 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
       await expect(limitBuy('100', '2', 'o-after-zero')).rejects.toMatchObject({ code: LIMIT_MAX_ORDER });
     });
 
-    it('algo children and replacements reach the same door (source pin)', () => {
-      const src = tradeServiceSource();
-      expect(src).toMatch(/placeChild:[\s\S]{0,1800}(?:this|svc)\.placeOrderInner\(/);
-      expect(src).toMatch(/const replacement = await (?:this|svc)\.placeOrder\(/);
-      expect(src).toMatch(/assertOwnerOrderLimit\(market, input\.qty, fundingPrice/);
-      expect(src).toMatch(/reduceOnly\?: boolean \}\)\.reduceOnly !== true/);
+    it('algo children reach the same max-order door as a direct order', async () => {
+      // A TWAP child is an ordinary order: a slice over TRADE_MAX_ORDER is refused at the same door, before any
+      // hold or submit; a slice inside it is placed. Replacements and reduce-only are driven below.
+      // The same service, with the bot verification gate off: this test is about the order limit, not bot access.
+      const algoTrade = new TradeService(sql, tradeLedgerOver(ledger), matching, new StubPerks(), bus, {
+        marketLifecycle: READY_MARKET_LIFECYCLE,
+        spotEnabled: true,
+        marketSlippageCapBps: 150,
+        feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
+        botVerification: { mode: 'off' },
+      });
+      const twap = (clientAlgoId: string) =>
+        algoTrade.createTwap(principalFor(ALICE), {
+          marketId: spot.id,
+          side: 'buy',
+          totalQty: amt('2'),
+          durationMs: 120_000,
+          sliceIntervalMs: 60_000,
+          limitPrice: amt('100'),
+          clientAlgoId,
+        });
+      onlyOrder('50'); // each 1 BTC slice at 100 is 100 USDT notional
+      const over = await twap('algo-over');
+      const holdsBefore = holdPosts().length;
+      const refused = await algoTrade.tickAlgo(over.id);
+      // The engine records the child's refusal as a miss carrying the order door's own max-order answer.
+      expect(refused).toMatchObject({
+        kind: 'miss',
+        miss: {
+          code: 'trade.algo_child_refused',
+          reason: expect.stringMatching(/exceeds the max-order limit of 50 USDT \(TRADE_MAX_ORDER\)/),
+        },
+      });
+      expect(holdPosts()).toHaveLength(holdsBefore);
+      expect(matching.submitted).toHaveLength(0);
+      onlyOrder('100');
+      const within = await twap('algo-within');
+      await algoTrade.tickAlgo(within.id);
+      expect(matching.submitted).toHaveLength(1);
+      expect(holdPosts().length).toBeGreaterThan(holdsBefore);
     });
   });
 
@@ -406,7 +434,7 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
       setLimits({ order: BIG, position: BIG, loss: BIG });
       // TEST fixture values: 10 BTC of open interest, 10% (1 BTC) per account.
       let oi: { limit: bigint; shareBps: number } | null = { limit: amt('10'), shareBps: 1_000 };
-      positions = new PositionService(sql, ledger, {
+      positions = new LayeredPositionService(sql, tradeLedgerOver(ledger), {
         marks: marks.source(),
         profitSource: profitSourceFromConfig(PROFIT_SOURCE),
         maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -521,5 +549,17 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
       expect(closed.status).toBe('closed');
       await expect(open('1', 'long', 'fz-2')).rejects.toBeInstanceOf(FuturesError);
     });
+  });
+});
+
+// Kept source pins: index.ts boots at import, so what it wires cannot be called from a test yet.
+// Each pin below stays until an importable host assembly holds the same property by behaviour.
+describe('kept source pins', () => {
+  it('algo children and replacements reach the same door (source pin) (kept source pin)', () => {
+    const src = tradeServiceSource();
+    expect(src).toMatch(/placeChild:[\s\S]{0,1800}(?:this|svc)\.placeOrderInner\(/);
+    expect(src).toMatch(/const replacement = await (?:this|svc)\.placeOrder\(/);
+    expect(src).toMatch(/assertOwnerOrderLimit\(market, input\.qty, fundingPrice/);
+    expect(src).toMatch(/reduceOnly\?: boolean \}\)\.reduceOnly !== true/);
   });
 });

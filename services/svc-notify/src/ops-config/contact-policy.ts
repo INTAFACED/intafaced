@@ -11,13 +11,13 @@
 
 import type { CommandLog } from '../preferences/account.js';
 import type { NoticeApprovalConsumer } from '../notices/board.js';
-import { OpsConfigError, payloadHashOf, spendFourEyes } from './four-eyes.js';
+import { OPS_CONFIG_ACTION, OpsConfigError, payloadHashOf, spendFourEyes } from './four-eyes.js';
 
 export const CONTACT_CHANNELS = ['email', 'sms', 'push', 'in_app', 'phone'] as const;
 export type ContactChannel = (typeof CONTACT_CHANNELS)[number];
 
-export const CONTACT_POLICY_DOMAINS_MAX = 20;
-export const CONTACT_POLICY_TEXT_MAX = 2000;
+const CONTACT_POLICY_DOMAINS_MAX = 20;
+const CONTACT_POLICY_TEXT_MAX = 2000;
 const DOMAIN_RE = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 export type ContactPolicyCopy = {
@@ -137,7 +137,12 @@ export class ContactPolicy {
   async proposal(input: ContactPolicyInput) {
     const copy = validateContactPolicy(input);
     const version = (await this.store.latest())?.version ?? 0;
-    return { targetId: 'contact_policy', expectedVersion: String(version), payloadHash: payloadHashOf({ ...copy, version }) };
+    return {
+      actionType: OPS_CONFIG_ACTION,
+      targetId: 'contact_policy',
+      expectedVersion: String(version),
+      payloadHash: payloadHashOf({ ...copy, version }),
+    };
   }
 
   async publish(

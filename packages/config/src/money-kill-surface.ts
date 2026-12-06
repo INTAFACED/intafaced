@@ -3,7 +3,7 @@
  *
  * Done bar: every money route is killable from the same surface family, proven.
  *
- * ── Same surface family (do not invent a second console) ────────────────────
+ * ── Same surface family (do not invent a second console)
  *
  *   · Module kills  → `POST /admin/kill-switches` on svc-edge (`admin:write`+MFA)
  *                     enforced by the edge `onRequest` kill-switch guard.
@@ -15,13 +15,13 @@
  * ledger freeze, and they must not invent a fake "freeze pay" / "freeze trade"
  * book switch — those refuse via `assertFreezeAuthority`.
  *
- * ── What this file is / is not ──────────────────────────────────────────────
+ * ── What this file is / is not
  *
  * Catalogue + invariants only. No I/O. Behaviour is proved by
  * `services/svc-edge/src/money-routes.kill-switch.test.ts` and the money matrix
  * in `control-plane.e2e.test.ts` (flip via `/admin/kill-switches`).
  *
- * Operator incident steps stay in `docs/OPS-KILL-SWITCH-RUNBOOK.md` (P3-10).
+ * Operator incident steps stay in `docs/runbooks/OPS-KILL-SWITCH-RUNBOOK.md` (P3-10).
  * This file is the mapping the gate enforces — not a second runbook.
  */
 
@@ -118,6 +118,14 @@ export const MONEY_PUBLIC_DOORS: readonly MoneyPublicDoor[] = [
     method: 'POST',
     path: '/api/trade/trpc/orders.create',
     what: 'place a spot/futures order over tRPC',
+    control: { kind: 'edge-module', module: 'trade' },
+  },
+  {
+    id: 'trade.stream.token',
+    module: 'trade',
+    method: 'POST',
+    path: '/api/v1/stream/token',
+    what: 'mint a short-lived stream token for the private trading stream (J-developer-09 #2)',
     control: { kind: 'edge-module', module: 'trade' },
   },
   {

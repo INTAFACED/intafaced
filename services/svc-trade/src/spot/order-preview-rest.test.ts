@@ -16,9 +16,6 @@ import { READY_MARKET_LIFECYCLE, READY_MARKET_NOW, readyMarket } from './testing
 import { parseFeeScheduleJson, UNPUBLISHED_FEE_SCHEDULE, type OwnerFeeSchedule } from './fee-schedule.js';
 import { registerSpotOrderPreviewRest, SPOT_ORDER_PREVIEW_PATH, type SpotOrderPreviewRestDeps } from './order-preview-rest.js';
 import { registerPrivateRest, type PrivateRestDeps } from '../private-rest.js';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { TradeError, type Market } from './types.js';
 
 // This file proves the blank-list refusal. Since OWNER 258 (1) a dev or test process with no env list screens with
@@ -39,9 +36,6 @@ const MARKET = readyMarket('fixture-spot', {
   makerBps: 1,
   takerBps: 2,
 });
-
-const here = dirname(fileURLToPath(import.meta.url));
-const previewSource = readFileSync(join(here, 'order-preview-rest.ts'), 'utf8');
 
 function headers(scopes: string[] = ['trade:read'], region = 'DE'): Record<string, string> {
   const principal = {
@@ -135,6 +129,7 @@ function appWith(input: {
   stopLimitEnabled?: boolean;
   matchingHalt?: (marketId: string) => Promise<{ market: boolean; venue: boolean }>;
   operatorRisk?: SpotOrderPreviewRestDeps['operatorRisk'];
+  availableBalance?: SpotOrderPreviewRestDeps['availableBalance'];
 }) {
   const app = Fastify();
   const bestAsk = input.bestAsk;
@@ -177,6 +172,7 @@ function appWith(input: {
     ...(input.feeDiscountBps ? { feeDiscountBps: input.feeDiscountBps } : {}),
     ...(input.matchingHalt ? { matchingHalt: input.matchingHalt } : {}),
     ...(input.operatorRisk ? { operatorRisk: input.operatorRisk } : {}),
+    ...(input.availableBalance ? { availableBalance: input.availableBalance } : {}),
   });
   return { app, submit, ledgerPost };
 }
@@ -186,6 +182,17 @@ type AmountOrNull = ReturnType<typeof parseAmount> | null;
 const limitBuy = { symbol: MARKET.symbol, side: 'buy', type: 'limit', amount: '2', price: '100' };
 
 describe('POST /api/v1/orders/preview', () => {
+  it('previews a paper option, which has no book, without reading one (#12722)', async () => {
+    const bestAsk = vi.fn(async () => {
+      throw new Error('no book');
+    });
+    const { app } = appWith({ market: { ...MARKET, kind: 'options', paper: true }, bestAsk });
+    const response = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload: limitBuy });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json()).toMatchObject({ orderable: true, refusals: [], holdAmount: '0' });
+    expect(bestAsk).not.toHaveBeenCalled();
+  });
+
   it('returns server-authored decimal strings without moving value', async () => {
     const { app, submit, ledgerPost } = appWith({});
     const response = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload: limitBuy });
@@ -608,10 +615,46 @@ describe('POST /api/v1/orders/preview', () => {
     await app.close();
   });
 
-  it('never imports a ledger port or matching submit', () => {
-    expect(previewSource).not.toMatch(/LedgerClient|orderHold|recipes/);
-    expect(previewSource).not.toMatch(/matching\.submit|\.submit\(/);
-    expect(previewSource).toContain('never receives a ledger port');
+  it('never imports a ledger port or matching submit', async () => {
+    // The preview calls no other service at all: no ledger post, no hold, no matching submit, over any client.
+    const realFetch = globalThis.fetch;
+    const called: string[] = [];
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      called.push(String(url));
+      throw new Error('the order preview must not call another service');
+    }) as typeof fetch;
+    try {
+      const { app, submit, ledgerPost } = appWith({});
+      for (const payload of [limitBuy, { ...limitBuy, side: 'sell' }]) {
+        const response = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload });
+        expect(response.statusCode, response.body).toBe(200);
+      }
+      expect(submit).not.toHaveBeenCalled();
+      expect(ledgerPost).not.toHaveBeenCalled();
+      expect(called).toEqual([]);
+      await app.close();
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  it('with the fail-closed switch unset (the production default), an unset sanctions list still refuses', async () => {
+    delete process.env[SCREENING_FAIL_CLOSED_ENV];
+    await withScreeningList(undefined, undefined, async () => {
+      const { app, submit, ledgerPost } = appWith({});
+      const response = await app.inject({
+        method: 'POST',
+        url: SPOT_ORDER_PREVIEW_PATH,
+        headers: headers(),
+        payload: limitBuy,
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json().orderable).toBe(false);
+      expect(response.json().refusals.map((row: { code: string }) => row.code)).toContain(SCREENING_REFUSE_UNCONFIGURED);
+      expect(submit).not.toHaveBeenCalled();
+      expect(ledgerPost).not.toHaveBeenCalled();
+      await app.close();
+    });
   });
 
   it('refuses preview when the sanctions list is unset and posts no hold', async () => {
@@ -1019,5 +1062,80 @@ describe('POST /api/v1/orders/preview: the operator limits place enforces (J-cex
       asked = true;
     });
     expect(asked).toBe(false);
+  });
+});
+
+describe('POST /api/v1/orders/preview: the market-sell fee and the balance the hold needs (#4679)', () => {
+  const preview = async (payload: Record<string, unknown>, over: Parameters<typeof appWith>[0] = {}) => {
+    const { app, submit, ledgerPost } = appWith({ slippageCapBps: 200, bestBid: parseAmount('100'), ...over });
+    const response = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload });
+    await app.close();
+    expect(submit).not.toHaveBeenCalled();
+    expect(ledgerPost).not.toHaveBeenCalled();
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json();
+  };
+  const sell = { symbol: MARKET.symbol, side: 'sell', type: 'market', amount: '2' };
+
+  it('a market sell names its fee in the quote asset, figured at the best bid (the most its proceeds can be)', async () => {
+    const res = await preview(sell);
+    // Floor 100 - 200 bps = 98; the fee is figured at the bid: 100 * 2 = 200 quote, 2 bps ceil = 0.04.
+    expect(res.protectionPrice).toBe('98');
+    expect(res).toMatchObject({ feeRole: 'taker', feeBps: 2, estimatedFee: '0.04', feeAsset: 'fixture-quote', orderable: true });
+  });
+
+  it('a market sell with no bid refuses trade.no_reference_price and shows no fee', async () => {
+    const res = await preview(sell, { bestBid: null });
+    expect(res.orderable).toBe(false);
+    expect(res.estimatedFee).toBeNull();
+    expect(res.refusals.map((r: { code: string }) => r.code)).toContain('trade.no_reference_price');
+  });
+
+  it('an order whose hold exceeds the available balance is refused before Confirm, naming both amounts', async () => {
+    const asked: string[] = [];
+    const res = await preview(limitBuy, {
+      availableBalance: async (userId, assetId) => {
+        asked.push(`${userId}:${assetId}`);
+        return parseAmount('199.99');
+      },
+    });
+    expect(asked).toEqual([`${USER}:fixture-quote`]);
+    expect(res.holdAmount).toBe('200');
+    expect(res.orderable).toBe(false);
+    expect(res.refusals).toContainEqual({
+      code: 'ledger.insufficient_funds',
+      field: 'holdAmount',
+      message: 'this order holds 200 fixture-quote and 199.99 is available',
+      data: { holdAmount: '200', available: '199.99', asset: 'fixture-quote' },
+    });
+  });
+
+  it('an order whose hold fits exactly passes; a sell checks its base asset', async () => {
+    const buy = await preview(limitBuy, { availableBalance: async () => parseAmount('200') });
+    expect(buy.orderable).toBe(true);
+    const asked: string[] = [];
+    const sold = await preview(sell, {
+      availableBalance: async (_userId, assetId) => {
+        asked.push(assetId);
+        return parseAmount('1.99');
+      },
+    });
+    expect(asked).toEqual(['fixture-base']);
+    expect(sold.orderable).toBe(false);
+    expect(sold.refusals.map((r: { code: string }) => r.code)).toContain('ledger.insufficient_funds');
+  });
+
+  it('a balance that cannot be read is said, never taken as enough', async () => {
+    const res = await preview(limitBuy, {
+      availableBalance: async () => {
+        throw new Error('ledger down');
+      },
+    });
+    expect(res.orderable).toBe(false);
+    expect(res.refusals).toContainEqual({
+      code: 'trade.balance_unavailable',
+      field: 'holdAmount',
+      message: 'your available balance could not be read',
+    });
   });
 });

@@ -10,6 +10,8 @@ const OFFER_ID = '33333333-3333-4333-8333-333333333333';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 const offer = (over: Partial<Offer> = {}): Offer => ({
+  takerRequirements: null,
+  autoReply: '',
   id: OFFER_ID,
   makerId: MAKER,
   side: 'sell',
@@ -24,6 +26,17 @@ const offer = (over: Partial<Offer> = {}): Offer => ({
   terms: '',
   status: 'active',
   createdAt: '2026-10-17T00:00:00Z',
+  totalAmount: '500',
+  filledAmount: '0',
+  tradesCompleted: 0,
+  nonInstantMethods: [],
+  acceptsNonInstant: false,
+  releaseWindowSeconds: null,
+  pauseReason: null,
+  closeReason: null,
+  visibility: 'public',
+  statusSince: '2026-10-17T00:00:00Z',
+  relistedFrom: null,
   ...over,
 });
 const quote = (over: Partial<TakeQuote> = {}): TakeQuote => ({
@@ -54,6 +67,23 @@ const trade = (tradeId: string, over: Partial<Trade> = {}): Trade => ({
   escrowedAt: '2026-10-18T10:00:01.000Z',
   resolvedAt: null,
   settledAt: null,
+  sharedFrom: false,
+  releaseWindowSeconds: null,
+  escrowKind: 'ledger',
+  contract: null,
+  // What `trades.get` adds to every order it returns.
+  terms: null,
+  displayStatus: 'waiting_for_buyer_to_pay',
+  feeBps: 30,
+  fee: null,
+  netAmount: null,
+  settlement: { instant: true },
+  releasePreview: null,
+  escrowHeld: '100',
+  reminders: { count: 0, lastAt: null, nextAt: null, max: null },
+  mismatch: null,
+  paymentValidation: { blocker: null },
+  cancelReason: null,
   ...over,
 });
 const asked = (current = offer()) => {

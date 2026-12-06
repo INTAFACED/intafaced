@@ -1,11 +1,21 @@
 import type { ReactNode } from 'react';
 import { Chip } from '@/components/chip';
-import { CopyButton } from '@/components/merchants/copy-button';
-import { CsvButton } from '@/components/merchants/csv-button';
-import { AsOf, Card, FailureState, KpiTile, MoneyText, shortId, StateBlock, StatusChip, Amounts } from '@/components/merchants/ui';
+import {
+  CopyButton,
+  CsvButton,
+  AsOf,
+  Card,
+  FailureState,
+  KpiTile,
+  MoneyText,
+  shortId,
+  StateBlock,
+  StatusChip,
+  Amounts,
+} from '@/components/merchants';
 import { kybStatusChip, merchantStatusChip } from '@/lib/merchants/chips';
-import { buildCsv } from '@/lib/merchants/csv';
-import { sumByAsset } from '@/lib/merchants/money';
+import { buildCsv } from '@/lib/csv';
+import { sumByAsset } from '@/lib/money';
 import { formatUtc } from '@/lib/merchants/time';
 import type { OpsData } from '@/lib/founder-ops/loaders';
 import {
@@ -38,8 +48,6 @@ const merchantLink = (merchantId: string): ReactNode => (
     <code>{shortId(merchantId)}</code>
   </a>
 );
-
-// ── F02 Live monitor ─────────────────────────────────────────────────────────
 
 const KINDS = [
   ['payments', 'Payments'],
@@ -177,8 +185,6 @@ export function LiveView({ data, path }: { data: OpsData; path: string }) {
   );
 }
 
-// ── F03 Risk board ───────────────────────────────────────────────────────────
-
 export function RiskView({ data, path }: { data: OpsData; path: string }) {
   const risk = data.risk;
   if (!risk) return null;
@@ -314,8 +320,6 @@ export function RiskView({ data, path }: { data: OpsData; path: string }) {
   );
 }
 
-// ── F05 Merchants, newest first ──────────────────────────────────────────────
-
 export function RecentMerchantsView({ data, path, query }: { data: OpsData; path: string; query: Query | undefined }) {
   const recent = data.recent;
   if (!recent) return null;
@@ -368,8 +372,6 @@ export function RecentMerchantsView({ data, path, query }: { data: OpsData; path
     </Card>
   );
 }
-
-// ── F32 Disputes and F37 Payouts across merchants ───────────────────────────
 
 function Filters({
   path,

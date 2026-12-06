@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import type { Principal } from '@intafaced/auth';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import type { LedgerClient } from '@intafaced/ledger-client';
+import type { MemoryLedgerBook } from '@intafaced/ledger-client';
 import type { Context } from '@intafaced/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Sql } from 'postgres';
@@ -30,6 +30,7 @@ import { RailRegistry } from '../rails/registry.js';
 import { SubMerchantService } from '../submerchants.js';
 import { createSubMerchantRouter } from '../submerchant-router.js';
 import { createMerchantPortalRouter } from './router.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 /** Who moves KYB in these tests; `merchant_kyb_events` records it. */
 const KYB_ACTOR = { id: 'kyb-test-actor', scope: 'pay:onboard' };
@@ -62,7 +63,7 @@ const CHILD_DAY_OUT = dayBefore(40);
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_portal_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -860,7 +861,7 @@ describe('merchant portal procedures', () => {
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect(consumes).toBe(1);
-    const sandbox = new PayService(sql, {} as LedgerClient, new RailRegistry([]), { valueMovement: 'allow-sandbox' });
+    const sandbox = new PayService(sql, payLedgerOver({} as MemoryLedgerBook), new RailRegistry([]), { valueMovement: 'allow-sandbox' });
     await expect(sandbox.submitKyb({ actor: KYB_ACTOR, merchantId, kybRef: 'dossier-2' })).rejects.toMatchObject({
       code: 'pay.kyb_invalid',
     });
@@ -870,7 +871,7 @@ describe('merchant portal procedures', () => {
     await expect(sandbox.decideKybStub({ actor: KYB_ACTOR, merchantId, decision: 'rejected' })).rejects.toMatchObject({
       code: 'pay.kyb_invalid',
     });
-    const liveOnly = new PayService(sql, {} as LedgerClient, new RailRegistry([]), { valueMovement: 'live-only' });
+    const liveOnly = new PayService(sql, payLedgerOver({} as MemoryLedgerBook), new RailRegistry([]), { valueMovement: 'live-only' });
     await expect(liveOnly.decideKybStub({ actor: KYB_ACTOR, merchantId, decision: 'rejected' })).rejects.toMatchObject({
       code: 'pay.kyb_operator_required',
     });
@@ -1010,7 +1011,7 @@ describe('merchant portal procedures', () => {
         return stubApprovalConsumer('approver-founder').consume(input);
       },
     };
-    const pay = new PayService(sql, {} as LedgerClient, new RailRegistry([]), { valueMovement: 'live-only' });
+    const pay = new PayService(sql, payLedgerOver({} as MemoryLedgerBook), new RailRegistry([]), { valueMovement: 'live-only' });
     const decide = () =>
       createPayRouter(pay, new RailRegistry([]), {} as UserMoneyService, null, undefined, approvals, null, undefined, sql)
         .createCaller(ctxOf(principalOf(complianceUser, { scopes: ['admin:compliance'] })))
@@ -1140,7 +1141,7 @@ describe('merchant portal procedures', () => {
     });
     const reviewed = await loadKybDecisionBinding(sql, merchantId);
     const proposedHash = kybDecisionPayloadHash(PAY_MERCHANT_DECIDE_KYB, reviewed!.fields('approved'));
-    const pay = new PayService(sql, {} as LedgerClient, new RailRegistry([]), { valueMovement: 'live-only' });
+    const pay = new PayService(sql, payLedgerOver({} as MemoryLedgerBook), new RailRegistry([]), { valueMovement: 'live-only' });
     await pay.submitKyb({ actor: KYB_ACTOR, merchantId, kybRef: 'dossier-contact' });
     const contact = await as(user).merchant.businessProfile.submit({
       merchantId,

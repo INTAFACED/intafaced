@@ -1,8 +1,9 @@
+import type { Queryable } from '@intafaced/db';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { Principal } from '@intafaced/auth';
 import {
-  InsufficientFundsError,
+  refusedWith,
   SCALE,
   conversionInventory,
   div,
@@ -15,13 +16,14 @@ import {
   type Amount,
   type LedgerClient,
 } from '@intafaced/ledger-client';
+import { postRecipeRequest, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { changeHashesEqual, founderChangeHash } from '@intafaced/contracts/founder-change-hash';
 import type { PlaceOrderRequest, VenueOrder } from '@intafaced/venue-contracts';
 import type { ConversionOrder, ConversionQuote, ConversionQuoteInput } from '@intafaced/contracts';
 import { loadApplicableRules, loadMerchantControl, monthlyIntake } from '../control/store.js';
 import { computePricing, resolvePricingRule } from '../control/pricing.js';
 import { findBlockingHalt } from '../halts/store.js';
-import { postPayLedger } from '../ledger-receipt.js';
+import { postPayRecipe } from '../ledger-receipt.js';
 import { liveAccountsIn } from '../sandbox-ledger-guard.js';
 import { ControlError } from '../control/errors.js';
 import { MerchantOpsError } from '../merchant-ops/errors.js';
@@ -91,9 +93,12 @@ const LATE_FILL_HORIZON_ANCHOR = `COALESCE(
   o.created_at
 )`;
 
+/** What FX conversion needs from svc-ledger: the `postRecipe` door plus reads, never raw `post`. */
+export type ConversionLedger = RecipePoster & Pick<LedgerClient, 'balance' | 'balances' | 'getTxByKey'>;
+
 export interface ConversionServiceDeps {
   sql: Sql;
-  ledger: LedgerClient;
+  ledger: ConversionLedger;
   guards: PayGuards;
   venue: ConversionVenue;
   registries: RegistryReader;
@@ -343,8 +348,8 @@ function receivedQuote(order: VenueOrder): Amount {
 
 /**
  * Fee, spread and the gross floor are already pro-rated by filled/ordered.
- * A fill that still clears the floor is the merchant's. Anything less is
- * booked and then moved to house inventory — the venue legs stay.
+ * A fill that still clears the floor is the merchant's. Anything less settles
+ * straight onto house inventory in one post, without crediting the merchant.
  */
 function splitFill(
   received: Amount,
@@ -590,8 +595,7 @@ export class ConversionService {
     }
     const evidence = await this.lookup(row);
     if (!evidence) this.assertAbsentProven(row, proposal);
-    const applied = await this.deps.sql.begin(async (raw) => {
-      const tx = raw as unknown as Sql;
+    const applied = await this.deps.sql.begin(async (tx) => {
       const locked = await tx<OrderRow[]>`
         SELECT ${tx.unsafe(ORDER_COLS)} FROM pay.conversion_orders
          WHERE id = ${row.id}
@@ -657,16 +661,16 @@ export class ConversionService {
         try {
           const row = await this.orderById(conversionId);
           if (row && row.status !== 'failed' && row.status !== 'expired') continue;
-          await postPayLedger(
-            this.deps.ledger,
-            recipes.fxConversionRelease({
+          await postPayRecipe(this.deps.ledger, {
+            recipe: 'fxConversionRelease',
+            input: {
               conversionId,
               merchantId: merchant.id,
               fromAsset: balance.account.assetId,
-              amount: balance.amount,
+              amount: formatAmount(balance.amount),
               sequence: 0,
-            }),
-          );
+            },
+          });
           await this.audit(row?.id ?? null, 'hold_swept', actor, null, { conversionId, amount: formatAmount(balance.amount) });
           released += 1;
         } catch (error) {
@@ -940,7 +944,7 @@ export class ConversionService {
       try {
         await this.postLateFill(audit.id, row, economics, funding);
       } catch (error) {
-        if (funding === 'merchant' && error instanceof InsufficientFundsError) {
+        if (funding === 'merchant' && refusedWith(error, ['ledger.insufficient_funds'])) {
           funding = 'inventory';
           await this.deps.sql`
             UPDATE pay.conversion_late_fill_books
@@ -1149,8 +1153,7 @@ export class ConversionService {
     failure: string | null,
   ): Promise<Inserted> {
     try {
-      return await this.deps.sql.begin(async (raw) => {
-        const tx = raw as unknown as Sql;
+      return await this.deps.sql.begin(async (tx) => {
         await tx`SELECT pg_advisory_xact_lock(hashtext(${`pay.conversion:${quote.settlement_id}`}))`;
         const taken = await tx<Array<{ request_id: string }>>`
           SELECT request_id FROM pay.conversion_orders WHERE quote_id = ${quote.id}
@@ -1293,20 +1296,23 @@ export class ConversionService {
    * cover it. A timeout that already posted is not a second hold.
    */
   private async ensureHold(row: OrderRow): Promise<OrderRow | null> {
-    const request = recipes.fxConversionHold({
-      conversionId: row.id,
-      merchantId: row.merchant_id,
-      fromAsset: row.from_asset,
-      amount: parseAmount(row.from_amount),
-    });
+    const call = {
+      recipe: 'fxConversionHold' as const,
+      input: {
+        conversionId: row.id,
+        merchantId: row.merchant_id,
+        fromAsset: row.from_asset,
+        amount: formatAmount(parseAmount(row.from_amount)),
+      },
+    };
     try {
-      await postPayLedger(this.deps.ledger, request);
+      await postPayRecipe(this.deps.ledger, call);
       return null;
     } catch (error) {
-      if (error instanceof InsufficientFundsError) {
+      if (refusedWith(error, ['ledger.insufficient_funds'])) {
         return this.mark(row.id, { status: 'failed', failureCode: 'pay.conversion_unfunded' });
       }
-      const posted = await this.deps.ledger.getTxByKey(request.idempotencyKey).catch(() => null);
+      const posted = await this.deps.ledger.getTxByKey(postRecipeRequest(call).request.idempotencyKey).catch(() => null);
       if (posted?.reason === 'pay.conversion.held') return null;
       throw error;
     }
@@ -1454,14 +1460,13 @@ export class ConversionService {
   }
 
   private async book(row: OrderRow, order: VenueOrder): Promise<OrderRow> {
-    return this.deps.sql.begin(async (raw) => {
-      const tx = raw as unknown as Sql;
+    return this.deps.sql.begin(async (tx) => {
       return this.bookIn(tx, row, order);
     });
   }
 
   /** Caller holds the row lock on `sql`. A terminal row is left alone. */
-  private async bookIn(sql: Sql, row: OrderRow, order: VenueOrder): Promise<OrderRow> {
+  private async bookIn(sql: Queryable, row: OrderRow, order: VenueOrder): Promise<OrderRow> {
     const locked = await sql<OrderRow[]>`
       SELECT ${sql.unsafe(ORDER_COLS)} FROM pay.conversion_orders WHERE id = ${row.id} FOR UPDATE
     `;
@@ -1485,7 +1490,7 @@ export class ConversionService {
     return this.mark(fresh.id, { status: 'placed', venueOrderId: order.venueOrderId }, sql);
   }
 
-  private async bookFill(sql: Sql, row: OrderRow, order: VenueOrder): Promise<OrderRow> {
+  private async bookFill(sql: Queryable, row: OrderRow, order: VenueOrder): Promise<OrderRow> {
     let finalOrder = order;
     if (order.remaining > 0n && OPEN_AT_VENUE.has(order.status)) {
       try {
@@ -1523,21 +1528,18 @@ export class ConversionService {
       venueId: row.venue_id,
       fromAsset: row.from_asset,
       toAsset: row.to_asset,
-      fromAmount: filled,
-      toAmount: split.merchant,
-      feeAmount: split.fee,
-      spreadAmount: split.spread,
+      fromAmount: formatAmount(filled),
+      toAmount: formatAmount(split.merchant),
+      feeAmount: formatAmount(split.fee),
+      spreadAmount: formatAmount(split.spread),
     };
-    // Booking and the under-floor reversal stay two posts. The recipe gate
-    // allows a post only when its reason and leg signature match one sampled
-    // recipe. These two reasons (`pay.conversion.booked`, `pay.conversion.reversed`)
-    // are different signatures; one body cannot carry both, and a mashed body
-    // under either reason is refused. The venue legs stay on the first post.
-    await postPayLedger(this.deps.ledger, recipes.fxConversion(ledgerInput));
     const remainder = ordered - filled;
-    if (remainder > 0n) await this.releaseHold(row, remainder, 1);
     if (split.kind === 'reverse') {
-      await postPayLedger(this.deps.ledger, recipes.fxConversionReverse(ledgerInput));
+      // Below-floor fills settle directly from the clearing hold onto house
+      // inventory in one atomic post (`fxConversionReverse`), never crediting
+      // the merchant's spendable target balance or house fees.
+      await postPayRecipe(this.deps.ledger, { recipe: 'fxConversionReverse', input: ledgerInput });
+      if (remainder > 0n) await this.releaseHold(row, remainder, 1);
       return this.mark(
         row.id,
         {
@@ -1550,6 +1552,8 @@ export class ConversionService {
         sql,
       );
     }
+    await postPayRecipe(this.deps.ledger, { recipe: 'fxConversion', input: ledgerInput });
+    if (remainder > 0n) await this.releaseHold(row, remainder, 1);
     // A full fill of the step-rounded venue quantity is filled. Comparing to
     // from_amount reports that dust, which was never sent, as a partial.
     const status = finalOrder.status === 'filled' && finalOrder.remaining === 0n ? 'filled' : 'partially_filled';
@@ -1567,16 +1571,16 @@ export class ConversionService {
 
   private async releaseHold(row: OrderRow, amount: Amount, sequence: number): Promise<void> {
     if (amount <= 0n) return;
-    await postPayLedger(
-      this.deps.ledger,
-      recipes.fxConversionRelease({
+    await postPayRecipe(this.deps.ledger, {
+      recipe: 'fxConversionRelease',
+      input: {
         conversionId: row.id,
         merchantId: row.merchant_id,
         fromAsset: row.from_asset,
-        amount,
+        amount: formatAmount(amount),
         sequence,
-      }),
-    );
+      },
+    });
   }
 
   private async assertInventoryCovered(asset: string): Promise<void> {
@@ -1614,7 +1618,7 @@ export class ConversionService {
       filledTo?: Amount;
       venueOrderId?: string | null;
     },
-    sql: Sql = this.deps.sql,
+    sql: Queryable = this.deps.sql,
   ): Promise<OrderRow> {
     const row = await this.markIf(id, null, patch, sql);
     if (!row) throw new ConversionError('pay.conversion_unavailable', 'SERVICE_UNAVAILABLE');
@@ -1632,7 +1636,7 @@ export class ConversionService {
       filledTo?: Amount;
       venueOrderId?: string | null;
     },
-    sql: Sql = this.deps.sql,
+    sql: Queryable = this.deps.sql,
   ): Promise<OrderRow | null> {
     const rows = onlyStatus
       ? await sql<OrderRow[]>`
@@ -1807,9 +1811,9 @@ export class ConversionService {
     funding: 'merchant' | 'inventory',
   ): Promise<void> {
     const merchantUserId = await this.merchantUser(row.merchant_id);
-    await postPayLedger(
-      this.deps.ledger,
-      recipes.fxConversionLateFill({
+    await postPayRecipe(this.deps.ledger, {
+      recipe: 'fxConversionLateFill',
+      input: {
         auditId,
         conversionId: row.id,
         merchantId: row.merchant_id,
@@ -1817,13 +1821,13 @@ export class ConversionService {
         venueId: row.venue_id,
         fromAsset: row.from_asset,
         toAsset: row.to_asset,
-        fromAmount: economics.filled,
-        toAmount: economics.merchant,
-        feeAmount: economics.fee,
-        spreadAmount: economics.spread,
+        fromAmount: formatAmount(economics.filled),
+        toAmount: formatAmount(economics.merchant),
+        feeAmount: formatAmount(economics.fee),
+        spreadAmount: formatAmount(economics.spread),
         funding,
-      }),
-    );
+      },
+    });
   }
 
   private async finishLateFillBook(
@@ -1837,8 +1841,7 @@ export class ConversionService {
   ): Promise<OrderRow> {
     const status = evidence.status === 'filled' && evidence.remaining === 0n ? 'filled' : 'partially_filled';
     const clearing = await this.deps.ledger.balance(merchantClearing(row.merchant_id, row.from_asset));
-    return this.deps.sql.begin(async (raw) => {
-      const tx = raw as unknown as Sql;
+    return this.deps.sql.begin(async (tx) => {
       const updated = await tx<Array<{ request_id: string }>>`
         UPDATE pay.conversion_late_fill_books
            SET status = 'confirmed', confirmed_by = ${actor}, funding = ${funding}, decided_at = now()
@@ -1899,7 +1902,7 @@ export class ConversionService {
    * closed so the open-ack index can take the booked sentence.
    */
   private async acknowledgeBookedLateFill(
-    tx: Sql,
+    tx: Queryable,
     proposal: { request_id: string; audit_id: string; proposed_by: string },
     actor: string,
     audit: { id: string; conversion_id: string; detail: unknown; created_at: Date },
@@ -2000,8 +2003,7 @@ export class ConversionService {
 
   /** Insert the late-fill audit once. A second sweeper sees the row and does not insert again. */
   private async recordLateFill(row: OrderRow, evidence: VenueOrder, actor: string): Promise<boolean> {
-    return this.deps.sql.begin(async (raw) => {
-      const tx = raw as unknown as Sql;
+    return this.deps.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`pay.conversion.late:${row.id}`}))`;
       const seen = await tx<Array<{ id: string }>>`
         SELECT id FROM pay.conversion_audit

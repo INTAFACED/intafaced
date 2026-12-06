@@ -1,5 +1,6 @@
+import type { Queryable } from '@intafaced/db';
 import { z } from 'zod';
-import { router, scopedProcedure, TRPCError } from '@intafaced/contracts';
+import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
 import { AuthError, assertDelegateCannotGrant } from './auth/auth-service.js';
 import {
@@ -11,9 +12,10 @@ import {
 import { ApiKeyOriginError, bindApiKeyOriginAllowlist, normalizeOrigin } from './auth/auth-service-origin.js';
 import { unbindApiKeyOriginAllowlist } from './auth/unbind-api-key-origin.js';
 import { mintApiKeyWithOriginAllowlist } from './auth/mint-api-key-origin.js';
+import { assertNotOrderKeyOnLegacyDoor } from './auth/api-key-signs-by-default.js';
 import type { ApiKeyMinter } from './auth/mint-api-key-ip.js';
 
-async function currentList(sql: Sql, userId: string, keyId: string): Promise<string[]> {
+async function currentList(sql: Queryable, userId: string, keyId: string): Promise<string[]> {
   const rows = await sql<Array<{ domain_whitelist: string[] | null }>>`
     SELECT domain_whitelist FROM api_keys WHERE id = ${keyId} AND user_id = ${userId} AND revoked = false FOR UPDATE
   `;
@@ -108,6 +110,7 @@ export function createApiKeyOriginRouter(sql: Sql, minter: ApiKeyMinter, gate: A
       .mutation(async ({ ctx, input }) => {
         try {
           assertDelegateCannotGrant(ctx.principal.kid);
+          assertNotOrderKeyOnLegacyDoor(input.scopes);
           return await guardedApiKeyAction(gate, ctx.principal, input.factorProof, { action: 'create', scopes: input.scopes }, (scope) =>
             mintApiKeyWithOriginAllowlist(scope, scope.tx, {
               userId: ctx.principal.userId,

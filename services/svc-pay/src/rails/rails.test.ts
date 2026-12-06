@@ -247,6 +247,51 @@ describe('crypto-native — finality is the whole rail', () => {
     expect(localChain.outboundTransfers()).toHaveLength(0);
   });
 
+  it('still refuses to refund a two-payer payment when bound to both captured txHashes', async () => {
+    const address = await localChain.acceptanceAddress('p-fin-1', 'USDT');
+    localChain.creditAnother({ address, assetId: 'USDT', amount: amt('60'), from: '0xalice', confirmations: 12, txHash: '0x60' });
+    localChain.creditAnother({ address, assetId: 'USDT', amount: amt('40'), from: '0xbob', confirmations: 12, txHash: '0x40' });
+    const auth = await adapter.authorize(intent());
+    await adapter.capture(auth.railRef, { authorized: auth.amount });
+
+    expect((await adapter.refund(auth.railRef, amt('10'), { capturedTxHashes: ['0x60', '0x40'] })).failureCode).toBe(
+      'refund.destination_ambiguous',
+    );
+    expect(localChain.outboundTransfers()).toHaveLength(0);
+  });
+
+  it('ignores later dust from a second address when bound to captured txHashes (#12416)', async () => {
+    const address = await localChain.acceptanceAddress('p-fin-1', 'USDT');
+    localChain.creditAnother({ address, assetId: 'USDT', amount: amt('60'), from: '0xbuyer', confirmations: 12, txHash: '0x60' });
+    localChain.creditAnother({ address, assetId: 'USDT', amount: amt('40'), from: '0xbuyer', confirmations: 12, txHash: '0x40' });
+    const auth = await adapter.authorize(intent());
+    await adapter.capture(auth.railRef, { authorized: auth.amount });
+
+    localChain.creditAnother({
+      address,
+      assetId: 'USDT',
+      amount: amt('0.000001'),
+      from: '0xstranger',
+      confirmations: 12,
+      txHash: '0xdust',
+    });
+
+    const refunded = await adapter.refund(auth.railRef, amt('100'), { refundId: 'rf-dust', capturedTxHashes: ['0x60', '0x40'] });
+    expect(refunded.ok).toBe(true);
+    expect(localChain.outboundTransfers()).toHaveLength(1);
+    expect(localChain.outboundTransfers()[0]).toMatchObject({ to: '0xbuyer', assetId: 'USDT', amount: amt('100') });
+  });
+
+  it('refuses when a captured transfer hash is missing instead of sending to an unrelated sender', async () => {
+    const address = await localChain.acceptanceAddress('p-fin-1', 'USDT');
+    localChain.credit({ address, assetId: 'USDT', amount: amt('100'), from: '0xstranger', confirmations: 12, txHash: '0xold' });
+
+    const refused = await adapter.refund(address, amt('100'), { refundId: 'rf-missing', capturedTxHashes: ['0xbuyerTx'] });
+    expect(refused.ok).toBe(false);
+    expect(refused.failureCode).toBe('rail.unknown_reference');
+    expect(localChain.outboundTransfers()).toHaveLength(0);
+  });
+
   it('fails when the payer sent the wrong token to the right address', async () => {
     const address = await localChain.acceptanceAddress('p-fin-1', 'USDT');
     localChain.credit({ address, assetId: 'USDC', amount: amt('100'), from: '0xbuyer', confirmations: 12 });
@@ -511,6 +556,7 @@ describe('rail registry', () => {
     const readOnly = {
       id: 'read-only',
       capabilities: ['authorize'] as const,
+      mode: cardAdapter.mode,
       health: () => ({ healthy: true, latencyMs: 1, lastUpdate: new Date() }),
       authorize: cardAdapter.authorize.bind(cardAdapter),
       capture: cardAdapter.capture.bind(cardAdapter),

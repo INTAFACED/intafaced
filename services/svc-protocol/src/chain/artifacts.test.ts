@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import type { AbiParameter } from 'viem';
 import { loadArtifact } from './artifacts.js';
 import { accountFactoryAbi, erc20ReadAbi, smartAccountAbi, tokenFactoryAbi } from './abi.js';
 import { factoryAbi, poolAbi } from '../amm/abi.js';
-// eslint-disable-next-line -- .mjs helper shared with scripts/compile-contracts.mjs; there is no .d.ts and none is wanted
-import { collectSources, computeSourceHash, SUITES, suiteSources } from '../../scripts/contract-sources.mjs';
+// A .mjs helper shared with scripts/compile-contracts.mjs; there is no .d.ts and none is wanted.
+import { collectSources, computeSourceHash, SUITES, suiteSourceHash, suiteSources } from '../../scripts/contract-sources.mjs';
 
 /**
  * THE COMMITTED BYTECODE IS THE BYTECODE THIS SOURCE PRODUCES — and the ABI
@@ -665,5 +666,47 @@ describe('committed claim-link escrow artefacts match the Solidity in this tree 
       expect(names, `ClaimLinkEscrow must not expose ${forbidden}()`).not.toContain(forbidden);
     for (const required of ['create', 'claim', 'clawback', 'links', 'openAmount', 'minExpirySeconds', 'maxExpirySeconds'])
       expect(names).toContain(required);
+  });
+});
+
+describe('committed post-quantum account artefacts match the Solidity in this tree (J-wallet-27)', () => {
+  const pq = (SUITES as Suite[]).find((s) => s.name === 'pq-account')!;
+
+  it('records the sourceHash of the suite as it is compiled: Cancun, through the IR', () => {
+    for (const name of ['PqAccount', 'PqAccountFactory', 'PqSignatureVerifier', 'TestCoreWriter'] as const) {
+      const artefact = loadArtifact(name);
+      expect(artefact.sourceHash).toBe(suiteSourceHash(pq, collectSources()));
+      expect(artefact.evmVersion).toBe('cancun');
+    }
+  });
+
+  it('keeps every other suite’s hash as it was: their settings are not part of this suite’s', () => {
+    const accounts = (SUITES as Suite[]).find((s) => s.name === 'accounts')!;
+    expect(suiteSourceHash(accounts, collectSources())).toBe(computeSourceHash(suiteSources(accounts, collectSources())));
+  });
+});
+
+describe('the committed post-quantum account can approve a trading key, and only that (J-wallet-27 #4)', () => {
+  // Read from the committed file itself, so the check holds whatever names the artefact list carries.
+  const committed = (name: string) =>
+    JSON.parse(readFileSync(new URL(`../../contracts/out/${name}.json`, import.meta.url), 'utf8')) as {
+      abi: { type: string; name?: string; inputs?: { type: string }[]; stateMutability?: string }[];
+    };
+
+  it('takes a trading key, its name, a deadline, which passkey signed and the post-quantum signature; it pays nothing out', () => {
+    const abi = committed('PqAccount').abi;
+    const approve = abi.find((e) => e.type === 'function' && e.name === 'approveTradingKey');
+    expect(approve?.inputs?.map((i) => i.type)).toEqual(['address', 'string', 'uint256', 'bool', 'bytes']);
+    expect(approve?.stateMutability).toBe('nonpayable');
+    const writes = abi.filter((e) => e.type === 'function' && !['view', 'pure'].includes(e.stateMutability ?? ''));
+    expect(writes.map((e) => e.name)).toEqual(['approveTradingKey']);
+  });
+
+  it('is made with the factory’s one signature checker, which nobody can swap afterwards', () => {
+    const ctor = committed('PqAccount').abi.find((e) => e.type === 'constructor');
+    expect(ctor?.inputs?.map((i) => i.type)).toEqual(['address', 'bytes32', 'bytes32', 'address']);
+    const factory = committed('PqAccountFactory').abi;
+    expect(factory.find((e) => e.type === 'constructor')?.inputs?.map((i) => i.type)).toEqual(['address']);
+    expect(factory.some((e) => e.type === 'function' && e.name === 'made')).toBe(true);
   });
 });

@@ -18,12 +18,16 @@ import {
   SECURITY_LOCK_UNLOCK_STEP_UP_SCOPE,
 } from './identity.js';
 import { RECOVERY_KEY_STEP_UP_PURPOSE, RECOVERY_KEY_STEP_UP_SCOPE } from './identity-recovery.js';
+import { DEVICE_KEY_STEP_UP_PURPOSE, DEVICE_KEY_STEP_UP_SCOPE } from './device-signature.js';
 
 /** How long the user has to answer the passkey or authenticator after begin. */
 export const CUSTOMER_STEP_UP_CHALLENGE_TTL_SECONDS = 120;
 
 const AMOUNT_RE = /^\d+(\.\d{1,18})?$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** An instant as `Date.prototype.toISOString` writes it, the one form svc-bank hashes a statement period in. */
+const isoInstant = (value: string) =>
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) && new Date(value).toISOString() === value;
 
 /** A send's note as svc-bank `plainNote` keeps it: trimmed, not blank, plain text up to 140 characters. */
 const sendNote = (value: string) =>
@@ -157,6 +161,113 @@ export const CUSTOMER_STEP_UP_DOORS: readonly CustomerStepUpDoor[] = [
     fixed: {},
   },
   {
+    scope: 'bank.step_up.businessTeam.propose',
+    purpose: 'businessTeam.propose',
+    clientFields: ['accountId', 'paymentId', 'payee', 'paymentType', 'amount'],
+    amountField: 'amount',
+    targetField: 'payee',
+    targetRequired: true,
+    emptyOk: [],
+    decimalFields: ['amount'],
+    fixed: {},
+  },
+  {
+    scope: 'bank.step_up.businessTeam.approve',
+    purpose: 'businessTeam.approve',
+    clientFields: ['paymentId'],
+    targetField: 'paymentId',
+    targetRequired: true,
+    emptyOk: [],
+    decimalFields: [],
+    fixed: {},
+  },
+  {
+    scope: 'bank.step_up.businessTeam.invite',
+    purpose: 'businessTeam.invite',
+    clientFields: ['accountId', 'inviteId', 'email', 'role', 'roleId'],
+    targetField: 'inviteId',
+    targetRequired: true,
+    // A link invite has no email; an invite carries a built-in role or a custom one, never both.
+    emptyOk: ['email', 'role', 'roleId'],
+    decimalFields: [],
+    fixed: {},
+  },
+  {
+    scope: 'bank.step_up.businessTeam.acceptInvite',
+    purpose: 'businessTeam.acceptInvite',
+    // The sha256 (hex) of the link's secret: the secret itself never leaves the person's device for identity.
+    clientFields: ['tokenHash'],
+    targetField: 'tokenHash',
+    targetRequired: true,
+    emptyOk: [],
+    decimalFields: [],
+    fixed: {},
+    shapes: { tokenHash: (v: string) => /^[0-9a-f]{64}$/.test(v) },
+  },
+  {
+    scope: 'bank.step_up.businessTeam.assignRole',
+    purpose: 'businessTeam.assignRole',
+    clientFields: ['accountId', 'userId', 'roleId'],
+    targetField: 'userId',
+    targetRequired: true,
+    // An empty roleId takes the custom role away.
+    emptyOk: ['roleId'],
+    decimalFields: [],
+    fixed: {},
+  },
+  {
+    scope: 'bank.step_up.businessBills.pay',
+    purpose: 'businessBills.pay',
+    clientFields: ['billId', 'paymentId', 'scheduledFor'],
+    targetField: 'paymentId',
+    targetRequired: true,
+    // A payment made now has no day.
+    emptyOk: ['scheduledFor'],
+    decimalFields: [],
+    fixed: {},
+  },
+  {
+    scope: 'bank.step_up.businessPayouts.confirmRun',
+    purpose: 'businessPayouts.confirmRun',
+    clientFields: ['runId'],
+    targetField: 'runId',
+    targetRequired: true,
+    emptyOk: [],
+    decimalFields: [],
+    fixed: {},
+  },
+  {
+    scope: 'bank.step_up.businessPayouts.payBatch',
+    purpose: 'businessPayouts.payBatch',
+    clientFields: ['accountId', 'batchId'],
+    targetField: 'batchId',
+    targetRequired: true,
+    emptyOk: [],
+    decimalFields: [],
+    fixed: {},
+  },
+  {
+    scope: 'bank.step_up.businessCards.approveAndPay',
+    purpose: 'businessCards.approveAndPay',
+    clientFields: ['claimId'],
+    targetField: 'claimId',
+    targetRequired: true,
+    emptyOk: [],
+    decimalFields: [],
+    fixed: {},
+  },
+  {
+    scope: 'bank.step_up.businessBooks.exportStatement',
+    purpose: 'businessBooks.exportStatement',
+    clientFields: ['accountId', 'exportId', 'from', 'to'],
+    targetField: 'accountId',
+    targetRequired: true,
+    emptyOk: [],
+    decimalFields: [],
+    fixed: {},
+    shapes: { accountId: (v) => UUID_RE.test(v), exportId: (v) => UUID_RE.test(v), from: isoInstant, to: isoInstant },
+  },
+  {
     scope: 'bank.step_up.business.setMemberRole',
     purpose: 'business.setMemberRole',
     clientFields: ['accountId', 'userId', 'role', 'requestId'],
@@ -273,6 +384,19 @@ export const CUSTOMER_STEP_UP_DOORS: readonly CustomerStepUpDoor[] = [
     fixed: {},
   },
 
+  {
+    // A move in to the trading account (J-derivatives-25 #2): the partner sends this amount to the person's own wallet.
+    scope: 'bank.step_up.ownMoves.toWallet',
+    purpose: 'ownMoves.toWallet',
+    clientFields: ['moveId', 'assetId', 'amount', 'wallet'],
+    amountField: 'amount',
+    targetField: 'wallet',
+    targetRequired: true,
+    emptyOk: [],
+    decimalFields: ['amount'],
+    fixed: {},
+    shapes: { moveId: (v) => UUID_RE.test(v), wallet: (v) => /^0x[0-9a-f]{40}$/.test(v) },
+  },
   {
     scope: 'bank.step_up.ramps.offramp',
     purpose: 'ramps.offramp',
@@ -442,6 +566,16 @@ export const CUSTOMER_STEP_UP_DOORS: readonly CustomerStepUpDoor[] = [
     fixed: {},
   },
   {
+    scope: 'pay.step_up.receivingWallet.save',
+    purpose: 'receivingWallet.save',
+    clientFields: ['merchantId', 'family', 'extendedPublicKey'],
+    targetField: 'extendedPublicKey',
+    targetRequired: true,
+    emptyOk: [],
+    decimalFields: [],
+    fixed: {},
+  },
+  {
     scope: 'bank.step_up.bills.pay',
     purpose: 'bills.pay',
     clientFields: ['idempotencyKey', 'billerId', 'reference', 'fromSpaceId', 'assetId', 'amount'],
@@ -532,7 +666,7 @@ export const CUSTOMER_STEP_UP_DOORS: readonly CustomerStepUpDoor[] = [
     clientFields: ['label', 'clientRequestId'],
     targetField: 'clientRequestId',
     targetRequired: true,
-    emptyOk: [],
+    emptyOk: ['label'],
     decimalFields: [],
     fixed: {},
   },
@@ -572,6 +706,16 @@ export const CUSTOMER_STEP_UP_DOORS: readonly CustomerStepUpDoor[] = [
     scope: 'identity.step_up.passkey_second_step',
     purpose: 'account.passkey.secondStep',
     clientFields: ['on', 'clientRequestId'],
+    targetField: 'clientRequestId',
+    targetRequired: true,
+    emptyOk: [],
+    decimalFields: [],
+    fixed: {},
+  },
+  {
+    scope: 'identity.step_up.totp_add',
+    purpose: 'account.totp.add',
+    clientFields: ['clientRequestId'],
     targetField: 'clientRequestId',
     targetRequired: true,
     emptyOk: [],
@@ -698,6 +842,17 @@ export const CUSTOMER_STEP_UP_DOORS: readonly CustomerStepUpDoor[] = [
     emptyOk: [],
     decimalFields: [],
     fixed: {},
+  },
+  {
+    scope: DEVICE_KEY_STEP_UP_SCOPE,
+    purpose: DEVICE_KEY_STEP_UP_PURPOSE,
+    clientFields: ['fingerprint', 'clientRequestId'],
+    targetField: 'fingerprint',
+    targetRequired: true,
+    emptyOk: [],
+    decimalFields: [],
+    fixed: {},
+    shapes: { fingerprint: (value) => /^[0-9a-f]{64}$/.test(value) },
   },
   {
     scope: 'identity.step_up.sub_account_delete',

@@ -9,9 +9,7 @@ import type { Amount } from '@intafaced/ledger-client/money';
 /**
  * THE ADAPTER SPLIT — §27's three classes, and why they are three.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * THE SPLIT IS A CREDENTIAL BOUNDARY, NOT A FILING SYSTEM
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `MarketDataAdapter` needs NO credentials. Every venue publishes its book, its
  * trades and its funding rate to anyone. So a market-data adapter can be built,
@@ -29,9 +27,7 @@ import type { Amount } from '@intafaced/ledger-client/money';
  * interfaces means a registry can say, per venue, exactly which halves exist,
  * and a caller that wants to trade has to ask for the half that needs a key.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WS-FIRST IS IN THE SHAPE, NOT IN A COMMENT
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `MarketDataAdapter` has no `pollBook()`. It has `snapshotBook()` — used ONCE
  * to seed, and again after a gap — and `streamBook()`, which yields deltas.
@@ -66,9 +62,7 @@ export interface VenueDescriptor {
   readonly sequencedDepth: boolean;
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // MARKET DATA — public, no credentials
-// ════════════════════════════════════════════════════════════════════════════
 
 /**
  * A live depth subscription.
@@ -119,7 +113,7 @@ export interface MarketDataAdapter {
    * made (§27:760). Measurement, window and the meaning of `null` are all
    * defined in `latency.ts` — read that before consuming this.
    *
-   * ── Why this is on the adapter, and why it is optional ──────────────────
+   * ── Why this is on the adapter, and why it is optional
    *
    * §27 wants "every adapter continuously scored". An adapter is the only thing
    * that knows how long its own calls took, so the score has to be readable
@@ -168,9 +162,7 @@ export interface MarketDataAdapter {
   streamLatencyGrade?(now?: Date): WsLatencyGrade;
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // TRADING — credentials required, and the requirement is enforced
-// ════════════════════════════════════════════════════════════════════════════
 
 /** History search around a conversion claim. Times are unix milliseconds. */
 export interface ClosedOrderWindow {
@@ -232,9 +224,7 @@ export interface AccountAdapter {
   transferRails(asset: string): Promise<TransferRail[]>;
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // CREDENTIALS
-// ════════════════════════════════════════════════════════════════════════════
 
 /**
  * A scope we are willing to hold a key for.
@@ -281,7 +271,7 @@ function scopeMovesFunds(scope: string): boolean {
  */
 export function assertTradeOnly(credentials: VenueCredentials): void {
   const scopes = credentials.scopes;
-  const blank = scopes.length === 0 || scopes.every((scope) => foldedScope(scope) === '');
+  const blank = scopes.every((scope) => foldedScope(scope) === '');
   if (blank) {
     throw new VenueCredentialScopeError(
       credentials.venueId,

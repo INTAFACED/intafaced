@@ -24,14 +24,17 @@
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { transaction } from '@intafaced/db';
+import type { CustomerStepUpBeginInput, CustomerStepUpBindFailure } from '@intafaced/contracts';
+import { SAME_PERSON_APPROVAL_TTL_SECONDS, samePersonTargetService } from '@intafaced/contracts/action-approval';
+import { CUSTOMER_STEP_UP_CHALLENGE_TTL_SECONDS, bindCustomerStepUp } from '@intafaced/contracts/customer-step-up';
 import {
-  CUSTOMER_STEP_UP_CHALLENGE_TTL_SECONDS,
-  SAME_PERSON_APPROVAL_TTL_SECONDS,
-  bindCustomerStepUp,
-  samePersonTargetService,
-  type CustomerStepUpBeginInput,
-  type CustomerStepUpBindFailure,
-} from '@intafaced/contracts';
+  deviceApprovalMessage,
+  isDeviceSignedScope,
+  type DeviceApproval,
+  type DeviceSigningState,
+} from '@intafaced/contracts/device-signature';
+import { liveDeviceKeyOfSession, type LiveDeviceKey } from './live-device-key.js';
+import { verifyHybrid } from './hybrid-signature.js';
 import { newApprovalIds } from './action-approval-store.js';
 import { AuthError, type AuthService } from './auth-service.js';
 import { SqlCustomerStepUpStore, type CustomerStepUpRow } from './customer-step-up-store.js';
@@ -43,7 +46,13 @@ export const CUSTOMER_STEP_UP_BEGIN_MAX = 8;
 /** Ten minutes, the same window as the MFA guess budget, counted separately from it. */
 export const CUSTOMER_STEP_UP_BEGIN_WINDOW_SECONDS = 600;
 
-export type StepUpErrorCode = CustomerStepUpBindFailure | 'step_up.expired' | 'step_up.not_found' | 'step_up.session_mismatch';
+export type StepUpErrorCode =
+  | CustomerStepUpBindFailure
+  | 'step_up.expired'
+  | 'step_up.not_found'
+  | 'step_up.session_mismatch'
+  | 'step_up.device_signature_required'
+  | 'step_up.device_signature_invalid';
 
 export class StepUpError extends Error {
   constructor(
@@ -67,6 +76,9 @@ const STEP_UP_COPY: Readonly<Record<StepUpErrorCode, string>> = {
   'step_up.expired': 'This confirmation timed out. Start again.',
   'step_up.not_found': 'This confirmation is no longer valid. Start again.',
   'step_up.session_mismatch': 'This confirmation was started in another session. Start again.',
+  'step_up.device_signature_required':
+    'This device holds a signing key, so this confirmation must be signed by it. Confirm again in the browser that made the key.',
+  'step_up.device_signature_invalid': 'This device’s signature on the confirmation did not verify. Nothing was approved.',
 };
 
 export type StepUpBeginResult = {
@@ -78,6 +90,10 @@ export type StepUpBeginResult = {
   readonly target: string | null;
   readonly totp: boolean;
   readonly webauthn: AuthenticationOptionsJSON | null;
+  /** Whether this device's hybrid key must sign the step-up, and with which key. */
+  readonly device: DeviceSigningState;
+  /** The payload hash the device signs, the one the consuming service recomputes. */
+  readonly payloadHash: string;
 };
 
 export type StepUpCompleteResult = {
@@ -146,6 +162,7 @@ export class CustomerStepUpService {
     );
 
     const webauthn = webauthnChallenge === null ? null : this.auth.passkeyOptions(material.credentials, webauthnChallenge);
+    const key = await this.deviceKeyFor(row.scope, principal);
     return {
       challengeId,
       expiresAt: row.expiresAt.toISOString(),
@@ -155,6 +172,8 @@ export class CustomerStepUpService {
       target: row.target,
       totp: material.totp,
       webauthn,
+      device: key ? { required: true, keyId: key.id, alg: key.alg } : { required: false },
+      payloadHash: row.payloadHash,
     };
   }
 
@@ -165,9 +184,12 @@ export class CustomerStepUpService {
       readonly totpCode?: string;
       readonly recoveryCode?: string;
       readonly webauthn?: AuthenticationResponseJSON;
+      readonly deviceApproval?: DeviceApproval;
     },
   ): Promise<StepUpCompleteResult> {
     const preview = await this.preview(input.challengeId, principal);
+    const deviceKey = await this.deviceKeyFor(preview.scope, principal);
+    if (deviceKey) this.assertDeviceSigned(deviceKey, preview, input.deviceApproval);
     if (input.webauthn && !preview.webauthnChallenge) {
       throw new AuthError('Invalid two-factor assertion', 'auth.webauthn_invalid');
     }
@@ -198,6 +220,15 @@ export class CustomerStepUpService {
         if (row.expiresAt.getTime() <= now.getTime()) {
           await this.store.markExpired(row.challengeId, tx);
           refuse('step_up.expired');
+        }
+        const keyNow = await this.deviceKeyFor(row.scope, principal, tx);
+        if (keyNow?.id !== deviceKey?.id) refuse('step_up.device_signature_required');
+        if (keyNow && input.deviceApproval) {
+          await tx`
+            UPDATE customer_step_ups
+               SET device_key_id = ${keyNow.id}, device_signature_alg = ${input.deviceApproval.signature.alg},
+                   device_signature = ${tx.json({ ...input.deviceApproval.signature })}
+             WHERE challenge_id = ${row.challengeId}`;
         }
         await tx`
           INSERT INTO action_approvals (
@@ -240,6 +271,29 @@ export class CustomerStepUpService {
       amount: minted.amount,
       target: minted.target,
     };
+  }
+
+  /** The live key of this session's device, for a scope a device signs; null for any other scope or a device with none. */
+  private async deviceKeyFor(
+    scope: string,
+    principal: { readonly userId: string; readonly sessionId: string },
+    q: Parameters<typeof liveDeviceKeyOfSession>[0] = this.sql,
+  ): Promise<LiveDeviceKey | null> {
+    if (!isDeviceSignedScope(scope)) return null;
+    return liveDeviceKeyOfSession(q, { userId: principal.userId, sessionId: principal.sessionId, now: this.clock() });
+  }
+
+  /** Both halves of this device's signature over this step-up's exact payload, by this device's own key. */
+  private assertDeviceSigned(key: LiveDeviceKey, row: CustomerStepUpRow, approval: DeviceApproval | undefined): void {
+    if (!approval) refuse('step_up.device_signature_required');
+    if (approval.keyId.toLowerCase() !== key.id.toLowerCase()) refuse('step_up.device_signature_invalid');
+    const message = deviceApprovalMessage({
+      keyId: key.id,
+      challengeId: row.challengeId,
+      scope: row.scope,
+      payloadHash: row.payloadHash,
+    });
+    if (!verifyHybrid(key.publicKey, message, approval.signature)) refuse('step_up.device_signature_invalid');
   }
 
   /** Read the pending row before the factor check so a mismatch does not burn a code. */

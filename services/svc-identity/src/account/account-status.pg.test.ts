@@ -98,7 +98,7 @@ if (!(await postgresAvailable(TEST_URL))) {
       });
     });
 
-    it("the owner's freeze: frozen by you, blocks only a new API key, and lifts after the published wait", async () => {
+    it("the owner's freeze: frozen by you, blocks a new API key and every trade INTAFACED places, and lifts after the published wait", async () => {
       const userId = await person();
       const done = await auth.selfFreeze({
         userId,
@@ -113,13 +113,16 @@ if (!(await postgresAvailable(TEST_URL))) {
           kind: 'self_freeze',
           reasonCode: 'compromise',
           since: done.since.toISOString(),
-          blocks: ['create_api_key'],
+          blocks: ['create_api_key', 'trade'],
           lift: { by: 'owner_after_wait', availableAt: new Date(done.since.getTime() + 3600_000).toISOString() },
           capability: null,
           owner: null,
         },
       ]);
-      expect(status.cannot).toEqual([{ action: 'create_api_key', kind: 'self_freeze' }]);
+      expect(status.cannot).toEqual([
+        { action: 'trade', kind: 'self_freeze' },
+        { action: 'create_api_key', kind: 'self_freeze' },
+      ]);
       expect(status.canStill).toContain('sign_in');
       // With no wait published, the lift time is unknown and the page says a lift refuses.
       const unpublished = accountStatusSchema.parse(await new AccountStatusDesk(db.sql, undefined, REASONS, LEVELS).read(userId, 'staff'));
@@ -214,28 +217,47 @@ if (!(await postgresAvailable(TEST_URL))) {
       expect(status).toMatchObject({
         state: 'restricted',
         reasonCode: null,
-        cannot: [{ action: 'request_level_with_switched_off_capability', kind: 'capability_off' }],
+        cannot: [
+          { action: 'trade', kind: 'capability_off' },
+          { action: 'request_level_with_switched_off_capability', kind: 'capability_off' },
+        ],
       });
+      expect(status.canStill).not.toContain('trade');
       expect(status.canStill).not.toContain('request_level_with_switched_off_capability');
-      // Trading crypto is granted by full, so a request for full is refused; custody of crypto is on no level, so it blocks
-      // nothing (`assertRequestable` reads only the requested level's own list).
+      // Trading crypto is granted by full and read by svc-trade, so it blocks trading and a request for full; custody
+      // of crypto is on no level and custody is off at launch, so it blocks nothing.
       expect(status.restrictions.map((r) => [r.kind, r.capability, r.owner, r.blocks, r.lift])).toEqual([
         ['capability_off', 'custody_crypto', { code: 'no_longer_listed', text: null, guidance: null }, [], { by: 'none' }],
         [
           'capability_off',
           'trade_crypto',
           { code: 'compliance_hold', text: 'TEST: switched off after a review.', guidance: 'TEST: ask Support.' },
-          ['request_level_with_switched_off_capability'],
+          ['trade', 'request_level_with_switched_off_capability'],
           { by: 'none' },
         ],
       ]);
       expect(status.restrictions.every((r) => r.since !== null)).toBe(true);
-      // With no level map published, no request is refused for it: the account reads active, the switch-off still listed,
-      // and asking for a level is something it can still do.
+      // With no level map published, no level request is refused, but trade_crypto still blocks trading in svc-trade;
+      // an unmapped custody_crypto switch-off alone leaves the account active.
       const unmapped = accountStatusSchema.parse(await new AccountStatusDesk(db.sql, 3600, REASONS, new Map()).read(userId, 'staff'));
-      expect(unmapped).toMatchObject({ state: 'active', cannot: [] });
-      expect(unmapped.restrictions.map((r) => r.blocks)).toEqual([[], []]);
+      expect(unmapped).toMatchObject({
+        state: 'restricted',
+        cannot: [{ action: 'trade', kind: 'capability_off' }],
+      });
+      expect(unmapped.restrictions.map((r) => r.blocks)).toEqual([[], ['trade']]);
       expect(unmapped.canStill).toContain('request_level_with_switched_off_capability');
+
+      // A switched-off transfer capability blocks withdrawals/transfers too.
+      const transferUser = await person();
+      await db.sql`
+        INSERT INTO kyc_capabilities (user_id, capability, state, decided_by, reason_code)
+        VALUES (${transferUser}, 'transfer_crypto', 'inactive', 'reviewer', 'compliance_hold')`;
+      const transferStatus = await read(transferUser);
+      expect(transferStatus).toMatchObject({
+        state: 'restricted',
+        cannot: [{ action: 'withdraw_to_address', kind: 'capability_off' }],
+      });
+      expect(transferStatus.restrictions[0]?.blocks).toEqual(['withdraw_to_address']);
     });
 
     it('a closed account names the closure code staff recorded', async () => {
@@ -262,6 +284,31 @@ if (!(await postgresAvailable(TEST_URL))) {
       expect(await desk.read('00000000-0000-4000-8000-000000000000', 'staff')).toBeNull();
     });
 
+    it('a staff close with a grace date reads closed, with its date and code, and stops only trading (J-identity-14 #1)', async () => {
+      const userId = await person();
+      await db.sql`UPDATE users SET closed_reason = 'other', close_grace_until = now() + interval '14 days' WHERE id = ${userId}`;
+      const grace = (await db.sql<Array<{ grace: Date }>>`SELECT close_grace_until AS grace FROM users WHERE id = ${userId}`)[0]!.grace;
+      const own = accountStatusSchema.parse(await desk.read(userId, 'owner'));
+      expect(own).toMatchObject({ state: 'closed', reasonCode: 'other', cannot: [{ action: 'trade', kind: 'closed' }] });
+      expect(own.restrictions).toEqual([
+        {
+          kind: 'closed',
+          reasonCode: 'other',
+          since: null,
+          blocks: ['trade'],
+          lift: { by: 'staff' },
+          capability: null,
+          owner: null,
+          graceUntil: grace.toISOString(),
+        },
+      ]);
+      expect(own.canStill).toEqual(expect.arrayContaining(['sign_in', 'withdraw_to_address', 'add_withdrawal_address']));
+      // A fraud finding is never tipped off to the owner, in grace or after.
+      await db.sql`UPDATE users SET closed_reason = 'fraud' WHERE id = ${userId}`;
+      expect(await desk.read(userId, 'owner')).toMatchObject({ state: 'closed', reasonCode: null });
+      expect(await desk.read(userId, 'staff')).toMatchObject({ state: 'closed', reasonCode: 'fraud' });
+    });
+
     it('`mine` reads only the caller; `of` is for admin:read', async () => {
       const userId = await person();
       const other = await person();
@@ -272,7 +319,7 @@ if (!(await postgresAvailable(TEST_URL))) {
           service: null,
           region: 'DE',
           requestId: 'req-status',
-        } as unknown as Context);
+        } as Context);
       expect((await caller(['identity:read']).accountStatus.mine()).state).toBe('active');
       await expect(caller(['identity:read']).accountStatus.of({ userId: other })).rejects.toMatchObject({ code: 'FORBIDDEN' });
       expect((await caller(['admin:read']).accountStatus.of({ userId: other })).state).toBe('frozen');
@@ -285,7 +332,7 @@ if (!(await postgresAvailable(TEST_URL))) {
           service,
           region: 'DE',
           requestId: 'req-status',
-        } as unknown as Context);
+        } as Context);
       await expect(as({ kid: 'key-1' }).accountStatus.of({ userId: other })).rejects.toMatchObject({ code: 'FORBIDDEN' });
       await expect(as({ sub_account: 'sub-1' }).accountStatus.of({ userId: other })).rejects.toMatchObject({ code: 'FORBIDDEN' });
       await expect(as({}, 'svc-ops').accountStatus.of({ userId: other })).rejects.toMatchObject({ code: 'FORBIDDEN' });

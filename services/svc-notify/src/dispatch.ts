@@ -161,10 +161,13 @@ export class NotificationDispatcher {
    * J-agents-02 #6). Like a critical message, such a channel gets a row even when it could not be used, so the person
    * sees what happened to what they asked for: `channel.not_configured` when the platform has no sender for it (the
    * binding cause: no address would have been sent to either), else `channel.no_target` or `channel.target_unverified`.
+   *
+   * `only`: the asked channels are the whole out-of-app choice (an alert's own channels, J-charts-desk-10). A channel not asked for
+   * is not tried and gets no row, even where the person has a confirmed address for it.
    */
   async dispatch(
     notification: Notification,
-    opts: { outOfApp?: boolean; asked?: readonly OutOfAppChannel[] } = {},
+    opts: { outOfApp?: boolean; asked?: readonly OutOfAppChannel[]; only?: boolean } = {},
   ): Promise<DispatchReport> {
     return withNotifySpan(
       'notify.dispatch',
@@ -200,6 +203,7 @@ export class NotificationDispatcher {
         }
 
         for (const channel of OUT_OF_APP_CHANNELS) {
+          if (opts.only && !asked.has(channel)) continue;
           const target = byChannel.get(channel);
 
           if (!this.options.outOfAppEnabled || ownerDisabled.has(channel)) {
@@ -337,7 +341,7 @@ export class NotificationDispatcher {
    *
    * The hold already passed topic choice and the quiet-hour gate. This does not
    * call `planOutOfApp` again — a second pass would see the open hold and wait
-   * forever. Channel mute and the out-of-app switch are checked again, then the
+   * forever. Recipient quarantine, channel mute and the out-of-app switch are checked again, then the
    * same claim, send and settle as `attempt` runs. The delivery claim is unique
    * per notification and channel, so a crash after send and before the hold is
    * marked comes back as `already_accepted` and does not send twice.
@@ -359,6 +363,11 @@ export class NotificationDispatcher {
       const unverified = new Set(await this.targets.unverifiedChannels(notification.userId));
       const code = unverified.has(channel) ? 'channel.target_unverified' : 'channel.no_target';
       return this.refuse(notification, channel, code);
+    }
+
+    if (this.options.recipientHealth && notification.severity !== 'critical') {
+      const q = await this.options.recipientHealth.quarantineOf(notification.userId, channel, target.address).catch(() => null);
+      if (q) return this.refuse(notification, channel, 'channel.recipient_quarantined', q.reason);
     }
 
     if (this.options.mutePrefsOf) {

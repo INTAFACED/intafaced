@@ -10,11 +10,12 @@
  *   (a percentage point), before it is shown or drawn; the drawn value is the shown value.
  */
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
+import { chartValue } from '../../../shared/chart-value';
 import { fractionDigits } from '../../../data/decimal';
 import type { Candle, Loadable } from '../../../data/types';
 import { toSeconds } from '../../trade/chart/chart-data';
 import type { ChartInterval } from '../../trade/chart/candles';
-import { RATING_SIGNALS, type PaletteToken } from './catalogue';
+import { RATING_SIGNALS, weightKey, type PaletteToken } from './catalogue';
 import {
   DAY_MS,
   bollinger,
@@ -142,7 +143,7 @@ export interface StudyContext {
 }
 
 /** The oscillators (RSI, Stochastic, the rating's score) are percentage points: two decimals, whatever the tick. */
-export const PERCENT_DIGITS = 2;
+const PERCENT_DIGITS = 2;
 const MAX_PERIOD = 1000;
 const PRICE_WORD = /^\d+(\.\d+)?$/;
 
@@ -162,7 +163,7 @@ export const readValue = (text: string | undefined): number | null => {
 };
 
 /** A rating weight: a decimal of zero or more. Blank or anything else is no weight. */
-export const readWeight = (text: string | undefined): number | null => {
+const readWeight = (text: string | undefined): number | null => {
   const t = (text ?? '').trim();
   return PRICE_WORD.test(t) ? Number(t) : null;
 };
@@ -226,7 +227,7 @@ function track(bars: readonly Candle[], values: readonly Maybe[], o: TrackOption
     const value = text === null ? null : Number(text);
     let tone: SeriesPoint['tone'] = null;
     if (value !== null && o.tone === 'sign') tone = value >= 0 ? 'up' : 'down';
-    if (value !== null && o.tone === 'candle') tone = Number(bar.c) >= Number(bar.o) ? 'up' : 'down';
+    if (value !== null && o.tone === 'candle') tone = chartValue(bar.c) >= chartValue(bar.o) ? 'up' : 'down';
     points.push({
       time: toSeconds(bar.t) + shift * o.stepSec,
       value: value === null ? null : roundToDecimals(value, o.digits),
@@ -466,7 +467,7 @@ function computeOn(study: StudyInstance, ctx: StudyContext): StudyResult {
       const p = readPeriod(i.period);
       if (p === null) return refuse('enterPeriod');
       if (bars.length <= p) return refuse('needsBars', { count: String(p + 1) });
-      const closes = bars.map((b) => Number(b.c));
+      const closes = bars.map((b) => chartValue(b.c));
       return ready([track(bars, rsi(closes, p), { ...base, key: study.id, name: `RSI ${p}`, pane: 'sub', digits: PERCENT_DIGITS })]);
     }
 
@@ -476,7 +477,7 @@ function computeOn(study: StudyInstance, ctx: StudyContext): StudyResult {
       const g = readPeriod(i.signal);
       if (f === null || s === null || g === null) return refuse('enterPeriod');
       if (bars.length < s) return refuse('needsBars', { count: String(s) });
-      const closes = bars.map((b) => Number(b.c));
+      const closes = bars.map((b) => chartValue(b.c));
       const m = macd(closes, f, s, g);
       return ready([
         track(bars, m.line, { ...base, key: `${study.id}:m`, name: `MACD ${f} ${s} ${g}`, pane: 'sub', digits }),
@@ -513,13 +514,13 @@ function computeOn(study: StudyInstance, ctx: StudyContext): StudyResult {
       if (m === null) return refuse('enterValue');
       if (bars.length < p) return refuse('needsBars', { count: String(p) });
       const b = bollinger(
-        bars.map((x) => Number(x.c)),
+        bars.map((x) => chartValue(x.c)),
         p,
         m,
       );
       return ready([
         track(bars, b.upper, { ...base, key: `${study.id}:u`, name: 'Upper', pane: 'overlay', digits }),
-        track(bars, b.middle, { ...base, key: `${study.id}:m`, name: 'Middle', pane: 'overlay', digits, color: 'fg-2' }),
+        track(bars, b.middle, { ...base, key: `${study.id}:m`, name: 'Middle', pane: 'overlay', digits }),
         track(bars, b.lower, { ...base, key: `${study.id}:l`, name: 'Lower', pane: 'overlay', digits }),
       ]);
     }
@@ -593,7 +594,7 @@ function computeOn(study: StudyInstance, ctx: StudyContext): StudyResult {
       const signals = ratingSignals(bars);
       const counts = countSignals(signals);
       const weights: Record<string, number | null> = {};
-      for (const s of RATING_SIGNALS) weights[s.id] = readWeight(i[`w.${s.id}`]);
+      for (const s of RATING_SIGNALS) weights[s.id] = readWeight(i[weightKey(s.id)]);
       const score = ratingScore(signals, weights);
       const facts: Fact[] = signals.map((s) => ({ name: s.label, text: signalWord(s.value) }));
       facts.push(

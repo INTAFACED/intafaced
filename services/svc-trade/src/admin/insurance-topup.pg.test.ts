@@ -8,15 +8,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import {
-  MemoryLedger,
-  formatAmount,
-  houseFees,
-  insuranceFund,
-  parseAmount as amt,
-  recipes,
-  type PostRequest,
-} from '@intafaced/ledger-client';
+import { MemoryLedger, formatAmount, houseFees, insuranceFund, parseAmount as amt, recipes } from '@intafaced/ledger-client';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { tradeLedgerOver, type TradeLedger } from '../trade-ledger.js';
 import { principalFor } from '../spot/testing.js';
 import { MemoryApprovalBook, payloadHash } from './common.js';
 import { InsuranceTopupAdmin, insuranceAdminRouter } from './insurance-topup.js';
@@ -45,7 +39,7 @@ const writer = () => principalFor(OP, ['admin:read', 'admin:write']);
 
 describe('insurance fund top-up door', () => {
   let db: TestDatabase;
-  let ledger: MemoryLedger;
+  let ledger: MemoryLedger & Pick<TradeLedger, 'postRecipe'>;
   let book: MemoryApprovalBook;
   let admin: InsuranceTopupAdmin;
 
@@ -93,7 +87,7 @@ describe('insurance fund top-up door', () => {
 
   beforeEach(async () => {
     await db.sql`TRUNCATE trade.operator_audit, trade.operator_requests RESTART IDENTITY CASCADE`;
-    ledger = new MemoryLedger();
+    ledger = tradeLedgerOver(new MemoryLedger());
     book = new MemoryApprovalBook();
     admin = new InsuranceTopupAdmin({ sql: db.sql, approvals: book, ledger });
     await seedFees(ledger, '200', 'a');
@@ -192,9 +186,9 @@ describe('insurance fund top-up door', () => {
     const lossy = {
       balance: ledger.balance.bind(ledger),
       getTxByKey: ledger.getTxByKey.bind(ledger),
-      post: async (req: PostRequest) => {
+      postRecipe: async (call: PostRecipeCall) => {
         posts += 1;
-        await ledger.post(req);
+        await ledger.postRecipe(call);
         throw new Error('socket hang up');
       },
     };
@@ -211,6 +205,29 @@ describe('insurance fund top-up door', () => {
     expect(await fees()).toBe('120');
     expect(await db.sql`SELECT 1 FROM trade.operator_requests`).toHaveLength(1);
     expect(await db.sql`SELECT 1 FROM trade.operator_audit`).toHaveLength(1);
+  });
+
+  it('names the top-up on the door, and refuses a request id the door refuses before the approval is spent', async () => {
+    const named: PostRecipeCall[] = [];
+    const door = { ...ledger, balance: ledger.balance.bind(ledger), getTxByKey: ledger.getTxByKey.bind(ledger) };
+    const watching = new InsuranceTopupAdmin({
+      sql: db.sql,
+      approvals: book,
+      ledger: { ...door, postRecipe: async (call: PostRecipeCall) => (named.push(call), ledger.postRecipe(call)) },
+    });
+    approve('ap-1', { assetId: 'USDT', amount: '80', reason: 'seed the test fund' });
+    await expect(watching.topup(writer(), request({ clientRequestId: 'topup one' }))).rejects.toMatchObject({
+      code: 'insurance_topup_input_invalid',
+    });
+    expect(named).toEqual([]);
+    expect(await fund()).toBe('0');
+
+    // The approval was not spent: the same approval tops up under a request id the door takes.
+    await watching.topup(writer(), request());
+    expect(named).toEqual([{ recipe: 'futuresInsuranceTopup', input: { topupId: 'topup-1', assetId: 'USDT', amount: '80' } }]);
+    const booked = await ledger.getTxByKey('futures.insurance.topup:topup-1');
+    expect(booked?.reason).toBe('futures.insurance.topup');
+    expect(await fund()).toBe('80');
   });
 
   it('a spent approval does not let a different request through', async () => {

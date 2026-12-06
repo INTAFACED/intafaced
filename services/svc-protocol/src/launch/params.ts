@@ -15,9 +15,7 @@ import type { Address } from 'viem';
  *     INTAFACED. It does not, and must not, stop anyone deploying the same
  *     template themselves — that is what §22 means on this plane.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * NO MONEY IN A `number`
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `totalSupply` arrives as a DECIMAL STRING of whole tokens ("1000000",
  * "21000000.5") and becomes a scaled `bigint` here and nowhere else. It is
@@ -30,8 +28,8 @@ import type { Address } from 'viem';
 /** Mirrors `TokenFactory.MAX_DECIMALS`. */
 export const MAX_DECIMALS = 18;
 /** Mirrors `TokenFactory.MAX_NAME_BYTES` / `MAX_SYMBOL_BYTES`. */
-export const MAX_NAME_BYTES = 64;
-export const MAX_SYMBOL_BYTES = 16;
+const MAX_NAME_BYTES = 64;
+const MAX_SYMBOL_BYTES = 16;
 
 /**
  * The largest whole-unit supply this surface will launch: 10^20 − 1.

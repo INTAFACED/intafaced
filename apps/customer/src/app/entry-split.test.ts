@@ -1,34 +1,8 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, normalize } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-
-const src = join(dirname(fileURLToPath(import.meta.url)), '..');
-const IMPORT = /^\s*(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?['"]([^'"]+)['"]/gm;
-
-function resolve(from: string, spec: string): string | null {
-  if (!spec.startsWith('.')) return null;
-  const base = normalize(join(dirname(from), spec));
-  for (const file of [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts'), join(base, 'index.tsx')])
-    if (existsSync(file) && statSync(file).isFile()) return file;
-  return null;
-}
+import { reach } from '../data/static-reach.test-util';
 
 /** Every app file the first download carries: the static imports reachable from main.tsx (dynamic `import()` excluded). */
-function firstPaintFiles(): Set<string> {
-  const seen = new Set<string>();
-  const queue = [join(src, 'main.tsx')];
-  while (queue.length) {
-    const file = queue.pop()!;
-    if (seen.has(file)) continue;
-    seen.add(file);
-    for (const [, spec] of readFileSync(file, 'utf8').matchAll(IMPORT)) {
-      const next = spec ? resolve(file, spec) : null;
-      if (next && /\.tsx?$/.test(next)) queue.push(next);
-    }
-  }
-  return new Set([...seen].map((file) => file.slice(src.length + 1)));
-}
+const firstPaintFiles = () => new Set(reach('main.tsx'));
 
 describe('the first download', () => {
   const files = firstPaintFiles();

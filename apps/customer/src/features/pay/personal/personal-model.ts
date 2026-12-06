@@ -3,6 +3,7 @@
  * and the receipt text. No React, no network. Money is a decimal string and a scaled bigint, never a number.
  */
 import { dec } from '../../../data/decimal';
+import { isRecord } from '@intafaced/contracts/guards';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HANDLE = /^[a-zA-Z0-9_]{3,32}$/;
@@ -27,8 +28,6 @@ export function cleanAmount(raw: string | null | undefined): string | null {
   const value = dec(text);
   return value !== null && value > 0n ? text : null;
 }
-
-// ── Payment links ───────────────────────────────────────────────────────────────────────────────────────────────
 
 /** What a payment link asks Send to fill in. The payer still reviews and confirms every field. */
 export interface PaymentRequest {
@@ -112,14 +111,12 @@ export function parseRequestLink(raw: string, origin: string): PaymentRequest | 
   }
 }
 
-// ── What this device remembers ──────────────────────────────────────────────────────────────────────────────────
-
 export interface MemoryStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
 
-export const browserStorage = (): MemoryStorage | null => {
+const browserStorage = (): MemoryStorage | null => {
   try {
     return globalThis.localStorage ?? null;
   } catch {
@@ -128,7 +125,6 @@ export const browserStorage = (): MemoryStorage | null => {
 };
 
 const LIMIT = 100;
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const text = (value: unknown, max = 200): string | null =>
   typeof value === 'string' && value.length > 0 && value.length <= max ? value : null;
 
@@ -272,8 +268,6 @@ export function removeRequest(userId: string, id: string, storage: MemoryStorage
     storage,
   );
 }
-
-// ── Prefill for the Send card ───────────────────────────────────────────────────────────────────────────────────
 
 export interface Source {
   id: string;

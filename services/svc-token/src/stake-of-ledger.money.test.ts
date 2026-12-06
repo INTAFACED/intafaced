@@ -5,6 +5,7 @@ import { MemoryLedger, formatAmount, parseAmount as amt, recipes } from '@intafa
 import { DEFAULT_BUYBACK_PARAMS } from './economics/buyback.js';
 import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { TokenService } from './token-service.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 /**
  * Ledger-backed stakeOf without PG: MemoryLedger is the book, sql is only the
@@ -32,7 +33,7 @@ function sqlReturning(active: Array<{ id: string; amount: string }>): Sql {
     }
     throw new Error(`unexpected query: ${q}`);
   };
-  return Object.assign(fn, { json: (v: unknown) => v }) as unknown as Sql;
+  return Object.assign(fn, { json: (v: unknown) => v }) as Sql;
 }
 
 async function fundedService(active: Array<{ id: string; amount: string }>) {
@@ -55,7 +56,7 @@ async function fundedService(active: Array<{ id: string; amount: string }>) {
       tier: 'flex',
     }),
   );
-  const token = new TokenService(sqlReturning(active), ledger, new MemoryEventBus('svc-token'), {
+  const token = new TokenService(sqlReturning(active), tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), {
     assetId: 'IFC',
     emission: DEFAULT_EMISSION_PARAMS,
     buyback: DEFAULT_BUYBACK_PARAMS,

@@ -1,3 +1,4 @@
+import { payLedgerOver } from './ledger-client.js';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -112,7 +113,7 @@ describe('payout destination lock', () => {
     chain = new MemoryChain();
     const rails = new RailRegistry([new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 })]);
     book = new MerchantPayoutDestinationStore(sql, () => now);
-    pay = new PayService(sql, ledger, rails, {
+    pay = new PayService(sql, payLedgerOver(ledger), rails, {
       payoutDestinations: book,
       checkoutRiskBand: 'low',
       linkDefaultTtlDays: 30,
@@ -307,7 +308,7 @@ describe('payout destination lock', () => {
       const caller = createPayRouter(
         pay,
         rails,
-        new UserMoneyService(sql, ledger, rails, { operatorCreditRails: [] }),
+        new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: [] }),
         null,
         book,
         acceptingApprovals(),
@@ -352,7 +353,7 @@ describe('payout destination lock', () => {
     const caller = createPayRouter(
       pay,
       rails,
-      new UserMoneyService(sql, ledger, rails, { operatorCreditRails: [] }),
+      new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: [] }),
       null,
       book,
       acceptingApprovals(),
@@ -374,7 +375,7 @@ describe('payout destination lock', () => {
       now = new Date();
       const clocked = new PayService(
         sql,
-        ledger,
+        payLedgerOver(ledger),
         new RailRegistry([new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 })]),
         {
           payoutDestinations: book,
@@ -392,7 +393,7 @@ describe('payout destination lock', () => {
       const caller = createPayRouter(
         clocked,
         rails,
-        new UserMoneyService(sql, ledger, rails, { operatorCreditRails: [] }),
+        new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: [] }),
         null,
         book,
         acceptingApprovals(),
@@ -485,7 +486,7 @@ describe('payout destination lock', () => {
     const caller = createPayRouter(
       pay,
       rails,
-      new UserMoneyService(sql, ledger, rails, { operatorCreditRails: [] }),
+      new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: [] }),
       null,
       book,
       acceptingApprovals(),
@@ -617,7 +618,7 @@ describe('payout destination lock', () => {
       now = new Date();
       const clocked = new PayService(
         sql,
-        ledger,
+        payLedgerOver(ledger),
         new RailRegistry([new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 })]),
         {
           payoutDestinations: book,
@@ -637,7 +638,7 @@ describe('payout destination lock', () => {
       const caller = createPayRouter(
         clocked,
         rails,
-        new UserMoneyService(sql, ledger, rails, { operatorCreditRails: [] }),
+        new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: [] }),
         null,
         book,
         acceptingApprovals(),

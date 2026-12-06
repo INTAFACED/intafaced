@@ -40,7 +40,7 @@ import {
  *
  *     { "ch": "book", "market": "<id>", "data": <DepthSnapshot | DepthDelta | status> }
  *
- * ── Limits (all enforced here, all owner-published) ─────────────────────────
+ * ── Limits (all enforced here, all owner-published)
  *
  *   · `maxSubscriptions`  channels per connection. Over it, that channel is
  *     refused with `subscription_limit`; the connection and its other channels
@@ -58,7 +58,7 @@ import {
  * Blank = unpublished = refused, like every other ceiling in this service:
  * the socket is closed 1008 with the `*_unset` name, never run on a guess.
  *
- * ── Backpressure ────────────────────────────────────────────────────────────
+ * ── Backpressure
  *
  * The hubs keep no per-client queue; each applies its own degrade-then-drop
  * policy against THIS socket's buffer (`bufferedBytes` is shared by every
@@ -123,6 +123,16 @@ type ResultBase = {
 };
 type Result = ResultBase &
   ({ readonly ok: true; readonly note?: string } | { readonly ok: false; readonly code: MuxErrorCode; readonly message: string });
+
+/**
+ * The server's two clocks on an answer: when the operation's frame arrived (`receivedAt`) and when its answer left
+ * (`sentAt`), as integer epoch milliseconds (DV-websocket-01, J-developer-09 #3). Integers, like the sequences: no
+ * amount is ever a JSON number on this door.
+ */
+function serverTimes(receivedAtMs: number, sentAtMs: number): { receivedAt: number; sentAt: number } {
+  const receivedAt = Math.trunc(receivedAtMs);
+  return { receivedAt, sentAt: Math.max(receivedAt, Math.trunc(sentAtMs)) };
+}
 
 export class MuxSession {
   readonly #socket: MuxSocket;
@@ -197,15 +207,19 @@ export class MuxSession {
   /** One inbound text frame. Never throws. */
   onMessage(text: string): void {
     if (this.#closed) return;
+    // When the frame arrived, before any work: the ack carries it next to the time it left, so a client can tell
+    // network latency from server time (DV-websocket-01).
+    const receivedAt = this.#clock();
     const parsed = parseOp(text);
-    const cost = parsed.ok ? parsed.channels.length : 1;
+    const cost = parsed.ok === true ? parsed.channels.length : 1;
     const budget = this.#takeBudget(cost);
     if (budget === 'over_channel_count') {
       const rate = this.#deps.maxOpsPerSecond;
       this.#sendError(
         'bad_request',
         `an operation of ${cost} channels costs ${cost}, above the published budget of ${rate} operations a second`,
-        parsed.id,
+        parsed.ok === 'ignored' ? undefined : parsed.id,
+        receivedAt,
       );
       this.#closeSocket(CLOSE_POLICY, resolveWsCopy(WS_COPY.muxRateLimited));
       return;
@@ -214,8 +228,9 @@ export class MuxSession {
       this.#closeSocket(CLOSE_POLICY, resolveWsCopy(WS_COPY.muxRateLimited));
       return;
     }
+    if (parsed.ok === 'ignored') return;
     if (!parsed.ok) {
-      this.#sendError(parsed.code, parsed.message, parsed.id);
+      this.#sendError(parsed.code, parsed.message, parsed.id, receivedAt);
       return;
     }
     if (this.#pendingOps >= MUX_MAX_PENDING_OPS) {
@@ -226,10 +241,10 @@ export class MuxSession {
     // Strictly in order: subscribe-then-unsubscribe must mean what it says even
     // though resolving a market is asynchronous.
     this.#chain = this.#chain
-      .then(() => this.#run(parsed))
+      .then(() => this.#run(parsed, receivedAt))
       .catch((err: unknown) => {
         this.#deps.log.warn({ err: String(err) }, 'ws: mux operation failed');
-        this.#sendError('unavailable', 'operation failed', parsed.id);
+        this.#sendError('unavailable', 'operation failed', parsed.id, receivedAt);
       })
       .finally(() => {
         this.#pendingOps -= 1;
@@ -243,7 +258,7 @@ export class MuxSession {
       this.#closeSocket(CLOSE_POLICY, resolveWsCopy(WS_COPY.muxRateLimited));
       return;
     }
-    this.#sendError('bad_request', 'binary frames are not accepted; send JSON text', undefined);
+    this.#sendError('bad_request', 'binary frames are not accepted; send JSON text', undefined, this.#clock());
   }
 
   /** The socket is gone. Releases every hub seat. Idempotent. */
@@ -251,8 +266,6 @@ export class MuxSession {
     this.#closed = true;
     this.#releaseAll();
   }
-
-  // ── Budget ───────────────────────────────────────────────────────────────
 
   /**
    * `ok` spends `cost` tokens, one per listed channel.
@@ -274,9 +287,7 @@ export class MuxSession {
     return 'ok';
   }
 
-  // ── Operations ───────────────────────────────────────────────────────────
-
-  async #run(op: Extract<ParsedOp, { ok: true }>): Promise<void> {
+  async #run(op: Extract<ParsedOp, { ok: true }>, receivedAt: number): Promise<void> {
     const results: Result[] = [];
     for (let i = 0; i < op.channels.length; i += 1) {
       if (this.#closed) return;
@@ -291,6 +302,7 @@ export class MuxSession {
     const ack: Record<string, unknown> = { op: 'ack', for: op.verb };
     if (op.id !== undefined) ack.id = op.id;
     ack.results = results;
+    Object.assign(ack, serverTimes(receivedAt, this.#clock()));
     this.#sendControl(JSON.stringify(ack));
   }
 
@@ -436,8 +448,6 @@ export class MuxSession {
     }
   }
 
-  // ── Sinks ────────────────────────────────────────────────────────────────
-
   #sinkFor(key: string, spec: ChannelSpec, marketId: string | null): DepthSink {
     const head =
       `{"ch":${JSON.stringify(spec.ch)}` +
@@ -508,10 +518,10 @@ export class MuxSession {
     this.#aliases.clear();
   }
 
-  // ── Frames out ───────────────────────────────────────────────────────────
-
-  #sendError(code: MuxErrorCode, message: string, id: string | undefined): void {
-    this.#sendControl(JSON.stringify({ op: 'error', code, message, ...(id === undefined ? {} : { id }) }));
+  #sendError(code: MuxErrorCode, message: string, id: string | undefined, receivedAt: number): void {
+    this.#sendControl(
+      JSON.stringify({ op: 'error', code, message, ...(id === undefined ? {} : { id }), ...serverTimes(receivedAt, this.#clock()) }),
+    );
   }
 
   #sendControl(frame: string): void {

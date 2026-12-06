@@ -13,18 +13,20 @@ const rec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'o
 const str = (v: unknown): v is string => typeof v === 'string';
 
 /** 0 to 9999 bps, at most four places: svc-trade's own rule for our rates. */
-export const BUILDER_RATE = /^(?:0|[1-9]\d{0,3})(?:\.\d{1,4})?$/;
+const BUILDER_RATE = /^(?:0|[1-9]\d{0,3})(?:\.\d{1,4})?$/;
 /** A figure the venue publishes (its cap) may carry more places than our rates: any plain decimal, at most 18 places. */
 const VENUE_BPS = /^(?:0|[1-9]\d{0,19})(?:\.\d{1,18})?$/;
 
 export interface VenueBuilderFeesView {
   readonly defaultGroup: string;
+  /** Every market of a kind (`spot`, `perpetual`) not named in `marketGroups`: its group. */
+  readonly kindGroups: Readonly<Record<string, string>>;
   readonly marketGroups: Readonly<Record<string, string>>;
   readonly groups: Readonly<Record<string, string>>;
 }
 
 /** The builder fees a stored schedule sets, by venue id; empty when it sets none. Malformed entries are left out. */
-export function builderFeesOf(schedule: Readonly<Record<string, unknown>>): Record<string, VenueBuilderFeesView> {
+function builderFeesOf(schedule: Readonly<Record<string, unknown>>): Record<string, VenueBuilderFeesView> {
   const out: Record<string, VenueBuilderFeesView> = {};
   if (!rec(schedule.builderFees)) return out;
   for (const [venueId, entry] of Object.entries(schedule.builderFees)) {
@@ -33,7 +35,9 @@ export function builderFeesOf(schedule: Readonly<Record<string, unknown>>): Reco
     for (const [g, rate] of Object.entries(entry.groups)) if (str(rate)) groups[g] = rate;
     const marketGroups: Record<string, string> = {};
     if (rec(entry.marketGroups)) for (const [s, g] of Object.entries(entry.marketGroups)) if (str(g)) marketGroups[s] = g;
-    out[venueId] = { defaultGroup: entry.defaultGroup, marketGroups, groups };
+    const kindGroups: Record<string, string> = {};
+    if (rec(entry.kindGroups)) for (const [k, g] of Object.entries(entry.kindGroups)) if (str(g)) kindGroups[k] = g;
+    out[venueId] = { defaultGroup: entry.defaultGroup, kindGroups, marketGroups, groups };
   }
   return out;
 }
@@ -50,7 +54,7 @@ export function builderRateText(bps: string | null | undefined): string {
 }
 
 /** A decimal bps string as an 18-place scaled bigint, for an exact comparison. */
-export function bpsUnits(bps: string): bigint {
+function bpsUnits(bps: string): bigint {
   const [whole = '0', frac = ''] = bps.split('.');
   return BigInt(whole) * 10n ** 18n + BigInt(frac.padEnd(18, '0').slice(0, 18) || '0');
 }
@@ -154,10 +158,16 @@ export function builderFeeViews(
             markets:
               group === latest.defaultGroup
                 ? null
-                : Object.entries(latest.marketGroups)
-                    .filter(([, g]) => g === group)
-                    .map(([s]) => s)
-                    .sort(),
+                : [
+                    ...Object.entries(latest.kindGroups)
+                      .filter(([, g]) => g === group)
+                      .map(([k]) => `every ${k} market not named elsewhere`)
+                      .sort(),
+                    ...Object.entries(latest.marketGroups)
+                      .filter(([, g]) => g === group)
+                      .map(([s]) => s)
+                      .sort(),
+                  ],
             lines,
           })),
       };
@@ -225,7 +235,7 @@ export function applyBuilderDraft(
         message: `The cap of ${venueId} could not be read from the venue, so a builder fee there cannot be shown to be within it.`,
       };
     for (const market of caps.markets) {
-      const group = fees.marketGroups[market.symbol] ?? fees.defaultGroup;
+      const group = fees.marketGroups[market.symbol] ?? fees.kindGroups[market.kind] ?? fees.defaultGroup;
       const rate = fees.groups[group];
       if (rate === undefined || !BUILDER_RATE.test(rate))
         return { ok: false, code: 'trade.builder_fee_blank', message: `The builder fee of ${venueId} / ${group} is blank.` };

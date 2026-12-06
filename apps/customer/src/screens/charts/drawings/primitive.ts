@@ -5,8 +5,10 @@
  * what is under a pixel (`hit`).
  */
 import { planDrawing, hitTest, type Hit, type Op, type Plan, type View } from './render';
+import { chartValue } from '../../../shared/chart-value';
 import { barIndexAt, type Drawing } from './model';
 import type { Decimal } from './decimal';
+import { boxColours } from '../../../shared/box-colours';
 
 export interface PrimitiveState {
   /** Drawings to paint, in order (the last is on top). Hidden drawings are not passed. */
@@ -35,6 +37,8 @@ interface SeriesLike {
 }
 interface ChartLike {
   timeScale(): { timeToCoordinate(time: number): number | null };
+  /** The library's own box for the chart, inside the room's: the drawings' colours are read there. */
+  chartElement?(): HTMLElement;
 }
 interface PaintTarget {
   useMediaCoordinateSpace(
@@ -126,7 +130,7 @@ export class DrawingsPrimitive {
         return index === null ? null : timeScale.timeToCoordinate(state.barTimes[index]!);
       },
       y: (price) => {
-        const value = Number(price);
+        const value = chartValue(price);
         return Number.isFinite(value) ? series.priceToCoordinate(value) : null;
       },
       indexOf: (time) => barIndexAt(state.barTimes, time),
@@ -144,7 +148,7 @@ export class DrawingsPrimitive {
       if (!state) return;
       const view = this.viewFor(mediaSize.width, mediaSize.height, state);
       if (!view) return;
-      const colours = readTones();
+      const colours = readTones(this.chart?.chartElement?.());
       const plans: Plan[] = [];
       for (const drawing of state.drawings) {
         plans.push(planDrawing(drawing, view, { selected: drawing.id === state.selectedId }));
@@ -166,9 +170,9 @@ export class DrawingsPrimitive {
   }
 }
 
-function readTones(): Record<keyof typeof TONE_TOKEN, string> {
-  const css = typeof document === 'undefined' ? null : getComputedStyle(document.documentElement);
-  const read = (token: string) => css?.getPropertyValue(token).trim() || 'currentColor';
+function readTones(box: Element | undefined): Record<keyof typeof TONE_TOKEN, string> {
+  const colour = boxColours(box);
+  const read = (token: string) => colour(token) || 'currentColor';
   return {
     accent: read(TONE_TOKEN.accent),
     up: read(TONE_TOKEN.up),

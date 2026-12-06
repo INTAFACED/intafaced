@@ -1,0 +1,88 @@
+/*
+ * Trading and alerts on the chart (J-charts-desk-15, J-charts-desk-09), on the chart workbench and the venue desk's chart.
+ * Only --lit-* roles (and the --if-space-* steps). In `@layer components`, with the layer order declared again so it holds in any bundle order.
+ */
+@layer theme, base, components, utilities;
+@layer components {
+  .ct-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .ct-line {
+    position: absolute;
+    inset-inline-start: 0.5rem;
+    transform: translateY(-50%);
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--lit-radius-control);
+    font-size: var(--lit-type-label-size);
+    background: var(--lit-page);
+    color: var(--lit-text-1);
+    border: thin solid var(--lit-line-strong);
+  }
+  .ct-line--preview {
+    border-style: dashed;
+    opacity: 0.85;
+  }
+  .ct-line--order {
+    pointer-events: auto;
+    cursor: ns-resize;
+    touch-action: none;
+  }
+  .ct-alerts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--lit-type-label-size);
+  }
+  .ct-line[data-side='buy'] {
+    border-color: var(--cw-up);
+  }
+  .ct-line[data-side='sell'] {
+    border-color: var(--cw-down);
+  }
+  .ct-plus {
+    position: absolute;
+    inset-inline-end: 0.25rem;
+    transform: translateY(-50%);
+    pointer-events: auto;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    border-radius: var(--lit-radius-control);
+    background: var(--lit-page);
+    color: var(--lit-text-1);
+    border: thin solid var(--lit-line-strong);
+  }
+  .ct-menu {
+    position: absolute;
+    pointer-events: auto;
+    display: flex;
+    flex-direction: column;
+    background: var(--lit-page);
+    border: thin solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-control);
+  }
+  .ct-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .ct-ticket fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    border: 0;
+    padding: 0;
+  }
+  .ct-review {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+  }
+}

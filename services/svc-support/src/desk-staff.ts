@@ -61,6 +61,8 @@ export interface StaffBook {
   begin(key: string, fingerprint: string): Promise<'new' | 'replay'>;
   save<T>(key: string, value: T): Promise<void>;
   read<T>(key: string): Promise<T | null>;
+  /** Frees a begun key that holds no answer yet (its command was refused), so a retry is judged afresh. */
+  release(key: string, fingerprint: string): Promise<void>;
 }
 
 export class MemoryStaffBook implements StaffBook {
@@ -147,6 +149,11 @@ export class MemoryStaffBook implements StaffBook {
     const prior = this.commands.get(key);
     if (!prior || prior.value === undefined) return null;
     return prior.value as T;
+  }
+
+  async release(key: string, fingerprint: string): Promise<void> {
+    const prior = this.commands.get(key);
+    if (prior && prior.fingerprint === fingerprint && prior.value === undefined) this.commands.delete(key);
   }
 }
 
@@ -272,6 +279,13 @@ export class SqlStaffBook implements StaffBook {
     const value = rows[0]?.result;
     if (value === null || value === undefined) return null;
     return value as T;
+  }
+
+  async release(key: string, fingerprint: string): Promise<void> {
+    await this.sql`
+      DELETE FROM support.desk_commands
+      WHERE idempotency_key = ${key} AND fingerprint = ${fingerprint} AND result IS NULL
+    `;
   }
 }
 

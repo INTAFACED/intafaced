@@ -1,35 +1,22 @@
 import type { ReactNode } from 'react';
-import { TradeSubNav, type TradeRoom } from '../TradeSubNav';
-import { Page, PageBody, PageHeader } from './ui';
-
-export type RoomMode = 'Spot' | 'Margin' | 'Futures' | 'Options' | 'Copy' | 'Bots' | 'Execution' | 'Quote desk';
-
-const ROOM_IDS: Record<RoomMode, TradeRoom> = {
-  Spot: 'spot',
-  Margin: 'margin',
-  Futures: 'futures',
-  Options: 'options',
-  Copy: 'copy',
-  Bots: 'bots',
-  Execution: 'execution',
-  'Quote desk': 'otc',
-};
+import { TradeSubNav } from '../TradeSubNav';
 
 /** The strip every trade room carries, so a pro trader moves between rooms without going back to the menu. */
-export function ModeStrip({ active }: { active: RoomMode }) {
-  return <TradeSubNav active={ROOM_IDS[active]} />;
+function ModeStrip() {
+  return <TradeSubNav />;
 }
 
-/** Page chrome for a trade room: the mode strip, the title with its status chips, then the room. Dense, full width. */
+/**
+ * Page chrome for a trade room, drawn with the lit kit's room parts: the mode strip, the title row (the title, its
+ * description and status chips, the room's actions), then the room.
+ */
 export function RoomFrame({
-  mode,
   title,
   description,
   meta,
   actions,
   children,
 }: {
-  mode: RoomMode;
   title: string;
   description?: string;
   /** Freshness and status chips shown under the title. */
@@ -38,12 +25,20 @@ export function RoomFrame({
   children: ReactNode;
 }) {
   return (
-    <Page width="full" density="dense" landmark={false}>
-      <div className="flex flex-col gap-3">
-        <ModeStrip active={mode} />
-        <PageHeader title={title} description={description} meta={meta} actions={actions} density="dense" />
-      </div>
-      <PageBody density="dense">{children}</PageBody>
-    </Page>
+    // The shell gives the room its gutter and content width (app/volt.css, the page frame).
+    <div className="lt-room">
+      <ModeStrip />
+      <header className="lt-title-row">
+        <div className="lt-stack">
+          <div>
+            <h1 className="lt-title">{title}</h1>
+            {description ? <p className="lt-description">{description}</p> : null}
+          </div>
+          {meta ? <div className="lt-toolbar">{meta}</div> : null}
+        </div>
+        {actions ? <div className="lt-room-action">{actions}</div> : null}
+      </header>
+      <div className="lt-body">{children}</div>
+    </div>
   );
 }

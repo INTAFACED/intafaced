@@ -12,6 +12,7 @@ import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pError, P2pService } from './p2p-service.js';
 import { createP2pRouter } from './router.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-ads-merchant-01 / J-p2p-03 #2, #4, #6: a new ad needs the published advertiser terms accepted, a sell ad's total
@@ -71,7 +72,7 @@ describe('svc-p2p advertiser terms and the sell balance at post (P-ads-merchant-
   }, 30_000);
 
   function service(version: string | null = VERSION) {
-    return new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    return new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       advertiserTerms: createAdvertiserTerms({ acceptances: new AdvertiserTermsAcceptances(sql), version }),
@@ -203,7 +204,7 @@ describe('svc-p2p advertiser terms and the sell balance at post (P-ads-merchant-
       });
     await expect(c.offers.create(sellAd())).rejects.toMatchObject({ cause: expect.objectContaining({ code: 'p2p.config_unset' }) });
     // A service built without the terms (tests elsewhere) refuses the doors the same way rather than claiming none.
-    const bare = caller(new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), { instruments, feeBps: 0 }));
+    const bare = caller(new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), { instruments, feeBps: 0 }));
     await expect(bare.merchants.advertiserTerms()).rejects.toMatchObject({ cause: expect.objectContaining({ code: 'p2p.config_unset' }) });
     expect(await offers()).toHaveLength(0);
   });
@@ -252,7 +253,7 @@ describe('svc-p2p advertiser terms and the sell balance at post (P-ads-merchant-
     await ledger.post(
       recipes.escrowLock({ tradeId: crypto.randomUUID(), sellerId: MAKER, buyerId: OTHER, assetId: ASSET, amount: parseAmount('60') }),
     );
-    const terms = new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    const terms = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       advertiserTerms: createAdvertiserTerms({ acceptances: new AdvertiserTermsAcceptances(sql), version: 'TEST-v2' }),

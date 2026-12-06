@@ -1,4 +1,5 @@
-import { Badge, EmptyState, KeyValue, Stat, Table, type BadgeTone, type TableColumn } from '@intafaced/ui';
+import { ButtonLink, Stat, StateBlock, Tag } from '@intafaced/ui/lit';
+import { KeyValue, Table, type Column } from '@intafaced/ui/lit/templates';
 import type { Position } from '@intafaced/exchange-contract/schemas';
 import type { ScreenProps } from '../../../app/screen-types';
 import { useSession } from '../../../features/session/session';
@@ -14,7 +15,13 @@ import { freeOf } from '../futures/RiskSummary';
 import { navigate } from '../../../app/location';
 import { marginCopy } from './margin-copy';
 
-const BAND_TONE: Record<Band, BadgeTone> = { ok: 'lime', watch: 'warn', danger: 'error', liquidation: 'error', unknown: 'neutral' };
+const BAND_TONE: Record<Band, 'accent' | 'warn' | 'error' | 'neutral'> = {
+  ok: 'accent',
+  watch: 'warn',
+  danger: 'error',
+  liquidation: 'error',
+  unknown: 'neutral',
+};
 
 /** The settle asset of a derivative symbol ("BTC/USDT:USDT" -> "USDT"); the quote when the symbol names none. */
 function settleOf(symbol: string): string {
@@ -51,33 +58,27 @@ export default function MarginScreen(_props: ScreenProps) {
     unknown: t('Band unknown'),
   } as const;
 
-  const columns: TableColumn<Position>[] = [
+  const columns: Column<Position>[] = [
     {
-      id: 'contract',
-      header: t('Contract'),
-      pin: 'start',
-      width: 240,
-      value: (p) => p.symbol,
+      key: 'contract',
+      label: t('Contract'),
       cell: (p) => (
         <span className="inline-flex items-center gap-2 whitespace-nowrap">
-          {p.symbol} <Badge tone={p.side === 'long' ? 'up' : 'down'}>{p.side === 'long' ? 'Long' : 'Short'}</Badge>
+          {p.symbol} <Tag tone={p.side === 'long' ? 'up' : 'down'}>{p.side === 'long' ? 'Long' : 'Short'}</Tag>
         </span>
       ),
     },
-    { id: 'margin', header: t('Margin'), numeric: true, value: (p) => p.collateral, cell: (p) => money(p.collateral) ?? UNKNOWN },
+    { key: 'margin', label: t('Margin'), align: 'end', cell: (p) => money(p.collateral) ?? UNKNOWN },
     {
-      id: 'maintenance',
-      header: t('Maintenance margin'),
-      numeric: true,
-      value: (p) => p.maintenanceMargin,
+      key: 'maintenance',
+      label: t('Maintenance margin'),
+      align: 'end',
       cell: (p) => money(p.maintenanceMargin) ?? UNKNOWN,
     },
     {
-      id: 'ratio',
-      width: 210,
-      header: t('Margin ratio'),
-      numeric: true,
-      value: (p) => healthOf(p).marginRatioPct,
+      key: 'ratio',
+      label: t('Margin ratio'),
+      align: 'end',
       cell: (p) => {
         const h = healthOf(p);
         return (
@@ -86,42 +87,38 @@ export default function MarginScreen(_props: ScreenProps) {
             title={h.unknownWhy === 'maintenance' ? t('Maintenance not published') : undefined}
           >
             {h.marginRatioPct ? `${h.marginRatioPct}%` : UNKNOWN}
-            <Badge className="whitespace-nowrap" tone={BAND_TONE[h.band]}>
+            <Tag className="whitespace-nowrap" tone={BAND_TONE[h.band]}>
               {bandWord[h.band]}
-            </Badge>
+            </Tag>
           </span>
         );
       },
     },
     {
-      id: 'liq',
-      header: t('Liquidation price'),
-      numeric: true,
-      value: (p) => p.liquidationPrice,
+      key: 'liq',
+      label: t('Liquidation price'),
+      align: 'end',
       cell: (p) => fmtPrice(p.liquidationPrice, p.markPrice),
     },
     {
-      id: 'distance',
-      header: t('Distance'),
-      numeric: true,
-      value: (p) => liquidationDistancePct(p),
+      key: 'distance',
+      label: t('Distance'),
+      align: 'end',
       cell: (p) => {
         const d = liquidationDistancePct(p);
         return d === null ? UNKNOWN : `${d}%`;
       },
     },
     {
-      id: 'state',
-      width: 210,
-      header: t('State'),
-      value: (p) => stateOf(p),
+      key: 'state',
+      label: t('State'),
       cell: (p) => {
         const call = p.id && calls.status === 'ready' ? calls.data[p.id] : null;
         return (
           <span className="inline-flex flex-col">
             <span>{stateOf(p)}</span>
             {call ? (
-              <span className="text-xs text-warn">
+              <span className="lt-label lt-warn">
                 {t('Margin call called', { n: String(call.sequence), health: `${bpsToPct(call.healthBps)}%` })}
               </span>
             ) : null}
@@ -130,10 +127,8 @@ export default function MarginScreen(_props: ScreenProps) {
       },
     },
     {
-      id: 'actions',
-      width: 130,
-      header: t('Actions'),
-      headerLabel: t('Actions'),
+      key: 'actions',
+      label: t('Actions'),
       align: 'end',
       cell: (p) => (
         <PositionRowActions
@@ -150,25 +145,27 @@ export default function MarginScreen(_props: ScreenProps) {
   ];
 
   return (
-    <div className="flex min-w-0 flex-col" data-screen="margin">
-      <ModeStrip active="Margin" />
-      <div className="mx-auto flex w-full max-w-(--if-w-content,1224px) flex-col gap-8 px-(--if-gutter) py-6">
-        <header className="flex flex-col gap-2">
-          <h1 className="text-xl font-semibold text-fg">{t('Margin account')}</h1>
-          <p className="max-w-3xl text-base text-fg-2">{t('Margin intro')}</p>
+    <div className="flex min-w-0 flex-col [container:room/inline-size]" data-screen="margin">
+      {/* The Trade bar sits in the content column below, under the title, so it lines up with the room. */}
+      <div className="mx-auto flex w-full max-w-(--if-container-max) flex-col gap-8 px-(--if-gutter) py-6">
+        <header className="lt-stack">
+          <h1 className="lt-title">{t('Margin account')}</h1>
+          <p className="lt-text lt-muted max-w-3xl">{t('Margin intro')}</p>
         </header>
+        <ModeStrip />
 
         {!userId ? (
-          <EmptyState
-            variant="refused"
+          <StateBlock
+            kind="refused"
             title={t('Sign in title')}
-            reason={t('Needs sign in')}
+            body={t('Needs sign in')}
             action={{ label: t('Sign in'), href: `/login?redirect=${encodeURIComponent('/trade/margin')}` }}
           />
         ) : (
           <section aria-label={t('Margin account')} className="grid grid-cols-2 gap-6 md:grid-cols-5">
             <Stat
               label={t('Free balance')}
+              money
               value={money(freeOf(balances, asset))}
               hint={t('Free balance hint', { asset })}
               asOf={balances.status === 'ready' ? balances.asOf : null}
@@ -176,84 +173,82 @@ export default function MarginScreen(_props: ScreenProps) {
               staleAfterMs={STALE_AFTER_MS.positions}
               refused={balances.status === 'refused' || balances.status === 'error'}
             />
-            <Stat label={t('Margin posted')} value={money(totals?.collateral)} {...stat} />
-            <Stat label={t('Unrealised PnL')} value={money(totals?.unrealizedPnl)} {...stat} />
+            <Stat label={t('Margin posted')} money value={money(totals?.collateral)} {...stat} />
+            <Stat label={t('Unrealised PnL')} money value={money(totals?.unrealizedPnl)} {...stat} />
             <Stat label={t('Open positions')} value={totals ? String(totals.count) : null} {...stat} />
             <Stat label={t('Margin calls')} value={callCount === null ? null : String(callCount)} />
           </section>
         )}
 
         {userId ? (
-          <section aria-labelledby="margin-health" className="flex flex-col gap-3">
-            <h2 id="margin-health" className="text-md font-medium text-fg">
+          <section aria-labelledby="margin-health" className="lt-stack">
+            <h2 id="margin-health" className="lt-panel-title">
               {t('Position health')}
             </h2>
             <Table
-              label={t('Position health table')}
-              density="dense"
+              caption={t('Position health table')}
+              dense
+              scroll
               columns={columns}
               rows={rows}
-              getRowId={(p) => p.id ?? p.symbol}
-              status={positions.status === 'loading' ? 'loading' : 'ready'}
-              emptyState={
-                positions.status === 'refused' || positions.status === 'error' ? (
-                  <EmptyState
-                    variant={positions.status === 'refused' ? 'refused' : 'unavailable'}
-                    size="inline"
-                    title={t('Table error')}
-                    reason={positions.status === 'refused' ? positions.code : t('Table error')}
-                    code={positions.status === 'refused' ? positions.code : undefined}
-                    action={positions.status === 'error' ? { label: t('Try again'), onClick: positions.retry } : undefined}
-                  />
+              rowKey={(p) => p.id ?? p.symbol}
+              empty={
+                positions.status === 'loading' ? (
+                  <StateBlock kind="loading" rows={3} label={t('Position health table')} />
+                ) : positions.status === 'refused' ? (
+                  <StateBlock kind="refused" title={t('Table error')} body={positions.code} code={positions.code} />
+                ) : positions.status === 'error' ? (
+                  <StateBlock kind="error" title={t('Table error')} onRetry={positions.retry} retryLabel={t('Try again')} />
                 ) : (
-                  <EmptyState
-                    size="inline"
+                  <StateBlock
+                    kind="empty"
                     title={t('No positions title')}
-                    reason={t('No positions body')}
+                    body={t('No positions body')}
                     action={{ label: t('Open futures desk'), onClick: () => navigate('/trade/futures') }}
                   />
                 )
               }
             />
-            <p className="text-xs text-fg-2">{t('Band note')}</p>
+            <p className="lt-label">{t('Band note')}</p>
           </section>
         ) : null}
 
         <section aria-labelledby="margin-rules" className="grid gap-6 lg:grid-cols-2">
-          <div className="flex flex-col gap-3">
-            <h2 id="margin-rules" className="text-md font-medium text-fg">
+          <div className="lt-stack">
+            <h2 id="margin-rules" className="lt-panel-title">
               {t('Margin rules')}
             </h2>
             <KeyValue
-              items={[
+              label={t('Margin rules')}
+              rows={[
                 { label: t('Margin mode'), value: t('Isolated only') },
                 { label: t('Cross margin'), value: t('Cross margin off') },
                 { label: t('Portfolio margin'), value: t('Portfolio margin off') },
                 { label: t('Hedge mode'), value: t('Hedge mode off') },
                 { label: t('Collateral class'), value: `${t('Collateral cash')}. ${t('Collateral off')}` },
               ]}
-              layout="stacked"
             />
-            <EmptyState variant="unavailable" size="inline" title={t('Switch mode')} reason={t('Switch mode reason')} />
+            <StateBlock kind="refused" title={t('Switch mode')} body={t('Switch mode reason')} />
           </div>
-          <div className="flex flex-col gap-3">
-            <h2 className="text-md font-medium text-fg">{t('Spot margin')}</h2>
-            <EmptyState
-              variant="unavailable"
-              size="inline"
+          <div className="lt-stack">
+            <h2 className="lt-panel-title">{t('Spot margin')}</h2>
+            <StateBlock
+              kind="refused"
               title={t('Spot margin title')}
-              reason={t('Spot margin reason')}
+              body={t('Spot margin reason')}
               action={{ label: t('Trade spot'), href: '/trade/spot/BTC-USDT' }}
-              secondaryAction={{ label: t('Bank loans'), href: '/bank/loans' }}
             />
-            <h2 className="mt-4 text-md font-medium text-fg">{t('How liquidation works')}</h2>
-            <ul className="flex list-disc flex-col gap-2 pl-5 text-sm text-fg-2">
+            <ButtonLink tone="quiet" size="sm" href="/bank/loans">
+              {t('Bank loans')}
+            </ButtonLink>
+            <h2 className="lt-panel-title">{t('How liquidation works')}</h2>
+            <ul className="lt-note m-0 flex list-disc flex-col gap-2 ps-5">
               <li>{t('Liquidation point 1')}</li>
               <li>{t('Liquidation point 2')}</li>
               <li>{t('Liquidation point 3')}</li>
               <li>
                 {t('Liquidation point 4')}{' '}
-                <a className="text-accent-text underline" href="/trade/futures">
+                <a className="lt-link" href="/trade/futures">
                   {t('ADL notice')}
                 </a>
               </li>

@@ -1,8 +1,10 @@
 import { z } from 'zod';
-import { router, scopedProcedure, TRPCError } from '@intafaced/contracts';
+import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
 import { UnenrollPasskeyError } from './auth/unenroll-passkey.js';
-import { assertMayRemoveFactor, factorActor, factorGateTrpcError } from './auth/factor-gate.js';
+import { factorActor, factorGateTrpcError, gateRemoveFactor } from './auth/factor-gate.js';
+import { assertNotSecurityLocked } from './auth/security-lock.js';
+import type { SecurityStepUp } from './auth/security-step-up.js';
 import { unenrollOneOfTwo } from './auth/unenroll-one-of-two.js';
 import { signinMethodTrpc } from './signin-methods-router.js';
 
@@ -11,10 +13,16 @@ import { signinMethodTrpc } from './signin-methods-router.js';
  * enroll/verify. identity:write. Drops one stored cred. Remaining creds keep
  * live seats and live API keys. Last cred still revokes. No invented challenge.
  */
-export function createUnenrollPasskeyRouter(sql: Sql) {
+export function createUnenrollPasskeyRouter(sql: Sql, stepUp?: SecurityStepUp) {
   return router({
     unenrollPasskey: scopedProcedure('identity:write')
-      .input(z.object({ credentialId: z.string().min(1) }))
+      .input(
+        z.object({
+          credentialId: z.string().min(1),
+          clientRequestId: z.string().min(1).max(128).optional(),
+          stepUpApprovalId: z.string().min(1).max(128).nullish(),
+        }),
+      )
       .output(
         z.object({
           credentialId: z.string(),
@@ -25,8 +33,16 @@ export function createUnenrollPasskeyRouter(sql: Sql) {
       )
       .mutation(async ({ ctx, input }) => {
         try {
-          // Removing a factor needs an MFA session, refused before any lookup.
-          assertMayRemoveFactor(factorActor(ctx.principal));
+          // Removing a passkey needs an unlocked account and a fresh action-bound step-up, refused before any lookup.
+          await gateRemoveFactor({
+            assertUnlocked: () => assertNotSecurityLocked(sql, ctx.principal.userId),
+            actor: factorActor(ctx.principal),
+            principal: ctx.principal,
+            stepUp,
+            credentialId: input.credentialId,
+            clientRequestId: input.clientRequestId,
+            stepUpApprovalId: input.stepUpApprovalId,
+          });
           return await unenrollOneOfTwo(sql, ctx.principal.userId, input.credentialId);
         } catch (err) {
           const gate = factorGateTrpcError(err);

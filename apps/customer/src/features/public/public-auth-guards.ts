@@ -1,22 +1,8 @@
 import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
-import { isSignInDestination, rooms } from '../../app/navigation';
-import { sessionSchema, type Session } from '../session/session';
-
-export const authKinds = ['register', 'password', 'options', 'passkey', 'secondStep', 'wallet'] as const;
+import { sessionSchema, type Session } from '../session';
+import { authKinds, recordSchema } from './public-auth-guards-stored';
 export type AuthKind = (typeof authKinds)[number];
-const roomPatterns = new Set(rooms.filter(isSignInDestination).map((room) => room.path));
-const recordSchema = z
-  .object({
-    localRef: z.string().guid(),
-    kind: z.enum(authKinds),
-    createdAt: z
-      .string()
-      .datetime()
-      .refine((value) => Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value),
-    target: z.string().refine((value) => value === 'invite' || roomPatterns.has(value)),
-  })
-  .strict();
 const journalSchema = z.array(recordSchema).superRefine((records, ctx) => {
   if (new Set(records.map((record) => record.localRef)).size !== records.length)
     ctx.addIssue({ code: 'custom', message: 'Duplicate local reference' });

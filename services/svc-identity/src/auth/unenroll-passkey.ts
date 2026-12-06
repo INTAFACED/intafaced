@@ -6,6 +6,7 @@ import { transaction } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { assertLeavesAWayIn, lockedSigninMethods } from './signin-methods.js';
 import { queueFactorChangedNotice } from './factor-changed-notice.js';
+import { assertNotSecurityLocked } from './security-lock.js';
 
 export class UnenrollPasskeyError extends Error {
   constructor(
@@ -44,6 +45,7 @@ export async function unenrollPasskey(
     `;
     const user = rows[0];
     if (!user) throw new UnenrollPasskeyError('User not found', 'auth.not_found');
+    await assertNotSecurityLocked(tx, userId);
 
     const existing = asCreds(user.webauthn_creds);
     if (existing.length === 0 || !existing.some((c) => c.credentialId === id)) {

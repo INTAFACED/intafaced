@@ -1,14 +1,11 @@
 /** Browser hop for the support attachment limits. Same-origin BFF only; no credential is held here. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
-import type { RefusalView } from '@/lib/desk/refusal-copy';
+import type { RefusalView } from '@/lib/refusal-copy';
 import { readAttachmentLimits, type AttachmentLimits, type AttachmentSetRequest } from './attachments';
 import type { SupportAttachmentsView } from './attachments-server';
+import { isRecord } from '@intafaced/contracts/guards';
 
 export type AttachmentsDeskView = SupportAttachmentsView;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
-}
 
 export async function fetchAttachments(signal?: AbortSignal): Promise<AttachmentsDeskView | null> {
   try {
@@ -35,7 +32,7 @@ const UNKNOWN: Extract<AttachmentsReply, { ok: false }> = {
   },
 };
 
-export function readAttachmentsReply(raw: unknown): AttachmentsReply {
+function readAttachmentsReply(raw: unknown): AttachmentsReply {
   if (!isRecord(raw)) return UNKNOWN;
   if (raw.ok === true) {
     const limits = readAttachmentLimits(raw.limits);
@@ -57,6 +54,64 @@ export function readAttachmentsReply(raw: unknown): AttachmentsReply {
   }
   return UNKNOWN;
 }
+
+export type AttachmentsApprovalReply =
+  | { readonly ok: true; readonly approval: { readonly approvalId: string; readonly operationId?: string; readonly status: string } }
+  | { readonly ok: false; readonly refusal: RefusalView };
+
+async function postAttachmentAction(body: Record<string, unknown>): Promise<AttachmentsApprovalReply> {
+  let headers: Record<string, string>;
+  try {
+    headers = await founderMutationHeaders();
+  } catch (error) {
+    return {
+      ok: false,
+      refusal: {
+        title: 'Nothing was sent',
+        body: error instanceof Error ? error.message : 'Your founder session could not be confirmed.',
+        next: 'Sign in again, then repeat the step.',
+        code: null,
+        changed: 'no',
+      },
+    };
+  }
+  try {
+    const res = await fetch('/api/support/attachments', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      cache: 'no-store',
+      credentials: 'same-origin',
+    });
+    const raw: unknown = await res.json().catch(() => null);
+    if (
+      isRecord(raw) &&
+      raw.ok === true &&
+      isRecord(raw.approval) &&
+      typeof raw.approval.approvalId === 'string' &&
+      typeof raw.approval.status === 'string'
+    ) {
+      return {
+        ok: true,
+        approval: {
+          approvalId: raw.approval.approvalId,
+          ...(typeof raw.approval.operationId === 'string' ? { operationId: raw.approval.operationId } : {}),
+          status: raw.approval.status,
+        },
+      };
+    }
+    const parsed = readAttachmentsReply(raw);
+    return parsed.ok ? UNKNOWN : parsed;
+  } catch {
+    return UNKNOWN;
+  }
+}
+
+export const proposeAttachmentApproval = (request: AttachmentSetRequest): Promise<AttachmentsApprovalReply> =>
+  postAttachmentAction({ action: 'propose', ...request });
+
+export const approveAttachmentApproval = (request: AttachmentSetRequest, approvalId: string): Promise<AttachmentsApprovalReply> =>
+  postAttachmentAction({ action: 'approve', ...request, approvalId });
 
 export async function postAttachments(request: AttachmentSetRequest): Promise<AttachmentsReply> {
   let headers: Record<string, string>;

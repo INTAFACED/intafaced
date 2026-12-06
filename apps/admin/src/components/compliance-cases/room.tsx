@@ -3,7 +3,7 @@ import type { ComplianceCase } from '@intafaced/contracts';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
 import { REVIEW_LABEL, STATUS_LABEL, TYPE_LABEL, dueText, roomHref, type RoomQuery } from '@/lib/compliance-cases/model';
 import type { CaseRoom } from '@/lib/compliance-cases/read';
-import type { Part } from '@/lib/desk/part';
+import type { Part } from '@/lib/part';
 import { DefineQueue, FavouriteButton } from './actions';
 import '../desk.css';
 
@@ -27,7 +27,7 @@ function keep(q: RoomQuery, extra: Record<string, string | null | undefined>): R
   return { inbox: q.inboxId, limit: q.limit !== null ? String(q.limit) : null, ...extra };
 }
 
-export function Preview({ c }: { c: ComplianceCase }) {
+function Preview({ c }: { c: ComplianceCase }) {
   return (
     <section className="dk-stack" aria-label="Case preview" data-testid="case-preview">
       <h3>{c.name}</h3>

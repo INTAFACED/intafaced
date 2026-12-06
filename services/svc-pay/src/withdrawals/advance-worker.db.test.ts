@@ -1,12 +1,12 @@
+import { payLedgerOver } from '../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import {
   LedgerError,
   MemoryLedger,
-  formatAmount,
   houseFees,
   parseAmount as amt,
   railBoundary,
@@ -14,7 +14,7 @@ import {
   userAvailable,
   withdrawalHoldAccount,
   type Amount,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -46,7 +46,7 @@ const migrations = readdirSync(drizzleDir)
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_send_out_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -64,7 +64,7 @@ const RAIL = 'crypto-native';
 type Plan = { reason: string; when: 'before' | 'after' | 'fee_unbound' };
 
 /** A ledger that loses one post's answer: `before` posts nothing and throws, `after` posts and then throws (ack lost). */
-function flakyLedger(inner: MemoryLedger): { ledger: LedgerClient; fail: (plan: Plan) => void } {
+function flakyLedger(inner: MemoryLedger): { ledger: MemoryLedgerBook; fail: (plan: Plan) => void } {
   const plans: Plan[] = [];
   const ledger = new Proxy(inner, {
     get(target, prop, receiver) {
@@ -83,7 +83,7 @@ function flakyLedger(inner: MemoryLedger): { ledger: LedgerClient; fail: (plan: 
       const value = Reflect.get(target, prop, receiver) as unknown;
       return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
     },
-  }) as unknown as LedgerClient;
+  }) as MemoryLedgerBook;
   return { ledger, fail: (plan) => plans.push(plan) };
 }
 
@@ -141,7 +141,11 @@ describe('a send out of the platform confirms later (W-withdraw-06, real Postgre
       settleDepth: options.settleDepth === undefined ? 6 : options.settleDepth,
       destinations: { check: async () => ({ state: 'ready', destinationId: null, coolingOffEndsAt: null }) },
     });
-    return new UserMoneyService(sql, flaky.ledger, rails, { operatorCreditRails: [], sendOut, confirmLater: options.confirmLater ?? true });
+    return new UserMoneyService(sql, payLedgerOver(flaky.ledger), rails, {
+      operatorCreditRails: [],
+      sendOut,
+      confirmLater: options.confirmLater ?? true,
+    });
   }
 
   const send = async (service: UserMoneyService, clientRef: string, amount = '25') => {
@@ -262,6 +266,56 @@ describe('a send out of the platform confirms later (W-withdraw-06, real Postgre
     // The last depth read stays; nothing was given back and nothing left twice.
     expect(await journal(made)).toEqual({ outcome: 'accepted', confirmations: 0 });
     expect(await held(made)).toBe(amt('26.5'));
+    expect(chain.outboundTransfers()).toHaveLength(1);
+    await invariant(made);
+  });
+
+  it('a send the chain reverted stays held below the settle depth, then goes back whole and once at it', async () => {
+    const service = money();
+    const made = await send(service, 'w-1');
+    chain.setSendDepth(key(made), 0);
+    await service.advanceWithdrawal(made.id);
+    // Mined and reverted, not yet deep: a reorg could still drop the revert, so nothing is given back.
+    chain.setSendDepth(key(made), { reverted: true, depth: 5 });
+    expect(await service.advanceWithdrawal(made.id)).toMatchObject({ status: 'held' });
+    expect(await held(made)).toBe(amt('26.5'));
+    expect(await available()).toBe(amt('273.5'));
+    await invariant(made);
+
+    chain.setSendDepth(key(made), { reverted: true, depth: 6 });
+    expect(await codeOf(service.advanceWithdrawal(made.id))).toBe('pay.rail_failed');
+    expect(await service.getWithdrawal(made.id)).toMatchObject({ status: 'failed', failureCode: 'rail.reverted' });
+    expect(await journal(made)).toEqual({ outcome: 'accepted', confirmations: 6 });
+    expect(await held(made)).toBe(0n);
+    expect(await available()).toBe(amt('300'));
+    expect(await railOut()).toBe(0n);
+    expect(await feePot()).toBe(0n);
+    // Never settled, never sent again, and a later pass gives nothing back twice.
+    expect(chain.outboundTransfers()).toHaveLength(1);
+    expect(await listHeldSends(sql, 20)).toEqual([]);
+    await invariant(made);
+  });
+
+  it('a crash after a proven revert and before its reverse is finished by the next pass, once', async () => {
+    const service = money();
+    const made = await send(service, 'w-1');
+    chain.setSendDepth(key(made), { reverted: true, depth: 6 });
+    flaky.fail({
+      reason: recipes.withdrawReverse({
+        userId: USER,
+        assetId: 'USDT',
+        amount: amt('25'),
+        rail: RAIL,
+        withdrawalId: `${made.id}:0`,
+        fee: FEE,
+      }).reason,
+      when: 'after',
+    });
+    expect(await codeOf(service.advanceWithdrawal(made.id))).not.toBe('resolved');
+    expect(await codeOf(service.advanceWithdrawal(made.id))).toBe('pay.rail_failed');
+    expect(await service.getWithdrawal(made.id)).toMatchObject({ status: 'failed', failureCode: 'rail.reverted' });
+    expect(await held(made)).toBe(0n);
+    expect(await available()).toBe(amt('300'));
     expect(chain.outboundTransfers()).toHaveLength(1);
     await invariant(made);
   });

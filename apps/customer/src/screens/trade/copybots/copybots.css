@@ -98,7 +98,7 @@
     border-radius: var(--if-r-sm);
   }
   .cb-metric dt {
-    color: var(--if-fg-muted);
+    color: var(--if-fg-2);
     font-size: var(--if-text-sm);
   }
   .cb-metric dd {
@@ -109,8 +109,14 @@
     color: var(--if-fg);
     font-size: var(--if-text-base);
   }
+  /* The share words keep their lines and wrap inside the sheet, never past its edge. */
+  .cb-share-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    margin: 0;
+  }
   .cb-metric-def {
-    color: var(--if-fg-muted);
+    color: var(--if-fg-2);
     font-size: var(--if-text-xs);
   }
   .cb-switch,
@@ -120,6 +126,16 @@
     gap: var(--if-space-2-5);
     color: var(--if-fg);
     font-size: var(--if-text-base);
+  }
+  /* The app resets native inputs to appearance: none, which leaves a radio with no size: keep the browser's own (as
+     pay's stranger rule does). Without it the sizing choice in the wizard and on Edit limits can't be seen or pressed. */
+  .cb-check input[type='radio'] {
+    appearance: auto;
+    flex: none;
+    inline-size: 1rem;
+    block-size: 1rem;
+    margin: 0;
+    accent-color: var(--if-lime);
   }
   .cb-dialog {
     max-width: 560px;
@@ -136,6 +152,26 @@
     margin: 0;
     padding: 0;
     border: 0;
+  }
+  .cb-choice {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0 var(--if-space-2-5);
+    align-items: center;
+    margin-block-end: var(--if-space-2);
+    font-size: var(--if-text-base);
+  }
+  /* The kit's base reset strips native controls (appearance: none), which leaves a radio with no size; the fee choices keep the browser's own. */
+  .cb-choice input[type='radio'] {
+    appearance: auto;
+    inline-size: 1rem;
+    block-size: 1rem;
+    margin: 0;
+  }
+  .cb-choice .cb-hint {
+    grid-column: 2;
+    color: var(--if-fg-2);
+    font-size: var(--if-text-xs);
   }
   .cb-checklist {
     display: grid;
@@ -234,7 +270,8 @@
   }
   .cb-types {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+    /* Never wider than the screen, at 200% text too. */
+    grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
     gap: var(--if-space-3);
     margin: 0;
     padding: 0;
@@ -296,8 +333,10 @@
    * See strategies) sat outside the scroll area where nobody could reach them. Keep 140 px for that column so the table scrolls
    * sideways with the button inside it. minWidth is an inline style, so this needs !important.
    */
-  .cb-page [data-slot='table-scroll'] > table:has(> colgroup > col:nth-child(5):last-child:not([style])) {
-    min-width: 1220px !important;
+  @media (min-width: 600px) {
+    .cb-page [data-slot='table-scroll'] > table:has(> colgroup > col:nth-child(5):last-child:not([style])) {
+      min-width: 1220px !important;
+    }
   }
 
   /*
@@ -311,4 +350,10 @@
     left: 0;
     width: min(100%, calc(100vw - 2 * var(--if-gutter)));
   }
+}
+
+/* A follow's dialog holds its copied orders, positions and skips: wide tables, so it takes the wide dialog. Unlayered, so it
+   wins over the kit's dialog width. */
+.lt-dialog:has(> .lt-sheet-body > .cb-follow) {
+  inline-size: min(100vw - 1rem, 80rem);
 }

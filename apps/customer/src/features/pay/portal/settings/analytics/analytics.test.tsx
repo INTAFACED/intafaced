@@ -219,7 +219,12 @@ function DeclinesPage({ resource, test = false }: { resource: Parameters<typeof 
 }
 
 describe('declines', () => {
-  const base = { from: '2026-09-18', to: '2026-10-18', asOf: '2026-10-17T03:58:30.000Z' };
+  const base = {
+    merchantId: '33333333-3333-4333-8333-333333333333',
+    from: '2026-09-18',
+    to: '2026-10-18',
+    asOf: '2026-10-17T03:58:30.000Z',
+  };
   it('shows the service’s rate, counts and reasons, and works nothing out itself', () => {
     const html = renderToString(
       <DeclinesPage

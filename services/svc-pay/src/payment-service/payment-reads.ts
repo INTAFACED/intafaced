@@ -12,7 +12,6 @@ import { paymentListSummaryFromText, type PaymentListSummary } from '../payments
 import { safeFailure, type MerchantFailure } from '../merchant-failure.js';
 import { readPricingSnapshots, type StoredPricingSnapshot } from '../control/snapshots.js';
 import type {
-  PayService,
   PayServiceInternal,
   PaymentEventRecord,
   PaymentPage,
@@ -243,7 +242,6 @@ export function assertListStatus(svc: PayServiceInternal, status: string | undef
   }
 }
 
-// ── Reads ──────────────────────────────────────────────────────────────────
 export async function getPayment(svc: PayServiceInternal, paymentId: string): Promise<PaymentView> {
   const rows = await svc.sql<PaymentRow[]>`
     SELECT id, merchant_id, profile_id, amount, currency, method, rail_adapter, rail_ref, status, created_at

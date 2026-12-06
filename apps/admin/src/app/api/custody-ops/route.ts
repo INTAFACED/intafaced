@@ -2,9 +2,9 @@ import { moduleDisabledResponse } from '@/lib/modules';
 import { adminBffSession } from '@/lib/admin-bff-gate';
 import { readAdminJson } from '@/lib/admin-json';
 import { AdminSessionError, adminSessionErrorResponse } from '@/lib/founder-session';
-import { explainRefusal } from '@/lib/desk/refusal-copy';
+import { explainRefusal } from '@/lib/refusal-copy';
 import { DECISIONS, decisionPhrase } from '@/lib/custody-ops/model';
-import { decideTask, loadCustodyOps, loadTask } from '@/lib/custody-ops/server';
+import { decideTask, loadCustodyOps, loadTask, type DecisionAsk } from '@/lib/custody-ops/server';
 
 /**
  * Custody approvals: the tasks waiting on this founder, recent tasks, one task with its timeline, and a decision.
@@ -69,26 +69,27 @@ export async function POST(request: Request) {
   const decision = DECISIONS.find((d) => d === raw.action);
   const taskId = typeof raw.taskId === 'string' && UUID.test(raw.taskId) ? raw.taskId.toLowerCase() : null;
   const payloadHash = typeof raw.payloadHash === 'string' && HASH.test(raw.payloadHash) ? raw.payloadHash : null;
-  if (!decision || !taskId || (decision !== 'cancel' && !payloadHash)) {
+  const ask: DecisionAsk | null = decision === 'cancel' ? { decision } : decision && payloadHash ? { decision, payloadHash } : null;
+  if (!ask || !taskId) {
     return invalid('Name the action, the task and the fingerprint you read. Nothing was sent.');
   }
   // The phrase is built from the fingerprint the founder is deciding on, so it cannot be typed for another payload.
-  if (raw.confirm !== decisionPhrase(decision, { payloadHash: payloadHash ?? '' })) {
-    return invalid(`Type ${decisionPhrase(decision, { payloadHash: payloadHash ?? '' })} exactly. Nothing was sent.`);
+  if (raw.confirm !== decisionPhrase(ask.decision, { payloadHash: payloadHash ?? '' })) {
+    return invalid(`Type ${decisionPhrase(ask.decision, { payloadHash: payloadHash ?? '' })} exactly. Nothing was sent.`);
   }
 
-  const result = await decideTask(session, decision, taskId, payloadHash);
+  const result = await decideTask(session, ask, taskId);
   console.warn(
     JSON.stringify({
       audit: 'admin.custody_task',
       at: new Date().toISOString(),
       founder: session.session.userId,
-      action: decision,
+      action: ask.decision,
       taskId,
       outcome: result.kind === 'ok' ? result.data.status : result.kind,
     }),
   );
-  if (result.kind === 'ok') return Response.json({ ok: true, action: decision, task: result.data }, { headers: NO_STORE });
+  if (result.kind === 'ok') return Response.json({ ok: true, action: ask.decision, task: result.data }, { headers: NO_STORE });
   if (result.kind === 'unavailable') {
     return Response.json({ ok: false, refusal: explainRefusal(null, 503, result.uncertain) }, { status: 502, headers: NO_STORE });
   }

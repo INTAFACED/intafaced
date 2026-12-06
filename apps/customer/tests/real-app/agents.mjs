@@ -1,6 +1,7 @@
 import { expect } from './journey.mjs';
-import { fundedTrader, signIn } from './desk.mjs';
-import { journeyState } from './stack.mjs';
+import { fundedTrader, signIn, signUp, verify } from './desk.mjs';
+import { api, journeyState } from './stack.mjs';
+import { draftSaved } from './agent-builder.mjs';
 
 // Shared parts of the agents journeys (J-agents-NN) written ahead of their rooms. The Agents room is /agents (More),
 // with its sections as buttons in the "Agent sections" group; on the stack svc-agents runs with its five session agents
@@ -12,14 +13,12 @@ import { journeyState } from './stack.mjs';
 /** The wait for a part a step needs that may not be built yet: short, so an unbuilt step fails fast and says where. */
 export const UNBUILT = { timeout: 5_000 };
 
-/** One journey run's state: the TEST account its first step made. */
-export function agentsRun(journey) {
+/** One journey run's state: the TEST account its first step made, kept with `keep`. */
+function runState(journey) {
   const run = journeyState(`${journey}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
   return {
     run,
-    /** The journey's start: a verified TEST account funded with `usdt` TEST USDT, kept for every later step. */
-    async start(page, prefix, usdt = '100') {
-      const who = await fundedTrader(page, prefix, usdt);
+    keep(who) {
       run.reset({ account: who });
       return who;
     },
@@ -28,6 +27,36 @@ export function agentsRun(journey) {
       const { account } = run.read();
       if (!account) throw new Error(`${journey} made no account, so this step has no one to act as`);
       return account;
+    },
+  };
+}
+
+/** One journey run whose start is a verified TEST account funded with TEST USDT through our ledger (custody on only). */
+export function agentsRun(journey) {
+  const state = runState(journey);
+  return {
+    ...state,
+    /** The journey's start: a verified TEST account funded with `usdt` TEST USDT, kept for every later step. */
+    async start(page, prefix, usdt = '100') {
+      return state.keep(await fundedTrader(page, prefix, usdt));
+    },
+  };
+}
+
+/**
+ * One journey run whose start is a verified TEST account holding nothing on our ledger, as launch runs it with the
+ * custody layer off: the journey puts the person's money where launch holds it (the TEST partner bank, their own venue
+ * account or wallet).
+ */
+export function launchAgentsRun(journey) {
+  const state = runState(journey);
+  return {
+    ...state,
+    /** The journey's start: a verified TEST account, kept for every later step. */
+    async start(page, prefix) {
+      const who = await signUp(page, prefix);
+      await verify(page, who);
+      return state.keep(who);
     },
   };
 }
@@ -63,14 +92,43 @@ export const OWN_AGENT = 'TEST helper';
  * cap, so a journey that starts from "an agent of the person's own" has one. Fails at the builder while it is unbuilt.
  */
 export async function createOwnAgent(page, { cap = '1', name = OWN_AGENT } = {}) {
-  await page.goto('/agents/new');
-  const picker = page.getByRole('region', { name: 'Templates' });
-  await picker.getByRole('button', { name: 'Use the service starter' }).click(UNBUILT);
-  const builder = page.getByRole('form', { name: 'Agent builder' });
+  await page.goto('/agents');
+  await clickNewAgent(page);
+  const picker = page.getByRole('region', { name: 'Templates', exact: true });
+  await picker.getByRole('button', { name: 'Use the service starter', exact: true }).click(UNBUILT);
+  const builder = page.getByRole('form', { name: 'Agent builder', exact: true });
   await builder.getByRole('textbox', { name: /^Name/ }).fill(name);
   await builder.getByRole('textbox', { name: /^Spend cap per session/ }).fill(cap);
+  await saveDraft(builder);
+}
+
+/** The page a signed-in person meets when the app's sign-in check at load got no answer (SessionRetryPanel). */
+const SIGN_IN_UNCHECKED = 'We could not check your sign-in';
+/**
+ * How long the app may take to get past that page by itself: it asks again 5 s after the outage, then 10 s, 20 s, each
+ * ask up to 5 s, retried once 1.5 s later (session-restore.ts BACKOFF_FIRST_MS, REFRESH_TIMEOUT_MS, REFRESH_RETRY_MS).
+ */
+const SIGN_IN_RECOVERY = { timeout: 60_000 };
+
+/**
+ * Clicks "New agent" on /agents once the app has checked the sign-in. A page load whose sign-in check gets no answer
+ * shows "We could not check your sign-in" and asks again by itself after 5 s, so the link can come only after the 5 s
+ * an unbuilt part is given (UNBUILT); that wait is the app's own recovery, not an unbuilt room. As J-agents-11's start
+ * met it on main in run 47204360915. The link itself still has only UNBUILT once the room is drawn.
+ */
+export async function clickNewAgent(page) {
+  const main = page.getByRole('main');
+  const link = main.getByRole('link', { name: 'New agent', exact: true });
+  const unchecked = main.getByRole('heading', { name: SIGN_IN_UNCHECKED, exact: true });
+  await expect(link.or(unchecked).first()).toBeVisible();
+  if (await unchecked.isVisible()) await expect(unchecked).toBeHidden(SIGN_IN_RECOVERY);
+  await link.click(UNBUILT);
+}
+
+/** Saves the builder's draft and waits for its "Draft saved." answer, whatever other status the form shows meanwhile. */
+export async function saveDraft(builder) {
   await builder.getByRole('button', { name: 'Save draft' }).click();
-  await expect(builder.getByRole('status')).toHaveText('Draft saved.');
+  await expect(draftSaved(builder)).toHaveCount(1);
 }
 
 /** Opens one page of the person's own agent (Limits, Rules, Test, Memory, ...) from My agents. Its pages are the app's
@@ -100,4 +158,12 @@ export async function openFounderDesk(page, route, heading, key = 'a') {
   await page.goto(`${ADMIN}${route}`);
   await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible(UNBUILT);
   return founder;
+}
+
+/** One svc-agents read through Edge as the run's person, on a sign-in of its own: the answer's data. */
+export async function agentsRead(agents, procedure, input) {
+  const query = input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`;
+  const res = await (await api(agents.account())).get(`/api/agents/trpc/${procedure}${query}`);
+  expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
+  return res.body.result.data;
 }

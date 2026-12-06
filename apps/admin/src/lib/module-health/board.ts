@@ -1,7 +1,5 @@
 import type { ModuleId } from '@intafaced/config';
-import { formatDuration } from '@/lib/ops-desk/model';
-import { readSpecFor } from '@/lib/ops-desk/catalog';
-import type { OpsDeskId, ReadData, ReadOutcome, ReadSpec } from '@/lib/ops-desk/types';
+import { formatDuration, readSpecFor, type OpsDeskId, type ReadData, type ReadOutcome, type ReadSpec } from '@/lib/ops-desk';
 
 /**
  * The module health board (`/health`, OPS-ORD-01, ORD-002): one row per platform module with its volume, its failures and
@@ -72,8 +70,6 @@ export type HealthRow =
       readonly asOf: string;
     };
 
-// ─── Reading figures out of a read ─────────────────────────────────────────────────────────────────────────────────
-
 /** A whole count: an int, or a decimal string of digits (some services send counts as text). Anything else is unknown. */
 function parseCount(value: unknown): bigint | null {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
@@ -106,8 +102,6 @@ const spec = (desk: OpsDeskId, id: string): ReadSpec => {
   if (!found) throw new Error(`module health: desk ${desk} has no read ${id}`);
   return found;
 };
-
-// ─── The rows ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const unwired = (module: ModuleId, label: string, desk: HealthRowSpec['desk'], blocker?: string): HealthRowSpec => ({
   module,

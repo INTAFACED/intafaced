@@ -87,15 +87,15 @@ export default async function AuditPage({
       </PageSection>
       <PageSection title="Trade operator audit">
         <form method="get" className="mb-3 flex flex-wrap items-end gap-3 text-sm">
-          <label className="flex flex-col gap-1">
-            <span className="text-fg-3">Kind (for example orders.get)</span>
-            <input name="kind" defaultValue={kind} className="border border-line bg-transparent px-2 py-1" autoComplete="off" />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-fg-3">Customer account (user id)</span>
-            <input name="account" defaultValue={accountTyped} className="border border-line bg-transparent px-2 py-1" autoComplete="off" />
-          </label>
-          <button type="submit" className="border border-line px-3 py-1">
+          <div className="adm-field">
+            <label htmlFor="au-kind">Kind (for example orders.get)</label>
+            <input id="au-kind" name="kind" defaultValue={kind} className="adm-input" autoComplete="off" />
+          </div>
+          <div className="adm-field">
+            <label htmlFor="au-account">Customer account (user id)</label>
+            <input id="au-account" name="account" defaultValue={accountTyped} className="adm-input" autoComplete="off" />
+          </div>
+          <button type="submit" className="adm-btn">
             Show rows
           </button>
         </form>

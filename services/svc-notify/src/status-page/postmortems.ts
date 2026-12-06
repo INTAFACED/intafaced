@@ -10,10 +10,9 @@
  */
 import { createHash } from 'node:crypto';
 import { fourEyesRefused, type NoticeApprovalConsumer } from '../notices/board.js';
+import { POSTMORTEMS_LIST_MAX, POSTMORTEM_BODY_MAX } from '@intafaced/contracts/notify-status-page-procedures';
 
 export const POSTMORTEM_PUBLISH_ACTION = 'notify.postmortem.publish';
-export const POSTMORTEM_BODY_MAX = 20_000;
-export const POSTMORTEMS_LIST_MAX = 200;
 
 export type PostmortemCode =
   | 'status.postmortem_requires_resolved'
@@ -99,9 +98,9 @@ export type IncidentLookup = (incidentId: string) => Promise<IncidentState>;
 /** The identity client's refusal: identity answered with a 4xx. A timeout, a 5xx or an unreadable answer is not one. */
 const identityRefused = (err: unknown) => err instanceof Error && /identity refused consume \(4\d\d\)/.test(err.message);
 
-export const postmortemTarget = (incidentId: string) => `postmortem:${incidentId}`;
+const postmortemTarget = (incidentId: string) => `postmortem:${incidentId}`;
 
-export function postmortemHash(row: Pick<Postmortem, 'incidentId' | 'body' | 'version'>): string {
+function postmortemHash(row: Pick<Postmortem, 'incidentId' | 'body' | 'version'>): string {
   const payload = JSON.stringify({ kind: 'postmortem', incidentId: row.incidentId, body: row.body, version: row.version });
   return `sha256:${createHash('sha256').update(payload).digest('hex')}`;
 }

@@ -32,7 +32,7 @@ export const TOKEN_USD = { address: '0x000000000000000000000000000000000000d011'
  * seeded TEST tokens, pools and router). Their wallet is connected to that node and their run's key is funded with
  * TEST ETH and TEST Token A and B when the run starts. Every other journey's wallet reaches no chain, as before.
  */
-export const ON_TEST_CHAIN = new Set(['J-dex-protocol-02', 'J-dex-protocol-03', 'J-dex-protocol-04', 'J-dex-protocol-10']);
+const ON_TEST_CHAIN = new Set(['J-dex-protocol-02', 'J-dex-protocol-03', 'J-dex-protocol-04', 'J-dex-protocol-10', 'J-p2p-21']);
 
 /** The stack's TEST chain: `{ chain: 'running', gate, gateUrl }` or `{ chain: 'absent' }` (no anvil on this stack). */
 export function testChain() {
@@ -101,6 +101,17 @@ export async function connectWallet(page, dex, { tokens = [], chainId = CHAIN_ID
   return wallet;
 }
 
+/**
+ * The TEST wallet connected in the open room, until `connected` shows: Connect is pressed once when the room asks for it,
+ * and not at all when the room restored the wallet itself. `within` is the part of the page whose Connect is meant.
+ */
+export async function connectWhenAsked(page, connected, within = page) {
+  const connect = within.getByRole('button', { name: `Connect ${TEST_WALLET.name}` });
+  await expect(connect.or(connected).first()).toBeVisible({ timeout: 30_000 });
+  if (!(await connected.isVisible())) await connect.click();
+  await expect(connected).toBeVisible();
+}
+
 /** Opens one section of the wallet room (Overview, Activity, Approvals, Session keys, Accounts, Safety, ...) by its tab. */
 export async function walletSection(page, name) {
   await page.getByRole('button', { name, exact: true }).click(UNBUILT);
@@ -124,4 +135,14 @@ export async function acceptRepresentation(page) {
  */
 export async function continueSignIn(page) {
   await page.locator('[data-sheet="sign"]').getByRole('button', { name: 'Continue in wallet' }).click(UNBUILT);
+}
+
+/** Mines one block on the stack's TEST chain now (`evm_mine`), for a step that waits on its confirmations. */
+export async function mineTestBlock() {
+  const res = await fetch(testChain().gateUrl, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'evm_mine', params: [] }),
+  });
+  if (res.status !== 200) throw new Error(`the TEST chain refused evm_mine: ${res.status}`);
 }

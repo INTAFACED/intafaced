@@ -1,22 +1,24 @@
 /**
- * Operator door onto the two protocol adapters' own status (J-cex-spot-20 #3, SP-order-02): svc-fix's FIX sessions and
- * CompID to account map, and svc-ws's SBE tape consumers. A read for the founder console, `admin:read`.
+ * Operator door onto the SBE adapter's own status (SP-order-02): svc-ws's SBE tape consumers. A read for the founder
+ * console, `admin:read`.
  *
- * Each adapter is read on its own, signed as `svc-edge` with that adapter's dedicated read key (`FIX_STATUS_READ_SECRET`,
- * `WS_STATUS_READ_SECRET`), never a fleet secret: the edge holds none. A blank URL or key leaves that half refused by name,
- * and the other half still reads. Only the named fields go on, so nothing an adapter might add (and no balance, margin
- * or Greeks: neither adapter holds one) reaches the console through here.
+ * The adapter is read signed as `svc-edge` with its dedicated read key (`WS_STATUS_READ_SECRET`), never a fleet secret:
+ * the edge holds none. A blank URL or key leaves the read refused by name. Only the named fields go on, so nothing the
+ * adapter might add (and no balance, margin or Greeks: it holds none) reaches the console through here. It is called
+ * through its record (`WS_SBE_CONSUMERS`), which names its path and parses its reply.
  */
 
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { AuthError, bearerToken, requireScope, verifyAccessToken, type Principal, type TokenConfig } from '@intafaced/auth';
-import { serviceCallSigner } from '@intafaced/contracts';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
+import { callHttpRecord } from '@intafaced/contracts/procedure-http';
+import type { HttpTransport, ProcedureRecord } from '@intafaced/contracts/procedure';
+import { sbeConsumerSchema, WS_SBE_CONSUMERS } from '@intafaced/contracts/ws-procedures';
+import { z } from 'zod';
 import { statusForAuthError } from './admin-api.js';
 import type { EdgeS2s } from './s2s.js';
 
 export const ADAPTER_STATUS_EDGE_PATH = '/admin/trade-ops/adapters/status';
-export const FIX_STATUS_UPSTREAM_PATH = '/internal/status';
-export const SBE_STATUS_UPSTREAM_PATH = '/internal/sbe/consumers';
 
 export type AdapterRead =
   | { readonly kind: 'answered'; readonly status: number; readonly body: unknown }
@@ -27,51 +29,75 @@ export type AdapterRead =
 export type AdapterStatusRead = () => Promise<AdapterRead>;
 
 export interface AdapterBlock {
-  readonly code: 'fix_status_unconfigured' | 'ws_status_unconfigured';
-  readonly key: 'FIX_STATUS_URL' | 'FIX_STATUS_READ_SECRET' | 'WS_STATUS_URL' | 'WS_STATUS_READ_SECRET';
+  readonly code: 'ws_status_unconfigured';
+  readonly key: 'WS_STATUS_URL' | 'WS_STATUS_READ_SECRET';
 }
 
 export interface AdapterStatusDeps {
   readonly tokens: TokenConfig;
   readonly sessionLive?: (principal: Principal) => Promise<void>;
-  readonly fix: AdapterStatusRead | AdapterBlock;
   readonly sbe: AdapterStatusRead | AdapterBlock;
   readonly now?: () => number;
 }
 
-/** A signed GET of exactly `${baseUrl}${path}`, as svc-edge, with the adapter's own read key. */
-export function httpAdapterStatusRead(
-  baseUrl: string,
-  path: string,
-  secret: string,
-  timeoutMs: number,
-  service: 'svc-fix' | 'svc-ws',
-  fetchFn: typeof fetch = globalThis.fetch,
-  s2s?: EdgeS2s,
+const jsonOrNull = (text: string): unknown => {
+  try {
+    return text ? (JSON.parse(text) as unknown) : null;
+  } catch {
+    return null;
+  }
+};
+
+/** A read that never reached an answer: past the timeout is unknown, anything else unavailable. */
+function unanswered(err: unknown, service: string, timeoutMs: number): AdapterRead {
+  const name = err instanceof Error ? err.name : '';
+  if (name === 'TimeoutError' || name === 'AbortError')
+    return { kind: 'unknown', error: `${service} did not answer before ${timeoutMs}ms` };
+  return { kind: 'unavailable', error: `${service} did not answer: ${err instanceof Error ? err.message : String(err)}` };
+}
+
+/** An adapter's refusal, as `callHttpRecord` hands it back: its status and its body as sent. */
+class AdapterRefused extends Error {
+  constructor(
+    readonly status: number,
+    readonly body: unknown,
+  ) {
+    super(`adapter answered ${status}`);
+  }
+}
+
+/**
+ * One adapter's status through its record, signed as svc-edge with that adapter's own read key. A refusal comes back
+ * answered with its status and body; a reply the record does not parse comes back with no body, so it reads as unreadable.
+ */
+export function recordStatusRead(
+  record: ProcedureRecord & HttpTransport & { readonly service: 'svc-ws' },
+  options: {
+    readonly baseUrl: string;
+    readonly secret: string;
+    readonly timeoutMs: number;
+    readonly fetchFn?: typeof fetch;
+    readonly s2s?: EdgeS2s | undefined;
+  },
 ): AdapterStatusRead {
-  const target = `${baseUrl.replace(/\/$/, '')}${path}`;
-  // The adapter's read key signs the body digest; with S2S on, the edge's own key also signs method, path and audience.
-  const sign = serviceCallSigner({ service: 'svc-edge', audience: service, legacySecret: secret, s2s });
+  const { baseUrl, secret, timeoutMs, s2s, fetchFn = globalThis.fetch } = options;
+  const sign = serviceCallSigner({ service: 'svc-edge', audience: record.service, legacySecret: secret, s2s });
+  const fetcher: typeof fetch = (input, init) => fetchFn(input, { ...init, signal: AbortSignal.timeout(timeoutMs) });
   return async () => {
     try {
-      const res = await fetchFn(target, {
-        method: 'GET',
-        headers: sign('', { method: 'GET', url: new URL(target), contentType: '' }),
-        signal: AbortSignal.timeout(timeoutMs),
+      const body: unknown = await callHttpRecord(record, {
+        baseUrl,
+        input: undefined,
+        sign,
+        errorOf: (_path, status, detail) => new AdapterRefused(status, jsonOrNull(detail)),
+        fetcher,
       });
-      const text = await res.text();
-      let body: unknown = null;
-      try {
-        body = text ? (JSON.parse(text) as unknown) : null;
-      } catch {
-        body = null;
-      }
-      return { kind: 'answered', status: res.status, body };
+      return { kind: 'answered', status: 200, body };
     } catch (err) {
-      const name = err instanceof Error ? err.name : '';
-      if (name === 'TimeoutError' || name === 'AbortError')
-        return { kind: 'unknown', error: `${service} did not answer before ${timeoutMs}ms` };
-      return { kind: 'unavailable', error: `${service} did not answer: ${err instanceof Error ? err.message : String(err)}` };
+      if (err instanceof AdapterRefused) return { kind: 'answered', status: err.status, body: err.body };
+      // A 2xx whose body is not JSON, or not the record's shape: answered, with nothing readable.
+      if (err instanceof z.ZodError || err instanceof SyntaxError) return { kind: 'answered', status: 200, body: null };
+      return unanswered(err, record.service, timeoutMs);
     }
   };
 }
@@ -81,8 +107,7 @@ export function adapterRead(
   url: string | undefined,
   secret: string | undefined,
   spec: {
-    readonly path: string;
-    readonly service: 'svc-fix' | 'svc-ws';
+    readonly service: 'svc-ws';
     readonly code: AdapterBlock['code'];
     readonly urlKey: AdapterBlock['key'];
     readonly secretKey: AdapterBlock['key'];
@@ -92,85 +117,17 @@ export function adapterRead(
 ): AdapterStatusRead | AdapterBlock {
   if (!url) return { code: spec.code, key: spec.urlKey };
   if (!secret) return { code: spec.code, key: spec.secretKey };
-  return httpAdapterStatusRead(url, spec.path, secret, timeoutMs, spec.service, undefined, s2s);
+  return recordStatusRead(WS_SBE_CONSUMERS, { baseUrl: url, secret, timeoutMs, s2s });
 }
 
-const isText = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
-const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+export type SbeConsumer = z.output<typeof sbeConsumerSchema>;
 
-export interface FixSession {
-  readonly role: 'order-entry' | 'drop-copy';
-  readonly beginString: string;
-  readonly senderCompId: string;
-  readonly targetCompId: string;
-  readonly state: string;
-  readonly accountId: string | null;
-  /** Null when the FIX engine could not read its store. */
-  readonly nextSenderSeq: number | null;
-  readonly nextTargetSeq: number | null;
-}
-
-export function parseFixStatus(raw: unknown): {
-  sessions: FixSession[];
-  compIdMapSet: boolean;
-  compIdMap: { compId: string; accountId: string }[];
-  asOf: string;
-} | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const r = raw as Record<string, unknown>;
-  if (!Array.isArray(r.sessions) || !Array.isArray(r.compIdMap) || typeof r.compIdMapSet !== 'boolean' || !isText(r.asOf)) return null;
-  const sessions: FixSession[] = [];
-  for (const s of r.sessions as unknown[]) {
-    if (!s || typeof s !== 'object') return null;
-    const x = s as Record<string, unknown>;
-    if (x.role !== 'order-entry' && x.role !== 'drop-copy') return null;
-    if (!isText(x.beginString) || !isText(x.senderCompId) || !isText(x.targetCompId) || !isText(x.state)) return null;
-    if (
-      !(x.accountId === null || isText(x.accountId)) ||
-      !(x.nextSenderSeq === null || isCount(x.nextSenderSeq)) ||
-      !(x.nextTargetSeq === null || isCount(x.nextTargetSeq))
-    )
-      return null;
-    sessions.push({
-      role: x.role,
-      beginString: x.beginString,
-      senderCompId: x.senderCompId,
-      targetCompId: x.targetCompId,
-      state: x.state,
-      accountId: x.accountId,
-      nextSenderSeq: x.nextSenderSeq,
-      nextTargetSeq: x.nextTargetSeq,
-    });
-  }
-  const compIdMap: { compId: string; accountId: string }[] = [];
-  for (const m of r.compIdMap as unknown[]) {
-    const x = m && typeof m === 'object' ? (m as Record<string, unknown>) : null;
-    if (!x || !isText(x.compId) || !isText(x.accountId)) return null;
-    compIdMap.push({ compId: x.compId, accountId: x.accountId });
-  }
-  return { sessions, compIdMapSet: r.compIdMapSet, compIdMap, asOf: r.asOf };
-}
-
-export interface SbeConsumer {
-  readonly id: string;
-  readonly marketId: string;
-  readonly connectedAt: string;
-  readonly framesSent: number;
-  readonly lastSequence: string | null;
-}
-
+/** svc-ws's reply by its record, named fields only (`service` is the record's own literal and is not passed on). */
 export function parseSbeStatus(raw: unknown): { codecLinked: boolean; consumers: SbeConsumer[]; asOf: string } | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.codecLinked !== 'boolean' || !Array.isArray(r.consumers) || !isText(r.asOf)) return null;
-  const consumers: SbeConsumer[] = [];
-  for (const c of r.consumers as unknown[]) {
-    const x = c && typeof c === 'object' ? (c as Record<string, unknown>) : null;
-    if (!x || !isText(x.id) || !isText(x.marketId) || !isText(x.connectedAt) || !isCount(x.framesSent)) return null;
-    if (!(x.lastSequence === null || isText(x.lastSequence))) return null;
-    consumers.push({ id: x.id, marketId: x.marketId, connectedAt: x.connectedAt, framesSent: x.framesSent, lastSequence: x.lastSequence });
-  }
-  return { codecLinked: r.codecLinked, consumers, asOf: r.asOf };
+  const read = WS_SBE_CONSUMERS.output.safeParse(raw);
+  if (!read.success) return null;
+  const { codecLinked, consumers, asOf } = read.data;
+  return { codecLinked, consumers, asOf };
 }
 
 type Half<T> =
@@ -224,10 +181,10 @@ export function registerAdapterStatusRoute(app: FastifyInstance, deps: AdapterSt
       if (authError(err, reply)) return reply;
       throw err;
     }
-    const [fix, sbe] = await Promise.all([readHalf(deps.fix, 'svc-fix', parseFixStatus), readHalf(deps.sbe, 'svc-ws', parseSbeStatus)]);
+    const sbe = await readHalf(deps.sbe, 'svc-ws', parseSbeStatus);
     return reply
       .code(200)
       .header('cache-control', 'no-store')
-      .send({ fix, sbe, asOf: new Date(clock()).toISOString() });
+      .send({ sbe, asOf: new Date(clock()).toISOString() });
   });
 }

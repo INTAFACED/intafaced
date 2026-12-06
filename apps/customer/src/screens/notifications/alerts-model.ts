@@ -14,7 +14,7 @@ import {
   type PriceAlert,
 } from './notify-api';
 
-export const PRICE_MAX = 64;
+const PRICE_MAX = 64;
 
 /** A positive decimal as the service accepts it: digits, one optional fraction, at least one non-zero digit. No signs, exponents or separators. */
 export function validPrice(raw: string): boolean {
@@ -44,8 +44,6 @@ export function evaluationNote(evaluation: AlertEvaluation): EvaluationNote {
 export const findDuplicate = (rows: readonly PriceAlert[], intent: AlertIntent): PriceAlert | null =>
   rows.find((row) => row.status === 'active' && isIntent(row, intent)) ?? null;
 
-// ── Refusals ────────────────────────────────────────────────────────────────────────────────────────────────────
-
 export type Refusal =
   | 'signedOut'
   | 'notAllowed'
@@ -66,6 +64,8 @@ export type Refusal =
   | 'quotaReached'
   | 'notFound'
   | 'logOff'
+  | 'webhookOff'
+  | 'webhookRejected'
   | 'other';
 
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
@@ -95,6 +95,8 @@ export function settleFailure(failure: Failure): Settled {
   if (/notify\.alert_(text_limit|expiry_max|conditions_limit)_unset/.test(said)) return { kind: 'refused', refusal: 'optionNotOn' };
   if (/alert\.(text_too_long|message_placeholder_unknown)/.test(said)) return { kind: 'refused', refusal: 'textRejected' };
   if (/alert\.expiry_(in_past|too_far)/.test(said)) return { kind: 'refused', refusal: 'expiryRejected' };
+  if (/notify\.alert_webhook_ports_unset/.test(said)) return { kind: 'refused', refusal: 'webhookOff' };
+  if (/alert\.webhook_[a-z_]+/.test(said)) return { kind: 'refused', refusal: 'webhookRejected' };
   if (/notify\.alert_quota_unset/.test(said)) return { kind: 'refused', refusal: 'quotaOff' };
   if (/alert\.quota_reached/.test(said)) return { kind: 'refused', refusal: 'quotaReached' };
   if (/alert\.not_editable/.test(said)) return { kind: 'refused', refusal: 'notEditable' };
@@ -105,8 +107,6 @@ export function settleFailure(failure: Failure): Settled {
   return { kind: 'refused', refusal: 'other' };
 }
 
-// ── A lost answer to "save this alert" ──────────────────────────────────────────────────────────────────────────
-
 /**
  * After a create whose answer was lost, the list is read again. A new active alert that matches what was asked (one that
  * was not in the list before the attempt) shows it was saved. If none appears the page still does not claim it was not
@@ -116,16 +116,12 @@ export function settleUnknownCreate(before: ReadonlySet<string>, intent: AlertIn
   return rows.find((row) => !before.has(row.id) && row.status === 'active' && isIntent(row, intent)) ?? null;
 }
 
-// ── Cancel answers ──────────────────────────────────────────────────────────────────────────────────────────────
-
 export type CancelWords = 'cancelled' | 'alreadyFired' | 'alreadyCancelled' | 'notFound';
 export function cancelWords(data: { cancelled: boolean; alert: Pick<PriceAlert, 'status'> | null }): CancelWords {
   if (data.cancelled) return 'cancelled';
   if (data.alert === null) return 'notFound';
   return data.alert.status === 'fired' ? 'alreadyFired' : 'alreadyCancelled';
 }
-
-// ── Pause, resume, edit, delete ─────────────────────────────────────────────────────────────────────────────────
 
 /** What a pause or resume ended in, read from the status the service sent back (`changed` is also true when an expiry was applied). */
 export type ActiveWords = 'paused' | 'resumed' | 'expired' | 'alreadyFired' | 'alreadyCancelled';
@@ -196,8 +192,6 @@ export const SOURCE_KEY = { mark: 'sourceMark', bid: 'sourceBid', ask: 'sourceAs
   string
 >;
 
-// ── Finding an alert in a long list ─────────────────────────────────────────────────────────────────────────────
-
 export type AlertStatusFilter = 'all' | PriceAlert['status'];
 export type AlertSort = 'newest' | 'oldest' | 'price';
 export interface AlertView {
@@ -233,8 +227,6 @@ export function visibleAlerts(rows: readonly PriceAlert[], view: AlertView, labe
 
 /** The price as typed, without changing a digit; only the spelling of leading and trailing zeros is ignored when comparing. */
 export const samePrice = (a: string, b: string): boolean => canonicalPrice(a) === canonicalPrice(b);
-
-// ── One change at a time ────────────────────────────────────────────────────────────────────────────────────────
 
 /**
  * Lets one change through at a time. A second click that lands before the screen has redrawn is turned away here, not by a

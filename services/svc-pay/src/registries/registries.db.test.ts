@@ -3,9 +3,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { SESSION_SCOPES, type Principal } from '@intafaced/auth';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import type { ActionApprovalConsumeInput } from '@intafaced/contracts';
+import { describeVenueAggregationPolicy } from '@intafaced/venue-adapter';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   ActionApprovalConsumeError,
@@ -34,7 +35,7 @@ const migrations = readdirSync(drizzleDir)
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_registries_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -248,12 +249,7 @@ describe('venue, network and wallet-route registries', () => {
     });
 
     it('the known venue keys mirror the venue-adapter factory list', () => {
-      const src = readFileSync(
-        join(here, '..', '..', '..', '..', 'packages', 'venue-adapter', 'src', 'fabric', 'venues', 'factory.ts'),
-        'utf8',
-      );
-      const literal = /PUBLIC_MARKET_DATA_VENUE_IDS = \[([^\]]*)\]/.exec(src)?.[1] ?? '';
-      const ids = [...literal.matchAll(/'([a-z0-9-]+)'/g)].map((m) => m[1]);
+      const ids = describeVenueAggregationPolicy().publicMarketDataVenueIds;
       expect(ids.length).toBeGreaterThan(0);
       expect([...KNOWN_VENUE_KEYS].sort()).toEqual([...ids].sort());
     });

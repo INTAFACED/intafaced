@@ -41,6 +41,22 @@ export const SAME_PERSON_ACTION_TYPES = [
   'bank.step_up.business.addMember',
   'bank.step_up.business.removeMember',
   'bank.step_up.business.setMemberRole',
+  // A business team whose money is partner-held (J-bank-19): a payment proposed (sent at once when no rule applies), each
+  // approval of one, and every door that seats a person or grants a role.
+  'bank.step_up.businessTeam.propose',
+  'bank.step_up.businessTeam.approve',
+  'bank.step_up.businessTeam.invite',
+  'bank.step_up.businessTeam.acceptInvite',
+  'bank.step_up.businessTeam.assignRole',
+  // Paying a business's bill from its partner-held account (J-bank-20).
+  'bank.step_up.businessBills.pay',
+  // Confirming a bulk payment run and paying a contractor batch from a business's partner-held account (J-bank-21).
+  'bank.step_up.businessPayouts.confirmRun',
+  'bank.step_up.businessPayouts.payBatch',
+  // Approving and paying a member's reimbursement from a business's partner-held account (J-bank-22).
+  'bank.step_up.businessCards.approveAndPay',
+  // Exporting a business statement that reaches back past the partner's strong customer authentication age (J-bank-23).
+  'bank.step_up.businessBooks.exportStatement',
   'bank.step_up.cards.unfreeze',
   'bank.step_up.cards.issue',
   'bank.step_up.cards.setLimits',
@@ -56,10 +72,13 @@ export const SAME_PERSON_ACTION_TYPES = [
   // Withdrawals. Identity mints and consumes these. svc-bank ramps still gate on the
   // trade:withdraw bearer until a bank change reads the approval.
   'bank.step_up.ramps.offramp',
+  // A move from the person's partner account to their own wallet, on to their trading account (J-derivatives-25 #2).
+  'bank.step_up.ownMoves.toWallet',
   'bank.step_up.ramps.setWithdrawDestination',
-  // Merchant payout destination. Identity mints it; svc-pay consumes it.
-  // A bank door cannot spend this approval (target service follows the prefix).
+  // Merchant payout destination and receiving wallet. Identity mints them; svc-pay consumes them.
+  // A bank door cannot spend these approvals (target service follows the prefix).
   'pay.step_up.payoutDestination.set',
+  'pay.step_up.receivingWallet.save',
   'bank.step_up.bills.pay',
   'bank.step_up.bills.recurring',
   'bank.step_up.global.send',
@@ -79,6 +98,7 @@ export const SAME_PERSON_ACTION_TYPES = [
   // Bind one passkey to the actions it answers for, and ask for a passkey after the password (I-signin-sessions-10).
   'identity.step_up.passkey_purposes',
   'identity.step_up.passkey_second_step',
+  'identity.step_up.totp_add',
   'identity.step_up.totp_replace',
   'identity.step_up.totp_disable',
   'identity.step_up.recovery_codes_regenerate',
@@ -93,6 +113,7 @@ export const SAME_PERSON_ACTION_TYPES = [
   'identity.step_up.unlink_method',
   // Add or revoke one of the caller's own recovery keys, or name their heir and threshold (RC-identity-07). Identity mints and consumes it.
   'identity.step_up.recovery_key_change',
+  'identity.step_up.device_key_add',
   // Delete one of the caller's own sub-accounts (revoke only; it moves no money). Identity mints and consumes it.
   'identity.step_up.sub_account_delete',
   // Edit the label and purpose of one of the caller's own sub-accounts (RC-identity-14). Identity mints and consumes it.

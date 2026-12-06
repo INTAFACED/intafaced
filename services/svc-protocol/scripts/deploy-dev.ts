@@ -4,7 +4,7 @@
  *   docker compose up -d evm
  *   pnpm --filter @intafaced/svc-protocol chain:deploy
  *
- * ── What this is, and what it is emphatically not ───────────────────────────
+ * ── What this is, and what it is emphatically not
  *
  * It is the thing that makes `predictAddress`, `buildDeployment`,
  * `sessionStatus` and `claimAccount` able to return a value on a laptop. Until
@@ -17,7 +17,7 @@
  * source, or an upgrade. Deploying this suite for real is a decision about key
  * custody that a human makes once, with a key this repository has never held.
  *
- * ── The check that actually matters ─────────────────────────────────────────
+ * ── The check that actually matters
  *
  * `src/accounts/address.ts` derives a smart account address in TypeScript.
  * `AccountFactory.getAddress` derives it in Solidity, in EVM assembly. They are

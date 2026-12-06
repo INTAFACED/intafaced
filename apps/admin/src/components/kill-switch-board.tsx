@@ -42,7 +42,7 @@ import {
  * control on the board was also the one whose inertness was hardest to discover.
  * Every preview control now carries the word at the control (#447).
  *
- * ── THE OTHER HALF: what a row MEANS, not what its switch does ──────────────
+ * ── THE OTHER HALF: what a row MEANS, not what its switch does
  *
  * The paragraph above is about the SWITCH. This one is about the STATE beside
  * it, and they are different lies with different fixes — knowing that flipping a
@@ -378,7 +378,7 @@ function ControlPlanePanel({ plane }: { plane: ControlPlaneState }) {
         </div>
         {plane.detail && plane.status === 'reachable' && <p className="adm-footnote">{plane.detail}</p>}
         <p className="adm-footnote">
-          Operator runbook: <code>docs/OPS-KILL-SWITCH-RUNBOOK.md</code>
+          Operator runbook: <code>docs/runbooks/OPS-KILL-SWITCH-RUNBOOK.md</code>
         </p>
       </div>
     </Panel>
@@ -394,8 +394,6 @@ const stageNotice =
   ' ' +
   'And note that the flag store would change nothing for a flag marked "Not a control": no service resolves flags, ' +
   'so there is nothing on the far end to push to.';
-
-// ── Rows ────────────────────────────────────────────────────────────────────
 
 function FlagRow({
   state,
@@ -671,8 +669,6 @@ function Switch({
     </button>
   );
 }
-
-// ── The one switch that stops the platform ──────────────────────────────────
 
 function CriticalSwitch({
   state,

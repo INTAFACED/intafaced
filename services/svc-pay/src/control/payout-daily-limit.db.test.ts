@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
@@ -22,6 +21,7 @@ import {
   TEST_TIER,
 } from './control.testkit.js';
 import { setBeforeDailyPayoutLock } from './payout-daily-limit.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 /**
  * TEST VALUES. The 965.55 / 200 pair is the shape from the merchant audit, not a live balance.
@@ -79,7 +79,7 @@ describe('payout approval stays inside the remaining daily limit', () => {
   beforeEach(async () => {
     setBeforeDailyPayoutLock(undefined);
     await resetControl(sql);
-    const pay = new PayService(sql, new MemoryLedger(), new RailRegistry([]), {});
+    const pay = new PayService(sql, payLedgerOver(new MemoryLedger()), new RailRegistry([]), {});
     merchantId = (await pay.createMerchant({ userId: OWNER_A, pricing: { feeBps: 0 } })).id;
     await applyChange(changes, sql, { scope: 'tier', change: { kind: 'upsert_tier', tier: LIMIT_TIER } });
     await applyChange(changes, sql, { scope: 'tier', change: { kind: 'upsert_tier', tier: BLANK_TIER } });

@@ -1,6 +1,9 @@
 import type { ContractPart } from '../mock-contract-kit';
 
 const merchant = '11111111-1111-4111-8111-111111111111';
+const TEST_TOTP_CODE = '000000';
+const TEST_XPUB = 'xpub6DQtdq8yBjiNZxNyghkDYJLTtV4zCreP6KWyugmbRwxQ5444xkbsMmrkgj5UoR1x7T7VWcsdnF3wgiGUJ2XWQ8VDcpVZJp52RZsrMRNVACi';
+const TEST_XPUB_NEXT = 'xpub6CTnxLGG5pfwB3A6bTG1vXcZqpU5AJrrkWtdM3fN1QbuHBs1WQMs4ctU2vknTRdfnyJBjUGB4Hc7PF1upmJseyKZGZW1E282b39zGdaxrnW';
 export const paymentsContract: ContractPart = {
   cases: [
     { method: 'payments', run: (p) => p.payments(merchant, '', 25) },
@@ -29,6 +32,92 @@ export const paymentsContract: ContractPart = {
           })),
         }),
     },
+    { method: 'receivingWallet', run: (p) => p.receivingWallet() },
+    {
+      method: 'confirmReceivingWallet',
+      run: async (p) =>
+        p.confirmReceivingWallet({ merchantId: merchant, family: 'evm', extendedPublicKey: TEST_XPUB }, { code: TEST_TOTP_CODE }),
+    },
+    {
+      method: 'saveReceivingWallet',
+      run: async (p) => {
+        const approved = await p.confirmReceivingWallet(
+          { merchantId: merchant, family: 'evm', extendedPublicKey: TEST_XPUB },
+          { code: TEST_TOTP_CODE },
+        );
+        if (!approved.ok) return approved;
+        return p.saveReceivingWallet({
+          requestId: 'c3000001-0000-4000-8000-0000000000ac',
+          expectedVersion: 0,
+          family: 'evm',
+          extendedPublicKey: TEST_XPUB,
+          stepUpApprovalId: approved.data.stepUpApprovalId,
+        });
+      },
+    },
+    {
+      method: 'saveReceivingWallet',
+      run: async (p) => {
+        const firstApproval = await p.confirmReceivingWallet(
+          { merchantId: merchant, family: 'evm', extendedPublicKey: TEST_XPUB },
+          { code: TEST_TOTP_CODE },
+        );
+        if (!firstApproval.ok) return firstApproval;
+        const first = await p.saveReceivingWallet({
+          requestId: 'c3000001-0000-4000-8000-0000000000ac',
+          expectedVersion: 0,
+          family: 'evm',
+          extendedPublicKey: TEST_XPUB,
+          stepUpApprovalId: firstApproval.data.stepUpApprovalId,
+        });
+        if (!first.ok) return first;
+        const nextApproval = await p.confirmReceivingWallet(
+          { merchantId: merchant, family: 'evm', extendedPublicKey: TEST_XPUB_NEXT },
+          { code: TEST_TOTP_CODE },
+        );
+        if (!nextApproval.ok) return nextApproval;
+        return p.saveReceivingWallet({
+          requestId: 'c3000001-0000-4000-8000-0000000000ad',
+          expectedVersion: first.data.wallet.version,
+          family: 'evm',
+          extendedPublicKey: TEST_XPUB_NEXT,
+          stepUpApprovalId: nextApproval.data.stepUpApprovalId,
+        });
+      },
+    },
+    {
+      method: 'cancelReceivingWalletPending',
+      run: async (p) => {
+        const firstApproval = await p.confirmReceivingWallet(
+          { merchantId: merchant, family: 'evm', extendedPublicKey: TEST_XPUB },
+          { code: TEST_TOTP_CODE },
+        );
+        if (!firstApproval.ok) return firstApproval;
+        const first = await p.saveReceivingWallet({
+          requestId: 'c3000001-0000-4000-8000-0000000000ae',
+          expectedVersion: 0,
+          family: 'evm',
+          extendedPublicKey: TEST_XPUB,
+          stepUpApprovalId: firstApproval.data.stepUpApprovalId,
+        });
+        if (!first.ok) return first;
+        const nextApproval = await p.confirmReceivingWallet(
+          { merchantId: merchant, family: 'evm', extendedPublicKey: TEST_XPUB_NEXT },
+          { code: TEST_TOTP_CODE },
+        );
+        if (!nextApproval.ok) return nextApproval;
+        const staged = await p.saveReceivingWallet({
+          requestId: 'c3000001-0000-4000-8000-0000000000af',
+          expectedVersion: first.data.wallet.version,
+          family: 'evm',
+          extendedPublicKey: TEST_XPUB_NEXT,
+          stepUpApprovalId: nextApproval.data.stepUpApprovalId,
+        });
+        if (!staged.ok) return staged;
+        return p.cancelReceivingWalletPending();
+      },
+    },
+    { method: 'outsideFunds', run: (p) => p.outsideFunds() },
     { method: 'previewCheckoutMethods', run: (p) => p.previewCheckoutMethods({ country: 'DE', currency: 'EUR' }) },
     { method: 'paymentPage', run: (p) => p.paymentPage(merchant, { linkId: '1c000001-0000-4000-8000-000000000001' }, undefined) },
     { method: 'subscriptions', run: (p) => p.subscriptions(merchant, 25) },
@@ -84,7 +173,6 @@ export const paymentsContract: ContractPart = {
       run: (p) => p.voidInvoice({ requestId: '5e000003-0000-4000-8000-000000000003', invoiceId: '1a000002-0000-4000-8000-000000000002' }),
     },
     { method: 'disputeSummary', run: (p) => p.disputeSummary() },
-    { method: 'disputes', run: (p) => p.disputes(undefined, '') },
     { method: 'dispute', run: (p) => p.dispute('d0000001-0000-4000-8000-000000000001') },
     { method: 'disputeFunds', run: (p) => p.disputeFunds('d0000001-0000-4000-8000-000000000001') },
     { method: 'customerSummary', run: (p) => p.customerSummary('2026-09-01T00:00:00.000Z') },

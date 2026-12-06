@@ -1,189 +1,117 @@
-@font-face {
-  font-family: Inter;
-  src: url('/assets/inter-latin.woff2') format('woff2');
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-}
+/*
+ * The shared helpers every older room still uses, drawn in the desk's look: every colour, type size, radius and font
+ * from the kit's role tokens (packages/ui/src/lit/contracts.ts), spacing and motion from --if-space-* and --if-dur-*.
+ * The shared parts in ui.tsx draw the kit's own parts (lit-button, lt-field, lt-empty, lt-refusal, lt-dialog, lt-table).
+ * The public frame (`.public-shell`) takes the same element base itself, so a public room drawn on the kit needs no older
+ * wrapper around it, signed in or out (issue 13990).
+ */
 :root {
-  --color-positive: #c8f64a;
-  --color-negative: #f05a68;
-  --chart-up: var(--color-positive);
-  --chart-down: var(--color-negative);
-  --color-warning: #e4bf72;
-  --if-base: var(--color-background);
-  --if-surface: var(--color-surface);
-  --if-text: var(--color-text);
-  --if-text-muted: var(--color-muted);
-  --if-accent: var(--color-accent);
-  --if-border: var(--color-border);
-  font-family:
-    var(--font-sans),
-    system-ui,
-    -apple-system,
-    sans-serif;
-  color: var(--color-text);
-  background: var(--color-background);
+  /* The chart's gain and loss (features/trade/Chart.tsx); the account room swaps them for red-for-up. */
+  --chart-up: var(--lit-up);
+  --chart-down: var(--lit-down);
+  font-family: var(--lit-font-ui);
+  color: var(--lit-text-1);
+  background: var(--lit-page);
   color-scheme: dark;
-  font-size: var(--if-text-base);
+  /* The rem every size in the app is written in: 14px. Text's own size is the body's. */
+  font-size: 0.875rem;
   line-height: 1.5;
 }
-:where(.legacy-room),
-:where(.legacy-room) * {
+:where(.legacy-room, .public-shell),
+:where(.legacy-room, .public-shell) * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
-  min-width: 320px;
+  font-size: var(--lit-type-body-size);
 }
-:where(.legacy-room) button,
-:where(.legacy-room) input,
-:where(.legacy-room) select,
-:where(.legacy-room) textarea {
+:where(.legacy-room, .public-shell) button,
+:where(.legacy-room, .public-shell) input,
+:where(.legacy-room, .public-shell) select,
+:where(.legacy-room, .public-shell) textarea {
   font: inherit;
 }
-:where(.legacy-room) button,
-:where(.legacy-room) a,
-:where(.legacy-room) input,
-:where(.legacy-room) select,
-:where(.legacy-room) textarea {
+:where(.legacy-room, .public-shell) button,
+:where(.legacy-room, .public-shell) a,
+:where(.legacy-room, .public-shell) input,
+:where(.legacy-room, .public-shell) select,
+:where(.legacy-room, .public-shell) textarea {
   -webkit-tap-highlight-color: transparent;
 }
-:where(.legacy-room) button,
-:where(.legacy-room) select {
+:where(.legacy-room, .public-shell) button,
+:where(.legacy-room, .public-shell) select {
   cursor: pointer;
 }
-:where(.legacy-room) button:disabled {
+:where(.legacy-room, .public-shell) button:disabled {
   cursor: not-allowed;
 }
-:where(.legacy-room) button {
+:where(.legacy-room, .public-shell) button {
   color: inherit;
 }
-:where(.legacy-room) a {
+:where(.legacy-room, .public-shell) a {
   color: inherit;
   text-decoration: none;
 }
-:where(.legacy-room) button:focus-visible,
-:where(.legacy-room) a:focus-visible,
-:where(.legacy-room) input:focus-visible,
-:where(.legacy-room) select:focus-visible,
-:where(.legacy-room) textarea:focus-visible,
-:where(.legacy-room) [tabindex]:focus-visible {
-  outline: 2px solid var(--if-focus);
-  outline-offset: 3px;
+:where(.legacy-room, .public-shell) button:focus-visible,
+:where(.legacy-room, .public-shell) a:focus-visible,
+:where(.legacy-room, .public-shell) input:focus-visible,
+:where(.legacy-room, .public-shell) select:focus-visible,
+:where(.legacy-room, .public-shell) textarea:focus-visible,
+:where(.legacy-room, .public-shell) [tabindex]:focus-visible {
+  outline: 2px solid var(--lit-focus);
+  outline-offset: 2px;
 }
-:where(.legacy-room) button:disabled {
-  opacity: 0.48;
-}
-:where(.legacy-room) h1,
-:where(.legacy-room) h2,
-:where(.legacy-room) h3,
-:where(.legacy-room) p {
+:where(.legacy-room, .public-shell) h1,
+:where(.legacy-room, .public-shell) h2,
+:where(.legacy-room, .public-shell) h3,
+:where(.legacy-room, .public-shell) p {
   margin: 0;
 }
-:where(.legacy-room) h1 {
-  font-size: 32px;
-  line-height: 40px;
-  letter-spacing: -0.035em;
-  font-weight: 500;
+:where(.legacy-room, .public-shell) h1 {
+  font-size: var(--lit-type-title-size);
+  line-height: var(--lit-type-title-line);
+  font-weight: 600;
 }
-:where(.legacy-room) h2 {
-  font-size: var(--if-text-lg);
-  line-height: var(--if-leading-lg);
-  font-weight: 500;
-  letter-spacing: -0.02em;
+:where(.legacy-room, .public-shell) h2 {
+  font-size: var(--lit-type-heading-size);
+  line-height: var(--lit-type-heading-line);
+  font-weight: 600;
 }
-:where(.legacy-room) h3 {
-  font-size: var(--if-text-md);
-  font-weight: 500;
+:where(.legacy-room, .public-shell) h3 {
+  font-size: var(--lit-type-body-size);
+  line-height: var(--lit-type-body-line);
+  font-weight: 600;
 }
-:where(.legacy-room) small {
-  font-size: var(--if-text-xs);
+:where(.legacy-room, .public-shell) small {
+  font-size: var(--lit-type-label-size);
 }
 .muted,
 .eyebrow {
-  color: var(--color-muted);
+  color: var(--lit-text-2);
 }
 .numeric {
+  font-family: var(--lit-font-figure);
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum';
   overflow-wrap: anywhere;
 }
-.positive,
-.text-link {
-  color: var(--if-accent-text);
+.positive {
+  color: var(--lit-up-text);
 }
 .text-link {
+  color: var(--lit-accent-text);
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-underline-offset: 0.2rem;
 }
-.negative,
+.negative {
+  color: var(--lit-down-text);
+}
 .error-text {
-  color: var(--color-negative);
-}
-.text-link:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-.button {
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  gap: var(--if-space-2);
-  min-height: 44px;
-  border: 1px solid transparent;
-  padding: var(--if-space-2-5) var(--if-space-5);
-  border-radius: var(--if-r-sm);
-  font-weight: 500;
-  white-space: normal;
-  transition: border-color 140ms;
-}
-.button--primary {
-  background: var(--if-lime);
-  color: var(--if-on-lime);
-}
-.button--primary:hover:not(:disabled) {
-  background: var(--if-lime-hover);
-}
-.button--secondary {
-  background: var(--color-surface-raised);
-  border-color: var(--color-border);
-}
-.button--secondary:hover:not(:disabled) {
-  background: var(--color-selected);
-  border-color: var(--color-muted);
-}
-.button--ghost {
-  background: transparent;
-  padding-inline: var(--if-space-3);
-}
-.button--ghost:hover:not(:disabled) {
-  background: var(--color-selected);
-}
-.button--danger {
-  background: var(--color-negative);
-  color: #000;
-}
-html[data-theme='light'] .button--danger {
-  color: var(--color-background);
-}
-.button--chrome {
-  min-height: 56px;
-  border: 2px solid transparent;
-  color: #f5f5f5;
-  background:
-    linear-gradient(#111, #111) padding-box,
-    linear-gradient(125deg, #0a0a0a 3%, #ececec 20%, #393939 35%, #141414 46%, #a7a7a7 66%, #fafafa 70%, #242424 91%) border-box;
-  border-radius: 28px;
-}
-.button--chrome:hover:not(:disabled) {
-  background:
-    linear-gradient(#171717, #171717) padding-box,
-    linear-gradient(140deg, #0a0a0a 3%, #ececec 20%, #393939 35%, #141414 46%, #a7a7a7 66%, #fafafa 70%, #242424 91%) border-box;
+  color: var(--lit-error-text);
 }
 .actions {
   display: flex;
-  gap: var(--if-space-2-5);
+  gap: var(--lit-gap-item);
   flex-wrap: wrap;
   align-items: center;
 }
@@ -191,41 +119,43 @@ html[data-theme='light'] .button--danger {
   display: flex;
   flex-direction: column;
   gap: var(--if-space-2);
-  font-size: var(--if-text-sm);
-  color: var(--color-muted);
+  font-size: var(--lit-type-label-size);
+  color: var(--lit-text-2);
 }
 .field input,
-:where(.legacy-room) select,
-:where(.legacy-room) textarea {
-  width: 100%;
-  min-height: 46px;
-  color: var(--color-text);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  padding: 11px var(--if-space-3);
+:where(.legacy-room, .public-shell) select,
+:where(.legacy-room, .public-shell) textarea {
+  inline-size: 100%;
+  min-block-size: var(--lit-control-h);
+  color: var(--lit-text-1);
+  background: var(--lit-solid-bg-raised);
+  border: 1px solid transparent;
+  border-radius: var(--lit-radius-control);
+  padding-block: var(--if-space-2);
+  padding-inline: var(--lit-gap-item);
 }
 .field input::placeholder,
-:where(.legacy-room) textarea::placeholder {
-  color: var(--color-mix-secondary);
+:where(.legacy-room, .public-shell) textarea::placeholder {
+  color: var(--lit-text-3);
 }
 .field input[aria-invalid='true'] {
-  border-color: var(--color-negative);
+  border-color: var(--lit-down);
 }
 .form-stack {
   display: flex;
   flex-direction: column;
-  gap: var(--if-space-5);
+  gap: var(--lit-gap-item);
 }
 .form-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--if-space-4);
+  gap: var(--lit-gap-item);
 }
 .page {
-  width: 100%;
-  max-width: 1232px;
-  padding: 44px var(--if-space-12) 72px;
+  inline-size: 100%;
+  max-inline-size: 88rem;
+  padding-block: var(--lit-gap-section) var(--if-space-16);
+  padding-inline: var(--if-space-12);
   margin-inline: auto;
 }
 .page-heading {
@@ -233,139 +163,81 @@ html[data-theme='light'] .button--danger {
   gap: var(--if-space-6);
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: var(--if-space-8);
+  margin-block-end: var(--lit-gap-section);
 }
 .page-heading p {
-  margin-top: var(--if-space-2);
-  max-width: 680px;
+  margin-block-start: var(--if-space-2);
+  max-inline-size: 48rem;
 }
 .page-heading .eyebrow {
   margin: 0 0 var(--if-space-2);
-  font-size: var(--if-text-xs);
+  font-size: var(--lit-type-micro-size);
+  line-height: var(--lit-type-micro-line);
+  font-family: var(--lit-font-mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 .split {
   display: grid;
-  grid-template-columns: minmax(0, 1.8fr) minmax(280px, 1fr);
-  gap: var(--if-space-10);
+  grid-template-columns: minmax(0, 1.8fr) minmax(20rem, 1fr);
+  gap: var(--lit-gap-section);
 }
 .stack {
   display: flex;
   flex-direction: column;
-  gap: var(--if-space-6);
+  gap: var(--lit-gap-section);
 }
 .section {
-  border-top: 1px solid var(--color-divider);
-  padding-top: var(--if-space-6);
+  border-block-start: 1px solid var(--lit-line-strong);
+  padding-block-start: var(--lit-gap-section);
 }
 .section-heading {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: var(--if-space-4);
-  margin-bottom: var(--if-space-5);
-}
-.if-panel {
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-surface);
-  min-width: 0;
-}
-.if-panel__header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--if-space-3);
-  padding: var(--if-space-5) var(--if-space-6);
-  border-bottom: 1px solid var(--color-divider);
-}
-.if-panel__title {
-  font-size: var(--if-text-md);
-  font-weight: 500;
-  line-height: var(--if-leading-md);
-}
-.if-panel__body {
-  padding: var(--if-space-6);
+  margin-block-end: var(--lit-gap-item);
 }
 .stat {
   display: flex;
   flex-direction: column;
   gap: var(--if-space-2);
-  min-width: 0;
+  min-inline-size: 0;
 }
 .stat > span,
 .stat > small {
-  color: var(--color-muted);
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
 }
 .stat > strong {
-  font-size: 32px;
-  font-weight: 500;
-  letter-spacing: -0.035em;
+  font-family: var(--lit-font-figure);
+  font-size: var(--lit-type-figure-size);
+  line-height: var(--lit-type-figure-line);
+  font-weight: var(--lit-type-figure-weight);
 }
 .stat-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--if-space-6);
-  padding-block: var(--if-space-6);
-}
-.empty-state {
-  padding: 44px var(--if-space-5);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--if-space-3);
-  text-align: center;
-  min-height: 190px;
-  justify-content: center;
-}
-.empty-state p {
-  color: var(--color-muted);
-  max-width: 440px;
-}
-.empty-mark {
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--color-destination-border);
-  border-radius: 10px;
-  font-size: 22px;
-  color: var(--if-accent-text);
-}
-.failure {
-  display: flex;
-  flex-direction: column;
-  gap: var(--if-space-3);
-  border-left: 2px solid var(--color-warning);
-  padding: var(--if-space-4) var(--if-space-5);
-  background: var(--color-surface-raised);
-  border-radius: 0 6px 6px 0;
-}
-.failure p {
-  color: var(--color-unavailable-text);
-  overflow-wrap: anywhere;
-}
-.failure .button {
-  align-self: flex-start;
+  gap: var(--lit-gap-section);
+  padding-block: var(--lit-gap-section);
 }
 .loading {
   display: flex;
   align-items: center;
   gap: var(--if-space-2-5);
-  color: var(--color-muted);
-  padding: var(--if-space-6) 0;
+  color: var(--lit-text-2);
+  padding-block: var(--if-space-6);
 }
 .loading--room .brand-iris {
   flex: none;
-  color: var(--if-text);
+  color: var(--lit-text-1);
 }
 .loading-dot {
-  width: 8px;
-  height: 8px;
-  background: var(--if-lime);
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  background: var(--lit-accent);
   border-radius: 50%;
-  animation: breathe 1.3s ease-in-out infinite;
+  animation: breathe 1.3s var(--lit-ease) infinite;
 }
 @keyframes breathe {
   50% {
@@ -376,84 +248,79 @@ html[data-theme='light'] .button--danger {
   display: flex;
   align-items: center;
   gap: var(--if-space-6);
-  border-bottom: 1px solid var(--color-divider);
+  border-block-end: 1px solid var(--lit-line-strong);
   overflow-x: auto;
-  min-width: 0;
+  min-inline-size: 0;
 }
+/* A tab keeps its width: the row scrolls rather than squeezing labels over each other at a phone's width (issue 10303). */
 .tabs button {
-  min-height: 44px;
+  flex-shrink: 0;
+  min-block-size: var(--lit-control-h);
   background: transparent;
   border: none;
-  border-bottom: 2px solid transparent;
-  color: var(--color-muted);
-  padding: var(--if-space-2-5) 0;
+  border-block-end: 2px solid transparent;
+  color: var(--lit-text-2);
+  font-weight: 600;
+  padding-block: var(--if-space-2);
+  padding-inline: 0;
   white-space: nowrap;
+  transition: color var(--lit-t-quick) var(--lit-ease);
 }
 .tabs .selected {
-  color: var(--color-text);
-  border-bottom-color: var(--if-lime);
+  color: var(--lit-text-1);
+  border-block-end-color: var(--lit-accent);
 }
 .table-scroll {
   overflow: auto;
-  max-width: 100%;
+  max-inline-size: 100%;
 }
-:where(.legacy-room) table {
+:where(.legacy-room, .public-shell) table {
   border-collapse: collapse;
-  width: 100%;
-  text-align: left;
+  inline-size: 100%;
+  text-align: start;
+  font-variant-numeric: tabular-nums;
 }
-:where(.legacy-room) th {
-  font-size: var(--if-text-xs);
+:where(.legacy-room, .public-shell) th {
+  font-size: var(--lit-type-micro-size);
   font-weight: 400;
-  color: var(--color-muted);
-  padding: var(--if-space-3) var(--if-space-4);
+  color: var(--lit-text-2);
+  block-size: var(--lit-table-head-h);
+  padding-block: 0;
+  padding-inline: var(--lit-gap-item);
   white-space: nowrap;
 }
-:where(.legacy-room) td {
-  padding: var(--if-space-4);
-  border-top: 1px solid var(--color-divider);
+:where(.legacy-room, .public-shell) td {
+  block-size: var(--lit-row-h);
+  padding-inline: var(--lit-gap-item);
+  font-size: var(--lit-type-label-size);
+  border-block-start: 1px solid var(--lit-line);
   vertical-align: middle;
 }
-:where(.legacy-room) th:first-child,
-:where(.legacy-room) td:first-child {
-  padding-left: 0;
+:where(.legacy-room, .public-shell) th:first-child,
+:where(.legacy-room, .public-shell) td:first-child {
+  padding-inline-start: 0;
 }
-:where(.legacy-room) th:last-child,
-:where(.legacy-room) td:last-child {
-  padding-right: 0;
-  text-align: right;
+:where(.legacy-room, .public-shell) th:last-child,
+:where(.legacy-room, .public-shell) td:last-child {
+  padding-inline-end: 0;
+  text-align: end;
 }
-:where(.legacy-room) td.numeric,
-:where(.legacy-room) th.numeric {
-  text-align: right;
+:where(.legacy-room, .public-shell) td.numeric,
+:where(.legacy-room, .public-shell) th.numeric {
+  text-align: end;
 }
-.dialog {
-  width: min(540px, calc(100vw - 32px));
-  max-height: calc(100dvh - 40px);
+/* The shared dialog (ui.tsx) is the kit's lt-dialog: it keeps clear of the screen's edges and scrolls inside itself. */
+.lt-dialog {
+  inline-size: min(38.5rem, calc(100vw - var(--if-space-8)));
+  max-block-size: calc(100dvh - var(--if-space-10));
   overflow: auto;
-  padding: var(--if-space-6);
-  border: 1px solid var(--color-border);
-  border-radius: var(--if-r-md);
-  background: var(--color-shell);
-  color: var(--color-text);
-}
-.dialog::backdrop {
-  background: rgb(0 0 0 / 0.75);
-}
-.dialog > header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: var(--if-space-6);
-  gap: var(--if-space-4);
-}
-.dialog > header .button {
-  font-size: var(--if-text-xl);
+  /* a line brought into view inside the dialog (shared/reveal.ts) stops clear of its edge, never cut by it */
+  scroll-padding-block: var(--if-space-6);
 }
 .detail-list {
   display: flex;
   flex-direction: column;
-  gap: var(--if-space-4);
+  gap: var(--lit-gap-item);
 }
 .detail-list > div {
   display: flex;
@@ -461,84 +328,86 @@ html[data-theme='light'] .button--danger {
   gap: var(--if-space-6);
 }
 .detail-list dt {
-  color: var(--color-muted);
+  color: var(--lit-text-2);
 }
 .detail-list dd {
   margin: 0;
-  text-align: right;
+  text-align: end;
   overflow-wrap: anywhere;
 }
 .notice {
-  padding: var(--if-space-3-5) var(--if-space-4);
-  background: var(--color-surface-raised);
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  color: var(--color-unavailable-text);
+  padding-block: var(--if-space-3);
+  padding-inline: var(--lit-gap-item);
+  background: var(--lit-solid-bg-raised);
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--lit-radius-tile);
+  color: var(--lit-text-2);
 }
 .badge {
   display: inline-flex;
   align-items: center;
   gap: var(--if-space-1-5);
-  padding: 3px var(--if-space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--if-r-xs);
-  font-size: var(--if-text-xs);
-  color: var(--color-muted);
+  padding-block: var(--if-space-0-5);
+  padding-inline: var(--if-space-2);
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--lit-radius-control);
+  font-family: var(--lit-font-mono);
+  font-size: var(--lit-type-micro-size);
+  color: var(--lit-text-2);
 }
 .link-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: var(--if-space-6);
-  padding: var(--if-space-5) 0;
-  border-bottom: 1px solid var(--color-divider);
+  min-block-size: var(--lit-row-h);
+  padding-block: var(--if-space-4);
+  border-block-end: 1px solid var(--lit-line);
 }
 .link-row:hover {
-  color: var(--if-accent-text);
+  color: var(--lit-accent-text);
 }
 .link-row small {
   display: block;
-  color: var(--color-muted);
-  margin-top: var(--if-space-1);
+  color: var(--lit-text-2);
+  margin-block-start: var(--if-space-1);
 }
 .skip-link {
   position: fixed;
   z-index: 100;
-  left: 12px;
-  top: -100px;
-  background: var(--if-lime);
-  color: var(--if-on-lime);
+  inset-inline-start: var(--if-space-3);
+  inset-block-start: -7rem;
+  background: var(--lit-primary-bg);
+  color: var(--lit-primary-fg);
   padding: var(--if-space-3);
 }
 .skip-link:focus {
-  top: 12px;
+  inset-block-start: var(--if-space-3);
 }
 @media (min-width: 1600px) {
   .page {
-    padding-inline: 72px;
+    padding-inline: var(--if-space-16);
   }
 }
 @media (max-width: 1100px) {
   .page {
-    padding: var(--if-space-8) var(--if-space-7) var(--if-space-16);
+    padding-block: var(--if-space-8) var(--if-space-16);
+    padding-inline: var(--if-space-7);
   }
   .split {
     gap: var(--if-space-6);
-    grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr);
+    grid-template-columns: minmax(0, 1.4fr) minmax(18.5rem, 1fr);
   }
 }
 @media (max-width: 800px) {
   .page {
-    padding: var(--if-space-7) var(--if-space-5) 36px;
-  }
-  :where(.legacy-room) h1 {
-    font-size: var(--if-text-2xl);
-    line-height: 36px;
+    padding-block: var(--if-space-7) var(--if-space-10);
+    padding-inline: var(--if-space-4);
   }
   .page-heading {
     flex-direction: column;
     gap: var(--if-space-5);
-    margin-bottom: var(--if-space-7);
+    margin-block-end: var(--if-space-7);
   }
   .split {
     display: flex;
@@ -547,13 +416,6 @@ html[data-theme='light'] .button--danger {
   }
   .stat-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .stat > strong {
-    font-size: 26px;
-  }
-  .if-panel__header,
-  .if-panel__body {
-    padding: var(--if-space-5);
   }
 }
 @media (max-width: 380px) {
@@ -575,4 +437,32 @@ html[data-theme='light'] .button--danger {
     transition: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+/*
+ * The ask to verify is made once per room (shared/verify-first.tsx). Every note after the first one a person can see, in
+ * document order, keeps only its sentence: it follows a sibling that is or holds a shown note, itself or through an
+ * ancestor. A note inside a closed disclosure is not shown, so it never stands as the first.
+ */
+main
+  :is([data-refusal='verify']:not(details:not([open]) *), :has([data-refusal='verify']:not(details:not([open]) *)))
+  ~ [data-refusal='verify'],
+main
+  :is([data-refusal='verify']:not(details:not([open]) *), :has([data-refusal='verify']:not(details:not([open]) *)))
+  ~ *
+  [data-refusal='verify'] {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+main
+  :is([data-refusal='verify']:not(details:not([open]) *), :has([data-refusal='verify']:not(details:not([open]) *)))
+  ~ [data-refusal='verify']
+  :is(.lt-refusal-title, .lt-link),
+main
+  :is([data-refusal='verify']:not(details:not([open]) *), :has([data-refusal='verify']:not(details:not([open]) *)))
+  ~ *
+  [data-refusal='verify']
+  :is(.lt-refusal-title, .lt-link) {
+  display: none;
 }

@@ -1,15 +1,18 @@
 import { createHash } from 'node:crypto';
 import { TestnetDepositAddresses } from './deposit-source.js';
 import { TestnetSigner } from './evm-signer.js';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createPublicClient, createWalletClient, defineChain, http, parseEther, toHex, type Address, type Hex } from 'viem';
-import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
+import { generatePrivateKey, mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
 import { describeError, recordInfraProbe } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client';
 import { MemoryBroadcastStore } from './broadcast-store.js';
 import { parseEvmAssets } from './evm-assets.js';
 import { EvmLiveChain } from './evm-chain.js';
 import { CryptoNativeAdapter } from './crypto-native.js';
+import { CryptoChainWatcher } from './chain-watcher.js';
+import { defaultChainFor } from './posture.js';
+import type { RailEvent } from './rail-adapter.js';
 
 /**
  * LIVE proof against a real JSON-RPC (compose `evm` / anvil on :8545).
@@ -251,5 +254,85 @@ describeLive('EvmLiveChain against a real node', () => {
     expect(second.ok).toBe(true);
     if (!second.ok) return;
     expect(second.railRef).toBe(first.railRef);
+  });
+});
+
+describeLive('a watch-only live chain (custody layer off) against a real node', () => {
+  it('captures a payment to a business’s own wallet end to end, and sends nothing of ours', { timeout: 30_000 }, async () => {
+    const payer = privateKeyToAccount(PAYER_KEY);
+    await fundFromNothing([payer.address]);
+    // What production boots with the custody layer off: a node, a chain id, assets and a depth. No signer, no source.
+    const chain = defaultChainFor(
+      {
+        APP_ENV: 'prod',
+        LEDGER_CUSTODY_LAYER: 'off',
+        PAY_CRYPTO_RPC_URL: RPC,
+        PAY_CRYPTO_CHAIN_ID: String(CHAIN_ID),
+        PAY_CRYPTO_ASSETS: 'ETH:native',
+        PAY_MIN_CONFIRMATIONS: '1',
+      },
+      new MemoryBroadcastStore(),
+    );
+    expect(chain).toBeInstanceOf(EvmLiveChain);
+    if (!(chain instanceof EvmLiveChain)) return;
+    expect(chain.description).toMatch(/watch-only/);
+    const adapter = new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 1, toleranceSeconds: 300 });
+    expect(adapter.mode).toBe('live');
+
+    // A fresh business wallet each run, so a shared node's older funds are never this payment's.
+    const business = privateKeyToAccount(generatePrivateKey()).address;
+    const paymentId = `pay_watch_only_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+    const intent = {
+      paymentId,
+      merchantId: 'm-watch-only',
+      amount: parseAmount('0.05'),
+      assetId: 'ETH',
+      method: 'crypto',
+      receiveAt: business,
+    };
+    const pending = await adapter.authorize(intent);
+    expect(pending).toMatchObject({ ok: true, status: 'pending', railRef: business });
+
+    const publicClient = createPublicClient({ chain: chainDef, transport: http(RPC) });
+    const wallet = createWalletClient({ account: payer, chain: chainDef, transport: http(RPC) });
+    const hash = await wallet.sendTransaction({ account: payer, to: business, value: parseEther('0.05'), chain: chainDef });
+    const receipt = await publicClient.waitForTransactionReceipt({ hash });
+    await publicClient.request({ method: 'evm_mine' as never, params: [] as never }).catch(() => undefined);
+    chain.resetScan(receipt.blockNumber);
+
+    // The watcher runs on this chain and its signed delivery is what the rail verifies (svc-pay's webhook route).
+    const events: RailEvent[] = [];
+    const watcher = new CryptoChainWatcher({
+      chain,
+      secret: SECRET,
+      webhookUrl: 'http://127.0.0.1/webhooks/crypto-native',
+      fetchImpl: async (_url, init) => {
+        const headers = Object.fromEntries(new Headers(init?.headers).entries());
+        const event = adapter.verifyWebhook({ headers, body: String(init?.body) });
+        if (event) events.push(event);
+        return new Response(null, { status: event ? 200 : 401 });
+      },
+    });
+    // The node client caches its tip for a few seconds; the watcher polls, so it ticks until the payment is final.
+    await vi.waitFor(async () => expect(await watcher.tick()).toBe(1), { timeout: 15_000, interval: 500 });
+    expect(events).toHaveLength(1);
+    expect(events[0]!.railRef.toLowerCase()).toBe(business.toLowerCase());
+    expect(events[0]!.amount).toBe(parseAmount('0.05'));
+
+    const captured = await adapter.capture(business, { authorized: intent.amount });
+    expect(captured).toMatchObject({ ok: true, status: 'captured', amount: parseAmount('0.05'), assetId: 'ETH' });
+    if (captured.ok) expect(captured.raw).toMatchObject({ txHash: hash });
+
+    // Nothing of ours: no address is handed out and no send leaves.
+    await expect(chain.acceptanceAddress(`${paymentId}-ours`, 'ETH')).rejects.toThrow(/pay\.deposit_source_unset/);
+    const payout = await adapter.payout({
+      settlementId: `settle_${paymentId}`,
+      merchantId: 'm-watch-only',
+      amount: parseAmount('0.01'),
+      assetId: 'ETH',
+      window: '2026-12-04',
+      destination: { kind: 'crypto', ref: payer.address },
+    });
+    expect(payout).toMatchObject({ ok: false, failureCode: 'pay.signer_unset' });
   });
 });

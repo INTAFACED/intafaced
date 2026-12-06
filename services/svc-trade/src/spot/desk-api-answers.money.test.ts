@@ -2,7 +2,7 @@ import { TradeService } from '../controls/test-admission.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
@@ -14,10 +14,12 @@ import {
   recipes,
   type LedgerTx,
   type PostRequest,
+  stampPostAttempts,
 } from '@intafaced/ledger-client';
 
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
 import type { Market } from './types.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -35,7 +37,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_h8a_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -64,7 +66,12 @@ class FreezeOnSecondHold extends MemoryLedger {
   override async post(request: PostRequest): Promise<LedgerTx> {
     if (request.reason === 'order.hold') {
       this.holds += 1;
-      if (this.holds > 1) throw new LedgerError('book is frozen', 'ledger.frozen');
+      if (this.holds > 1) {
+        // One attempt, refused by name: stamped as the HTTP client stamps it.
+        const err = new LedgerError('book is frozen', 'ledger.frozen');
+        stampPostAttempts(err, 1);
+        throw err;
+      }
     }
     return super.post(request);
   }
@@ -106,7 +113,7 @@ describe('desk API money answers (H8a PG-hard)', () => {
     }
 
     function service(book: MemoryLedger, cap: number | null): TradeService {
-      return new TradeService(sql, book, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+      return new TradeService(sql, tradeLedgerOver(book), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
         feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,

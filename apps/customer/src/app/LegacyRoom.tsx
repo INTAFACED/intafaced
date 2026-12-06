@@ -1,15 +1,30 @@
-import { lazy, Suspense } from 'react';
-import { Loading } from '../shared/ui';
+import { Suspense } from 'react';
+import { lazyRoom } from '../shared/lazy-room';
+import { RoomLoading } from './RoomLoading';
 import { appCopy } from './app-copy';
 
-const TradeRoutes = lazy(() => import('../features/trade').then((module) => ({ default: module.TradeRoutes })));
-const PayRoutes = lazy(() => import('../features/pay').then((module) => ({ default: module.PayRoutes })));
-const MoneyRoutes = lazy(() => import('../features/money').then((module) => ({ default: module.MoneyRoutes })));
+const TradeRoutes = lazyRoom(() => import('../features/trade/TradeRoutes').then((module) => ({ default: module.TradeRoutes })));
+const PayRoutes = lazyRoom(() => import('../features/pay/PayRoutes').then((module) => ({ default: module.PayRoutes })));
+const MoneyRoutes = lazyRoom(() => import('../features/money/MoneyRoutes').then((module) => ({ default: module.MoneyRoutes })));
 export const preloadAccountRoutes = () => import('../features/account/AccountRoutes').then((module) => ({ default: module.AccountRoutes }));
-const AccountRoutes = lazy(preloadAccountRoutes);
-const MoreRoutes = lazy(() => import('../features/more').then((module) => ({ default: module.MoreRoutes })));
+const AccountRoutes = lazyRoom(preloadAccountRoutes);
+const MoreRoutes = lazyRoom(() => import('../features/more/MoreRoutes').then((module) => ({ default: module.MoreRoutes })));
+
+/**
+ * The Algo dev rooms: outside the old element sheet like the rooms below, and also `.algo-room`, which scopes the
+ * rooms' own baseline (features/quant/algo.css, on the kit's `--lit-*` roles) so it never reaches another desk room.
+ */
+const isAlgoRoom = (path: string) => /^\/quant(?:[/?#]|$)/.test(path);
 
 export type LegacyArea = 'money' | 'trade' | 'pay' | 'more' | 'person';
+
+/**
+ * Rooms in the other areas that draw only with the desk's kit parts (a kit template, kit tables and controls), so they
+ * sit outside the old element sheet too. Every `person` room does (the account and rewards rooms), and every Support
+ * room (`/support` and under it), whose own element defaults are in features/more/support-room.css.
+ */
+const DESK_PATHS: ReadonlySet<string> = new Set(['/uc/assets', '/uc/innovation/myorders']);
+const isSupport = (path: string) => path === '/support' || path.startsWith('/support/');
 
 /**
  * Renders an old view inside the new shell. Its element selectors (`button`, `a`, `h1`, `table`, …)
@@ -30,17 +45,11 @@ export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
     ) : (
       <AccountRoutes path={path} />
     );
+  const bare = path.split('?')[0] ?? path;
+  const desk = area === 'person' || DESK_PATHS.has(bare) || (area === 'more' && isSupport(bare));
   return (
-    <div className={area === 'pay' ? 'if-business' : 'legacy-room'}>
-      <Suspense
-        fallback={
-          <div data-testid="page" className="page">
-            <Loading room label={t('Opening room')} />
-          </div>
-        }
-      >
-        {view}
-      </Suspense>
+    <div className={isAlgoRoom(path) ? 'desk-room algo-room' : desk ? 'desk-room' : area === 'pay' ? 'if-business' : 'legacy-room'}>
+      <Suspense fallback={<RoomLoading label={t('Opening room')} />}>{view}</Suspense>
     </div>
   );
 }

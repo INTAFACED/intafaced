@@ -9,7 +9,9 @@ import { kycReasonCodeSchema } from './identity-kyc-cases.js';
  * promises more than the service does:
  * - `staff_freeze` (`users.status = frozen`): sign-in and every door refuse (`auth.account_frozen`). Only staff lift it.
  * - `closed` (`users.status = closed`): the same; `reasonCode` is the closure code staff recorded, or
- *   `customer_request` when the person closed it through the closure flow.
+ *   `customer_request` when the person closed it through the closure flow. A staff close with a grace date
+ *   (J-identity-14 #1) is `closed` with `graceUntil` set: until that date sign-in and withdrawals go on and identity
+ *   refuses every fresh svc-trade operation with `trade.account_restricted`, so it blocks only `trade`.
  * - `self_freeze` (the owner's own freeze): every session and key was revoked when it was set, and a new API key
  *   refuses. It lifts through `selfFreezeManage` after the owner's wait (`IDENTITY_SELF_FREEZE_LIFT_WAIT_SECONDS`).
  * - `security_lock` (the owner's or support's lock): password and sign-in method changes, password and second-factor
@@ -21,10 +23,11 @@ import { kycReasonCodeSchema } from './identity-kyc-cases.js';
  *   order. Only staff lift it; identity keeps no start. When staff restrict with a code from the owner's trading
  *   restriction reason list (`IDENTITY_TRADING_RESTRICTION_REASONS`), identity stores the code and its words and next
  *   step travel in `owner`, as for `capability_off`.
- * - `capability_off` (I-kyc-compliance-17): compliance switched a KYC capability off for good, with a code from the
- *   owner's capability reason list (`IDENTITY_KYC_CAPABILITY_REASONS`), whose words and next step travel in `owner`.
- *   Identity refuses a new request for a level that grants it (`kyc.capability_inactive`); no service outside identity
- *   reads capability states, so orders and transfers are not stopped by it. Nothing lifts it.
+ * - `capability_off` (I-kyc-compliance-17, I-kyc-compliance-07): compliance switched a KYC capability off for good, with a
+ *   code from the owner's capability reason list (`IDENTITY_KYC_CAPABILITY_REASONS`), whose words and next step travel
+ *   in `owner`. Identity refuses a new request for a level that grants it (`kyc.capability_inactive`); `svc-trade`
+ *   refuses new orders when `trade_crypto` is switched off (`trade.capability_inactive`); `svc-pay` and `svc-bank`
+ *   refuse transfers and withdrawals when `transfer_crypto` or `transfer_fiat` is switched off. Nothing lifts it.
  * Staff write a restriction's reason as free text, which never reaches the customer: a restriction with no reason code
  * reads `reasonCode: null`, which the page shows as "No reason recorded". The ledger's platform-wide posting freeze is
  * never part of this shape (it has its own banner). `state` counts only restrictions that block something: one that
@@ -106,6 +109,8 @@ export const accountRestrictionSchema = z
       .object({ code: kycReasonCodeSchema, text: z.string().min(1).nullable(), guidance: z.string().min(1).nullable() })
       .strict()
       .nullable(),
+    /** For `closed`: the grace date of a staff close that is not final yet; null or absent for every other case. */
+    graceUntil: z.string().datetime({ offset: true }).nullable().optional(),
   })
   .strict();
 export type AccountRestriction = z.infer<typeof accountRestrictionSchema>;

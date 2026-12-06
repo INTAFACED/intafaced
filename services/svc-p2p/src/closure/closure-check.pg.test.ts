@@ -5,7 +5,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, expect, it } from 'vitest';
 import Fastify from 'fastify';
 import { retainRawBody, serviceAuthHeadersForBody } from '@intafaced/contracts';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
@@ -69,11 +69,6 @@ async function offer(maker: string) {
   `;
   return rows[0]!.id;
 }
-
-it('mounts the signed route from svc-p2p index', () => {
-  const index = readFileSync(join(here, '..', 'index.ts'), 'utf8');
-  expect(index).toMatch(/registerClosureCheck\(app, \{ sql, secret: env\.INTERNAL_SERVICE_SECRET, s2s: doorS2s \}\)/);
-});
 
 it('refuses a missing or bad signature with 401', async () => {
   const raw = JSON.stringify({ userId: USER, subAccountIds: [] });

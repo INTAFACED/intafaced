@@ -11,13 +11,13 @@ import {
   STATUS_PAGE_REASON_MAX,
   STATUS_STALENESS_SECONDS_MAX,
   STATUS_UPTIME_DAYS_MAX,
-  statusPageSchema,
   type StatusComponentBasis,
   type StatusComponentDefinition,
   type StatusPage,
   type StatusPageState,
 } from '@intafaced/contracts/status-page';
-import type { Part } from '@/lib/desk/part';
+import type { Part } from '@/lib/part';
+import { isRecord } from '@intafaced/contracts/guards';
 
 export interface StatusDefinition {
   readonly components: readonly StatusComponentDefinition[];
@@ -32,7 +32,6 @@ export interface StatusDefinition {
   readonly publicOrigin: string | null;
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === 'object' && !Array.isArray(v));
 const intOrNull = (v: unknown): v is number | null => v === null || Number.isInteger(v);
 const strOrNull = (v: unknown): v is string | null => v === null || typeof v === 'string';
 
@@ -71,7 +70,6 @@ export function readDefinition(raw: unknown): StatusDefinition | null {
   };
 }
 
-export { statusPageSchema };
 export type { StatusPage };
 
 export interface StatusDeskView {

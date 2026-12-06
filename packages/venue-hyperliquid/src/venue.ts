@@ -1,9 +1,8 @@
-import { abs, add, compare, div, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { keccak256, toHex } from 'viem';
+import { abs, add, compare, div, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
-  VenueRefusalError,
   assertSignatureMatches,
   assertSignerMaySign,
-  refuseTestVenueOutsideTest,
   venueClientOrderId,
   type AsOf,
   type MaybeKnown,
@@ -11,36 +10,49 @@ import {
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
-  type UserVenueAgent,
-  type UserVenueBalance,
-  type UserVenueDescriptor,
-  type UserVenueFill,
-  type UserVenueLeverage,
-  type UserVenueMarket,
   type UserVenueOrder,
-  type UserVenuePosition,
-  type UserVenueWithdrawal,
   type VenueAssetAmount,
   type VenueIntent,
-  type VenueBook,
-  type VenueBookLevel,
   type VenueOrderPreview,
-  type VenueOrderStatus,
   type VenueRefusalCode,
   type VenueSignature,
   type VenueSigner,
+  type VenueTrigger,
   type VenueSubmitOutcome,
   type VenueTimeInForce,
+  type VenueLegOutcome,
+  type VenueAccountMode,
+  triggerChangeRule,
 } from '@intafaced/venue-contracts';
+import {
+  BPS_PER_X,
+  HL_CANCELS_PER_ACTION,
+  HL_SCHEDULED_CANCEL,
+  HL_ORDERS_PER_ACTION,
+  PERP_COLLATERAL_ASSET,
+  PERP_QUOTE,
+  WITHDRAW_DECIMALS,
+  amt,
+  arr,
+  int,
+  obj,
+  refusal,
+  str,
+  type FetchLike,
+  type HlMarket,
+  type HyperliquidTestnetOptions,
+  type Json,
+} from './core.js';
 import { assertSigningAgrees, SigningCrossCheckError } from './cross-check.js';
 import type { MsgpackValue } from './msgpack.js';
+import { NOT_OFFERED, isBuiltIntent } from './not-offered.js';
+import { BUILDER_FEE_CAP_BPS } from './market-terms.js';
+import { HyperliquidReads } from './reads.js';
 import {
-  HL_SIGNATURE_CHAIN_ID,
-  HL_TESTNET_API_URL,
   HL_TESTNET_CHAIN,
   USER_SIGNED_TYPES,
+  type HlAbstraction,
   actionHash,
-  assertTestnetUrl,
   l1TypedData,
   recoverTypedDataSigner,
   splitSignature,
@@ -48,19 +60,52 @@ import {
   userSignedTypedData,
   type HlTypedData,
   type UserSignedPrimaryType,
+  type UserSignedTypedData,
 } from './signing.js';
-import {
-  bpsToPercentString,
-  bpsToTenths,
-  priceProblem,
-  rateToBps,
-  sizeProblem,
-  tenthsToBps,
-  toWire,
-  unit,
-  PERP_MAX_DECIMALS,
-  SPOT_MAX_DECIMALS,
-} from './wire.js';
+import { bpsToPercentString, bpsToTenths, priceProblem, rateToBps, sizeProblem, toWire, usdIntOf, USD_INT_DECIMALS } from './wire.js';
+
+/**
+ * Our account modes as the venue's `userSetAbstraction` sets them (J-derivatives-29 #7 #8): standard keeps spot and perps
+ * apart (`disabled`). The owner's wallet signs it; it carries no builder field, so the venue takes no builder fee on it.
+ * Whether the venue lets an account into a mode is its own rule, refused in its own words, which the person sees.
+ */
+const MODE_ABSTRACTION: Readonly<Record<VenueAccountMode, HlAbstraction>> = {
+  standard: 'disabled',
+  unified: 'unifiedAccount',
+  portfolio_margin: 'portfolioMargin',
+};
+/**
+ * How many more times a switch the venue took is read back, fresh, for a record that lags its answer: each weighs 2. It is
+ * done only once the venue's own read names the new mode; a read that never shows it, or fails, leaves it unknown.
+ */
+const MODE_READ_BACKS = 3;
+
+/** "The expiration can be at most 180 days in the future." */
+const AGENT_EXPIRY_MAX_MS = 180 * 24 * 60 * 60 * 1000;
+/** Prepared typed data that approves an agent, as the wallet was asked to sign it. */
+function isApproveAgentTypedData(typed: unknown): typed is UserSignedTypedData {
+  return (
+    typeof typed === 'object' &&
+    typed !== null &&
+    'primaryType' in typed &&
+    typed.primaryType === 'HyperliquidTransaction:ApproveAgent' &&
+    'domain' in typed &&
+    'types' in typed &&
+    'message' in typed &&
+    typeof typed.message === 'object' &&
+    typed.message !== null
+  );
+}
+
+/** The expiry the venue reads off the end of an agent's name. */
+const EXPIRY_IN_NAME = / valid_until \d+$/;
+/** How long a revoke's keyless stand-in holds a named agent's slot before the venue prunes it. */
+const REVOKE_STAND_IN_MS = 24 * 60 * 60 * 1000;
+
+/** An address no one holds the key to (a hash, not a public key), new for each revoke: the agent that replaces a revoked one. */
+export function keylessStandIn(revoked: string, nonce: string): string {
+  return `0x${keccak256(toHex(`intafaced hyperliquid revoked agent ${revoked.toLowerCase()} ${nonce}`)).slice(-40)}`;
+}
 
 /**
  * THE HYPERLIQUID TESTNET `UserVenue` — the customer's own testnet account, signed by the customer's wallet.
@@ -96,145 +141,26 @@ import {
  * `<BASE>-<QUOTE>@<pair index>`.
  */
 
-export const HL_TESTNET_VENUE_ID = 'hyperliquid-testnet';
-
-/**
- * The perpetual account's USDC, reported apart from spot USDC: on this venue
- * they are two separate balances, and `UserVenueBalance` has no field for
- * which account a balance sits in (named as an interface gap in the PR).
- * It is also the only asset a withdrawal takes: `withdraw3` draws on the
- * perpetual account, so spot `USDC` is refused `not_offered`.
- */
-export const PERP_COLLATERAL_ASSET = 'USDC-PERP';
-
-const PERP_QUOTE = 'USDC';
-const WITHDRAW_DECIMALS = 6;
-const BPS_PER_X = 10_000;
-
-/** How long the venue's listing is trusted before it is read again. */
-const MARKETS_TTL_MS = 5 * 60_000;
-/** A symbol or coin we do not know reads the listing again at most this often. */
-const MARKETS_MISS_REFRESH_MS = 10_000;
-/** The venue's documented cap on one `userFillsByTime` answer ("at most 2000 fills per response"). */
-export const FILLS_PAGE_CAP = 2000;
-
-/**
- * Where nonces come from. The venue keeps the 100 highest nonces per signer
- * and refuses a used one, so every party that signs for one signer address
- * must draw from one source. `next` returns a millisecond nonce, strictly
- * greater than any it returned before for that signer, at or near `nowMs`.
- */
-export interface HyperliquidNonceSource {
-  next(signer: string, nowMs: number): Promise<string> | string;
-}
-
-/**
- * The default nonce source: a counter in this process's memory, per signer.
- * It is for ONE process only. Two processes (or two machines) signing for the
- * same wallet must share a source backed by something they both see, or
- * their nonces can collide in the same millisecond.
- */
-export class InMemoryNonceSource implements HyperliquidNonceSource {
-  private readonly last = new Map<string, number>();
-  next(signer: string, nowMs: number): string {
-    const key = signer.toLowerCase();
-    const nonce = Math.max((this.last.get(key) ?? 0) + 1, nowMs);
-    this.last.set(key, nonce);
-    return String(nonce);
-  }
-}
-
-export type FetchLike = (
-  input: string,
-  init: { method: string; headers: Record<string, string>; body: string; signal: AbortSignal },
-) => Promise<{
-  readonly ok: boolean;
-  readonly status: number;
-  text(): Promise<string>;
-}>;
-
-export interface HyperliquidTestnetOptions {
-  /** Must be the testnet URL; defaults to it. Anything else is refused. */
-  readonly baseUrl?: string;
-  /** The RAW `process.env.APP_ENV`. A TEST venue is refused unless it is exactly `dev` or `test`. */
-  readonly appEnv: string | null | undefined;
-  readonly fetch?: FetchLike;
-  readonly clock?: () => Date;
-  /** How long a request may take before it counts as a timeout. */
-  readonly timeoutMs?: number;
-  /**
-   * Where nonces come from. Defaults to an `InMemoryNonceSource` of this
-   * instance's own, which is safe for one instance in one process only: pass
-   * one shared source to every instance that signs for the same wallet.
-   */
-  readonly nonceSource?: HyperliquidNonceSource;
-}
-
-export interface HlBookLevel {
-  readonly price: Amount;
-  readonly size: Amount;
-}
-
-export interface HlBook {
-  readonly symbol: string;
-  readonly bids: readonly HlBookLevel[];
-  readonly asks: readonly HlBookLevel[];
-}
-
-interface HlMarket {
-  readonly symbol: string;
-  readonly kind: 'spot' | 'perpetual';
-  /** The venue's asset number: the perp's index, or 10000 + the spot pair's index. */
-  readonly asset: number;
-  /** The coin name the venue uses in reads (`ETH`, `PURR/USDC`, `@107`). */
-  readonly coin: string;
-  readonly base: string;
-  readonly quote: string;
-  readonly szDecimals: number;
-  readonly maxLeverage: number | null;
-  readonly onlyIsolated: boolean;
-}
-
-interface MarketIndex {
-  readonly bySymbol: Map<string, HlMarket>;
-  readonly byCoin: Map<string, HlMarket>;
-}
+// What this module exported before it was split (project-state #2655): importers of `./venue.js` are unchanged.
+export {
+  FILLS_GRID_MS,
+  FILLS_PAGE_CAP,
+  HL_TESTNET_BRIDGE_CHAIN_ID,
+  HL_TESTNET_VENUE_ID,
+  InMemoryNonceSource,
+  PERP_COLLATERAL_ASSET,
+  type FetchLike,
+  type HlBook,
+  type HlBookLevel,
+  type HyperliquidNonceSource,
+  type HyperliquidTestnetOptions,
+} from './core.js';
+export { mapOrderStatus, withCancelReason } from './reads.js';
 
 interface BuiltAction {
   readonly action: Record<string, MsgpackValue>;
   readonly typedData: HlTypedData;
   readonly vaultAddress: string | null;
-}
-
-type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
-
-function refusal(venueId: string, code: VenueRefusalCode, detail: string): VenueRefusalError {
-  return new VenueRefusalError({ venueId, code, detail });
-}
-
-function str(value: Json | undefined, what: string): string {
-  if (typeof value !== 'string') throw new Error(`venue answer: ${what} is not a string`);
-  return value;
-}
-
-/** A money figure from the venue: always a decimal string, never a JSON number. */
-function amt(value: Json | undefined, what: string): Amount {
-  return parseAmount(str(value, what));
-}
-
-function int(value: Json | undefined, what: string): number {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value)) throw new Error(`venue answer: ${what} is not a whole number`);
-  return value;
-}
-
-function obj(value: Json | undefined, what: string): { [key: string]: Json } {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error(`venue answer: ${what} is not an object`);
-  return value;
-}
-
-function arr(value: Json | undefined, what: string): Json[] {
-  if (!Array.isArray(value)) throw new Error(`venue answer: ${what} is not a list`);
-  return value;
 }
 
 const TIF_WIRE: Record<VenueTimeInForce, 'Gtc' | 'Ioc' | 'Alo'> = { GTC: 'Gtc', IOC: 'Ioc', ALO: 'Alo' };
@@ -256,28 +182,62 @@ const TIF_WIRE: Record<VenueTimeInForce, 'Gtc' | 'Ioc' | 'Alo'> = { GTC: 'Gtc', 
  * The wording for a nonce too far in the future was not found in any public
  * source. Every nonce answer other than the duplicate one guarantees the
  * action was not applied, so it is a definite `nonce_rejected`.
+ * "User has pending agent removal" answers an agent approval sent while the venue still removes an agent ended
+ * moments before (seen on the test network): nothing applied, `agent_removal_pending`.
  */
 export function classifyVenueError(venueId: string, text: string, asOf: Date): VenueSubmitOutcome {
   if (/invalid nonce:\s*duplicate nonce/i.test(text)) return { definite: false, reason: 'already_submitted' };
   if (/cloid|client order id/i.test(text) && /duplicate|already/i.test(text)) return { definite: false, reason: 'already_submitted' };
   const code: VenueRefusalCode = /\bnonce\b/i.test(text)
     ? 'nonce_rejected'
-    : /builder/i.test(text) && /approv|max(imum)? ?fee|exceed/i.test(text)
-      ? 'builder_fee_not_approved'
-      : /insufficient|not enough/i.test(text) && /margin|balance|funds/i.test(text)
-        ? 'insufficient_balance'
-        : /does not exist/i.test(text) && /user|wallet|agent|signer/i.test(text)
-          ? 'signer_not_authorised'
-          : /never placed|already canceled|already cancelled/i.test(text)
-            ? 'unknown_order'
-            : /unknown asset|invalid asset|asset not found/i.test(text)
-              ? 'unknown_market'
-              : 'venue_rejected';
+    : /pending agent removal/i.test(text)
+      ? 'agent_removal_pending'
+      : /builder/i.test(text) && /approv|max(imum)? ?fee|exceed/i.test(text)
+        ? 'builder_fee_not_approved'
+        : /insufficient|not enough/i.test(text) && /margin|balance|funds/i.test(text)
+          ? 'insufficient_balance'
+          : /does not exist/i.test(text) && /user|wallet|agent|signer/i.test(text)
+            ? 'signer_not_authorised'
+            : /cannot modify/i.test(text) && /canceled|cancelled|filled/i.test(text)
+              ? 'order_final'
+              : /never placed|already canceled|already cancelled/i.test(text)
+                ? 'unknown_order'
+                : /unknown asset|invalid asset|asset not found/i.test(text)
+                  ? 'unknown_market'
+                  : 'venue_rejected';
   return { definite: true, accepted: false, refusal: { venueId, code, detail: text }, asOf };
 }
 
+/**
+ * The venue's refusal text as a trader can read it: its market by name, never the venue's own number for it ("asset=3"),
+ * and a price it will not take said with what can be done about it. The typed code is untouched.
+ */
+function traderWords(text: string, about: VenueIntent | VenueSymbol): string {
+  const order = 'kind' in about && about.kind === 'replace_order' ? about.order : about;
+  const symbol = 'symbol' in order ? order.symbol : null;
+  if (symbol !== null && /(too far|away) from (the )?(oracle|reference)/i.test(text)) {
+    return 'type' in order && order.type === 'market'
+      ? `The prices in the ${symbol} order book are too far from the venue's reference price for a market order. Place a limit order nearer the reference price, or wait for the book to come back to it.`
+      : `The order's price is too far from the venue's reference price for ${symbol}. Place a limit order nearer the reference price, or wait for it to move.`;
+  }
+  const said = text.replace(/\s*\basset=\d+/gi, '').trim();
+  return said === text || symbol === null ? said : `${symbol}: ${said}`;
+}
+
+type VenueSymbol = { readonly symbol: string };
+
+/** Every refusal in a submit's answer, its own and each leg's, in `traderWords`. */
+function inTraderWords(outcome: VenueSubmitOutcome, intent: VenueIntent): VenueSubmitOutcome {
+  const reworded = (leg: VenueLegOutcome, about: VenueIntent | VenueSymbol): VenueLegOutcome =>
+    leg.accepted ? leg : { ...leg, refusal: { ...leg.refusal, detail: traderWords(leg.refusal.detail, about) } };
+  if (!outcome.definite) return outcome;
+  if (!outcome.accepted || !outcome.legs) return reworded(outcome, intent);
+  const each = intent.kind === 'place_orders' || intent.kind === 'cancel_orders' ? intent.orders : [];
+  return { ...outcome, legs: outcome.legs.map((leg, i) => reworded(leg, each[i] ?? intent)) };
+}
+
 /** What the venue said about one order or cancel in an `ok` answer. */
-type StatusLine = { kind: 'accepted'; venueRef: string | null } | { kind: 'error'; text: string };
+type StatusLine = { kind: 'accepted'; venueRef: string | null; placed?: 'resting' | 'filled' } | { kind: 'error'; text: string };
 
 function statusLine(response: Json): StatusLine {
   const r = obj(response, 'response');
@@ -285,290 +245,310 @@ function statusLine(response: Json): StatusLine {
   const data = obj(r.data, 'response.data');
   const statuses = arr(data.statuses, 'response.data.statuses');
   if (statuses.length !== 1) throw new Error(`venue answer: expected one status, got ${statuses.length}`);
-  const s = statuses[0]!;
+  return oneStatus(statuses[0]!);
+}
+
+/** One entry of an `ok` answer's `statuses`: one order's or one cancel's own answer. Throws on one it cannot read. */
+function oneStatus(s: Json): StatusLine {
   if (typeof s === 'string') return { kind: 'accepted', venueRef: null }; // "success", "waitingForFill", "waitingForTrigger"
   const o = obj(s, 'status');
   if (typeof o.error === 'string') return { kind: 'error', text: o.error };
   const placed = (o.resting ?? o.filled) as Json | undefined;
-  if (placed !== undefined) return { kind: 'accepted', venueRef: String(int(obj(placed, 'status.order').oid, 'oid')) };
+  if (placed !== undefined)
+    return {
+      kind: 'accepted',
+      venueRef: String(int(obj(placed, 'status.order').oid, 'oid')),
+      placed: o.filled !== undefined ? 'filled' : 'resting',
+    };
   throw new Error('venue answer: an order status with neither resting, filled nor error');
 }
 
-export class HyperliquidTestnetUserVenue implements UserVenue {
-  readonly venue: UserVenueDescriptor;
-  private readonly baseUrl: string;
-  private readonly fetchImpl: FetchLike;
-  private readonly clock: () => Date;
-  private readonly timeoutMs: number;
-  private readonly nonceSource: HyperliquidNonceSource;
-  private marketsCache: { index: MarketIndex; loadedAtMs: number } | null = null;
-  /** One listing read at a time: concurrent callers share it. */
-  private marketsInFlight: Promise<MarketIndex> | null = null;
-  private lastMissRefreshMs = Number.NEGATIVE_INFINITY;
-  /**
-   * Destinations of withdrawals signed and sent through this instance, by
-   * nonce. The venue's ledger read does not report one; this is the
-   * destination in the signed bytes the venue ran under that nonce.
-   */
-  private readonly withdrawalDestinations = new Map<string, string>();
+/** How many more times a cancelled order's lagging record is read back (`cancelAnswer`): each weighs 2, so at most 12. */
+const CANCEL_READ_BACKS = 6;
+const lagging = (order: UserVenueOrder | null) => order === null || order.status === 'open' || order.status === 'partially_filled';
 
-  constructor(options: HyperliquidTestnetOptions) {
-    this.baseUrl = assertTestnetUrl(options.baseUrl ?? HL_TESTNET_API_URL);
-    this.venue = {
-      id: HL_TESTNET_VENUE_ID,
-      displayName: 'TEST venue (testnet)',
-      kind: 'external-dex',
-      sequencedDepth: false,
-      proofLevel: 'partner-sandbox',
-      // b2 change 6: how old this venue's balance and position figures may be before they show as old. Hyperliquid
-      // publishes no such limit, so this adapter declares ours: a minute, the same as the TEST venue's.
-      figureStaleAfterMs: 60_000,
+/** How many more times a placed order's lagging record is read back (`outcomeOf`): each weighs 2, so at most 12. */
+const PLACE_READ_BACKS = 6;
+/** The venue named the order resting or filled, and its record does not show that yet. */
+const placeLagging = (line: StatusLine, order: UserVenueOrder | null) =>
+  line.kind === 'accepted' &&
+  line.placed !== undefined &&
+  (order === null || (line.placed === 'filled' && (order.status === 'open' || order.status === 'partially_filled')));
+
+/**
+ * A cancel the venue answered "success", or answered that the order is gone: the venue's record of the order, read
+ * back by its client id, is the answer. Shared by a single cancel and each leg of a batch cancel.
+ */
+async function cancelAnswer({
+  venueId,
+  read,
+  line,
+  asOf,
+  gapMs = 0,
+}: {
+  readonly venueId: string;
+  /** The venue's record of the order; `fresh` past an answer kept for its seconds. */
+  readonly read: (fresh: boolean) => Promise<UserVenueOrder | null>;
+  readonly line: StatusLine;
+  readonly asOf: Date;
+  /** The wait before each read-back while the record lags a cancel the venue answered "success". */
+  readonly gapMs?: number;
+}): Promise<VenueLegOutcome> {
+  let order: UserVenueOrder | null;
+  try {
+    order = await read(false);
+    // The venue said success, but its record still lists the order live or not yet at all: its reads lag its own cancel
+    // by a moment. Read it back a few times, fresh, so the answer kept for this action (the one a repeat
+    // gets) is the cancelled order, not "accepted" with no detail.
+    for (let n = 0; n < CANCEL_READ_BACKS && line.kind === 'accepted' && lagging(order); n++) {
+      if (gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
+      order = await read(true);
+    }
+  } catch {
+    if (line.kind === 'accepted') return { definite: true, accepted: true, venueRef: null, order: null, asOf };
+    return { definite: true, accepted: false, refusal: { venueId, code: 'venue_rejected', detail: line.text }, asOf };
+  }
+  if (order === null) {
+    // The venue said success: that wins. A read that finds nothing yet is "not found yet", never a refusal.
+    if (line.kind === 'accepted') return { definite: true, accepted: true, venueRef: null, order: null, asOf };
+    return {
+      definite: true,
+      accepted: false,
+      refusal: { venueId, code: 'unknown_order', detail: 'no order with this client id on the venue' },
+      asOf,
     };
-    refuseTestVenueOutsideTest(this.venue, options.appEnv);
-    this.fetchImpl = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
-    this.clock = options.clock ?? (() => new Date());
-    this.timeoutMs = options.timeoutMs ?? 10_000;
-    this.nonceSource = options.nonceSource ?? new InMemoryNonceSource();
   }
+  if (order.status === 'canceled') return { definite: true, accepted: true, venueRef: order.venueOrderId, order, asOf };
+  // The venue said success, but its record still lists the order live: the read lags the cancel. Never hand
+  // that back as the answer, which would read "Open" after Cancel; the next read of the venue has the detail.
+  if (line.kind === 'accepted' && (order.status === 'open' || order.status === 'partially_filled'))
+    return { definite: true, accepted: true, venueRef: order.venueOrderId, order: null, asOf };
+  if (line.kind === 'accepted') return { definite: true, accepted: true, venueRef: order.venueOrderId, order, asOf };
+  return {
+    definite: true,
+    accepted: false,
+    refusal: { venueId, code: 'order_final', detail: `the order is already ${order.status}` },
+    asOf,
+  };
+}
 
-  // ── transport ──────────────────────────────────────────────────────────
+/** The venue's one text for every order it no longer holds: never placed, already cancelled, or filled. */
+const GONE_ORDER = /never placed|already canceled|already cancelled|filled/i;
 
-  /** A read. Any failure to get a readable answer is `venue_down`: nothing was changed by a read. */
-  private async info(body: Record<string, Json>): Promise<Json> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-    try {
-      const res = await this.fetchImpl(`${this.baseUrl}/info`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      });
-      const text = await res.text();
-      if (!res.ok) throw refusal(this.venue.id, 'venue_down', `info ${String(body.type)} answered HTTP ${res.status}`);
-      return JSON.parse(text) as Json;
-    } catch (error) {
-      if (error instanceof VenueRefusalError) throw error;
-      throw refusal(this.venue.id, 'venue_down', `info ${String(body.type)} failed: ${(error as Error).message}`);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  private asOf<T>(value: T, venueTimeMs?: number): AsOf<T> {
-    // `reportedAt` is the venue's own time, or null when it sent none (b2 change 6): never our read time.
-    const venueTime = venueTimeMs !== undefined ? new Date(venueTimeMs) : null;
-    return { venueId: this.venue.id, value, asOf: venueTime ?? this.clock(), reportedAt: venueTime };
-  }
-
-  private user(account: UserVenueAccount): string {
-    return (account.subAccount ?? account.owner).toLowerCase();
-  }
-
-  // ── markets ────────────────────────────────────────────────────────────
-
-  /**
-   * The venue's listing. Read again after `MARKETS_TTL_MS`, or sooner when a
-   * caller meets a symbol or coin it does not know (`onMiss`), at most once
-   * per `MARKETS_MISS_REFRESH_MS`. One read is in flight at a time.
-   */
-  private async loadMarkets(onMiss = false): Promise<MarketIndex> {
-    const now = this.clock().getTime();
-    const cached = this.marketsCache;
-    if (cached && !onMiss && now - cached.loadedAtMs < MARKETS_TTL_MS) return cached.index;
-    if (cached && onMiss) {
-      if (now - this.lastMissRefreshMs < MARKETS_MISS_REFRESH_MS) return cached.index;
-      this.lastMissRefreshMs = now;
-    }
-    if (!this.marketsInFlight) {
-      this.marketsInFlight = this.readMarkets()
-        .then((index) => {
-          this.marketsCache = { index, loadedAtMs: this.clock().getTime() };
-          return index;
-        })
-        .finally(() => {
-          this.marketsInFlight = null;
-        });
-    }
-    return this.marketsInFlight;
-  }
-
-  private async marketOfCoin(coin: string): Promise<HlMarket | undefined> {
-    return (await this.loadMarkets()).byCoin.get(coin) ?? (await this.loadMarkets(true)).byCoin.get(coin);
-  }
-
-  private async readMarkets(): Promise<MarketIndex> {
-    const [meta, spotMeta] = await Promise.all([this.info({ type: 'meta' }), this.info({ type: 'spotMeta' })]);
-    const list: (HlMarket & { canonical: boolean })[] = [];
-    arr(obj(meta, 'meta').universe, 'meta.universe').forEach((entry, index) => {
-      const u = obj(entry, 'meta.universe[]');
-      if (u.isDelisted === true) return;
-      const coin = str(u.name, 'meta name');
-      list.push({
-        symbol: `${coin}-PERP`,
-        kind: 'perpetual',
-        asset: index,
-        coin,
-        base: coin,
-        quote: PERP_QUOTE,
-        szDecimals: int(u.szDecimals, 'szDecimals'),
-        maxLeverage: int(u.maxLeverage, 'maxLeverage'),
-        onlyIsolated: u.onlyIsolated === true,
-        canonical: true,
-      });
+/**
+ * A batch cancel's answer (`cancelByCloid` with several cancels): one status per cancel, in the order sent. "success" is
+ * that order cancelled; an error is that order's own refusal, and the rest still stand. An error that the order is gone
+ * ("Order was never placed, already canceled, or filled.") is answered from the venue's record of that order, as a
+ * single cancel is (`gone`). A whole-action error refuses them all; an answer we cannot read is no answer.
+ */
+async function cancelsOutcome(
+  venueId: string,
+  json: Json,
+  {
+    cloids,
+    asOf,
+    gone,
+  }: { readonly cloids: readonly string[]; readonly asOf: Date; readonly gone: (cloid: string, text: string) => Promise<VenueLegOutcome> },
+): Promise<VenueSubmitOutcome> {
+  // Each leg is its answer, or the venue's text that the order is gone, which only its record answers.
+  let lines: (VenueLegOutcome | { readonly gone: string; readonly cloid: string })[];
+  try {
+    const answer = obj(json, 'exchange answer');
+    if (answer.status === 'err') return classifyVenueError(venueId, str(answer.response, 'error text'), asOf);
+    if (answer.status !== 'ok') return { definite: false, reason: 'venue_error_after_send' };
+    const statuses = arr(obj(obj(answer.response ?? null, 'response').data, 'response.data').statuses, 'response.data.statuses');
+    if (statuses.length !== cloids.length) return { definite: false, reason: 'venue_error_after_send' };
+    lines = statuses.map((s, i) => {
+      if (s === 'success') return { definite: true, accepted: true, venueRef: null, order: null, asOf };
+      const error = obj(s, 'status').error;
+      if (typeof error !== 'string') throw new Error('venue answer: a cancel status with neither success nor error');
+      const cloid = cloids[i];
+      if (cloid === undefined) throw new Error('venue answer: more cancel statuses than cancels sent');
+      if (GONE_ORDER.test(error)) return { gone: error, cloid };
+      const leg = classifyVenueError(venueId, error, asOf);
+      // A cancel's own answer is never "already sent": one we cannot place is no answer for the batch.
+      if (!leg.definite) throw new Error('venue answer: a cancel status that is not a definite answer');
+      return leg;
     });
-    const spot = obj(spotMeta, 'spotMeta');
-    const tokens = new Map<number, { name: string; szDecimals: number }>();
-    for (const t of arr(spot.tokens, 'spotMeta.tokens')) {
-      const token = obj(t, 'token');
-      tokens.set(int(token.index, 'token index'), {
-        name: str(token.name, 'token name'),
-        szDecimals: int(token.szDecimals, 'token szDecimals'),
-      });
+  } catch {
+    return { definite: false, reason: 'venue_error_after_send' };
+  }
+  const legs = await Promise.all(lines.map((line) => ('gone' in line ? gone(line.cloid, line.gone) : line)));
+  return { definite: true, accepted: true, venueRef: null, order: null, legs, asOf };
+}
+
+/**
+ * The venue's record of an order it took, read back by its client id; null while it is not read yet. Shared by a single
+ * order and each order signed together.
+ */
+async function placedOrder({
+  read,
+  line,
+  gapMs,
+}: {
+  /** The venue's record of the order; `fresh` past an answer kept for its seconds. */
+  readonly read: (fresh: boolean) => Promise<UserVenueOrder | null>;
+  readonly line: StatusLine;
+  readonly gapMs: number;
+}): Promise<UserVenueOrder | null> {
+  let order: UserVenueOrder | null = null;
+  try {
+    order = await read(false);
+    // The venue answered that the order rests or filled, but its record lags its own answer by a moment: not listed
+    // yet, or listed open after a fill. Read it back a few times, fresh, so the answer kept for this action (the one
+    // a repeat gets) is the order the venue named, not "accepted" with no detail.
+    for (let n = 0; n < PLACE_READ_BACKS && placeLagging(line, order); n++) {
+      if (gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
+      order = await read(true);
     }
-    for (const p of arr(spot.universe, 'spotMeta.universe')) {
-      const pair = obj(p, 'spot pair');
-      const [b, q] = arr(pair.tokens, 'pair tokens').map((x) => int(x, 'pair token'));
-      const base = tokens.get(b!);
-      const quote = tokens.get(q!);
-      if (!base || !quote) continue;
-      list.push({
-        symbol: `${base.name}-${quote.name}`,
-        kind: 'spot',
-        asset: 10_000 + int(pair.index, 'pair index'),
-        coin: str(pair.name, 'pair name'),
-        base: base.name,
-        quote: quote.name,
-        szDecimals: base.szDecimals,
-        maxLeverage: null,
-        onlyIsolated: false,
-        canonical: pair.isCanonical === true,
-      });
+  } catch {
+    // accepted is definite; the order's detail is read back later
+  }
+  // A record still open after the venue answered "filled" is never the answer, which would read "Open" after a fill.
+  return placeLagging(line, order) ? null : order;
+}
+
+/**
+ * The answer to several orders signed together (`place_orders`): one status per order, in the order sent. A resting or
+ * filled status is that order placed, read back by its client id; an error is that order's own refusal, and the others
+ * still stand. A whole-action error refuses them all. An answer we cannot read, a count that does not match the orders
+ * sent, or one order's answer that is not definite (its client id already used) is no answer: each order is read back.
+ */
+async function ordersOutcome(
+  venueId: string,
+  json: Json,
+  {
+    cloids,
+    asOf,
+    placed,
+  }: {
+    readonly cloids: readonly string[];
+    readonly asOf: Date;
+    readonly placed: (cloid: string, line: StatusLine) => Promise<UserVenueOrder | null>;
+  },
+): Promise<VenueSubmitOutcome> {
+  let lines: StatusLine[];
+  try {
+    const answer = obj(json, 'exchange answer');
+    if (answer.status === 'err') return classifyVenueError(venueId, str(answer.response, 'error text'), asOf);
+    if (answer.status !== 'ok') return { definite: false, reason: 'venue_error_after_send' };
+    const statuses = arr(obj(obj(answer.response ?? null, 'response').data, 'response.data').statuses, 'response.data.statuses');
+    if (statuses.length !== cloids.length) return { definite: false, reason: 'venue_error_after_send' };
+    lines = statuses.map(oneStatus);
+  } catch {
+    return { definite: false, reason: 'venue_error_after_send' };
+  }
+  const legs: VenueLegOutcome[] = [];
+  for (const [i, line] of lines.entries()) {
+    if (line.kind === 'error') {
+      const refused = classifyVenueError(venueId, line.text, asOf);
+      if (!refused.definite) return refused;
+      legs.push(refused);
+      continue;
     }
-    // Two markets never share a symbol. Where display names collide, a perp,
-    // then a canonical pair, then the lowest asset number keeps the plain
-    // symbol; every other one is named by its own pair index.
-    const groups = new Map<string, (typeof list)[number][]>();
-    for (const m of list) groups.set(m.symbol, [...(groups.get(m.symbol) ?? []), m]);
-    const bySymbol = new Map<string, HlMarket>();
-    const byCoin = new Map<string, HlMarket>();
-    for (const group of groups.values()) {
-      group.sort(
-        (x, y) =>
-          Number(y.kind === 'perpetual') - Number(x.kind === 'perpetual') || Number(y.canonical) - Number(x.canonical) || x.asset - y.asset,
-      );
-      group.forEach(({ canonical: _canonical, ...m }, i) => {
-        const market: HlMarket = i === 0 ? m : { ...m, symbol: `${m.symbol}@${m.asset - 10_000}` };
-        if (bySymbol.has(market.symbol) || byCoin.has(market.coin)) {
-          throw new Error(`venue listing: ${market.symbol} (${market.coin}) is not unique`);
-        }
-        bySymbol.set(market.symbol, market);
-        byCoin.set(market.coin, market);
-      });
-    }
-    return { bySymbol, byCoin };
+    const cloid = cloids[i];
+    if (cloid === undefined) return { definite: false, reason: 'venue_error_after_send' };
+    legs.push({ definite: true, accepted: true, venueRef: line.venueRef, order: await placed(cloid, line), asOf });
   }
+  return { definite: true, accepted: true, venueRef: null, order: null, legs, asOf };
+}
 
-  private async market(symbol: string): Promise<HlMarket> {
-    const m = (await this.loadMarkets()).bySymbol.get(symbol) ?? (await this.loadMarkets(true)).bySymbol.get(symbol);
-    if (!m) throw refusal(this.venue.id, 'unknown_market', `${symbol} is not listed on this venue`);
-    return m;
-  }
-
-  private async symbolOfCoin(coin: string): Promise<string> {
-    return (await this.marketOfCoin(coin))?.symbol ?? coin;
-  }
-
-  async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
-    const { bySymbol } = await this.loadMarkets();
-    let fees: { [key: string]: Json } | null = null;
-    if (account) fees = obj(await this.info({ type: 'userFees', user: this.user(account) }), 'userFees');
-    const fee = (field: string): MaybeKnown<Amount> =>
-      fees && typeof fees[field] === 'string' ? { known: true, value: rateToBps(fees[field]) } : { known: false };
-    const list: UserVenueMarket[] = [...bySymbol.values()].map((m) => ({
-      symbol: m.symbol,
-      kind: m.kind,
-      baseAsset: m.base,
-      quoteAsset: m.quote,
-      orderTypes: ['limit', 'market'],
-      timeInForce: ['GTC', 'IOC', 'ALO'],
-      marginModes: m.kind === 'spot' ? [] : m.onlyIsolated ? ['isolated'] : ['cross', 'isolated'],
-      maxLeverageBps: m.maxLeverage === null ? null : m.maxLeverage * BPS_PER_X,
-      // The finest price step a non-integer price may use; the venue also caps prices at 5 significant figures.
-      tickSize: unit((m.kind === 'spot' ? SPOT_MAX_DECIMALS : PERP_MAX_DECIMALS) - m.szDecimals),
-      lotSize: unit(m.szDecimals),
-      makerFeeBps: fee(m.kind === 'spot' ? 'userSpotAddRate' : 'userAddRate'),
-      takerFeeBps: fee(m.kind === 'spot' ? 'userSpotCrossRate' : 'userCrossRate'),
-      // The info API publishes no per-market builder-fee cap, so it is not known: the door then writes no builder-fee
-      // version for this venue and a fee'd order refuses, rather than trusting a number we typed in.
-      builderFeeCapBps: { known: false },
-      // The listing drops delisted markets and reports no halt or cancel-only state, nor a largest order: none is guessed.
-      status: null,
-      maxOrderQty: null,
-      maxOrderNotional: null,
-      // Who listed it (a HIP-3 deployer), its oracle and mark rules, trading hours, feed state and home-market session
-      // are not read from the info API by this adapter yet: each is not known, never guessed.
-      listedBy: { known: false },
-      oracleRule: { known: false },
-      markRule: { known: false },
-      tradingHours: { known: false },
-      feed: { known: false },
-      session: { known: false },
-      // A HIP-3 deployer's own margin account and its open-interest cap are not read by this adapter yet: not known.
-      marginAccount: { known: false },
-      openInterest: { known: false },
-      // A deployer's halt or a split, with the settlement it made, is not read by this adapter yet: not known.
-      lastEvent: { known: false },
-      // The contract strip's contract size, mark and funding (J-derivatives-01 #4) are not read by this adapter yet
-      // (`metaAndAssetCtxs` carries mark and funding): each is not known, never guessed.
-      contractSize: { known: false },
-      mark: { known: false },
-      funding: { known: false },
-    }));
-    return this.asOf(list);
-  }
-
-  /**
-   * The venue's top-of-book levels for `symbol` (`l2Book`), best first: bids high to low, asks low to high.
-   * A read for hand-run tools (the live conformance runner picks prices from it); not part of `UserVenue`.
-   */
-  async l2Book(symbol: string): Promise<AsOf<HlBook>> {
-    const m = await this.market(symbol);
-    const book = obj(await this.info({ type: 'l2Book', coin: m.coin }), 'l2Book');
-    const [bids, asks] = arr(book.levels, 'l2Book levels');
-    const side = (levels: Json | undefined, what: string): HlBookLevel[] =>
-      arr(levels, what).map((l) => {
-        const level = obj(l, `${what}[]`);
-        return { price: amt(level.px, 'px'), size: amt(level.sz, 'sz') };
-      });
-    return this.asOf(
-      { symbol: m.symbol, bids: side(bids, 'bids'), asks: side(asks, 'asks') },
-      typeof book.time === 'number' ? book.time : undefined,
+/**
+ * A trigger order's condition (the Python SDK's `test_l1_action_signing_tpsl_order_matches`): the venue holds
+ * it unseen until its mark price crosses `triggerPx`, then sends it as a market order bounded by `p` (`isMarket`) or a
+ * limit at `p`. Hyperliquid judges every trigger on its mark price, closes with it only (a trigger here is
+ * reduce-only, on a perpetual), and names a stop loss `sl` and a take profit `tp`. Anything else is refused before
+ * signing, so no order goes out without its condition and trades at once.
+ */
+function triggerWire(
+  venue: { readonly id: string; readonly displayName: string },
+  m: HlMarket,
+  intent: PlaceUserOrderIntent & { readonly trigger: VenueTrigger },
+): Record<string, MsgpackValue> {
+  const venueId = venue.id;
+  const trigger = intent.trigger;
+  if (m.kind !== 'perpetual') throw refusal(venueId, 'not_offered', `${m.symbol} is spot: a trigger order is offered on perpetuals only`);
+  if (trigger.source !== 'mark')
+    throw refusal(
+      venueId,
+      'not_offered',
+      `${venue.displayName} judges a trigger order on its mark price only, not the ${trigger.source} price`,
     );
-  }
+  if (!intent.reduceOnly) throw refusal(venueId, 'not_offered', 'a trigger order here only closes: it must be reduce-only');
+  if (intent.type === 'limit' && intent.timeInForce !== 'GTC')
+    throw refusal(venueId, 'not_offered', 'a triggered limit rests on the book until it fills: its time in force is GTC');
+  const triggerIssue = priceProblem(trigger.price, m.szDecimals, m.kind);
+  if (triggerIssue) throw refusal(venueId, 'venue_rejected', `${m.symbol} trigger: ${triggerIssue}`);
+  return { isMarket: intent.type === 'market', triggerPx: toWire(trigger.price), tpsl: trigger.role === 'take_profit' ? 'tp' : 'sl' };
+}
 
-  /**
-   * `UserVenue.book`: the top `depth` levels of each side of the venue's own book for `symbol`, from `l2Book`, best
-   * first. `unknown_market` for a symbol it does not list, `venue_down` when the read fails.
-   */
-  async book(symbol: string, depth: number): Promise<AsOf<VenueBook>> {
-    if (!Number.isSafeInteger(depth) || depth < 1) throw new RangeError(`book depth must be a whole number above 0, not ${depth}`);
-    const read = await this.l2Book(symbol);
-    const side = (levels: readonly HlBookLevel[]): VenueBookLevel[] =>
-      levels.slice(0, depth).map((l) => ({ price: l.price, amount: l.size }));
-    return { ...read, value: { symbol: read.value.symbol, bids: side(read.value.bids), asks: side(read.value.asks) } };
-  }
+type BuilderFee = NonNullable<PlaceUserOrderIntent['builderFee']>;
 
-  /** The venue's mid price of every listed market (`allMids`), by our symbol. A coin we do not list is left out. */
-  async mids(): Promise<AsOf<ReadonlyMap<string, Amount>>> {
-    const { byCoin } = await this.loadMarkets();
-    const answer = obj(await this.info({ type: 'allMids' }), 'allMids');
-    const out = new Map<string, Amount>();
-    for (const [coin, px] of Object.entries(answer)) {
-      const m = byCoin.get(coin);
-      if (m) out.set(m.symbol, amt(px, `mid of ${coin}`));
-    }
-    return this.asOf(out);
+/**
+ * Our builder fee on an `order` action, as the venue reads it: `b` the builder's address, `f` the fee in tenths of a
+ * basis point (exchange endpoint, "Place an order"). One per action, so it rides on every order the action carries.
+ */
+function builderWire(venueId: string, fee: BuilderFee): Record<string, MsgpackValue> {
+  const f = bpsToTenths(fee.feeBps);
+  if (f === null || f < 0) throw refusal(venueId, 'not_offered', 'the builder fee must be a whole number of tenths of a basis point');
+  return { b: fee.builder.toLowerCase(), f };
+}
+
+/**
+ * The one builder fee several orders signed together carry. The venue takes one `builder` per `order` action and charges
+ * it on each of its orders, so the orders must carry the same one, or none: one order's fee is never dropped, and none is
+ * charged on an order that did not carry it. Anything else is refused before signing.
+ */
+function togetherBuilderFee(venueId: string, orders: readonly PlaceUserOrderIntent[]): BuilderFee | null {
+  const first = orders[0]?.builderFee ?? null;
+  for (const order of orders) {
+    const fee = order?.builderFee ?? null;
+    const same =
+      fee === null || first === null
+        ? fee === first
+        : fee.builder.toLowerCase() === first.builder.toLowerCase() && compare(fee.feeBps, first.feeBps) === 0;
+    if (!same)
+      throw refusal(venueId, 'not_offered', 'orders signed together carry one builder fee: these differ, so sign each order on its own');
+  }
+  return first;
+}
+
+/**
+ * What a new order on `side` of `coin` may still close: the position it is against, less what this account's resting
+ * opening orders on the same coin and side already close of it (`frontendOpenOrders`). Reduce-only and trigger orders
+ * hold no closing share, as on the TEST venue (`closingPart`).
+ */
+function heldAgainst(reads: { state: Json | null; openOrders: Json | null }, coin: string, side: 'buy' | 'sell'): Amount {
+  const { state, openOrders } = reads;
+  if (state === null) return ZERO;
+  let held = ZERO;
+  for (const ap of arr(obj(state, 'clearinghouseState').assetPositions, 'assetPositions')) {
+    const p = obj(obj(ap, 'assetPosition').position, 'position');
+    if (str(p.coin, 'position coin') !== coin) continue;
+    const szi = amt(p.szi, 'szi');
+    const against = side === 'sell' ? compare(szi, ZERO) > 0 : compare(szi, ZERO) < 0;
+    held = against ? abs(szi) : ZERO;
+    break;
+  }
+  if (held === ZERO || openOrders === null) return held;
+  let claimed = ZERO;
+  for (const raw of arr(openOrders, 'open orders')) {
+    const o = obj(raw, 'open order');
+    if (str(o.coin, 'open order coin') !== coin || o.reduceOnly === true || o.isTrigger === true) continue;
+    if (str(o.side, 'open order side') !== (side === 'buy' ? 'B' : 'A')) continue;
+    claimed = add(claimed, amt(o.sz, 'open order sz'));
+  }
+  return max(ZERO, sub(held, claimed));
+}
+
+/**
+ * The signed side of the adapter: `preview`, `prepare` and `submit`. Its reads are `HyperliquidReads` (`reads.ts`), its
+ * transport and listing `HyperliquidCore` (`core.ts`); an intent it does not build is in `not-offered.ts`, and a market
+ * term it does not read in `market-terms.ts`. `venue-layout.test.ts` keeps each of those out of this file.
+ */
+export class HyperliquidTestnetUserVenue extends HyperliquidReads implements UserVenue {
+  constructor(options: HyperliquidTestnetOptions) {
+    super(options);
   }
 
   /**
@@ -576,11 +556,15 @@ export class HyperliquidTestnetUserVenue implements UserVenue {
    * nothing signed or sent. Refuses what `prepare` refuses on its face (lot and tick, post-only market).
    *
    * Our readings of the venue's rules, each to be confirmed on the live testnet run (project-state #1789):
-   * - the lock: a spot buy holds its quote notional, a spot sell its base, a perp order its notional over the
-   *   account's leverage (zero for reduce-only), as `openOrders` reports a resting order's lock;
+   * - the lock: a spot buy holds its quote notional, a spot sell its base, a perp order the notional that opens or adds
+   *   to a position over the account's leverage (none to close one, and only what the account's resting orders on that
+   *   side do not already close), as `openOrders` reports a resting order's lock;
    * - the fee asset: spot fees in the asset received, perp fees in the perp collateral; our builder fee in the same;
-   * - the role: taker when the order meets the book's resting levels now or is IOC/market, maker otherwise.
-   * The venue publishes no pre-trade liquidation price, so it is `known: false`.
+   * - the role: taker when the order meets the book's resting levels now or is IOC/market, maker otherwise; a post-only
+   *   order that would meet them is refused by the venue (`badAloPxRejected`), so its preview names that refusal,
+   *   charges nothing and prices no liquidation.
+   * The venue publishes no pre-trade liquidation price: it is worked out from its margin tiers (`margin.ts`) as
+   * if the order fills in full, what meets the book now at its prices and the rest at the limit, or not known.
    */
   async preview(account: UserVenueAccount, intent: PlaceUserOrderIntent): Promise<AsOf<VenueOrderPreview>> {
     this.checkAccount(account);
@@ -588,14 +572,18 @@ export class HyperliquidTestnetUserVenue implements UserVenue {
     if (intent?.kind !== 'place_order') throw refusal(venueId, 'not_offered', 'preview takes an order intent');
     const m = await this.market(intent.symbol);
     this.orderWire(m, intent);
+    // A trigger order rests unseen until its price is crossed: what it would fill now is not what it will do.
+    if (intent.trigger) throw refusal(venueId, 'not_offered', 'a trigger order is not previewed: it fills only once its price is crossed');
     const perp = m.kind === 'perpetual';
-    if (!perp && intent.reduceOnly) throw refusal(venueId, 'not_offered', 'reduce-only is for perpetuals');
 
     const user = this.user(account);
-    const [book, fees, assetData] = await Promise.all([
+    const dex: Record<string, Json> = m.dex ? { dex: m.dex.name } : {};
+    const [book, fees, assetData, held, resting] = await Promise.all([
       this.info({ type: 'l2Book', coin: m.coin }),
       this.info({ type: 'userFees', user }),
       perp ? this.info({ type: 'activeAssetData', user, coin: m.coin }) : Promise.resolve(null),
+      perp ? this.info({ type: 'clearinghouseState', user, ...dex }) : Promise.resolve(null),
+      perp && !intent.reduceOnly ? this.info({ type: 'frontendOpenOrders', user, ...dex }) : Promise.resolve(null),
     ]);
 
     // Walk the contra side's resting levels that cross the limit, best price first.
@@ -603,6 +591,16 @@ export class HyperliquidTestnetUserVenue implements UserVenue {
     const contra = arr(levels[intent.side === 'buy' ? 1 : 0], 'l2Book side');
     const takes: Array<{ qty: Amount; price: Amount }> = [];
     let left = intent.amount;
+    const crossesNow = (raw: Json | undefined): boolean => {
+      if (raw === undefined) return false;
+      const price = amt(obj(raw, 'l2Book level').px, 'level px');
+      return intent.side === 'buy' ? compare(price, intent.price) <= 0 : compare(price, intent.price) >= 0;
+    };
+    const venueRefuses: VenueOrderPreview['refusal'] =
+      intent.timeInForce === 'ALO' && crossesNow(contra[0])
+        ? { venueId, code: 'venue_rejected', detail: 'post-only order would take liquidity' }
+        : null;
+    if (venueRefuses) left = ZERO;
     for (const raw of contra) {
       if (left === ZERO) break;
       const level = obj(raw, 'l2Book level');
@@ -643,6 +641,8 @@ export class HyperliquidTestnetUserVenue implements UserVenue {
     // builder-codes page, read 9 Nov 2026; project-state #1888).
     const builderRate: MaybeKnown<Amount> = { known: true, value: intent.builderFee && !feeInBase ? intent.builderFee.feeBps : ZERO };
 
+    const venueFee = line(taker, maker);
+    const builderFee = line(builderRate, builderRate);
     let lock: VenueAssetAmount;
     let perpetual: VenueOrderPreview['perpetual'] = null;
     if (perp) {
@@ -650,15 +650,25 @@ export class HyperliquidTestnetUserVenue implements UserVenue {
       if (!data.leverage) throw refusal(venueId, 'leverage_not_set', `${m.symbol}: the venue reports no leverage for this account`);
       const lev = obj(data.leverage, 'leverage');
       const leverageX = int(lev.value, 'leverage value');
-      const initialMargin = intent.reduceOnly
+      const opening = intent.reduceOnly
         ? ZERO
-        : div(mul(intent.price, intent.amount, 'ceil'), parseAmount(String(leverageX)), 'ceil');
+        : sub(intent.amount, min(intent.amount, heldAgainst({ state: held, openOrders: resting }, m.coin, intent.side)));
+      const initialMargin = opening === ZERO ? ZERO : div(mul(intent.price, opening, 'ceil'), parseAmount(String(leverageX)), 'ceil');
       lock = { asset: PERP_COLLATERAL_ASSET, amount: initialMargin };
       perpetual = {
         leverageBps: leverageX * BPS_PER_X,
         marginMode: lev.type === 'isolated' ? 'isolated' : 'cross',
         initialMargin: { known: true, value: initialMargin },
-        liquidationPrice: { known: false },
+        liquidationPrice:
+          !venueRefuses && venueFee.known && builderFee.known
+            ? await this.liquidationAfter(account, m, {
+                intent,
+                state: obj(held, 'clearinghouseState'),
+                isolatedX: lev.type === 'isolated' ? leverageX : null,
+                cost: takes.reduce((sum, t) => add(sum, mul(t.price, t.qty, 'ceil')), mul(intent.price, left, 'ceil')),
+                fees: add(venueFee.value.amount, builderFee.value.amount),
+              })
+            : { known: false },
       };
     } else {
       lock =
@@ -671,15 +681,16 @@ export class HyperliquidTestnetUserVenue implements UserVenue {
       kind: m.kind,
       lock,
       role,
-      venueFee: line(taker, maker),
-      builderFee: line(builderRate, builderRate),
+      venueFee,
+      builderFee,
+      // The account's own rates from `userFees`, as the venue charges them now (J-cex-spot-10 #1).
+      rates: { makerFeeBps: maker, takerFeeBps: taker },
       perpetual,
+      refusal: venueRefuses,
       // What would fill now needs a walk of the venue's book (l2Book) at this size; until it is read, not known.
       fill: { known: false },
     });
   }
-
-  // ── prepare ────────────────────────────────────────────────────────────
 
   async prepare(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent): Promise<PreparedVenueAction> {
     this.checkAccount(account);
@@ -697,9 +708,16 @@ export class HyperliquidTestnetUserVenue implements UserVenue {
           `${signer.address.toLowerCase()} is not an approved, unexpired agent on this account`,
         );
     }
-    if (intent.kind === 'place_order' && intent.builderFee) {
-      const approved = (await this.builderFeeApproval(account, intent.builderFee.builder)).value;
-      if (compare(approved, intent.builderFee.feeBps) < 0) {
+    const placing =
+      intent.kind === 'place_order' ? [intent] : intent.kind === 'place_orders' && Array.isArray(intent.orders) ? intent.orders : [];
+    for (const order of placing) {
+      if (!order?.builderFee) continue;
+      const cap = BUILDER_FEE_CAP_BPS[(await this.market(order.symbol)).kind];
+      if (compare(order.builderFee.feeBps, cap) > 0) {
+        throw refusal(this.venue.id, 'builder_fee_above_cap', `the builder fee is above the venue's cap on this market kind`);
+      }
+      const approved = (await this.builderFeeApproval(account, order.builderFee.builder)).value;
+      if (compare(approved, order.builderFee.feeBps) < 0) {
         throw refusal(this.venue.id, 'builder_fee_not_approved', 'this account has approved less for the builder than the order carries');
       }
     }
@@ -707,27 +725,32 @@ export class HyperliquidTestnetUserVenue implements UserVenue {
     const nonce = await this.nonceSource.next(signer.address, this.clock().getTime());
     if (!/^\d+$/.test(nonce)) throw new Error(`nonce source returned ${nonce}, not a millisecond nonce`);
     const built = await this.build(account, intent, nonce);
+    const fee =
+      intent.kind === 'place_order'
+        ? intent.builderFee
+        : intent.kind === 'place_orders'
+          ? togetherBuilderFee(this.venue.id, intent.orders)
+          : null;
     return {
       venueId: this.venue.id,
       account,
       signer,
       intent,
       nonce,
+      // A move is read back by the client id the order holds after it: the replacement's own, or the amended order's.
       venueClientOrderId:
-        intent.kind === 'place_order' || intent.kind === 'cancel_order' ? venueClientOrderId(this.venue.id, intent.clientOrderKey) : null,
+        intent.kind === 'place_order' || intent.kind === 'cancel_order'
+          ? venueClientOrderId(this.venue.id, intent.clientOrderKey)
+          : intent.kind === 'replace_order'
+            ? venueClientOrderId(this.venue.id, intent.order.clientOrderKey)
+            : intent.kind === 'amend_order'
+              ? intent.venueClientOrderId
+              : null,
       typedData: built.typedData,
       digest: typedDataDigest(built.typedData),
-      builderFee:
-        intent.kind === 'place_order' && intent.builderFee
-          ? { builder: intent.builderFee.builder.toLowerCase(), feeBps: intent.builderFee.feeBps }
-          : null,
+      builderFee: fee ? { builder: fee.builder.toLowerCase(), feeBps: fee.feeBps } : null,
       preparedAt: this.clock(),
     };
-  }
-
-  private checkAccount(account: UserVenueAccount): void {
-    if (account.venueId !== this.venue.id)
-      throw refusal(this.venue.id, 'venue_rejected', `account is on ${account.venueId}, not ${this.venue.id}`);
   }
 
   /** The exact action and typed data for `intent`. Deterministic from (account, intent, nonce) and the venue's listing. */
@@ -749,6 +772,7 @@ export class HyperliquidTestnetUserVenue implements UserVenue {
   private async buildOwn(account: UserVenueAccount, intent: VenueIntent, nonce: string): Promise<BuiltAction> {
     const venueId = this.venue.id;
     const vault = account.subAccount ? account.subAccount.toLowerCase() : null;
+    const signatureChainId = `0x${this.chainId.toString(16)}`;
     const l1 = (action: Record<string, MsgpackValue>): BuiltAction => ({
       action,
       vaultAddress: vault,
@@ -757,40 +781,133 @@ export class HyperliquidTestnetUserVenue implements UserVenue {
     const userSigned = (
       primaryType: UserSignedPrimaryType,
       type: string,
-      fields: Record<string, string>,
+      fields: Record<string, string | boolean>,
       nonceField: 'time' | 'nonce',
     ): BuiltAction => {
       const action: Record<string, MsgpackValue> = {
         type,
-        signatureChainId: HL_SIGNATURE_CHAIN_ID,
+        signatureChainId,
         hyperliquidChain: HL_TESTNET_CHAIN,
         ...fields,
         [nonceField]: Number(nonce),
       };
-      const typedData = userSignedTypedData(primaryType, USER_SIGNED_TYPES[primaryType], {
-        hyperliquidChain: HL_TESTNET_CHAIN,
-        ...fields,
-        [nonceField]: BigInt(nonce),
-      });
+      const typedData = userSignedTypedData(
+        primaryType,
+        USER_SIGNED_TYPES[primaryType],
+        { hyperliquidChain: HL_TESTNET_CHAIN, ...fields, [nonceField]: BigInt(nonce) },
+        signatureChainId,
+      );
       return { action, typedData, vaultAddress: null };
     };
 
+    if (!isBuiltIntent(intent)) throw refusal(venueId, 'not_offered', NOT_OFFERED[intent.kind]);
     switch (intent.kind) {
       case 'place_order': {
         const m = await this.market(intent.symbol);
         const order = this.orderWire(m, intent);
         const action: Record<string, MsgpackValue> = { type: 'order', orders: [order], grouping: 'na' };
-        if (intent.builderFee) {
-          const f = bpsToTenths(intent.builderFee.feeBps);
-          if (f === null || f < 0)
-            throw refusal(venueId, 'not_offered', 'the builder fee must be a whole number of tenths of a basis point');
-          action.builder = { b: intent.builderFee.builder.toLowerCase(), f };
+        if (intent.builderFee) action.builder = builderWire(venueId, intent.builderFee);
+        return l1(action);
+      }
+      case 'place_orders': {
+        const orders = Array.isArray(intent.orders) ? intent.orders : [];
+        if (orders.length < 2) throw refusal(venueId, 'venue_rejected', 'orders signed together are at least two');
+        if (orders.length > HL_ORDERS_PER_ACTION)
+          throw refusal(venueId, 'not_offered', `this venue takes at most ${HL_ORDERS_PER_ACTION} orders in one signed action`);
+        if (new Set(orders.map((o) => o?.clientOrderKey)).size !== orders.length)
+          throw refusal(venueId, 'venue_rejected', 'each order signed together has its own client order key');
+        const wire: MsgpackValue[] = [];
+        for (const order of orders) {
+          if (order?.kind !== 'place_order') throw refusal(venueId, 'venue_rejected', 'only orders are signed together');
+          if (order.trigger || order.parentClientOrderKey) throw refusal(venueId, 'not_offered', 'a trigger order is signed on its own');
+          wire.push(this.orderWire(await this.market(order.symbol), order));
         }
+        const action: Record<string, MsgpackValue> = { type: 'order', orders: wire, grouping: 'na' };
+        const fee = togetherBuilderFee(venueId, orders);
+        if (fee) action.builder = builderWire(venueId, fee);
         return l1(action);
       }
       case 'cancel_order': {
         const m = await this.market(intent.symbol);
         return l1({ type: 'cancelByCloid', cancels: [{ asset: m.asset, cloid: venueClientOrderId(venueId, intent.clientOrderKey) }] });
+      }
+      case 'cancel_orders': {
+        // Hyperliquid's own `cancelByCloid`, one entry per order, each named by the client id the venue holds: an order
+        // this page or this stack did not place is cancelled too. The venue answers each in the order sent.
+        const orders = Array.isArray(intent.orders) ? intent.orders : [];
+        if (orders.length < 1) throw refusal(venueId, 'venue_rejected', 'a batch cancel names at least one order');
+        if (orders.length > HL_CANCELS_PER_ACTION)
+          throw refusal(venueId, 'not_offered', `this venue cancels at most ${HL_CANCELS_PER_ACTION} orders in one signed action`);
+        const named = orders.map((o) => ({
+          symbol: o?.symbol,
+          cloid: typeof o?.venueClientOrderId === 'string' ? o.venueClientOrderId.toLowerCase() : '',
+        }));
+        const ids = named.map((n) => n.cloid);
+        if (ids.some((id) => !/^0x[0-9a-f]{32}$/.test(id)))
+          throw refusal(venueId, 'venue_rejected', "each order in a batch cancel is named by the venue's client id (0x and 32 hex digits)");
+        if (new Set(ids).size !== ids.length) throw refusal(venueId, 'venue_rejected', 'each order in a batch cancel is named once');
+        const cancels: MsgpackValue[] = [];
+        for (const n of named) cancels.push({ asset: (await this.market(n.symbol)).asset, cloid: n.cloid });
+        return l1({ type: 'cancelByCloid', cancels });
+      }
+      case 'schedule_cancel': {
+        // https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint#schedule-cancel-dead-mans-switch
+        const timeoutSec = intent.timeoutSec;
+        if (!Number.isSafeInteger(timeoutSec) || timeoutSec < 0)
+          throw refusal(venueId, 'venue_rejected', 'a scheduled cancel names its timeout in whole seconds');
+        if (intent.time === null) {
+          if (timeoutSec !== 0) throw refusal(venueId, 'venue_rejected', 'removing a scheduled cancel has timeout 0');
+          return l1({ type: 'scheduleCancel' });
+        }
+        const at = typeof intent.time === 'string' ? Date.parse(intent.time) : Number.NaN;
+        if (!Number.isSafeInteger(at) || at <= 0) throw refusal(venueId, 'venue_rejected', 'a scheduled cancel names its time');
+        const lead = at - Number(nonce);
+        if (lead < HL_SCHEDULED_CANCEL.minLeadMs)
+          throw refusal(
+            venueId,
+            'venue_rejected',
+            `a scheduled cancel must be at least ${HL_SCHEDULED_CANCEL.minLeadMs / 1000} seconds ahead; this one is ${Math.max(0, Math.floor(lead / 1000))}`,
+          );
+        return l1({ type: 'scheduleCancel', time: at });
+      }
+      case 'replace_order': {
+        // Hyperliquid's own `modify`: the venue cancels the resting order and places the replacement in one signed
+        // action, so no moment passes with neither resting (a stop's position unprotected), as a cancel then a place
+        // would leave. The `a` flag (place even when the cancel failed) is never set: a replacement whose original is
+        // no longer resting is not placed (exchange endpoint, "Modify an order").
+        const r = intent.order;
+        if (r?.kind !== 'place_order') throw refusal(venueId, 'venue_rejected', 'a replacement is an order');
+        if (r.symbol !== intent.symbol)
+          throw refusal(venueId, 'venue_rejected', 'the replacement is on the market of the order it replaces');
+        if (venueClientOrderId(venueId, r.clientOrderKey) === intent.venueClientOrderId)
+          throw refusal(venueId, 'venue_rejected', 'the replacement has a client id of its own');
+        if (r.type !== 'limit') throw refusal(venueId, 'not_offered', 'a replacement rests on the book: a limit order');
+        if (r.trigger || r.parentClientOrderKey) throw refusal(venueId, 'not_offered', 'a trigger order is not placed as a replacement');
+        // The venue's modify carries no builder field.
+        if (r.builderFee) throw refusal(venueId, 'not_offered', 'a replacement carries no builder fee on this venue');
+        const m = await this.market(r.symbol);
+        return l1({ type: 'modify', oid: intent.venueClientOrderId, order: this.orderWire(m, r) });
+      }
+      case 'amend_order': {
+        // The same `modify`, keeping the order's client id, side, reduce-only and time in force as the venue holds them.
+        const m = await this.market(intent.symbol);
+        const resting = (await this.orderByClientId(account, intent.venueClientOrderId)).value;
+        if (resting === null || resting.status !== 'open' || resting.symbol !== intent.symbol)
+          throw refusal(venueId, 'unknown_order', `no open order with client id ${intent.venueClientOrderId} on ${intent.symbol}`);
+        if (resting.trigger) throw refusal(venueId, 'not_offered', triggerChangeRule(resting.trigger.role));
+        const order: PlaceUserOrderIntent = {
+          kind: 'place_order',
+          symbol: intent.symbol,
+          side: resting.side,
+          type: 'limit',
+          amount: intent.amount,
+          price: intent.price,
+          timeInForce: resting.timeInForce,
+          reduceOnly: resting.reduceOnly,
+          clientOrderKey: 'amend:unused',
+          builderFee: null,
+        };
+        return l1({ type: 'modify', oid: intent.venueClientOrderId, order: { ...this.orderWire(m, order), c: intent.venueClientOrderId } });
       }
       case 'update_leverage': {
         const m = await this.market(intent.symbol);
@@ -804,6 +921,29 @@ export class HyperliquidTestnetUserVenue implements UserVenue {
         if (intent.marginMode === 'cross' && m.onlyIsolated)
           throw refusal(venueId, 'not_offered', `${m.symbol} offers isolated margin only`);
         return l1({ type: 'updateLeverage', asset: m.asset, isCross: intent.marginMode === 'cross', leverage });
+      }
+      case 'update_isolated_margin': {
+        // isBuy is true: "this parameter won't have any effect until hedge mode is introduced", and ntli is signed millionths
+        // https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint#update-isolated-margin
+        const m = await this.market(intent.symbol);
+        if (m.kind !== 'perpetual') throw refusal(venueId, 'not_offered', `${m.symbol} is spot: it has no position margin`);
+        const remove = intent.direction === 'remove';
+        if (intent.direction !== 'add' && !remove) throw refusal(venueId, 'venue_rejected', 'a margin change adds or takes out');
+        const ntli = usdIntOf(intent.amount, remove);
+        if (ntli === null)
+          throw refusal(
+            venueId,
+            'venue_rejected',
+            `a margin change is a positive amount of at most ${USD_INT_DECIMALS} decimal places, got ${toWire(intent.amount)}`,
+          );
+        const now = (await this.isolatedMargin(account, intent.symbol)).value;
+        if (remove && compare(intent.amount, now.removable) > 0)
+          throw refusal(
+            venueId,
+            'venue_rejected',
+            `taking out ${toWire(intent.amount)} would leave ${toWire(sub(now.margin, intent.amount))} margin, below the ${toWire(now.minimumMargin)} the venue keeps on this position; at most ${toWire(now.removable)} can be taken out`,
+          );
+        return l1({ type: 'updateIsolatedMargin', asset: m.asset, isBuy: true, ntli });
       }
       case 'withdraw': {
         if (account.subAccount !== null)
@@ -826,6 +966,59 @@ export class HyperliquidTestnetUserVenue implements UserVenue {
           'time',
         );
       }
+      case 'usd_send': {
+        if (account.subAccount !== null)
+          throw refusal(venueId, 'not_offered', 'a send from a sub-account is not offered: move the funds to the main account first');
+        if (intent.asset !== PERP_COLLATERAL_ASSET)
+          throw refusal(venueId, 'not_offered', `only ${PERP_COLLATERAL_ASSET} (the perpetual account's USDC) is sent here`);
+        if (compare(intent.amount, ZERO) <= 0) throw refusal(venueId, 'venue_rejected', 'a send must be positive');
+        const problem = sizeProblem(intent.amount, WITHDRAW_DECIMALS);
+        if (problem) throw refusal(venueId, 'venue_rejected', `send: ${problem}`);
+        return userSigned(
+          'HyperliquidTransaction:UsdSend',
+          'usdSend',
+          { destination: intent.destination.toLowerCase(), amount: toWire(intent.amount) },
+          'time',
+        );
+      }
+      case 'spot_perps_transfer': {
+        // The venue's `usdClassTransfer` (J-derivatives-29 #2): USDC between this account's own spot and perps balances,
+        // signed by the owner's wallet. The venue's sub-account form (" subaccount:<address>" in the amount) is not built.
+        if (account.subAccount !== null)
+          throw refusal(venueId, 'not_offered', 'a move between spot and perps on a sub-account is not offered by this adapter yet');
+        if (intent.asset !== PERP_QUOTE) throw refusal(venueId, 'venue_rejected', `only ${PERP_QUOTE} moves between spot and perps`);
+        if (compare(intent.amount, ZERO) <= 0) throw refusal(venueId, 'venue_rejected', 'a move must be positive');
+        const problem = sizeProblem(intent.amount, WITHDRAW_DECIMALS);
+        if (problem) throw refusal(venueId, 'venue_rejected', `move: ${problem}`);
+        const { mode } = (await this.accountMode(account)).value;
+        if (mode !== 'standard')
+          throw refusal(
+            venueId,
+            'venue_rejected',
+            mode === null
+              ? 'the account mode is not known, so a move between spot and perps is refused'
+              : `the account is in ${mode} mode, which holds one balance for each asset: there is nothing to move between spot and perps`,
+          );
+        return userSigned(
+          'HyperliquidTransaction:UsdClassTransfer',
+          'usdClassTransfer',
+          { amount: toWire(intent.amount), toPerp: intent.direction === 'spot_to_perps' },
+          'nonce',
+        );
+      }
+      case 'set_account_mode': {
+        if (account.subAccount !== null)
+          throw refusal(venueId, 'not_offered', "changing a sub-account's mode is not offered by this adapter yet");
+        const abstraction = Object.hasOwn(MODE_ABSTRACTION, intent.mode) ? MODE_ABSTRACTION[intent.mode] : undefined;
+        if (abstraction === undefined)
+          throw refusal(venueId, 'venue_rejected', `account mode "${String(intent.mode)}" is not one the venue sets`);
+        return userSigned(
+          'HyperliquidTransaction:UserSetAbstraction',
+          'userSetAbstraction',
+          { user: account.owner.toLowerCase(), abstraction },
+          'nonce',
+        );
+      }
       case 'approve_builder_fee': {
         const f = bpsToTenths(intent.maxFeeBps);
         if (f === null || f < 0)
@@ -838,27 +1031,51 @@ export class HyperliquidTestnetUserVenue implements UserVenue {
         );
       }
       case 'approve_agent': {
+        const name = intent.agentName;
+        if (name.trim() === '') throw refusal(venueId, 'venue_rejected', 'an agent needs a name, so it can be listed and replaced');
+        // The venue reads an expiry out of the name, so a name never carries one of its own.
+        if (EXPIRY_IN_NAME.test(name)) throw refusal(venueId, 'venue_rejected', 'an agent name cannot end in "valid_until <ms>"');
+        let wireName = name;
         if (intent.validUntil !== null) {
-          throw refusal(venueId, 'not_offered', 'an agent expiry is not offered by this adapter yet: approve without one');
+          // The venue takes an expiry only in the name: `<name> valid_until <ms>`, at most 180 days ahead
+          // (exchange endpoint, "Approve an API wallet"). Checked against the nonce, so a rebuild at submit agrees.
+          const until = intent.validUntil.getTime();
+          const at = Number(nonce);
+          if (!Number.isSafeInteger(until) || until <= at)
+            throw refusal(venueId, 'venue_rejected', 'an agent expiry must be ahead of the approval');
+          if (until - at > AGENT_EXPIRY_MAX_MS)
+            throw refusal(venueId, 'not_offered', 'an agent expiry is at most 180 days ahead on this venue');
+          wireName = `${name} valid_until ${until}`;
         }
-        if (intent.agentName.trim() === '')
-          throw refusal(venueId, 'venue_rejected', 'an agent needs a name, so it can be listed and replaced');
         return userSigned(
           'HyperliquidTransaction:ApproveAgent',
           'approveAgent',
-          { agentAddress: intent.agentAddress.toLowerCase(), agentName: intent.agentName },
+          { agentAddress: intent.agentAddress.toLowerCase(), agentName: wireName },
           'nonce',
         );
       }
-      case 'revoke_agent':
-        throw refusal(venueId, 'not_offered', 'revoking an agent is not offered by this adapter yet');
-      case 'amend_order':
-        throw refusal(venueId, 'not_offered', 'amend is not offered by this adapter yet: cancel and place a new order');
-      case 'create_sub_account':
-      case 'sub_account_transfer':
-        throw refusal(venueId, 'not_offered', 'sub-accounts are not offered by this adapter yet');
-      case 'market_margin_transfer':
-        throw refusal(venueId, 'not_offered', "a HIP-3 deployer's own margin account is not offered by this adapter yet");
+      case 'revoke_agent': {
+        // The venue has no revoke. An agent is deregistered when another is approved under its name (the account's one
+        // unnamed agent by another unnamed one) ("Nonces and API wallets"). So a revoke approves, under the agent's own
+        // name, an address nobody holds a key for: derived from the revoked address and this nonce, so it is new every
+        // time and never approved again. A named stand-in lapses a day later and frees its slot.
+        // The venue lists agents per owner: a revoke asked for a sub-account could not be checked against its scope.
+        if (account.subAccount !== null)
+          throw refusal(venueId, 'not_offered', 'revoking an agent on a sub-account is not offered by this adapter yet');
+        const address = intent.agentAddress.toLowerCase();
+        const listed = (await this.agents(account)).value.find((a) => a.address === address);
+        if (!listed) throw refusal(venueId, 'venue_rejected', `${address} is not an agent on this account: there is nothing to revoke`);
+        const name = listed.name.replace(EXPIRY_IN_NAME, '');
+        return userSigned(
+          'HyperliquidTransaction:ApproveAgent',
+          'approveAgent',
+          {
+            agentAddress: keylessStandIn(address, nonce),
+            agentName: name === '' ? '' : `${name} valid_until ${Number(nonce) + REVOKE_STAND_IN_MS}`,
+          },
+          'nonce',
+        );
+      }
     }
   }
 
@@ -866,31 +1083,54 @@ export class HyperliquidTestnetUserVenue implements UserVenue {
     const venueId = this.venue.id;
     if (intent.type === 'market' && intent.timeInForce === 'ALO')
       throw refusal(venueId, 'not_offered', 'a market order cannot be post-only');
+    // An order attached to an entry needs the venue's `normalTpsl` grouping, not built here: sent alone it would arm on
+    // nothing the entry filled. Refused, never sent without its link.
+    if (intent.parentClientOrderKey)
+      throw refusal(venueId, 'not_offered', 'an order attached to an entry is not offered on this venue yet');
     const sizeIssue = sizeProblem(intent.amount, m.szDecimals);
     if (sizeIssue) throw refusal(venueId, 'venue_rejected', `${m.symbol}: ${sizeIssue}`);
     const priceIssue = priceProblem(intent.price, m.szDecimals, m.kind);
     if (priceIssue) throw refusal(venueId, 'venue_rejected', `${m.symbol}: ${priceIssue}`);
-    // A market order is an IOC limit at the customer's worst price (the interface's rule, and the venue's own).
-    const tif = intent.type === 'market' ? 'Ioc' : TIF_WIRE[intent.timeInForce];
-    // Key order is the SDK's (order_request_to_order_wire): the hash depends on it.
+    if (m.kind !== 'perpetual' && intent.reduceOnly && !intent.trigger)
+      throw refusal(venueId, 'not_offered', 'reduce-only is for perpetuals');
+    // Key order is the SDK's (order_request_to_order_wire, order_type_to_wire): the hash depends on it.
     return {
       a: m.asset,
       b: intent.side === 'buy',
       p: toWire(intent.price),
       s: toWire(intent.amount),
       r: intent.reduceOnly,
-      t: { limit: { tif } },
+      t: intent.trigger
+        ? { trigger: triggerWire(this.venue, m, { ...intent, trigger: intent.trigger }) }
+        : { limit: { tif: intent.type === 'market' ? 'Ioc' : TIF_WIRE[intent.timeInForce] } },
       c: venueClientOrderId(venueId, intent.clientOrderKey),
     };
   }
-
-  // ── submit ─────────────────────────────────────────────────────────────
 
   async submit(prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome> {
     const venueId = this.venue.id;
     assertSignatureMatches(prepared, signature);
     this.checkAccount(prepared.account);
     assertSignerMaySign(prepared.account, prepared.signer, prepared.intent);
+    if (prepared.intent.kind === 'revoke_agent') {
+      // A revoke sent again after it landed: its stand-in, which only this signed action approves, is listed. Once the
+      // owner's signature over that approval checks out, it is done, and nothing is posted twice.
+      const standIn = keylessStandIn(prepared.intent.agentAddress, prepared.nonce);
+      const agents = await this.agents(prepared.account);
+      if (agents.value.some((a) => a.address === standIn)) {
+        const typed = prepared.typedData;
+        if (
+          !isApproveAgentTypedData(typed) ||
+          String(typed.message.agentAddress).toLowerCase() !== standIn ||
+          String(typed.message.nonce) !== prepared.nonce ||
+          typedDataDigest(typed).toLowerCase() !== prepared.digest.toLowerCase() ||
+          (await recoverTypedDataSigner(typed, signature.signature)) !== prepared.signer.address.toLowerCase()
+        ) {
+          throw refusal(venueId, 'signature_mismatch', 'the prepared revoke does not match the approval that replaced the agent');
+        }
+        return { definite: true, accepted: true, venueRef: null, order: null, asOf: agents.asOf };
+      }
+    }
     // Rebuild from the intent: the prepared object may have been edited after prepare.
     const built = await this.build(prepared.account, prepared.intent, prepared.nonce);
     const digest = typedDataDigest(built.typedData);
@@ -914,9 +1154,45 @@ export class HyperliquidTestnetUserVenue implements UserVenue {
     });
     if (prepared.intent.kind === 'withdraw') this.withdrawalDestinations.set(prepared.nonce, prepared.intent.destination.toLowerCase());
 
-    const sent = await this.post(body);
+    const accounts = [prepared.account.owner, prepared.account.subAccount, built.vaultAddress].filter(
+      (a): a is string => typeof a === 'string' && a !== '',
+    );
+    // The venue weighs an action 1, plus 1 per 40 orders or cancels it carries.
+    const batch = [built.action.orders, built.action.cancels].reduce<number>((n, l) => n + (Array.isArray(l) ? l.length : 0), 0);
+    this.spend(`exchange:${String(built.action.type)}`, 1 + Math.floor(batch / 40));
+    const sent = await this.post(body, accounts, String(built.action.type));
     if (sent.kind === 'unknown') return { definite: false, reason: sent.reason };
     const asOf = this.clock();
+    if (prepared.intent.kind === 'cancel_orders') {
+      // The client ids as sent: `prepare` lower-cases each.
+      const cloids = prepared.intent.orders.map((o) => o.venueClientOrderId.toLowerCase());
+      const answered = await cancelsOutcome(venueId, sent.json, {
+        cloids,
+        asOf,
+        gone: (cloid, text) =>
+          cancelAnswer({
+            venueId,
+            read: async (fresh) => (await this.orderByClientId(prepared.account, cloid, { fresh })).value,
+            line: { kind: 'error', text },
+            asOf,
+          }),
+      });
+      return inTraderWords(answered, prepared.intent);
+    }
+    if (prepared.intent.kind === 'place_orders') {
+      const cloids = prepared.intent.orders.map((o) => venueClientOrderId(venueId, o.clientOrderKey));
+      const answered = await ordersOutcome(venueId, sent.json, {
+        cloids,
+        asOf,
+        placed: (cloid, line) =>
+          placedOrder({
+            read: async (fresh) => (await this.orderByClientId(prepared.account, cloid, { fresh })).value,
+            line,
+            gapMs: this.readBackGapMs,
+          }),
+      });
+      return inTraderWords(answered, prepared.intent);
+    }
     let line: StatusLine;
     try {
       const answer = obj(sent.json, 'exchange answer');
@@ -927,7 +1203,7 @@ export class HyperliquidTestnetUserVenue implements UserVenue {
       // An answer we cannot read after the bytes went out is not an answer.
       return { definite: false, reason: 'venue_error_after_send' };
     }
-    return this.outcomeOf(prepared, line, asOf);
+    return inTraderWords(await this.outcomeOf(prepared, line, asOf), prepared.intent);
   }
 
   private async outcomeOf(prepared: PreparedVenueAction, line: StatusLine, asOf: Date): Promise<VenueSubmitOutcome> {
@@ -935,50 +1211,74 @@ export class HyperliquidTestnetUserVenue implements UserVenue {
     const intent = prepared.intent;
     if (intent.kind === 'cancel_order') {
       // A repeat cancel, or a cancel of an order already gone: the venue's record of the order is the answer.
-      if (line.kind === 'accepted' || /never placed|already canceled|already cancelled|filled/i.test(line.text)) {
-        let order: UserVenueOrder | null;
-        try {
-          order = (await this.orderByClientId(prepared.account, prepared.venueClientOrderId!)).value;
-        } catch {
-          if (line.kind === 'accepted') return { definite: true, accepted: true, venueRef: null, order: null, asOf };
-          return { definite: true, accepted: false, refusal: { venueId, code: 'venue_rejected', detail: line.text }, asOf };
-        }
-        if (order === null) {
-          // The venue said success: that wins. A read that finds nothing yet is "not found yet", never a refusal.
-          if (line.kind === 'accepted') return { definite: true, accepted: true, venueRef: null, order: null, asOf };
-          return {
-            definite: true,
-            accepted: false,
-            refusal: { venueId, code: 'unknown_order', detail: 'no order with this client id on the venue' },
-            asOf,
-          };
-        }
-        if (order.status === 'canceled') return { definite: true, accepted: true, venueRef: order.venueOrderId, order, asOf };
-        if (line.kind === 'accepted') return { definite: true, accepted: true, venueRef: order.venueOrderId, order, asOf };
-        return {
-          definite: true,
-          accepted: false,
-          refusal: { venueId, code: 'order_final', detail: `the order is already ${order.status}` },
+      if (line.kind === 'accepted' || GONE_ORDER.test(line.text))
+        return cancelAnswer({
+          venueId,
+          read: async (fresh) => (await this.orderByClientId(prepared.account, prepared.venueClientOrderId!, { fresh })).value,
+          line,
           asOf,
-        };
-      }
+          gapMs: this.readBackGapMs,
+        });
       return classifyVenueError(venueId, line.text, asOf);
     }
     if (line.kind === 'error') return classifyVenueError(venueId, line.text, asOf);
-    let order: UserVenueOrder | null = null;
-    if (intent.kind === 'place_order') {
-      try {
-        order = (await this.orderByClientId(prepared.account, prepared.venueClientOrderId!)).value;
-      } catch {
-        order = null; // accepted is definite; the order's detail is read back later
+    if (intent.kind === 'set_account_mode') {
+      for (let n = 0; n <= MODE_READ_BACKS; n++) {
+        if (n > 0 && this.readBackGapMs > 0) await new Promise((r) => setTimeout(r, this.readBackGapMs));
+        let mode: VenueAccountMode | null;
+        try {
+          mode = await this.reportedMode(prepared.account, { fresh: true });
+        } catch {
+          return { definite: false, reason: 'venue_error_after_send' };
+        }
+        if (mode === intent.mode) return { definite: true, accepted: true, venueRef: null, order: null, asOf: this.clock() };
       }
+      return { definite: false, reason: 'venue_error_after_send' };
     }
+    if (intent.kind === 'replace_order' || intent.kind === 'amend_order') {
+      // The venue took the one modify: the original was cancelled and the order now rests as changed. Its record is read
+      // back by the client id it holds now; a read that finds nothing yet leaves the detail to the next read.
+      let order: UserVenueOrder | null = null;
+      const changedId = prepared.venueClientOrderId;
+      try {
+        if (changedId !== null) order = (await this.orderByClientId(prepared.account, changedId)).value;
+      } catch {
+        order = null;
+      }
+      const venueRef = order?.venueOrderId ?? null;
+      if (intent.kind === 'amend_order') return { definite: true, accepted: true, venueRef, order, asOf };
+      return {
+        definite: true,
+        accepted: true,
+        venueRef,
+        order,
+        legs: [
+          { definite: true, accepted: true, venueRef: null, order: null, asOf },
+          { definite: true, accepted: true, venueRef, order, asOf },
+        ],
+        asOf,
+      };
+    }
+    const cloid = prepared.venueClientOrderId!;
+    const order =
+      intent.kind === 'place_order'
+        ? await placedOrder({
+            read: async (fresh) => (await this.orderByClientId(prepared.account, cloid, { fresh })).value,
+            line,
+            gapMs: this.readBackGapMs,
+          })
+        : null;
     return { definite: true, accepted: true, venueRef: line.venueRef, order, asOf };
   }
 
   private async post(
     body: string,
+    accounts: readonly string[],
+    actionType: string,
   ): Promise<{ kind: 'json'; json: Json } | { kind: 'unknown'; reason: 'timeout' | 'connection_lost' | 'venue_error_after_send' }> {
+    // A signed action changes what its own accounts read (an order, a builder approval, a new session key): what was kept
+    // of them is dropped before it is sent, and again once the venue answers, so a read made while it was in flight is not kept.
+    this.forgetReads(accounts, actionType);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
@@ -1016,317 +1316,7 @@ export class HyperliquidTestnetUserVenue implements UserVenue {
       }
     } finally {
       clearTimeout(timer);
+      this.forgetReads(accounts, actionType);
     }
   }
-
-  // ── account reads ──────────────────────────────────────────────────────
-
-  async balances(account: UserVenueAccount): Promise<AsOf<readonly UserVenueBalance[]>> {
-    const user = this.user(account);
-    const [perp, spot] = await Promise.all([
-      this.info({ type: 'clearinghouseState', user }),
-      this.info({ type: 'spotClearinghouseState', user }),
-    ]);
-    const p = obj(perp, 'clearinghouseState');
-    const summary = obj(p.marginSummary, 'marginSummary');
-    const accountValue = amt(summary.accountValue, 'accountValue');
-    const withdrawable = amt(p.withdrawable, 'withdrawable');
-    const list: UserVenueBalance[] = [];
-    for (const b of arr(obj(spot, 'spotClearinghouseState').balances, 'spot balances')) {
-      const bal = obj(b, 'spot balance');
-      const total = amt(bal.total, 'spot total');
-      const hold = amt(bal.hold, 'spot hold');
-      list.push({ asset: str(bal.coin, 'spot coin'), free: sub(total, hold), locked: hold, total });
-    }
-    if (accountValue !== ZERO || withdrawable !== ZERO) {
-      // The venue reports the perp account's value and what can be withdrawn; what is held is the difference.
-      list.push({ asset: PERP_COLLATERAL_ASSET, free: withdrawable, locked: sub(accountValue, withdrawable), total: accountValue });
-    }
-    list.sort((a, b) => a.asset.localeCompare(b.asset));
-    return this.asOf(list, typeof p.time === 'number' ? p.time : undefined);
-  }
-
-  private async toOrder(
-    account: UserVenueAccount,
-    raw: { [key: string]: Json },
-    status: VenueOrderStatus | null,
-    leverageOf: (coin: string) => Promise<number | null>,
-  ): Promise<UserVenueOrder> {
-    const coin = str(raw.coin, 'order coin');
-    const m = await this.marketOfCoin(coin);
-    const price = amt(raw.limitPx, 'limitPx');
-    const remaining = amt(raw.sz, 'sz');
-    const original = raw.origSz !== undefined ? amt(raw.origSz, 'origSz') : remaining;
-    const filled = sub(original, remaining);
-    const side = raw.side === 'B' ? 'buy' : 'sell';
-    const orderType = typeof raw.orderType === 'string' ? raw.orderType : 'Limit';
-    const tif: VenueTimeInForce = raw.tif === 'Ioc' ? 'IOC' : raw.tif === 'Alo' ? 'ALO' : 'GTC';
-    const resolved: VenueOrderStatus = status ?? (compare(filled, ZERO) > 0 ? 'partially_filled' : 'open');
-    const live = resolved === 'open' || resolved === 'partially_filled';
-    let locked = ZERO;
-    let lockedAsset = m?.quote ?? PERP_QUOTE;
-    if (m && live) {
-      if (m.kind === 'spot') {
-        // The venue holds the quote notional of a resting buy and the base of a resting sell.
-        if (side === 'buy') locked = mul(price, remaining, 'ceil');
-        else {
-          locked = remaining;
-          lockedAsset = m.base;
-        }
-      } else {
-        lockedAsset = PERP_COLLATERAL_ASSET;
-        const lev = raw.reduceOnly === true ? null : await leverageOf(coin);
-        // Initial margin of the open part at the account's leverage: our reading of the venue's rule, not a figure it reports.
-        if (lev !== null) locked = div(mul(price, remaining, 'ceil'), parseAmount(String(lev)), 'ceil');
-      }
-    }
-    return {
-      venueOrderId: raw.oid !== undefined ? String(int(raw.oid, 'oid')) : null,
-      venueClientOrderId: typeof raw.cloid === 'string' ? raw.cloid.toLowerCase() : null,
-      symbol: m?.symbol ?? coin,
-      side,
-      type: /market/i.test(orderType) ? 'market' : 'limit',
-      timeInForce: tif,
-      price,
-      amount: original,
-      filled,
-      remaining: live ? remaining : ZERO,
-      averagePrice: null,
-      status: resolved,
-      locked,
-      lockedAsset,
-      reduceOnly: raw.reduceOnly === true,
-    };
-  }
-
-  private leverageLookup(account: UserVenueAccount): (coin: string) => Promise<number | null> {
-    const seen = new Map<string, Promise<number | null>>();
-    return (coin) => {
-      if (!seen.has(coin)) {
-        seen.set(
-          coin,
-          this.info({ type: 'activeAssetData', user: this.user(account), coin }).then((d) => {
-            const lev = obj(d, 'activeAssetData').leverage;
-            return lev ? int(obj(lev, 'leverage').value, 'leverage value') : null;
-          }),
-        );
-      }
-      return seen.get(coin)!;
-    };
-  }
-
-  async openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>> {
-    const raw = arr(await this.info({ type: 'frontendOpenOrders', user: this.user(account) }), 'open orders');
-    const lev = this.leverageLookup(account);
-    const list: UserVenueOrder[] = [];
-    for (const r of raw) list.push(await this.toOrder(account, obj(r, 'open order'), null, lev));
-    return this.asOf(list);
-  }
-
-  async orderByClientId(account: UserVenueAccount, cloid: string): Promise<AsOf<UserVenueOrder | null>> {
-    const answer = obj(await this.info({ type: 'orderStatus', user: this.user(account), oid: cloid.toLowerCase() }), 'orderStatus');
-    if (answer.status === 'unknownOid') return this.asOf(null);
-    const wrapped = obj(answer.order, 'orderStatus.order');
-    const venueStatus = str(wrapped.status, 'order status');
-    const raw = obj(wrapped.order, 'orderStatus.order.order');
-    const status = mapOrderStatus(venueStatus);
-    // An open order's part-filled state comes from its sizes.
-    const order = await this.toOrder(account, raw, status === 'open' ? null : status, this.leverageLookup(account));
-    return this.asOf(order, typeof wrapped.statusTimestamp === 'number' ? wrapped.statusTimestamp : undefined);
-  }
-
-  /**
-   * Every fill since `since`. The venue caps one answer at `FILLS_PAGE_CAP`
-   * fills (and keeps only the 10000 most recent), so this pages: each next
-   * page starts at the last fill's millisecond, not after it, so fills that
-   * share that millisecond are neither dropped nor counted twice (deduped by
-   * the fill id, `fillIdOf`). It stops on a short page, or a page that adds nothing.
-   * The docs' general pagination note says ranged answers return 500
-   * elements; the per-endpoint 2000 is the one used, and the "adds nothing"
-   * stop keeps a smaller cap from looping.
-   */
-  async fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>> {
-    const seen = new Map<string, { [key: string]: Json }>();
-    let startTime = since.getTime();
-    for (;;) {
-      const page = arr(await this.info({ type: 'userFillsByTime', user: this.user(account), startTime, aggregateByTime: false }), 'fills');
-      let added = 0;
-      let lastTime = startTime;
-      for (const entry of page) {
-        const f = obj(entry, 'fill');
-        const id = fillIdOf(f);
-        lastTime = Math.max(lastTime, int(f.time, 'fill time'));
-        if (!seen.has(id)) {
-          seen.set(id, f);
-          added += 1;
-        }
-      }
-      if (page.length < FILLS_PAGE_CAP || added === 0) break;
-      if (lastTime === startTime) {
-        // A full page all in one millisecond: the next page would be the same one. Refuse loudly rather than drop fills.
-        throw refusal(this.venue.id, 'venue_rejected', `more than ${FILLS_PAGE_CAP} fills at ${startTime}: cannot page past them`);
-      }
-      startTime = lastTime;
-    }
-    const list: (UserVenueFill & { readonly tid: string })[] = [];
-    for (const [fillId, f] of seen) {
-      const coin = str(f.coin, 'fill coin');
-      const m = await this.marketOfCoin(coin);
-      const totalFee = amt(f.fee, 'fill fee');
-      const builderFee = f.builderFee !== undefined ? amt(f.builderFee, 'fill builderFee') : ZERO;
-      const dir = typeof f.dir === 'string' ? f.dir : '';
-      const perp = m?.kind === 'perpetual';
-      list.push({
-        fillId,
-        tid: String(int(f.tid, 'tid')),
-        venueClientOrderId: typeof f.cloid === 'string' ? f.cloid.toLowerCase() : null,
-        symbol: m?.symbol ?? coin,
-        side: f.side === 'B' ? 'buy' : 'sell',
-        price: amt(f.px, 'fill px'),
-        amount: amt(f.sz, 'fill sz'),
-        role: f.crossed === true ? 'taker' : 'maker',
-        // The venue's `fee` includes the builder fee (our reading; checked on the live run): the venue's own line is the rest.
-        venueFee: sub(totalFee, builderFee),
-        builderFee,
-        feeAsset: str(f.feeToken, 'feeToken'),
-        realisedPnl: perp && !dir.startsWith('Open') ? amt(f.closedPnl, 'closedPnl') : null,
-        filledAt: new Date(int(f.time, 'fill time')),
-      });
-    }
-    list.sort(
-      (x, y) =>
-        x.filledAt.getTime() - y.filledAt.getTime() || compareTid(x.tid, y.tid) || (x.symbol < y.symbol ? -1 : x.symbol > y.symbol ? 1 : 0),
-    );
-    return this.asOf(list.map(({ tid: _tid, ...fill }) => fill));
-  }
-
-  async positions(account: UserVenueAccount): Promise<AsOf<readonly UserVenuePosition[]>> {
-    const [state, ctxs] = await Promise.all([
-      this.info({ type: 'clearinghouseState', user: this.user(account) }),
-      this.info({ type: 'metaAndAssetCtxs' }),
-    ]);
-    // The mark comes from the same answer's own universe: its contexts are indexed by that list, not by a cached one.
-    const both = arr(ctxs, 'metaAndAssetCtxs');
-    const universe = arr(obj(both[0], 'metaAndAssetCtxs meta').universe, 'metaAndAssetCtxs universe');
-    const assetCtxs = arr(both[1], 'asset contexts');
-    const indexOfCoin = new Map<string, number>();
-    universe.forEach((u, i) => indexOfCoin.set(str(obj(u, 'universe entry').name, 'universe name'), i));
-    const markOf = (coin: string): Amount | null => {
-      const i = indexOfCoin.get(coin);
-      const ctx = i === undefined ? undefined : assetCtxs[i];
-      return ctx ? amt(obj(ctx, 'asset ctx').markPx, 'markPx') : null;
-    };
-    const s = obj(state, 'clearinghouseState');
-    const list: UserVenuePosition[] = [];
-    for (const ap of arr(s.assetPositions, 'assetPositions')) {
-      const p = obj(obj(ap, 'assetPosition').position, 'position');
-      const coin = str(p.coin, 'position coin');
-      const szi = amt(p.szi, 'szi');
-      if (szi === ZERO) continue;
-      const leverage = obj(p.leverage, 'position leverage');
-      const mark = markOf(coin);
-      if (mark === null) throw refusal(this.venue.id, 'venue_rejected', `no mark price reported for ${coin}`);
-      list.push({
-        symbol: await this.symbolOfCoin(coin),
-        side: compare(szi, ZERO) > 0 ? 'long' : 'short',
-        size: abs(szi),
-        entryPrice: amt(p.entryPx, 'entryPx'),
-        markPrice: mark,
-        unrealisedPnl: amt(p.unrealizedPnl, 'unrealizedPnl'),
-        marginMode: leverage.type === 'isolated' ? 'isolated' : 'cross',
-        margin: amt(p.marginUsed, 'marginUsed'),
-        leverageBps: int(leverage.value, 'leverage value') * BPS_PER_X,
-        liquidationPrice: typeof p.liquidationPx === 'string' ? { known: true, value: parseAmount(p.liquidationPx) } : { known: false },
-      });
-    }
-    list.sort((a, b) => a.symbol.localeCompare(b.symbol));
-    return this.asOf(list, typeof s.time === 'number' ? s.time : undefined);
-  }
-
-  async withdrawal(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueWithdrawal | null>> {
-    if (!/^\d+$/.test(nonce)) throw refusal(this.venue.id, 'venue_rejected', `nonce ${nonce} is not a millisecond nonce`);
-    // The ledger entry is stamped at or after the signed nonce; start a minute before it in case of clock skew.
-    const startTime = Math.max(0, Number(nonce) - 60_000);
-    const raw = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user: this.user(account), startTime }), 'ledger updates');
-    for (const entry of raw) {
-      const e = obj(entry, 'ledger update');
-      const delta = obj(e.delta, 'ledger delta');
-      if (delta.type !== 'withdraw' || String(delta.nonce) !== nonce) continue;
-      return this.asOf(
-        {
-          nonce,
-          // The asset the intent named: withdraw3 draws on the perpetual account's USDC.
-          asset: PERP_COLLATERAL_ASSET,
-          amount: amt(delta.usdc, 'withdraw usdc'),
-          // The venue's ledger entry names no destination: we know it only for withdrawals this instance signed and sent;
-          // otherwise it is honestly unknown (null), never a made-up value.
-          destination: this.withdrawalDestinations.get(nonce) ?? null,
-          // The ledger shows the debit; it does not report when the bridge paid out.
-          status: 'pending',
-          fee: typeof delta.fee === 'string' ? { known: true, value: parseAmount(delta.fee) } : { known: false },
-          // The ledger entry reports one fee and no separate network fee for the bridge's send: not known, never 0.
-          networkFee: { known: false },
-        },
-        typeof e.time === 'number' ? e.time : undefined,
-      );
-    }
-    return this.asOf(null);
-  }
-
-  async builderFeeApproval(account: UserVenueAccount, builder: string): Promise<AsOf<Amount>> {
-    const tenths = await this.info({ type: 'maxBuilderFee', user: account.owner.toLowerCase(), builder: builder.toLowerCase() });
-    return this.asOf(tenthsToBps(int(tenths, 'maxBuilderFee')));
-  }
-
-  async agents(account: UserVenueAccount): Promise<AsOf<readonly UserVenueAgent[]>> {
-    const raw = arr(await this.info({ type: 'extraAgents', user: account.owner.toLowerCase() }), 'extraAgents');
-    return this.asOf(
-      raw.map((entry) => {
-        const a = obj(entry, 'agent');
-        return {
-          address: str(a.address, 'agent address').toLowerCase(),
-          name: typeof a.name === 'string' ? a.name : '',
-          validUntil: typeof a.validUntil === 'number' ? new Date(a.validUntil) : null,
-        };
-      }),
-    );
-  }
-
-  async leverage(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueLeverage | null>> {
-    const m = await this.market(symbol);
-    if (m.kind !== 'perpetual') return this.asOf(null);
-    const data = obj(await this.info({ type: 'activeAssetData', user: this.user(account), coin: m.coin }), 'activeAssetData');
-    if (!data.leverage) return this.asOf(null);
-    const lev = obj(data.leverage, 'leverage');
-    return this.asOf({
-      symbol,
-      leverageBps: int(lev.value, 'leverage value') * BPS_PER_X,
-      marginMode: lev.type === 'isolated' ? 'isolated' : 'cross',
-    });
-  }
-}
-
-/**
- * A fill's id, unique everywhere: the fill's time, its coin and the venue's trade id, `<time>:<coin>:<tid>`. The venue's
- * `tid` alone is not unique: "For a globally unique trade id, use (block_time, coin, tid)" (Hyperliquid's websocket
- * subscriptions page, read 10 Nov 2026), so two trades on different coins can share it. The id is born here and becomes
- * the builder-fee ledger key, so it must never collapse two fills into one (owner decision D6, 10 Nov 2026). Time and
- * `tid` are whole numbers, so the coin is everything between the first and the last colon, even a coin with a colon.
- */
-function fillIdOf(f: { readonly [key: string]: Json }): string {
-  return `${int(f.time, 'fill time')}:${str(f.coin, 'fill coin')}:${int(f.tid, 'tid')}`;
-}
-
-/** Venue trade ids are whole numbers as decimal strings: order them as numbers, without a `number`. */
-function compareTid(x: string, y: string): number {
-  return x.length - y.length || (x < y ? -1 : x > y ? 1 : 0);
-}
-
-/** The venue's order status words to ours. An unknown word is loud, never guessed. */
-export function mapOrderStatus(venueStatus: string): VenueOrderStatus {
-  if (venueStatus === 'open' || venueStatus === 'triggered') return 'open';
-  if (venueStatus === 'filled') return 'filled';
-  if (venueStatus === 'rejected' || venueStatus.endsWith('Rejected')) return 'rejected';
-  if (venueStatus === 'canceled' || venueStatus.endsWith('Canceled') || venueStatus === 'scheduledCancel') return 'canceled';
-  throw new Error(`venue order status "${venueStatus}" is not one this adapter knows`);
 }

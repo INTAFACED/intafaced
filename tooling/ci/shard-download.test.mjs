@@ -4,6 +4,7 @@
  * installation", carried on with 0 of 32 shard reports, and saved no report.json. Run by tooling/scripts/tooling-tests.mjs.
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { MAX_WAITS, downloadShards, primaryLimit, refused, waitFor } from './shard-download.mjs';
 
@@ -94,4 +95,22 @@ test('which answers are which', () => {
   assert.equal(waitFor(100, 50_000), 55_000);
   assert.equal(waitFor(100, 200_000), 5_000, 'a reset already past waits only the margin');
   assert.equal(waitFor(10_000, 0), null, 'a reset past the cap is not waited for');
+});
+
+// #13396: the scoreboard's own shard download spent one REST call per shard (62 on run 47402270690's 60 shards) from the
+// hourly budget every merge seal needs. It now goes through the runner's artifact service, which spends none; this keeps it
+// there and keeps the layout the merge reads (one folder per shard artifact, a re-run's newest copy of each).
+test('the scoreboard downloads its shards through the artifact service, never the API budget', () => {
+  const yml = readFileSync(new URL('../../.github/workflows/real-app-journeys.yml', import.meta.url), 'utf8');
+  const at = yml.indexOf('- name: Download the shards');
+  assert.ok(at > 0, 'real-app-journeys.yml has a "Download the shards" step');
+  const step = yml.slice(at, yml.indexOf('\n      - ', at + 1));
+  assert.match(step, /uses: actions\/download-artifact@[0-9a-f]{40} /);
+  assert.match(step, /^ +pattern: real-app-journeys-shard-\*$/m);
+  assert.match(step, /^ +path: \$\{\{ runner\.temp \}\}\/shards$/m);
+  // A token or another run's id sends the download through the REST API (one call per artifact); merging folds the shards
+  // into one folder, which the merge's per-shard loop can't read.
+  assert.doesNotMatch(step, /github-token|run-id|merge-multiple|continue-on-error/);
+  const merge = yml.slice(yml.indexOf('- name: Merge the shards'), yml.indexOf('- name: Scoreboard'));
+  assert.doesNotMatch(merge, /shard-download\.mjs|GH_TOKEN/, 'the merge itself calls no GitHub API');
 });

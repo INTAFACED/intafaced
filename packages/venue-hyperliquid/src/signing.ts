@@ -10,7 +10,8 @@ import { encodeMsgpack, type MsgpackValue } from './msgpack.js';
  *    EIP-712 `Agent { source, connectionId }` in the `Exchange` domain
  *    (chain id 1337). `source` is "b" on testnet ("a" is mainnet and is refused
  *    here).
- * 2. User-signed actions (withdraw3, usdSend, spotSend, sendAsset, usdClassTransfer, approveAgent, approveBuilderFee): EIP-712
+ * 2. User-signed actions (withdraw3, usdSend, spotSend, sendAsset, usdClassTransfer, approveAgent, approveBuilderFee,
+ *    userSetAbstraction): EIP-712
  *    `HyperliquidTransaction:<Name>` in the `HyperliquidSignTransaction`
  *    domain, whose chain id is `signatureChainId`; the message carries
  *    `hyperliquidChain: "Testnet"` ("Mainnet" is refused here).
@@ -22,7 +23,11 @@ import { encodeMsgpack, type MsgpackValue } from './msgpack.js';
 export const HL_TESTNET_API_URL = 'https://api.hyperliquid-testnet.xyz';
 export const HL_TESTNET_SOURCE = 'b';
 export const HL_TESTNET_CHAIN = 'Testnet';
-/** The chain id the wallet signs user-signed actions under (Arbitrum Sepolia, 421614), as the SDK sets it. */
+/**
+ * The chain id the SDK's examples and vectors sign user-signed actions under (Arbitrum Sepolia, 421614), kept by the
+ * standalone builders here, whose key-held signers sign any chain. The venue adapter signs under the wallet's own chain
+ * instead (`walletChainId`): a wallet refuses a domain off its active chain.
+ */
 export const HL_SIGNATURE_CHAIN_ID = '0x66eee';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000' as const;
@@ -144,6 +149,16 @@ export const USER_SIGNED_TYPES = {
     { name: 'hyperliquidChain', type: 'string' },
     { name: 'maxFeeRate', type: 'string' },
     { name: 'builder', type: 'address' },
+    { name: 'nonce', type: 'uint64' },
+  ],
+  /**
+   * The SDK's `USER_SET_ABSTRACTION_SIGN_TYPES` (`hyperliquid/utils/signing.py`, commit 8d8e554f). The SDK's tests hold no
+   * signed vector for it, so `signing.test.ts` proves its digest against an independent EIP-712 encoding, as SpotSend's is.
+   */
+  'HyperliquidTransaction:UserSetAbstraction': [
+    { name: 'hyperliquidChain', type: 'string' },
+    { name: 'user', type: 'address' },
+    { name: 'abstraction', type: 'string' },
     { name: 'nonce', type: 'uint64' },
   ],
 } as const satisfies Record<string, readonly Eip712Field[]>;
@@ -349,6 +364,44 @@ export function sendAssetAction(
     signatureChainId: HL_SIGNATURE_CHAIN_ID,
     hyperliquidChain: HL_TESTNET_CHAIN,
     ...signed,
+    nonce: Number(nonce),
+  };
+  return { action, typedData };
+}
+
+/** The venue's account modes as `userSetAbstraction` names them (`disabled` keeps spot and perps apart). */
+export type HlAbstraction = 'disabled' | 'unifiedAccount' | 'portfolioMargin';
+export const HL_ABSTRACTIONS: readonly HlAbstraction[] = ['disabled', 'unifiedAccount', 'portfolioMargin'];
+
+/**
+ * The SDK's `user_set_abstraction`: set how the account `user` holds its margin on the TESTNET, signed by that account's
+ * own wallet. `nonce` is the action's nonce. Returns the wire action and what the wallet signs.
+ */
+export function userSetAbstractionAction({
+  user,
+  abstraction,
+  nonce,
+  signatureChainId = HL_SIGNATURE_CHAIN_ID,
+}: {
+  readonly user: string;
+  readonly abstraction: HlAbstraction;
+  readonly nonce: bigint;
+  readonly signatureChainId?: string;
+}): { readonly action: Record<string, MsgpackValue>; readonly typedData: UserSignedTypedData } {
+  const who = addressBytes(user);
+  if (!HL_ABSTRACTIONS.includes(abstraction)) throw new Error(`userSetAbstraction: ${String(abstraction)} is not a mode the venue sets`);
+  const typedData = userSignedTypedData(
+    'HyperliquidTransaction:UserSetAbstraction',
+    USER_SIGNED_TYPES['HyperliquidTransaction:UserSetAbstraction'],
+    { hyperliquidChain: HL_TESTNET_CHAIN, user: who, abstraction, nonce },
+    signatureChainId,
+  );
+  const action: Record<string, MsgpackValue> = {
+    type: 'userSetAbstraction',
+    signatureChainId,
+    hyperliquidChain: HL_TESTNET_CHAIN,
+    user: who,
+    abstraction,
     nonce: Number(nonce),
   };
   return { action, typedData };

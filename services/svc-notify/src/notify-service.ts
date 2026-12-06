@@ -35,6 +35,8 @@ export type CreateNotificationInput = InsertNotificationInput & {
   readonly outOfApp?: boolean;
   /** Out-of-app channels the person chose for this message: each gets a delivery row even when unusable (dispatch.ts). */
   readonly askedChannels?: readonly OutOfAppChannel[];
+  /** True: only the asked channels are tried out of app, even where another address is confirmed (an alert's own channels). */
+  readonly onlyAsked?: boolean;
 };
 
 /**
@@ -253,7 +255,7 @@ export class NotifyService {
       }
       span.setAttribute('intafaced.notify.fanout_enabled', true);
 
-      const { outOfApp = true, askedChannels, ...rowInput } = input;
+      const { outOfApp = true, askedChannels, onlyAsked, ...rowInput } = input;
       const result = await this.store.insert(rowInput);
       span.setAttribute('intafaced.notify.inserted', result.inserted);
       span.setAttribute('intafaced.notify.out_of_app', outOfApp);
@@ -268,9 +270,17 @@ export class NotifyService {
       const row = result.notification ?? (await this.store.findBySource(input.userId, input.sourceSubject, input.sourceIdempotencyKey));
       if (!row) return { inserted: result.inserted, notification: result.notification, dispatch: null };
 
-      const dispatch = await this.deps.dispatcher.dispatch(row, { outOfApp, ...(askedChannels ? { asked: askedChannels } : {}) });
+      const dispatch = await this.deps.dispatcher.dispatch(row, {
+        outOfApp,
+        ...(askedChannels ? { asked: askedChannels } : {}),
+        ...(onlyAsked ? { only: true } : {}),
+      });
       return { inserted: result.inserted, notification: result.notification, dispatch };
     });
+  }
+
+  async findBySource(userId: string, sourceSubject: string, sourceIdempotencyKey: string): Promise<Notification | null> {
+    return this.store.findBySource(userId, sourceSubject, sourceIdempotencyKey);
   }
 
   /**
@@ -321,8 +331,6 @@ export class NotifyService {
       return marked;
     });
   }
-
-  // ── channels ──────────────────────────────────────────────────────────────
 
   /**
    * Configured vs unprobed vs not wired.
@@ -517,8 +525,6 @@ export class NotifyService {
     if (!this.deps?.recipientHealth) throw new Error('notify.recipient_health_unconfigured');
     return this.deps.recipientHealth.release({ ...input, reason, actorId, now: new Date() });
   }
-
-  // ── Preferences (mute) ─────────────────────────────────────────────────────
 
   async getMutePrefs(userId: string): Promise<ChannelMutePrefs> {
     if (!this.deps?.muteStore) return { muted: new Set() };

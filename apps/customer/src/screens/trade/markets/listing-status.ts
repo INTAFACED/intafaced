@@ -9,8 +9,10 @@ import { z } from 'zod';
 import { useDataEnv, useSource } from './deps';
 import type { Loadable } from './deps';
 import { ianaZone } from './window';
-import { maintenanceOf, upcomingMaintenanceSchema, type MaintenanceWindowSoon } from '../../../shared/market-maintenance';
+import { maintenanceOf, type MaintenanceWindowSoon } from '../../../shared/market-maintenance';
 import type { Preferences } from '../../../shared/preferences';
+import { listingStatusSchema } from '@intafaced/contracts/customer-screens-trade-markets-listing-status';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 export interface ListingStatus {
   separateFromSpot: boolean;
@@ -22,18 +24,9 @@ export interface ListingStatus {
 }
 export type ListingStatusMap = Readonly<Record<string, ListingStatus>>;
 
-const listingStatusSchema = z
-  .object({
-    symbol: z.string(),
-    sessionOpen: z.boolean().nullish(),
-    nextSessionChange: z.object({ open: z.boolean(), timestamp: z.number() }).passthrough().nullish(),
-    degrade: z.object({ separateFromSpot: z.boolean().nullish() }).passthrough().nullish(),
-    upcomingMaintenance: upcomingMaintenanceSchema,
-  })
-  .passthrough();
 type ListingRow = z.infer<typeof listingStatusSchema>;
 
-export const STATUS_INTERVAL_MS = 300_000;
+const STATUS_INTERVAL_MS = 300_000;
 
 export function toStatusMap(rows: readonly ListingRow[]): ListingStatusMap {
   const map: Record<string, ListingStatus> = {};
@@ -73,20 +66,29 @@ export const isSeparateFromSpot = (status: ListingStatusMap | null, symbol: stri
 
 export type RowStatus = { kind: 'open' } | { kind: 'paused' } | { kind: 'closed'; opensAt: number | null };
 
-/** What a row's status badge says. Only a market that is not orderable can read Closed: its session is shut. */
+/**
+ * What a row's status badge says. A market whose session is shut reads Closed, with when it opens, even though it is
+ * listed as orderable: an order there now is refused (`trade.market_closed`) and is not queued (J-cex-spot-14 #6).
+ */
 export function rowStatus(orderable: boolean, status: ListingStatus | undefined): RowStatus {
-  if (orderable) return { kind: 'open' };
   if (status && status.sessionOpen === false) return { kind: 'closed', opensAt: status.opensAt };
+  if (orderable) return { kind: 'open' };
   return { kind: 'paused' };
 }
 
+/** The market's session is shut now, as the listing read says. Unknown (no read) is not shut. */
+export const isSessionShut = (status: ListingStatusMap | null, symbol: string) => status?.[symbol]?.sessionOpen === false;
+
 /** "Mon 9:30 AM" in the person's zone (named when it is not the device's own). */
 export function opensLabel(at: number, zone: Preferences['timeZone']): string {
-  const text = new Intl.DateTimeFormat('en-US', {
-    weekday: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: ianaZone(zone),
-  }).format(at);
+  const text = dateTimeFormatter(
+    {
+      weekday: 'short',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: ianaZone(zone),
+    },
+    'en-US',
+  ).format(at);
   return zone === 'device' ? text : `${text} ${zone}`;
 }

@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { keyOf } from '../../../shared/object-key';
+import { useResource } from '../../../shared/resource';
 import type { ApiResult } from '../../../shared/api';
 import type { PersonalPayApi } from '../pay-api';
 import { id, type Reputation } from '../schemas';
 import { p2pDepth } from './p2p-depth-copy';
 import { makerSummary, splitDuration } from './p2p-model';
+import { numberFormatter } from '@intafaced/i18n/display';
 
 /** The most makers whose record is fetched for one board. A board is a window, not the whole market. */
 const MAX_TRADERS = 24;
@@ -25,15 +28,19 @@ export function useTraders(pay: PersonalPayApi, makerIds: readonly string[]): Tr
     ]),
   );
   const [records, setRecords] = useState<TraderRecords>({});
-  useEffect(() => {
-    const controller = new AbortController();
-    for (const makerId of key ? key.split(',') : []) {
-      void pay.reputation(makerId, controller.signal).then((result) => {
-        if (!controller.signal.aborted) setRecords((previous) => ({ ...previous, [makerId]: result }));
-      });
-    }
-    return () => controller.abort();
-  }, [key, pay]);
+  useResource(
+    async (signal) => {
+      await Promise.all(
+        (key ? key.split(',') : []).map((makerId) =>
+          pay.reputation(makerId, signal).then((result) => {
+            if (!signal.aborted) setRecords((previous) => ({ ...previous, [makerId]: result }));
+          }),
+        ),
+      );
+      return { ok: true, data: null };
+    },
+    `pay:traders:${keyOf(pay)}:${key}`,
+  );
   return { ...notAsked, ...records };
 }
 
@@ -48,7 +55,7 @@ export function TraderName({ record }: { record: ApiResult<Reputation> | null | 
   if (record?.ok && record.data.profile?.status === 'absent')
     return (
       <span>
-        <span aria-hidden="true">—</span> <small className="muted">{t('traderNoHandle')}</small>
+        <span aria-hidden="true">—</span> <small className="lt-hint">{t('traderNoHandle')}</small>
       </span>
     );
   return <span>{t('traderUnnamed')}</span>;
@@ -58,15 +65,15 @@ export function TraderName({ record }: { record: ApiResult<Reputation> | null | 
 export function TraderSummary({ record }: { record: ApiResult<Reputation> | null | undefined }) {
   const { t, requestedLocale } = p2pDepth.useCopy();
   if (!record) return null;
-  if (!record.ok) return <span className="muted">{t('traderRecordOff')}</span>;
+  if (!record.ok) return <span className="lt-hint">{t('traderRecordOff')}</span>;
   const summary = makerSummary(record.data);
-  if (summary.kind === 'new') return <span className="muted">{t('traderNew')}</span>;
-  const n = new Intl.NumberFormat(requestedLocale, { maximumFractionDigits: 0 }).format(summary.orders);
+  if (summary.kind === 'new') return <span className="lt-hint">{t('traderNew')}</span>;
+  const n = numberFormatter({ maximumFractionDigits: 0 }, requestedLocale).format(summary.orders);
   // "1 order", "3 orders": the plural rule of the shown language, not a bare "s".
   const orders = t(new Intl.PluralRules(requestedLocale).select(summary.orders) === 'one' ? 'traderOrdersOne' : 'traderOrdersMany', { n });
-  if (summary.kind === 'unfinished') return <span className="muted">{t('traderRecordOpen', { orders })}</span>;
-  const rate = new Intl.NumberFormat(requestedLocale, { style: 'percent', maximumFractionDigits: 1 }).format(summary.completionRate);
-  if (summary.releaseSecs === null) return <span className="muted">{t('traderRecord', { orders, rate })}</span>;
+  if (summary.kind === 'unfinished') return <span className="lt-hint">{t('traderRecordOpen', { orders })}</span>;
+  const rate = numberFormatter({ style: 'percent', maximumFractionDigits: 1 }, requestedLocale).format(summary.completionRate);
+  if (summary.releaseSecs === null) return <span className="lt-hint">{t('traderRecord', { orders, rate })}</span>;
   const parts = splitDuration(summary.releaseSecs);
   const time =
     parts.unit === 'seconds'
@@ -74,5 +81,5 @@ export function TraderSummary({ record }: { record: ApiResult<Reputation> | null
       : parts.unit === 'minutes'
         ? t('durMinutes', { m: parts.major })
         : t('durHours', { h: parts.major, m: parts.minor ?? 0 });
-  return <span className="muted">{t('traderRecordRelease', { orders, rate, time })}</span>;
+  return <span className="lt-hint">{t('traderRecordRelease', { orders, rate, time })}</span>;
 }

@@ -4,11 +4,8 @@
  * A board the service could not read (`unavailable`) and no window (`none`) both show nothing: neither claims a time.
  */
 import { z } from 'zod';
-
-export const upcomingMaintenanceSchema = z
-  .object({ status: z.string(), startsAt: z.string().nullish(), endsAt: z.string().nullish(), title: z.string().nullish() })
-  .passthrough()
-  .nullish();
+import { upcomingMaintenanceSchema } from '@intafaced/contracts/customer-shared-market-maintenance';
+export { upcomingMaintenanceSchema } from '@intafaced/contracts/customer-shared-market-maintenance';
 
 export interface MaintenanceWindowSoon {
   readonly status: 'scheduled' | 'in_progress';

@@ -2,7 +2,7 @@
  * Home work list (HM-dashboard-03): what needs the signed-in person now, built from each owner's own records.
  *
  * A work item is a derived read, never a stored row: it exists while its owner's record says so and is gone when the
- * owner resolves it. Each owning service answers `workItems.list` for the signed principal with only its own kinds.
+ * owner resolves it. Each owning service answers `workItems.list` (its record in `home-work-items-procedures.ts`) for the signed principal with only its own kinds.
  * The customer app merges the answers in the owner's order and shows at most the owner's cap.
  *
  * Owner values (decision for this contract, the spec left it to the builder): the margin warning level lives in
@@ -14,11 +14,6 @@
  */
 import { z } from 'zod';
 
-/** The procedure every owning service mounts for its own items (`/api/<module>/trpc/workItems.list`). */
-export const WORK_ITEMS_PROCEDURE = 'workItems.list' as const;
-/** svc-ops' public read of Home's owner values (`/api/ops/trpc/home.config`). */
-export const HOME_CONFIG_PROCEDURE = 'home.config' as const;
-
 /** Refusals of this list. Owner reads keep their own codes. */
 export const WORK_LIST_CAP_UNSET = 'home.work_list_cap_unset' as const;
 export const WORK_LIST_ORDER_UNSET = 'home.work_list_order_unset' as const;
@@ -26,6 +21,8 @@ export const WORK_LIST_ORDER_UNSET = 'home.work_list_order_unset' as const;
 export const SEARCH_RESULT_CAP_UNSET = 'home.search_result_cap_unset' as const;
 /** Home's announcement strip while its notice count is blank (HM-widgets-03): the strip says the count is not set. */
 export const NOTICE_STRIP_LIMIT_UNSET = 'home.notice_strip_limit_unset' as const;
+/** Home's Recent activity while the owner has not set how many movements it lists (HM-dashboard-04): it says "not set". */
+export const RECENT_ACTIVITY_LIMIT_UNSET = 'home.recent_activity_limit_unset' as const;
 /** Returned to the settings desk only: Home shows no margin item and no error while the level is blank. */
 export const BANK_MARGIN_WARNING_UNSET = 'bank.margin_warning_unset' as const;
 
@@ -38,6 +35,11 @@ export const WORK_ITEM_SOURCES = {
   loan_payment_due: 'bank',
   card_frozen: 'bank',
   payout_waiting: 'pay',
+  /**
+   * A linked venue account's margin use is at or past the owner's lowest margin-use level: svc-trade's
+   * margin-use watch, on for every linked account with nothing to turn on, cross and isolated alike.
+   */
+  margin_use: 'trade',
 } as const;
 export type WorkItemKind = keyof typeof WORK_ITEM_SOURCES;
 export type WorkItemSource = (typeof WORK_ITEM_SOURCES)[WorkItemKind];
@@ -50,6 +52,7 @@ export const WORK_ITEM_ROOMS: Record<WorkItemSource, readonly string[]> = {
   identity: ['/verification', '/uc/'],
   bank: ['/bank'],
   pay: ['/pay'],
+  trade: ['/trade'],
 };
 const inRoom = (source: WorkItemSource, link: string): boolean =>
   WORK_ITEM_ROOMS[source].some(
@@ -73,15 +76,15 @@ const code = z
  * A customer room path: one leading slash, no scheme, no `//`, no backslash, no space. The path (before any query) has
  * no `.` or `..` segment and no percent escape, so the owner-room prefix check below cannot be walked out of.
  */
-const roomLink = z
+const roomLinkShape = z
   .string()
   .min(1)
   .max(512)
-  .regex(/^\/(?!\/)[^\\\s]*$/, 'customer room path')
-  .refine((link) => {
-    const path = link.split(/[?#]/)[0] ?? '';
-    return !path.includes('%') && !path.split('/').some((segment) => segment === '.' || segment === '..');
-  }, 'customer room path without dot segments or escapes');
+  .regex(/^\/(?:[^\\\s/][^\\\s]*)?$/, 'customer room path');
+const roomLink = roomLinkShape.refine((link) => {
+  const path = link.split(/[?#]/)[0] ?? '';
+  return !path.includes('%') && !path.split('/').some((segment) => segment === '.' || segment === '..');
+}, 'customer room path without dot segments or escapes');
 
 /** The fields of one item, before the cross-field rules (extend this, then apply `workItemRules`). */
 export const workItemFieldsSchema = z
@@ -128,6 +131,12 @@ export const workItemsOutputSchema = z.object({
 });
 export type WorkItemsOutput = z.infer<typeof workItemsOutputSchema>;
 
+/**
+ * `workItems.list` as its records send it (`home-work-items-procedures.ts`): the same fields, with the room link's
+ * dot-segment check, the cross-field rules and "one row per item id" moved from the schema to each record's `accept`.
+ */
+export const workItemsReplySchema = z.object({ items: z.array(workItemFieldsSchema.extend({ link: roomLinkShape })).max(100) });
+
 /** Whether an owner's answer holds only that owner's kinds. A consumer drops the whole answer otherwise. */
 export function ownsAll(source: WorkItemSource, output: WorkItemsOutput): boolean {
   return output.items.every((item) => item.source === source);
@@ -149,6 +158,19 @@ export const homeConfigOutputSchema = z.object({
   searchResultCap: z.number().int().min(1).max(20).nullable(),
   /** How many of the latest announcements Home's strip shows (HM-widgets-03). Absent from an older answer reads as blank. */
   noticeStripLimit: z.number().int().min(1).max(10).nullable().default(null),
+  /** How many of the newest movements Home's Recent activity lists (HM-dashboard-04). Absent from an older answer reads as blank. */
+  recentActivityLimit: z.number().int().min(1).max(20).nullable().default(null),
   revision: z.number().int().nonnegative(),
 });
 export type HomeConfig = z.infer<typeof homeConfigOutputSchema>;
+
+/**
+ * `home.config` as its record sends it (`OPS_HOME_CONFIG`): the same fields, with "each kind once" moved from the schema
+ * to the record's `accept`, where every caller runs it. svc-ops checks the order at boot with `homeConfigOutputSchema`.
+ */
+export const homeConfigReplySchema = homeConfigOutputSchema.extend({ workListOrder: z.array(workItemKindSchema).min(1).nullable() });
+/** True when no kind appears twice in the owners' order (blank passes). */
+export const eachWorkKindOnce = (reply: unknown): boolean => {
+  const order = homeConfigReplySchema.safeParse(reply).data?.workListOrder;
+  return order !== undefined && (order === null || new Set(order).size === order.length);
+};

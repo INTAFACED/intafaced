@@ -1,20 +1,22 @@
+import type {
+  GuestVerificationCode,
+  GuestVerificationEraseReceipt,
+  GuestVerificationReceipt,
+  GuestVerificationSendInput,
+  ServiceAuthMode,
+  ServiceSigner,
+} from '@intafaced/contracts';
+import { unwrapTrpcData } from '@intafaced/contracts/action-approval-client';
 import {
   GUEST_VERIFICATION_PROCEDURES,
-  serviceCallSigner,
   guestVerificationCodeSchema,
   guestVerificationEraseInputSchema,
   guestVerificationEraseReceiptSchema,
   guestVerificationGetInputSchema,
   guestVerificationReceiptSchema,
   guestVerificationSendInputSchema,
-  type GuestVerificationCode,
-  type GuestVerificationEraseReceipt,
-  type GuestVerificationReceipt,
-  type GuestVerificationSendInput,
-  type ServiceAuthMode,
-  type ServiceSigner,
-  unwrapTrpcData,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/guest-verification';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
 /** svc-notify answered with one of the door's typed refusals. */
 export class GuestVerificationRefusal extends Error {
@@ -33,13 +35,6 @@ export interface GuestVerificationDoor {
   get(businessKey: string): Promise<GuestVerificationReceipt | null>;
   erase(guestRequestId: string): Promise<GuestVerificationEraseReceipt | null>;
 }
-
-export const UNWIRED_GUEST_VERIFICATION: GuestVerificationDoor = {
-  configured: false,
-  send: async () => null,
-  get: async () => null,
-  erase: async () => null,
-};
 
 /** Exact-body, bounded call to the door on svc-support's own pairwise secret (or its per-service key). */
 export function createGuestVerificationClient(options: {

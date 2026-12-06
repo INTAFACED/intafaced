@@ -1,5 +1,5 @@
 import type { Sql } from 'postgres';
-import { transaction } from '@intafaced/db';
+import { transaction, type Queryable } from '@intafaced/db';
 import { requireDualControl } from '../dual-control.js';
 import { consumePayApproval, payActionPayloadHash, type ActionApprovalConsumer } from '../action-approval-consume.js';
 import { registryChangeFields } from '../approval-bindings.js';
@@ -82,7 +82,6 @@ export class RegistryService {
     this.health = deps.venueHealth ?? (() => null);
   }
 
-  // ── reads (founder panel: everything, routable or not) ────────────────────
   async listVenues(): Promise<VenueView[]> {
     return (await store.listVenues(this.sql)).map((v) => this.venueView(v));
   }
@@ -110,7 +109,6 @@ export class RegistryService {
     }));
   }
 
-  // ── preview: what would this change need? ─────────────────────────────────
   async preview(
     input: RegistryPreviewInput,
   ): Promise<{ needsDualControl: boolean; reasons: string[]; actionType: string; payloadHash: string }> {
@@ -128,7 +126,6 @@ export class RegistryService {
     };
   }
 
-  // ── writes ────────────────────────────────────────────────────────────────
   async saveVenue(actorId: string, input: VenueSaveInput): Promise<VenueView> {
     const plan = await this.planVenue(input);
     const approverId = await this.secondFounder(actorId, input, plan);
@@ -162,7 +159,6 @@ export class RegistryService {
     return walletRouteView(saved);
   }
 
-  // ── planning (pure of side effects: reads only) ───────────────────────────
   private async planVenue(input: VenueSaveInput): Promise<Plan<VenueState>> {
     // Live is refused before anything else, preview included: it needs a later explicit founder GO and a config flag.
     if (input.mode === 'live') {
@@ -327,9 +323,9 @@ export class RegistryService {
     approverId: string | null,
     reason: string,
     ops: {
-      get: (tx: Sql) => Promise<store.Stamp | null>;
-      insert: (tx: Sql) => Promise<R>;
-      update: (tx: Sql) => Promise<R>;
+      get: (tx: Queryable) => Promise<store.Stamp | null>;
+      insert: (tx: Queryable) => Promise<R>;
+      update: (tx: Queryable) => Promise<R>;
     },
   ): Promise<R> {
     try {

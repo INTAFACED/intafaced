@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../ledger-client.js';
 import { MemoryLedger, formatAmount, parseAmount, recipes, userAvailable } from '@intafaced/ledger-client';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -109,7 +110,7 @@ describe('WAL-0186 a send out with no custody signer posts no hold (J-wallet-05 
       destinations: { check: async (input) => (asked.push(input), { state: 'ready', destinationId: null, coolingOffEndsAt: null }) },
     });
     const sql = (() => Promise.resolve([])) as unknown as Sql;
-    const money = new UserMoneyService(sql, ledger, new RailRegistry([]), { operatorCreditRails: [], sendOut });
+    const money = new UserMoneyService(sql, payLedgerOver(ledger), new RailRegistry([]), { operatorCreditRails: [], sendOut });
     await ledger.post(
       recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('5'), rail: 'crypto-native', railRef: 'seed-door' }),
     );
@@ -145,7 +146,7 @@ describe('D-128 one withdrawal and deposit engine', () => {
       for (const name of readdirSync(dir)) {
         const path = join(dir, name);
         if (statSync(path).isDirectory()) walk(path);
-        else if (name.endsWith('.ts') && !/\.test\.ts$/.test(name) && !name.endsWith('.d.ts')) files.push(path);
+        else if (name.endsWith('.ts') && !name.endsWith('.test.ts') && !name.endsWith('.d.ts')) files.push(path);
       }
     };
     walk(root);

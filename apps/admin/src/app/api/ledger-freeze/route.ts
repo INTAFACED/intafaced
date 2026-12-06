@@ -1,11 +1,10 @@
 import { moduleDisabledResponse } from '@/lib/modules';
 import { adminBffGate, adminBffSession } from '@/lib/admin-bff-gate';
 import { readFreeze, sendFreezeWithApproval } from '@/lib/control-plane-client';
-import { readConsoleStatus } from '@/lib/console-status';
 import { decodeFreezeExecute } from '@/lib/desk/execute-decode';
-import { explainRefusal } from '@/lib/desk/refusal-copy';
+import { explainRefusal } from '@/lib/refusal-copy';
 import { handleStep } from '@/lib/desk/step-route';
-import { describeUnconfigured } from '@/lib/console-status';
+import { treasuryStepCheck } from '@/lib/ledger/reconciliation-server';
 
 /**
  * The console's route to the switch that halts ALL value movement (§4.2, §14.6).
@@ -42,17 +41,12 @@ export async function POST(request: Request) {
 
   return handleStep(request, session, {
     kinds: ['ledger.freeze', 'ledger.unfreeze'],
-    check() {
-      const status = readConsoleStatus();
-      if (status.treasury.configured) return null;
-      return {
-        refusal: { ...explainRefusal('admin.ledger_unconfigured', 503, false), body: describeUnconfigured(status.treasury) },
-        status: 503,
-      };
-    },
+    check: (body) => treasuryStepCheck(session.session.userId, body.step),
     async execute(req, ids) {
-      if (req.kind === 'ledger.freeze') return decodeFreezeExecute(await sendFreezeWithApproval(true, req.reason, ids), true);
-      if (req.kind === 'ledger.unfreeze') return decodeFreezeExecute(await sendFreezeWithApproval(false, undefined, ids), false);
+      if (req.kind === 'ledger.freeze')
+        return decodeFreezeExecute(await sendFreezeWithApproval(session.session.userId, true, req.reason, ids), true);
+      if (req.kind === 'ledger.unfreeze')
+        return decodeFreezeExecute(await sendFreezeWithApproval(session.session.userId, false, undefined, ids), false);
       return { ok: false, refusal: explainRefusal('admin.request_invalid', 400, false) };
     },
   });
