@@ -14,9 +14,9 @@ const out = process.env.PERPS_FIT_DIST ?? join(tmpdir(), 'intafaced-perps-fit-di
  *   pnpm exec playwright test --config apps/customer/src/screens/trade/perps/perps-fit.playwright.config.mjs
  * PERPS_FIT_CHROMIUM names a Chromium binary when the one Playwright expects is not installed.
  *
- * Three workers: the checks share nothing (each page answers its own /api calls), and one at a time the 222 of them ran
- * the Money browser checks past their 20-minute limit (#13967, held by tooling/ci/money-browser-time.test.mjs). The tests
- * of one file still run in order, in one worker.
+ * Three workers: the checks share nothing (each page answers its own /api calls), and one at a time they take most of the
+ * Money browser checks' 20-minute limit (held by tooling/ci/money-browser-time.test.mjs). The tests of one file still run
+ * in order, in one worker.
  */
 const config = defineConfig({
   testDir: here,
