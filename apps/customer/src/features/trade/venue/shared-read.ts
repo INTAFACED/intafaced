@@ -47,7 +47,7 @@ export interface LiveRead<T> {
 }
 
 type Load<T> = (signal: AbortSignal) => Promise<ApiResult<T> | null>;
-type Subscriber = { current: { load: Load<unknown>; everyMs: number; live: LiveRead<unknown> | undefined } };
+type Subscriber = { current: { load: Load<unknown>; everyMs: number; retryMs: number; live: LiveRead<unknown> | undefined } };
 type Entry = {
   subscribers: Set<Subscriber>;
   listeners: Set<() => void>;
@@ -86,10 +86,14 @@ export function setLiveMarketForTests(next: LiveMarket): LiveMarket {
   return was;
 }
 
-/** Reads `load` under `key` once per `everyMs` for every panel that passes the same key, and from `live` while it streams. */
-export function useVenueRead<T>(load: Load<T>, key: string, everyMs: number, live?: LiveRead<T>): SharedRead<T> {
-  const latest = useRef({ load: load as Load<unknown>, everyMs, live: live as LiveRead<unknown> | undefined });
-  latest.current = { load: load as Load<unknown>, everyMs, live: live as LiveRead<unknown> | undefined };
+/**
+ * Reads `load` under `key` once per `everyMs` for every panel that passes the same key, and from `live` while it streams.
+ * A read that was refused is tried again after `retryMs`: a slow read passes a shorter one, so a short hold at the venue
+ * does not last a whole interval.
+ */
+export function useVenueRead<T>(load: Load<T>, key: string, everyMs: number, live?: LiveRead<T>, retryMs = everyMs): SharedRead<T> {
+  const latest = useRef({ load: load as Load<unknown>, everyMs, retryMs, live: live as LiveRead<unknown> | undefined });
+  latest.current = { load: load as Load<unknown>, everyMs, retryMs, live: live as LiveRead<unknown> | undefined };
   const subscribe = useCallback((listener: () => void) => attach(key, latest, listener), [key]);
   const snapshot = useCallback(() => (entries.get(key)?.snapshot ?? NOTHING_YET) as SharedRead<T>, [key]);
   return useSyncExternalStore(subscribe, snapshot, snapshot);
@@ -145,7 +149,7 @@ function start(entry: Entry) {
       entry.parked = true;
       return;
     }
-    entry.timer = setTimeout(() => void loop(), every(entry));
+    entry.timer = setTimeout(() => void loop(), every(entry, entry.snapshot.failure === null ? 'everyMs' : 'retryMs'));
   };
   void loop();
 }
@@ -172,10 +176,10 @@ export function reloadVenueReads(...keys: string[]) {
   }
 }
 
-/** The shortest interval any subscriber asked for. */
-function every(entry: Entry): number {
+/** The shortest interval any subscriber asked for: between reads, or after a refused one. */
+function every(entry: Entry, wait: 'everyMs' | 'retryMs' = 'everyMs'): number {
   let shortest = Infinity;
-  for (const subscriber of entry.subscribers) shortest = Math.min(shortest, subscriber.current.everyMs);
+  for (const subscriber of entry.subscribers) shortest = Math.min(shortest, subscriber.current[wait]);
   return Number.isFinite(shortest) ? shortest : 0;
 }
 

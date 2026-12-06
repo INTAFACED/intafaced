@@ -289,6 +289,24 @@ export interface WithdrawIntent {
   readonly withdrawalKey: string;
 }
 
+/**
+ * Send USDC from this account to another account on the same venue (Hyperliquid's `usdSend`), signed by the owner's
+ * wallet on the MAIN account. Nothing leaves the venue. A venue may charge a one-time fee to open an account that has
+ * never held anything. svc-trade's door sends only to the person's own post-quantum account
+ * (J-wallet-27 #3); the venue itself sends wherever the owner signed. The fee shows on the arrival it opened
+ * (`UserVenueArrival.accountFee`).
+ */
+export interface UsdSendIntent {
+  readonly kind: 'usd_send';
+  /** Lowercase address of the venue account the USDC goes to. */
+  readonly destination: string;
+  readonly asset: string;
+  /** What leaves this account. Always positive. */
+  readonly amount: Amount;
+  /** Business key of this send (`pq-send:<owner>:<moment>`): what the prepared, signed action is stored under. */
+  readonly sendKey: string;
+}
+
 export interface ApproveBuilderFeeIntent {
   readonly kind: 'approve_builder_fee';
   /** Our builder address on this venue. */
@@ -535,6 +553,7 @@ export type VenueIntent =
   | CancelUserOrdersIntent
   | ScheduleCancelIntent
   | WithdrawIntent
+  | UsdSendIntent
   | ApproveBuilderFeeIntent
   | ApproveAgentIntent
   | RevokeAgentIntent
@@ -555,6 +574,7 @@ export type VenueIntentKind = VenueIntent['kind'];
 /** Actions only the owner wallet may sign. */
 export const OWNER_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueIntentKind>([
   'withdraw',
+  'usd_send',
   'approve_builder_fee',
   'approve_agent',
   'revoke_agent',
@@ -572,6 +592,7 @@ export const OWNER_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueInt
 
 /** Actions signed on the owner's MAIN account only, never on a sub-account. */
 export const MAIN_ACCOUNT_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueIntentKind>([
+  'usd_send',
   'create_sub_account',
   'sub_account_transfer',
   'move_position',
@@ -1532,6 +1553,11 @@ export interface UserVenueArrival {
   readonly amount: Amount;
   /** The venue's own time for the credit. */
   readonly arrivedAt: Date;
+  /**
+   * On the transfer in that opened the account: the one-time fee the venue took out of what was sent, so `amount` is what
+   * arrived after it (J-wallet-27 #3). Absent on every other credit.
+   */
+  readonly accountFee?: Amount;
 }
 
 /** The venue's id for one on-chain deposit: the same transfer always gives the same id, so a replay credits nothing. */
@@ -2795,6 +2821,18 @@ export function assertSignerMaySign(account: UserVenueAccount, signer: VenueSign
       throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'a transfer must be positive' });
     }
     assertBusinessKey(venueId, intent.moveKey, 'move key');
+  }
+  if (intent.kind === 'usd_send') {
+    if (typeof intent.destination !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(intent.destination)) {
+      throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'a send names the address of the account it goes to' });
+    }
+    if (intent.destination.toLowerCase() === account.owner.toLowerCase()) {
+      throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'a send goes to another account, not this one' });
+    }
+    if (typeof intent.amount !== 'bigint' || compare(intent.amount, ZERO) <= 0) {
+      throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'a send must be positive' });
+    }
+    assertBusinessKey(venueId, intent.sendKey, 'send key');
   }
   if (intent.kind === 'create_sub_account') assertBusinessKey(venueId, intent.subAccountKey, 'sub-account key');
   if (intent.kind === 'update_isolated_margin') {

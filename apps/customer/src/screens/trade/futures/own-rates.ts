@@ -1,5 +1,9 @@
 import type { VenueFeeRates, VenueMarket } from '../../../features/trade/venue-api';
 
+export interface FeeWait {
+  readonly detail: string | null;
+}
+
 /**
  * Each perpetual with the account's own rate where the listing gives none (J-derivatives-34 #1, J-derivatives-32 #1).
  * A venue that charges by the account's tier (Hyperliquid) lists its markets with no rate, as the listing names no
