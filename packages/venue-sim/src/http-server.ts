@@ -79,7 +79,7 @@ import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketCon
  *                                                         next N submits HTTP 500 and applies nothing (a venue at its
  *                                                         request limit: the answer is lost and the order rests as it
  *                                                         was); `submitDelayMs` holds each submit
- *                                                         that long (at most 10 s) before the venue applies it;
+ *                                                         that long (at most 30 s) before the venue applies it;
  *                                                         `holdAccountReads` holds `/positions` and `/open-orders` reads
  *                                                         for this owner until switched back to `false`, stamping `asOf`
  *                                                         on release (and reports currently waiting counts in `heldReads`;
@@ -680,7 +680,7 @@ function setAccountSwitches(
   whole('loseAnswers', 100);
   whole('failAfterSend', 100);
   whole('failBeforeApply', 100);
-  whole('submitDelayMs', 10_000);
+  whole('submitDelayMs', 30_000);
   if (body.refuseTriggerMoves !== undefined) {
     const why = body.refuseTriggerMoves;
     if (why !== null && (typeof why !== 'string' || why.trim() === '' || why.length > 300))
