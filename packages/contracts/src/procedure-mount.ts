@@ -140,6 +140,7 @@ function guardFor(
         ...(access.person === undefined ? {} : { person: access.person }),
         ...(access.ownSession === undefined ? {} : { ownSession: access.ownSession }),
         ...(access.check === undefined ? {} : { check: checkFor(name, access.check, checks) }),
+        ...(access.trading === undefined ? {} : { trading: access.trading }),
       });
     case 'anyScope':
       return anyScopeProcedure(access.scopes, {

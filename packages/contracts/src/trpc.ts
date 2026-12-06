@@ -1,6 +1,6 @@
 import { initTRPC, TRPCError, type AnyProcedure, type AnyRouter } from '@trpc/server';
 import type { Principal, Scope } from '@intafaced/auth';
-import { requireScope, requireTier, AuthError, hasScope, FOUNDER_SESSION_SCOPE_ALLOWLIST } from '@intafaced/auth';
+import { requireScope, requireTier, AuthError, hasScope, tradeTier, FOUNDER_SESSION_SCOPE_ALLOWLIST } from '@intafaced/auth';
 import type { AccessDecision, KycTier, ModuleId, Plane } from '@intafaced/config';
 import { checkAccess } from '@intafaced/config';
 import { P2P_DELIST_REASONS, type P2pDelistReason } from './p2p-delist.js';
@@ -591,6 +591,11 @@ export interface GuardOptions {
    * (`ServiceParts.checks`), so the hand guard and the mounted one run the same function.
    */
   check?: ServiceCheck;
+  /**
+   * The person's own venue account, which holds their own funds and none of ours: the jurisdiction check reads the
+   * trading clearance (`tradeTier`, the `trd` claim as `basic`), as svc-trade's venue routes do. Custody never sets it.
+   */
+  trading?: boolean;
 }
 
 /** A service's own guard check (`GuardOptions.check`): it returns when the caller may go on, and throws its refusal when not. */
@@ -639,7 +644,7 @@ function refuseJurisdiction(ctx: Context & { principal: Principal }, guards: Gua
     module: guards.module,
     plane: guards.plane ?? 'fiat',
     region: ctx.region,
-    kycTier: ctx.principal.tier,
+    kycTier: guards.trading ? tradeTier(ctx.principal) : ctx.principal.tier,
   });
   if (!decision.allowed) {
     const cause = new JurisdictionError(decision);

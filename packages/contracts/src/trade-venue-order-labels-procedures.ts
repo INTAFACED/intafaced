@@ -13,7 +13,8 @@ import { defineProcedure, type Refusals } from './procedure.js';
  */
 
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
-const READ = { caller: 'scope', scope: 'trade:read', module: 'trade' } as const;
+// The person's own venue account: a person the trading checks alone cleared reads it, as every venue read.
+const READ = { caller: 'scope', scope: 'trade:read', module: 'trade', trading: true } as const;
 
 const refuse = (map: Record<string, 'BAD_REQUEST' | 'SERVICE_UNAVAILABLE'>): Refusals => Object.freeze(map);
 

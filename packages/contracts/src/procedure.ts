@@ -68,6 +68,8 @@ export type Access =
       readonly ownSession?: string;
       /** The serving service's own check, by the name it hands the mount (`ServiceParts.checks`; `GuardOptions.check`). */
       readonly check?: string;
+      /** The person's own venue account: the module's jurisdiction check reads the trading clearance (`GuardOptions.trading`). */
+      readonly trading?: true;
     }
   /** The first of these scopes the caller holds (`anyScopeProcedure(scopes, guards)`): a read open to a member and an operator alike. */
   | {
