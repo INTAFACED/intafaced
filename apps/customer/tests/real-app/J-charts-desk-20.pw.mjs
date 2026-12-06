@@ -404,7 +404,10 @@ test(`${J} #4 leaves replay: the live chart again; the journal trade and its fig
   // to forward.
   await expect(page).toHaveURL(new RegExp(`/trade/futures\\?symbol=${SYMBOL}&open=chart&interval=1m(&|$)`));
   const desk = page.getByTestId('perps-chart');
-  await expect(page.getByTestId('perps-layouts').locator('.tab-main[aria-current="true"]')).toHaveText('Chart focus');
+  await expect(page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
   await expect(desk.getByTestId('venue-market')).toHaveAttribute('data-market', SYMBOL);
   await expect(desk.getByTestId('perps-chart-interval')).toContainText('1m');
   const live = desk.getByTestId('pc-host');
