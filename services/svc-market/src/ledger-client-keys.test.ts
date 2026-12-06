@@ -34,8 +34,9 @@ function capture(): Sent[] {
       headers: init?.headers as Record<string, string>,
       body: String(init?.body),
     });
-    const body = String(input).endsWith('/trpc/balances')
-      ? []
+    // The door's receipt is not what this test reads: only what was signed and sent.
+    const body = String(input).endsWith('/trpc/postRecipe')
+      ? {}
       : { accountId: 'a-1', assetId: 'USDT', kind: 'available', purpose: '', amount: '5' };
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
   }) as typeof fetch;
@@ -85,9 +86,18 @@ describe('svc-market -> svc-ledger with its own key', () => {
     const k = keys();
     const client = createLedgerClient('http://ledger.test', SECRET, { signer: k.signer, mode: 'keypair' });
     await client.balance(ref);
-    await client.balances('user', USER);
+    const sale = {
+      purchaseId: '44444444-4444-4444-8444-444444444444',
+      listingId: '55555555-5555-4555-8555-555555555555',
+      buyerId: USER,
+      vendorUserId: '33333333-3333-4333-8333-333333333333',
+      assetId: 'USDT',
+      price: '25',
+      commissionBps: 500,
+    };
+    await expect(client.postRecipe({ recipe: 'marketPurchase', input: sale })).rejects.toThrow();
     const verifier = k.verifier();
-    expect(sent.map((s) => s.url.pathname)).toEqual(['/trpc/balance', '/trpc/balances']);
+    expect(sent.map((s) => s.url.pathname)).toEqual(['/trpc/balance', '/trpc/postRecipe']);
     for (const s of sent) expect(judged(s, verifier, 'keypair').service).toBe('svc-market');
     // Moving a signed balance call to another path is refused.
     const moved = { ...sent[0]!, url: new URL('http://ledger.test/trpc/post') };

@@ -2,8 +2,8 @@ import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { useMounted } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
 import type { Position } from '@intafaced/exchange-contract/schemas';
-import { Button, Menu, Segmented } from '@intafaced/ui/lit';
-import { Checkbox, DecimalInput, KeyValue, Sheet } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox, Menu, Segmented } from '@intafaced/ui/lit';
+import { DecimalInput, KeyValue, Sheet } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPrice } from '../../../data/format';
 import { useSession } from '../../../features/session/session';
 import type { ConditionalOrder, PositionPreview, Reverse, RiskStop, StopInput } from './api';
@@ -100,14 +100,7 @@ interface DialogBase {
   onRefusal?(code: string | null): void;
 }
 
-export function MarginDialog({
-  position,
-  mode,
-  free,
-  onClose,
-  onDone,
-  onRefusal,
-}: DialogBase & { mode: 'add' | 'reduce'; free: string | null }) {
+function MarginDialog({ position, mode, free, onClose, onDone, onRefusal }: DialogBase & { mode: 'add' | 'reduce'; free: string | null }) {
   const { t } = positionsCopy.useCopy();
   const [amount, setAmount] = useState('');
   const nonce = useRef<{ key: string; nonce: string } | null>(null);
@@ -175,7 +168,7 @@ export function MarginDialog({
   );
 }
 
-export function LeverageDialog({ position, cap, onClose, onDone, onRefusal }: DialogBase & { cap: string | null }) {
+function LeverageDialog({ position, cap, onClose, onDone, onRefusal }: DialogBase & { cap: string | null }) {
   const { t } = positionsCopy.useCopy();
   const [value, setValue] = useState('');
   const nonce = useRef<{ key: string; nonce: string } | null>(null);
@@ -240,7 +233,7 @@ export function LeverageDialog({ position, cap, onClose, onDone, onRefusal }: Di
   );
 }
 
-export function CloseDialog({ position, onClose, onDone, onRefusal }: DialogBase) {
+function CloseDialog({ position, onClose, onDone, onRefusal }: DialogBase) {
   const { t } = positionsCopy.useCopy();
   const { writer, send, check } = useSend(position, onDone, onRefusal);
   const closing = stateOf(position) === 'closing';
@@ -352,7 +345,7 @@ function LegLine({ leg, order, position, t }: { leg: Leg; order: ConditionalOrde
  * start from what is armed, and nothing is sent until that has been read. The dialog stays open after a save and keeps
  * reading; once a leg fires and the position closes, the Orders tab keeps the record.
  */
-export function ProtectionDialog({ position, onClose, onRefusal }: Omit<DialogBase, 'onDone'>) {
+function ProtectionDialog({ position, onClose, onRefusal }: Omit<DialogBase, 'onDone'>) {
   const { t } = positionsCopy.useCopy();
   const writer = useReportedWriter(onRefusal);
   const read = useConditionalOrders(true);
@@ -737,12 +730,9 @@ export function ReverseDialog({ position, onClose, onRefusal }: Omit<DialogBase,
         ) : null}
         {moved ? <p className="lt-warn">{t('Reverse review moved')}</p> : null}
         {tierNeeded && tier ? (
-          <Checkbox
-            label={t('Reverse tier accept', { tier: String(tier.projected), to: sideWord(t, to) })}
-            checked={tierAccepted}
-            disabled={finished}
-            onChange={(event) => setTierAccepted(event.currentTarget.checked)}
-          />
+          <Checkbox checked={tierAccepted} disabled={finished} onCheckedChange={(checked) => setTierAccepted(checked)}>
+            {t('Reverse tier accept', { tier: String(tier.projected), to: sideWord(t, to) })}
+          </Checkbox>
         ) : null}
       </section>
       {result ? (
@@ -764,7 +754,7 @@ export function ReverseDialog({ position, onClose, onRefusal }: Omit<DialogBase,
  * a field its kind does not take, and the index, which is not published here. The stops armed on the position are
  * listed under the form.
  */
-export function StopDialog({ position, onClose, onRefusal }: Omit<DialogBase, 'onDone'>) {
+function StopDialog({ position, onClose, onRefusal }: Omit<DialogBase, 'onDone'>) {
   const { t } = positionsCopy.useCopy();
   const words = triggersCopy.useCopy().t;
   const writer = useReportedWriter(onRefusal);
@@ -955,7 +945,7 @@ export function StopDialog({ position, onClose, onRefusal }: Omit<DialogBase, 'o
 }
 
 /** What a position's pre-liquidation stop is, in words: its level and close price, that it fired, or none. */
-export function riskStopLines(stop: RiskStop, t: T): string[] {
+function riskStopLines(stop: RiskStop, t: T): string[] {
   if (stop.status === 'none') return [t('Risk stop none')];
   if (stop.status === 'ended') return [t('Risk stop ended line')];
   if (stop.status === 'fired') {
@@ -975,7 +965,7 @@ export function riskStopLines(stop: RiskStop, t: T): string[] {
  * A pre-liquidation stop: the trader picks a margin-ratio level, and the service closes the whole position with one
  * market order when the ratio reaches it. The dialog shows the ratio now and the stop as the service holds it.
  */
-export function RiskStopDialog({ position, onClose, onDone, onRefusal }: DialogBase) {
+function RiskStopDialog({ position, onClose, onDone, onRefusal }: DialogBase) {
   const { t } = positionsCopy.useCopy();
   const api = useFuturesApi();
   const [level, setLevel] = useState('');

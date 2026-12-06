@@ -1,6 +1,9 @@
 // The founders' status page on the local stack (SP-status-01), as an operator sets it through Edge: the components and
 // owner values, and readings entered by hand for a component.
 
+import { createHash } from 'node:crypto';
+import { statusChallengeMet, statusChallengeText } from '@intafaced/contracts/status-subscriptions';
+
 let gates;
 let ctx;
 let pair;
@@ -97,4 +100,16 @@ export async function findSubscriber(email) {
   const res = await ctx.edge.query('notify', 'statusPage.subscriptions.find', { email }, await pair.a.tradeOpsToken());
   if (res.json?.result && res.json.result.data === null) return null;
   return data(res, 'statusPage.subscriptions.find');
+}
+
+/**
+ * A nonce whose proof of work does not hold for `token` at `bits`, checked with the service's own rule. A fixed nonce
+ * meets a random token's challenge once in 2^bits tries, so a refusal step that sends one is refused only by luck.
+ */
+export function failingNonce(token, bits) {
+  for (let i = 0; ; i += 1) {
+    // Lowercase letters and digits only, as the subscribe input allows, so the refusal is the proof of work's.
+    const nonce = `refused${i.toString(36)}`;
+    if (!statusChallengeMet(createHash('sha256').update(statusChallengeText(token, nonce)).digest(), bits)) return nonce;
+  }
 }

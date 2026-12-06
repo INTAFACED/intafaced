@@ -490,19 +490,26 @@ export const ledgerTransactionsExistSchema = z
   .strict();
 export type LedgerTransactionsExist = z.infer<typeof ledgerTransactionsExistSchema>;
 
+const reconciliationBalanceRowSchema = z
+  .object({
+    assetId: assetIdSchema,
+    amount: reconciliationSignedDecimalSchema,
+  })
+  .strict();
+
+/** Outside balance rows for one snapshot, statement or report: each asset appears at most once. */
+const reconciliationBalancesSchema = z
+  .array(reconciliationBalanceRowSchema)
+  .refine((rows) => new Set(rows.map((row) => row.assetId)).size === rows.length, {
+    message: 'asset ids must be unique',
+  });
+
 /** What a rail snapshot must look like when a partner has one. Amounts are decimal strings. */
 export const railBalanceSnapshotSchema = z
   .object({
     source: z.literal('rail'),
     asOf: z.string().datetime({ offset: true }),
-    balances: z.array(
-      z
-        .object({
-          assetId: assetIdSchema,
-          amount: reconciliationSignedDecimalSchema,
-        })
-        .strict(),
-    ),
+    balances: reconciliationBalancesSchema,
   })
   .strict();
 export type RailBalanceSnapshot = z.infer<typeof railBalanceSnapshotSchema>;
@@ -516,14 +523,7 @@ export const railStatementSchema = z
     source: z.literal('rail'),
     rail: reconciliationRailSchema,
     asOf: z.string().datetime({ offset: true }),
-    balances: z.array(
-      z
-        .object({
-          assetId: assetIdSchema,
-          amount: reconciliationSignedDecimalSchema,
-        })
-        .strict(),
-    ),
+    balances: reconciliationBalancesSchema,
   })
   .strict();
 export type RailStatement = z.infer<typeof railStatementSchema>;
@@ -540,14 +540,7 @@ export const outsideReportSchema = z.union([
       reporter: z.enum(RECONCILIATION_REPORTERS),
       place: reconciliationPlaceSchema,
       asOf: z.string().datetime({ offset: true }),
-      balances: z.array(
-        z
-          .object({
-            assetId: assetIdSchema,
-            amount: reconciliationSignedDecimalSchema,
-          })
-          .strict(),
-      ),
+      balances: reconciliationBalancesSchema,
     })
     .strict(),
   z

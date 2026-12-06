@@ -4,6 +4,7 @@ import { test, expect } from './journey.mjs';
 import { api, fromUnits, fund, journeyState, restartService, tool, toUnits } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
+import { agePast } from './test-age.mjs';
 import {
   METHOD,
   RETIRING_METHOD,
@@ -17,6 +18,7 @@ import {
   refusalCode,
   restorePasskey,
   registerRetiringMethod,
+  sweepP2p,
   registerSlowMethod,
   retireRetiringMethod,
   holderOf,
@@ -69,6 +71,9 @@ function journey() {
   if (!state.buyer) throw new Error(`${J} #1 made no account, so this step has no one to act as`);
   return state;
 }
+
+/** Keeps how far the seller's TEST passkey counter went, as each confirmation signs, for the steps after. */
+const keepSellerPasskey = (saved) => run.write({ sellerPasskey: saved });
 
 /** The seller's user id, as the ad itself names its maker. */
 const sellerId = async (client, offerId) => (await client.query('offers.get', { offerId })).makerId;
@@ -342,7 +347,8 @@ test('J-p2p-01 #4 a fiat amount becomes a quote held with a countdown, and a quo
   const session = await api(state.buyer);
   const key = await testPasskey(session);
   const b = p2p(session, key);
-  // A quote held through the service's own window (the stack's TEST escrow window, 120 s), placed after it ends.
+  // A quote held for the service's own window (the stack's TEST escrow window, 120 s), placed after it ends.
+  const asked = Date.now();
   const held = await b.mutate('trades.lockQuote', {
     quoteId: randomUUID(),
     offerId: state.offerId,
@@ -368,6 +374,9 @@ test('J-p2p-01 #4 a fiat amount becomes a quote held with a countdown, and a quo
   });
   const percent = String(schedule.feeBps / 100);
 
+  // The browser's clock only, so the dialog's own countdown can be moved past its quote's end below. Until then it runs
+  // at the real pace.
+  await page.clock.install();
   await signIn(page, state.buyer);
   await page.goto(`/p2p?offerId=${state.offerId}`);
   const take = page.getByTestId('take-offer');
@@ -391,7 +400,11 @@ test('J-p2p-01 #4 a fiat amount becomes a quote held with a countdown, and a quo
 
   // Past the window: the service refuses the held quote by name and reserves nothing; the dialog turns placing off.
   const before = (await b.query('offers.get', { offerId: state.offerId })).remainingAmount;
-  await page.waitForTimeout(Math.max(0, Date.parse(held.expiresAt) - Date.now()) + 1_000);
+  // The held quote is aged past its end through svc-p2p's TEST age door, as waiting out its window would have: its made
+  // and end times move back together, and no other quote or clock moves.
+  const aged = await agePast('p2p', 'take_quote', held.quoteId, held.expiresAt);
+  expect(aged).toMatchObject({ subject: 'take_quote', id: held.quoteId });
+  expect(Date.parse(aged.expiresAt)).toBeLessThan(Date.now());
   const refused = await b.raw.mutate('trades.take', {
     offerId: state.offerId,
     tradeId: randomUUID(),
@@ -402,9 +415,14 @@ test('J-p2p-01 #4 a fiat amount becomes a quote held with a countdown, and a quo
   expect(refused.status).toBe(409);
   expect(refusalCode(refused)).toBe('p2p.quote_expired');
   expect((await b.query('offers.get', { offerId: state.offerId })).remainingAmount).toBe(before);
+  // The dialog's quote was locked after `held`, for the same window: the browser's clock goes past its end (no window is
+  // longer than `held`'s as measured from before it was asked), and the countdown turns placing off by itself.
+  await page.clock.fastForward(Date.parse(held.expiresAt) - asked + 1_000);
   await expect(countdown).toHaveAttribute('data-ended', 'true');
   await expect(countdown).toContainText('This quote ended at');
   await expect(passkey).toBeDisabled();
+  // Back to the real time, which the renewed quote's window is counted from.
+  await page.clock.setSystemTime(new Date());
   await dialog.getByTestId('take-quote-renew').click();
   await expect(countdown).toContainText(/held for 1:[45]\d/);
   await expect(passkey).toBeEnabled();
@@ -752,8 +770,10 @@ test('J-p2p-01 #6 the payment details name the seller’s account holder and num
   page,
 }) => {
   const state = journey();
-  // Changing a saved account is confirmed with the seller's TEST passkey (P-ads-merchant-18).
-  const s = p2p(await api(state.seller), await restorePasskey(state.sellerPasskey));
+  // Changing a saved account is confirmed with the seller's TEST passkey (P-ads-merchant-18). A passkey's counter only
+  // goes up: each confirmation keeps how far it went as it signs, so the release in #8 starts past it even when this
+  // step fails after a change.
+  const s = p2p(await api(state.seller), await restorePasskey(state.sellerPasskey, { keep: keepSellerPasskey }));
   await signIn(page, state.buyer);
 
   // While escrow is held: the account holder and IBAN under their labels, and the name the payment must carry.
@@ -797,8 +817,6 @@ test('J-p2p-01 #6 the payment details name the seller’s account holder and num
     instrumentId: saved.id,
     details: { account_holder: holderOf(state.seller), iban: TEST_IBAN },
   });
-  // A passkey's counter only goes up: keep how far it went for the release in #8.
-  run.write({ sellerPasskey: s.passkey().saved() });
 });
 
 test('J-p2p-01 #7 the buyer ticks the checklist and marks paid; the order moves to Paid with the release countdown, and the seller is told once', async ({
@@ -839,8 +857,10 @@ test('J-p2p-01 #7 the buyer ticks the checklist and marks paid; the order moves 
     return res.body.result.data.items.filter((n) => n.kind === 'p2p.trade.fiat_sent' && n.params?.tradeId === state.tradeId);
   };
   await expect.poll(async () => (await notices()).length, { timeout: 30_000 }).toBe(1);
-  // Still one after the next svc-p2p sweep (every 30 s on the stack) has had its chance to hand it over again.
-  await page.waitForTimeout(35_000);
+  // Still one after svc-p2p's next sweep has had its chance to hand it over again: a whole pass, run now, hands nothing
+  // for this order.
+  const pass = await sweepP2p();
+  expect(pass.handed.fiatSentNotices).not.toContain(state.tradeId);
   expect(await notices()).toHaveLength(1);
 });
 
@@ -941,7 +961,7 @@ test('J-p2p-01 #8 the seller releases; the order says Completed with the coins a
   const before = await usdt();
 
   // The seller saw the money in their own bank and releases the escrow once, confirmed with their passkey.
-  const sellerPasskey = await restorePasskey(state.sellerPasskey);
+  const sellerPasskey = await restorePasskey(state.sellerPasskey, { keep: keepSellerPasskey });
   expect((await p2p(seller, sellerPasskey).mutate('trades.confirmReceived', { tradeId: state.tradeId })).status).toBe('released');
   const trade = await p2p(buyer).query('trades.get', { tradeId: state.tradeId });
   expect(trade).toMatchObject({ status: 'released', displayStatus: 'completed' });
@@ -980,7 +1000,10 @@ test('J-p2p-01 #8 the seller releases; the order says Completed with the coins a
   // The order list puts it under Completed, in the same words.
   await page.goto('/uc/order');
   const row = page.locator(`tr[data-order="${state.tradeId}"]`);
-  await expect(row).toContainText('Completed');
+  // The row's status: the Completed chip in the done tone, with the escrow settled under it.
+  await expect(row.locator('[data-status]')).toHaveText('Completed');
+  await expect(row.locator('[data-status]')).toHaveAttribute('data-status', 'done');
+  await expect(row).toContainText('Escrow settled');
   await page
     .getByTestId('order-filters')
     .getByRole('button', { name: /^Completed \(\d+\)$/ })

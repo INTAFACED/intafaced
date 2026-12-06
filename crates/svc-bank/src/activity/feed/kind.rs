@@ -168,11 +168,6 @@ pub fn label(kind: &str) -> &'static str {
     }
 }
 
-/// The kind as one of [`KINDS`] (for a kind read from the input, which the schema already held to the list).
-pub fn known(kind: &str) -> Option<&'static str> {
-    KINDS.iter().copied().find(|k| *k == kind)
-}
-
 /// `TAX_EFFECT_BY_KIND`: the owner's and counsel's call, blank.
 pub const OWNER_TAX_EFFECTS: [(&str, &str); 0] = [];
 

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { usePreferences } from '../../../shared/preferences';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import { draftId, keys, type VenueUp } from '../../../features/trade/venue-api';
 import { useVenueApi, VENUE_POLL_MS, type ActionResult, type RunAction } from '../../../features/trade/venue/VenueKit';
 import { Button } from '@intafaced/ui/lit';
@@ -30,7 +30,7 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
   const [ask, signing] = useAsk(run);
   const offered = status.scheduledCancel ?? null;
   const choices = deadManChoices(offered?.timeoutsSec);
-  const read = usePolled(
+  const read = useVenueRead(
     (signal) => (owner && offered ? venue.scheduledCancel(owner, signal) : Promise.resolve(null)),
     `scheduled-cancel:${owner ?? ''}:${offered ? 'on' : 'off'}`,
     VENUE_POLL_MS,
@@ -58,13 +58,15 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
   const cancelsAt = record?.cancelsAt ? Date.parse(record.cancelsAt) : null;
   const label = !offered
     ? t('Dead man not offered label')
-    : !owner || (!read.data && !read.failure)
-      ? t('Dead man checking')
-      : !read.data
-        ? t('Dead man unknown')
-        : cancelsAt !== null
-          ? t('Dead man on', { time: clockSeconds(cancelsAt, timeZone) })
-          : t('Dead man off');
+    : !owner
+      ? t('Dead man no wallet label')
+      : !read.data && !read.failure
+        ? t('Dead man checking')
+        : !read.data
+          ? t('Dead man unknown')
+          : cancelsAt !== null
+            ? t('Dead man on', { time: clockSeconds(cancelsAt, timeZone) })
+            : t('Dead man off');
   const picked = choice === 'other' ? otherSeconds(other) : (choice ?? choices[0] ?? null);
 
   async function send(timeoutSec: number) {
@@ -121,10 +123,10 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
                   {t('Dead man disarm')}
                 </Button>
               ) : null}
-              {offered && choices.length > 0 ? (
+              {offered && owner && choices.length > 0 ? (
                 <Button
                   busy={busy}
-                  tone="primary"
+                  tone="secondary"
                   size="md"
                   disabled={picked === null || !owner}
                   onClick={() => picked !== null && void send(picked)}
@@ -138,6 +140,10 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
           {!offered ? (
             <p className="lt-note lt-note-bad" role="status" data-testid="venue-dead-man-not-offered">
               {t('Dead man not offered', { venue: status.venue.displayName })}
+            </p>
+          ) : !owner ? (
+            <p className="lt-note" role="status" data-testid="venue-dead-man-no-wallet">
+              {t('Dead man no wallet', { venue: status.venue.displayName })}
             </p>
           ) : choices.length === 0 ? (
             <p className="lt-note lt-note-bad" role="status">
@@ -165,6 +171,11 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
               ) : null}
             </fieldset>
           )}
+          {offered?.firesPerDay !== undefined ? (
+            <p className="lt-note" data-testid="venue-dead-man-fires-per-day">
+              {t('Dead man fires per day', { venue: status.venue.displayName, count: offered.firesPerDay })}
+            </p>
+          ) : null}
           {armed && !shown ? (
             <p className="lt-note" role="status">
               {t('Dead man armed', { time: clockSeconds(cancelsAt, timeZone) })}

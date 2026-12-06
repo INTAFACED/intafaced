@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { createEdgeContext } from '@intafaced/contracts/edge';
+import { registerTestAgeDoor, type TestAgeDoorDeps } from '@intafaced/service-kit';
 import { deskVsAgentSplit } from './desk-vs-agent-split.js';
 import { supportHealthHonesty, supportStoreHonesty } from './identity-grounding-honesty.js';
 import { describeSupportSettlement } from './settlement-refuse.js';
@@ -14,6 +15,8 @@ export type SupportHttpAppDeps = {
   identitySecret: string | undefined;
   loop: { snapshot(): TicketKbLoopSnapshot };
   logLevel?: string;
+  /** The TEST age door (packages/service-kit test-age.ts), always mounted: closed unless `open`, refused by name. */
+  testAge?: Omit<TestAgeDoorDeps, 'installRawBody'>;
 };
 
 /**
@@ -57,6 +60,13 @@ export async function createSupportHttpApp(deps: SupportHttpAppDeps): Promise<Fa
       lastKbGetAtMs: loop.lastKbGetAtMs,
     };
   });
+
+  const testAge = deps.testAge;
+  if (testAge) {
+    await app.register(async (scope) => {
+      registerTestAgeDoor(scope, testAge);
+    });
+  }
 
   await app.register(fastifyTRPCPlugin, {
     prefix: '/trpc',

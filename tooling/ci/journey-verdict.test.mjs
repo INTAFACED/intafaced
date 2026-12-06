@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SET_ASIDE_DAYS,
+  testOfKey,
   historyRuns,
   readHistory,
   historyThrough,
@@ -43,7 +44,17 @@ import {
   HISTORY_FILE,
   HISTORY_ARTIFACT,
   JOURNEYS_ARTIFACT,
+  betaLane,
+  isBetaPull,
+  TESTER_PATH,
+  BETA_GATE,
+  judgeOwn,
+  readProven,
+  provenAt,
+  journeyOfFile,
+  PROVEN_PATH,
 } from './journey-verdict.mjs';
+import { provenFile } from './proven-steps.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -98,7 +109,8 @@ if (args[0] === 'api') {
   if (hit.items) {
     const per = Number(q.get('per_page') || 30);
     const page = Number(q.get('page') || 1);
-    const items = hit.items.slice((page - 1) * per, page * per);
+    // \`most\`: GitHub serves no more of this list than that, its later pages empty (a filtered list of runs: 1,000).
+    const items = hit.items.slice(0, hit.most ?? Infinity).slice((page - 1) * per, page * per);
     out = hit.key ? { [hit.key]: items } : items;
   }
   process.stdout.write(JSON.stringify(out));
@@ -654,8 +666,16 @@ test('a file whose tests each prove part of a step is listed as ran only when ev
   const mixed = readReport(report(spec('J-p-15 #2 whole', 'unexpected', 'J-p-15.pw.mjs'), part('J-p-15, part of #1', 'unexpected')));
   assert.deepEqual(mixed.ran, ['J-p-15.pw.mjs']);
   assert.equal(mixed.states['J-p-15#2'], 'failed');
-  // A spec outside the journey files (the look sweep) is not listed by this.
+  // A spec outside the run files is not listed by this.
   assert.deepEqual(readReport(report(spec('every room at each width', 'expected', 'look-sweep.mjs'))).ran, []);
+  // A look sweep's run file (#12006: a pull request that changes it runs it) is listed only when every test in it
+  // passed, and gives no step or test key.
+  const sweep = (t, status) => spec(t, status, 'rooms-fit.pw.mjs');
+  const swept = readReport(report(sweep('rooms fit: /home fits', 'expected'), sweep('rooms fit: /pay fits', 'expected')));
+  assert.deepEqual(swept.ran, ['rooms-fit.pw.mjs']);
+  assert.deepEqual([swept.states, swept.tests], [{}, {}]);
+  assert.deepEqual(readReport(report(sweep('rooms fit: /home fits', 'expected'), sweep('rooms fit: /pay fits', 'unexpected'))).ran, []);
+  assert.deepEqual(readReport(report(sweep('rooms fit: /home fits', 'skipped'))).ran, []);
 });
 
 test('a failing duplicate title never hides behind a passing one', () => {
@@ -927,7 +947,7 @@ function verdictMain({ ref = 'refs/heads/main', history = {}, shallow = false } 
     const args = ['tooling/ci/journey-verdict.mjs', '--fetch', '--report', f('report.json', report(ok('J-a-01 #1')))];
     args.push('--baseline', f('baseline.json', vBaseline), '--history-out', out);
     const r = spawnSync(process.execPath, args, { cwd: ROOT, env, encoding: 'utf8' });
-    return { ...r, runs, current, written: existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null };
+    return { ...r, runs, current, calls: gh.calls(), written: existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null };
   } finally {
     gh.done();
   }
@@ -975,6 +995,66 @@ test("fetchInputs finds the stored history among main's own history runs and wri
   const partial = verdictMain({ history: { 2: { stderr: 'HTTP 403: Forbidden' } } });
   assert.match(partial.stdout, /the pass history couldn't be read/);
   assert.equal(partial.written, null, 'a history that could not be read whole writes nothing');
+});
+
+// #13394 (4 Dec 2026): main's history listing since the named run held 2,500 runs; GitHub served pages 1 to 10 full and
+// page 11 empty, so every verdict and every seal step paid one call for nothing. The stand-in serves the list as GitHub
+// does, the newest 1,000 and no more: the read stops at page 10 and holds exactly the runs it held reading page 11.
+test("#13394: fetchInputs reads main history to GitHub's 1,000 runs and no page past them, the same runs as before", () => {
+  const runs = vRuns(1200);
+  const served = runs.slice(-1000);
+  const newest = runs.at(-1);
+  const scenario = vScenario({
+    runs,
+    downloads: { [`${newest.id}/${HISTORY_ARTIFACT}`]: { files: { [HISTORY_FILE]: storedFile(newest.run_number, served) } } },
+  });
+  scenario.api[1].most = 1000;
+  const gh = fakeGh(scenario);
+  try {
+    const got = readUnder(gh, vThisMain());
+    assert.deepEqual(got.problems, []);
+    const listed = got.calls.filter((a) => a[0] === 'api' && /\/actions\/workflows\//.test(a.at(-1))).map((a) => a.at(-1));
+    assert.equal(listed.length, 10, listed.join('\n'));
+    assert.match(listed.at(-1), /per_page=100&page=10$/);
+    // The history is every run GitHub serves, as an 11-page read held: the named run and the newest 1,000, all from the
+    // stored history, none downloaded.
+    assert.deepEqual(
+      Object.keys(got.shas)
+        .map(Number)
+        .sort((a, b) => a - b),
+      [0, ...served.map((r) => r.run_number)],
+    );
+    assert.deepEqual(Object.keys(got.entries).sort(), served.map((r) => String(r.id)).sort());
+    assert.equal(got.passedSince['J-a-01#1'], newest.run_number);
+    assert.match(got.lines.join('\n'), /1000 finished run\(s\) on main after run 0, from run 1200's stored history; downloaded 0/);
+  } finally {
+    gh.done();
+  }
+  // Under 1,000, a short page still ends the read, as before: 950 runs are 10 pages, the last one short.
+  const few = vRuns(950);
+  const gh2 = fakeGh(
+    vScenario({
+      runs: few,
+      downloads: { [`${few.at(-1).id}/${HISTORY_ARTIFACT}`]: { files: { [HISTORY_FILE]: storedFile(950, few) } } },
+    }),
+  );
+  try {
+    const got = readUnder(gh2, vThisMain());
+    assert.deepEqual(got.problems, []);
+    assert.equal(got.calls.filter((a) => a[0] === 'api' && /\/actions\/workflows\//.test(a.at(-1))).length, 10);
+    assert.equal(Object.keys(got.entries).length, 950);
+  } finally {
+    gh2.done();
+  }
+});
+
+test('#13349: the verdict on main reads its own run once, for the pass history and the set-aside list both', () => {
+  const v = verdictMain();
+  assert.equal(v.status, 0, v.stdout + v.stderr);
+  const own = v.calls.filter((a) => a[0] === 'api' && a.some((x) => String(x).endsWith(`/actions/runs/${v.current.id}`)));
+  assert.equal(own.length, 1);
+  // The set-aside list still reads this run's number and start from it (the stored history's own entry is this run).
+  assert.equal(v.written.run, v.current.run_number);
 });
 
 // The set-aside (OWNER 225, 227): a step that failed, then passed on its retry, on main, is set aside by the machine for
@@ -1446,6 +1526,10 @@ function cli({ ref, target, priorIncomplete = false, state = 'unexpected' }) {
   const env = { ...process.env, GITHUB_STEP_SUMMARY: '' };
   delete env.GITHUB_REF;
   delete env.JOURNEYS_TARGET;
+  // Run on a beta/ pull request, CI's own GITHUB_EVENT_NAME and GITHUB_HEAD_REF would put this CLI in the beta lane, and
+  // the red it must show would be excused (#10875's Doctrine gates, 25 Nov): the test sets the run it means.
+  delete env.GITHUB_EVENT_NAME;
+  delete env.GITHUB_HEAD_REF;
   if (ref) env.GITHUB_REF = ref;
   return spawnSync(process.execPath, args, { cwd: ROOT, env, encoding: 'utf8' }).status;
 }
@@ -1688,6 +1772,34 @@ test('green: a test with no step title that never passed on main stays out until
   );
 });
 
+test('red: a test with no step title keeps its pass on main when its file is renamed within its journey (#11102)', () => {
+  const moved = 'J-a-01-custodial.pw.mjs';
+  const kMoved = testKey(moved, KEEP);
+  assert.equal(testOfKey(kMoved), testOfKey(k(KEEP)), 'the same journey and title, whatever the file');
+  assert.notEqual(testOfKey(k(KEEP)), testOfKey(k(UNBUILT)));
+  const now = (status) => readReport(report(ok('J-a-01 #1'), spec(KEEP, status, moved)));
+  // Passed in the named run under the old file name.
+  const named2 = readReport(report(ok('J-a-01 #1'), ok(KEEP)));
+  for (const status of ['unexpected', 'skipped']) {
+    const v = judge({ newest: now(status), named: named2, baseline, money });
+    assert.deepEqual(
+      v.red.map((r) => [r.step, r.why]),
+      [[kMoved, `a test with no step title: passed on main in run 100, ${status === 'skipped' ? 'skipped' : 'failed'} now`]],
+    );
+  }
+  // Passed on main after the named run, under the old file name.
+  const passedSince = passesSince([[101, readReport(report(ok(KEEP)))]]);
+  assert.deepEqual(
+    run(report(ok('J-a-01 #1'), spec(KEEP, 'unexpected', moved)), { passedSince }).red.map((r) => r.why),
+    ['a test with no step title: passed on main in run 101, failed now'],
+  );
+  // Passing under its new name is green; another journey's same title is not carried.
+  assert.deepEqual(judge({ newest: now('expected'), named: named2, baseline, money }).red, []);
+  const other = readReport({ suites: [{ file: 'J-b-02.pw.mjs', specs: [spec('setup: the venue', 'expected', 'J-b-02.pw.mjs')] }] });
+  const mine = readReport(report(ok('J-a-01 #1'), spec('setup: the venue', 'unexpected', moved)));
+  assert.deepEqual(judge({ newest: mine, named: other, baseline, money }).red, []);
+});
+
 test("a step's rule is unchanged by the tests beside it", () => {
   const withTests = (...specs) => run(report(...specs, ok(KEEP), bad(UNBUILT)));
   assert.deepEqual(withTests(ok('J-a-01 #1'), bad('J-a-01 #2'), bad('J-a-02 #1'), ok('J-a-03 #1')).red, []);
@@ -1921,4 +2033,419 @@ test("#10704: the verdict's own run lists hidden-screen steps in notOnBeta, apar
   assert.match(broken.out.betaUnread, /no dist|Command failed/);
   assert.match(broken.stdout, /On a screen the hosted beta hides: unknown/);
   assert.match(broken.stdout, /no step of this run is known to be on the beta/);
+});
+
+// The beta lane (project-state decision PRs #4060 and #4061): on a beta pull request's run, a red holds it only when it
+// is money, on the tester path, or an Order 1 step on a screen the beta shows; every other pull request, main's runs and
+// an unread beta rule judge every step as before.
+test('the beta lane: which pull requests are beta ones', () => {
+  assert.equal(BETA_GATE, 'lane');
+  assert.deepEqual([...TESTER_PATH].sort(), ['cex-spot', 'charts-desk', 'derivatives', 'home-ia', 'identity', 'portfolio', 'wallet']);
+  assert.equal(isBetaPull({ headRef: 'beta/home' }), true);
+  assert.equal(isBetaPull({ headRef: 'beta/home', headRepo: 'INTAFACED/intafaced', repo: 'INTAFACED/intafaced' }), true);
+  assert.equal(isBetaPull({ headRef: 'beta/home', headRepo: 'someone/fork', repo: 'INTAFACED/intafaced' }), false, 'a fork never');
+  for (const headRef of ['fix/beta/home', 'j/J-home-ia-01', 'main', '', undefined])
+    assert.equal(isBetaPull({ headRef }), false, String(headRef));
+});
+
+test('the beta lane: only a known non-money step off the tester path, and outside Order 1 or on a hidden screen', () => {
+  const beta = { steps: [{ step: 'J-o1-01#2', paths: ['/h'] }] };
+  const guard = {
+    'J-o2-01#1': false,
+    'J-o1-01#1': false,
+    'J-o1-01#2': false,
+    'J-identity-01#1': false,
+    'J-bank-05#1': true,
+    'J-x-01#1': false,
+  };
+  const modules = { 'J-o2-01': 'agents', 'J-o1-01': 'agents', 'J-identity-01': 'identity', 'J-bank-05': 'bank' };
+  const orders = { 'J-o2-01': 2, 'J-o1-01': 1, 'J-identity-01': 1, 'J-bank-05': 2 };
+  const lane = (over = {}) => betaLane({ beta, guard, modules, orders, ...over });
+  const off = (over) => Object.keys(guard).filter((k) => lane(over).has(k));
+  // J-o1-01#1: Order 1 on a screen the beta shows; J-identity-01: tester path; J-bank-05: money; J-x-01: unknown journey.
+  assert.deepEqual(off(), ['J-o2-01#1', 'J-o1-01#2']);
+  assert.equal(lane().has('J-o2-01#7'), false, 'a step the guard does not know is money');
+  assert.equal(
+    lane().has(testKey('J-o2-01.pw.mjs', 'starts: x')),
+    true,
+    'a test with no step title of an all-non-money journey off the path',
+  );
+  assert.equal(lane().has(testKey('J-o1-01.pw.mjs', 'starts: x')), false, 'one of an Order 1 journey gates');
+  assert.equal(lane().has(testKey('J-bank-05.pw.mjs', 'starts: x')), false, 'one of a money journey gates');
+  assert.deepEqual(off({ beta: { steps: [], unread: 'no dist' } }), [], 'an unread rule: everything gates');
+  assert.deepEqual(off({ beta: undefined }), []);
+  assert.deepEqual(off({ mode: 'full' }), [], "BETA_GATE 'full' switches it back");
+});
+
+test('the beta lane in judge: a non-money red it names is listed apart; a money red never is', () => {
+  const named = readReport(report(ok('J-a-01 #1'), ok('J-a-01 #2')));
+  const newest = readReport(report(bad('J-a-01 #1'), bad('J-a-01 #2')));
+  const money = { 'J-a-01#1': false, 'J-a-01#2': true };
+  const v = judge({ newest, named, baseline: { run: { number: 1 }, steps: [] }, money, offBeta: new Set(['J-a-01#1', 'J-a-01#2']) });
+  assert.deepEqual(
+    v.red.map((r) => r.step),
+    ['J-a-01#2'],
+    'the money step still gates, even if named',
+  );
+  assert.deepEqual(v.offBeta, [{ step: 'J-a-01#1', why: 'failing, not in the baseline', money: false }]);
+  const none = judge({ newest, named, baseline: { run: { number: 1 }, steps: [] }, money });
+  assert.deepEqual(
+    none.red.map((r) => r.step),
+    ['J-a-01#1', 'J-a-01#2'],
+    'without the lane both are red',
+  );
+});
+
+test('the beta lane, planted faults through the verdict itself: outside the beta holds nothing; money, tester path, Order 1 shown, other branches, main and an unread rule hold', () => {
+  const verdict = fileURLToPath(new URL('./journey-verdict.mjs', import.meta.url));
+  const journeys = [
+    { id: 'J-algo-dev-01', module: 'algo-dev', order: 2, steps: [{ n: 1, slices: ['AD-01'] }] },
+    { id: 'J-agents-01', module: 'agents', order: 1, steps: [{ n: 1, slices: ['AG-01'] }] },
+    { id: 'J-identity-01', module: 'identity', order: 1, steps: [{ n: 1, slices: ['ID-01'] }] },
+    ...bankSteps(1).map((j) => ({ ...j, order: 1 })),
+  ];
+  const slices = [
+    { id: 'AD-01', touches: ['customer: algo'] },
+    { id: 'AG-01', touches: ['customer: agents'] },
+    { id: 'ID-01', touches: ['customer: identity'] },
+    ...bankSlices,
+  ];
+  const hides =
+    "import { readFileSync } from 'node:fs'; const p = JSON.parse(readFileSync(0, 'utf8')); process.stdout.write(JSON.stringify({ hidden: p.filter((x) => x.startsWith('/hidden')) }));";
+  const step = (title, file, status, paths) => ({
+    title,
+    file,
+    tests: [{ status, annotations: [{ type: 'beta screens', description: JSON.stringify(paths) }] }],
+  });
+  const run = ({ fail, paths = ['/home'], rule = hides, branch = 'beta/home', event = 'pull_request', ref }) => {
+    const dir = mkdtempSync(join(tmpdir(), 'verdict-lane-'));
+    try {
+      mkdirSync(join(dir, 'docs/roadmap'), { recursive: true });
+      mkdirSync(join(dir, 'services/svc-bank'), { recursive: true });
+      mkdirSync(join(dir, 'history'));
+      writeFileSync(join(dir, 'docs/roadmap/journeys.json'), JSON.stringify(journeys));
+      writeFileSync(join(dir, 'docs/roadmap/slices.json'), JSON.stringify(slices));
+      writeFileSync(join(dir, 'services/svc-bank/package.json'), JSON.stringify(bankManifests.get('services/svc-bank')));
+      writeFileSync(join(dir, 'rule.mjs'), rule);
+      const f = (name, body) => (writeFileSync(join(dir, name), JSON.stringify(body)), join(dir, name));
+      const all = [
+        ['J-algo-dev-01 #1', 'J-algo-dev-01.pw.mjs'],
+        ['J-agents-01 #1', 'J-agents-01.pw.mjs'],
+        ['J-identity-01 #1', 'J-identity-01.pw.mjs'],
+        ['J-bank-05 #1', bankFile],
+      ];
+      const rep = (failing) => ({
+        suites: all.map(([title, file]) => ({
+          file,
+          specs: [step(title, file, title === failing ? 'unexpected' : 'expected', title === failing ? paths : ['/home'])],
+        })),
+      });
+      const env = { ...process.env, GITHUB_STEP_SUMMARY: '', GITHUB_EVENT_NAME: event, GITHUB_HEAD_REF: branch };
+      delete env.JOURNEYS_TARGET;
+      delete env.GITHUB_REF;
+      if (ref) env.GITHUB_REF = ref;
+      const args = [verdict, '--report', f('report.json', rep(fail)), '--named-report', f('named.json', rep(null))];
+      args.push('--history-dir', join(dir, 'history'), '--baseline', f('baseline.json', baseline1719));
+      args.push('--set-aside-out', join(dir, 'set-aside.json'), '--beta-rule', join(dir, 'rule.mjs'));
+      const r = spawnSync(process.execPath, args, { cwd: dir, env, encoding: 'utf8' });
+      return { ...r, out: JSON.parse(readFileSync(join(dir, 'set-aside.json'), 'utf8')) };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const outside = run({ fail: 'J-algo-dev-01 #1' });
+  assert.equal(outside.status, 0, `an Order 2 non-money step's red holds no beta pull request: ${outside.stdout}${outside.stderr}`);
+  assert.match(
+    outside.stdout,
+    /### Outside the beta's own journeys, not holding this beta pull request: 1\n\n[^\n]*\n\n- J-algo-dev-01#1: failing, not in the baseline$/m,
+    'still listed',
+  );
+  const hiddenO1 = run({ fail: 'J-agents-01 #1', paths: ['/hidden/room'] });
+  assert.equal(hiddenO1.status, 0, 'an Order 1 non-money step on a hidden screen holds nothing');
+  assert.deepEqual(hiddenO1.out.notOnBeta, [{ step: 'J-agents-01#1', paths: ['/hidden/room'] }], 'and is still not proven');
+  assert.equal(run({ fail: 'J-agents-01 #1' }).status, 1, 'an Order 1 step on a screen the beta shows blocks');
+  const tester = run({ fail: 'J-identity-01 #1', paths: ['/hidden/room'] });
+  assert.equal(tester.status, 1, 'a failing tester-path (sign-in) step blocks, even on a hidden screen');
+  assert.match(tester.stdout, /^- J-identity-01#1: failing, not in the baseline$/m);
+  const moneyShown = run({ fail: 'J-bank-05 #1' });
+  assert.equal(moneyShown.status, 1, 'a failing money step on a beta screen blocks');
+  assert.match(moneyShown.stdout, /^- J-bank-05#1 \(money\): failing, not in the baseline$/m);
+  assert.equal(run({ fail: 'J-bank-05 #1', paths: ['/hidden/room'] }).status, 1, 'a failing money step on a hidden screen blocks too');
+  const unread = run({ fail: 'J-algo-dev-01 #1', rule: "throw new Error('no dist');" });
+  assert.equal(unread.status, 1, 'an unread beta rule: everything gates as before');
+  assert.match(unread.out.betaUnread, /no dist|Command failed/);
+  assert.equal(run({ fail: 'J-algo-dev-01 #1', branch: 'fix/10883' }).status, 1, 'a pull request off a beta branch is judged as before');
+  assert.equal(run({ fail: 'J-algo-dev-01 #1', event: 'workflow_dispatch' }).status, 1, 'a run by hand is judged as before');
+  const main = run({ fail: 'J-algo-dev-01 #1', ref: 'refs/heads/main', event: 'push', branch: '' });
+  assert.equal(main.status, 1, "main's own run judges every step as before");
+  assert.deepEqual(
+    [main.out.notOnBeta, main.out.notProven],
+    [outside.out.notOnBeta, outside.out.notProven],
+    'what the proof count reads is the same with the lane and without it',
+  );
+});
+
+test("#11213: the proof count counts the beta's charts workbench once a beta check showed it working (project-state decision PR #4122)", () => {
+  const held = JSON.parse(readFileSync(new URL('./beta-proof-held.json', import.meta.url), 'utf8'));
+  const shown = JSON.parse(readFileSync(new URL('../../apps/customer/src/app/beta-screens.json', import.meta.url), 'utf8'));
+  // The beta serves the workbench at /charts/:symbol, which J-charts-desk-01 and J-charts-desk-07 open.
+  assert.ok(shown.rooms.includes('/charts/:symbol'));
+  // The owner's decision lets out /charts and /charts/:symbol, and only those: every other frozen room stays held.
+  assert.ok(!held.rooms.includes('/charts'), '/charts is still held off the proof count');
+  assert.ok(!held.rooms.includes('/charts/:symbol'), '/charts/:symbol is still held off the proof count');
+  assert.equal(held.rooms.length, 41);
+  assert.match(held.why, /project-state#4121/);
+});
+
+// ---- A pull request's own run against the proven list (judgeOwn; project-state #4385, decided 5 Dec 2026) ----
+const ownSpec = (title, status, file) => ({ title, file, tests: [{ status }] });
+const ownReport = (...specs) => readReport({ suites: [{ specs }] });
+const provenOf = (...steps) => ({ steps: new Set(steps), problem: null });
+
+test('judgeOwn: a proven step that fails, is skipped or is missing in the run is red; a step off the list is not', () => {
+  const money = { 'J-a-01#1': false, 'J-a-01#2': false, 'J-a-01#3': false, 'J-b-01#1': false };
+  const proven = provenOf('J-a-01#1', 'J-a-01#2', 'J-b-01#1');
+  const all = (over = {}) =>
+    ownReport(
+      ownSpec('J-a-01 #1', over['J-a-01#1'] ?? 'expected', 'J-a-01.pw.mjs'),
+      ownSpec('J-a-01 #2', over['J-a-01#2'] ?? 'expected', 'J-a-01-part.pw.mjs'),
+      ownSpec('J-a-01 #3', over['J-a-01#3'] ?? 'unexpected', 'J-a-01.pw.mjs'),
+      ownSpec('J-b-01 #1', over['J-b-01#1'] ?? 'expected', 'J-b-01.pw.mjs'),
+    );
+  // Known good: only J-a-01 #3, off the list and not money, fails.
+  const good = judgeOwn({ newest: all(), proven, money, listed: Object.keys(money) });
+  assert.deepEqual(good.red, [], 'a failing step off the proven list holds nothing');
+  // Planted faults: a proven step failing, skipped, or gone from a full run.
+  assert.deepEqual(
+    judgeOwn({ newest: all({ 'J-a-01#1': 'unexpected' }), proven, money }).red.map((r) => [r.step, r.why, r.own]),
+    [['J-a-01#1', 'proven on main, failing in this run', true]],
+  );
+  assert.deepEqual(
+    judgeOwn({ newest: all({ 'J-b-01#1': 'skipped' }), proven, money }).red.map((r) => [r.step, r.why]),
+    [['J-b-01#1', 'proven on main, skipped in this run']],
+  );
+  const noB = ownReport(ownSpec('J-a-01 #1', 'expected', 'J-a-01.pw.mjs'), ownSpec('J-a-01 #2', 'expected', 'J-a-01-part.pw.mjs'));
+  assert.deepEqual(
+    judgeOwn({ newest: noB, proven, money, listed: Object.keys(money) }).red.map((r) => [r.step, r.why]),
+    [['J-b-01#1', 'proven on main, missing in this run']],
+    'a full run must hold every proven step',
+  );
+  // A targeted run: only the proven steps of the journeys it ran, every file of each (journey-touch.mjs withSiblings).
+  assert.deepEqual(judgeOwn({ newest: noB, proven, money, target: new Set(['J-a-01.pw.mjs', 'J-a-01-part.pw.mjs']) }).red, []);
+  const onlyA = ownReport(ownSpec('J-a-01 #1', 'expected', 'J-a-01.pw.mjs'));
+  assert.deepEqual(
+    judgeOwn({ newest: onlyA, proven, money, target: new Set(['J-a-01.pw.mjs', 'J-a-01-part.pw.mjs']) }).red.map((r) => r.step),
+    ['J-a-01#2'],
+    "a proven step of a journey the run ran, in a file of it that didn't run, is missing",
+  );
+  // Retired: off the journey list and gone from the run. Still listed and gone: red.
+  const listed = ['J-a-01#1', 'J-a-01#2', 'J-a-01#3'];
+  const retired = judgeOwn({ newest: noB, proven, money, listed });
+  assert.deepEqual([retired.red, retired.retired], [[], ['J-b-01#1']]);
+  // A failing step is red whatever the list of retired steps says.
+  assert.deepEqual(
+    judgeOwn({ newest: all({ 'J-b-01#1': 'unexpected' }), proven, money, listed }).red.map((r) => r.step),
+    ['J-b-01#1'],
+  );
+});
+
+test("judgeOwn: main's pass history is not read, so a step main once passed and the list doesn't hold is not this run's red", () => {
+  // The red the old rule landed on pull requests: an `unbuilt` step that passed in a run on main since the baseline's.
+  const money = { 'J-a-01#1': false, 'J-a-01#2': false };
+  const baseline = { run: { number: 100, id: 1 }, steps: [{ step: 'J-a-01#2', state: 'unbuilt', money: false }] };
+  const newest = ownReport(ownSpec('J-a-01 #1', 'expected', 'J-a-01.pw.mjs'), ownSpec('J-a-01 #2', 'unexpected', 'J-a-01.pw.mjs'));
+  const named = ownReport(ownSpec('J-a-01 #1', 'expected', 'J-a-01.pw.mjs'), ownSpec('J-a-01 #2', 'unexpected', 'J-a-01.pw.mjs'));
+  const old = judge({ newest, named, baseline, money, passedSince: { 'J-a-01#2': 105 } });
+  assert.deepEqual(
+    old.red.map((r) => r.step),
+    ['J-a-01#2'],
+    "main's runs keep the old rule",
+  );
+  assert.deepEqual(judgeOwn({ newest, proven: provenOf('J-a-01#1'), money, baseline }).red, [], 'a pull request is judged on the list');
+  assert.deepEqual(
+    judgeOwn({ newest, proven: provenOf('J-a-01#1', 'J-a-01#2'), money, baseline }).red.map((r) => r.step),
+    ['J-a-01#2'],
+    'once proven, its failure is red',
+  );
+});
+
+test('judgeOwn: money steps keep their rules off the list; an unreadable list, and a test proving part of a proven step, are red', () => {
+  const money = { 'J-bank-05#1': true, 'J-bank-05#2': true, 'J-a-01#1': false };
+  const fail = (title, file = 'J-bank-05.pw.mjs') => ownSpec(title, 'unexpected', file);
+  const none = provenOf('J-a-01#1');
+  // Each run below is targeted at the files it holds, so J-a-01 #1 is held to it only where J-a-01 ran.
+  const t = (...files) => new Set(files.length ? files : ['J-bank-05.pw.mjs']);
+  // A money step failing, not in the baseline: red, though it is off the list.
+  assert.deepEqual(
+    judgeOwn({ newest: ownReport(fail('J-bank-05 #1')), proven: none, money, baseline: { steps: [] }, target: t() }).red.map((r) => [
+      r.step,
+      r.money,
+      r.why,
+    ]),
+    [['J-bank-05#1', true, 'failing, not in the baseline']],
+  );
+  // Listed unbuilt as money: not red (no pass history is read, so nothing says it was built).
+  const unbuilt = { steps: [{ step: 'J-bank-05#1', state: 'unbuilt', money: true }] };
+  assert.deepEqual(judgeOwn({ newest: ownReport(fail('J-bank-05 #1')), proven: none, money, baseline: unbuilt, target: t() }).red, []);
+  // An entry whose money flag the rule disagrees with: red and marked, so the seal reads the head's own rule.
+  const off = { steps: [{ step: 'J-bank-05#1', state: 'unbuilt', money: false }] };
+  const mis = judgeOwn({ newest: ownReport(fail('J-bank-05 #1')), proven: none, money, baseline: off, target: t() }).red;
+  assert.deepEqual([mis.map((r) => r.step), mis[0].mismatch, mis[0].money], [['J-bank-05#1'], true, true]);
+  // The beta lane never sets a money red apart.
+  const lane = { on: true, has: () => true };
+  const v = judgeOwn({ newest: ownReport(fail('J-bank-05 #1')), proven: none, money, baseline: { steps: [] }, offBeta: lane, target: t() });
+  assert.deepEqual([v.red.length, v.offBeta.length], [1, 0]);
+  // A non-money proven step's red, on a beta pull request the lane calls outside, is listed apart.
+  const nm = judgeOwn({ newest: ownReport(fail('J-a-01 #1', 'J-a-01.pw.mjs')), proven: none, money, offBeta: lane });
+  assert.deepEqual([nm.red.length, nm.offBeta.map((r) => r.step)], [0, ['J-a-01#1']]);
+  // An unreadable list: red, never green.
+  const blind = judgeOwn({ newest: ownReport(), proven: { steps: new Set(), problem: 'gone' }, money });
+  assert.deepEqual(
+    blind.red.map((r) => r.step),
+    ['(input)'],
+  );
+  assert.equal(judgeOwn({ newest: ownReport(), proven: null, money }).red.length, 1);
+  // A step the pull request's own rule makes money (headMoney) is money here, the stricter of the two rules: its failure
+  // off the list and not in the baseline is red, and the beta lane never sets it apart.
+  const a1 = ownReport(fail('J-a-01 #1', 'J-a-01.pw.mjs'));
+  const aT = t('J-a-01.pw.mjs');
+  assert.deepEqual(judgeOwn({ newest: a1, proven: provenOf('J-z-01#1'), money, baseline: { steps: [] }, target: aT }).red, []);
+  assert.deepEqual(
+    judgeOwn({
+      newest: a1,
+      proven: provenOf('J-z-01#1'),
+      money,
+      baseline: { steps: [] },
+      target: aT,
+      headMoney: { 'J-a-01#1': true },
+    }).red.map((r) => [r.step, r.money]),
+    [['J-a-01#1', true]],
+  );
+  const heldApart = judgeOwn({ newest: a1, proven: none, money, target: aT, offBeta: lane, headMoney: { 'J-a-01#1': true } });
+  assert.deepEqual([heldApart.red.map((r) => r.step), heldApart.offBeta], [['J-a-01#1'], []]);
+  // A baseline entry calling a step money that main's rule calls not money: the mismatch stays red, marked for the seal.
+  const flagged = judgeOwn({
+    newest: a1,
+    proven: provenOf('J-z-01#1'),
+    money,
+    baseline: { steps: [{ step: 'J-a-01#1', state: 'unbuilt', money: true }] },
+    target: aT,
+  }).red;
+  assert.deepEqual(
+    flagged.map((r) => [r.step, r.mismatch]),
+    [['J-a-01#1', true]],
+  );
+  // Each red names its kind, for the seal's inherited match.
+  assert.deepEqual(
+    judgeOwn({ newest: a1, proven: none, money, target: aT }).red.map((r) => r.kind),
+    ['failed'],
+  );
+  assert.equal(journeyOfFile('J-wallet-04-security-lock.pw.mjs'), 'J-wallet-04');
+});
+
+test('readProven and provenFile: the list is whole and well formed, or a problem; the writer writes nothing from a bad count', () => {
+  assert.equal(readProven('{"steps":["J-a-01#1","J-b-01#2"],"count":2}').problem, null);
+  for (const [text, why] of [
+    ['nope', /not JSON/],
+    ['{}', /no list/],
+    ['{"steps":[]}', /no list/],
+    ['{"steps":["J-a-01 #1"]}', /not a step id/],
+    ['{"steps":["J-a-01#1","J-a-01#1"]}', /more than once/],
+    ['{"steps":["J-a-01#1"],"count":2}', /count 2/],
+  ])
+    assert.match(readProven(text).problem, why, text);
+  const got = provenFile({ proven: 3, provenSteps: ['J-b-01 #2', 'J-a-01#10', 'J-a-01#2'], run: 18645, run_sha: 'a'.repeat(40) });
+  assert.equal(got.problem, undefined);
+  assert.deepEqual(got.steps, ['J-a-01#2', 'J-a-01#10', 'J-b-01#2']);
+  assert.deepEqual(readProven(got.text).steps, new Set(got.steps));
+  for (const bad of [
+    null,
+    { problem: 'no run' },
+    { provenSteps: null },
+    { proven: 1, provenSteps: [] },
+    { proven: 3, provenSteps: ['J-a-01#1'] },
+  ])
+    assert.ok(provenFile(bad).problem, JSON.stringify(bad));
+  // The committed list reads whole.
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const here = provenAt(root);
+  assert.equal(here.problem, null, `${PROVEN_PATH}: ${here.problem}`);
+  assert.ok(here.steps.size > 0);
+});
+
+test('planted through the verdict itself: a pull request run red only on a proven step, with no named run and no pass history', () => {
+  const verdict = fileURLToPath(new URL('./journey-verdict.mjs', import.meta.url));
+  const journeys = [
+    {
+      id: 'J-a-01',
+      module: 'agents',
+      order: 2,
+      steps: [
+        { n: 1, slices: ['AG-01'] },
+        { n: 2, slices: ['AG-01'] },
+      ],
+    },
+  ];
+  const go = ({ fail = null, list = { steps: ['J-a-01#1'] }, fetch = false } = {}) => {
+    const dir = mkdtempSync(join(tmpdir(), 'verdict-own-'));
+    try {
+      mkdirSync(join(dir, 'docs/roadmap'), { recursive: true });
+      mkdirSync(join(dir, 'tooling/ci'), { recursive: true });
+      writeFileSync(join(dir, 'docs/roadmap/journeys.json'), JSON.stringify(journeys));
+      writeFileSync(join(dir, 'docs/roadmap/slices.json'), JSON.stringify([{ id: 'AG-01', touches: ['customer: agents'] }]));
+      if (list) writeFileSync(join(dir, PROVEN_PATH), JSON.stringify(list));
+      const rep = {
+        suites: [
+          {
+            file: 'J-a-01.pw.mjs',
+            specs: ['J-a-01 #1', 'J-a-01 #2'].map((t) =>
+              ownSpec(t, t === fail || t === 'J-a-01 #2' ? 'unexpected' : 'expected', 'J-a-01.pw.mjs'),
+            ),
+          },
+        ],
+      };
+      writeFileSync(join(dir, 'report.json'), JSON.stringify(rep));
+      writeFileSync(join(dir, 'baseline.json'), JSON.stringify(baseline1719));
+      // With --fetch, as CI runs it: off main, so no call to GitHub is made (a bad token and a repository that is not
+      // there would turn any into a red input).
+      const env = {
+        ...process.env,
+        GITHUB_STEP_SUMMARY: '',
+        GITHUB_REF: 'refs/pull/1/merge',
+        GITHUB_EVENT_NAME: 'pull_request',
+        GITHUB_REPOSITORY: 'nobody/nothing',
+        GITHUB_RUN_ID: '1',
+        GH_TOKEN: 'not-a-token',
+      };
+      delete env.JOURNEYS_TARGET;
+      const how = fetch ? ['--fetch', '--set-aside-out', join(dir, 'set-aside.json')] : ['--own'];
+      return spawnSync(
+        process.execPath,
+        [verdict, ...how, '--report', join(dir, 'report.json'), '--baseline', join(dir, 'baseline.json')],
+        {
+          cwd: dir,
+          env,
+          encoding: 'utf8',
+        },
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const good = go();
+  assert.equal(
+    good.status,
+    0,
+    `known good: only a step off the list fails, and no named run or history is asked for: ${good.stdout}${good.stderr}`,
+  );
+  assert.match(good.stdout, /Verdict on this run's own report, against the proven list/);
+  const broke = go({ fail: 'J-a-01 #1' });
+  assert.equal(broke.status, 1, 'planted: the proven step fails');
+  assert.match(broke.stdout, /J-a-01#1: proven on main, failing in this run/);
+  const ci = go({ fetch: true });
+  assert.equal(ci.status, 0, `CI's own form, off main, reads nothing of main's: ${ci.stdout}${ci.stderr}`);
+  assert.equal(go({ fetch: true, fail: 'J-a-01 #1' }).status, 1, "CI's own form: the planted break is red");
+  const blind = go({ list: null });
+  assert.equal(blind.status, 1, 'no list: red');
+  assert.match(blind.stdout, /the proven list couldn't be read/);
 });

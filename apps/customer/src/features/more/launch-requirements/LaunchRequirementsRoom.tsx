@@ -31,7 +31,7 @@ export function LaunchRequirementsRoom({ paper }: { paper: boolean }) {
         title={routes.t('launchRequirements')}
         description={t('scope')}
         state={{ kind: 'ready' }}
-        meta={
+        section={
           <Tabs
             label={depth.t('sections')}
             current={preservePaperHref('/launch/requirements', paper)}

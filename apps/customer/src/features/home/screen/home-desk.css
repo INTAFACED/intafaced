@@ -1,0 +1,158 @@
+/*
+ * Simple Home's one layout, "Desk": the trading desk's grammar. Each part is
+ * a flat panel with a hairline edge, tight padding and tight gaps; the total is a compact account panel with its four
+ * keys in an even 2×2 grid. On a computer three docked columns: the account panel at the start, the centre (the
+ * markets, then the open positions and orders and the recent activity) in the middle, the rail's panels at the end, so
+ * no column ends far above its neighbours. On a laptop two: the account panel over the rail at the start, the centre
+ * beside them. On a phone one column, in the rail's order (command.css). Role tokens only, dark only.
+ */
+.hm .lt-page-grid.hm-desk {
+  gap: 0.5rem;
+}
+.hm .lt-page-grid.hm-desk > .lt-page-col {
+  gap: 0.5rem;
+}
+.hm .lt-page-grid.hm-desk .hm-hero,
+.hm .lt-page-grid.hm-desk .hm-markets,
+.hm .lt-page-grid.hm-desk .hm-rail-sec {
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--lit-line);
+  border-radius: var(--lit-radius-tile);
+  background: var(--lit-solid-bg);
+  box-shadow: none;
+}
+.hm .lt-page-grid.hm-desk :is(.hm-hero, .hm-markets, .hm-rail-sec)::before {
+  content: none;
+}
+.hm .lt-page-grid.hm-desk .hm-rail-head > a {
+  flex: none;
+  white-space: nowrap;
+}
+.hm .lt-page-grid.hm-desk .hm-rail-sec + .hm-rail-sec {
+  border-block-start: 1px solid var(--lit-line);
+}
+/* The desk's panel heads: the title and its door on one line, then the panel's rows. */
+.hm .lt-page-grid.hm-desk .hm-rail-head {
+  align-items: center;
+  min-block-size: var(--lit-control-h);
+}
+/* Spendable now and its parts as the desk's label and value rows: the part's name at the start, its amount at the end,
+   where it was read under them. */
+.hm .lt-page-grid.hm-desk .hm-spendable [data-testid='spendable-total'] {
+  font-family: var(--lit-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--lit-type-heading-size);
+  line-height: var(--lit-type-heading-line);
+}
+.hm .lt-page-grid.hm-desk .hm-spendable ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hm .lt-page-grid.hm-desk .hm-spendable [data-spendable] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 0.75rem;
+  min-block-size: var(--lit-row-h);
+  padding-block: 0.5rem;
+  border-block-start: 1px solid var(--lit-line);
+}
+.hm .lt-page-grid.hm-desk .hm-spendable [data-spendable] > [data-part-name] {
+  color: var(--lit-text-2);
+}
+.hm .lt-page-grid.hm-desk .hm-spendable [data-spendable] > :is([data-part-amount], [data-part-name] + .lt-hint) {
+  justify-self: end;
+  font-family: var(--lit-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.hm .lt-page-grid.hm-desk .hm-spendable [data-spendable] > [data-part-source] {
+  grid-column: 1 / -1;
+  font-size: var(--lit-type-label-size);
+}
+.hm .lt-page-grid.hm-desk .hm-spendable [data-testid='locked-in-trades'] > p:first-of-type {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 0.75rem;
+}
+.hm .lt-page-grid.hm-desk .hm-spendable [data-locked-amount] {
+  font-family: var(--lit-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.hm .lt-page-grid.hm-desk .hm-hero {
+  gap: 0.75rem;
+}
+.hm .lt-page-grid.hm-desk .hm-hero [data-slot='hero-number'] {
+  font-size: min(clamp(2.25rem, 3vw, 3rem), 14cqi);
+}
+.hm .lt-page-grid.hm-desk .hm-chart {
+  block-size: clamp(8rem, 11vw, 10rem);
+}
+.hm .lt-page-grid.hm-desk .hm-hero .lt-action-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: row;
+  gap: 0.5rem;
+}
+/* The 2×2 keys keep their icon beside the word at every width: two keys a row leave room for both. */
+.hm .lt-page-grid.hm-desk .hm-hero .lt-action {
+  flex-direction: row;
+  gap: 0.5rem;
+  font-size: var(--lit-type-label-size);
+  block-size: var(--lit-control-h);
+  padding-block: 0;
+  padding-inline: 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--lit-radius-control);
+}
+.hm .lt-page-grid.hm-desk .hm-hero .lt-action:not([data-primary]) {
+  border-color: var(--lit-line-strong);
+}
+.hm .lt-page-grid.hm-desk .hm-markets > .lt-panel-head {
+  padding-inline: 0;
+}
+.hm .lt-page-grid.hm-desk .hm-rail-foot {
+  padding-block: 0.25rem;
+}
+@container lt-page (min-width: 64rem) {
+  /* The band, then one row the columns start on, then the rest: a column taller than its neighbours grows the last row,
+     never the gap under the account panel. */
+  .hm .lt-page-grid.hm-desk {
+    grid-template-columns: minmax(19rem, 23rem) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    align-items: start;
+  }
+  .hm .lt-page-grid.hm-desk > .hm-main {
+    display: contents;
+  }
+  .hm .lt-page-grid.hm-desk .hm-hero {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .hm .lt-page-grid.hm-desk .hm-centre {
+    display: grid;
+    align-content: start;
+    gap: 0.5rem;
+    min-inline-size: 0;
+    grid-column: 2;
+    grid-row: 2 / span 2;
+  }
+  .hm .lt-page-grid.hm-desk > .hm-side {
+    grid-column: 1;
+    grid-row: 3;
+  }
+}
+@container lt-page (min-width: 80rem) {
+  .hm .lt-page-grid.hm-desk {
+    grid-template-columns: minmax(19rem, 23rem) minmax(0, 1fr) minmax(20rem, 24rem);
+  }
+  .hm .lt-page-grid.hm-desk .hm-centre {
+    grid-row: 2;
+  }
+  .hm .lt-page-grid.hm-desk > .hm-side {
+    grid-column: 3;
+    grid-row: 2;
+  }
+}

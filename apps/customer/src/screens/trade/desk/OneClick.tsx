@@ -13,6 +13,7 @@
  */
 import { useRef, useState } from 'react';
 import type { Order } from '../../../features/trade/trade-api';
+import type { ActionResult } from '../../../features/trade/venue/VenueKit';
 import { fitsPlaces } from '../../../features/account/trading-settings';
 import { useDataEnv } from '../../../data/hooks';
 import { useDeskApi } from './data';
@@ -25,6 +26,7 @@ import { flowCopy } from './order-flow-copy';
 import { placesOf } from './text';
 import type { Preferences } from '../../../shared/preferences';
 import { dayTime } from './time';
+import { useBalance, useDeskView } from '../futures/desk-view';
 
 type Zone = Preferences['timeZone'];
 
@@ -159,6 +161,8 @@ export function OneClickBar({
   onCloseAll: (amount: string, price: string) => void;
 }) {
   const { t } = flowCopy.useCopy();
+  const balance = useBalance();
+  const { hideBalances } = useDeskView();
   const amountPlaces = placesOf(market.lotSize);
   const canClose = market.open && free !== null && free !== '' && bestBid !== null;
   return (
@@ -189,14 +193,14 @@ export function OneClickBar({
         tone="secondary"
         size="sm"
         data-testid="of-close-all"
-        data-amount={free ?? ''}
+        data-amount={hideBalances ? undefined : (free ?? '')}
         data-price={bestBid ?? ''}
         disabled={!canClose}
         onClick={() => free && bestBid && onCloseAll(free, bestBid)}
       >
         {canClose && free && bestBid
           ? t('Close all', {
-              amount: fmtAmount(free, { places: amountPlaces }),
+              amount: balance(fmtAmount(free, { places: amountPlaces })),
               asset: market.base,
               price: fmtPrice(bestBid, market.tickSize),
             })
@@ -210,6 +214,12 @@ export function OneClickBar({
 type CancelState = 'idle' | 'busy' | 'done' | 'uncertain' | 'refused';
 /** What one cancel request came to: done, refused, or an answer we couldn't read (never retried). */
 export type CancelOutcome = 'done' | 'uncertain' | 'refused';
+
+/** What one signed venue cancel came to, as one-click cancel reports it: a doubtful answer is never retried. */
+export function cancelOutcome(answer: ActionResult): CancelOutcome {
+  if (answer.kind === 'outcome') return answer.outcome.accepted ? 'done' : 'refused';
+  return answer.kind === 'unknown' ? 'uncertain' : 'refused';
+}
 
 /** One of my working orders on a ladder row, as the cancel review names it. */
 export interface CancelRow {
@@ -278,7 +288,7 @@ export function RowCancelView<O extends CancelRow>({
         data-state={state}
         disabled={state === 'busy'}
         aria-label={t(orders.length === 1 ? 'Cancel mine at one' : 'Cancel mine at many', {
-          n: orders.length,
+          count: orders.length,
           price: fmtPrice(orders[0]?.price ?? '', market.tickSize),
         })}
         onClick={() => (instant ? void cancel() : setAsking(true))}
@@ -294,7 +304,7 @@ export function RowCancelView<O extends CancelRow>({
         <Sheet
           open
           role="alertdialog"
-          title={t(orders.length === 1 ? 'Cancel review title one' : 'Cancel review title many', { n: orders.length })}
+          title={t(orders.length === 1 ? 'Cancel review title one' : 'Cancel review title many', { count: orders.length })}
           description={t('Cancel review intro')}
           testId="of-cancel-review"
           onClose={() => {
@@ -306,7 +316,7 @@ export function RowCancelView<O extends CancelRow>({
                 {t('Keep orders')}
               </Button>
               <Button busy={state === 'busy'} tone="primary" size="md" onClick={() => void cancel()}>
-                {t(orders.length === 1 ? 'Cancel review confirm one' : 'Cancel review confirm many', { n: orders.length })}
+                {t(orders.length === 1 ? 'Cancel review confirm one' : 'Cancel review confirm many', { count: orders.length })}
               </Button>
             </>
           }

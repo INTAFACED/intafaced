@@ -226,6 +226,17 @@ describe('a file the scanner could not judge', () => {
     );
   });
 
+  it('does not substitute different same-length bytes on a held upload retry', async () => {
+    const { support, customer, scanner, ticketId } = await desk('unknown');
+    await expect(attach(support, ticketId, 1)).rejects.toMatchObject({ code: 'support.attachment_scan_unknown' });
+    scanner.verdict = 'clean';
+    await expect(attach(support, ticketId, 1, Buffer.from('world').toString('base64'))).rejects.toMatchObject({
+      code: 'support.attachment_body_invalid',
+    });
+    const saved = await attach(support, ticketId, 1);
+    await expect(customer.attachmentDownload({ attachmentId: saved.id })).resolves.toMatchObject({ bodyBase64: BODY });
+  });
+
   it('a late answer cannot turn a blocked file clean', async () => {
     const { support, ticketId } = await desk('infected');
     await refusal(attach(support, ticketId, 1));

@@ -1,19 +1,12 @@
 // World: book, restart, stack
 import { test, expect } from './journey.mjs';
-import { openDesk, openOrders, signIn } from './desk.mjs';
-import {
-  api,
-  DEVICE_KEY,
-  EDGE,
-  fund,
-  journeyState,
-  mailedCodes,
-  ORIGIN,
-  signOutBrowser,
-  signUpInBrowser,
-  testPerson,
-  tool,
-} from './stack.mjs';
+import { openDesk, signIn } from './desk.mjs';
+import { CHAIN_ID, connectWhenAsked, testChain } from './dex.mjs';
+import { installTestWallet, testWalletKey } from './test-wallet.mjs';
+import { venueRecord } from './venue.mjs';
+import { venueOff, venueOn } from './venue-reads.mjs';
+import { aboutYou, reachAboutYou, sheetRefusal } from './way-in.mjs';
+import { api, DEVICE_KEY, EDGE, journeyState, ORIGIN, signOutBrowser, signUpInBrowser, testPerson, tool } from './stack.mjs';
 
 // J-identity-22, in the running app (docs/roadmap/journeys.json): the app lets nobody in until the country list is set.
 // Starts on the TEST stack with identity's blocked-countries list set; every person here is a TEST person. #1 restarts
@@ -25,18 +18,38 @@ const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 
 test.describe.configure({ mode: 'default' });
 
+/** The launch desk's TEST market on the person's own venue account (the stack's TEST venue lists BTC/USDC). */
+const VENUE_SYMBOL = 'BTC/USDC';
+
+// The launch desk is the person's own venue account: the user-venue door is on for this file and put back off after it,
+// as every other journey expects it.
+test.beforeAll(() => venueOn());
+test.afterAll(() => venueOff());
+
 /**
  * Identity restarted on one blocked-countries list (`LOCAL_STACK_IDENTITY_SCREENING`, tooling/scripts/local-stack-services/
- * identity.mjs): `unset` (no list), `rows` (the TEST copy of Hyperliquid's list), or `null` for the stack's own list. With
+ * identity.mjs): `unset` (no list), `rows` (the TEST copy of Hyperliquid's list), `only` (the given list alone, without
+ * the rows a dev stack adds to it), or `null` for the stack's own list. With
  * `list`, identity takes that TEST list from this caller's environment for the restart, as the stack passes any caller's
  * list through. This process's environment is put back as it was.
  */
 function identityList(mode, list) {
-  const keys = ['LOCAL_STACK_IDENTITY_SCREENING', 'INTAFACED_SANCTIONS_REGIONS', 'INTAFACED_SANCTIONS_LIST_SOURCE'];
+  const keys = [
+    'LOCAL_STACK_IDENTITY_SCREENING',
+    'INTAFACED_SANCTIONS_REGIONS',
+    'INTAFACED_SANCTIONS_LIST_SOURCE',
+    'LOCAL_STACK_IDENTITY_SANCTIONS_LIST',
+  ];
   const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   if (mode === null) delete process.env.LOCAL_STACK_IDENTITY_SCREENING;
   else process.env.LOCAL_STACK_IDENTITY_SCREENING = mode;
-  if (list) Object.assign(process.env, { INTAFACED_SANCTIONS_REGIONS: list.regions, INTAFACED_SANCTIONS_LIST_SOURCE: list.source });
+  // With `list` the names the trading checks screen are blank too, so an account made then has not passed them.
+  if (list)
+    Object.assign(process.env, {
+      INTAFACED_SANCTIONS_REGIONS: list.regions,
+      INTAFACED_SANCTIONS_LIST_SOURCE: list.source,
+      LOCAL_STACK_IDENTITY_SANCTIONS_LIST: 'off',
+    });
   try {
     tool('local-test-stack.mjs', 'restart', 'identity');
   } finally {
@@ -91,25 +104,18 @@ test(`${J} #1 with the blocked-countries list switched off for one restart, sign
   await signOutBrowser(page.context());
   const newcomer = testPerson('jn');
 
+  // A newcomer on "About you" when the list goes blank. (After it, the sheet's first screen refuses them already.)
+  await reachAboutYou(page, newcomer);
+
   identityList('unset');
   try {
-    // Sign-up: refused on the page with the reason and its code; the code step never opens and nothing is mailed.
-    await page.goto('/register');
-    await page.getByRole('radio', { name: 'Email', exact: true }).check();
-    await page.getByLabel('Email address', { exact: true }).fill(newcomer.email);
-    await page.getByLabel('Handle', { exact: true }).fill(newcomer.handle);
-    await page.getByLabel('Password', { exact: true }).fill(newcomer.password);
-    await page.getByRole('combobox', { name: 'Country you live in', exact: true }).selectOption('DE');
-    await page.getByRole('radio', { name: 'No, I am not a US person', exact: true }).check();
-    await page.getByLabel('Date of birth', { exact: true }).fill('1990-05-01');
-    await page.getByRole('button', { name: 'Create account', exact: true }).click();
-    const refusedUp = page.getByRole('alert');
-    await expect(refusedUp).toContainText('Sign-up is paused: the blocked-countries list is not set. Nothing was created.', {
+    // Sign-up: refused on "About you" with the reason and its code, and no account is made.
+    await aboutYou(page, newcomer);
+    await expect(sheetRefusal(page)).toContainText('Sign-up is paused: the blocked-countries list is not set. Nothing was created.', {
       timeout: 15_000,
     });
-    await expect(refusedUp.locator('small')).toHaveText('identity.screening_unset');
-    await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toHaveCount(0);
-    expect(mailedCodes(newcomer.email)).toEqual([]);
+    await expect(sheetRefusal(page).locator('small')).toHaveText('Reference · identity.screening_unset');
+    await expect(page.getByRole('dialog', { name: 'About you', exact: true })).toBeVisible();
 
     // Sign-in: the known person's right password is refused by identity with the same typed reason, and no session opens.
     const answer = await signInAnswer(known);
@@ -150,7 +156,7 @@ test(`${J} #2 with the TEST list back, a person whose account was made before th
   test.setTimeout(480_000);
   // A Cuba resident signs up while identity's list does not yet list Cuba.
   const cuban = testPerson('jc');
-  identityList(null, BEFORE_CUBA);
+  identityList('only', BEFORE_CUBA);
   try {
     await signUpInBrowser(page, cuban, { country: 'CU' });
     await signOutBrowser(page.context());
@@ -187,26 +193,44 @@ test(`${J} #2 with the TEST list back, a person whose account was made before th
     await expect(page.getByRole('form', { name: /trading checks/i })).toBeVisible();
     await expect(page.getByText(/under review/i)).toHaveCount(0);
 
-    // The desk keeps refusing orders: it asks to verify, and an order sent anyway is refused; none rests. TEST funds first,
-    // so the refusal is the verification one, never an empty balance.
-    expect(fund(cuban.email, 'USDT', '100').tx).toBeTruthy();
-    await openDesk(page, cuban);
+    // The desk keeps refusing orders: it asks to verify, and an order sent anyway is refused; none rests. The desk is the
+    // launch desk, on the person's own venue account (custody off, our own book takes no order), with their TEST wallet
+    // connected, so the closed Buy is the verification refusal and never a missing wallet.
+    const wallet = await installTestWallet(page, { chainId: CHAIN_ID, privateKey: testWalletKey(), rpcUrl: testChain().gateUrl });
+    const owner = wallet.address.toLowerCase();
+    await openDesk(page, cuban, VENUE_SYMBOL);
+    await expect(page.getByTestId('if-desk')).toHaveAttribute('data-venue', 'on');
+    await expect(page.getByTestId('if-desk')).toHaveAttribute('data-access', 'verify');
+    const panel = page.getByRole('region', { name: /venue account/i });
+    await expect(panel).toBeVisible();
+    await connectWhenAsked(page, panel.getByText(owner), panel);
+    await expect(panel).toContainText(owner);
     await page.locator('[role=tab]', { hasText: /^Limit$/ }).click();
     await page.getByRole('textbox', { name: 'Price', exact: true }).first().fill('1000');
     await page.getByRole('textbox', { name: 'Amount', exact: true }).first().fill('0.01');
     await expect(page.locator('#dk-reason-buy')).toContainText('Verify your identity first');
     await expect(page.getByRole('button', { name: 'Buy BTC', exact: true })).toBeDisabled();
-    const order = await session.post('/api/v1/orders', {
-      symbol: 'BTC/USDT',
-      type: 'limit',
-      side: 'buy',
-      amount: '0.01',
-      price: '1000',
-      clientOrderId: `${J}-${Date.now()}`,
+    // An order sent anyway, straight to the venue door as the API places it, is refused for the verification level.
+    const order = await session.post('/api/v1/venue/prepare', {
+      owner,
+      signer: { role: 'owner', address: owner },
+      intent: {
+        kind: 'place_order',
+        symbol: VENUE_SYMBOL,
+        side: 'buy',
+        type: 'limit',
+        amount: '0.01',
+        price: '1000',
+        timeInForce: 'GTC',
+        reduceOnly: false,
+        clientOrderKey: `order:${owner}:btc/usdc:${J}-${Date.now()}`,
+        builderFee: null,
+      },
     });
     expect(order.status, JSON.stringify(order.body).slice(0, 300)).toBe(403);
     expect(JSON.stringify(order.body)).toMatch(/kyc_required/);
-    expect(await openOrders(cuban)).toHaveLength(0);
+    // None rests: the venue's own record lists no order for the wallet.
+    expect((await venueRecord(owner, '/open-orders')).value).toHaveLength(0);
   } finally {
     identityList(null);
   }

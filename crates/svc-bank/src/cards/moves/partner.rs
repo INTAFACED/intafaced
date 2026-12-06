@@ -439,7 +439,6 @@ pub fn capture_partner_held(
         super::cashback::apply_round_up(m, card, authorization, funding, true)
     };
     Ok(Captured {
-        authorization_id: authorization.id.clone(),
         captured: funding,
         returned: remainder,
         capture_ledger_tx_id: None,

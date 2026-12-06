@@ -29,6 +29,7 @@ import {
   BRIDGE_ATTESTER_URL,
   BRIDGE_TOKEN,
   chainRecordPath,
+  PQ_RELAY_URL,
   RELAY_URL,
   SECOND_CHAIN_ID,
   SECOND_GATE_URL,
@@ -60,7 +61,7 @@ function swapPaymaster() {
   return JSON.parse(readFileSync(file, 'utf8')).swapPaymaster ?? null;
 }
 
-export default ({ c, secrets, dbUrl, PORTS, UNUSED, testChain, CUSTOMER_ORIGIN, CUSTOMER_LOCALHOST_ORIGIN }) => ({
+export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_ORIGIN, CUSTOMER_LOCALHOST_ORIGIN, PUBLIC_ORIGIN }) => ({
   name: 'protocol',
   env: () => {
     const chain = testChain?.() ?? null;
@@ -100,7 +101,7 @@ export default ({ c, secrets, dbUrl, PORTS, UNUSED, testChain, CUSTOMER_ORIGIN, 
       // the address book refuses protocol.wallet_session_unset until the owner sets all three.
       PROTOCOL_WALLET_SESSION_SECRET: `TEST-${createHash('sha256').update(`protocol wallet session\0${secrets.internal}`).digest('hex')}`,
       PROTOCOL_WALLET_SESSION_TTL_SECONDS: '3600',
-      PROTOCOL_WALLET_SESSION_ORIGINS: `${CUSTOMER_ORIGIN},${CUSTOMER_LOCALHOST_ORIGIN}`,
+      PROTOCOL_WALLET_SESSION_ORIGINS: [CUSTOMER_ORIGIN, CUSTOMER_LOCALHOST_ORIGIN, ...(PUBLIC_ORIGIN ? [PUBLIC_ORIGIN] : [])].join(','),
       // LOCAL TEST only (same profile): the venue wallet connection (J-wallet-09). A one-minute lifetime, so the journey's
       // expiry step waits a minute, and a wallet sanctions list of one TEST address the journey derives from a TEST seed.
       // Production stays blank and connecting refuses protocol.venue_connection_ttl_unset / protocol.wallet_sanctions_unset.
@@ -116,17 +117,31 @@ export default ({ c, secrets, dbUrl, PORTS, UNUSED, testChain, CUSTOMER_ORIGIN, 
         ? {}
         : { PROTOCOL_WALLET_SANCTIONS: 'TEST:0xe6d1aB28c0f3477FdBdAC2df19743CEae59e8A83' }),
       // LOCAL TEST only (same profile): the embedded self-custody wallet's provider (J-wallet-22) is the labelled TEST
-      // provider this stack runs (local-test-wallet-provider.mjs), on loopback. Production stays blank and Create my wallet
+      // provider this stack runs (local-test-wallet-provider.mjs), on loopback. Production stays blank and Create with a passkey
       // refuses wallet.embedded_provider_unset. `LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=off` on a restart leaves it blank, so
       // that refusal can be seen too (J-wallet-22 #1); `=no-export` sets TEST:test-no-export, the same TEST provider
-      // standing in for one whose plan offers no key export (J-wallet-22 #5).
+      // standing in for one whose plan offers no key export (J-wallet-22 #5); `=turnkey` names the owner's provider, reached
+      // through svc-identity, which then holds his keys from the box's sealed file (identity.mjs). Under it the TEST
+      // provider keeps serving: the wallets made there keep signing there, and svc-identity routes the automated walkers'
+      // new wallets there (LOCAL_STACK_EMBEDDED_WALLET_WALKERS, identity.mjs), so only invited testers' wallets are at the
+      // paid provider. `LOCAL_STACK_PAID_SIGNATURES_PER_MONTH` is the month's ceiling on signatures there (#11567); blank
+      // refuses every one.
       ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'off'
         ? {}
-        : {
-            PROTOCOL_EMBEDDED_WALLET_PROVIDER:
-              process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'no-export' ? 'TEST:test-no-export' : 'TEST:test',
-            PROTOCOL_EMBEDDED_WALLET_TEST_URL: `http://127.0.0.1:${PORTS['test-wallet-provider']}`,
-          }),
+        : process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey'
+          ? {
+              PROTOCOL_EMBEDDED_WALLET_PROVIDER: 'turnkey',
+              IDENTITY_URL: urlOf('identity'),
+              PROTOCOL_EMBEDDED_WALLET_TEST_URL: `http://127.0.0.1:${PORTS['test-wallet-provider']}`,
+              ...(process.env.LOCAL_STACK_PAID_SIGNATURES_PER_MONTH
+                ? { PROTOCOL_PAID_SIGNATURES_PER_MONTH: process.env.LOCAL_STACK_PAID_SIGNATURES_PER_MONTH }
+                : {}),
+            }
+          : {
+              PROTOCOL_EMBEDDED_WALLET_PROVIDER:
+                process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'no-export' ? 'TEST:test-no-export' : 'TEST:test',
+              PROTOCOL_EMBEDDED_WALLET_TEST_URL: `http://127.0.0.1:${PORTS['test-wallet-provider']}`,
+            }),
       // LOCAL TEST only: `LOCAL_STACK_PROTOCOL_NETWORKS=published` on a restart serves the TEST network registry beside this
       // file (protocol-test-networks.json: a TEST RPC address, currency and faucet on .invalid hosts) instead of the owner's
       // deployments/networks.json, so a journey sees what Add to wallet offers once a network is published
@@ -183,6 +198,9 @@ export default ({ c, secrets, dbUrl, PORTS, UNUSED, testChain, CUSTOMER_ORIGIN, 
       // LOCAL TEST only: the TEST chain's P2P escrow (seed-test-chain.ts ensureP2pEscrow), so a contract-escrow P2P order
       // (J-p2p-21) opens a real SovereignEscrow deal. Production stays blank and refuses protocol.escrow_not_deployed.
       ...(chain?.p2pEscrow ? { PROTOCOL_P2P_ESCROW_ADDRESS: chain.p2pEscrow } : {}),
+      // LOCAL TEST only, labelled in the same file: the post-quantum account (J-wallet-27), its factory on the TEST chain and
+      // the TEST relayer. Blank in production and on a stack opened on a public name, whose `sign.` host serves no page yet.
+      ...(chain?.pqFactory && !PUBLIC_ORIGIN ? { PROTOCOL_PQ_FACTORY_ADDRESS: chain.pqFactory, PROTOCOL_PQ_RELAY_URL: PQ_RELAY_URL } : {}),
       // LOCAL TEST only: the TEST chain's lending market (seed-test-chain.ts ensureLendingParts), so a wallet's lending
       // position is read from a real IsolatedLendingMarket. Production stays blank and refuses protocol.lending_market_unset.
       ...(() => {

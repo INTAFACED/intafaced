@@ -8,6 +8,7 @@ import { Button } from '@intafaced/ui/lit';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { FailureNote, ScrollTable, Section, Waiting } from './volt-parts';
 import { campaignTasksCopy } from './campaign-tasks-copy';
+import { dateTimeFormatter, numberFormatter } from '@intafaced/i18n/display';
 
 /**
  * A task campaign's steps, the caller's own progress, the claim and the reward record with its redemption log
@@ -47,16 +48,19 @@ const UNITS = [
 function useFormat() {
   const { renderedLocale } = campaignTasksCopy.useCopy();
   return useMemo(() => {
-    const time = new Intl.DateTimeFormat(renderedLocale, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      timeZoneName: 'short',
-    });
-    const date = new Intl.DateTimeFormat(renderedLocale, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+    const time = dateTimeFormatter(
+      {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        timeZoneName: 'short',
+      },
+      renderedLocale,
+    );
+    const date = dateTimeFormatter({ year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }, renderedLocale);
     return {
       when: (isoTime: string) => time.format(new Date(isoTime)),
       /** A calendar day (`YYYY-MM-DD`) as the reader writes dates; the day is the platform zone's, so no zone shift. */
@@ -64,7 +68,7 @@ function useFormat() {
       /** Whole seconds in the largest unit that divides them. */
       duration: (seconds: number) => {
         const [unit, size] = UNITS.find(([, s]) => seconds % s === 0)!;
-        return new Intl.NumberFormat(renderedLocale, { style: 'unit', unit, unitDisplay: 'long' }).format(seconds / size);
+        return numberFormatter({ style: 'unit', unit, unitDisplay: 'long' }, renderedLocale).format(seconds / size);
       },
     };
   }, [renderedLocale]);

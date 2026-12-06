@@ -93,6 +93,7 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
       now: () => new Date(),
       listings: new StoreVenueRoutingGate(listedTestStore(['ETH-PERP'])),
       slippageCapBps: 50,
+      closeSlippageBps: 1000,
     });
     await run({ kind: 'approve_builder_fee', builder: BUILDER.address, maxFeeBps: a('1') }, `builder:${owner}:jd4`);
     await run({ kind: 'update_leverage', symbol: 'ETH-PERP', leverageBps: 50_000, marginMode: 'isolated' }, `leverage:${owner}:jd4`);
@@ -214,5 +215,69 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
     // A whole limit close is refused only while both rest; a whole stop loss may rest again.
     expect(await refusal(sell('limit-whole-2'))).toBeNull();
     expect((await run(trigger('sl-whole-again', 'stop_loss'))).outcome).toMatchObject({ accepted: true });
+  });
+
+  it('a resting stop is never amended or replaced as a plain limit: refused by name, nothing prepared, the stop untouched (#12954)', async () => {
+    // A long's stop below the mark, rebuilt as a plain sell limit, would fill at once and close the position.
+    const stop = (await resting()).find(
+      (o) => o.venueClientOrderId?.length && o.trigger?.role === 'stop_loss' && o.remaining === a('0.5'),
+    )!;
+    expect(stop.trigger).toMatchObject({ price: a('2800'), role: 'stop_loss', state: 'waiting' });
+    const before = await resting();
+    const changes = [
+      [
+        `amend:${owner}:stop`,
+        { kind: 'amend_order', symbol: 'ETH-PERP', venueClientOrderId: stop.venueClientOrderId!, amount: a('0.4'), price: stop.price },
+      ],
+      [
+        `replace:${owner}:stop`,
+        {
+          kind: 'replace_order',
+          symbol: 'ETH-PERP',
+          venueClientOrderId: stop.venueClientOrderId!,
+          order: sell('stop-as-limit', { amount: a('0.4'), price: a('2800') }),
+        },
+      ],
+    ] as const;
+    for (const [actionKey, intent] of changes) {
+      const refused = await d.prepare(principal, { owner, signer, intent, actionKey }).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(refused, intent.kind).toBeInstanceOf(UserVenueDoorError);
+      expect((refused as UserVenueDoorError).code).toBe('trade.venue_order_is_trigger');
+      expect((refused as UserVenueDoorError).status).toBe(409);
+      expect((refused as UserVenueDoorError).message).toContain('a stop loss changes only by moving its trigger');
+      expect(await store.find(USER, actionKey), actionKey).toBeNull();
+    }
+    expect(await resting()).toEqual(before);
+  });
+
+  it("a stop move's new whole stop is judged without the one it replaces, and the old one is cancelled after it rests", async () => {
+    const wholeStops = async () => (await resting()).filter((o) => o.trigger?.role === 'stop_loss' && o.remaining === a('1'));
+    const [old] = await wholeStops();
+    expect(old?.venueClientOrderId).toBeTruthy();
+    const tp = (await resting()).find((o) => o.trigger?.role === 'take_profit' && o.remaining === a('1'))!;
+    const moved = trigger('sl-moved', 'stop_loss');
+    const prepareMove = (replacesClose: string) =>
+      d.prepare(principal, { owner, signer, intent: moved }, { replacesClose }).then(
+        (p) => p,
+        (e: unknown) => e,
+      );
+    // Naming any other order than the resting whole stop changes nothing: still refused, nothing prepared.
+    expect(((await prepareMove(tp.venueClientOrderId!)) as UserVenueDoorError).code).toBe('trade.venue_whole_close_taken');
+    expect((await refusal(moved))?.code).toBe('trade.venue_whole_close_taken');
+    // Naming the stop it replaces, the new stop is prepared, signed and rests beside it; then the old one is cancelled.
+    const prepared = await prepareMove(old!.venueClientOrderId!);
+    expect(prepared).not.toBeInstanceOf(Error);
+    const p = prepared as Awaited<ReturnType<UserVenueDoor['prepare']>>;
+    expect((await d.submit(principal, p.actionKey, await sign(p.prepared))).outcome).toMatchObject({ accepted: true });
+    expect(await wholeStops()).toHaveLength(2);
+    expect(
+      (await run({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: `order:${owner}:sl-whole-again` })).outcome,
+    ).toMatchObject({ accepted: true });
+    const left = await wholeStops();
+    expect(left).toHaveLength(1);
+    expect(left[0]?.venueClientOrderId).not.toBe(old!.venueClientOrderId);
   });
 });

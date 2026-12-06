@@ -50,6 +50,8 @@ export const paymentView = z.object({
   capturedAmount: amountSchema,
   refundedAmount: amountSchema,
   createdAt: z.string().datetime({ offset: true }),
+  /** The merchant's own reference for the customer, given at create. Null when none was given. */
+  customerRef: z.string().nullable(),
   /** Stored when the fee was decided. Null when no snapshot row exists. Never recomputed. */
   pricingSnapshot: payPricingSnapshotViewSchema.nullable(),
   /** Catalog code and sentence. Null when the payment has not failed. */
@@ -72,6 +74,8 @@ export const requestViewSchema = z.object({
   amount: z.string(),
   rail: z.string(),
   destination: z.object({ kind: z.string(), ref: z.string() }),
+  /** The network a send out of the platform goes out on, frozen at submission; null for a withdrawal on any other rail. */
+  networkId: z.string().nullable(),
   clientRef: z.string(),
   teamAccountId: id,
   requiredApprovals: z.number().int(),
@@ -161,7 +165,7 @@ export const RAIL_CAPABILITIES = [
  *   absent  — nothing is behind this rail at all. Every call refuses. The rail is
  *             registered so the core can name it and say why it cannot be used.
  *
- * ── WHY THERE ARE THREE, AND WHY THERE USED TO BE TWO ────────────────────────
+ * ── WHY THERE ARE THREE, AND WHY THERE USED TO BE TWO
  *
  * `ChainPosture` in `chain-port.ts` has had three values from the start, and its
  * comment says why: *"a sandbox succeeds and an absent chain must refuse."*
@@ -175,7 +179,7 @@ export const RAIL_CAPABILITIES = [
  * requires the distinction: *"Make `RailMode` carry `absent` distinctly, or state
  * in the type why it may not."* This is it carrying it.
  *
- * ── WHAT THE COLLAPSE ACTUALLY COST, CONCRETELY ──────────────────────────────
+ * ── WHAT THE COLLAPSE ACTUALLY COST, CONCRETELY
  *
  * It was not only a reporting blur. `defaultChainFor` gives `staging`/`prod` an
  * `UnconfiguredChain` when nothing is configured — that is the DESIGNED
@@ -191,7 +195,7 @@ export const RAIL_CAPABILITIES = [
  * crypto call refuses by name with `chain.not_configured`, and the override stays
  * unset and meaningful.
  *
- * ── THE PROPERTY THAT MUST SURVIVE EVERY FUTURE EDIT ─────────────────────────
+ * ── THE PROPERTY THAT MUST SURVIVE EVERY FUTURE EDIT
  *
  * SANDBOX IS NEVER REPORTABLE AS LIVE, BY ANY COLLAPSE, AT ANY LAYER. Widening
  * this type does not touch that: `isLive` is `mode === 'live'` and nothing else,
@@ -218,12 +222,12 @@ export const RAIL_MODES = ['live', 'sandbox', 'absent'] as const;
 
 export const subMerchantView = z.object({
   id: z.string().guid(),
-  userId: z.string(),
+  userId: z.string().nullable(),
   parentMerchantId: z.string().guid().nullable(),
   mode: z.enum(['gateway', 'psp', 'payfac']),
-  status: z.enum(['pending', 'active', 'suspended', 'closed']),
-  kybStatus: z.enum(['none', 'pending', 'approved', 'rejected']),
-  settlingParty: z.string(),
+  status: z.enum(['pending', 'active', 'suspended', 'closed']).nullable(),
+  kybStatus: z.enum(['none', 'pending', 'approved', 'rejected']).nullable(),
+  settlingParty: z.string().nullable(),
   /**
    * Nullable, and NOT defaulted to zero. A sub-merchant onboarded by some other
    * path may carry no `feeBps`, and rendering that as `0` would tell an operator
@@ -271,7 +275,7 @@ export const PERMISSION_AREAS = [
 /**
  * THE PAYFAC SURFACE (§6.1) — sub-merchant trees and the permissions over them.
  *
- * ══ AUTHORIZATION IS ENFORCED HERE, NOT DOCUMENTED HERE ══════════════════════
+ * ══ AUTHORIZATION IS ENFORCED HERE, NOT DOCUMENTED HERE
  *
  * Every procedure below does the same three things in the same order, and none
  * of them is optional:
@@ -294,7 +298,7 @@ export const PERMISSION_AREAS = [
  * entirely. The scope says what kind of caller this is; the tree says what they
  * can reach; and only the principal decides which node they are.
  *
- * ══ WHY ITS OWN ROUTER FILE ══════════════════════════════════════════════════
+ * ══ WHY ITS OWN ROUTER FILE
  *
  * Merged into the pay router with `mergeRouters` in `index.ts`, the same way
  * `merchant-state-router.ts` is, so there is still one wire surface and the edge
@@ -343,6 +347,9 @@ export const fraudReviewRowSchema = z
     reason: z.string(),
     createdAt: z.string().min(1),
     reasons: z.array(z.object({ ruleId: z.string(), detail: z.string() }).strict()),
+    /** Who claimed a claimed review and when; null while the review is open. */
+    claimedBy: z.string().min(1).nullable(),
+    claimedAt: z.string().min(1).nullable(),
   })
   .strict();
 
@@ -475,3 +482,44 @@ export const heldDepositViewSchema = z
     lastReason: z.string().nullable(),
   })
   .strict();
+
+/** A founder decision on an above-founder-threshold payout; the first and the second founder both call this. */
+export const founderApprovalDecideInputSchema = z
+  .object({
+    approvalId: z.string().guid(),
+    decision: z.enum(['approve', 'reject']),
+    expectedPayloadHash: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+    reason: payReasonSchema,
+  })
+  .strict();
+
+/**
+ * Merchant names (migration 0071). One rule, used by the onboarding input, the
+ * service and (by shape) the database CHECKs: after trimming spaces a name is
+ * 1..120 characters and holds no control character (C0, DEL or C1) and no invisible
+ * formatting character (bidi marks and overrides, line and paragraph separators,
+ * zero-width space, word joiner, byte-order mark), so it cannot carry a newline, tab,
+ * terminal escape or text-direction trick into a table, a CSV export or a log line.
+ * U+200D (zero-width joiner) stays allowed because emoji sequences need it. The same
+ * character class is written in 0071 (both CHECKs) and in the customer form.
+ */
+export const MERCHANT_NAME_MAX = 120;
+
+// eslint-disable-next-line no-control-regex -- the point of this pattern is to match control characters
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028\u2029\u202a-\u202e\u2060\u2066-\u2069\ufeff]/;
+
+/** The trimmed name when it is valid, otherwise null. Never throws. */
+export function cleanMerchantName(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || [...trimmed].length > MERCHANT_NAME_MAX || CONTROL_CHARACTER.test(trimmed)) return null;
+  return trimmed;
+}
+
+/** For the onboarding input: refuse a bad name loudly rather than store a changed one. */
+export const merchantNameInputSchema = z
+  .string()
+  .transform((v) => v.trim())
+  .refine((v) => cleanMerchantName(v) !== null, {
+    message: `A name must be 1 to ${MERCHANT_NAME_MAX} characters with no control characters`,
+  });

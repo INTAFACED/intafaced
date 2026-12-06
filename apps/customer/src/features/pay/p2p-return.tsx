@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from 'react';
+import { type MouseEvent, type ReactNode } from 'react';
 import { currentReturnLocation, navigate } from '../../app/location';
 import { safeReturnTo } from '../../app/navigation';
+import { useLifetime } from '../../shared/lifetime';
 import { P2P_BOARD_SORTS } from '@intafaced/contracts/p2p-procedures';
 import { id, type BoardQuery } from './schemas';
 
@@ -67,14 +68,8 @@ export function CounterpartyLink({ userId, returnTo, children }: { userId: strin
   );
 }
 export function useCurrentNavigation() {
-  const mounted = useRef(true);
+  const mounted = useLifetime();
   const href = location.href;
-  useLayoutEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   return () => mounted.current && location.href === href;
 }
 export function ordinaryClick(event: MouseEvent<HTMLAnchorElement>) {

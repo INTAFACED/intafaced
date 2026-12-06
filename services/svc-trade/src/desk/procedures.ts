@@ -1,14 +1,22 @@
 import { z } from 'zod';
 import { scopedProcedure, router, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError } from '@intafaced/auth';
-import { InsufficientFundsError } from '@intafaced/ledger-client';
+import { LedgerError } from '@intafaced/ledger-client';
+
+/** Ledger codes the desk answers as the caller's bad request, keyed by the ledger's code. Words only. */
+const LEDGER_BAD_REQUEST: Partial<Record<string, true>> = { 'ledger.insufficient_funds': true };
 import type { TradeService } from '../spot/trade-service.js';
 import { TradeError } from '../spot/types.js';
-import { rfqBoardAnswer } from './answers.js';
 import { deskTrpcError } from './errors.js';
 import { TRADE_ALGO_LIST } from '@intafaced/contracts/trade-algo-procedures';
+import {
+  TRADE_OPTIONS_CATALOGUE,
+  TRADE_OPTIONS_PAPER_ACCOUNT,
+  TRADE_OPTIONS_PAPER_POSITIONS,
+} from '@intafaced/contracts/trade-options-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { tradeRefusal } from '../record-refusal.js';
+import { TRADE_RFQ_BOARD } from '@intafaced/contracts/trade-rfq-procedures';
 
 async function asTrpc<T>(fn: () => Promise<T>): Promise<T> {
   try {
@@ -25,7 +33,11 @@ async function asTrpc<T>(fn: () => Promise<T>): Promise<T> {
     ) {
       throw new TRPCError({ code: 'NOT_FOUND', message: err.message, cause: err });
     }
-    if (err instanceof TradeError || err instanceof InsufficientFundsError) {
+    // A blank owner value is a precondition, as the paper reads' records declare it.
+    if (err instanceof TradeError && err.code === 'trade.paper_options_balance_unset') {
+      throw new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
+    }
+    if (err instanceof TradeError || (err instanceof LedgerError && LEDGER_BAD_REQUEST[err.code])) {
       throw new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
     }
     throw err;
@@ -50,16 +62,23 @@ export function algoDeskProcedures(trade: TradeService) {
 
 export function optionsDeskProcedures(trade: TradeService) {
   return {
-    catalogue: scopedProcedure('trade:read')
-      .input(
-        z.object({
-          underlying: z.string().optional(),
-          expiry: z.string().optional(),
-          limit: z.number().int().optional(),
-          cursor: z.string().optional(),
-        }),
-      )
-      .query(({ ctx, input }) => asTrpc(() => trade.optionsCatalogue(ctx.principal, input))),
+    catalogue: mountRecord(
+      TRADE_OPTIONS_CATALOGUE,
+      ({ ctx, input }) => asTrpc(() => trade.optionsCatalogue(ctx.principal, input)),
+      tradeRefusal,
+    ),
+
+    // The paper options book: paper figures only, read through the desk's own options door.
+    paperAccount: mountRecord(
+      TRADE_OPTIONS_PAPER_ACCOUNT,
+      ({ ctx }) => asTrpc(() => trade.paperOptionsAccount(ctx.principal)),
+      tradeRefusal,
+    ),
+    paperPositions: mountRecord(
+      TRADE_OPTIONS_PAPER_POSITIONS,
+      ({ ctx }) => asTrpc(() => trade.paperOptionsPositions(ctx.principal)),
+      tradeRefusal,
+    ),
 
     positions: scopedProcedure('trade:read').query(({ ctx }) => asTrpc(() => Promise.resolve(trade.optionsPositions(ctx.principal)))),
 
@@ -112,15 +131,6 @@ export function rfqHistoryProcedures(trade: TradeService) {
       )
       .query(({ ctx, input }) => asTrpc(() => trade.rfqList(ctx.principal, input))),
 
-    board: scopedProcedure('trade:read')
-      .input(
-        z.object({
-          from: z.string().optional(),
-          to: z.string().optional(),
-          limit: z.number().int().optional(),
-        }),
-      )
-      .output(rfqBoardAnswer)
-      .query(({ ctx, input }) => asTrpc(() => trade.rfqBoard(ctx.principal, input))),
+    board: mountRecord(TRADE_RFQ_BOARD, ({ ctx, input }) => asTrpc(() => trade.rfqBoard(ctx.principal, input)), tradeRefusal),
   };
 }

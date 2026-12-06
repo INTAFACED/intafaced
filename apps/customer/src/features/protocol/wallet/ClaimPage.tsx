@@ -1,9 +1,10 @@
 // volt-room: /wallet/claim/:linkId
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { encodeAbiParameters, encodeFunctionData, keccak256, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { Button } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
+import { useEventListener } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { useApi } from '../../session';
@@ -17,6 +18,7 @@ import { recordSent } from './sent-store';
 import { signingGate, type SigningGate } from './signing-gate';
 import { transfersCopy } from './transfers-copy';
 import { useWallet, waitMined } from './WalletProvider';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 const KEY = /^0x[0-9a-fA-F]{64}$/;
 
@@ -27,7 +29,7 @@ function linkKeyFrom(hash: string): Hex | null {
 }
 
 /** What the link key signs to pay `to`: keccak(abi.encode(escrow, chainId, id, to)), as a personal message. */
-export function claimHash(escrow: string, chainId: number, id: string, to: string): Hex {
+function claimHash(escrow: string, chainId: number, id: string, to: string): Hex {
   return keccak256(
     encodeAbiParameters(
       [{ type: 'address' }, { type: 'uint256' }, { type: 'address' }, { type: 'address' }],
@@ -63,14 +65,10 @@ export function ClaimPage({ id }: { id: string }) {
   const link = useResource((signal) => api.claimLinkGet(id, signal), `claim:${id.toLowerCase()}`);
   const config = useResource((signal) => api.claimLinkConfig(signal), 'claim:config');
   const [key, setKey] = useState<Hex | null>(() => (typeof window === 'undefined' ? null : linkKeyFrom(window.location.hash)));
-  useEffect(() => {
-    const read = () => setKey(linkKeyFrom(window.location.hash));
-    window.addEventListener('hashchange', read);
-    return () => window.removeEventListener('hashchange', read);
-  }, []);
+  useEventListener(typeof window === 'undefined' ? null : window, 'hashchange', () => setKey(linkKeyFrom(window.location.hash)));
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' });
   const [gate, setGate] = useState<Extract<SigningGate, { kind: 'needed' }> | null>(null);
-  const when = (seconds: number) => new Date(seconds * 1000).toLocaleString(renderedLocale, { dateStyle: 'medium', timeStyle: 'medium' });
+  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'medium' }, renderedLocale);
   const keyMatches = key !== null && keyAddress(key)?.toLowerCase() === id.toLowerCase();
   const read = link.resource.status === 'ready' ? link.resource.data.link : null;
   const escrow = config.resource.status === 'ready' ? config.resource.data : null;
@@ -100,7 +98,12 @@ export function ClaimPage({ id }: { id: string }) {
             ? { kind: 'refused', message: t('claimFailed', { message: tw('sendRejected') }) }
             : { kind: 'idle' },
       );
-    recordSent(APP_CHAIN_ID, to, { hash: result.hash, sentAt: Date.now(), kind: 'other', label: linkAmount(read) });
+    recordSent(APP_CHAIN_ID, to, {
+      hash: result.hash,
+      sentAt: Date.now(),
+      kind: 'other',
+      label: linkAmount(read, (amount) => t('rawUnitsOf', { amount })),
+    });
     const mined = await waitMined((hash) => wallet.read('eth_getTransactionReceipt', [hash]), result.hash, 120_000);
     if (mined.status === 'success') setOutcome({ kind: 'claimed', to });
     else
@@ -124,7 +127,7 @@ export function ClaimPage({ id }: { id: string }) {
     );
   else {
     const data = link.resource.data.link;
-    const amount = linkAmount(data);
+    const amount = linkAmount(data, (amount) => t('rawUnitsOf', { amount }));
     const [value, ...name] = amount.split(' ');
     body = (
       <>

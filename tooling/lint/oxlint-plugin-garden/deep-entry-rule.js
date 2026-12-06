@@ -2,7 +2,7 @@
 // proven only when its screens are reached through the menus on the hosted beta's build (owner decision 24 Nov 2026;
 // tooling/ci/menu-reach.mjs), and most journeys entered by typing a deep address.
 // A `goto` of a customer-app path may name the front page `/`, a menu row (apps/customer/src/app/menus.ts), a room the
-// All services index lists (apps/customer/src/screens/more/tiles.ts allServices: two clicks from any page) or a room an
+// All services index lists (apps/customer/src/features/more/screen/tiles.ts allServices: two clicks from any page) or a room an
 // emailed link opens (`publicFrame`): deep-entries.json, written by tooling/lint/deep-entries.mjs.
 // Anything else (a detail or parameter route, an alias, a business page, a path of no room, a path built from values) is
 // reached by clicking from one of those, as a trader does. Only a path the rule can read is judged: a string or a template

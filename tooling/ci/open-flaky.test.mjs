@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { flakyIssue, parseArgs } from './open-flaky.mjs';
+import { moneyGuardAt } from './journey-verdict.mjs';
 
 const base = {
   sha: 'abcdef1234567',
@@ -38,4 +39,20 @@ test('argv: repeated steps collect, and an unknown flag is refused', () => {
   assert.equal(o.bodyFile, 'f');
   assert.equal(o.dryRun, true);
   assert.throws(() => parseArgs(['--label', 'x']), /unknown argument/);
+});
+
+test('a money step carries the money-flaky mark, as main trust writes it; a non-money step and a unit test do not (#8763)', () => {
+  // #8727: J-algo-dev-16 #3 is a step the verdict never sets aside, and its issue went out without the mark.
+  const guard = moneyGuardAt('.');
+  assert.equal(guard['J-algo-dev-16#3'], true);
+  assert.equal(guard['J-academy-01#3'], false);
+  const money = flakyIssue({ ...base, guard, steps: ['J-algo-dev-16 #3'] });
+  assert.match(money.body, /^<!-- money-flaky: J-algo-dev-16#3 -->$/m);
+  const plain = flakyIssue({ ...base, guard, steps: ['J-academy-01 #3'] });
+  assert.doesNotMatch(plain.body, /money-flaky/);
+  assert.doesNotMatch(flakyIssue({ ...base, guard, tests: ['services/svc-bank/src/a.test.ts'] }).body, /money-flaky/);
+  // Two steps, one money: only that one is marked. A step the guard does not know counts as money.
+  const both = flakyIssue({ ...base, guard, steps: ['J-academy-01 #3', 'J-algo-dev-16 #3'] });
+  assert.deepEqual(both.body.match(/<!-- money-flaky: [^>]+ -->/g), ['<!-- money-flaky: J-algo-dev-16#3 -->']);
+  assert.match(flakyIssue({ ...base, guard: {}, steps: ['J-nowhere-01 #1'] }).body, /<!-- money-flaky: J-nowhere-01#1 -->/);
 });

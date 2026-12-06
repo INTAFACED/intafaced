@@ -25,21 +25,12 @@ pub const DURATION_BUCKETS: [f64; 11] = [
 pub const METRICS_PATH: &str = "/metrics";
 /// `MODULE_LOCAL`: a request the service answered itself.
 pub const MODULE_LOCAL: &str = "_local";
-/// `MODULE_UNROUTED`: a path that matched no upstream.
-pub const MODULE_UNROUTED: &str = "_unrouted";
 /// `MODULE_OVERFLOW`: every label of the one series past the cap.
 pub const MODULE_OVERFLOW: &str = "_overflow";
 /// `new Metrics()`'s cap on distinct label sets.
 pub const DEFAULT_MAX_SERIES: usize = 2_000;
 /// `EMITTED_LABEL_NAMES`: the labels the exposition owns, which a scrape config must never set.
 pub const EMITTED_LABEL_NAMES: [&str; 5] = ["service", "module", "method", "status", "outcome"];
-/// `METRIC_FAMILIES`: every family name the registry can emit.
-pub const METRIC_FAMILIES: [&str; 4] = [
-    REQUESTS_TOTAL,
-    "intafaced_http_request_duration_seconds_bucket",
-    "intafaced_http_request_duration_seconds_sum",
-    "intafaced_http_request_duration_seconds_count",
-];
 
 const KNOWN_METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
 

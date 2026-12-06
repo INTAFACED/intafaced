@@ -15,7 +15,11 @@ export const JUDGE_PATHS = [
   [/^tooling\/scripts\/owner-settings\.mjs$/, 'the owner settings the journeys read'],
   [/^tooling\/profiles\/test-owner-values\//, 'the TEST owner values'],
   // Product files the journey tests and look sweeps import: what they answer or match decides what a test observes.
-  [/^apps\/customer\/src\/screens\/[^/]+\/[^/]+\.fixtures\.mjs$/, 'the screen fixtures the look sweeps answer from'],
+  [
+    /^apps\/customer\/src\/(?:screens\/[^/]+|features\/[^/]+\/screen)\/[^/]+\.fixtures\.mjs$/,
+    'the screen fixtures the look sweeps answer from',
+  ],
+  [/^apps\/customer\/src\/data\/__fixtures__\/[^/]+\.fixtures\.mjs$/, 'the wire fixtures the screen fixtures re-export'],
   [
     /^apps\/customer\/src\/app\/(feature-registry|path-match|beta-volt)\.ts$/,
     'the feature registry, path matcher and beta switch the journeys import',
@@ -28,7 +32,7 @@ export const JUDGE_PATHS = [
     /^apps\/customer\/deployment\/(host-dispatch|render-security-headers|test-banner)\.mjs$/,
     'the host dispatch, headers and TEST banner the journeys import',
   ],
-  [/^services\/svc-fix\/scripts\/ensure-toolchain\.mjs$/, 'the FIX toolchain the journeys start'],
+  [/^services\/svc-ops\/src\/capital\/test-venue-records\.ts$/, "the TEST venues' records J-ops-console-24 #1 compares the page with"],
   // Everything proof v2's reach reads covered (project-state tooling/proof-v2/request.mjs, reachKind), so the judge can
   // stand in for them: any tests/real-app/ folder, and every tool script under tooling/scripts/ (its unit tests aside).
   [/(^|\/)tests\/real-app\//, 'a real-app test folder'],

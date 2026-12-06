@@ -13,7 +13,7 @@
  *
  *   node tooling/ci/ci-review.mjs index     <out dir>   the head's tree sha, as the name of this run's tree-index artifact
  *   node tooling/ci/ci-review.mjs diff      <out dir>   the head's diff from the API, the test part's input, and the prompt
- *                                                       (with input.jsonl when look-baseline images go with it)
+ *                                                       (with input.jsonl when the look gate's pictures go with it)
  *   node tooling/ci/ci-review.mjs read      <out dir>   the reviewer's JSON answer into verdict.json and tests/verdict.json
  *                                                       (no verdict: exit 1)
  *   node tooling/ci/ci-review.mjs judge     <out dir>   the Verdict step: exit 1 on FAIL, 0 on PASS
@@ -21,10 +21,9 @@
  * The Test verdict step is `test-judge.mjs judge <out dir>/tests`.
  *
  * Nothing here checks out, builds or runs the pull request's code: the diff is read as text through the compare API
- * at the event's exact base and head shas, so a push in between can't change what was reviewed. A look baseline's
- * PNGs, which the text diff shows only as "Binary files differ", are read as blobs at those same shas and given to the
- * reviewer as images, old and new, each labelled as the pull request's own file (collectBaselineImages; project-state
- * #1819: intafaced#7628 failed three rounds for want of them). The diff and the images are untrusted:
+ * at the event's exact base and head shas, so a push in between can't change what was reviewed. A change that draws a
+ * Customer room or kit part also gives the reviewer the look gate's before and after pictures of the rooms it reaches
+ * (look-pictures.mjs, #9325); no picture is stored in the repository (#12937). The diff and the images are untrusted:
  * the reviewer's only tools read the default branch's tree, never the pull request's, and none runs or writes, so the most a diff can do is argue for a PASS, and REVIEW.md makes any line addressed to
  * the reviewer a blocking finding. Only the `read` step turns the answer into a verdict, and a missing or malformed
  * answer (either part) is no verdict (the job fails before `Verdict`, so a re-run can try again); only a well-formed
@@ -49,13 +48,12 @@ import {
   JUDGE_BRIEF,
   JUDGE_SCHEMA,
 } from './test-judge.mjs';
-import { roomOf } from './look-baselines.mjs';
 import { lookImages, waitForLook } from './look-pictures.mjs';
 import { reachesLook } from './ci-affected.mjs';
 import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './journey-seal.mjs';
 import { exactReverse, revertTreeMatches } from './exact-revert.mjs';
-import { isBudgetResponse, budgetLine, titleFor } from './api-budget.mjs';
-import { countCall } from './api-count.mjs';
+import { isBudgetResponse, budgetLine, titleFor, afterReset } from './api-budget.mjs';
+import { countCall, fetchFailure } from './api-count.mjs';
 
 /** The largest diff one reviewer call is given; a larger one is reviewed in parts of at most this size (splitDiff). */
 export const MAX_DIFF_BYTES = 400_000;
@@ -187,14 +185,14 @@ export function groupedChanges(before, after) {
 }
 
 /**
- * The diff with each GENERATED_JSON file's two lines replaced by jsonChanges of them, and the call-record export's
- * sections summarised by summarizeExports (`readBlob` reads a changed export file's two sides; without it those stay
- * whole). Only a section whose `diff --git` header names that exact path on both sides is summarised: a rename into or
+ * The diff with each GENERATED_JSON file's two lines replaced by jsonChanges of them, the call-record export's
+ * sections summarised by summarizeExports and, in a diff over MAX_DIFF_BYTES, the venue recordings' by
+ * summarizeRecordings (`readBlob` reads a changed file's two sides; without it those stay whole). Only a section whose `diff --git` header names that exact path on both sides is summarised: a rename into or
  * out of it, or any other path, stays whole, so nothing else can hide behind the name. git's header lines (new,
  * deleted, mode, index) stay.
  */
 export function summarizeGenerated(diff, { readBlob = null } = {}) {
-  return summarizeExports(diff, readBlob)
+  return summarizeRecordings(summarizeExports(diff, readBlob), readBlob)
     .split(/^(?=diff --git )/m)
     .map((part) => {
       const m = /^diff --git a\/(\S+) b\/(\S+)\n/.exec(part);
@@ -358,8 +356,33 @@ const EXPORT_HEADER =
  * `readBlob`, the blobs themselves. A rename with no change has no hunk and no index line: it stays whole (it is small).
  */
 const exportSection = (section, readBlob) => {
+  const sides = wholeSides(section, readBlob, RECORD_EXPORT);
+  if (!sides) return null;
+  const { created, deleted, before, after } = sides;
+  const was = created ? null : exportForm(before);
+  const now = deleted ? null : exportForm(after);
+  if (was === undefined || now === undefined) return null;
+  return {
+    oldPath: sides.oldPath,
+    newPath: sides.newPath,
+    head: sides.head,
+    was,
+    now,
+    bytes: Buffer.byteLength(section),
+    lines: [],
+  };
+};
+
+/**
+ * One diff section's two whole sides, or null when they can't be read exactly: both paths of its `diff --git` line
+ * match `paths`, its header lines are only git's own (no copy), and each side's text is the blob its `index` line names
+ * (blobId). A file added or deleted is read from its one hunk; a changed one from `readBlob`, the blobs themselves.
+ * Returns { oldPath, newPath, head (git's header lines, without --- and +++), created, deleted, before, after }, the
+ * side a file lacks null.
+ */
+const wholeSides = (section, readBlob, paths) => {
   const m = /^diff --git a\/(\S+) b\/(\S+)\n/.exec(section);
-  if (!m || !RECORD_EXPORT.test(m[1]) || !RECORD_EXPORT.test(m[2])) return null;
+  if (!m || !paths.test(m[1]) || !paths.test(m[2])) return null;
   const lines = section.replace(/\n$/, '').split('\n');
   const at = lines.findIndex((l) => l.startsWith('@@'));
   if (at < 0) return null;
@@ -394,27 +417,231 @@ const exportSection = (section, readBlob) => {
   const after = deleted ? null : created ? fromHunk('+') : read(newId);
   const exact = (text, id) => typeof text === 'string' && blobId(text).startsWith(id);
   if ((!created && !exact(before, oldId)) || (!deleted && !exact(after, newId))) return null;
-  const was = created ? null : exportForm(before);
-  const now = deleted ? null : exportForm(after);
-  if (was === undefined || now === undefined) return null;
   return {
     oldPath: m[1],
     newPath: m[2],
     head: head.filter((l) => !/^(--- |\+\+\+ )/.test(l)),
-    was,
-    now,
-    bytes: Buffer.byteLength(section),
-    lines: [],
+    created,
+    deleted,
+    before: created ? null : before,
+    after: deleted ? null : after,
   };
 };
 
-/** Whether the diff changes an export file in place, whose two sides summarizeGenerated reads through `readBlob`. */
-export const exportBlobsNeeded = (diff) =>
+/** Summary lines in runs of at most SUMMARY_RUN bytes, each under an `@@` line, where splitDiff may part a large one. */
+const inRuns = (lines) => {
+  const runs = [];
+  for (const l of lines) {
+    const last = runs.at(-1);
+    if (last && last.bytes + Buffer.byteLength(l) + 1 <= SUMMARY_RUN) {
+      last.lines.push(l);
+      last.bytes += Buffer.byteLength(l) + 1;
+    } else runs.push({ lines: [l], bytes: Buffer.byteLength(l) + 1 });
+  }
+  let n = 0;
+  return {
+    count: runs.length,
+    lines: runs.flatMap((r) => [`@@ summary lines ${n + 1}-${(n += r.lines.length)} of ${lines.length} @@`, ...r.lines]),
+  };
+};
+
+/** Whether the diff changes a file of `paths` in place, whose two sides summarizeGenerated reads through `readBlob`. */
+const changedInPlace = (diff, paths) =>
   diffSections(diff).some((s) => {
     const m = /^diff --git a\/(\S+) b\/(\S+)\n/.exec(s);
     const head = s.slice(0, s.search(/^@@/m) >>> 0);
-    return m && RECORD_EXPORT.test(m[1]) && RECORD_EXPORT.test(m[2]) && /^@@/m.test(s) && !/^(new|deleted) file mode /m.test(head);
+    return m && paths.test(m[1]) && paths.test(m[2]) && /^@@/m.test(s) && !/^(new|deleted) file mode /m.test(head);
   });
+
+/**
+ * Whether summarizeGenerated reads blobs through `readBlob` for this diff: it changes an export file in place, or, over
+ * MAX_DIFF_BYTES, a venue recording (summarizeRecordings).
+ */
+export const exportBlobsNeeded = (diff) =>
+  changedInPlace(diff, RECORD_EXPORT) || (Buffer.byteLength(diff) > MAX_DIFF_BYTES && changedInPlace(diff, VENUE_RECORDING));
+
+/**
+ * The Hyperliquid venue recordings (packages/venue-hyperliquid/src/recorded.ts, HlRecording), which the daily live run
+ * rewrites whole (.github/workflows/hl-venue-daily.yml, tooling/scripts/local-test-venue.mjs): pretty-printed JSON whose
+ * few large `/info` answers (the spot listing alone is about 360 KB) change every day. Four of them were a 5,282,119-byte
+ * diff on intafaced #11192, over what MAX_PARTS parts of MAX_DIFF_BYTES carry, so its review could only FAIL it.
+ */
+export const VENUE_RECORDING = /^packages\/venue-hyperliquid\/recordings\/[A-Za-z0-9][A-Za-z0-9._-]*\.json$/;
+
+/** The most bytes of an `/info` answer a recording's summary shows whole; a larger one is its size, sha256 and shape. */
+export const RECORDING_ANSWER_SHOWN = 1_000;
+
+const CALL_KEYS = 'answer,path,request,source,status';
+
+/** One side of a recording as { meta: { label, note, trader }, calls }, or undefined when its text is not exactly that form. */
+const recordingForm = (text) => {
+  let j;
+  try {
+    j = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!isMap(j) || !['label,note,trader,calls', 'label,note,calls'].includes(Object.keys(j).join(','))) return undefined;
+  if (j.label !== 'TEST' || typeof j.note !== 'string' || !Array.isArray(j.calls)) return undefined;
+  const call = (c) =>
+    isMap(c) &&
+    Object.keys(c).sort().join(',') === CALL_KEYS &&
+    (c.path === '/info' || c.path === '/exchange') &&
+    Number.isInteger(c.status) &&
+    (c.source === 'testnet' || c.source === 'documented-shape');
+  if (!j.calls.every(call)) return undefined;
+  if (compactJson(text) !== JSON.stringify(j)) return undefined;
+  const { label, note, trader } = j;
+  return { meta: { label, note, ...('trader' in j ? { trader } : {}) }, calls: j.calls };
+};
+
+const shapeOf = (v) => {
+  if (Array.isArray(v)) return `an array of ${v.length}`;
+  if (isMap(v)) {
+    const keys = Object.keys(v);
+    return `an object of ${keys.length} key(s) ${show(keys.slice(0, 12))}${keys.length > 12 ? ' and more' : ''}`;
+  }
+  return typeof v;
+};
+
+/** One call as one line: `<path> <status> <source> <request> -> <answer>`, a large `/info` answer by its size and hash. */
+const callLine = (c) => {
+  const a = show(c.answer) ?? 'undefined';
+  const bytes = Buffer.byteLength(a);
+  const answer =
+    c.path === '/exchange' || bytes <= RECORDING_ANSWER_SHOWN
+      ? a
+      : `<${bytes} bytes of JSON, sha256 ${createHash('sha256').update(a).digest('hex').slice(0, 16)}, ${shapeOf(c.answer)}>`;
+  return `${c.path} ${c.status} ${c.source} ${show(c.request)} -> ${answer}`;
+};
+
+/** A key no recording holds: a signature (traderRecording drops it), a private key, a secret, a seed or a password. */
+const SECRET_KEY = /(^|_)(sig|signature|private_?key|privkey|secret|mnemonic|seed|password|api_?key|key)$/i;
+const ADDRESS = /^0x[0-9a-f]{40}$/i;
+const HEX64 = /^0x[0-9a-f]{64}$/i;
+
+/**
+ * What the job reads from a recording side's whole text, every answer included, as `#` (facts) and `!` (what a recording
+ * should never hold) lines: the trader not held as `<trader>`, a key named like a signature or secret at any depth, the
+ * addresses it names, and its 64-hex strings by the key they sit under (a transaction hash or a private key look alike).
+ */
+const recordingFacts = (r) => {
+  const out = [];
+  if (r.meta.trader !== '<trader>') out.push('! the recording holds no trader as "<trader>": its addresses are as they were recorded');
+  const secret = [];
+  const asked = new Map(); // the addresses requests name: whose state the calls read or change
+  const answered = new Set(); // the other addresses answers name (a listing's token contracts, a trade's counterparty)
+  const hex = new Map();
+  const bump = (m, k) => m.set(k, (m.get(k) ?? 0) + 1);
+  let inRequest = false;
+  const walk = (v, path, key) => {
+    if (typeof v === 'string') {
+      if (ADDRESS.test(v) && inRequest) bump(asked, v.toLowerCase());
+      else if (ADDRESS.test(v)) answered.add(v.toLowerCase());
+      if (HEX64.test(v)) bump(hex, key);
+      return;
+    }
+    if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`, key));
+    else if (isMap(v))
+      for (const [k, x] of Object.entries(v)) {
+        if (SECRET_KEY.test(k.replace(/([a-z])([A-Z])/g, '$1_$2'))) secret.push(`${path}.${show(k)}`);
+        walk(x, `${path}.${show(k)}`, k);
+      }
+  };
+  r.calls.forEach((c, i) => {
+    inRequest = true;
+    walk(c.request, `call ${i + 1} request`, null);
+    inRequest = false;
+    walk(c.answer, `call ${i + 1} answer`, null);
+  });
+  for (const p of secret) out.push(`! a key named like a signature or a secret: ${p}`);
+  const list = (m) =>
+    [...m]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([k, n]) => `${k} (${n})`)
+      .join(', ');
+  out.push(`# addresses its requests name, with how many times: ${asked.size ? list(asked) : 'none'}`);
+  const other = [...answered].filter((a) => !asked.has(a)).length;
+  out.push(`# ${other} other address(es) named only in answers`);
+  if (hex.size) out.push(`# strings of 0x and 64 hex, by the key they sit under: ${list(new Map([...hex].map(([k, n]) => [show(k), n])))}`);
+  return out;
+};
+
+/** The two sides' calls compared in order (a longest common run of equal lines): = runs the same, - old only, + new only. */
+const callChanges = (olds, news) => {
+  const [a, b] = [olds.map(callLine), news.map(callLine)];
+  const out = [];
+  if (a.length * b.length > 4_000_000) {
+    a.forEach((l, i) => out.push(`- old call ${i + 1}: ${l}`));
+    b.forEach((l, i) => out.push(`+ new call ${i + 1}: ${l}`));
+    return out;
+  }
+  // lcs[i][j]: the longest common run of a[i..] and b[j..].
+  const lcs = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--) lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+  let same = null;
+  const close = () => {
+    if (same) out.push(`= ${same.n} call(s) the same: old ${same.i + 1}-${same.i + same.n}, new ${same.j + 1}-${same.j + same.n}`);
+    same = null;
+  };
+  let [i, j] = [0, 0];
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) {
+      if (!same) same = { i, j, n: 0 };
+      same.n++;
+      i++;
+      j++;
+    } else if (j >= b.length || (i < a.length && lcs[i + 1][j] >= lcs[i][j + 1])) {
+      close();
+      out.push(`- old call ${i + 1}: ${a[i]}`);
+      i++;
+    } else {
+      close();
+      out.push(`+ new call ${j + 1}: ${b[j]}`);
+      j++;
+    }
+  }
+  close();
+  return out;
+};
+
+/**
+ * The diff, when over MAX_DIFF_BYTES, with each venue recording's section summarised from its two whole sides, read
+ * exactly (wholeSides; a changed file's blobs through `readBlob`): its label, note and trader changes, the `#` and `!`
+ * lines of recordingFacts for the new side, and every call as one line, the two sides compared in order. Each section
+ * keeps its `diff --git` line and git's header lines. A section not read exactly, or not exactly a recording's form,
+ * stays whole, and so does the whole diff when the summary is no smaller.
+ */
+export function summarizeRecordings(diff, readBlob = null) {
+  if (Buffer.byteLength(diff) <= MAX_DIFF_BYTES) return diff;
+  const sections = diffSections(diff);
+  let saved = 0;
+  const out = sections.map((s) => {
+    const sides = wholeSides(s, readBlob, VENUE_RECORDING);
+    if (!sides || sides.oldPath !== sides.newPath) return s;
+    const was = sides.created ? null : recordingForm(sides.before);
+    const now = sides.deleted ? null : recordingForm(sides.after);
+    if (was === undefined || now === undefined) return s;
+    const lines = [
+      ...jsonChanges(was?.meta ?? {}, now?.meta ?? {}),
+      ...(now ? recordingFacts(now) : []),
+      ...callChanges(was?.calls ?? [], now?.calls ?? []),
+    ];
+    const runs = inRuns(lines);
+    const text = [
+      `diff --git a/${sides.oldPath} b/${sides.newPath}`,
+      ...sides.head,
+      `[Hyperliquid venue recording (TEST answers; packages/venue-hyperliquid/src/recorded.ts), ${Buffer.byteLength(s)} bytes of diff; summarised by the CI review job from its whole old and new text, each the blob its index line names (the whitespace between JSON tokens is not compared): ${was ? was.calls.length : 0} calls before and ${now ? now.calls.length : 0} after; its label, note and trader changes (~ + -); # lines are facts and ! lines what a recording should never hold, read from the new side's whole text, every answer included; then each call as one line "<path> <status> <source> <request> -> <answer>", an /exchange answer and an /info answer of at most ${RECORDING_ANSWER_SHOWN} bytes whole and a larger one by its size, sha256 and shape, the two sides' calls compared in order (= calls the same on both, - old only, + new only); ${lines.length} lines, under ${runs.count} @@ line(s)]`,
+      ...runs.lines,
+      '',
+    ].join('\n');
+    if (Buffer.byteLength(text) >= Buffer.byteLength(s)) return s;
+    saved++;
+    return text;
+  });
+  return saved ? out.join('') : diff;
+}
 
 /**
  * The diff with the call-record export's sections summarised: the records of every export file in it are compared by
@@ -487,21 +714,12 @@ export function summarizeExports(diff, readBlob = null) {
     const lines = [...jsonChanges(comment(f.was), comment(f.now)), ...f.lines];
     if (lines.length === 0) lines.push('= the text changed, and every record and the $comment are the same JSON');
     const count = (side) => (side ? Object.keys(side.records).length : 0);
-    // Its lines in runs of at most SUMMARY_RUN bytes, each under an `@@` line, where splitDiff may part a large one.
-    const runs = [];
-    for (const l of lines) {
-      const last = runs.at(-1);
-      if (last && last.bytes + Buffer.byteLength(l) + 1 <= SUMMARY_RUN) {
-        last.lines.push(l);
-        last.bytes += Buffer.byteLength(l) + 1;
-      } else runs.push({ lines: [l], bytes: Buffer.byteLength(l) + 1 });
-    }
-    let n = 0;
+    const runs = inRuns(lines);
     return [
       `diff --git a/${f.oldPath} b/${f.newPath}`,
       ...f.head,
-      `[generated call-record export (procedures:write), ${f.bytes} bytes of diff; summarised by the CI review job from its whole old and new text, each the blob its index line names, with the records of all ${read.length} export files this diff reads compared by name, old side against new (the whitespace between JSON tokens is not compared): ${count(f.was)} records before and ${count(f.now)} after in this file; every record added (+) or removed (-) shown whole, every change to one (~) at every depth, and records that only moved between files, unchanged, one line naming them on both files (> moved out, < moved in); ${lines.length} lines, under ${runs.length} @@ line(s)]`,
-      ...runs.flatMap((r) => [`@@ summary lines ${n + 1}-${(n += r.lines.length)} of ${lines.length} @@`, ...r.lines]),
+      `[generated call-record export (procedures:write), ${f.bytes} bytes of diff; summarised by the CI review job from its whole old and new text, each the blob its index line names, with the records of all ${read.length} export files this diff reads compared by name, old side against new (the whitespace between JSON tokens is not compared): ${count(f.was)} records before and ${count(f.now)} after in this file; every record added (+) or removed (-) shown whole, every change to one (~) at every depth, and records that only moved between files, unchanged, one line naming them on both files (> moved out, < moved in); ${lines.length} lines, under ${runs.count} @@ line(s)]`,
+      ...runs.lines,
       '',
     ].join('\n');
   });
@@ -516,12 +734,55 @@ const sectionPath = (s) => {
 };
 
 /**
+ * A hunk over `cap` that only adds lines (a new file's one hunk is one: `@@ -0,0 +1,N @@`) as several hunks between its
+ * lines, each under `header` and at most `cap` bytes, each a valid hunk at the same old position: `@@ -O,0 +n,k @@`. Its
+ * lines, joined, are the hunk's byte for byte. Null for any other hunk (a removed or context line, a line alone over
+ * `cap`): it stays too large. (Failure it prevents: #10910, a venue recording's new file of 931,787 bytes in one hunk.)
+ */
+function splitAddedHunk(header, hunk, cap) {
+  const m = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,\d+)? @@[^\n]*\n/.exec(hunk);
+  if (!m || m[2] !== '0') return null;
+  const body = hunk.slice(m[0].length).match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  // `\ No newline at end of file` belongs to the line before it, so it stays with that line.
+  const rows = [];
+  for (const l of body) {
+    if (l.startsWith('+')) rows.push(l);
+    else if (l.startsWith('\\') && rows.length) rows[rows.length - 1] += l;
+    else return null;
+  }
+  const out = [];
+  let start = Number(m[3]);
+  let cur = [];
+  let curBytes = 0; // the bytes of cur's lines, kept as they are added: joining them again for each line takes minutes on a 1.3 MB added recording
+  const close = () => {
+    out.push(`${header}@@ -${m[1]},0 +${start},${cur.length} @@\n${cur.join('')}`);
+    start += cur.length;
+    cur = [];
+    curBytes = 0;
+  };
+  for (const r of rows) {
+    const rBytes = Buffer.byteLength(r);
+    const next = Buffer.byteLength(`${header}@@ -${m[1]},0 +${start},${cur.length + 1} @@\n`) + curBytes + rBytes;
+    if (next > cap) {
+      if (!cur.length) return null;
+      close();
+      if (Buffer.byteLength(`${header}@@ -${m[1]},0 +${start},1 @@\n${r}`) > cap) return null;
+    }
+    cur.push(r);
+    curBytes += rBytes;
+  }
+  if (cur.length) close();
+  return out;
+}
+
+/**
  * A diff over MAX_DIFF_BYTES in parts of at most `cap` bytes, in the diff's own order (so a service's files stay
  * together): whole files where they fit, a larger file between its hunks, each piece under its own file header. Nothing
  * is cut or left out. The sections `first` picks (the test part's own files) come first and close their own parts, so
  * when they fit one call, the first part is exactly the diff the test part judges and the one combined call carries it
- * once. Returns { parts }, or { tooLarge } when one hunk alone is over the cap, a file over it has no hunk
- * to split at, or it would take more than `maxParts` parts. (Failure it prevents: 24 of 85 FAILs from 10 to 12 Nov 2026
+ * once. A hunk over the cap that only adds lines splits between its lines (splitAddedHunk). Returns { parts }, or
+ * { tooLarge } when any other hunk alone is over the cap, a file over it has no hunk to split at, or it would take more
+ * than `maxParts` parts. (Failure it prevents: 24 of 85 FAILs from 10 to 12 Nov 2026
  * were the cap alone, 21 on intafaced #7728, a PR of about 420 to 560 KB; project-state #2065.)
  */
 export function splitDiff(diff, cap = MAX_DIFF_BYTES, maxParts = MAX_PARTS, first = () => false) {
@@ -535,9 +796,16 @@ export function splitDiff(diff, cap = MAX_DIFF_BYTES, maxParts = MAX_PARTS, firs
       .slice(at)
       .split(/^(?=@@ )/m)
       .map((h) => header + h);
-    const big = units.find((u) => Buffer.byteLength(u) > cap);
-    if (big) return { tooLarge: `one hunk of ${sectionPath(s)} is ${Buffer.byteLength(big)} bytes, over ${cap}` };
-    return { units };
+    const out = [];
+    for (const u of units) {
+      if (Buffer.byteLength(u) <= cap) out.push(u);
+      else {
+        const lines = splitAddedHunk(header, u.slice(header.length), cap);
+        if (!lines) return { tooLarge: `one hunk of ${sectionPath(s)} is ${Buffer.byteLength(u)} bytes, over ${cap}` };
+        out.push(...lines);
+      }
+    }
+    return { units: out };
   };
   const sections = diffSections(diff);
   const parts = [];
@@ -564,7 +832,7 @@ export function splitDiff(diff, cap = MAX_DIFF_BYTES, maxParts = MAX_PARTS, firs
 export function partNote(parts, k, bytes) {
   const files = parts.map((p, i) => `part ${i + 1}: ${[...new Set(diffSections(p).map(sectionPath))].join(', ')}`);
   return [
-    `This pull request's diff is ${bytes} bytes, over the ${MAX_DIFF_BYTES} one call reviews, so the job's code reviews it in ${parts.length} parts, one call each, split between files (a larger file between its hunks, each under its file header); nothing is cut or left out, and the review's verdict is FAIL when any part's is. This is part ${k} of ${parts.length}: judge the change in this part against the brief, and never fail it for being a part. The files in each part, as the diff names them (untrusted):`,
+    `This pull request's diff is ${bytes} bytes, over the ${MAX_DIFF_BYTES} one call reviews, so the job's code reviews it in ${parts.length} parts, one call each, split between files (a larger file between its hunks, and a hunk that only adds lines between its lines, each under its file header); nothing is cut or left out, and the review's verdict is FAIL when any part's is. This is part ${k} of ${parts.length}: judge the change in this part against the brief, and never fail it for being a part. The files in each part, as the diff names them (untrusted):`,
     ...files,
   ].join('\n');
 }
@@ -815,20 +1083,25 @@ export function ownerRecordSection({ items, ref, rows = new Map() }) {
     .filter(Boolean)
     .join(' and ');
   return [
-    `The owner's record. The job read the items${rows.size ? ' and rows' : ''} the diff's added lines cite (OWNER.md items and rows only in this brief, decision pull requests in any file) from project-state OWNER.md${rows.size ? ' and open-list/decided/ (a row dN) or its merged `decision` pull requests (a #N: the body, as long as it was not edited after the merge)' : ''} at ${ref} (trusted input, private: never repeat it beyond the words the diff itself quotes). The diff cites ${cites || 'no item'}.`,
+    `The owner's record. The job read the items${rows.size ? ' and rows' : ''} the diff's added lines cite (OWNER.md items and rows only in this brief, decision pull requests in any file) from project-state OWNER.md (tag ${OWNER_TAG}, commit ${OWNER_COMMIT.slice(0, 9)})${rows.size ? ' and open-list/decided/ (a row dN) or its merged `decision` pull requests (a #N: the body, as long as it was not edited after the merge)' : ''} at ${ref} (trusted input, private: never repeat it beyond the words the diff itself quotes). The diff cites ${cites || 'no item'}.`,
     'BEGIN OWNER RECORD',
     ...body,
     'END OWNER RECORD',
   ].join('\n');
 }
 
-/** OWNER.md from project-state's default branch, with the commit it was read at (the token reads project-state). */
+/** OWNER.md is closed history and left project-state's main (project-state#4403): it is read at the commit its attic tag
+ * names, by SHA, so moving the tag cannot change the trusted record. */
+export const OWNER_TAG = 'attic-2026-11-15';
+export const OWNER_COMMIT = '9ffcf3b64dfa95cfa25e6555052667af958c2b3e';
+
+/** OWNER.md at OWNER_COMMIT (OWNER_TAG's commit), and the cited rows at project-state main's commit, which it returns (the token reads project-state). */
 export async function readOwnerRecord(token, get = getText, rows = [], gql = postGraphql) {
   const repo = 'INTAFACED/project-state';
   const ref = await get(`/repos/${repo}/commits/main`, 'application/vnd.github.sha', token);
   if (ref.status !== 200 || !SHA40.test(ref.text.trim())) throw new Error(`could not read project-state's main: HTTP ${ref.status}`);
   const sha = ref.text.trim();
-  const r = await get(`/repos/${repo}/contents/OWNER.md?ref=${sha}`, 'application/vnd.github.raw', token);
+  const r = await get(`/repos/${repo}/contents/OWNER.md?ref=${OWNER_COMMIT}`, 'application/vnd.github.raw', token);
   if (r.status !== 200 || r.text.trim() === '') throw new Error(`could not read project-state OWNER.md: HTTP ${r.status}`);
   // A cited row, at the same commit; one that isn't there is no record, which blocks the entry (REVIEW.md's route).
   const read = new Map();
@@ -966,12 +1239,19 @@ export function eventPull(payload, repo) {
   };
 }
 
+/** One GitHub read: a spent budget waits for its reset where the step allows it (api-budget.mjs afterReset), else stops. */
 async function getText(path, accept, token = process.env.GH_TOKEN) {
-  const res = await fetch(`https://api.github.com${path}`, {
-    headers: { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' },
-    signal: AbortSignal.timeout(60_000),
-  });
-  countCall(res);
+  const ask = async () => {
+    const r = await fetch(`https://api.github.com${path}`, {
+      headers: { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' },
+      signal: AbortSignal.timeout(60_000),
+    }).catch((e) => {
+      throw new Error(fetchFailure(path, e));
+    });
+    countCall(r);
+    return r;
+  };
+  const res = await afterReset(await ask(), ask);
   const text = await res.text();
   if (res.status === 403 || res.status === 429)
     throw new Error(
@@ -993,97 +1273,14 @@ async function postGraphql(query, variables, token) {
   return { status: res.status, text };
 }
 
-/** The most baseline images one review is given; more, and it is given none (the diff alone, as before images). */
-export const MAX_IMAGES = 20;
-/** The largest image it is given, in bytes (the API's 5 MB per image, after base64); a larger one means none at all. */
-export const MAX_IMAGE_BYTES = 3_750_000;
-/** The most image bytes in one call, all images together, so the request stays under the API's 32 MB after base64. */
-export const MAX_IMAGES_TOTAL_BYTES = 20_000_000;
-/** The widest or tallest image it is given, in pixels (the API refuses an image over 8000 on a side). */
-export const MAX_IMAGE_SIDE = 8000;
-/** The compare API lists at most this many files; a list this long may be cut, so no images are given. */
-export const COMPARE_FILES_CAP = 300;
-const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-
-/** Whether a path is a look baseline's PNG image (look-baselines.mjs BASELINE). */
-export const isBaselinePng = (path) => typeof path === 'string' && roomOf(path) !== null && /\.png$/i.test(path);
-
-/** A PNG's width and height from its header, or null when the bytes aren't a PNG. */
-export function pngSize(buf) {
-  if (!Buffer.isBuffer(buf) || buf.length < 24 || !buf.subarray(0, 8).equals(PNG_SIGNATURE)) return null;
-  if (buf.subarray(12, 16).toString('latin1') !== 'IHDR') return null;
-  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
-}
-
-const contentsPath = (path) => path.split('/').map(encodeURIComponent).join('/');
-
 /**
- * The look-baseline PNGs a pull request changes, old and new, read from the API at the event's exact base and head
- * shas, so the reviewer sees the images themselves and not only "Binary files differ". `get(path, accept)` is getText
- * (a 403 or 429 throws). Fails closed to the diff alone: a file list the API may have cut, too many or too large
- * images, a file that isn't a PNG, or any read that isn't a 200 gives `images: []` and the reason.
- * Each image: { path, side: 'before' | 'after', commit, data (base64) }, before then after for each file.
+ * The most images one review is given, the look gate's pictures (look-pictures.mjs lookImages): ten rooms' before and
+ * after bands. The API takes up to 600 in a request for a 1M-token model (the reviewer's), each no wider or taller than
+ * 3,000 px once there are more than 20; this stays well inside both.
  */
-export async function collectBaselineImages({ repo, base, head, get }) {
-  const none = (why) => ({ images: [], why });
-  const json = async (p, accept = 'application/vnd.github+json') => {
-    const r = await get(p, accept);
-    if (r.status !== 200) return { fail: `HTTP ${r.status} on ${p}` };
-    try {
-      return { body: JSON.parse(r.text) };
-    } catch {
-      return { fail: `no JSON from ${p}` };
-    }
-  };
-  const cmp = await json(`/repos/${repo}/compare/${base}...${head}`);
-  if (cmp.fail) return none(cmp.fail);
-  const files = cmp.body?.files;
-  if (!Array.isArray(files)) return none('the compare API listed no files');
-  if (files.length >= COMPARE_FILES_CAP) return none(`the compare API listed ${files.length} files, its cap, so the list may be cut`);
-  const changed = files.filter((f) => isBaselinePng(f?.filename) || isBaselinePng(f?.previous_filename));
-  if (changed.length === 0) return none('no look-baseline image changed');
-  const count = changed.reduce((n, f) => n + (f.status === 'added' || f.status === 'removed' ? 1 : 2), 0);
-  if (count > MAX_IMAGES) return none(`${count} images, over ${MAX_IMAGES}`);
-  const blob = async (sha) => {
-    if (!/^[0-9a-f]{40}$/.test(String(sha))) return { fail: `no blob sha (${sha})` };
-    const b = await json(`/repos/${repo}/git/blobs/${sha}`);
-    if (b.fail) return b;
-    if (b.body?.encoding !== 'base64' || typeof b.body?.content !== 'string') return { fail: `blob ${sha} is not base64` };
-    return { buf: Buffer.from(b.body.content, 'base64') };
-  };
-  const images = [];
-  let total = 0;
-  const add = (path, side, commit, buf) => {
-    if (buf.length > MAX_IMAGE_BYTES) return `${path} (${side}) is ${buf.length} bytes, over ${MAX_IMAGE_BYTES}`;
-    const size = pngSize(buf);
-    if (!size) return `${path} (${side}) is not a PNG`;
-    if (size.width > MAX_IMAGE_SIDE || size.height > MAX_IMAGE_SIDE)
-      return `${path} (${side}) is ${size.width}x${size.height}, over ${MAX_IMAGE_SIDE} on a side`;
-    total += buf.length;
-    if (total > MAX_IMAGES_TOTAL_BYTES) return `the images come to over ${MAX_IMAGES_TOTAL_BYTES} bytes`;
-    images.push({ path, side, commit, data: buf.toString('base64') });
-    return null;
-  };
-  for (const f of changed) {
-    if (f.status !== 'added') {
-      const oldPath = f.previous_filename ?? f.filename;
-      const meta = await json(`/repos/${repo}/contents/${contentsPath(oldPath)}?ref=${base}`, 'application/vnd.github.object+json');
-      if (meta.fail) return none(meta.fail);
-      if (meta.body?.type !== 'file') return none(`${oldPath} at the base is not a file`);
-      const b = await blob(meta.body.sha);
-      if (b.fail) return none(b.fail);
-      const why = add(oldPath, 'before', base, b.buf);
-      if (why) return none(why);
-    }
-    if (f.status !== 'removed') {
-      const b = await blob(f.sha);
-      if (b.fail) return none(b.fail);
-      const why = add(f.filename, 'after', head, b.buf);
-      if (why) return none(why);
-    }
-  }
-  return { images, why: `${images.length} look-baseline image(s) from ${changed.length} file(s)` };
-}
+export const MAX_LOOK_IMAGES = 20;
+/** The most image bytes in one call, all images together (80 MB after base64, under the API's 128 MB request). */
+export const MAX_IMAGES_TOTAL_BYTES = 60_000_000;
 
 /** The facts that go before one image: its path, which side, and the commit it was read at. */
 export function imageLabel({ path, side, commit, label }, i, n) {
@@ -1174,8 +1371,8 @@ export async function indexHead(dir) {
  *
  * `runs` are this workflow's runs on the pull request's branch; `attempts(run)` the jobs of each attempt; `diffOf(sha)`
  * the compare API's diff of base...sha, the same read as `diff`; `baseAtOf(sha)` when that diff's merge base reached
- * main (ms); `briefsAt` when main last changed a brief (ms). Returns null (review it) or { from, review, tests } with
- * each part `PASS` or `FAIL`.
+ * main (ms); `briefsAt` when main last changed a brief (ms), or a function that reads it. Returns null (review it) or
+ * { from, review, tests } with each part `PASS` or `FAIL`.
  */
 export const CARRY_HEADS = 5;
 
@@ -1191,7 +1388,20 @@ export const everyFileIndexed = (diff) =>
 
 export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt }) {
   const { ciReviewVerdict, REVIEW_CHECK, JUDGE_CHECK, REVIEW_WORKFLOW, REVIEW_BASE } = await import('./review-marker.mjs');
-  if (!everyFileIndexed(diff) || typeof baseAtOf !== 'function' || !Number.isFinite(briefsAt)) return null;
+  if (!everyFileIndexed(diff) || typeof baseAtOf !== 'function') return null;
+  if (typeof briefsAt !== 'function' && !Number.isFinite(briefsAt)) return null;
+  // The brief dates are read once, and only when a head could carry (intafaced #13395).
+  let briefs = typeof briefsAt === 'function' ? null : Promise.resolve(briefsAt);
+  const briefsDate = () => (briefs ??= briefsAt());
+  // Each run's jobs are read once for both checks, and never for a run whose one attempt was skipped whole: its jobs never
+  // ran, so they hold no verdict to find (review-marker.mjs reviewRan; intafaced #13395).
+  const skippedWhole = (run) => run?.status === 'completed' && run?.conclusion === 'skipped' && Number(run?.run_attempt) === 1;
+  const read = new Map();
+  const jobsOf = (run) => {
+    if (skippedWhole(run)) return Promise.resolve([[]]);
+    if (!read.has(run)) read.set(run, Promise.resolve(attempts(run)));
+    return read.get(run);
+  };
   const own = String(pull.head).toLowerCase();
   const heads = new Map();
   for (const r of runs ?? []) {
@@ -1207,14 +1417,19 @@ export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseA
   }
   const newest = [...heads.entries()].sort((a, b) => b[1].at - a[1].at).slice(0, CARRY_HEADS);
   const matched = [];
+  // A head carries only when every test below holds, so the order changes no verdict (intafaced #13395): a head whose
+  // runs were all skipped whole has no verdict, and the brief dates are read only for a head with this same patch.
   for (const [sha, h] of newest) {
-    if (h.first < briefsAt) continue;
-    const read = (check) => ciReviewVerdict({ sha, runs: h.runs, attempts, base: REVIEW_BASE, number: pull.number, check });
-    const review = await read(REVIEW_CHECK);
-    const tests = await read(JUDGE_CHECK);
+    if (h.runs.every(skippedWhole)) continue;
+    const verdict = (check) => ciReviewVerdict({ sha, runs: h.runs, attempts: jobsOf, base: REVIEW_BASE, number: pull.number, check });
+    const review = await verdict(REVIEW_CHECK);
+    const tests = await verdict(JUDGE_CHECK);
     const decided = (v) => v.state === 'pass' || v.state === 'fail';
     if (!decided(review) || !decided(tests)) continue;
     if ((await diffOf(sha)) !== diff) continue;
+    const at = await briefsDate();
+    if (!Number.isFinite(at)) return null;
+    if (h.first < at) continue;
     const baseAt = await baseAtOf(sha);
     if (!Number.isFinite(baseAt) || baseAt > h.first) continue;
     matched.push({ from: sha, review: review.state === 'pass' ? 'PASS' : 'FAIL', tests: tests.state === 'pass' ? 'PASS' : 'FAIL' });
@@ -1270,12 +1485,16 @@ async function readCarry({ repo, pull, diff, get = getText }) {
     const c = await json(`/repos/${repo}/compare/${pull.base}...${sha}?per_page=1`);
     return Date.parse(c?.merge_base_commit?.commit?.committer?.date ?? '');
   };
-  // main's newest change to either brief, read at this run's base: the commit that changed it reached main then.
-  let briefsAt = -Infinity;
-  for (const path of CARRY_BRIEFS) {
-    const [c] = await json(`/repos/${repo}/commits?sha=${pull.base}&path=${encodeURIComponent(path)}&per_page=1`);
-    briefsAt = Math.max(briefsAt, Date.parse(c?.commit?.committer?.date ?? ''));
-  }
+  // main's newest change to either brief, read at this run's base: the commit that changed it reached main then. Read
+  // only when a head could carry (carriedVerdict).
+  const briefsAt = async () => {
+    let at = -Infinity;
+    for (const path of CARRY_BRIEFS) {
+      const [c] = await json(`/repos/${repo}/commits?sha=${pull.base}&path=${encodeURIComponent(path)}&per_page=1`);
+      at = Math.max(at, Date.parse(c?.commit?.committer?.date ?? ''));
+    }
+    return at;
+  };
   return carriedVerdict({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt });
 }
 
@@ -1382,7 +1601,7 @@ export async function writeReviewInputs(
     writeFileSync(join(d, 'schema.json'), JSON.stringify(VERDICT_SCHEMA));
   }
   const inParts = parts.length > 1 ? `; reviewed in ${parts.length} parts` : '';
-  // With look-baseline images, the same prompt goes as the stream input's first block, the images after it. Images go
+  // With the look gate's pictures, the same prompt goes as the stream input's first block, the images after it. Images go
   // only with a diff that fits one call (cmdDiff reads none for a larger one).
   const withImages = (prompt) => {
     writeFileSync(join(dir, 'prompt.txt'), prompt);
@@ -1430,13 +1649,23 @@ async function cmdDiff(dir) {
     return null;
   });
   if (carried) return console.log(writeCarried(dir, { head: pull.head, carried }));
-  // A call-record export changed in place is summarised from its two whole sides (summarizeExports): the blobs at the
-  // merge base and the head, fetched as the test part's source fetches them. Unread, those sections stay whole.
+  // The comparison of base...head (its merge base), asked here and by the test part's source (ciSource): an answer of 200
+  // is kept and used by both; any other answer, or a failed read, is not kept, so the next asker reads it afresh.
+  let comparison = null;
+  const compare = async () => {
+    if (comparison) return comparison;
+    const c = await getText(`/repos/${repo}/compare/${pull.base}...${pull.head}?per_page=1`, 'application/vnd.github+json');
+    if (c.status === 200) comparison = c;
+    return c;
+  };
+  // A call-record export changed in place, or a venue recording in a diff over the cap, is summarised from its two
+  // whole sides (summarizeExports, summarizeRecordings): the blobs at the merge base and the head, fetched as the test
+  // part's source fetches them. Unread, those sections stay whole.
   let readBlob = null;
   if (exportBlobsNeeded(r.text)) {
     const ws = process.env.GITHUB_WORKSPACE ?? '.';
     try {
-      const c = await getText(`/repos/${repo}/compare/${pull.base}...${pull.head}?per_page=1`, 'application/vnd.github+json');
+      const c = await compare();
       const mergeBase = c.status === 200 ? String(JSON.parse(c.text)?.merge_base_commit?.sha ?? '') : '';
       if (!SHA40.test(mergeBase)) throw new Error(`no merge base (HTTP ${c.status})`);
       execFileSync('git', ['-C', ws, 'fetch', '--no-tags', '--quiet', '--depth=1', 'origin', mergeBase, pull.head], { stdio: 'ignore' });
@@ -1445,13 +1674,10 @@ async function cmdDiff(dir) {
       console.log(`export blobs: not read (${String(e.message).split('\n')[0]}); a changed export file stays whole`);
     }
   }
-  // The changed look-baseline images, old and new, when the diff is small enough to review at all; then, in what the
-  // call has left, the look gate's before and after pictures of the rooms the change reaches (#9325; look-pictures.mjs).
+  // The look gate's before and after pictures of the rooms the change reaches (#9325; look-pictures.mjs), when the diff
+  // is small enough to review in one call.
   let images = [];
   if (Buffer.byteLength(r.text) <= MAX_DIFF_BYTES) {
-    const got = await collectBaselineImages({ repo, base: pull.base, head: pull.head, get: getText });
-    console.log(`images: ${got.images.length > 0 ? got.why : `none (${got.why})`}`);
-    images = got.images;
     const dir2 = join(process.env.RUNNER_TEMP ?? dir, 'look-pictures');
     // Only a change CI's look job runs for (ci-affected.mjs reachesLook) waits for it; any other review starts at once.
     const look = reachesLook(diffPaths(r.text))
@@ -1464,15 +1690,14 @@ async function cmdDiff(dir) {
         })
       : { ready: false, why: 'the change draws no Customer room or kit part' };
     if (look.ready) {
-      const used = images.reduce((n, img) => n + Buffer.byteLength(img.data, 'base64'), 0);
       const got2 = lookImages(dir2, {
         head: pull.head,
         base: pull.base,
-        maxImages: MAX_IMAGES - images.length,
-        maxBytes: MAX_IMAGES_TOTAL_BYTES - used,
+        maxImages: MAX_LOOK_IMAGES,
+        maxBytes: MAX_IMAGES_TOTAL_BYTES,
       });
       console.log(`look pictures: ${got2.why}`);
-      images = [...images, ...got2.images];
+      images = got2.images;
     } else console.log(`look pictures: none (${look.why})`);
   }
   // The project-state read token (the App token minted in ci-review.yml): without it, `what` is unreadable.
@@ -1493,7 +1718,9 @@ async function cmdDiff(dir) {
       base: pull.base,
       head: pull.head,
       pr: pull.number,
-      src: ciSource(repo, process.env.GH_TOKEN, process.env.GITHUB_WORKSPACE),
+      // The test part judges this same compare diff, not a second download of it: a 5 MB diff read once was read, and
+      // its second read closed (`UND_ERR_SOCKET other side closed`, intafaced #11192, twice).
+      src: ciSource(repo, process.env.GH_TOKEN, process.env.GITHUB_WORKSPACE, { base: pull.base, head: pull.head, diff: r.text, compare }),
       loadWords,
       reviewBrief: readFileSync(new URL('./ci-review/REVIEW.md', import.meta.url), 'utf8'),
       testsBrief: readFileSync(JUDGE_BRIEF, 'utf8'),
@@ -1641,6 +1868,73 @@ export function clearedLines(cleared) {
   return ['', '### Checked and cleared', '', ...cleared.map((c) => `  * ${String(c).replace(/\s+/g, ' ')}`)];
 }
 
+/** The first line of the comment that carries a review's notes to its pull request (#9357). */
+export const NOTES_MARK = '<!-- ci-review-notes -->';
+
+/** A review's non-blocking notes: each finding that starts `note:`, as the reviewer wrote it. */
+export const notesOf = (findings) => (findings ?? []).filter((f) => typeof f === 'string' && /^note:/i.test(f.trim()));
+
+/**
+ * The comment that carries a head's notes to its pull request (#9357): a note written only into the run's summary
+ * reached nobody once the review PASSed, so the problems it named merged (#8823's, #8712's and #8940's notes, now
+ * #9352 to #9355). One per pull request, edited for each new head: a new comment wakes the builder's watch and an edit
+ * does not (project-state#4480). The builder fixes a note only if it is a real defect in this change and answers none
+ * (AGENTS.md, How work flows 5). A mention in a note is broken, so it notifies nobody.
+ */
+export function notesComment({ head, notes, run }) {
+  const quiet = (n) =>
+    String(n)
+      .replace(/\s+/g, ' ')
+      .replace(/@(?=[A-Za-z0-9])/g, '@\u200b');
+  return [
+    NOTES_MARK,
+    `**CI review notes on ${head}**: not blocking, not read by any check, and this comment is edited for each new head. Fix a note only if it is a real defect in this change, and answer none (AGENTS.md, How work flows 5): each push runs the journeys again, about 40 minutes. Anything else a note names, product or polish, gets its own \`bug\` issue.`,
+    '',
+    ...notes.map((n) => `- ${quiet(n)}`),
+    ...(run ? ['', `From the CI review run ${run}.`] : []),
+  ].join('\n');
+}
+
+/**
+ * Put a head's notes on pull request `pr`: edit the workflow's own notes comment if it has one, else post it. Nothing
+ * when that comment already carries this head (a re-run) or the pull request has moved to a newer head (an old head's
+ * late run must not overwrite the new head's notes). `gh(args, input)` runs the gh CLI and returns its stdout.
+ */
+export function putNotes(gh, { repo, pr, head, notes, run }) {
+  const now = gh(['api', `repos/${repo}/pulls/${pr}`, '--jq', '.head.sha']).trim();
+  if (now && now !== head) return `#${pr} has moved on to ${now}: the notes on ${head} are not posted`;
+  const listed = gh([
+    'api',
+    '--paginate',
+    `repos/${repo}/issues/${pr}/comments`,
+    '--jq',
+    '.[] | select(.user.type == "Bot") | {id, body} | @json',
+  ]);
+  const mine = listed
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => JSON.parse(l))
+    .filter((c) => String(c.body).startsWith(NOTES_MARK));
+  const last = mine.at(-1);
+  if (last && last.body.includes(`**CI review notes on ${head}**`)) return `notes on ${head} are already on #${pr}`;
+  const body = JSON.stringify({ body: notesComment({ head, notes, run }) });
+  if (last) {
+    gh(['api', '-X', 'PATCH', `repos/${repo}/issues/comments/${last.id}`, '--input', '-'], body);
+    return `edited the notes comment on #${pr} with ${notes.length} note(s) on ${head}`;
+  }
+  gh(['api', '-X', 'POST', `repos/${repo}/issues/${pr}/comments`, '--input', '-'], body);
+  return `posted ${notes.length} note(s) on #${pr}`;
+}
+
+/** The notes job: put the review's notes (env NOTES, a JSON list) on pull request PR_NUMBER, in its one notes comment. */
+function cmdNotes() {
+  const { REPO, PR_NUMBER, HEAD_SHA, RUN_URL } = process.env;
+  const notes = notesOf(JSON.parse(process.env.NOTES || '[]'));
+  if (notes.length === 0) return console.log('no notes on this head: nothing to post');
+  const gh = (args, input) => execFileSync('gh', args, { encoding: 'utf8', input, maxBuffer: 64 * 1024 * 1024 });
+  console.log(putNotes(gh, { repo: REPO, pr: PR_NUMBER, head: HEAD_SHA, notes, run: RUN_URL }));
+}
+
 /** The FAILs in a row at which the judge says to stop fixing (pstack principle-attack-the-premise: two fixes failed). */
 export const PREMISE_AT = 3;
 
@@ -1752,6 +2046,9 @@ async function cmdJudge(dir) {
   lines.push(...premise);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
   console.log(lines.join('\n'));
+  // The notes leave the run for the notes job, which posts them on the pull request (#9357). One JSON line.
+  const notes = notesOf(v.findings);
+  if (notes.length && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `notes=${JSON.stringify(notes)}\n`);
   if (v.verdict !== 'PASS') {
     // The classes only: no finding's text, so nothing in it can change how the census reads this run (its classOf).
     console.error(`::error title=${CLASSES_TITLE}::${findingClasses(v.findings).join(' ') || 'other'}`);
@@ -1800,7 +2097,8 @@ async function main() {
   if (cmd === 'read') return cmdRead(dir);
   if (cmd === 'judge') return cmdJudge(dir);
   if (cmd === 'premise') return cmdPremise(dir, process.argv[4]);
-  console.error('usage: ci-review.mjs index|diff|read|judge <dir> | premise <pr> [head]');
+  if (cmd === 'notes') return cmdNotes();
+  console.error('usage: ci-review.mjs index|diff|read|judge <dir> | premise <pr> [head] | notes');
   process.exit(2);
 }
 

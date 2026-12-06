@@ -31,9 +31,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { STACK_PORTS, stackUrl } from './local-test-facts.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const TEST_WALLET_PROVIDER_LABEL = 'TEST wallet provider';
+const TEST_WALLET_PROVIDER_LABEL = 'TEST wallet provider';
 /** How long a client challenge can be answered. */
-export const CHALLENGE_TTL_MS = 5 * 60 * 1000;
+const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const ACTIONS = new Set(['sign', 'signtyped', 'sendtx', 'export', 'recovery']);
 /** The chain reads the page may make through the provider's connection: none of them signs or sends. */
 const RPC_READS = new Set([
@@ -67,7 +67,7 @@ const sha256 = (data) => createHash('sha256').update(data).digest();
 const isB64url = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max && /^[A-Za-z0-9_-]+$/.test(v);
 
 /** What the challenge commits to: the action and its exact payload, so an assertion for one thing never does another. */
-export const payloadHash = (action, payload) => b64url(sha256(JSON.stringify([action, payload ?? null])));
+const payloadHash = (action, payload) => b64url(sha256(JSON.stringify([action, payload ?? null])));
 
 /**
  * The provider's state and rules, with no HTTP. `origins` are the page origins a passkey assertion may come from; the
@@ -78,12 +78,18 @@ export function createTestWalletProvider({
   accounts,
   /** One JSON-RPC call on the TEST chain: `(method, params) => result`, throwing on an error; absent: no chain. */
   rpc = null,
+  /**
+   * Each other chain's own node, by chain id, in the same form (#11353): a read or a send naming one of these chains goes
+   * to its node; any other goes to `rpc`, whose own chain id the page checks before trusting it.
+   */
+  nodes = {},
   now = () => Date.now(),
   random = randomBytes,
   saved = null,
   onChange = () => {},
 }) {
   const allowed = new Set(origins);
+  const nodeFor = (chainId) => (chainId !== undefined && Object.hasOwn(nodes, chainId) ? nodes[chainId] : rpc);
   // walletId -> { walletId, ownerRef, privateKey, address, exportedAt: number | null, passkeys: Map(credentialId -> { spki, key: KeyObject }) }
   const wallets = new Map();
   const byOwner = new Map();
@@ -271,6 +277,7 @@ export function createTestWalletProvider({
       tx.nonce < 0
     )
       return { status: 400, body: { error: 'bad_request' } };
+    const rpc = nodeFor(tx.chainId);
     if (!rpc) return { status: 503, body: { error: 'chain_unavailable' } };
     const key = `${w.walletId}:${tx.nonce}`;
     const done = sent.get(key);
@@ -303,9 +310,11 @@ export function createTestWalletProvider({
 
   /** The page's chain reads through the provider's connection: read-only methods only. */
   async function read(body) {
-    const { method, params } = body ?? {};
+    const { method, params, chainId } = body ?? {};
     if (typeof method !== 'string' || !RPC_READS.has(method) || !Array.isArray(params))
       return { status: 400, body: { error: 'bad_request' } };
+    if (chainId !== undefined && !Number.isSafeInteger(chainId)) return { status: 400, body: { error: 'bad_request' } };
+    const rpc = nodeFor(chainId);
     if (!rpc) return { status: 503, body: { error: 'chain_unavailable' } };
     try {
       return { status: 200, body: { result: await rpc(method, params) } };
@@ -372,7 +381,28 @@ function chainRpc(url) {
   };
 }
 
-export async function serveTestWalletProvider({ host, port, appEnv, origins, accounts, stateFile, rpcUrl }) {
+/**
+ * `TEST_WALLET_PROVIDER_RPC_URLS`: JSON `{"<chainId>": "<node url>"}`, each other chain's node (#11353); blank: none.
+ * Anything else throws, so a typo never starts a provider that silently reads only its one chain.
+ */
+export function walletNodeUrls(raw) {
+  const text = (raw ?? '').trim();
+  if (text === '') return {};
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error('TEST_WALLET_PROVIDER_RPC_URLS must be JSON {"<chainId>": "<url>"}');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+    throw new Error('TEST_WALLET_PROVIDER_RPC_URLS must be JSON {"<chainId>": "<url>"}');
+  for (const [id, url] of Object.entries(parsed))
+    if (!/^[1-9][0-9]{0,15}$/.test(id) || typeof url !== 'string' || !/^https?:\/\//.test(url))
+      throw new Error(`TEST_WALLET_PROVIDER_RPC_URLS: chain ${JSON.stringify(id)} needs an http(s) node URL`);
+  return parsed;
+}
+
+export async function serveTestWalletProvider({ host, port, appEnv, origins, accounts, stateFile, rpcUrl, rpcUrls = {} }) {
   refuseTestProviderOutsideTest(appEnv);
   // Its state lives in its own file in the TEST stack's state folder (mode 0600), so a restart keeps every TEST wallet
   // svc-protocol has recorded. Never a svc-* database, never a log.
@@ -382,6 +412,7 @@ export async function serveTestWalletProvider({ host, port, appEnv, origins, acc
     origins,
     accounts: accounts ?? (await loadViemAccounts()),
     rpc: rpcUrl ? chainRpc(rpcUrl) : null,
+    nodes: Object.fromEntries(Object.entries(rpcUrls).map(([id, url]) => [id, chainRpc(url)])),
     saved,
     onChange: () => {
       if (!stateFile) return;
@@ -443,6 +474,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     origins: (process.env.TEST_WALLET_PROVIDER_ORIGINS ?? stackUrl('customer', 'localhost')).split(',').map((o) => o.trim()),
     stateFile: process.env.TEST_WALLET_PROVIDER_STATE_FILE || undefined,
     rpcUrl: process.env.TEST_WALLET_PROVIDER_RPC_URL || undefined,
+    rpcUrls: walletNodeUrls(process.env.TEST_WALLET_PROVIDER_RPC_URLS),
   }).catch((err) => {
     process.stderr.write(`test-wallet-provider: ${err instanceof Error ? err.message : String(err)}\n`);
     process.exit(1);

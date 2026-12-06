@@ -130,6 +130,8 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
   let runs: LiveRuns;
   let sub: UserVenueAccount;
   let venueDown = false;
+  /** When true, the next venue submit fails before sending (answer lost, order not on venue yet). */
+  let loseNextSubmit = false;
   /** Called once each venue submit has answered, before the run's code goes on: a look into the window after it. */
   let afterSubmit: (() => Promise<void>) | null = null;
   /** The risk desk's halts as this TEST answers them (halts.ts), by `<user>:<strategy>`; haltsDown: they can't be read. */
@@ -152,6 +154,10 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
             if (prop === 'submit' || prop === 'openOrders') {
               return async (...args: unknown[]) => {
                 if (venueDown) throw new VenueRefusalError({ venueId: target.venue.id, code: 'venue_down', detail: 'TEST: venue down' });
+                if (prop === 'submit' && loseNextSubmit) {
+                  loseNextSubmit = false;
+                  throw new VenueRefusalError({ venueId: target.venue.id, code: 'venue_down', detail: 'TEST: submit lost before send' });
+                }
                 const answer = await (target[prop] as (...x: unknown[]) => unknown)(...args);
                 if (prop === 'submit' && afterSubmit) await afterSubmit();
                 return answer;
@@ -164,6 +170,7 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
       },
       appEnv: 'test',
       slippageCapBps: 50,
+      closeSlippageBps: 1000,
       store: new InMemoryPreparedActionStore(),
       stepUp: noStepUp,
       builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
@@ -197,6 +204,7 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
   beforeEach(async () => {
     k += 1;
     venueDown = false;
+    loseNextSubmit = false;
     afterSubmit = null;
     halted.clear();
     haltsDown = false;
@@ -659,5 +667,50 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
     expect(out.run.state).toBe('flat');
     expect(out.orders).toMatchObject([{ kind: 'liquidate', reduceOnly: true, side: 'sell', state: 'accepted' }]);
     expect(await positions()).toEqual([]);
+  });
+
+  it('#12651: after a restart, a live run counts a stored signed order with no definite answer against its cap', async () => {
+    // Sub-account holds 1000 USDC (from beforeEach) against a 200 USDC run cap.
+    let v = await runs.start(person, {}, terms({ cap: '200' }), 'DE');
+    v = await runs.submit(person, v.runId, v.next!.actionKey, await sign(v.next!.prepared));
+    expect(v.state).toBe('running');
+
+    // 1. Order seq 1 (150 USDC at 1x) is signed and stored, then the venue send fails before reaching the venue.
+    const order1 = { seq: 1, side: 'buy', type: 'limit', symbol: 'BTC-PERP', size: '0.0025', price: '60000' };
+    loseNextSubmit = true;
+    const first = await runs.manualOrder(person, v.runId, order1);
+    expect(first.order.state).toBe('unknown');
+    expect((await door.stored(person, liveOrderKey(v.runId, 1)))?.signature).not.toBeNull();
+
+    // Control without restart: seq 2 (150 USDC) is refused by the cap before signing.
+    const ctrl = await refused(
+      runs.manualOrder(person, v.runId, { seq: 2, side: 'buy', type: 'limit', symbol: 'BTC-PERP', size: '0.0025', price: '60000' }),
+    );
+    expect([ctrl.code, ctrl.status]).toEqual(['quant.order_rejected', 422]);
+    expect(ctrl.detail).toMatchObject({ capCode: 'agent_cap_exceeded' });
+
+    // 2. Restart LiveRuns over the same door and store (fresh in-memory signers map).
+    const restarted = new LiveRuns({
+      door,
+      store,
+      values: parseLiveRunValues(ON, AGENT),
+      strategies,
+      freeze,
+      liveTier: async () => tier!,
+      halts: null,
+      now,
+    });
+
+    // 3. Seq 3 (150 USDC) must still be refused: seq 1 is unsettled and leaves only 50 USDC of room.
+    const afterRestart = await refused(
+      restarted.manualOrder(person, v.runId, { seq: 3, side: 'buy', type: 'limit', symbol: 'BTC-PERP', size: '0.0025', price: '60000' }),
+    );
+    expect([afterRestart.code, afterRestart.status]).toEqual(['quant.order_rejected', 422]);
+    expect(afterRestart.detail).toMatchObject({ capCode: 'agent_cap_exceeded' });
+    expect((await door.stored(person, liveOrderKey(v.runId, 3)))?.signature).toBeNull();
+
+    // 4. Retrying seq 1 settles it on the venue; only 150 USDC is committed, within the 200 USDC cap.
+    const retried = await restarted.manualOrder(person, v.runId, order1);
+    expect(retried.order.state).toBe('accepted');
   });
 });

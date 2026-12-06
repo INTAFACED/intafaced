@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import type { SupportTicket, SupportTicketEvent } from '@intafaced/contracts';
 import { SUPPORT_SIGNATURE_MAX, supportMacroUnfilled, type SupportMacro } from '@intafaced/contracts/support-macros';
 import type { Part } from '@/lib/part';
@@ -573,28 +574,25 @@ export function TicketActions({
   const signature = macros?.signature.kind === 'ok' ? macros.signature.data.signature : null;
   // The signature goes into the draft when the reply is composed: an untouched draft follows the signature as read.
   const drafted = useRef('');
-  useEffect(() => {
-    if (macros?.signature.kind !== 'ok') return;
-    const block = signatureBlock(signature);
-    const before = drafted.current;
-    drafted.current = block;
-    setForm((f) => (f.replyBody === '' || f.replyBody === before ? { ...f, replyBody: block } : f));
-  }, [macros, signature]);
-
-  useEffect(() => {
-    const abort = new AbortController();
-    void fetchMacros(abort.signal).then((view) => {
-      if (abort.signal.aborted) return;
-      setMacros(
-        view ?? {
-          asOf: new Date().toISOString(),
-          macros: { kind: 'failed', message: 'The macros could not be read.', code: null, notBuilt: false, forbidden: false },
-          signature: { kind: 'failed', message: 'Your signature could not be read.', code: null, notBuilt: false, forbidden: false },
-        },
-      );
-    });
-    return () => abort.abort();
-  }, [macrosRead]);
+  useResource(
+    (signal) =>
+      fetchMacros(signal).then((view) => {
+        if (signal.aborted) return;
+        setMacros(
+          view ?? {
+            asOf: new Date().toISOString(),
+            macros: { kind: 'failed', message: 'The macros could not be read.', code: null, notBuilt: false, forbidden: false },
+            signature: { kind: 'failed', message: 'Your signature could not be read.', code: null, notBuilt: false, forbidden: false },
+          },
+        );
+        if (view?.signature.kind !== 'ok') return;
+        const block = signatureBlock(view.signature.data.signature);
+        const before = drafted.current;
+        drafted.current = block;
+        setForm((f) => (f.replyBody === '' || f.replyBody === before ? { ...f, replyBody: block } : f));
+      }),
+    `support-macros:${macrosRead}`,
+  );
 
   async function applyMacro(macroId: string) {
     if (lock.current) return;

@@ -38,6 +38,7 @@ import {
   requestMarketRefund,
   REVIEW_COPY,
 } from './market-room/market-calls';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 // MarketPrice below keeps its own sheet; the purchase records draw from the kit.
 import './market-purchases.css';
 function MarketPrice({ price, assetId }: { price: string; assetId: string }) {
@@ -100,8 +101,7 @@ export function Market({ mine = false, strategy = false }: { mine?: boolean; str
     `refund-requests:${userId}:${mine}:${strategy}`,
   );
   const preferences = usePreferences();
-  const when = (at: string) =>
-    new Intl.DateTimeFormat(preferences.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at));
+  const when = (at: string) => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, preferences.language).format(new Date(at));
   const vendor = useResource(
       (signal) =>
         mine || strategy

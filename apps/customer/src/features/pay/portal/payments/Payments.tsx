@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Button } from '@intafaced/ui';
+import { Button, ButtonLink } from '@intafaced/ui/lit';
 import type { PaymentViewColumn } from '@intafaced/contracts/pay-payment-views';
 import { EmptyState } from '../../ui-kit';
 import { useResource, type Resource } from '../../../../shared/resource';
@@ -43,7 +43,7 @@ import type { ActivityItem, PaymentRefundRow } from './schemas';
  * payment that is captured but not settled says only when it is taken, and never points at a settlement that does not
  * exist. A payment that never completed has no fee at all.
  */
-export function feeNoneText(
+function feeNoneText(
   t: (key: 'pay_feeAtSettlement' | 'pay_feeFailed' | 'pay_feeOnSettlement' | 'pay_feeWhenSettles') => string,
   status: string,
 ): string {
@@ -52,7 +52,7 @@ export function feeNoneText(
   return status === 'created' || status === 'authorized' ? t('pay_feeAtSettlement') : t('pay_feeOnSettlement');
 }
 
-export const paymentHref = (id: string) => `/pay/payments/${encodeURIComponent(id)}`;
+const paymentHref = (id: string) => `/pay/payments/${encodeURIComponent(id)}`;
 
 /** `/pay/payments`: the server filters and pages the list; the totals above it say which period they cover. */
 export function Payments({ portal, merchantId }: { portal: PortalApi; merchantId: string }) {
@@ -166,9 +166,9 @@ export function PaymentsView({
             title={t(filtered ? 'pay_emptyFilteredTitle' : 'pay_emptyTitle')}
             action={
               filtered ? undefined : (
-                <Button variant="primary" nativeButton={false} role="link" render={<a href="/pay/links/new" />}>
+                <ButtonLink tone="primary" href="/pay/links/new">
                   {t('createLink')}
-                </Button>
+                </ButtonLink>
               )
             }
           >
@@ -191,7 +191,7 @@ export function PaymentsView({
             />
             <div className="lt-actions">
               {list.hasMore && (
-                <Button variant="secondary" onClick={loadMore} disabled={list.more === 'loading'}>
+                <Button tone="secondary" onClick={loadMore} disabled={list.more === 'loading'}>
                   {list.more === 'loading' ? t('pay_loadingMore') : t('pay_loadMore')}
                 </Button>
               )}
@@ -299,8 +299,6 @@ function Totals({
   );
 }
 
-// ---- detail ---------------------------------------------------------------------------------------------
-
 export function PaymentDetailPage({ portal, paymentId, merchantId }: { portal: PortalApi; paymentId: string; merchantId: string }) {
   const valid = isUuid(paymentId);
   const payment = useResource(
@@ -393,14 +391,9 @@ export function PaymentDetailView({
                 action={
                   canRefund(p) ? (
                     <MoneyAction kind="refund">
-                      <Button
-                        variant="primary"
-                        nativeButton={false}
-                        role="link"
-                        render={<a href={`/pay/refunds/new?payment=${encodeURIComponent(p.id)}`} />}
-                      >
+                      <ButtonLink tone="primary" href={`/pay/refunds/new?payment=${encodeURIComponent(p.id)}`}>
                         {t('pay_refund')}
-                      </Button>
+                      </ButtonLink>
                     </MoneyAction>
                   ) : undefined
                 }

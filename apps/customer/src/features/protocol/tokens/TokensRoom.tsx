@@ -11,7 +11,7 @@ import { createProtocolApi } from '../api';
 import { ADDRESS_SHAPE } from '../routes';
 import { currentPreferences, usePreferences } from '../../../shared/preferences';
 import { compareDecimal as compareDecimals } from '../../../data/decimal';
-import { clockTime, stamp } from '../../../screens/money/time';
+import { clockTime, stamp } from '../../../shared/time';
 import { protocolCopy } from '../copy';
 import { ImportWatchlist } from './ImportWatchlist';
 import { TabList } from './TabList';

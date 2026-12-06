@@ -11,7 +11,7 @@ import { continueInWallet, venueForThisFile, venueRecord } from './venue.mjs';
 // J-derivatives-06's venue steps, "I watch and top up the margin on an isolated position", on the person's own venue
 // account (the launch money model: the venue holds the position and its margin, the ledger posts nothing), in the running
 // app against the stack's TEST venue simulator (packages/venue-sim). One test per step, titled "J-derivatives-06 #<n>",
-// run in order on one TEST account; J-derivatives-06.pw.mjs holds the custodial branch, checked on our own futures engine
+// run in order on one TEST account; J-derivatives-06-custodial.pw.mjs holds the custodial branch, checked on our own futures engine
 // (its own-engine stop keeps a #5 title there, marked as the custodial Later branch: the merge seal fails closed on a
 // journey file left with no step title, and no title may be declared twice across the journey files).
 //
@@ -20,7 +20,8 @@ import { continueInWallet, venueForThisFile, venueRecord } from './venue.mjs';
 // venue's own record, read straight from the venue, never through our door; the ledger is read before and after to show
 // it posts nothing. Every figure is TEST.
 const J = 'J-derivatives-06';
-const ROOM = '/trade/positions';
+// The desk's Positions panel, its All venues tab: what /trade/positions opens (one workspace).
+const ROOM = '/trade/futures?open=positions';
 const BTC = 'BTC-PERP';
 const FUNDS = '3000';
 const SIZE = '0.02';
@@ -149,6 +150,7 @@ test(`${J} #1 opens Account metrics: equity, free, used margin and margin ratio 
 
 test(`${J} #2 adds margin to a position: a signed venue margin change; margin and liquidation price after, from the venue`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
   const s = state();
@@ -164,7 +166,14 @@ test(`${J} #2 adds margin to a position: a signed venue margin change; margin an
   expect(same(await line(panel, 'liquidation'), before.liquidationPrice.value)).toBe(true);
 
   const asked = signatures(wallet);
-  await panel.getByRole('textbox', { name: 'Amount (USDC)', exact: true }).fill(ADD);
+  // Pressing Margin brings its form into view with the amount focused: at 1440x900 the amount is on screen and
+  // the person types into it straight away, with no scrolling and no click (keyboard.type, which scrolls nothing).
+  const amount = panel.getByRole('textbox', { name: 'Amount (USDC)', exact: true });
+  expect(page.viewportSize()).toEqual({ width: 1440, height: 900 });
+  await expect(amount).toBeFocused();
+  await expect(amount).toBeInViewport({ ratio: 1 });
+  await page.keyboard.type(ADD);
+  await expect(amount).toHaveValue(ADD);
   await panel.getByRole('button', { name: 'Add margin', exact: true }).click();
   await continueInWallet(page);
   await expect(panel.getByTestId('venue-outcome')).toContainText('The venue accepted it.', { timeout: 20_000 });
@@ -191,6 +200,9 @@ test(`${J} #2 adds margin to a position: a signed venue margin change; margin an
   await expect(
     page.getByTestId('positions-all').locator(`tr[data-venue="${venue.id}"][data-symbol="${BTC}"] [data-cell="margin"]`),
   ).toHaveText(after.margin, { timeout: 20_000 });
+  // The margin and liquidation price after, as the venue read them back, read whole on screen at 1440x900.
+  await expect(panel.getByTestId('position-margin-after')).toBeInViewport({ ratio: 1 });
+  await stepPicture();
   await ledgerUntouched(s);
 });
 
@@ -521,7 +533,7 @@ test(`${J} #5 sets a pre-liquidation stop: a close order at the maintenance leve
       timeout: 20_000,
     });
     expect(signatures(wallet)).toBe(asked + 3);
-    expect(await triggersOn(s.owner)).toEqual([]);
+    await expect.poll(async () => await triggersOn(s.owner), { timeout: 15_000 }).toEqual([]);
     await expect(row.getByTestId('pre-liquidation-stop')).toHaveCount(0, { timeout: 20_000 });
     await expect(current).toContainText('No pre-liquidation stop set.');
     await ledgerUntouched(s);

@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client';
 import { durableMarginCallNotifier, memoryMarginCallStore, presentMarginCallWire } from './margin-call-transport.js';
@@ -12,9 +9,9 @@ import {
 } from './liquidation-tick.js';
 import { memoryAcceptedMarkStore } from './accepted-mark.js';
 import type { FuturesLadderPolicy } from './maintenance-ladder.js';
-import type { LedgerClient, PostRequest } from '@intafaced/ledger-client';
+import type { MemoryLedgerBook, PostRequest } from '@intafaced/ledger-client';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
 const USER = '11111111-1111-4111-8111-111111111111';
 const AT = new Date('2026-08-12T12:00:00.000Z');
 const amt = (s: string) => parseAmount(s);
@@ -51,7 +48,7 @@ function quotedAt(price: string): QuotedMarkSource {
   };
 }
 
-function recordingLedger(): { ledger: Pick<LedgerClient, 'post' | 'balance'>; posts: PostRequest[] } {
+function recordingLedger(): { ledger: Pick<MemoryLedgerBook, 'post' | 'balance'>; posts: PostRequest[] } {
   const posts: PostRequest[] = [];
   return {
     posts,
@@ -139,7 +136,7 @@ describe('D26-P1-T1b — tick delivers into durable store', () => {
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => AT,
       notifyMarginCall: durableMarginCallNotifier(store),
       ladder: {
@@ -172,11 +169,4 @@ describe('D26-P1-T1b — tick delivers into durable store', () => {
   });
 });
 
-describe('D26-P1-T1b — jobs wire (source pin)', () => {
-  it('futures-jobs assembles durable notifier into the liquidation tick', () => {
-    const src = readFileSync(join(HERE, 'futures-jobs.ts'), 'utf8');
-    expect(src).toContain('durableMarginCallNotifier');
-    expect(src).toContain('sqlMarginCallStore');
-    expect(src).toContain('notifyMarginCall');
-  });
-});
+// The jobs' wiring of this transport into the liquidation tick: futures-jobs-margin-call-wire.test.ts.

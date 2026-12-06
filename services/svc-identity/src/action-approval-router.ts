@@ -3,7 +3,12 @@
  * A typed-in second name is not accepted on approve.
  */
 import { z } from 'zod';
-import { SAME_PERSON_ACTION_TYPES, actionApprovalConsumeInputSchema, actionApprovalSchema } from '@intafaced/contracts/action-approval';
+import {
+  SAME_PERSON_ACTION_TYPES,
+  type SamePersonActionType,
+  actionApprovalConsumeInputSchema,
+  actionApprovalSchema,
+} from '@intafaced/contracts/action-approval';
 import { protectedProcedure, router, scopedProcedure, serviceProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError as GuardError, hasScope, requireMfa } from '@intafaced/auth';
 import { IDENTITY_ACTION_APPROVAL_LIST } from '@intafaced/contracts/identity-action-approval-procedures';
@@ -17,6 +22,8 @@ import {
   type ApprovalSubject,
 } from './auth/action-approval-audience.js';
 import { AuthError, type AuthService } from './auth/auth-service.js';
+import { stepUpPurposeOf } from './auth/passkey-purposes.js';
+import { TradeIdentityAuthError } from './auth/trade-identity-auth.js';
 import { userCopy } from './user-copy.js';
 import {
   IDENTITY_ACTION_APPROVAL_REJECT,
@@ -53,9 +60,19 @@ const webauthnShape = () =>
     clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
   });
 
+type MoneyOutSamePersonActionType = Exclude<SamePersonActionType, `identity.step_up.${string}`>;
+
+function moneyOutSamePersonActionTypes(): [MoneyOutSamePersonActionType, ...MoneyOutSamePersonActionType[]] {
+  const [first, ...rest] = SAME_PERSON_ACTION_TYPES.filter((t): t is MoneyOutSamePersonActionType => stepUpPurposeOf(t) === 'money_out');
+  if (!first) throw new Error('SAME_PERSON_ACTION_TYPES has no money-out types');
+  return [first, ...rest];
+}
+
+const MONEY_OUT_SAME_PERSON_ACTION_TYPES = moneyOutSamePersonActionTypes();
+
 const samePersonCreateInput = z
   .object({
-    actionType: z.enum(SAME_PERSON_ACTION_TYPES),
+    actionType: z.enum(MONEY_OUT_SAME_PERSON_ACTION_TYPES),
     payloadHash: z.string().regex(/^sha256:[0-9a-f]{64}$/),
     // Six-digit TOTP ONLY. A recovery code (XXXXX-XXXXX) is deliberately not accepted for money-out.
     totpCode: z
@@ -82,6 +99,8 @@ function factorToTrpc(err: AuthError): TRPCError {
       return new TRPCError({ code: 'TOO_MANY_REQUESTS', message, cause: err });
     case 'auth.mfa_not_enrolled':
     case 'auth.webauthn_not_enrolled':
+    case 'auth.device_signature_required':
+    case 'auth.device_signature_invalid':
     case 'auth.account_frozen':
       return new TRPCError({ code: 'FORBIDDEN', message, cause: err });
     case 'auth.not_found':
@@ -118,12 +137,19 @@ function toTrpc(err: unknown): never {
     throw new TRPCError({ code, message: `${err.message} [${err.code}]`, cause: err });
   }
   if (err instanceof AuthError) throw factorToTrpc(err);
+  if (err instanceof TradeIdentityAuthError) {
+    throw new TRPCError({ code: 'FORBIDDEN', message: `${err.message} [${err.code}]`, cause: err });
+  }
   throw err;
 }
 
 export function createActionApprovalRouter(
   svc: ActionApprovalService,
-  deps: { readonly verifyFactor?: SamePersonFactorVerifier; readonly privilegedUserIds?: readonly string[] } = {},
+  deps: {
+    readonly verifyFactor?: SamePersonFactorVerifier;
+    readonly privilegedUserIds?: readonly string[];
+    readonly assertStaffSessionLive?: (sessionId: string, userId: string) => Promise<void>;
+  } = {},
 ) {
   const privilegedUserIds = deps.privilegedUserIds ?? [];
 
@@ -355,6 +381,9 @@ export function createActionApprovalRouter(
         .mutation(async ({ ctx, input }) => {
           try {
             requireMfa(ctx.principal);
+            if (deps.assertStaffSessionLive) {
+              await deps.assertStaffSessionLive(ctx.principal.sid, ctx.principal.userId);
+            }
             if (input.targetService !== 'svc-edge') {
               throw new TRPCError({
                 code: 'FORBIDDEN',

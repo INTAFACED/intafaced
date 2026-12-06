@@ -44,6 +44,7 @@ fn sale_at(tx: &str, day: i64, asset: &str) -> Movement {
         side: Side::Dispose {
             proceeds_usd: Some(amt("300")),
             moved_out: false,
+            space: None,
         },
     }
 }
@@ -202,6 +203,7 @@ fn a_pick_bigger_than_its_lot_takes_the_lot_then_the_method() {
     two.side = Side::Dispose {
         proceeds_usd: Some(amt("600")),
         moved_out: false,
+        space: None,
     };
     h.push(two);
     let by = |_: SaleAt<'_>| account_rule(EngineMethod::Lifo, Some("lot:b1:BTC"));

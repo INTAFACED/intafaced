@@ -10,6 +10,7 @@ import { MemoryLedger } from '@intafaced/ledger-client';
 import { MemoryEventBus } from '@intafaced/events';
 import { P2pService } from './p2p-service.js';
 import { InstrumentService } from './instrument-service.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 const drizzle = new URL('../drizzle/', import.meta.url);
 const read = (file: string) => readFileSync(new URL(file, drizzle), 'utf8');
@@ -70,7 +71,7 @@ describe('native transactional P2P counter down', () => {
         })
         .catch((error) => error as Error);
       await guarded;
-      const service = new P2pService(db.sql, new MemoryLedger(), new MemoryEventBus('svc-p2p'), {
+      const service = new P2pService(db.sql, p2pLedgerOver(new MemoryLedger()), new MemoryEventBus('svc-p2p'), {
         instruments: new InstrumentService(db.sql),
         feeBps: 100,
       });

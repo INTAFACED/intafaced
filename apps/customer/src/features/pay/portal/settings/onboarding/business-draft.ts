@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useResource } from '../../../../../shared/resource';
+import { useLifetime } from '../../../../../shared/lifetime';
+import { useEventListener } from '../../../../../shared/outside';
 import type { PortalApi } from '../../api';
 import { emptyBusiness, type BusinessForm } from '../model';
 
 /** How long the step waits after the last change before it saves; leaving the page saves at once. */
-export const DRAFT_SAVE_DELAY_MS = 400;
+const DRAFT_SAVE_DELAY_MS = 400;
 
 /**
  * The business step's form, kept as a saved draft by svc-pay (J-merchant-02 #1): what was typed comes back after a
@@ -27,10 +29,12 @@ export function useBusinessDraft(portal: PortalApi, enabled: boolean) {
   const seq = useRef(Date.now());
 
   // The stored draft fills the form once, unless the person has already started typing.
-  useEffect(() => {
-    if (draft.resource.status !== 'ready' || touched.current || !draft.resource.data) return;
-    setFormState({ ...emptyBusiness, ...draft.resource.data.fields });
-  }, [draft.resource]);
+  const stored = draft.resource.status === 'ready' ? draft.resource.data : null;
+  const [filledFrom, setFilledFrom] = useState<typeof stored>(null);
+  if (stored && stored !== filledFrom) {
+    setFilledFrom(stored);
+    if (!touched.current) setFormState({ ...emptyBusiness, ...stored.fields });
+  }
 
   const flush = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -46,18 +50,9 @@ export function useBusinessDraft(portal: PortalApi, enabled: boolean) {
       .catch(() => undefined);
   };
 
-  useEffect(() => {
-    if (!enabled) return;
-    window.addEventListener('pagehide', flush);
-    window.addEventListener('beforeunload', flush);
-    return () => {
-      window.removeEventListener('pagehide', flush);
-      window.removeEventListener('beforeunload', flush);
-      flush();
-    };
-    // flush reads only refs and the stable portal client.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled]);
+  useEventListener(enabled && typeof window !== 'undefined' ? window : null, 'pagehide', flush);
+  useEventListener(enabled && typeof window !== 'undefined' ? window : null, 'beforeunload', flush);
+  useLifetime(flush, String(enabled));
 
   const setForm = (fields: BusinessForm) => {
     touched.current = true;

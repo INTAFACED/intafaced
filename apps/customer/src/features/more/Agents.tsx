@@ -1,15 +1,16 @@
 import { copy, t as copyText, Text } from './copy';
+import { isHiddenPath } from '../../app/feature-registry';
 import { agentConnectCopy } from './agent-connect-copy';
 import { agentSessionCopy as sessionCopy } from './agents-session-copy';
 import { usePreferences } from '../../shared/preferences';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { useApi, useSession } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
-import { decimalSchema, displayAmount, parseAmount } from '../../shared/money';
+import { displayAmount, parseAmount } from '../../shared/money';
 import type { ApiResult } from '../../shared/api';
 import { Button, Field, Select, TextArea } from '@intafaced/ui/lit';
-import { SectionTabs } from '@intafaced/ui/lit/templates';
+import { SectionTabs, SelectField } from '@intafaced/ui/lit/templates';
 import { FailureNote, KitRead as Read, ScrollTable, Section } from './volt-parts';
 import { Details, Limit } from './catalogue-parts';
 import { useKitAction as useAction } from './volt-action';
@@ -22,7 +23,7 @@ import { preservePaperHref } from './trade-context';
 import { type NavigatorOrder } from '@intafaced/contracts/agents-onchain';
 import { BackgroundRunStart } from './AgentRun';
 import { ResearchProvenance, ResearchReply } from './ResearchProvenance';
-import { researchProvenanceSchema, type ResearchProvenance as ResearchProvenanceShape } from '@intafaced/contracts/agents-research';
+import { type ResearchProvenance as ResearchProvenanceShape } from '@intafaced/contracts/agents-research';
 import { NavigatorCapLine, NavigatorOrderView, NavigatorOrders, NavigatorTradeRefusalView, useNavigatorTrading } from './NavigatorOrders';
 import { AgentsActivity, AgentsDashboard, AgentsUsage, RunTraces } from './AgentsReview';
 import { agentsReviewCopy } from './agents-review-copy';
@@ -43,69 +44,13 @@ import { AGENTS_USAGE_CURRENT } from '@intafaced/contracts/agents-usage-procedur
 import { AGENTS_COACH_SESSION } from '@intafaced/contracts/agents-coach-procedures';
 import { AGENTS_NAVIGATOR_ASK } from '@intafaced/contracts/agents-navigator-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
-const uuid = z.string().guid();
-const routeSchema = z.object({
-  task: z.string(),
-  maxOutputTokens: z.number().int().positive().safe(),
-  capability: z.enum(['complete', 'stream', 'embed']),
-  /** Null when the deployment publishes no rate for the task: every run of it refuses. */
-  inputPerMillion: decimalSchema.nullable(),
-  outputPerMillion: decimalSchema.nullable(),
-  assetId: z.string().min(1),
-});
+import { routeSchema, definition, sessionSchema, actionSchema, runCompleteSchema } from '@intafaced/contracts/customer-more-agents';
+import { inspectionSchema } from './Agents-stored';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 type PricedRoute = z.infer<typeof routeSchema> & { inputPerMillion: string; outputPerMillion: string };
-const definition = z.object({
-  agentId: z.string(),
-  version: z.number().int().positive().safe(),
-  enabled: z.boolean(),
-  tools: z.array(
-    z.object({
-      name: z.string(),
-      module: z.string(),
-      mode: z.enum(['read', 'write']),
-      requiresApproval: z.boolean(),
-      maxCallsPerSession: z.number().int().nullable(),
-    }),
-  ),
-  limits: z.object({
-    maxActionsPerSession: z.number().int().positive().safe(),
-    maxOutputTokensPerCall: z.number().int().positive().safe(),
-    maxSpendPerSession: decimalSchema.nullable(),
-    allowedModules: z.array(z.string()),
-    allowedTasks: z.array(z.string()),
-  }),
-});
 type SessionDetail = NonNullable<ProcedureOutput<typeof AGENTS_SESSION_DETAIL>>;
-const sessionSchema = z.object({
-  id: uuid,
-  agentId: z.string(),
-  guardrailVersion: z.number().int().positive().safe(),
-  status: z.enum(['open', 'closed']),
-  metered: z.boolean(),
-  openedAt: z.string().datetime({ offset: true }),
-  closedAt: z.string().datetime({ offset: true }).nullable(),
-});
-const actionSchema = z.object({
-  id: uuid,
-  sessionId: uuid,
-  agentId: z.string(),
-  sequence: z.number().int().nonnegative().safe(),
-  kind: z.enum(['session_open', 'session_close', 'completion', 'embedding', 'tool_call', 'usage_settlement']),
-  status: z.enum(['executed', 'refused', 'failed']),
-  tool: z.string().nullable(),
-  task: z.string().nullable(),
-  model: z.string().nullable(),
-  inputTokens: z.string().regex(/^\d+$/),
-  outputTokens: z.string().regex(/^\d+$/),
-  cost: decimalSchema,
-  refusalCode: z.string().nullable(),
-  messageKey: z.string(),
-  messageParams: z.record(z.string(), z.union([z.string(), z.number()])),
-  occurredAt: z.string().datetime({ offset: true }),
-});
 type AgentAction = z.infer<typeof actionSchema>;
 type Inspection = { owner: string; id: string; agentId: string };
-const inspectionSchema = z.object({ owner: uuid, id: uuid, agentId: z.string().min(1) });
 function readInspection(owner: string | null): Inspection | null {
   if (!owner) return null;
   try {
@@ -155,9 +100,10 @@ export function AgentSectionTabs({ tab, onTab }: { tab: AgentTab; onTab: (tab: A
     'Product boundaries': copyText('agents.product.boundaries'),
     Campaigns: copyText('agents.campaigns'),
   };
+  const visibleTabs = isHiddenPath('/campaigns') ? TABS.filter((value) => value !== 'Campaigns') : TABS;
   return (
     <SectionTabs<AgentTab>
-      items={TABS.map((value) => ({ value, label: labels[value] }))}
+      items={visibleTabs.map((value) => ({ value, label: labels[value] }))}
       value={tab}
       onChange={onTab}
       label={copyText('agents.agent.sections')}
@@ -202,7 +148,15 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
   const navigatorTrading = useNavigatorTrading(ordersRevision);
   const trading = navigatorTrading.resource.status === 'ready' ? navigatorTrading.resource.data : null;
   const [selectNotKept, setSelectNotKept] = useState(false);
+  const [inspectionFor, setInspectionFor] = useState(userId);
+  if (inspectionFor !== userId) {
+    setInspectionFor(userId);
+    setInspection(readInspection(userId));
+    setSessionFilter('');
+  }
   const selectedSession = inspection?.owner === userId ? inspection : null;
+  const inspected = useRef(selectedSession?.id);
+  inspected.current = selectedSession?.id;
   const activeOwner = useRef<string | null>(null);
   const active = activeOwner.current === userId && activeRecord?.agentId === agent ? activeRecord : null;
   const currentContext = useRef({ owner: userId, agent, sessionId: active?.id, task, ask });
@@ -267,7 +221,16 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
         ),
       `agent:${userId}:${agent}`,
     ),
-    stored = useResource((signal) => api.call(AGENTS_SESSION_SELECTED, undefined, { signal }), `agent-selected:${userId}`),
+    // The session the person selected, as the service keeps it, wins over this device's copy.
+    stored = useResource(
+      (signal) =>
+        api.call(AGENTS_SESSION_SELECTED, undefined, { signal }).then((res) => {
+          if (res.ok && res.data && userId && !signal.aborted && res.data.sessionId !== inspected.current)
+            inspect({ sessionId: res.data.sessionId, agentId: res.data.agentId }, { remember: false });
+          return res;
+        }),
+      `agent-selected:${userId}`,
+    ),
     log = useResource((signal) => callAs(api, AGENTS_LOG_MINE, { limit }, actionList(limit), { signal }), `agent-log:${userId}:${limit}`),
     sessionLog = useResource(
       (signal) =>
@@ -309,23 +272,14 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
       `agent-inspect-detail:${userId}:${selectedSession?.id}`,
     ),
     coach = useResource((signal) => api.call(AGENTS_COACH_SESSION, { ask: coachQuery }, { signal }), `coach:${userId}:${coachQuery}`);
-  useEffect(() => {
-    setInspection(readInspection(userId));
-    setSessionFilter('');
-  }, [userId]);
-  // The session the person selected, as the service keeps it, wins over this device's copy.
   const storedSelection = stored.resource.status === 'ready' ? stored.resource.data : undefined;
-  useEffect(() => {
-    if (storedSelection && userId && storedSelection.sessionId !== selectedSession?.id)
-      inspect({ sessionId: storedSelection.sessionId, agentId: storedSelection.agentId }, { remember: false });
-  }, [userId, storedSelection?.sessionId]);
   // With none selected anywhere yet, history opens on the newest session.
   const newestSession = log.resource.status === 'ready' ? log.resource.data[0] : undefined;
-  useEffect(() => {
-    if (!selectedSession && stored.resource.status !== 'loading' && !storedSelection && newestSession)
-      inspect(newestSession, { remember: false });
-  }, [selectedSession, stored.resource.status, storedSelection, newestSession?.sessionId]);
-  useEffect(() => {
+  if (!selectedSession && stored.resource.status !== 'loading' && !storedSelection && newestSession)
+    inspect(newestSession, { remember: false });
+  const [runFor, setRunFor] = useState(`${userId}:${agent}`);
+  if (runFor !== `${userId}:${agent}`) {
+    setRunFor(`${userId}:${agent}`);
     activeOwner.current = null;
     setActive(null);
     setReply(null);
@@ -336,7 +290,7 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
     setCloseFailure(null);
     setPlaced(null);
     setAskFailure(null);
-  }, [userId, agent]);
+  }
   // A refresh of the selected session keeps showing what was read until the new read lands.
   const steadyUsage = useSteady(selectedUsage.resource, selectedSession?.id),
     steadyHistory = useSteady(selectedHistory.resource, selectedSession?.id),
@@ -444,35 +398,24 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
             messages: [{ role: 'user', content: ask }],
             maxOutputTokens: Math.min(defs.limits.maxOutputTokensPerCall, selectedRoute.maxOutputTokens),
           },
-          z
-            .object({
-              text: z.string(),
-              inputTokens: z.number().int(),
-              outputTokens: z.number().int(),
-              cost: decimalSchema,
-              assetId: z.string(),
-              metered: z.boolean(),
-              action: actionSchema,
-              provenance: researchProvenanceSchema.nullable(),
-            })
-            .refine(
-              (row) =>
-                row.assetId === selectedRoute.assetId &&
-                row.action.sessionId === active.id &&
-                row.action.agentId === agent &&
-                row.action.task === selectedRoute.task &&
-                row.action.kind === 'completion' &&
-                row.action.status === 'executed' &&
-                Number.isSafeInteger(row.inputTokens) &&
-                row.inputTokens >= 0 &&
-                Number.isSafeInteger(row.outputTokens) &&
-                row.outputTokens >= 0 &&
-                BigInt(row.inputTokens) === BigInt(row.action.inputTokens) &&
-                BigInt(row.outputTokens) === BigInt(row.action.outputTokens) &&
-                parseAmount(row.cost) === parseAmount(row.action.cost) &&
-                (row.metered || parseAmount(row.cost) === 0n),
-              copyText('agents.engine.response.does.not.match.this.session'),
-            ),
+          runCompleteSchema.refine(
+            (row) =>
+              row.assetId === selectedRoute.assetId &&
+              row.action.sessionId === active.id &&
+              row.action.agentId === agent &&
+              row.action.task === selectedRoute.task &&
+              row.action.kind === 'completion' &&
+              row.action.status === 'executed' &&
+              Number.isSafeInteger(row.inputTokens) &&
+              row.inputTokens >= 0 &&
+              Number.isSafeInteger(row.outputTokens) &&
+              row.outputTokens >= 0 &&
+              BigInt(row.inputTokens) === BigInt(row.action.inputTokens) &&
+              BigInt(row.outputTokens) === BigInt(row.action.outputTokens) &&
+              parseAmount(row.cost) === parseAmount(row.action.cost) &&
+              (row.metered || parseAmount(row.cost) === 0n),
+            copyText('agents.engine.response.does.not.match.this.session'),
+          ),
         );
         setRuns((current) =>
           current.map((entry) =>
@@ -526,17 +469,19 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                   const visible = sessions.filter((row) => !sessionFilter || row.agentId === sessionFilter);
                   return (
                     <>
-                      <label className="lt-field">
-                        <span>{sessionCopy.t('filter')}</span>
-                        <select value={sessionFilter} onChange={(event) => setSessionFilter(event.target.value)}>
-                          <option value="">{sessionCopy.t('allAgents')}</option>
-                          {[...new Set([sessionFilter, ...sessions.map((row) => row.agentId)].filter(Boolean))].map((id) => (
-                            <option key={id} value={id} lang="zxx">
-                              {id}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                      <SelectField
+                        label={sessionCopy.t('filter')}
+                        value={sessionFilter}
+                        onChange={setSessionFilter}
+                        options={[
+                          { value: '', label: sessionCopy.t('allAgents') },
+                          ...[...new Set([sessionFilter, ...sessions.map((row) => row.agentId)].filter(Boolean))].map((id) => ({
+                            value: id,
+                            label: id,
+                            lang: 'zxx',
+                          })),
+                        ]}
+                      />
                       {visible.length ? (
                         <ScrollTable
                           headers={[
@@ -1106,7 +1051,7 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
             }
           </Read>
         </Section>
-      ) : tab === 'Campaigns' ? (
+      ) : tab === 'Campaigns' && !isHiddenPath('/campaigns') ? (
         <Campaigns />
       ) : (
         <Section className="lt-region" title={copyText('agents.product.agent.boundaries')}>
@@ -1176,11 +1121,14 @@ function Activity({ rows }: { rows: z.infer<typeof actionSchema>[] }) {
 }
 
 function sessionTime(at: string, preferences: ReturnType<typeof usePreferences>) {
-  return new Intl.DateTimeFormat(preferences.language, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
-  }).format(new Date(at));
+  return dateTimeFormatter(
+    {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
+    },
+    preferences.language,
+  ).format(new Date(at));
 }
 function SessionHistory({ rows }: { rows: AgentAction[] }) {
   const preferences = usePreferences();

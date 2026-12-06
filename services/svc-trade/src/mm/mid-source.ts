@@ -38,9 +38,7 @@ export function createConfigMmMidSource(mids: ReadonlyMap<string, string>): MmMi
 /**
  * Mid from venue public book (top bid/ask). Missing symbol / empty book / error → null.
  *
- * ───────────────────────────────────────────────────────────────────────────────
  * THIS MID WAS THE THIRD SIZE-BLIND ONE, AND THE ONLY ONE WITH NO GATE AFTER IT
- * ───────────────────────────────────────────────────────────────────────────────
  *
  * This function read `snap.bids[0][0]` and `snap.asks[0][0]` — the PRICE at each
  * best level — and discarded `[1]`, the QUANTITY, and `snap.observedAt` with it.
@@ -57,7 +55,7 @@ export function createConfigMmMidSource(mids: ReadonlyMap<string, string>): MmMi
  * sealed at their boundary and venue inputs are sealed only after the existing
  * futures size and age policies accept them.
  *
- * ── HOW A BOOK THE FUTURES PATH REFUSED CAME BACK AS OUR OWN PRICE ────────────
+ * ── HOW A BOOK THE FUTURES PATH REFUSED CAME BACK AS OUR OWN PRICE
  *
  * `index.ts` builds this source from `venuePublicAdapter` and
  * `parseVenueMarkSymbols(env.TRADE_VENUE_MARK_SYMBOLS)` — the SAME adapter
@@ -94,7 +92,7 @@ export function createConfigMmMidSource(mids: ReadonlyMap<string, string>): MmMi
  * The chain is therefore reachable-by-configuration rather than live on today's
  * defaults, and it is stated that way rather than overclaimed.
  *
- * ── THE LAW, WHICH LANDED THE DAY THIS WAS WRITTEN ────────────────────────────
+ * ── THE LAW, WHICH LANDED THE DAY THIS WAS WRITTEN
  *
  * `docs/adr/2026-08-08-house-desk-and-market-making-fairness.md` rule 1,
  * Accepted: *"Internal quotes may seed liquidity. They may never become a mark."*
@@ -106,7 +104,7 @@ export function createConfigMmMidSource(mids: ReadonlyMap<string, string>): MmMi
  * gets broken without anyone deciding to break it. Refusing here is what keeps
  * the rule true.
  *
- * ── WHAT IS REUSED, AND NOTHING IS INVENTED ───────────────────────────────────
+ * ── WHAT IS REUSED, AND NOTHING IS INVENTED
  *
  * `midFromVenueBook` is imported from `mark-from-venue.ts`, which is where the
  * size-aware mid over this exact snapshot shape already lives; through it this

@@ -12,13 +12,13 @@ import { appendFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { ChannelDeliveryError, ChannelRefusal, type NotificationChannel } from '../channels/channel.js';
 
-export const STATUS_LOCAL_OUTBOX = 'local-outbox';
+const STATUS_LOCAL_OUTBOX = 'local-outbox';
 
 export type StatusMail = {
   readonly to: string;
   readonly subject: string;
   readonly text: string;
-  /** Business key: `<event>:<subscriber>:email`. A transport that honours it sends once. */
+  /** Business key: `<event>:<subscriber>:r<revision>:email`. A transport that honours it sends once. */
   readonly key: string;
   /** What the mail is for, as the LOCAL TEST outbox labels it. Status mail when absent; `guest-verify` for the guest door. */
   readonly purpose?: 'status' | 'guest-verify';
@@ -46,7 +46,7 @@ export class NoMailer implements StatusMailer {
   }
 }
 
-export class LocalOutboxMailer implements StatusMailer {
+class LocalOutboxMailer implements StatusMailer {
   readonly kind = 'local-outbox' as const;
   readonly notConnected = null;
   readonly origin = '';
@@ -66,7 +66,7 @@ export class LocalOutboxMailer implements StatusMailer {
   }
 }
 
-export class GatewayMailer implements StatusMailer {
+class GatewayMailer implements StatusMailer {
   readonly kind = 'gateway' as const;
   readonly notConnected = null;
   constructor(

@@ -1,5 +1,5 @@
 import type { Principal } from '@intafaced/auth';
-import type { AsOf, UserVenueAgent, VenueRefusal, VenueSubmitOutcome } from '@intafaced/venue-contracts';
+import type { AsOf, UserVenueAgent, UserVenueDescriptor, VenueRefusal, VenueSubmitOutcome } from '@intafaced/venue-contracts';
 import type { PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
 import {
   SESSION_KEY_END_PREFIX,
@@ -16,8 +16,8 @@ import {
  *
  *   · The key is made fresh on the person's device, beside their wallet provider's client, and never reaches us in a
  *     form that can sign: these routes take its ADDRESS only.
- *   · The owner wallet signs `approve_agent` for it once (after the person's passkey, at their provider), unnamed, on the
- *     person's main venue account, with this session's expiry. We store only what the door stores for any action: the
+ *   · The owner wallet signs `approve_agent` for it once (after the person's passkey, at their provider), under the one name
+ *     `SESSION_KEY_NAME`, on the person's main venue account, with this session's expiry. We store only what the door stores for any action: the
  *     prepared approval (the agent address and its expiry), its signature, and the venue's answer, under the business
  *     key `session-key:<accountId>:<venueId>:<sessionId>`. `accountId` is the person's INTAFACED account; `sessionId` is
  *     their sign-in (the token's `fam`, one per sign-in, kept across refreshes) and the count of trading sessions
@@ -26,20 +26,25 @@ import {
  *     device by the session key, with no passkey. Withdrawals and approvals stay owner-only: the door refuses them from
  *     an agent key `agent_not_permitted` before anything else (user-venue.ts `OWNER_ONLY_INTENTS`).
  *   · Ending the session signs `revoke_agent` (under `session-key-end:` with the same tail), or the expiry ends it. A
+ *     venue with no revoke of its own (Hyperliquid) builds it as a replacement under the same name. A
  *     sign-out ends it for the device: the next sign-in is a new `sessionId`, so the old key is never this session's.
  *   · A new session always approves a new key. An address once used as a session key is refused for good
  *     (`trade.venue_session_key_reused`), on these routes and on the plain door (user-venue.ts:177-180: a venue that
  *     prunes nonces could accept a replay of an old key's actions).
- *   · One unnamed agent per account (Hyperliquid's "Nonces and API wallets", read by S3b on 9 Nov 2026: a new unnamed API
- *     wallet deregisters the existing one): a session started on a second device replaces the first device's key, and
- *     the first device's status says `replaced`. A named agent (the assistant's key, J-agents-21, on its own
- *     sub-account) is never replaced by a session key, which is always unnamed and always on the main account.
+ *   · One session key per account, under one name (Hyperliquid's "Nonces and API wallets": an agent approved under an
+ *     existing name deregisters the one before it; an expiry is taken only as part of a name, so the key is named):
+ *     a session started on a second device replaces the first device's key, and the first device's status says
+ *     `replaced`. Another named agent (the assistant's key, J-agents-21, on its own sub-account) is never replaced by
+ *     a session key, which is always named `SESSION_KEY_NAME` and always on the main account.
  *
  * The venue is the record: every state below is read against the venue's own `agents()` list, with its time.
  */
 
 /** How long a session key's approval lasts on the venue. A sign-out or End session ends it sooner. */
 export const SESSION_KEY_TTL_MS = 8 * 60 * 60 * 1000;
+
+/** The name every session key is approved under, so each new session's key replaces the last. */
+export const SESSION_KEY_NAME = 'trading-session';
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 
@@ -54,7 +59,7 @@ export type SessionKeyState =
   | 'expired'
   /** Ended by the person (`revoke_agent` accepted), or the venue no longer lists it and no later session explains why. */
   | 'ended'
-  /** A later session's key, on this device or another, took the account's one unnamed agent slot. */
+  /** A later session's key, on this device or another, took the session key's name on the account. */
   | 'replaced'
   /** The venue refused the approval. Nothing is approved. */
   | 'refused';
@@ -77,11 +82,28 @@ export interface SessionKeyView {
   readonly onVenue: UserVenueAgent | null;
 }
 
+/**
+ * The venue's named-agent places on the main account, as a new session key would find them. The session key is
+ * named, so it takes a place unless a key under its own name is live there (it then replaces that one). When every place
+ * is held by other named agents (the protections, grid and auto top-up keys, an assistant's), the venue refuses the
+ * approval: Start refuses first, naming them, and nothing is put to the wallet.
+ */
+export interface SessionPlaces {
+  /** How many named agents the venue keeps on a main account (`namedAgentsOnMain`); `null` when it declares none. */
+  readonly limit: number | null;
+  /** The names of the live named agents that hold places other than the trading session's own, as the venue lists them. */
+  readonly heldBy: readonly string[];
+  /** True when a new session key would need a place and none is free: Start is refused `trade.venue_session_places_full`. */
+  readonly full: boolean;
+}
+
 export interface SessionStatus {
   readonly venueId: string;
   readonly owner: string;
   /** The latest trading session of THIS sign-in, or `null` when none was started in it. */
   readonly current: SessionKeyView | null;
+  /** The named-agent places a new session key would need, read from the same `agents()` list. */
+  readonly places: SessionPlaces;
   /** When the venue's `agents()` list was read. */
   readonly asOf: Date;
 }
@@ -100,9 +122,32 @@ interface Parsed {
   readonly n: number;
   readonly agentAddress: string;
   readonly validUntil: Date | null;
+  readonly agentName: string;
 }
 
 const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** The places a new session key would need on this account, read against the venue's list at its own time. */
+function sessionPlaces(venue: Pick<UserVenueDescriptor, 'namedAgentsOnMain'>, agents: AsOf<readonly UserVenueAgent[]>): SessionPlaces {
+  const declared = venue.namedAgentsOnMain;
+  const limit = declared !== undefined && Number.isSafeInteger(declared) && declared >= 0 ? declared : null;
+  // An expired agent signs nothing, so it holds no place; the one unnamed agent never holds a named place.
+  const live = agents.value.filter(
+    (a) => a.name.trim() !== '' && (a.validUntil === null || a.validUntil.getTime() > agents.asOf.getTime()),
+  );
+  // A live key under the session key's own name is replaced by the new one, which takes its place.
+  if (live.some((a) => a.name.trim() === SESSION_KEY_NAME)) return { limit, heldBy: [], full: false };
+  const heldBy = live.map((a) => a.name.trim()).sort();
+  return { limit, heldBy, full: limit !== null && heldBy.length >= limit };
+}
+
+function refusePlacesFull(places: SessionPlaces): never {
+  throw new UserVenueDoorError(
+    `every named-agent place on this account is held (${places.limit}: ${places.heldBy.join(', ')}); turn one of those off before starting a trading session`,
+    'trade.venue_session_places_full',
+    409,
+  );
+}
 
 export class SessionKeys {
   constructor(private readonly deps: SessionKeysDeps) {}
@@ -143,6 +188,7 @@ export class SessionKeys {
         n: Number(m[2]),
         agentAddress: intent.agentAddress.toLowerCase(),
         validUntil: intent.validUntil,
+        agentName: intent.agentName,
       });
     }
     // Oldest first, by when the venue prepared each one, then by sign-in and count: the same order from every store.
@@ -201,7 +247,7 @@ export class SessionKeys {
     if (answer?.definite && !answer.accepted) return { ...base, state: 'refused', refusal: answer.refusal };
     // Not on the venue, and past its expiry: whatever became of the approval, it can sign nothing now.
     if (expiredBy(base.validUntil)) return { ...base, state: 'expired' };
-    // A later session's key that landed: the venue keeps one unnamed agent. `all` is oldest first (the store's order), so
+    // A later session's key that landed: the venue keeps one agent under the session key's name. `all` is oldest first (the store's order), so
     // "later" is a later place in it.
     const later = all.slice(all.indexOf(p) + 1).find((q) => this.landed(q, listed));
     if (!this.landed(p, listed)) {
@@ -251,6 +297,7 @@ export class SessionKeys {
       venueId: venue.venue.id,
       owner: account.owner,
       current: latest ? this.view(latest, all, ends, agents) : null,
+      places: sessionPlaces(venue.venue, agents),
       asOf: agents.asOf,
     };
   }
@@ -279,18 +326,23 @@ export class SessionKeys {
         {
           owner: account.owner,
           signer,
-          intent: { kind: 'approve_agent', agentAddress: p.agentAddress, agentName: '', validUntil: p.validUntil },
+          // The stored approval as it was prepared, its name included: asking again is the same action.
+          intent: { kind: 'approve_agent', agentAddress: p.agentAddress, agentName: p.agentName, validUntil: p.validUntil },
           actionKey: p.row.businessKey,
         },
         { sessionKey: true },
       );
 
+    // Every named-agent place held by another agent: the venue would refuse this approval, so it is never put to the wallet.
+    const places = sessionPlaces(venue.venue, agents);
     // This sign-in's latest approval for this very key, still out or live: the same stored action, never a second prompt.
+    // One already signed and sent is read back as it is; one not yet signed is not offered while no place is free.
     if (
       latest &&
       latest.agentAddress === address &&
       (latestView?.state === 'awaiting_signature' || latestView?.state === 'approving' || latestView?.state === 'live')
     ) {
+      if (latestView.state === 'awaiting_signature' && places.full) refusePlacesFull(places);
       return { ...(await again(latest)), sessionId: `${latest.sid}.${latest.n}` };
     }
     // A key approved before under any key, on any account, is refused by the door's one check (user-venue-door.ts
@@ -309,6 +361,7 @@ export class SessionKeys {
         409,
       );
     }
+    if (places.full) refusePlacesFull(places);
     const n = (this.latestOf(every, sid)?.n ?? 0) + 1;
     const key = `${this.prefix(principal, venue.venue.id)}${sid}.${n}`;
     const validUntil = new Date(this.deps.now().getTime() + SESSION_KEY_TTL_MS);
@@ -317,7 +370,7 @@ export class SessionKeys {
       {
         owner: account.owner,
         signer,
-        intent: { kind: 'approve_agent', agentAddress: address, agentName: '', validUntil },
+        intent: { kind: 'approve_agent', agentAddress: address, agentName: SESSION_KEY_NAME, validUntil },
         actionKey: key,
       },
       { sessionKey: true },

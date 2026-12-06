@@ -11,7 +11,7 @@ use service_kit::money::{Amount, Rounding, format_amount, mul_div, mul_ratio, pa
 use service_kit::time::Instant;
 
 use super::apply::quote_value;
-use super::model::{Debt, Loan, Product, loan, loan_cols, outstanding, product};
+use super::model::{Debt, Loan, Product, loan, loan_cols, open_loans, outstanding, product};
 use super::ports::{Deps, MarginCallNotice, ONE, SaleAsk, VenueQuote};
 use super::prices::{QuotedMark, assert_acceptable_for_liquidation};
 use super::risk::{
@@ -145,23 +145,11 @@ pub fn sweep_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     )
 }
 
-/// `runRiskSweep`: mark every open loan and act on it; one bad mark is reported and never stops the rest.
+/// `runRiskSweep`: mark every open loan and act on it, read `limit` loans a page; one bad mark is reported and never
+/// stops the rest.
 pub fn run_risk_sweep(d: &Deps<'_>, now: Instant, limit: Option<f64>) -> Result<Swept, Refusal> {
     let batch = sweep_limit(limit)?;
-    let loans = with(d.store, |c| {
-        c.query(
-            &format!(
-                "SELECT {} FROM bank.loans WHERE status IN ('active', 'margin_call', 'liquidating')
-                  ORDER BY opened_at ASC LIMIT $1",
-                loan_cols("")
-            ),
-            &[&batch],
-        )
-        .map_err(|e| pg(&e))?
-        .iter()
-        .map(Loan::from_row)
-        .collect::<Result<Vec<_>, _>>()
-    })?;
+    let loans = with(d.store, |c| open_loans(c, batch))?;
     let mut out = Swept::default();
     for l in loans {
         match mark_and_act(d, &l, now) {

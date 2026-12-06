@@ -103,7 +103,7 @@ export const TEST_CONTRACT: Address = '0x0000000000000000000000000000000000c0ffe
  */
 export const TEST_ENTRYPOINT: Address = '0x0000000071727De22E5E9d8BAf0edAc6f37da032';
 
-type Artifact = { abi: Abi; bytecode: Hex };
+type Artifact = { abi: Abi; bytecode: Hex; deployedBytecode: Hex };
 const artifact = (name: string): Artifact =>
   JSON.parse(readFileSync(new URL(`../contracts/out/${name}.json`, import.meta.url), 'utf8')) as Artifact;
 
@@ -233,6 +233,8 @@ async function seed(out: string) {
       // A chain seeded before the P2P escrow existed gets it now (J-p2p-21).
       const p2pEscrow = await ensureP2pEscrow(clients(), out);
       if (p2pEscrow) console.log(`P2P escrow: ${p2pEscrow}`);
+      const pqFactory = await ensurePqFactory(clients(), out);
+      if (pqFactory) console.log(`post-quantum account factory: ${pqFactory}`);
       // A chain seeded before the TEST lending market existed gets it now (J-dex-protocol-06 #4).
       const lending = await ensureLendingParts(clients(), out);
       if (lending) console.log(`lending market: ${lending}`);
@@ -417,6 +419,7 @@ async function seed(out: string) {
   // After P2P escrow, for the same reason (J-dex-protocol-02 #6, #7).
   await ensureResetTokenParts(all, out, factory);
   await ensureSwapPaymasterParts(all, out);
+  await ensurePqFactory(all, out);
   await mineOnInterval(publicClient);
   console.log(`seeded: factory ${factory}, router ${router}, ${seeded.length} TEST pools, fee relay ${feeRelay}`);
 }
@@ -466,6 +469,38 @@ async function ensureP2pEscrow({ publicClient, walletClient }: Clients, out: str
   if (receipt.status !== 'success' || !receipt.contractAddress) throw new Error(`P2P escrow deploy failed: ${hash}`);
   writeFileSync(out, `${JSON.stringify({ ...JSON.parse(readFileSync(out, 'utf8')), p2pEscrow: receipt.contractAddress }, null, 2)}\n`);
   return receipt.contractAddress;
+}
+
+/** Hyperliquid's CoreWriter address (PqAccount.CORE_WRITER): the TEST stand-in's code is put there. */
+export const CORE_WRITER = '0x3333333333333333333333333333333333333333' as Address;
+
+/**
+ * The post-quantum account's parts (J-wallet-27): the SLH-DSA verifier and the factory that names it, deployed once per
+ * chain and added to the record as `pqVerifier` and `pqFactory`; and the TEST CoreWriter, put at CoreWriter's own address
+ * every time, so an account's venue action is logged as on a HyperEVM. A chain whose factory came before the verifier
+ * (it answers no `verifier()`) gets a new one. Returns the factory, or null when it was there already. Runs on automine.
+ */
+async function ensurePqFactory({ publicClient, walletClient }: Clients, out: string): Promise<Address | null> {
+  const writer = artifact('TestCoreWriter');
+  await publicClient.request({ method: 'anvil_setCode', params: [CORE_WRITER, writer.deployedBytecode] } as never);
+  const record = JSON.parse(readFileSync(out, 'utf8')) as { pqFactory?: Address; pqVerifier?: Address };
+  const factory = artifact('PqAccountFactory');
+  if (record.pqFactory && record.pqVerifier) {
+    const verifier = await publicClient
+      .readContract({ address: record.pqFactory, abi: factory.abi, functionName: 'verifier' })
+      .catch(() => null);
+    if (typeof verifier === 'string' && verifier.toLowerCase() === record.pqVerifier.toLowerCase()) return null;
+  }
+  const deploy = async (name: string, a: Artifact, args: unknown[]): Promise<Address> => {
+    const hash = await walletClient.deployContract({ abi: a.abi, bytecode: a.bytecode, args });
+    const receipt = await publicClient.waitForTransactionReceipt({ hash });
+    if (receipt.status !== 'success' || !receipt.contractAddress) throw new Error(`${name} deploy failed: ${hash}`);
+    return receipt.contractAddress;
+  };
+  const pqVerifier = await deploy('PqSignatureVerifier', artifact('PqSignatureVerifier'), []);
+  const pqFactory = await deploy('PqAccountFactory', factory, [pqVerifier]);
+  writeFileSync(out, `${JSON.stringify({ ...record, pqVerifier, pqFactory }, null, 2)}\n`);
+  return pqFactory;
 }
 
 /** The TEST trading venue's one market: TEST Token A priced in TEST USD (both 6 decimals), no taker fee. */

@@ -20,6 +20,7 @@ import {
   AGENTS_OWN_ANALYTICS,
   AGENTS_OWN_DRY_RUN,
 } from '@intafaced/contracts/agents-own-procedures';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * An own agent's dry run (on its Test page), its live and test run lists (Runs) and its Analytics page (AG-spend-04,
@@ -461,7 +462,7 @@ function TestRuns({ agent, focusRun }: { agent: OwnAgent; focusRun: string | nul
             >
               {rows.map((row) => (
                 <tr key={row.id} id={`test-run-${row.id}`} data-run-id={row.id} aria-current={row.id === focusRun ? 'true' : undefined}>
-                  <td>{new Date(row.createdAt).toLocaleString()}</td>
+                  <td>{localeDateTime(new Date(row.createdAt))}</td>
                   <td>{t(`kind_${row.kind}`)}</td>
                   <td>
                     {row.kind === 'engine_run'

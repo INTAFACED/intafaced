@@ -32,7 +32,16 @@ import {
   accountClosureHistoryInputSchema,
   accountTierHistoryInputSchema,
   accountOperatorEntitlementSchema,
+  accountLimitOverrideSetInputSchema,
+  customerDetailsLookupInputSchema,
+  customerDetailsStateSchema,
+  customerDetailReviewsInputSchema,
+  customerDetailReviewSchema,
+  customerDetailsEditInputSchema,
 } from './account-controls.js';
+
+/** What a phone number on record holds: zod trims it first, which JSON Schema cannot say before its pattern. */
+const PHONE_SAYS = 'trimmed, an optional + then a digit and 3 to 31 digits, spaces, brackets or dashes';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
 /** svc-identity `accountControls.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
@@ -522,5 +531,191 @@ export const IDENTITY_ACCOUNT_CONTROLS_OPERATOR_STATUS = defineProcedure({
   samples: [
     { verdict: 'accept', input: {} },
     { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const IDENTITY_ACCOUNT_CONTROLS_LIMITS_SET = defineProcedure({
+  ...base,
+  name: 'identity.accountControls.limitsSet',
+  kind: 'mutation',
+  path: 'accountControls.limitsSet',
+  access: { caller: 'signedIn' },
+  refusals: {},
+  input: accountLimitOverrideSetInputSchema,
+  checks: {
+    account_limit_override_set_input_holds: { at: 'input', says: 'An override sets at least one figure' },
+    account_limit_amount_holds: { at: ['input.perTx', 'input.rolling24h'], says: 'A limit figure is above zero' },
+  },
+  output: accountLimitResultSchema,
+  outputChecks: {
+    account_limit_result_holds: {
+      at: 'output',
+      says: 'Unauthorized attempts cannot disclose target state; Override belongs to another account, rail or asset; The ceiling comes with limit_requires_approver only; Outcome, action and versions disagree',
+    },
+    account_limit_amount_holds: {
+      at: [
+        'output|0.before.perTx',
+        'output|0.before.rolling24h',
+        'output|0.after.perTx',
+        'output|0.after.rolling24h',
+        'output|1.current.perTx',
+        'output|1.current.rolling24h',
+        'output|1.ceiling',
+        'output|2.current.perTx',
+        'output|2.current.rolling24h',
+      ],
+      says: 'A limit figure is above zero',
+    },
+  },
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        requestId: '11111111-1111-4111-8111-111111111111',
+        userId: '11111111-1111-4111-8111-111111111111',
+        rail: 'withdrawal',
+        assetId: 'A',
+        perTx: '1',
+        rolling24h: '1',
+        expiresAt: '2026-01-01T00:00:00.000Z',
+        reason: '11111111-1111-4111-8111-111111111111',
+        expectedVersion: '1',
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+    {
+      verdict: 'refuse',
+      by: 'account_limit_override_set_input_holds',
+      input: {
+        requestId: '11111111-1111-4111-8111-111111111111',
+        userId: '11111111-1111-4111-8111-111111111111',
+        rail: 'withdrawal',
+        assetId: 'A',
+        perTx: null,
+        rolling24h: null,
+        expiresAt: '2026-01-01T00:00:00.000Z',
+        reason: '11111111-1111-4111-8111-111111111111',
+        expectedVersion: '1',
+      },
+    },
+    {
+      verdict: 'refuse',
+      by: 'account_limit_amount_holds',
+      input: {
+        requestId: '11111111-1111-4111-8111-111111111111',
+        userId: '11111111-1111-4111-8111-111111111111',
+        rail: 'withdrawal',
+        assetId: 'A',
+        perTx: '0',
+        rolling24h: '1',
+        expiresAt: '2026-01-01T00:00:00.000Z',
+        reason: '11111111-1111-4111-8111-111111111111',
+        expectedVersion: '1',
+      },
+    },
+  ],
+});
+
+export const IDENTITY_ACCOUNT_CONTROLS_DETAILS = defineProcedure({
+  ...base,
+  name: 'identity.accountControls.details',
+  kind: 'query',
+  path: 'accountControls.details',
+  access: { caller: 'signedIn' },
+  refusals: {},
+  input: customerDetailsLookupInputSchema,
+  output: customerDetailsStateSchema.nullable(),
+  outputChecks: {
+    birth_date_holds: {
+      at: ['output.details.dateOfBirth', 'output.openReview.proposed.dateOfBirth'],
+      says: 'a real date of birth (YYYY-MM-DD, from 1900, not in the future)',
+    },
+    customer_detail_review_holds: { at: 'output.openReview', says: 'an open review has no decision' },
+    phone_holds: { at: 'output.details.phone', says: PHONE_SAYS },
+  },
+  samples: [
+    { verdict: 'accept', input: { userId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const IDENTITY_ACCOUNT_CONTROLS_DETAILS_REVIEWS = defineProcedure({
+  ...base,
+  name: 'identity.accountControls.detailsReviews',
+  kind: 'query',
+  path: 'accountControls.detailsReviews',
+  access: { caller: 'signedIn' },
+  refusals: {},
+  input: customerDetailReviewsInputSchema,
+  output: z.array(customerDetailReviewSchema),
+  outputChecks: {
+    customer_detail_review_holds: { at: 'output[]', says: 'an open review has no decision' },
+    birth_date_holds: { at: 'output[].proposed.dateOfBirth', says: 'a real date of birth (YYYY-MM-DD, from 1900, not in the future)' },
+  },
+  samples: [
+    { verdict: 'accept', input: { userId: '11111111-1111-4111-8111-111111111111', limit: 1 } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const IDENTITY_ACCOUNT_CONTROLS_DETAILS_EDIT = defineProcedure({
+  ...base,
+  name: 'identity.accountControls.detailsEdit',
+  kind: 'mutation',
+  path: 'accountControls.detailsEdit',
+  access: { caller: 'signedIn' },
+  refusals: {},
+  input: customerDetailsEditInputSchema,
+  checks: {
+    customer_detail_changes_holds: { at: 'input.changes', says: 'at least one detail' },
+    birth_date_holds: { at: 'input.changes.dateOfBirth', says: 'a real date of birth (YYYY-MM-DD, from 1900, not in the future)' },
+    phone_holds: { at: 'input.changes.phone', says: PHONE_SAYS },
+  },
+  output: customerDetailsResultSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        requestId: '11111111-1111-4111-8111-111111111111',
+        userId: '11111111-1111-4111-8111-111111111111',
+        expectedVersion: '0',
+        reason: '11111111-1111-4111-8111-111111111111',
+        changes: { legalName: 'USDC' },
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+    {
+      verdict: 'refuse',
+      by: 'phone_holds',
+      input: {
+        requestId: '11111111-1111-4111-8111-111111111111',
+        userId: '11111111-1111-4111-8111-111111111111',
+        expectedVersion: '0',
+        reason: '11111111-1111-4111-8111-111111111111',
+        changes: { phone: ' 12 ' },
+      },
+    },
+    {
+      verdict: 'refuse',
+      by: 'customer_detail_changes_holds',
+      input: {
+        requestId: '11111111-1111-4111-8111-111111111111',
+        userId: '11111111-1111-4111-8111-111111111111',
+        expectedVersion: '0',
+        reason: '11111111-1111-4111-8111-111111111111',
+        changes: {},
+      },
+    },
+    {
+      verdict: 'refuse',
+      by: 'birth_date_holds',
+      input: {
+        requestId: '11111111-1111-4111-8111-111111111111',
+        userId: '11111111-1111-4111-8111-111111111111',
+        expectedVersion: '0',
+        reason: '11111111-1111-4111-8111-111111111111',
+        changes: { legalName: 'USDC', dateOfBirth: '0000-00-00' },
+      },
+    },
   ],
 });

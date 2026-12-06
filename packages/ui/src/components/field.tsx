@@ -90,7 +90,7 @@ export function Field({
         data-density={density}
         data-orientation={orientation}
         className={cn(
-          horizontal ? 'grid grid-cols-[8rem_minmax(0,1fr)] items-start gap-x-3 gap-y-1' : 'flex min-w-0 flex-col gap-1.5',
+          horizontal ? 'grid grid-cols-[8rem_minmax(0,1fr)] items-start gap-x-3 gap-y-1' : 'flex min-w-0 flex-col gap-2',
           className,
         )}
       >
@@ -106,7 +106,7 @@ export function Field({
             {hasLabelRow ? (
               <FieldPrimitive.Label
                 data-slot="field-label"
-                className={cn('min-w-0 font-medium text-fg-2 data-disabled:opacity-40', density === 'dense' ? 'text-xs' : 'text-sm')}
+                className={cn('min-w-0 font-normal text-fg-2 data-disabled:opacity-40', density === 'dense' ? 'text-xs' : 'text-sm')}
               >
                 {label}
                 {required ? (

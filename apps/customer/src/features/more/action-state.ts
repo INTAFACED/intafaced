@@ -4,7 +4,7 @@
  * (volt-action.tsx) draws the same states with the kit's. The logic is one.
  */
 import { t as copyText } from './copy';
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createMoreActionJournal, morePendingKey, type MoreKnown } from './more-action-journal';
 import { moreActionCopy } from './more-action-copy';
@@ -13,6 +13,8 @@ import { usePaperMode } from './paper-context';
 import type { ApiResult } from '../../shared/api';
 import { useSession } from '../session';
 import { usePreferences } from '../../shared/preferences';
+import { useEventListener, useMounted } from '../../shared/outside';
+import { pageWindow } from '../../shared/page-window';
 import type { UiLocale } from '../../shared/i18n';
 
 // Presentation may follow View while the staged operation and journal stay fixed.
@@ -35,7 +37,8 @@ export function presentActionFailure<T extends Extract<ApiResult<unknown>, { ok:
   return result;
 }
 
-function paperRefusal() {
+/** The refusal every write in a More room's simulated view answers with, before any request. */
+export function paperRefusal() {
   return presentActionFailure(
     { ok: false as const, reason: 'forbidden' as const, code: 'more.paper_view', message: moreRoomRoutesCopy.t('paperRefused') },
     (locale) => {
@@ -75,7 +78,8 @@ export function useActionState(
   // Opaque RAM identity for private projections. Consumers never receive the
   // owner/session context or use this identity as original settlement proof.
   const viewIdentity = useMemo(() => ({}), [context]);
-  const lifetime = useRef({ context, mounted: true });
+  const shownNow = useMounted(true);
+  const lifetime = useRef({ context });
   lifetime.current.context = context;
   const model = useRef<{ key: string; api: typeof api; value: ReturnType<typeof createMoreActionJournal> } | null>(null);
   if (!model.current || model.current.key !== key || model.current.api !== api)
@@ -84,7 +88,7 @@ export function useActionState(
   const live = () =>
     Boolean(
       userId &&
-      lifetime.current.mounted &&
+      shownNow.current &&
       lifetime.current.context === context &&
       owner.current === context &&
       location.href === context.href &&
@@ -115,39 +119,29 @@ export function useActionState(
     admitted.current = null;
     original.current = null;
   }
-  useLayoutEffect(() => {
-    lifetime.current.mounted = true;
-    const departed = () => {
-      if (owner.current.href === location.href) return;
-      owner.current = { ...owner.current, href: location.href, epoch: owner.current.epoch + 1 };
-      lifetime.current.context = owner.current;
-      retire();
-      flushSync(redraw);
-    };
-    window.addEventListener('popstate', departed);
-    window.addEventListener('hashchange', departed);
-    return () => {
-      lifetime.current.mounted = false;
-      retire();
-      window.removeEventListener('popstate', departed);
-      window.removeEventListener('hashchange', departed);
-    };
-  }, []);
-  useLayoutEffect(() => {
+  const departed = () => {
+    if (owner.current.href === location.href) return;
+    owner.current = { ...owner.current, href: location.href, epoch: owner.current.epoch + 1 };
+    lifetime.current.context = owner.current;
+    retire();
+    flushSync(redraw);
+  };
+  useEventListener(pageWindow(), 'popstate', departed);
+  useEventListener(pageWindow(), 'hashchange', departed);
+  const [seenContext, setSeenContext] = useState(context);
+  if (seenContext !== context) {
+    setSeenContext(context);
     retire();
     operation.current = null;
-    const changed = (event: StorageEvent) => {
-      if (event.key === key || event.key === null) {
-        retire();
-        journal.invalidateKnown();
-        update(null);
-        redraw();
-      }
-    };
-    window.addEventListener('storage', changed);
-    redraw();
-    return () => window.removeEventListener('storage', changed);
-  }, [context]);
+  }
+  useEventListener<StorageEvent>(pageWindow(), 'storage', (event) => {
+    if (event.key === key || event.key === null) {
+      retire();
+      journal.invalidateKnown();
+      update(null);
+      redraw();
+    }
+  });
   function stage(input: Stage) {
     // A simulated view (MC-order-01) never sends: the control answers with the refusal instead of the review dialog.
     if (paper) {
@@ -256,7 +250,6 @@ export function useActionState(
     disabled: Boolean(operation.current || saved.status !== 'empty' || snapshot.known || !live()),
     /** What the room draws: the wait, the failure, the success line, the journal's notices and the review. */
     view: {
-      userId,
       language,
       running: Boolean(operation.current),
       failure,

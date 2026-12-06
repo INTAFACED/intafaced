@@ -12,7 +12,7 @@ import {
   type RefusalView,
   founderRecordCall,
 } from '@/lib/desk';
-import { treasuryTransport } from '@/lib/ledger';
+import { treasuryHolder, treasuryReadTransport, treasuryWriteTransport } from '@/lib/ledger';
 import type { PlaceForm } from './holds';
 import { OPS_STAFF_HOLDS_LIST } from '@intafaced/contracts/ops-staff-holds-procedures';
 
@@ -26,22 +26,9 @@ import { OPS_STAFF_HOLDS_LIST } from '@intafaced/contracts/ops-staff-holds-proce
  * signed-in founder is that holder, and otherwise says so and sends nothing.
  */
 
-/** The founder a treasury credential was issued to (its `userId` or `sub`), or null when it names none this console can read. */
-export function treasuryHolder(token: string): string | null {
-  const payload = token.split('.')[1];
-  if (!payload) return null;
-  try {
-    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { sub?: unknown; userId?: unknown };
-    const sub = typeof claims.userId === 'string' ? claims.userId : claims.sub;
-    return typeof sub === 'string' ? sub.toLowerCase() : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Why this founder cannot act on holds from this console, or null when they can. */
 export function holdWritesParked(ctx: FounderCallContext): RefusalView | null {
-  const transport = treasuryTransport();
+  const transport = treasuryReadTransport();
   if ('reason' in transport) return { ...explainRefusal('admin.ledger_unconfigured', 503, false), body: transport.reason };
   const holder = treasuryHolder(transport.token);
   if (holder === null)
@@ -63,9 +50,14 @@ export function holdWritesParked(ctx: FounderCallContext): RefusalView | null {
   return null;
 }
 
-async function treasuryOps<T>(procedure: string, input: unknown, parse: (raw: unknown) => T | null): Promise<FounderCallResult<T>> {
-  const transport = treasuryTransport();
-  if ('reason' in transport) return { kind: 'unavailable', uncertain: false, requestId: null };
+async function treasuryOps<T>(
+  founderUserId: string,
+  procedure: string,
+  input: unknown,
+  parse: (raw: unknown) => T | null,
+): Promise<FounderCallResult<T>> {
+  const transport = treasuryWriteTransport(founderUserId);
+  if ('blocked' in transport) return { kind: 'unavailable', uncertain: false, requestId: null };
   return edgeCall(transport, 'ops', procedure, 'POST', input, parse, { timeoutMs: 20_000 });
 }
 
@@ -98,7 +90,7 @@ export function holdReply(result: StaffHoldResult, holdNo: string | null, verb: 
 export async function placeHold(ctx: FounderCallContext, form: PlaceForm): Promise<ExecuteReply> {
   const parked = holdWritesParked(ctx);
   if (parked) return { ok: false, refusal: parked };
-  const result = await treasuryOps('staffHolds.place', form, parseWith(staffHoldResultSchema));
+  const result = await treasuryOps(ctx.session.userId, 'staffHolds.place', form, parseWith(staffHoldResultSchema));
   if (result.kind !== 'ok') return failureRefusal('svc-ops', 'ops', result);
   if (result.data.hold.userId !== form.userId) return { ok: false, refusal: explainRefusal('admin.ops_invalid_response', 502, true) };
   return holdReply(result.data, null, 'hold');
@@ -114,11 +106,13 @@ export function holdExecute(ctx: FounderCallContext): ExecuteFn {
     const result =
       request.kind === 'ops.hold.release'
         ? await treasuryOps(
+            ctx.session.userId,
             'staffHolds.release',
             { holdNo: request.holdNo, amount: request.amount, approvalId: ids.approvalId, operationId: ids.operationId },
             parseWith(staffHoldResultSchema),
           )
         : await treasuryOps(
+            ctx.session.userId,
             'staffHolds.confirm',
             { holdNo: request.holdNo, approvalId: ids.approvalId, operationId: ids.operationId },
             parseWith(staffHoldResultSchema),

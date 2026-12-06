@@ -71,11 +71,19 @@ const COMPLETED = {
 };
 const create = (adapter: EmbeddedWalletMaker, passkey = PASSKEY) => adapter.createWallet({ ownerRef: ALICE, passkey });
 
-/** `embeddedWallet.provision` called as ALICE's own signed-in session. */
-function provision(maker: EmbeddedWalletMaker | null, passkey = PASSKEY) {
-  const caller = createEmbeddedWalletRouter(maker).createCaller({
-    principal: { userId: ALICE, scopes: ['identity:write'], kycTier: 0, kind: 'user' },
-    service: null,
+/** `embeddedWallet.provision` called by `svc-protocol` with ALICE's forwarded principal. */
+function provision(
+  maker: EmbeddedWalletMaker | null,
+  passkey = PASSKEY,
+  options: {
+    service?: string | null;
+    principal?: { userId: string; scopes: string[]; kycTier: number; kind: string } | null;
+    routeOf?: (userId: string) => Promise<'owner' | 'test'>;
+  } = {},
+) {
+  const caller = createEmbeddedWalletRouter(maker, options.routeOf).createCaller({
+    principal: 'principal' in options ? options.principal : { userId: ALICE, scopes: ['identity:write'], kycTier: 0, kind: 'user' },
+    service: 'service' in options ? options.service : 'svc-protocol',
     region: 'XX',
     requestId: 'r',
   } as never);
@@ -263,5 +271,39 @@ describe('the owner’s wallet provider: making the wallet', () => {
   it('a wallet the provider bound to anyone else is refused, never answered', async () => {
     const other: EmbeddedWalletMaker = { createWallet: async () => ({ walletId: 'w', address: ADDRESS, ownerRef: 'someone-else' }) };
     expect(await refusalOf(provision(other))).toBe('wallet.embedded_wallet_mismatch');
+  });
+
+  it('refuses a direct person call, another service, or a call with no forwarded person before touching the provider (#12385)', async () => {
+    let called = 0;
+    const spy: EmbeddedWalletMaker = {
+      createWallet: async () => {
+        called += 1;
+        return { walletId: `${SUB}/${WALLET}`, address: ADDRESS, ownerRef: ALICE };
+      },
+    };
+    await expect(provision(spy, PASSKEY, { service: null })).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    await expect(provision(spy, PASSKEY, { service: 'svc-trade' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(provision(spy, PASSKEY, { service: 'svc-protocol', principal: null })).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    expect(called).toBe(0);
+  });
+
+  it('checks routeOf is the owner route before calling the provider, refusing test-routed accounts (#12385)', async () => {
+    let called = 0;
+    const spy: EmbeddedWalletMaker = {
+      createWallet: async () => {
+        called += 1;
+        return { walletId: `${SUB}/${WALLET}`, address: ADDRESS, ownerRef: ALICE };
+      },
+    };
+    const asked: string[] = [];
+    const work = provision(spy, PASSKEY, {
+      routeOf: async (userId) => {
+        asked.push(userId);
+        return 'test';
+      },
+    });
+    expect(await refusalOf(work)).toBe('wallet.embedded_route_not_owner');
+    expect(asked).toEqual([ALICE]);
+    expect(called).toBe(0);
   });
 });

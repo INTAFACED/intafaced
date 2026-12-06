@@ -30,6 +30,7 @@ const MIGRATIONS = [
   '20261106031241_notify_alert_price_source.sql',
   '20261107074033_notify_watchlist_alerts.sql',
   '20261114033918_notify_alert_delivery.sql',
+  '20261201025955_notify_alert_venue_market.sql',
 ];
 
 // Runs against a real database every time: CI provides it. Without one the suite fails, and says so.

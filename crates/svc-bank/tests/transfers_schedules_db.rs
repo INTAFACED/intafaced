@@ -96,6 +96,15 @@ struct BookState {
     journal: Vec<(String, LedgerTx)>,
     /// Keys starting with this refuse `ledger.frozen`, as a frozen ledger would.
     poison: Option<String>,
+    /// The post's answer never reaches the bank.
+    lose: Option<Lose>,
+}
+
+/// How a post's answer is lost: after the ledger booked it, or while it is still in flight and nothing is booked yet.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lose {
+    AfterBooking,
+    BeforeBooking,
 }
 
 #[derive(Clone, Default)]
@@ -173,6 +182,9 @@ impl Book {
     fn poison(&self, prefix: &str) {
         self.0.lock().unwrap().poison = Some(prefix.to_owned());
     }
+    fn lose(&self, how: Option<Lose>) {
+        self.0.lock().unwrap().lose = how;
+    }
     /// The books close: every asset's balances sum to what was deposited, as no transfer makes or destroys money.
     fn total(&self) -> String {
         format_amount(self.0.lock().unwrap().balances.values().sum())
@@ -245,6 +257,9 @@ impl Ledger for Book {
                 attempts: 1,
             });
         }
+        if st.lose == Some(Lose::BeforeBooking) {
+            return Err(PostFailure::Unknown("socket hang up".to_owned()));
+        }
         if let Some((_, t)) = st.journal.iter().find(|(k, _)| k == key) {
             return Ok(t.clone());
         }
@@ -288,6 +303,9 @@ impl Ledger for Book {
             ],
         };
         st.journal.push((key.to_owned(), tx.clone()));
+        if st.lose == Some(Lose::AfterBooking) {
+            return Err(PostFailure::Unknown("socket hang up".to_owned()));
+        }
         Ok(tx)
     }
 }
@@ -372,11 +390,17 @@ struct Bank {
     owner: Owner,
 }
 
+/// The custodial layer, kept and switched on: this suite proves its posts (AGENTS.md floor 1).
 fn partner_wiring() -> PartnerWiring {
+    partner_wiring_at("on")
+}
+
+/// The wiring with `LEDGER_CUSTODY_LAYER` as given.
+fn partner_wiring_at(custody_layer: &str) -> PartnerWiring {
     PartnerWiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(Open),
-        custody_layer: "off".to_owned(),
+        custody_layer: custody_layer.to_owned(),
         cash_legs: None,
         pay_in: None,
     }
@@ -661,7 +685,18 @@ fn run_at(b: &Bank, now: &str, limit: i64) -> Json {
 
 /// `runDueTransfers({ now, limit, maxCatchUp })`: the bound the door does not take.
 fn run_bounded(b: &Bank, now: &str, limit: f64, max_catch_up: i64) -> schedules::RunReport {
-    let partner = partner_wiring();
+    run_bounded_at(b, now, limit, max_catch_up, "on")
+}
+
+/// [`run_bounded`] with `LEDGER_CUSTODY_LAYER` as given.
+fn run_bounded_at(
+    b: &Bank,
+    now: &str,
+    limit: f64,
+    max_catch_up: i64,
+    custody_layer: &str,
+) -> schedules::RunReport {
+    let partner = partner_wiring_at(custody_layer);
     let spaces = spaces_wiring(&b.ledger);
     let w = transfers_wiring(&b.identity, &b.owner);
     let store = b.store();
@@ -1052,6 +1087,8 @@ fn refuses_standing_order_to_a_dest_user_with_no_primary_no_row_nothing_posted()
 fn schedules_to_a_member_who_has_never_held_the_asset_the_run_pays_the_account_the_schedule_opened()
 {
     let Some(b) = bank() else { return };
+    // A run to another person is a send to them, and asks the published limits as a one-off send does.
+    publish_terms(&b, "1000", "10000");
     let a = primary(&b, USER_A, "USDT");
     b.ledger.fund(USER_A, "USDT", "100");
     assert_eq!(find_primary(&b, USER_B), 0);
@@ -2748,4 +2785,432 @@ fn ops_run_due_transfers_refuses_a_blank_limit_and_the_switched_off_flag_before_
         (list.0, list.code()),
         (400, "bank.schedules_list_limit_unset".to_owned())
     );
+}
+
+#[test]
+fn with_the_custody_layer_off_an_occurrence_is_rejected_no_partner_bank_before_svc_ledger_and_never_retried()
+ {
+    let Some(b) = bank() else { return };
+    let (_, rent, id) = standing_order(&b, "100", "monthly", "2026-01-01T09:00:00Z");
+    b.ledger.fund(USER_A, "USDT", "500");
+    let posts = b.ledger.posts();
+    let report = run_bounded_at(&b, "2026-01-01T10:00:00Z", 200.0, 12, "off");
+    assert_eq!((report.rejected, report.settled), (1, 0));
+    assert_eq!(b.ledger.posts(), posts, "nothing may reach svc-ledger");
+    assert_eq!(b.ledger.pot(&rent), "0");
+    assert_eq!(b.ledger.available(USER_A), "500");
+    let ex = executions(&b, USER_A, &id);
+    assert_eq!(
+        (text(&ex[0], "status"), text(&ex[0], "rejectionCode")),
+        ("rejected".to_owned(), "bank.no_partner_bank".to_owned())
+    );
+    // A rejected occurrence is final: a later pass with the layer on never makes it up.
+    let again = run_bounded_at(&b, "2026-01-01T11:00:00Z", 200.0, 12, "on");
+    assert_eq!((again.rejected, again.settled), (0, 0));
+    assert_eq!(b.ledger.posts(), posts);
+}
+
+// ── A standing order to another person asks what a one-off send asks ─────────────────────────────────────────────
+
+/// The per-transfer and daily limits, as an owner publishes them (TEST values).
+fn publish_terms(b: &Bank, per_transfer: &str, daily: &str) {
+    b.sql(&format!(
+        "INSERT INTO bank.personal_transfer_terms (asset_id, per_transfer_limit, daily_limit, fee) \
+         VALUES ('USDT', {per_transfer}, {daily}, 0)"
+    ))
+    .unwrap();
+}
+
+fn to_user(b: &Bank, user: &str, id: &str, from: &str, to: &str, amount: &str) -> Answer {
+    call(
+        b,
+        user,
+        "transfers.toUser",
+        &format!(
+            r#"{{"transferId":"{id}","fromSpaceId":"{from}","toUserId":"{to}","amount":"{amount}"}}"#
+        ),
+    )
+}
+
+fn schedule_to_user(b: &Bank, from: &str, to_user: &str, amount: &str) -> String {
+    let made = call(
+        b,
+        USER_A,
+        "transfers.scheduleToUser",
+        &format!(
+            r#"{{"scheduleId":"{}","fromSpaceId":"{from}","toUserId":"{to_user}","amount":"{amount}","cadence":"daily","startsAt":"2026-01-01T09:00:00Z"}}"#,
+            uuid()
+        ),
+    )
+    .ok();
+    text(&made, "id")
+}
+
+#[test]
+fn a_standing_order_to_another_person_above_the_per_transfer_limit_is_rejected_and_moves_nothing() {
+    let Some(b) = bank() else { return };
+    publish_terms(&b, "10", "10");
+    let a = primary(&b, USER_A, "USDT");
+    primary(&b, USER_B, "USDT");
+    b.ledger.fund(USER_A, "USDT", "1000");
+    set_now(at("2026-01-01T08:00:00Z"));
+    // The one-off send of 500 is refused by the per-transfer limit.
+    let direct = to_user(&b, USER_A, &uuid(), &a, USER_B, "500");
+    assert_eq!(direct.code(), "bank.personal_transfer_limit_exceeded");
+    // The same 500 as a standing order: its run is refused with the same code and consumed, never paid.
+    let id = schedule_to_user(&b, &a, USER_B, "500");
+    run_at(&b, "2026-01-01T10:00:00Z", 200);
+    assert_eq!(b.ledger.available(USER_B), "0");
+    assert_eq!(b.ledger.available(USER_A), "1000");
+    let ex = executions(&b, USER_A, &id);
+    assert_eq!(ex.len(), 1);
+    assert_eq!(text(&ex[0], "status"), "rejected");
+    // A second pass does not try the consumed occurrence again.
+    run_at(&b, "2026-01-01T10:00:00Z", 200);
+    assert_eq!(executions(&b, USER_A, &id).len(), 1);
+    assert_eq!(b.ledger.available(USER_B), "0");
+}
+
+#[test]
+fn standing_order_runs_to_another_person_count_toward_the_daily_limit() {
+    let Some(b) = bank() else { return };
+    publish_terms(&b, "10", "10");
+    let a = primary(&b, USER_A, "USDT");
+    primary(&b, USER_B, "USDT");
+    b.ledger.fund(USER_A, "USDT", "1000");
+    schedule_to_user(&b, &a, USER_B, "6");
+    run_at(&b, "2026-01-01T10:00:00Z", 200);
+    assert_eq!(b.ledger.available(USER_B), "6");
+    // 6 of today's 10 is spent by the run, so a one-off send of 6 the same day passes the daily limit.
+    set_now(at("2026-01-01T11:00:00Z"));
+    let direct = to_user(&b, USER_A, &uuid(), &a, USER_B, "6");
+    assert_eq!(direct.code(), "bank.personal_transfer_daily_limit_exceeded");
+    assert_eq!(b.ledger.available(USER_B), "6");
+    // A standing order to the person's own pot is no send to someone else and spends no limit.
+    let (_, rent, _) = standing_order(&b, "100", "daily", "2026-01-01T09:00:00Z");
+    run_at(&b, "2026-01-01T12:00:00Z", 200);
+    assert_eq!(b.ledger.pot(&rent), "100");
+}
+
+struct InactiveTransfer;
+
+impl svc_bank::kyc_gates::KycGates for InactiveTransfer {
+    fn read(
+        &self,
+        _user_id: &str,
+    ) -> Result<svc_bank::kyc_gates::KycGatesState, svc_bank::errors::Refusal> {
+        let mut caps = BTreeMap::new();
+        for c in svc_bank::kyc_gates::CAPABILITIES {
+            caps.insert(
+                c.to_owned(),
+                svc_bank::kyc_gates::KycCapabilityState::Active,
+            );
+        }
+        caps.insert(
+            "transfer_crypto".to_owned(),
+            svc_bank::kyc_gates::KycCapabilityState::Inactive,
+        );
+        Ok(svc_bank::kyc_gates::KycGatesState {
+            mapped: true,
+            capabilities: caps,
+        })
+    }
+}
+
+#[test]
+fn a_standing_order_to_another_person_stops_paying_once_compliance_switches_the_sender_off() {
+    let Some(b) = bank() else { return };
+    publish_terms(&b, "1000", "10000");
+    let a = primary(&b, USER_A, "USDT");
+    primary(&b, USER_B, "USDT");
+    b.ledger.fund(USER_A, "USDT", "100");
+    set_now(at("2026-01-01T08:00:00Z"));
+    // Made while the capability is active (the default wiring has no gate); then compliance switches it off.
+    let id = schedule_to_user(&b, &a, USER_B, "25");
+    let partner = partner_wiring();
+    let spaces = spaces_wiring(&b.ledger);
+    let mut w = transfers_wiring(&b.identity, &b.owner);
+    w.kyc_gates = Some(Box::new(InactiveTransfer));
+    let store = b.store();
+    let custody = partner.custody(&store);
+    let d = transfers::Deps {
+        store: &store,
+        ledger: &b.ledger,
+        custody: &custody,
+        partner: &partner,
+        spaces: &spaces,
+        w: &w,
+        now: Instant(at("2026-01-01T10:00:00Z")),
+    };
+    // The one-off send is refused by the gate ...
+    let refused = transfers::personal::send(
+        &d,
+        &transfers::personal::SendInput {
+            actor_user_id: USER_A,
+            transfer_id: "standing-order-gate-direct-1",
+            from_space_id: &a,
+            to_user_id: USER_B,
+            amount: amt("25"),
+            note: None,
+            reference: None,
+            request_id: None,
+            reviewed: false,
+        },
+    );
+    assert!(refused.is_err(), "the gate refuses the one-off send");
+    // ... and so is the standing order's run, consumed as rejected.
+    schedules::run_due(&d, Some(200.0), 10).unwrap();
+    assert_eq!(b.ledger.available(USER_B), "0");
+    assert_eq!(b.ledger.available(USER_A), "100");
+    let ex = executions(&b, USER_A, &id);
+    assert_eq!(text(&ex[0], "status"), "rejected");
+}
+
+/// A run of USER_A's standing orders at `now`, under the wiring `tune` leaves.
+fn run_wired(b: &Bank, now: &str, tune: impl FnOnce(&mut TransfersWiring)) {
+    let partner = partner_wiring();
+    let spaces = spaces_wiring(&b.ledger);
+    let mut w = transfers_wiring(&b.identity, &b.owner);
+    tune(&mut w);
+    let store = b.store();
+    let custody = partner.custody(&store);
+    let d = transfers::Deps {
+        store: &store,
+        ledger: &b.ledger,
+        custody: &custody,
+        partner: &partner,
+        spaces: &spaces,
+        w: &w,
+        now: Instant(at(now)),
+    };
+    schedules::run_due(&d, Some(200.0), 10).unwrap();
+}
+
+#[test]
+fn a_standing_order_to_another_person_above_the_senders_extra_checks_allowance_is_rejected_as_a_one_off_send_is()
+ {
+    let Some(b) = bank() else { return };
+    publish_terms(&b, "1000", "10000");
+    let a = primary(&b, USER_A, "USDT");
+    primary(&b, USER_B, "USDT");
+    b.ledger.fund(USER_A, "USDT", "100");
+    set_now(at("2026-01-01T08:00:00Z"));
+    // USER_A's own extra checks: a send above 5 USDT to someone else waits, as those checks cannot be done yet.
+    b.identity.0.extras.lock().unwrap().insert(
+        USER_A.to_owned(),
+        Extras {
+            controls: vec!["TEST-control".to_owned()],
+            allowance: Some(("5".to_owned(), "USDT".to_owned())),
+        },
+    );
+    let direct = to_user(&b, USER_A, &uuid(), &a, USER_B, "25");
+    assert_eq!(direct.code(), "bank.extra_controls_pending");
+    // The same 25 as a standing order: its run is refused with the same code and consumed, never paid.
+    let id = schedule_to_user(&b, &a, USER_B, "25");
+    run_at(&b, "2026-01-01T10:00:00Z", 200);
+    assert_eq!(b.ledger.available(USER_B), "0");
+    assert_eq!(b.ledger.available(USER_A), "100");
+    let ex = executions(&b, USER_A, &id);
+    assert_eq!(ex.len(), 1);
+    assert_eq!(text(&ex[0], "status"), "rejected");
+    // A run within the allowance is paid as a one-off send of it would be.
+    schedule_to_user(&b, &a, USER_B, "5");
+    run_at(&b, "2026-01-01T10:00:00Z", 200);
+    assert_eq!(b.ledger.available(USER_B), "5");
+}
+
+#[test]
+fn a_standing_order_from_a_stranger_to_someone_who_holds_strangers_payments_pays_nothing_in() {
+    let Some(b) = bank() else { return };
+    publish_terms(&b, "1000", "10000");
+    let a = primary(&b, USER_A, "USDT");
+    primary(&b, USER_B, "USDT");
+    b.ledger.fund(USER_A, "USDT", "100");
+    set_now(at("2026-01-01T08:00:00Z"));
+    let id = schedule_to_user(&b, &a, USER_B, "25");
+    // USER_B, who has never paid USER_A, chose that payments from strangers wait for their answer (release period
+    // 30 days, a TEST value). A standing order's run has no send row a hold can wait on, so it pays nothing in.
+    b.sql(&format!(
+        "INSERT INTO bank.receive_rules (user_id, strangers) VALUES ('{USER_B}', 'hold')"
+    ))
+    .unwrap();
+    run_wired(&b, "2026-01-01T10:00:00Z", |w| {
+        w.settings.stranger_hold_days = Some(30);
+    });
+    assert_eq!(b.ledger.available(USER_B), "0");
+    assert_eq!(b.ledger.available(USER_A), "100");
+    let ex = executions(&b, USER_A, &id);
+    assert_eq!(ex.len(), 1);
+    assert_eq!(text(&ex[0], "status"), "rejected");
+    // With the rule back to paying strangers in, the next day's run pays.
+    b.sql(&format!(
+        "UPDATE bank.receive_rules SET strangers = 'pay_in' WHERE user_id = '{USER_B}'"
+    ))
+    .unwrap();
+    run_wired(&b, "2026-01-02T10:00:00Z", |w| {
+        w.settings.stranger_hold_days = Some(30);
+    });
+    assert_eq!(b.ledger.available(USER_B), "25");
+}
+
+/// The ledger books occurrence 0 of `id` from USER_A's main account to USER_B's, as a post still in flight would land.
+fn lands_late(b: &Bank, id: &str, amount: &str) {
+    let account = |owner: &str| LedgerAccount {
+        owner_type: "user",
+        owner_id: owner.to_owned(),
+        asset_id: "USDT".to_owned(),
+        kind: "available",
+        purpose: None,
+    };
+    b.ledger
+        .post_recipe(
+            "bankTransfer",
+            &Json::obj([
+                ("transferId", Json::str(id)),
+                ("occurrence", Json::int(0)),
+                ("from", account(USER_A).json()),
+                ("to", account(USER_B).json()),
+                ("amount", Json::str(amount)),
+                ("kind", Json::str("scheduled")),
+                ("keySpace", Json::str("sched")),
+            ]),
+            &format!("bank.transfer.sched:{id}:0"),
+        )
+        .unwrap();
+}
+
+fn status_of_first(b: &Bank, id: &str) -> String {
+    let ex = executions(b, USER_A, id);
+    assert_eq!(ex.len(), 1);
+    text(&ex[0], "status")
+}
+
+#[test]
+fn a_run_whose_post_landed_but_whose_answer_was_lost_still_counts_toward_the_daily_limit_and_settles_once()
+ {
+    let Some(b) = bank() else { return };
+    publish_terms(&b, "10", "10");
+    let a = primary(&b, USER_A, "USDT");
+    primary(&b, USER_B, "USDT");
+    b.ledger.fund(USER_A, "USDT", "1000");
+    let id = schedule_to_user(&b, &a, USER_B, "6");
+    // The ledger books the run and its answer never reaches the bank, so the run's own transaction rolls back.
+    b.ledger.lose(Some(Lose::AfterBooking));
+    run_at(&b, "2026-01-01T10:00:00Z", 200);
+    b.ledger.lose(None);
+    assert_eq!(b.ledger.available(USER_B), "6");
+    // The attempt was counted before the post: a one-off send of 6 the same day would pass the daily limit of 10.
+    set_now(at("2026-01-01T11:00:00Z"));
+    let direct = to_user(&b, USER_A, &uuid(), &a, USER_B, "6");
+    assert_eq!(direct.code(), "bank.personal_transfer_daily_limit_exceeded");
+    assert_eq!(b.ledger.available(USER_B), "6");
+    // The next pass finds the post under its key and settles the run once.
+    run_at(&b, "2026-01-01T12:00:00Z", 200);
+    assert_eq!(status_of_first(&b, &id), "settled");
+    assert_eq!(b.ledger.available(USER_B), "6");
+    assert_eq!(b.ledger.available(USER_A), "994");
+}
+
+#[test]
+fn a_refused_run_whose_earlier_post_may_still_land_stays_pending_until_its_key_decides_it() {
+    let Some(b) = bank() else { return };
+    publish_terms(&b, "10", "10");
+    let a = primary(&b, USER_A, "USDT");
+    primary(&b, USER_B, "USDT");
+    b.ledger.fund(USER_A, "USDT", "1000");
+    let id = schedule_to_user(&b, &a, USER_B, "6");
+    // The post's answer is lost while nothing is booked yet: whether it lands is unknown.
+    b.ledger.lose(Some(Lose::BeforeBooking));
+    run_at(&b, "2026-01-01T10:00:00Z", 200);
+    b.ledger.lose(None);
+    assert_eq!(status_of_first(&b, &id), "pending");
+    // The run would now be refused, and nothing is under its key, but the earlier post may still land: it waits.
+    b.sql("UPDATE bank.personal_transfer_terms SET per_transfer_limit = 1")
+        .unwrap();
+    run_at(&b, "2026-01-01T10:05:00Z", 200);
+    assert_eq!(status_of_first(&b, &id), "pending");
+    // The post lands late; the next pass finds it under its key and settles the run, never rejected with money moved.
+    lands_late(&b, &id, "6");
+    run_at(&b, "2026-01-01T10:10:00Z", 200);
+    assert_eq!(status_of_first(&b, &id), "settled");
+    assert_eq!(b.ledger.available(USER_B), "6");
+}
+
+#[test]
+fn a_refused_run_past_the_in_flight_bound_with_nothing_under_its_key_is_rejected_and_releases_its_reservation()
+ {
+    let Some(b) = bank() else { return };
+    publish_terms(&b, "10", "10");
+    let a = primary(&b, USER_A, "USDT");
+    primary(&b, USER_B, "USDT");
+    b.ledger.fund(USER_A, "USDT", "1000");
+    let id = schedule_to_user(&b, &a, USER_B, "6");
+    b.ledger.lose(Some(Lose::BeforeBooking));
+    run_at(&b, "2026-01-01T10:00:00Z", 200);
+    b.ledger.lose(None);
+    b.sql("UPDATE bank.personal_transfer_terms SET per_transfer_limit = 1")
+        .unwrap();
+    // Past the bound with nothing under its key, the earlier post is dead: the run is refused as it now stands.
+    b.sql(
+        "UPDATE bank.transfer_executions SET post_attempted_at = post_attempted_at - interval '8 minutes'",
+    )
+    .unwrap();
+    run_at(&b, "2026-01-01T10:10:00Z", 200);
+    assert_eq!(status_of_first(&b, &id), "rejected");
+    assert_eq!(b.ledger.available(USER_B), "0");
+    // The rejected run no longer holds any of today's limit.
+    b.sql("UPDATE bank.personal_transfer_terms SET per_transfer_limit = 10")
+        .unwrap();
+    set_now(at("2026-01-01T11:00:00Z"));
+    to_user(&b, USER_A, &uuid(), &a, USER_B, "10").ok();
+    assert_eq!(b.ledger.available(USER_B), "10");
+}
+
+#[test]
+fn a_run_the_ledger_refused_outright_leaves_no_claim_and_holds_none_of_the_limit() {
+    let Some(b) = bank() else { return };
+    publish_terms(&b, "10", "10");
+    let a = primary(&b, USER_A, "USDT");
+    primary(&b, USER_B, "USDT");
+    b.ledger.fund(USER_A, "USDT", "1000");
+    let id = schedule_to_user(&b, &a, USER_B, "6");
+    b.ledger.poison(&format!("bank.transfer.sched:{id}:"));
+    run_at(&b, "2026-01-01T10:00:00Z", 200);
+    assert!(executions(&b, USER_A, &id).is_empty());
+    set_now(at("2026-01-01T11:00:00Z"));
+    to_user(&b, USER_A, &uuid(), &a, USER_B, "10").ok();
+    assert_eq!(b.ledger.available(USER_B), "10");
+}
+
+#[test]
+fn a_claim_pending_at_upgrade_counts_as_attempted_so_a_refusal_waits_out_the_bound() {
+    let Some(b) = bank() else { return };
+    publish_terms(&b, "1", "10");
+    let a = primary(&b, USER_A, "USDT");
+    primary(&b, USER_B, "USDT");
+    b.ledger.fund(USER_A, "USDT", "1000");
+    let id = schedule_to_user(&b, &a, USER_B, "6");
+    let name = "20261206010000_schedule_post_attempt.sql";
+    let down = svc_bank::migrate::MIGRATIONS
+        .file("20261206010000_schedule_post_attempt.down.sql")
+        .unwrap();
+    let mut c = b.db.client();
+    c.batch_execute(down).unwrap();
+    c.execute("DELETE FROM bank.__migrations WHERE name = $1", &[&name])
+        .unwrap();
+    // A claim an older runner left pending, its post perhaps still in flight.
+    c.batch_execute(&format!(
+        "INSERT INTO bank.transfer_executions (schedule_id, occurrence, amount, status) VALUES ('{id}', 0, 6, 'pending')"
+    ))
+    .unwrap();
+    drop(c);
+    let (code, out) = b.db.binary(false);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(
+        b.count("SELECT count(*) FROM bank.transfer_executions WHERE status = 'pending' AND post_attempted_at IS NOT NULL"),
+        1
+    );
+    // The run is above today's per-transfer limit, and nothing is under its key: it waits rather than being refused.
+    run_at(&b, "2026-01-01T10:00:00Z", 200);
+    assert_eq!(status_of_first(&b, &id), "pending");
 }

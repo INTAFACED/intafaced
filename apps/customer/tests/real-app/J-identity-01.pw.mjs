@@ -1,72 +1,49 @@
-// World: book, restart, stack
+// World: book, gates, restart, stack
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { test, expect } from './journey.mjs';
 import {
   api,
   DEVICE_KEY,
   EDGE,
-  fund,
-  journeyState,
   mailedCodes,
   mailedConfirmLinks,
   nextMailedCode,
   ORIGIN,
   restartService,
+  ROOT,
   signOutBrowser,
+  signUpInBrowser,
   stackFile,
+  textedCodes,
   tool,
 } from './stack.mjs';
-import { awayBid, deskPath, held, openOrders, previewed, reviewSheet, verify } from './desk.mjs';
+import { PASSKEY_ORIGIN, addAuthenticator, addPasskey, forgetSession, nextCode, virtualAuthenticator } from './identity-factors.mjs';
+import { reviewSheet, verify } from './desk.mjs';
+import { ownSpotMarket } from './own-market.mjs';
+import { privateKeyToAccount } from 'viem/accounts';
+import { connectWhenAsked } from './dex.mjs';
+import { installTestWallet, testWalletKey } from './test-wallet.mjs';
+import { aboutYou, askCode, reachAboutYou, sheet, sheetRefusal, typeCode } from './way-in.mjs';
+import { ageRecord } from './test-age.mjs';
+import { continueInWallet, openVenueDesk, testDeposit, venueBalance, venueForThisFile, venueRecord, walletDoorAct } from './venue.mjs';
 
-// J-identity-01, in the running app (docs/roadmap/journeys.json): sign up with an email, get the code, land signed in.
+// J-identity-01, in the running app (docs/roadmap/journeys.json): an email, its code, "About you", signed in over the desk.
 // One test per step this build serves, titled "J-identity-01 #<n>". Every person here is a TEST person on the local
 // stack; the codes are read from the stack's LOCAL-TEST mail outbox, as the person would read their inbox. The stack's
 // TEST owner values: minimum age 18, sign-up closed for AQ, five wrong codes lock, a new code after 30 s, five
 // confirmation emails an hour.
 const J = 'J-identity-01';
-const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 
 test.describe.configure({ mode: 'default' });
+// #8's trade room is the launch desk, the person's own venue account: svc-trade's user-venue door is on for this file.
+venueForThisFile(test);
 
 function person() {
   const handle = `ji${Date.now().toString(36)}${randomBytes(2).toString('hex')}`;
   // A fresh TEST password per run, kept only in the run file (mode 600).
   return { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
-}
-
-async function details(
-  page,
-  who,
-  { country = 'DE', subdivision, usPerson = false, dateOfBirth = '1990-05-01', password = who.password, accountType = 'Personal' } = {},
-) {
-  await page.goto('/register');
-  // The person picks the account type and the channel, as the row says, rather than leaving the page's first choice.
-  await page.getByRole('radio', { name: new RegExp(`^${accountType}\\b`) }).check();
-  await page.getByRole('radio', { name: 'Email', exact: true }).check();
-  await page.getByLabel('Email address', { exact: true }).fill(who.email);
-  await page.getByLabel('Handle', { exact: true }).fill(who.handle);
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByLabel(/^Country you live in/).selectOption(country);
-  if (subdivision) await page.getByLabel(/^Province or territory you live in/).selectOption(subdivision);
-  // `null` leaves the US-person question unanswered.
-  if (usPerson !== null) await page.getByRole('radio', { name: usPerson ? 'Yes, I am a US person' : 'No, I am not a US person' }).check();
-  await page.getByLabel('Date of birth', { exact: true }).fill(dateOfBirth);
-  await page.getByRole('button', { name: 'Create account', exact: true }).click();
-}
-
-/** The same details with the phone picked as the channel. */
-async function phoneDetails(page, who, phone) {
-  await page.goto('/register');
-  await page.getByRole('radio', { name: /^Personal\b/ }).check();
-  await page.getByRole('radio', { name: 'Phone', exact: true }).check();
-  await page.getByLabel('Phone number, international format (+…)', { exact: true }).fill(phone);
-  await page.getByLabel('Handle', { exact: true }).fill(who.handle);
-  await page.getByLabel('Password', { exact: true }).fill(who.password);
-  await page.getByLabel(/^Country you live in/).selectOption('DE');
-  await page.getByRole('radio', { name: 'No, I am not a US person', exact: true }).check();
-  await page.getByLabel('Date of birth', { exact: true }).fill('1990-05-01');
-  await page.getByRole('button', { name: 'Create account', exact: true }).click();
 }
 
 /** The LOCAL-TEST outbox as it is now, and the whole lines it gained since `first` (other journeys mail meanwhile). */
@@ -88,32 +65,28 @@ async function gainedSince(page, first) {
   return after.slice(before).split('\n').filter(Boolean);
 }
 
-/** identity's own sign-up step 1, sent as the page sends it: the status and the typed code of a refusal. */
-async function signUpStart(who, fields = {}) {
-  const res = await fetch(`${EDGE}/api/identity/trpc/auth.signUpStart`, {
-    method: 'POST',
-    headers: { origin: ORIGIN, 'content-type': 'application/json' },
-    body: JSON.stringify({
-      channel: 'email',
-      handle: who.handle,
-      email: who.email,
-      password: who.password,
-      country: 'DE',
-      usPerson: false,
-      dateOfBirth: '1990-05-01',
-      accountType: 'individual',
-      ...fields,
-    }),
-  });
-  const body = await res.json();
-  const data = body.error?.data;
-  return {
-    status: res.status,
-    result: body.result?.data,
-    code: data?.intafacedCode ?? data?.cause?.code ?? data?.code,
-    message: body.error?.message,
-    data,
-  };
+/**
+ * "About you" sent with `fields` and refused: identity's own typed answer and the card's plain words with its code, the
+ * card still open, and no account made. Returns identity's message.
+ */
+async function refused(page, who, fields, { status, code, words }) {
+  const answered = page.waitForResponse((r) => r.url().includes('auth.signUpFinish'));
+  await aboutYou(page, who, fields);
+  const res = await answered;
+  const { error } = await res.json();
+  expect(error?.data?.intafacedCode ?? error?.data?.cause?.code ?? error?.data?.code).toBe(code);
+  expect(res.status()).toBe(status);
+  await expect(sheetRefusal(page)).toContainText(words);
+  await expect(sheetRefusal(page).locator('small')).toHaveText(`Reference · ${code}`);
+  await expect(page.getByRole('dialog', { name: 'About you', exact: true })).toBeVisible();
+  await noAccount(who);
+  return error.message;
+}
+
+/** A good record: the account is made, the person is signed in and the next card, "Your wallet", is open. */
+async function opened(page) {
+  await expect(page.getByRole('dialog', { name: 'Your wallet', exact: true })).toBeVisible({ timeout: 20_000 });
+  expect((await page.context().cookies()).some((cookie) => cookie.name === 'ifc_rt')).toBe(true);
 }
 
 /** Identity restarted with sign-up published as closed, or back on the stack's TEST "open". */
@@ -136,237 +109,360 @@ async function noAccount(who) {
   expect(res.status).toBe(401);
 }
 
-const notice = (page) => page.getByRole('alert');
-
-test(`${J} #1 fills the form with channel, country, birth date and account type; under-age, blocked or unlisted country and closed sign-up are refused in plain words and nothing is made`, async ({
+test(`${J} #1 "About you" makes the account, signs in and opens "Your wallet"; an under-age date, a blocked or unlisted country or nationality and closed registration are refused in plain words and no account is made`, async ({
   page,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   const who = person();
-  run.reset({ account: who });
-
-  // Under-age: identity's own answer is a typed refusal (the stack's TEST minimum age is 18), the page shows it in plain
-  // words with its code, the code step never opens, no code is mailed for this sign-up and no account exists.
-  let first = outbox();
-  const young = await signUpStart(who, { dateOfBirth: '2015-01-01' });
-  expect(young.status).toBe(403);
-  expect(young.code).toBe('identity.underage');
-  expect(young.message).toBe('You must be at least 18 to open an account.');
-  await details(page, who, { dateOfBirth: '2015-01-01' });
-  await expect(notice(page)).toContainText('You are under the minimum age to open an account. Nothing was created.');
-  await expect(notice(page).locator('small')).toHaveText('identity.underage');
-  await expect(page.getByRole('heading', { name: /Check your email/i })).toHaveCount(0);
-  expect((await gainedSince(page, first)).filter((line) => line.includes(who.email) || line.includes(who.handle))).toEqual([]);
+  await reachAboutYou(page, who);
+  await expect(
+    sheet(page).getByText('We check every trader’s name and country before the first order. No document, no selfie.', { exact: true }),
+  ).toBeVisible();
   await noAccount(who);
 
-  // A blocked country (AQ, closed on the stack's TEST owner list): the same, by its own code.
-  first = outbox();
-  const blocked = await signUpStart(who, { country: 'AQ' });
-  expect(blocked.status).toBe(403);
-  expect(blocked.code).toBe('identity.region_blocked');
-  expect(blocked.message).toBe('We cannot open accounts for this country right now.');
-  await details(page, who, { country: 'AQ' });
-  await expect(notice(page)).toContainText('We cannot open accounts for this country right now. Nothing was created.');
-  await expect(notice(page).locator('small')).toHaveText('identity.region_blocked');
-  await expect(page.getByRole('heading', { name: /Check your email/i })).toHaveCount(0);
-  expect((await gainedSince(page, first)).filter((line) => line.includes(who.email) || line.includes(who.handle))).toEqual([]);
-  await noAccount(who);
+  // Under-age (the stack's TEST minimum age is 18), a blocked country (AQ, closed on the stack's TEST owner list), then a
+  // blocked nationality: each identity's own typed refusal and the card's plain words.
+  expect(
+    await refused(
+      page,
+      who,
+      { dateOfBirth: '2015-01-01' },
+      { status: 403, code: 'identity.underage', words: 'You are under the minimum age to open an account. Nothing was created.' },
+    ),
+  ).toBe('You must be at least 18 to open an account.');
+  const blocked = {
+    status: 403,
+    code: 'identity.region_blocked',
+    words: 'We cannot open accounts for this country right now. Nothing was created.',
+  };
+  expect(await refused(page, who, { country: 'AQ' }, blocked)).toBe('We cannot open accounts for this country right now.');
+  await refused(page, who, { nationality: 'AQ' }, blocked);
 
-  // A country that is not on the list at all is refused by its own code and in plain words, and nothing is made. The
-  // page's list holds only real countries, so this is a page whose list is out of date: it offers one more code (XQ),
-  // the person picks it, and the page shows identity's refusal in words.
-  const unlisted = await signUpStart(who, { country: 'XQ' });
-  expect(unlisted.status).toBe(400);
-  expect(unlisted.code).toBe('identity.country_invalid');
-  expect(unlisted.message).toBe('Choose the country you live in from the list.');
-  await page.goto('/register');
-  await page.getByRole('radio', { name: /^Personal\b/ }).check();
-  await page.getByRole('radio', { name: 'Email', exact: true }).check();
-  await page.getByLabel('Email address', { exact: true }).fill(who.email);
-  await page.getByLabel('Handle', { exact: true }).fill(who.handle);
-  await page.getByLabel('Password', { exact: true }).fill(who.password);
-  await page.getByLabel(/^Country you live in/).evaluate((select) => {
-    const stale = document.createElement('option');
-    stale.value = 'XQ';
-    stale.textContent = 'XQ (a country no longer listed)';
-    select.append(stale);
-  });
-  await page.getByLabel(/^Country you live in/).selectOption('XQ');
-  await page.getByRole('radio', { name: 'No, I am not a US person', exact: true }).check();
-  await page.getByLabel('Date of birth', { exact: true }).fill('1990-05-01');
-  await page.getByRole('button', { name: 'Create account', exact: true }).click();
-  await expect(notice(page)).toContainText('Choose the country you live in, and your nationality if you give one, from the list.');
-  await expect(notice(page)).toContainText('identity.country_invalid');
-  await expect(page.getByRole('heading', { name: /Check your email/i })).toHaveCount(0);
-  await noAccount(who);
+  // A country or nationality that is not on the list at all. The card's lists hold only real countries, so this is a card
+  // whose lists are out of date: each offers one more code (XQ), the person picks it, and identity refuses it.
+  const unlisted = {
+    status: 400,
+    code: 'identity.country_invalid',
+    words: 'Choose the country you live in, and your nationality if you give one, from the list.',
+  };
+  for (const [label, field] of [
+    ['Nationality', 'nationality'],
+    ['Country you live in', 'country'],
+  ]) {
+    await sheet(page)
+      .getByLabel(label, { exact: true })
+      .evaluate((select) => {
+        const stale = document.createElement('option');
+        stale.value = 'XQ';
+        stale.textContent = 'XQ (a country no longer listed)';
+        select.append(stale);
+      });
+    await refused(page, who, { [field]: 'XQ' }, unlisted);
+  }
 
-  // Phone sign-up needs a text-message provider, which this build does not connect: refused by name, nothing made, and
-  // no code mailed anywhere. The outbox is the whole stack's, and other journeys mail their own codes meanwhile (run
-  // 1130), so only the whole lines it gained are read, and none of them may name this sign-up.
-  const phone = '+491701234567';
-  first = outbox();
-  await phoneDetails(page, who, phone);
-  await expect(notice(page)).toContainText('Phone sign-up needs a text-message provider, which is not connected in this build.');
-  await expect(notice(page)).toContainText('vendor.sms');
-  const gained = await gainedSince(page, first);
-  expect(gained.filter((line) => line.includes(who.handle) || line.includes(phone.slice(1)))).toEqual([]);
-  await noAccount(who);
-
-  // With the owner's sign-up closed, the same good record is refused in words and nothing is made.
+  // With registration closed by the owner, the same good record is refused on the card and nothing is made.
+  const closed = {
+    status: 403,
+    code: 'identity.registration_closed',
+    words: 'Sign-up is closed right now. Nothing was created.',
+  };
   await registration(false);
   try {
-    await details(page, who);
-    await expect(notice(page)).toContainText('Sign-up is closed right now. Nothing was created.', { timeout: 15_000 });
-    await expect(notice(page).locator('small')).toHaveText('identity.registration_closed');
-    await expect(page.getByRole('heading', { name: /Check your email/i })).toHaveCount(0);
-    await noAccount(who);
+    await refused(page, who, {}, closed);
 
-    // The owner's invited list (REGISTRATION_EMAIL_ALLOWLIST) opens a closed sign-up to the addresses on it: an invited
-    // address goes on to the code step, and any other address still gets the same refusal.
+    // The owner's invited list (REGISTRATION_EMAIL_ALLOWLIST) opens a closed sign-up to the addresses on it only.
     const invited = person();
     await restartService('identity', { LOCAL_STACK_IDENTITY_REGISTRATION: 'closed', LOCAL_STACK_IDENTITY_INVITED: invited.email });
-    await details(page, who);
-    await expect(notice(page)).toContainText('Sign-up is closed right now. Nothing was created.', { timeout: 15_000 });
-    await expect(notice(page).locator('small')).toHaveText('identity.registration_closed');
-    await noAccount(who);
-    await details(page, invited);
-    await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toBeVisible();
-    await noAccount(invited);
+    await refused(page, who, {}, closed);
+    await reachAboutYou(page, invited);
+    await aboutYou(page, invited);
+    await opened(page);
   } finally {
     await registration(true);
   }
 
-  // A good record, with its account type picked, goes on to the code step; still no account until the code is entered.
-  await details(page, who, { accountType: 'Personal' });
-  await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toBeVisible();
-  await noAccount(who);
+  // Open again: a good record makes the account, signs the person in and opens the wallet card.
+  await signOutBrowser(page.context());
+  await reachAboutYou(page, who);
+  await aboutYou(page, who);
+  await opened(page);
+  // A reload on the wallet card ends on the desk, signed in, never on a wait.
+  const desk = page.url();
+  await page.reload();
+  await backOnDesk(page, desk);
+  await page.goto('/home');
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Account menu', exact: true })).toBeVisible();
+
+  // An account the trading checks hold (a name, date of birth and country on the stack's TEST sanctions list) is made and
+  // signed in, but ends back on the desk, never on the wallet card.
+  await signOutBrowser(page.context());
+  const listed = person();
+  await reachAboutYou(page, listed);
+  expect(await finishedAs(page, listed, LISTED)).toEqual({ state: 'held' });
+  await endsOnDesk(page);
+
+  // With the owner's sanctions list blank the checks cannot clear the account: made, signed in, back on the desk.
+  await signOutBrowser(page.context());
+  await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: 'off' });
+  try {
+    const unchecked = person();
+    await reachAboutYou(page, unchecked);
+    expect(await finishedAs(page, unchecked)).toEqual({ state: 'not_run', code: 'kyc.screening_list_unset' });
+    await endsOnDesk(page);
+  } finally {
+    await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: undefined });
+  }
 });
 
-test(`${J} #1 a Business account type signs up the same way and goes on to business verification after the code`, async ({ page }) => {
-  const who = person();
-  await details(page, who, { accountType: 'Business' });
-  await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toBeVisible();
-  await page.getByLabel('Code from the email', { exact: true }).fill(await nextMailedCode(who.email));
-  await page.getByRole('button', { name: 'Confirm and open my account', exact: true }).click();
-  await expect(page).toHaveURL(/\/identbusiness/);
+/** The stack's TEST sanctions list entry the trading checks hold (a TEST name only; never a real person). */
+const LISTED = { legalName: 'TEST Listed Person', dateOfBirth: '1970-01-01', country: 'DE' };
+
+/** "About you" sent with `fields` and accepted: the account is made; returns the trading checks' answer. */
+async function finishedAs(page, who, fields) {
+  const finished = page.waitForResponse((r) => r.url().includes('auth.signUpFinish'));
+  await aboutYou(page, who, fields);
+  const res = await finished;
+  expect(res.status()).toBe(200);
+  return (await res.json()).result.data.trading;
+}
+
+/** The sheet ends on the desk, signed in, with no wallet card. */
+async function endsOnDesk(page) {
+  await expect(sheet(page)).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByRole('dialog', { name: 'Your wallet', exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/trade\/futures/);
+  await expect(page.getByRole('button', { name: 'Account menu', exact: true })).toBeVisible();
+  expect((await page.context().cookies()).some((cookie) => cookie.name === 'ifc_rt')).toBe(true);
+}
+
+test.describe('a device in Germany', () => {
+  test.use({ timezoneId: 'Europe/Berlin' });
+  test(`${J} #1 the country is filled in from the device, and the person can change it`, async ({ page }) => {
+    await reachAboutYou(page, person());
+    const country = sheet(page).getByLabel('Country you live in', { exact: true });
+    await expect(country).toHaveValue('DE');
+    await country.selectOption('FR');
+    await expect(country).toHaveValue('FR');
+    await expect(sheet(page).getByLabel('Nationality', { exact: true })).toHaveValue('');
+  });
 });
+
+// No business sign-up test here: the first step's words name no account type, so "About you" asks none and every new
+// account is personal. A business is opened afterwards from the avatar menu's "Open a business account" (to
+// /pay/onboarding), which the first step of J-home-ia-07 proves.
 
 test(`${J} #2 a too-short or breached password is refused with the rule in words before any account exists; an unset screening list is named`, async ({
   page,
 }) => {
   test.setTimeout(180_000);
   const who = person();
-  await page.goto('/register');
-  await expect(page.getByText(/At least 12 characters/)).toBeVisible();
-  // The stack's TEST breach list is set, so the page says nothing about it being unset.
+  await reachAboutYou(page, who);
+  await expect(sheet(page).getByText('At least 12 characters', { exact: true })).toBeVisible();
+  // The stack's TEST breach list is set, so the card says nothing about it being unset.
   await expect(page.getByText(/screening list is not set/i)).toHaveCount(0);
-  await details(page, who, { password: 'short9' });
-  await expect(notice(page)).toContainText('at least 12 characters');
-  expect(mailedCodes(who.email)).toHaveLength(0);
+  await refused(
+    page,
+    who,
+    { password: 'short9' },
+    { status: 400, code: 'auth.password_policy', words: 'Choose a password of at least 12 characters' },
+  );
   // A long enough password that is known from a breach (the stack's TEST breach list) is refused by name too.
-  await details(page, who, { password: 'TEST-breached-password-0001' });
-  await expect(notice(page)).toContainText('That password is known from a data breach. Choose a different one.');
-  expect(mailedCodes(who.email)).toHaveLength(0);
-  await noAccount(who);
+  await refused(
+    page,
+    who,
+    { password: 'TEST-breached-password-0001' },
+    { status: 400, code: 'auth.password_breached', words: 'That password is known from a data breach. Choose a different one.' },
+  );
 
-  // With the owner's breached-password list not set (identity restarted without it), the page says it is not set,
-  // beside the password rule, before anything is typed.
+  // With the owner's breached-password list not set (identity restarted without it), the card says so beside the rule,
+  // before anything is typed.
   await restartService('identity', { LOCAL_STACK_IDENTITY_BREACH_LIST: 'off' });
   try {
-    // Identity may still be coming back up: open the page again until it has asked identity and shows the answer.
-    await expect(async () => {
-      await page.goto('/register');
-      await expect(page.getByRole('status').filter({ hasText: 'screening list is not set' })).toBeVisible({ timeout: 5_000 });
-    }).toPass({ timeout: 45_000 });
-    await expect(page.getByRole('status').filter({ hasText: 'screening list is not set' })).toHaveText(
+    await reachAboutYou(page, who);
+    await expect(sheet(page).getByRole('status').filter({ hasText: 'screening list is not set' })).toHaveText(
       'The breached-password screening list is not set in this build, so a new password is not checked against known data breaches.',
     );
-    await expect(page.getByText(/At least 12 characters/)).toBeVisible();
+    await expect(sheet(page).getByText('At least 12 characters', { exact: true })).toBeVisible();
   } finally {
     await restartService('identity', { LOCAL_STACK_IDENTITY_BREACH_LIST: undefined });
   }
 });
 
-test(`${J} #3 a social or wallet sign-in button says it needs an outside provider that is switched off, with the code`, async ({
-  page,
-}) => {
-  for (const path of ['/register', '/login']) {
-    for (const name of ['Continue with a social account', 'Continue with a wallet']) {
-      await page.goto(path);
-      await page.getByRole('button', { name }).click();
-      const alert = page.getByRole('alert').filter({ hasText: 'outside sign-in provider' });
-      await expect(alert).toContainText('switched off in this build');
-      await expect(alert).toContainText('idp.social');
-      await expect(page).toHaveURL(new RegExp(`${path}$`));
-    }
-  }
+/** The desk with the sheet open over it, as "Sign in to trade" leaves it. */
+async function openSheet(page) {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Sign in to trade', exact: true }).first().click();
+  await expect(page.getByRole('dialog', { name: 'Sign in or create your account', exact: true })).toBeVisible();
+}
+
+/** Signed in, with the sheet gone and the desk it was opened over still the page. */
+async function backOnDesk(page, desk) {
+  await expect(sheet(page)).toHaveCount(0, { timeout: 20_000 });
+  expect(page.url()).toBe(desk);
+  // The desk's own bar holds the account menu, not the app's header.
+  await expect(page.getByRole('button', { name: 'Account menu', exact: true })).toBeVisible();
+}
+
+// A passkey belongs to the stack's relying party, `localhost`.
+test.describe('a passkey or a wallet', () => {
+  test.use({ baseURL: PASSKEY_ORIGIN });
+
+  test(`${J} #3 a passkey or a wallet of an account signs in, back on the desk, after the device check and the second step; one of no account is refused in words and makes none; with no wallet a notice says so with its code; no social button`, async ({
+    page,
+    browser,
+  }) => {
+    test.setTimeout(240_000);
+    const { totp } = await import(path.join(ROOT, 'services/svc-identity/dist/auth/totp.js'));
+
+    // No wallet in this browser: a notice with its code. The sheet has no social button.
+    const bare = await (await browser.newContext({ baseURL: PASSKEY_ORIGIN })).newPage();
+    await openSheet(bare);
+    await expect(sheet(bare).getByRole('button', { name: /social|google|apple/i })).toHaveCount(0);
+    // The ways in on the sheet are these four and no other: no social sign-in of any name.
+    await expect(sheet(bare).getByRole('form', { name: 'Sign in or create your account', exact: true }).getByRole('button')).toHaveText([
+      'Continue',
+      'Use a passkey',
+      'Connect a wallet',
+      'Use a password',
+    ]);
+    await sheet(bare).getByRole('button', { name: 'Connect a wallet', exact: true }).click();
+    await expect(sheetRefusal(bare)).toContainText('No wallet answered in this browser. Nothing was signed in.');
+    await expect(sheetRefusal(bare).locator('small')).toHaveText('Reference · wallet.none_in_browser');
+    await bare.context().close();
+
+    // A wallet and a name of no account: both refused in words, nobody signed in.
+    await installTestWallet(page, { chainId: 1 });
+    await virtualAuthenticator(page);
+    const nobody = person();
+    await openSheet(page);
+    const walletAnswered = page.waitForResponse((r) => r.url().includes('auth.walletSignIn'));
+    await sheet(page).getByRole('button', { name: 'Connect a wallet', exact: true }).click();
+    const { error: walletError } = await (await walletAnswered).json();
+    expect(walletError?.data?.intafacedCode ?? walletError?.data?.cause?.code ?? walletError?.data?.code).toBe('auth.invalid_credentials');
+    await expect(sheetRefusal(page)).toContainText('That wallet does not sign in to any account.');
+    await expect(sheetRefusal(page).locator('small')).toHaveText('Reference · auth.invalid_credentials');
+    // Refused, nothing made: no session in this browser and no account menu.
+    expect((await page.context().cookies()).some((cookie) => cookie.name === 'ifc_rt')).toBe(false);
+    await expect(page.getByRole('button', { name: 'Account menu', exact: true, includeHidden: true })).toHaveCount(0);
+    // And no account was made for it: the same wallet, asked again, still signs in to none.
+    const again = page.waitForResponse((r) => r.url().includes('auth.walletSignIn'));
+    await sheet(page).getByRole('button', { name: 'Connect a wallet', exact: true }).click();
+    const { error: againError } = await (await again).json();
+    expect(againError?.data?.intafacedCode ?? againError?.data?.cause?.code ?? againError?.data?.code).toBe('auth.invalid_credentials');
+    expect((await page.context().cookies()).some((cookie) => cookie.name === 'ifc_rt')).toBe(false);
+    await sheet(page).getByLabel('Email or phone number', { exact: true }).fill(nobody.email);
+    // A passkey of no account: identity answers a name it does not know as it answers any other (decoy keys), so no key
+    // in this browser answers, nothing is sent to be verified, and the sheet says so in words.
+    const verified = [];
+    page.on('request', (r) => r.url().includes('webauthn.authVerify') && verified.push(r.url()));
+    await sheet(page).getByRole('button', { name: 'Use a passkey', exact: true }).click();
+    await expect(sheet(page).getByTestId('failure')).toContainText('Passkey sign-in was cancelled or timed out.');
+    expect(verified).toEqual([]);
+    expect((await page.context().cookies()).some((cookie) => cookie.name === 'ifc_rt')).toBe(false);
+    await expect(page.getByRole('button', { name: 'Account menu', exact: true, includeHidden: true })).toHaveCount(0);
+    await noAccount(nobody);
+
+    // An account with a passkey, this wallet and an authenticator.
+    const who = person();
+    await signUpInBrowser(page, who);
+    await addPasskey(page);
+    await page.goto('/uc/safe');
+    const wallets = page.getByTestId('security__signin-methods').getByRole('listitem', { name: 'Wallets', exact: true });
+    await wallets.getByRole('button', { name: 'Link a wallet', exact: true }).click();
+    await page
+      .getByTestId('security__signin-methods')
+      .getByRole('form', { name: 'Confirm it is you', exact: true })
+      .getByRole('button', { name: 'Confirm with a passkey', exact: true })
+      .click();
+    await expect(page.getByTestId('security__signin-methods').getByRole('status')).toContainText('You can sign in with it.');
+    let { secret, step } = await addAuthenticator(page, totp, { passkey: true });
+
+    // Its passkey signs in, back on the desk.
+    await forgetSession(page);
+    await openSheet(page);
+    let desk = page.url();
+    await sheet(page).getByLabel('Email or phone number', { exact: true }).fill(who.email);
+    await sheet(page).getByRole('button', { name: 'Use a passkey', exact: true }).click();
+    await backOnDesk(page, desk);
+
+    // Its wallet, on a browser this account never used: the second step, then the device check, then back on the desk.
+    await forgetSession(page);
+    await page.context().clearCookies();
+    await openSheet(page);
+    desk = page.url();
+    await sheet(page).getByRole('button', { name: 'Connect a wallet', exact: true }).click();
+    const codeField = sheet(page).getByLabel('Authenticator or recovery code', { exact: true });
+    await expect(codeField).toBeVisible();
+    let code;
+    ({ code, step } = await nextCode(totp, secret, step));
+    const seen = mailedCodes(who.email, 'new-device-code').length;
+    await codeField.fill(code);
+    await sheet(page).getByRole('button', { name: 'Continue', exact: true }).click();
+    await sheet(page)
+      .getByLabel('Device code from the email', { exact: true })
+      .fill(await nextMailedCode(who.email, seen, 20_000, 'new-device-code'));
+    await sheet(page).getByRole('button', { name: 'Approve this device', exact: true }).click();
+    await backOnDesk(page, desk);
+  });
 });
 
-test(`${J} #4 "check your email" reads the same for a known address, an early resend says the seconds left, and a failed channel is not switched: the person picks another`, async ({
+test(`${J} #4 "Sign in to trade" opens a sheet over the desk; "We sent 6 digits to" reads the same for a known address, an early resend says the seconds left, and a failed channel is named, never switched`, async ({
   page,
 }) => {
   test.setTimeout(180_000);
-  const who = run.read().account;
-  // The account made in #5 does not exist yet, so use a second TEST person who signs up fully first.
   const known = person();
-  await details(page, known);
-  await page.getByLabel('Code from the email', { exact: true }).fill(await nextMailedCode(known.email));
-  await page.getByRole('button', { name: 'Confirm and open my account', exact: true }).click();
-  await page.waitForURL((url) => url.pathname !== '/register');
+  await signUpInBrowser(page, known);
   await signOutBrowser(page.context());
 
-  await details(page, { ...person(), email: known.email });
-  const forKnown = await page.getByRole('status').filter({ hasText: 'a 6-digit code is on its way' }).innerText();
-  await details(page, who);
-  const forNew = await page.getByRole('status').filter({ hasText: 'a 6-digit code is on its way' }).innerText();
-  expect(forKnown.replace(known.email, 'X')).toBe(forNew.replace(who.email, 'X'));
+  await openSheet(page);
+  // The desk stays on the screen behind the sheet, out of a screen reader's way while the sheet is open.
+  await expect(page.getByRole('main', { includeHidden: true })).toBeVisible();
+  for (const name of ['Use a passkey', 'Connect a wallet', 'Use a password'])
+    await expect(sheet(page).getByRole('button', { name, exact: true })).toBeVisible();
 
-  await expect(page.getByRole('button', { name: 'Send a new code', exact: true })).toBeDisabled();
-  await expect(page.getByText(/You can ask for a new code in \d+ s\./)).toBeVisible();
+  // A known address and a new one get the same screen and the same words.
+  const fresh = person();
+  const said = [];
+  for (const { email } of [known, fresh]) {
+    await askCode(page, email);
+    await expect(page.getByRole('dialog', { name: 'Enter the code', exact: true })).toBeVisible();
+    await expect(sheet(page).getByRole('status').first()).toHaveText(`We sent 6 digits to ${email}`);
+    await expect(sheet(page).getByRole('button', { name: 'Send a new code', exact: true })).toBeDisabled();
+    await expect(sheet(page).getByText(/^You can ask for a new code in \d+ s\.$/)).toBeVisible();
+    said.push((await sheet(page).innerText()).replace(email, 'X').replace(/\d+ s\./, 'N s.'));
+    await sheet(page).getByRole('button', { name: 'Use a different email or handle', exact: true }).click();
+  }
+  expect(said[1]).toBe(said[0]);
 
-  // A channel that fails is not switched for another by itself; the person picks another. Phone sign-up fails here (no
-  // text-message provider): the notice names it, Phone stays picked, nothing is sent by any channel, and no account is
-  // made. The person then picks Email themself, and only then is a code mailed.
+  // A phone number needs a text-message provider, which is off: named, nothing sent by any channel, the number still typed.
+  // The person then types an email themself, and only then is a code mailed. The outbox is the whole stack's, so only the
+  // whole lines it gained are read, and none of them may name this person.
   const switcher = person();
   const phone = '+491701234568';
   const first = outbox();
-  await phoneDetails(page, switcher, phone);
-  await expect(notice(page)).toContainText('Phone sign-up needs a text-message provider, which is not connected in this build.');
-  await expect(notice(page)).toContainText('Nothing was sent by any other channel');
-  await expect(page.getByRole('radio', { name: 'Phone', exact: true })).toBeChecked();
-  await expect(page.getByRole('radio', { name: /Email/i })).not.toBeChecked();
-  await expect(page.getByRole('heading', { name: /Check your email/i })).toHaveCount(0);
-  const gained = await gainedSince(page, first);
-  expect(gained.filter((line) => line.includes(switcher.handle) || line.includes(phone.slice(1)))).toEqual([]);
+  await askCode(page, phone);
+  await expect(sheetRefusal(page)).toContainText('Codes by text message need a provider that is switched off in this build.');
+  await expect(sheetRefusal(page).locator('small')).toHaveText('Reference · vendor.sms');
+  await expect(sheet(page).getByLabel('Email or phone number', { exact: true })).toHaveValue(phone);
+  expect((await gainedSince(page, first)).filter((line) => line.includes(phone.slice(1)))).toEqual([]);
   expect(mailedCodes(switcher.email)).toHaveLength(0);
-  await noAccount(switcher);
-  await notice(page).getByRole('button', { name: 'Use email instead', exact: true }).click();
-  await expect(page.getByRole('radio', { name: 'Email', exact: true })).toBeChecked();
-  await page.getByLabel('Email address', { exact: true }).fill(switcher.email);
-  await page.getByLabel('Handle', { exact: true }).fill(switcher.handle);
-  await page.getByLabel('Password', { exact: true }).fill(switcher.password);
-  await page.getByLabel(/^Country you live in/).selectOption('DE');
-  await page.getByRole('radio', { name: 'No, I am not a US person', exact: true }).check();
-  await page.getByLabel('Date of birth', { exact: true }).fill('1990-05-01');
-  await page.getByRole('button', { name: 'Create account', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toBeVisible();
+  await askCode(page, switcher.email);
+  await expect(page.getByRole('dialog', { name: 'Enter the code', exact: true })).toBeVisible();
   await expect.poll(() => mailedCodes(switcher.email).length, { timeout: 20_000 }).toBe(1);
+  await noAccount(switcher);
 
-  // With email switched off, the notice names it and no code is mailed; Email stays picked, nothing goes by phone, and
-  // the person is offered the other channel to pick.
+  // With email switched off the notice names it, no code is mailed, and the other ways in stay for the person to pick.
   const offline = person();
   await mail(false);
   try {
-    await details(page, offline);
-    await expect(notice(page)).toContainText('Email delivery is switched off in this build, so a sign-up code cannot be sent.', {
+    await openSheet(page);
+    await askCode(page, offline.email);
+    await expect(sheetRefusal(page)).toContainText('Email delivery is switched off in this build, so a sign-in code cannot be sent.', {
       timeout: 15_000,
     });
-    await expect(notice(page)).toContainText('vendor.email');
-    await expect(page.getByRole('radio', { name: 'Email', exact: true })).toBeChecked();
-    await expect(notice(page)).toContainText('Nothing was switched to another channel: pick one yourself.');
-    await expect(page.getByRole('radio', { name: 'Phone', exact: true })).toBeEnabled();
-    await expect(page.getByRole('radio', { name: /Phone/i })).not.toBeChecked();
-    await expect(page.getByLabel(/Code from the email/i)).toHaveCount(0);
+    await expect(sheetRefusal(page).locator('small')).toHaveText('Reference · vendor.email');
+    await expect(sheet(page).getByLabel('Code', { exact: true })).toHaveCount(0);
+    await expect(sheet(page).getByRole('button', { name: 'Use a password', exact: true })).toBeEnabled();
     expect(mailedCodes(offline.email)).toHaveLength(0);
     await noAccount(offline);
   } finally {
@@ -374,46 +470,72 @@ test(`${J} #4 "check your email" reads the same for a known address, an early re
   }
 });
 
-test(`${J} #5 enters the code and is signed in on Home; wrong codes lock with a time; a used code is refused`, async ({ page }) => {
-  const who = run.read().account;
-  if (!who) throw new Error(`${J} #1 made no TEST person, so this step has no one to act as`);
-  // Lockout first, on a separate TEST sign-up, so the person's own code stays good.
-  const other = person();
-  await details(page, other);
-  const otherCode = await nextMailedCode(other.email);
-  const wrong = otherCode === '000000' ? '111111' : '000000';
+test(`${J} #5 the code of a new address goes on to "About you" with no account made; a known address is signed in, back on the desk; five wrong codes lock with a time; a used code is refused`, async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  // Five wrong codes lock this one, with the minutes left; then even the right one is refused.
+  const locked = person();
+  await openSheet(page);
+  await askCode(page, locked.email);
+  const right = await nextMailedCode(locked.email);
+  const wrong = right === '000000' ? '111111' : '000000';
   for (let i = 0; i < 5; i++) {
-    await page.getByLabel('Code from the email', { exact: true }).fill(wrong);
-    await page.getByRole('button', { name: 'Confirm and open my account', exact: true }).click();
-    await expect(notice(page)).toContainText(i < 4 ? 'That code is not right' : /Too many tries\. Try again in \d+ min\./);
+    const answered = page.waitForResponse((r) => r.url().includes('auth.loginWithCode'));
+    await typeCode(page, wrong);
+    await answered;
+    await expect(sheetRefusal(page)).toContainText(i < 4 ? 'That code is not right' : /Too many tries\. Try again in \d+ min\./);
   }
-  await page.getByLabel('Code from the email', { exact: true }).fill(otherCode);
-  await page.getByRole('button', { name: 'Confirm and open my account', exact: true }).click();
-  await expect(notice(page)).toContainText('Too many tries');
+  await typeCode(page, right);
+  await expect(sheetRefusal(page)).toContainText('Too many tries');
+  await noAccount(locked);
 
-  // The person's own sign-up: details, the newest mailed code, signed in on Home.
-  const seen = mailedCodes(who.email).length;
-  const started = page.waitForResponse((r) => r.url().includes('auth.signUpStart'));
-  await details(page, who);
-  const flowId = (await (await started).json()).result.data.flowId;
-  const code = await nextMailedCode(who.email, seen);
-  await page.getByLabel('Code from the email', { exact: true }).fill(code);
-  await page.getByRole('button', { name: 'Confirm and open my account', exact: true }).click();
-  await expect(page).toHaveURL(/\/home/);
-  // Signed in: the top bar has the account menu and no sign-in link. Home's own cards may say "sign in" in their text
-  // (the passkey card does), so only the top bar is read.
-  const topBar = page.getByRole('banner');
-  await expect(topBar.getByRole('button', { name: 'Account menu', exact: true })).toBeVisible();
-  await expect(topBar.getByRole('link', { name: /sign in/i })).toHaveCount(0);
-
-  // The same code a second time is refused, and makes no second session.
-  const again = await fetch(`${EDGE}/api/identity/trpc/auth.signUpConfirm`, {
+  // A new address: its code opens "About you", and no account is made yet. The same code again is refused.
+  const who = person();
+  await sheet(page).getByRole('button', { name: 'Use a different email or handle', exact: true }).click();
+  const asked = page.waitForResponse((r) => r.url().includes('auth.loginCodeRequest'));
+  await askCode(page, who.email);
+  const { flowId } = (await (await asked).json()).result.data;
+  const code = await nextMailedCode(who.email);
+  await typeCode(page, code);
+  await expect(page.getByRole('dialog', { name: 'About you', exact: true })).toBeVisible();
+  await noAccount(who);
+  const again = await fetch(`${EDGE}/api/identity/trpc/auth.loginWithCode`, {
     method: 'POST',
     headers: { origin: ORIGIN, 'content-type': 'application/json' },
     body: JSON.stringify({ flowId, code }),
   });
-  expect(again.status).toBe(409);
-  expect(JSON.stringify(await again.json())).toContain('identity.signup_code_used');
+  const body = JSON.stringify(await again.json());
+  expect(again.status).toBe(401);
+  expect(body).toContain('auth.code_invalid');
+  expect(body).not.toContain('ticket');
+
+  // A reload in the middle ends on the desk, never on a wait, and a new way in opens there. A code pasted in two halves is
+  // the same code.
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Sign in to trade', exact: true }).first()).toBeVisible();
+  await expect(sheet(page)).toHaveCount(0);
+  const pasted = person();
+  await openSheet(page);
+  await askCode(page, pasted.email);
+  const digits = await nextMailedCode(pasted.email);
+  await typeCode(page, `${digits.slice(0, 3)} ${digits.slice(3)}`);
+  await expect(page.getByRole('dialog', { name: 'About you', exact: true })).toBeVisible();
+
+  // An address with an account: after its code the person is signed in, on the desk they were on. On a browser this account
+  // never used, the device check comes first.
+  await signUpInBrowser(page, who);
+  await signOutBrowser(page.context());
+  await page.context().clearCookies();
+  await openSheet(page);
+  const desk = page.url();
+  await askCode(page, who.email);
+  await typeCode(page, await nextMailedCode(who.email, 0, 20_000, 'login-code'));
+  await sheet(page)
+    .getByLabel('Device code from the email', { exact: true })
+    .fill(await nextMailedCode(who.email, 0, 20_000, 'new-device-code'));
+  await sheet(page).getByRole('button', { name: 'Approve this device', exact: true }).click();
+  await backOnDesk(page, desk);
 });
 
 /** A TEST account whose email was never proved: made through the dev stack's direct register, as older accounts were. */
@@ -425,7 +547,9 @@ async function unprovedAccount() {
     body: JSON.stringify({ deviceKey: DEVICE_KEY, handle: who.handle, email: who.email, password: who.password, region: 'DE' }),
   });
   expect(res.status).toBe(200);
-  return who;
+  const userId = (await res.json()).result?.data?.userId;
+  expect(userId).toMatch(/^[0-9a-f-]{36}$/);
+  return { ...who, userId };
 }
 
 async function signIn(page, who) {
@@ -448,6 +572,15 @@ async function nextLink(email, seen) {
 
 /** The stack's TEST interval between two confirmation mails (tooling/scripts/local-stack-services/identity.mjs). */
 const CONFIRM_RESEND_SECONDS = 10;
+
+/**
+ * The interval between two confirmation mails passes for this one person, through identity's TEST age door, instead of
+ * being waited out: their requests are made a little more than the interval older, all their times together.
+ */
+async function intervalPassed(who) {
+  const aged = await ageRecord('identity', 'email_confirmation', who.userId, CONFIRM_RESEND_SECONDS * 1000 + 1_000);
+  expect(Date.parse(aged.newestRequestAt)).toBeLessThan(Date.now() - CONFIRM_RESEND_SECONDS * 1000);
+}
 
 test(`${J} #7 Account shows "verify your email", sends a code and the person types it: the email shows verified; an early resend says the seconds left`, async ({
   page,
@@ -509,6 +642,88 @@ test(`${J} #7 with email delivery switched off, sending the code from Account sa
   }
 });
 
+/** Identity restarted with no text transport, as a build without an SMS provider runs, or back on the stack's outbox. */
+async function texts(on) {
+  await restartService('identity', { LOCAL_STACK_IDENTITY_SMS: on ? undefined : 'off' });
+}
+
+/** Security's phone row: the number typed and "Text me a code" pressed, as the person does it. */
+async function askPhoneCode(page, phone) {
+  await page.goto('/uc/safe');
+  const card = page.getByTestId('security__signin-methods');
+  const row = card.getByRole('listitem', { name: 'Phone number', exact: true });
+  await row.getByRole('button', { name: 'Link a phone number', exact: true }).click();
+  await row.getByLabel('Phone number, starting with +', { exact: true }).fill(phone);
+  await row.getByRole('button', { name: 'Text me a code', exact: true }).click();
+  return { card, row };
+}
+
+test(`${J} #7 a phone: the code texted to it, typed back, shows the number added; an early new code says the seconds left`, async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const { totp } = await import(path.join(ROOT, 'services/svc-identity/dist/auth/totp.js'));
+  const who = person();
+  await signUpInBrowser(page, who);
+  // Adding a way to sign in is confirmed with a second factor (I-account-lifecycle-07), so the account sets up an
+  // authenticator app first, as J-identity-02 #1 does.
+  let { secret, step } = await addAuthenticator(page, totp);
+  const phone = `+4479${String(Date.now()).slice(-8)}`;
+  const { card, row } = await askPhoneCode(page, phone);
+  await expect(card.getByRole('status')).toContainText(`We texted a 6-digit code to ${phone}.`);
+  await expect.poll(() => textedCodes(phone).length, { timeout: 20_000 }).toBe(1);
+
+  // Asking again before the interval is refused with the seconds left, and nothing more is texted: identity answers only
+  // after it would have written the text.
+  const again = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/linkSigninMethod'));
+  await row.getByRole('button', { name: 'Text a new code', exact: true }).click();
+  await again;
+  const early = card.getByRole('alert');
+  await expect(early).toContainText(/A code was texted a moment ago\. You can ask for a new one in \d+ s\./);
+  const left = Number(/in (\d+) s\./.exec(await early.innerText())?.[1]);
+  expect(left).toBeGreaterThan(0);
+  expect(left).toBeLessThanOrEqual(30);
+  expect(textedCodes(phone)).toHaveLength(1);
+
+  // The texted code, typed back and confirmed with the authenticator, adds the number: shown on the row, and still there
+  // when Security is read again from the service.
+  await row.getByLabel('6-digit code from the text', { exact: true }).fill(textedCodes(phone)[0]);
+  await row.getByRole('button', { name: 'Confirm phone number', exact: true }).click();
+  const confirm = card.getByRole('form', { name: 'Confirm it is you', exact: true });
+  let code;
+  ({ code, step } = await nextCode(totp, secret, step));
+  await confirm.getByLabel('6-digit code from your authenticator app', { exact: true }).fill(code);
+  await confirm.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(card.getByRole('status')).toContainText(`Phone number ${phone} added.`);
+  await expect(row).toContainText(phone);
+  await page.reload();
+  await expect(page.getByTestId('security__signin-methods').getByRole('listitem', { name: 'Phone number', exact: true })).toContainText(
+    phone,
+  );
+});
+
+test(`${J} #7 a phone with text messages switched off: asking for the code says so by name and nothing is texted`, async ({ page }) => {
+  test.setTimeout(180_000);
+  const who = person();
+  await signUpInBrowser(page, who);
+  const phone = `+4479${String(Date.now()).slice(-8)}`;
+  await texts(false);
+  try {
+    const asked = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/linkSigninMethod'));
+    const { card, row } = await askPhoneCode(page, phone);
+    await asked;
+    const off = card.locator('[data-not-connected="vendor.sms"]');
+    await expect(off).toBeVisible({ timeout: 15_000 });
+    await expect(off).toContainText('Texting a sign-in code needs an SMS delivery provider. It is switched off in this build.');
+    await expect(off).toContainText('vendor.sms');
+    await expect(row.getByLabel('6-digit code from the text', { exact: true })).toHaveCount(0);
+    await expect(row).toContainText('No phone number linked.');
+    expect(textedCodes(phone)).toHaveLength(0);
+  } finally {
+    await texts(true);
+  }
+});
+
 test(`${J} #6 an old link from a mail shows "link expired" and a used one "link used", each with the next step and no raw code`, async ({
   page,
 }) => {
@@ -547,7 +762,7 @@ test(`${J} #6 an old link from a mail shows "link expired" and a used one "link 
   await expect(page.getByRole('alert')).toContainText('runs out after a while');
 
   // A used link: a new one (after the interval), used once to verify, then opened again from the same mail.
-  await page.waitForTimeout(CONFIRM_RESEND_SECONDS * 1000 + 500);
+  await intervalPassed(who);
   await page.goto('/uc/account');
   await page
     .getByRole('region', { name: 'Verify your email address', exact: true })
@@ -595,32 +810,39 @@ test(`${J} #7b asking for more confirmation emails than the hour allows says how
   await page.goto('/uc/account');
   const banner = page.getByRole('region', { name: /Verify your email address/i });
   for (let i = 0; i < 5; i++) {
-    // Each ask waits out the interval between two mails, so only the hourly budget refuses the sixth.
-    if (i > 0) await page.waitForTimeout(CONFIRM_RESEND_SECONDS * 1000 + 500);
+    // Before each ask the interval between two mails has passed, so only the hourly budget refuses the sixth.
+    if (i > 0) await intervalPassed(who);
     await banner.getByRole('button', { name: 'Send confirmation email', exact: true }).click();
+    // "On its way" stays up from the first mail, so the outbox, not the banner, says this ask was answered before the
+    // next ages the requests (an ask still in flight would be written after the ageing and refuse the next as too soon).
+    await expect.poll(() => mailedConfirmLinks(who.email).length, { timeout: 15_000 }).toBe(i + 1);
     await expect(banner.getByRole('status')).toContainText('on its way');
+    // The status stays up from the last ask, so this ask's own mail is awaited: aging the requests before it is
+    // written would leave it inside the interval, and the next ask would be refused as too soon.
+    await expect.poll(() => mailedConfirmLinks(who.email).length).toBe(i + 1);
     await expect(banner.getByRole('alert')).toHaveCount(0);
   }
-  await page.waitForTimeout(CONFIRM_RESEND_SECONDS * 1000 + 500);
-  await expect.poll(() => mailedConfirmLinks(who.email).length).toBe(5);
+  await intervalPassed(who);
   await banner.getByRole('button', { name: 'Send confirmation email', exact: true }).click();
   await expect(banner.getByRole('alert')).toContainText(/You can ask again in \d+ min\./);
   await expect(banner.getByRole('alert')).toContainText('auth.email_confirm_rate_limited');
   expect(mailedConfirmLinks(who.email)).toHaveLength(5);
 });
 
-test(`${J} #4 a new sign-up code asked for before the interval is refused by identity itself with the seconds left, and nothing more is sent`, async () => {
+test(`${J} #4 a new code asked for before the interval is refused by identity itself with the seconds left, and nothing more is sent`, async () => {
   const who = person();
-  const started = await signUpStart(who);
-  expect(started.status, JSON.stringify(started.data)).toBe(200);
+  const identity = async (procedure, input) => {
+    const res = await fetch(`${EDGE}/api/identity/trpc/${procedure}`, {
+      method: 'POST',
+      headers: { origin: ORIGIN, 'content-type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    return res.json();
+  };
+  const started = await identity('auth.loginCodeRequest', { identifier: who.email });
   await expect.poll(() => mailedCodes(who.email).length, { timeout: 20_000 }).toBe(1);
   // Straight away, identity itself refuses the resend (the page's button is held, so it goes as the page would send it).
-  const res = await fetch(`${EDGE}/api/identity/trpc/auth.signUpResend`, {
-    method: 'POST',
-    headers: { origin: ORIGIN, 'content-type': 'application/json' },
-    body: JSON.stringify({ flowId: started.result.flowId }),
-  });
-  const data = (await res.json()).error?.data;
+  const data = (await identity('auth.loginCodeResend', { flowId: started.result.data.flowId })).error?.data;
   expect(data?.intafacedCode ?? data?.cause?.code ?? data?.code).toBe('identity.resend_too_soon');
   // The stack's TEST interval is 30 seconds: the wait left is in seconds, within it.
   expect(data.retryAfterSeconds).toBeGreaterThan(0);
@@ -628,43 +850,54 @@ test(`${J} #4 a new sign-up code asked for before the interval is refused by ide
   expect(mailedCodes(who.email)).toHaveLength(1);
 });
 
-test(`${J} #8 a verified, funded account with an email never proved is stopped at the trade room until it proves it`, async ({ page }) => {
-  test.setTimeout(120_000);
+test(`${J} #8 a verified account with TEST money on its own venue account and an email never proved is stopped at the trade room until it proves it`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(240_000);
   const who = await unprovedAccount();
   await signIn(page, who);
-  // Identity verification and TEST funds, so the email is the only thing missing.
+  // Identity verification and TEST money on the person's own venue account (the launch desk; custody off our ledger holds
+  // none of it), so the email is the only thing missing.
   await verify(page, who);
-  expect(fund(who.email, 'USDT', '1000').tx).toBeTruthy();
-  await signIn(page, who);
+  const walletKey = testWalletKey();
+  const owner = privateKeyToAccount(walletKey).address.toLowerCase();
+  expect(await testDeposit(owner, 'USDC', '100', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+  // The file's own TEST market on the venue: its book is empty and only this step trades it.
+  const { symbol, base } = await ownSpotMarket(J, 'JI', 'E');
+  const desk = `/trade/spot/${symbol}`;
+  await doorKnows(who, owner, symbol);
+  const wallet = await openVenueDesk(page, who, desk, walletKey);
+  const signatures = () => wallet.requests.filter((r) => r.method === 'eth_signTypedData_v4').length;
 
   // The room says it before the person tries, and links back to step 7.
-  await page.goto(deskPath());
   const notice = page.getByRole('region', { name: 'Confirm your email to place orders', exact: true });
   await expect(notice).toBeVisible();
   await expect(notice.getByRole('link', { name: 'Confirm email', exact: true })).toHaveAttribute('href', '/uc/account');
 
-  // Trying anyway: the order is refused in plain words, nothing rests and nothing is held.
-  const price = await awayBid();
-  await page.locator('[role=tab]', { hasText: /^Limit$/ }).click();
-  await page.getByRole('textbox', { name: 'Price', exact: true }).nth(0).fill(price);
-  await previewed(page, () => page.getByRole('textbox', { name: 'Amount', exact: true }).nth(0).fill('0.01'));
-  await page.getByRole('button', { name: 'Buy BTC', exact: true }).click();
-  await expect(reviewSheet(page)).toBeVisible();
-  const placed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/orders' && r.request().method() === 'POST');
-  await page.getByRole('button', { name: 'Confirm buy', exact: true }).click();
-  const answer = await placed;
-  expect(answer.status()).toBe(403);
-  expect(JSON.stringify(await answer.json())).toContain('trade.email_proof_required');
-  await expect(page.getByText('Confirm your email first', { exact: true }).first()).toBeVisible();
-  expect(await openOrders(who)).toHaveLength(0);
-  expect(held(await (await api(who)).balances(), 'USDT')).toBe(0n);
+  // Trying anyway: our door refuses the order in plain words before the wallet is asked; nothing rests and nothing is held.
+  const asked = signatures();
+  const refused = await confirmVenueBuy(page, base);
+  expect(refused.status()).toBe(403);
+  expect(JSON.stringify(await refused.json())).toContain('trade.email_proof_required');
+  const outcome = page.getByTestId('venue-bottom').getByTestId('venue-outcome');
+  await expect(outcome).toHaveText(
+    'Confirm your email first: new orders wait until you confirm the email on this account. Refused before your wallet was asked; nothing was signed or sent.',
+    { timeout: 20_000 },
+  );
+  await expect(outcome).toHaveAttribute('data-code', 'trade.email_proof_required');
+  await expect(page.getByRole('dialog', { name: 'Check before you sign', exact: true })).toHaveCount(0);
+  await stepPicture();
+  expect(signatures()).toBe(asked);
+  expect((await venueRecord(owner, '/open-orders')).value).toHaveLength(0);
+  expect((await venueBalance(owner, 'USDC')).locked).toMatch(/^0(\.0+)?$/);
 
   // Security shows the same send-proof control as Account.
   await page.goto('/uc/safe');
   await expect(page.getByRole('region', { name: 'Verify your email address', exact: true })).toBeVisible();
 
   // Step 7 from the link: send, open the mailed link, confirm.
-  await page.goto(deskPath());
+  await page.goto(desk);
   await page
     .getByRole('region', { name: 'Confirm your email to place orders', exact: true })
     .getByRole('link', { name: 'Confirm email', exact: true })
@@ -676,33 +909,71 @@ test(`${J} #8 a verified, funded account with an email never proved is stopped a
   await page.getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your email address is verified', exact: true })).toBeVisible();
 
-  // Proved: the notice is gone and the same order now rests.
-  await page.goto(deskPath());
-  await expect(page.getByRole('button', { name: 'Buy BTC', exact: true })).toBeVisible();
+  // Proved: the notice is gone and the same order now rests on the person's own venue account.
+  await page.goto(desk);
+  await connectWhenAsked(page, page.getByTestId('venue-wallet-address'));
+  await expect(page.getByRole('button', { name: `Buy ${base}`, exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: /Confirm your email to place orders/i })).toHaveCount(0);
-  await page.locator('[role=tab]', { hasText: /^Limit$/ }).click();
-  await page.getByRole('textbox', { name: 'Price', exact: true }).nth(0).fill(price);
-  await previewed(page, () => page.getByRole('textbox', { name: 'Amount', exact: true }).nth(0).fill('0.01'));
-  await page.getByRole('button', { name: 'Buy BTC', exact: true }).click();
-  await page.getByRole('button', { name: 'Confirm buy', exact: true }).click();
-  await expect(reviewSheet(page)).toHaveCount(0);
-  await expect.poll(async () => (await openOrders(who)).length, { timeout: 20_000 }).toBe(1);
-  // Leave the book as it was: cancel the TEST order through the person's own API.
-  const [open] = await openOrders(who);
-  const gone = await (await api(who)).delete(`/api/v1/orders/${encodeURIComponent(open.id)}?symbol=${encodeURIComponent('BTC/USDT')}`);
-  expect(gone.status).toBeLessThan(300);
+  const placed = await confirmVenueBuy(page, base, { sign: true });
+  expect(placed.status()).toBe(200);
+  const key = placed.request().postDataJSON().intent.clientOrderKey;
+  await expect(outcome).toContainText('Open on the venue.', { timeout: 20_000 });
+  await expect.poll(async () => (await venueRecord(owner, '/open-orders')).value.length, { timeout: 20_000 }).toBe(1);
+  // Leave the venue as it was: the person's own wallet cancels the TEST order through our door.
+  await walletDoorAct(await api(who), privateKeyToAccount(walletKey), {
+    intent: { kind: 'cancel_order', symbol, clientOrderKey: key },
+  });
 });
+
+/**
+ * A TEST limit buy of 1 `base` at 10 USDC typed, reviewed and confirmed on the venue desk of the file's own market, whose
+ * empty book only this step trades, so it rests; the door's prepare answer.
+ */
+async function confirmVenueBuy(page, base, { sign = false } = {}) {
+  await page.locator('[role=tab]', { hasText: /^Limit$/ }).click();
+  const form = page.locator('form[data-testid="dk-form"][data-side="buy"]');
+  await form.getByRole('textbox', { name: 'Price', exact: true }).fill('10');
+  const preview = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/preview' && r.request().method() === 'POST');
+  await form.getByRole('textbox', { name: 'Amount', exact: true }).fill('1');
+  expect((await preview).status()).toBe(200);
+  await page.getByRole('button', { name: `Buy ${base}`, exact: true }).click();
+  await expect(reviewSheet(page)).toBeVisible();
+  const prepared = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/prepare' && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Confirm buy', exact: true }).click();
+  if (sign) await continueInWallet(page);
+  return prepared;
+}
+
+/**
+ * Waits until our door previews an order on a market listed a moment ago: it re-reads the venue's market list on a miss,
+ * at most every few seconds (user-venue-door.ts MARKET_MISS_REREAD_MS). Asked as the person's own API, so the desk opens
+ * on a market the door already knows. A preview sends nothing and holds nothing.
+ */
+async function doorKnows(who, owner, symbol) {
+  const session = await api(who);
+  const intent = {
+    kind: 'place_order',
+    symbol,
+    side: 'buy',
+    type: 'limit',
+    amount: '1',
+    price: '10',
+    timeInForce: 'GTC',
+    reduceOnly: false,
+    builderFee: null,
+    clientOrderKey: `order:${owner}:${symbol.toLowerCase()}:${J}-listed`,
+  };
+  // The door's answer, status first, so a refusal that never clears names itself.
+  const answer = async () => {
+    const res = await session.post('/api/v1/venue/preview', { owner, intent });
+    return `${res.status} ${JSON.stringify(res.body).slice(0, 300)}`;
+  };
+  await expect.poll(answer, { timeout: 30_000, intervals: [2_000] }).toMatch(/^200 /);
+}
 
 /** Identity restarted with no blocked list at all (no list, no rows, fail-closed on), or back on the stack's own list. */
 async function screeningList(set) {
   await restartService('identity', { LOCAL_STACK_IDENTITY_SCREENING: set ? undefined : 'unset' });
-}
-
-/** Refused at the door: the code step never opens, nothing is mailed for this person and no account exists. */
-async function nothingMade(page, who, first) {
-  await expect(page.getByRole('heading', { name: /Check your email/i })).toHaveCount(0);
-  expect((await gainedSince(page, first)).filter((line) => line.includes(who.email) || line.includes(who.handle))).toEqual([]);
-  await noAccount(who);
 }
 
 test(`${J} #9 a blocked province is refused with its reason, a US person from their own answer, an unanswered question is refused, and a blank list says it is not set`, async ({
@@ -710,80 +981,86 @@ test(`${J} #9 a blocked province is refused with its reason, a US person from th
 }) => {
   test.setTimeout(180_000);
   const who = person();
+  await reachAboutYou(page, who);
+  // Neither answer is chosen for them.
+  const usPerson = (name) => sheet(page).getByRole('radio', { name, exact: true });
+  await expect(usPerson('I am a US person')).not.toBeChecked();
+  await expect(usPerson('I am not a US person')).not.toBeChecked();
 
-  // Canada with no province: identity cannot tell Ontario from Quebec, so it asks; the page offers the provinces.
-  let first = outbox();
-  const bare = await signUpStart(who, { country: 'CA' });
-  expect(bare.code).toBe('identity.subdivision_required');
-  await page.goto('/register');
-  await page.getByLabel(/^Country you live in/).selectOption('CA');
-  await expect(page.getByLabel(/^Province or territory you live in/).locator('option', { hasText: 'Ontario' })).toHaveCount(1);
-  await expect(page.getByLabel(/^Province or territory you live in/).locator('option', { hasText: 'Quebec' })).toHaveCount(1);
-  await details(page, who, { country: 'CA' });
-  await expect(notice(page)).toContainText('Choose the province or territory you live in from the list. Nothing was created.');
-  await expect(notice(page).locator('small')).toHaveText('identity.subdivision_required');
-  await nothingMade(page, who, first);
-
-  // A blocked province (Ontario, on the shipped launch list): refused identity.region_blocked with its reason in plain
-  // words, by identity itself and on the page, and nothing is made.
-  first = outbox();
-  const ontario = await signUpStart(who, { country: 'CA', subdivision: 'CA-ON' });
-  expect(ontario.status).toBe(403);
-  expect(ontario.code).toBe('identity.region_blocked');
-  expect(ontario.message).toBe('Ontario, Canada is not served at launch.');
-  await details(page, who, { country: 'CA', subdivision: 'CA-ON' });
-  await expect(notice(page)).toContainText(
-    'We cannot open an account where you live. Ontario, Canada is not served at launch. Nothing was created.',
+  // Canada with no province: identity cannot tell Ontario from Quebec, so it asks; the card offers the provinces.
+  await sheet(page).getByLabel('Country you live in', { exact: true }).selectOption('CA');
+  const province = sheet(page).getByLabel('Province or territory you live in', { exact: true });
+  await expect(province.locator('option', { hasText: 'Ontario' })).toHaveCount(1);
+  await expect(province.locator('option', { hasText: 'Quebec' })).toHaveCount(1);
+  await refused(
+    page,
+    who,
+    { country: 'CA', usPerson: null },
+    {
+      status: 400,
+      code: 'identity.subdivision_required',
+      words: 'Choose the province or territory you live in from the list. Nothing was created.',
+    },
   );
-  await expect(notice(page).locator('small')).toHaveText('identity.region_blocked');
-  await nothingMade(page, who, first);
+
+  // A blocked province (Ontario, on the shipped launch list): refused with its reason in plain words.
+  expect(
+    await refused(
+      page,
+      who,
+      { country: 'CA', subdivision: 'CA-ON', usPerson: null },
+      {
+        status: 403,
+        code: 'identity.region_blocked',
+        words: 'We cannot open an account where you live. Ontario, Canada is not served at launch. Nothing was created.',
+      },
+    ),
+  ).toBe('Ontario, Canada is not served at launch.');
+
+  // The question left unanswered: refused, never taken as no.
+  await refused(
+    page,
+    who,
+    { usPerson: null },
+    {
+      status: 400,
+      code: 'identity.us_person_unanswered',
+      words: 'Answer whether you are a US person. We never take a blank answer as no. Nothing was created.',
+    },
+  );
+  await expect(usPerson('I am a US person')).not.toBeChecked();
+  await expect(usPerson('I am not a US person')).not.toBeChecked();
 
   // A US person living in Germany, where the owner's list blocks US persons: refused from their own answer.
-  first = outbox();
-  const american = await signUpStart(who, { usPerson: true });
-  expect(american.status).toBe(403);
-  expect(american.code).toBe('identity.us_person_blocked');
-  expect(american.message).toContain('US citizens, green-card holders and US residents, wherever they live');
-  await details(page, who, { usPerson: true });
-  await expect(notice(page)).toContainText(
-    'We cannot open accounts for US persons (US citizens, green-card holders and US residents, wherever they live). This is from your own answer. Nothing was created.',
-  );
-  await expect(notice(page).locator('small')).toHaveText('identity.us_person_blocked');
-  await nothingMade(page, who, first);
+  expect(
+    await refused(
+      page,
+      who,
+      { usPerson: true },
+      {
+        status: 403,
+        code: 'identity.us_person_blocked',
+        words:
+          'We cannot open accounts for US persons (US citizens, green-card holders and US residents, wherever they live). This is from your own answer. Nothing was created.',
+      },
+    ),
+  ).toContain('US citizens, green-card holders and US residents, wherever they live');
 
-  // The question left unanswered: refused, never taken as no, by identity and on the page.
-  first = outbox();
-  const unanswered = await signUpStart(who, { usPerson: undefined });
-  expect(unanswered.status).toBe(400);
-  expect(unanswered.code).toBe('identity.us_person_unanswered');
-  await details(page, who, { usPerson: null });
-  await expect(page.getByRole('radio', { name: /Yes, I am a US person/i })).not.toBeChecked();
-  await expect(page.getByRole('radio', { name: /No, I am not a US person/i })).not.toBeChecked();
-  await expect(notice(page)).toContainText('Answer whether you are a US person. We never take a blank answer as no. Nothing was created.');
-  await expect(notice(page).locator('small')).toHaveText('identity.us_person_unanswered');
-  await nothingMade(page, who, first);
-
-  // With the owner's blocked list blank, sign-up refuses and says the list is not set; nothing is made.
+  // With the owner's blocked list blank, registration refuses and says the list is not set. Sign-in is refused too while
+  // the list is blank (J-identity-22 #1), so whether an account exists is asked once the list is back.
   await screeningList(false);
   try {
-    first = outbox();
-    await details(page, who);
-    await expect(notice(page)).toContainText('Sign-up is paused: the blocked-countries list is not set. Nothing was created.', {
+    await aboutYou(page, who);
+    await expect(sheetRefusal(page)).toContainText('Sign-up is paused: the blocked-countries list is not set. Nothing was created.', {
       timeout: 15_000,
     });
-    await expect(notice(page).locator('small')).toHaveText('identity.screening_unset');
-    // No code step and nothing mailed. Sign-in is refused too while the list is blank (J-identity-22 #1), so whether an
-    // account exists is asked once the list is back.
-    await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toHaveCount(0);
-    expect((await gainedSince(page, first)).filter((line) => line.includes(who.email) || line.includes(who.handle))).toEqual([]);
+    await expect(sheetRefusal(page).locator('small')).toHaveText('Reference · identity.screening_unset');
   } finally {
     await screeningList(true);
   }
   await noAccount(who);
 
-  // A province that is served (Quebec), answered "not a US person", goes on to the code step: the blocks are the
-  // blocked regions only.
-  await details(page, who, { country: 'CA', subdivision: 'CA-QC', usPerson: false });
-  await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toBeVisible({ timeout: 15_000 });
-  await noAccount(who);
+  // A province that is served (Quebec), answered "not a US person", opens the account: the blocks are the blocked regions only.
+  await aboutYou(page, who, { country: 'CA', subdivision: 'CA-QC' });
+  await opened(page);
 });

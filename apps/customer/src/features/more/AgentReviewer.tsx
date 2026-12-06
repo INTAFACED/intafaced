@@ -14,6 +14,7 @@ import {
   AGENTS_OWN_REVIEWER_SET,
   AGENTS_OWN_REVIEW_CHECK,
 } from '@intafaced/contracts/agents-own-procedures';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 const SHOWN = 50;
 
@@ -102,7 +103,7 @@ function Decisions({ rows }: { rows: OwnAgentReviewRow[] }) {
     <DataTable label={t('decisionsTitle')} headers={[t('colWhen'), t('colTool'), t('colDecision'), t('colReason'), t('colInput')]}>
       {rows.map((row) => (
         <tr key={row.id} data-review-id={row.id} data-request-id={row.requestId}>
-          <td>{new Date(row.createdAt).toLocaleString()}</td>
+          <td>{localeDateTime(new Date(row.createdAt))}</td>
           <td>{toolWords(tools, row.tool)}</td>
           <td>{t(`decision_${row.decision}`)}</td>
           <td>

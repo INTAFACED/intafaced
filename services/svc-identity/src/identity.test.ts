@@ -62,7 +62,7 @@ const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced
 /** A fresh register/login-by-password session: `mfa` false. */
 const PASSWORD_SESSION = { mfa: false, privileged: false } as const;
 /** A session that passed a second factor (or holds a fresh step-up token). */
-const MFA_SESSION = { mfa: true, privileged: false } as const;
+const MFA_SESSION = { mfa: true, privileged: false, stepUpVerified: true } as const;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
@@ -332,7 +332,9 @@ if (!available) {
         // The right password and a wrong one get the same answer, so the refusal says nothing about the account.
         for (const password of ['correct horse battery staple', 'wrong password entirely'])
           await expect(auth.login({ identifier: handle, password })).rejects.toMatchObject({ code: 'identity.screening_unset' });
-        await expect(auth.loginCodeRequest({ identifier: handle })).rejects.toMatchObject({ code: 'identity.screening_unset' });
+        await expect(auth.loginCodeRequest({ identifier: handle, mayJoin: () => true })).rejects.toMatchObject({
+          code: 'identity.screening_unset',
+        });
         // No account is made either.
         const other = unique();
         await expect(
@@ -490,9 +492,9 @@ if (!available) {
       `;
       const hashes = normalizeStringList(after[0]!.recovery_code_hashes);
       expect(hashes).toHaveLength(recoveryCodes.length);
-      // Hashes are hex digests — never the plaintext code shape.
+      // Newly issued codes are stored as salted password hashes — never plaintext or unsalted SHA-256.
       for (const h of hashes) {
-        expect(h).toMatch(/^[a-f0-9]{64}$/);
+        expect(h.startsWith('$argon2') || h.startsWith('$scrypt$')).toBe(true);
         expect(recoveryCodes).not.toContain(h);
       }
 
@@ -625,16 +627,20 @@ if (!available) {
       expect(again.allowCredentials).toEqual(answers[1]!.allowCredentials);
     });
 
-    it('lists decoys for a frozen account and refuses it like a wrong signature, not as frozen (I-signin-sessions-02)', async () => {
+    it('answers a frozen account as it did before the freeze, and names the freeze only to its own passkey (I-signin-sessions-02)', async () => {
       const session = await register();
       const authenticator = await enrolKey(session.userId);
       const handle = (await db.sql<Array<{ handle: string }>>`SELECT handle FROM users WHERE id = ${session.userId}`)[0]!.handle;
       const real = await auth.startWebauthnAuthentication(handle);
       await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${session.userId}`;
       const frozen = await auth.startWebauthnAuthentication(handle);
-      expect(frozen.allowCredentials).not.toEqual(real.allowCredentials);
-      await expect(auth.confirmWebauthnAuthentication(handle, authenticator.assertionResponse(frozen.challenge))).rejects.toMatchObject({
-        code: 'auth.invalid_credentials',
+      expect(frozen.allowCredentials).toEqual(real.allowCredentials);
+      await expect(
+        auth.confirmWebauthnAuthentication(handle, softAuthenticator().assertionResponse(frozen.challenge)),
+      ).rejects.toMatchObject({ code: 'auth.invalid_credentials' });
+      const own = await auth.startWebauthnAuthentication(handle);
+      await expect(auth.confirmWebauthnAuthentication(handle, authenticator.assertionResponse(own.challenge))).rejects.toMatchObject({
+        code: 'auth.account_frozen',
       });
     });
 
@@ -1486,6 +1492,28 @@ if (!available) {
 
       expect(await auth.kycTier(session.userId)).toBe('none');
       expect((await auth.getKycRecord(submitted.id))?.reviewedBy).toBeNull();
+    });
+
+    it('refuses a blank or whitespace reviewerId on approve and reject', async () => {
+      const session = await register();
+      const submitted = await auth.submitKyc({ userId: session.userId, tier: 'basic', jurisdiction: 'DE' });
+
+      for (const blank of ['', '   ', '\t\n']) {
+        await expect(auth.approveKycRecord({ recordId: submitted.id, reviewerId: blank, approvalParties: [] })).rejects.toMatchObject({
+          code: 'auth.kyc_reviewer_required',
+        });
+        await expect(
+          auth.rejectKycRecord({
+            recordId: submitted.id,
+            reviewerId: blank,
+            reasonCode: 'document_unreadable',
+            approvalParties: [],
+          }),
+        ).rejects.toMatchObject({ code: 'auth.kyc_reviewer_required' });
+      }
+
+      expect(await auth.kycTier(session.userId)).toBe('none');
+      expect(await auth.getKycRecord(submitted.id)).toMatchObject({ status: 'pending', reviewedBy: null });
     });
 
     it('refuses a review by anyone whose KYC it is: the reviewer, the named second operator or either approval party', async () => {

@@ -87,7 +87,7 @@ export function DisputesRoom({ portal }: { portal: PortalApi }) {
   return <RecordListRoom>{() => slots}</RecordListRoom>;
 }
 
-export function DueChip({ dispute, now }: { dispute: Pick<Dispute, 'status' | 'responseDueAt'>; now: number }) {
+function DueChip({ dispute, now }: { dispute: Pick<Dispute, 'status' | 'responseDueAt'>; now: number }) {
   const { t } = portalCopy.useCopy();
   const c = countdown(dispute, now);
   if (c.kind === 'closed') return <span className="lt-muted">—</span>;
@@ -113,7 +113,7 @@ type DisputesProps = {
 /** The disputes page's regions, each a slot of the record-list template: the totals, the filters and the list. */
 function useDisputesSlots({ portal, summary, list, filters, due, setDue, loadMore, retry }: DisputesProps): RecordListSlots {
   const { t } = portalCopy.useCopy();
-  const now = useNow();
+  const now = useNow(30_000);
   // If the dispute reads are not live, say so once; do not paint empty tiles. The failure becomes the not-live card when unmounted.
   const notLive = list.status === 'failed' && summary.status === 'failed';
   if (notLive) return { list: <Failure result={list.failure} retry={retry} /> };
@@ -234,8 +234,6 @@ export function DisputesView(props: DisputesProps) {
     </div>
   );
 }
-
-// ---- detail ---------------------------------------------------------------------------------------------
 
 /** `/pay/disputes/:disputeId` on the record-list template: the case, where its money is, and who covers a shortfall. */
 export function DisputeRoom({ portal, disputeId }: { portal: PortalApi; disputeId: string }) {
@@ -425,7 +423,7 @@ export function DisputeDetailView({
   );
 }
 
-export const formatBytes = (value: string): string => {
+const formatBytes = (value: string): string => {
   // A byte count, not money: a number is fine for display.
   const n = Number(value);
   if (!Number.isFinite(n)) return value;
@@ -434,7 +432,7 @@ export const formatBytes = (value: string): string => {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 };
 
-export async function fingerprintFile(file: File): Promise<{ fileName: string; contentType: string; sizeBytes: number; sha256: string }> {
+async function fingerprintFile(file: File): Promise<{ fileName: string; contentType: string; sizeBytes: number; sha256: string }> {
   const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
   const sha256 = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
   return { fileName: file.name, contentType: file.type || 'application/octet-stream', sizeBytes: file.size, sha256 };

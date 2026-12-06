@@ -11,7 +11,7 @@ import type { AccountControlResult, AccountControlState } from '@intafaced/contr
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
 
-export const HISTORY_LIMIT_MAX = 200;
+const HISTORY_LIMIT_MAX = 200;
 
 export type Validated<T> =
   { readonly ok: true; readonly value: T } | { readonly ok: false; readonly code: string; readonly message: string };
@@ -43,8 +43,6 @@ export const FREEZE_KINDS = [
     where: 'Ledger room of the console, not this desk.',
   },
 ] as const;
-
-// ── What the operator types ─────────────────────────────────────────────────
 
 export function validateUserId(raw: unknown): Validated<string> {
   const v = typeof raw === 'string' ? raw.trim() : '';
@@ -88,8 +86,6 @@ export function validateChange(body: Record<string, unknown>): Validated<Restric
     );
   return { ok: true, value: { userId: user.value, action: body.action, reason, expectedVersion: body.expectedVersion } };
 }
-
-// ── In words ────────────────────────────────────────────────────────────────
 
 export const REFUSAL_WORDS: Record<string, string> = {
   'operator.denied': 'You are not allowed to change this. Your operator access is missing or was revoked.',

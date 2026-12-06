@@ -64,6 +64,10 @@ export type AffiliatePayoutRefuseCode =
   | 'affiliate.payout.ledger_unwired'
   /** No freeze service wired — the frozen set is unknown, so no plan or payment is made. */
   | 'affiliate.payout.freeze_unwired'
+  /** Original payout idempotency key already booked a different movement (e.g. changed amount/payload). */
+  | 'affiliate.payout.idempotency_conflict'
+  /** Lost acknowledgement or unverified/mismatched ledger receipt — outcome unknown, never reported paid. */
+  | 'affiliate.payout.outcome_unknown'
   | 'affiliate.payout.invalid';
 
 /**

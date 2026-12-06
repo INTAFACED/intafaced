@@ -5,7 +5,6 @@ import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
 /**
  * PAYMENT INSTRUMENTS — the shape, the rules, and none of the I/O (§6.2).
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHY THIS FILE EXISTS AT ALL
  *
  * svc-p2p could lock escrow, release it, refund it and adjudicate a dispute —
@@ -13,7 +12,6 @@ import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
  * pay the seller there was nowhere to send the money. The escrow machinery was
  * real; the payment leg was a `method` string and a `terms` paragraph.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHY THE FIELDS ARE DATA AND NOT CODE
  *
  * What a payer needs in order to actually send money differs by method and by
@@ -34,14 +32,11 @@ import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
  * field list so the feature "works" — produces instruments that look complete
  * and cannot be paid.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT IS NOT HERE
  *
  * No money. An instrument is a destination, never a balance (Doctrine §0.6);
  * nothing in this file has an `Amount` and nothing in it can.
  */
-
-// ── The operator's half: what a method needs, per country ────────────────────
 
 /** How a value is compared, when the operator wants more than "not empty". */
 export interface FieldSpec {
@@ -357,6 +352,17 @@ export function methodIdKey(raw: string): string {
 }
 
 /**
+ * The characters JS `trim()` strips, as the body of a regex bracket class, so a
+ * comparison made in SQL trims exactly what `methodIdKey` trims (Postgres
+ * `btrim` strips only spaces). Written as the characters themselves, so the
+ * same class reads the same in JS and in a Postgres regex.
+ */
+export const METHOD_ID_PAD_CLASS = '\t-\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff';
+
+/** Postgres `regexp_replace(x, METHOD_ID_PAD_SQL, '', 'g')` is `x.trim()`. */
+export const METHOD_ID_PAD_SQL = `^[${METHOD_ID_PAD_CLASS}]+|[${METHOD_ID_PAD_CLASS}]+$`;
+
+/**
  * Validate an operator's field list before it is stored.
  *
  * A bad schema is worse than no schema: it is accepted once and then rejects
@@ -491,8 +497,6 @@ function readBounds(f: Record<string, unknown>, key: string): { minLength?: numb
   return out;
 }
 
-// ── The user's half: the details themselves ──────────────────────────────────
-
 export type InstrumentDetails = Readonly<Record<string, string>>;
 
 /**
@@ -587,7 +591,6 @@ export function validateDetails(schema: MethodSchema, raw: unknown): InstrumentD
  * an anchor from an escaped literal. Nothing here rewrites anything: `^` and `$`
  * are parsed as assertions, and the match is anchored because the matcher is.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHY IT IS CACHED
  *
  * It was previously rebuilt on EVERY validation call — one regex compile per

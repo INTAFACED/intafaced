@@ -5,7 +5,8 @@ import {
   type QuantBacktestResult,
   type QuantMetric,
 } from '@intafaced/contracts/quant-algo';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { Checkbox } from '@intafaced/ui/lit';
 import { QUANT_BACKTEST_HISTORY, QUANT_BACKTEST_RENAME, QUANT_BACKTEST_RESULT } from '@intafaced/contracts/quant-backtest-procedures';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -52,7 +53,11 @@ export function RunHistory({ refresh, onOpen }: { refresh: string; onOpen: (resu
   // The ticked rows themselves, so a pick on another page is kept, and compared newest first as the list orders them.
   const [picked, setPicked] = useState<QuantBacktestHistoryRow[]>([]);
   // A new run is stored at the top of the list, so the list goes back to its first page to show it.
-  useEffect(() => setCursor(null), [refresh]);
+  const [refreshSeen, setRefreshSeen] = useState(refresh);
+  if (refresh !== refreshSeen) {
+    setRefreshSeen(refresh);
+    setCursor(null);
+  }
   const [openFailure, setOpenFailure] = useState<Failed | null>(null);
 
   async function open(runId: string) {
@@ -161,14 +166,14 @@ function HistoryRow({
   return (
     <tr data-testid="quant-run-row" data-run-id={row.runId} data-started={row.started} data-label={row.label ?? ''}>
       <td>
-        <input
-          type="checkbox"
-          className="quant-run-check"
+        <Checkbox
           checked={picked}
-          onChange={onPick}
+          onCheckedChange={onPick}
           disabled={row.outcome !== 'ok' || (full && !picked)}
           aria-label={t('compareThis', { run: row.label ?? row.runId })}
-        />
+        >
+          <span className="quant-tick-words">{t('compareTick')}</span>
+        </Checkbox>
       </td>
       <td>
         {editing === null ? (

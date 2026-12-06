@@ -4,7 +4,6 @@ import {
   explainRefusal,
   failureRefusal,
   founderAskedCall,
-  founderCall,
   founderRecordCall,
   type DeskRequest,
   type ExecuteFn,
@@ -12,12 +11,12 @@ import {
   type FounderCallContext,
   founderRecordRead,
 } from '@/lib/desk';
-import { treasuryTransport } from '@/lib/ledger';
+import { treasuryWriteTransport } from '@/lib/ledger';
 import { marketTargetId, poolTargetId } from '@intafaced/contracts/protocol-ops';
 import { MARKET_OPS_TAKEDOWN_LISTING, MARKET_VET } from '@intafaced/contracts/market-procedures';
 import { normaliseCostAmount } from '@/lib/venue-economics';
 import { isRecord } from '@intafaced/contracts/guards';
-import { ACADEMY_ADMIN_GRANT_CERT_EXCEPTION } from '@intafaced/contracts/academy-admin-records';
+import { ACADEMY_ADMIN_GRANT_CERT_EXCEPTION, ACADEMY_ADMIN_REVOKE_CERT } from '@intafaced/contracts/academy-admin-records';
 import { ACADEMY_APPOINT_AMBASSADOR } from '@intafaced/contracts/academy-appoint-ambassador-procedures';
 import { ACADEMY_DECIDE_RESIDENCY } from '@intafaced/contracts/academy-decide-residency-procedures';
 import { OPS_CAPITAL_SET_THRESHOLD } from '@intafaced/contracts/ops-capital-procedures';
@@ -67,7 +66,7 @@ interface CertRevocationAnswer {
   readonly revokedAt: string;
 }
 
-export function readCertRevocationAnswer(raw: unknown): CertRevocationAnswer | null {
+function readCertRevocationAnswer(raw: unknown): CertRevocationAnswer | null {
   if (!isRecord(raw) || typeof raw.publicId !== 'string' || typeof raw.reason !== 'string' || typeof raw.revokedAt !== 'string')
     return null;
   return { publicId: raw.publicId, reason: raw.reason, revokedAt: raw.revokedAt };
@@ -80,7 +79,7 @@ interface CertExceptionAnswer {
   readonly reason: string;
 }
 
-export function readCertExceptionAnswer(raw: unknown): CertExceptionAnswer | null {
+function readCertExceptionAnswer(raw: unknown): CertExceptionAnswer | null {
   if (!isRecord(raw)) return null;
   const { publicId, userId, certId, reason } = raw;
   if (typeof publicId !== 'string' || typeof userId !== 'string' || typeof certId !== 'string' || typeof reason !== 'string') return null;
@@ -113,7 +112,7 @@ function canonicalDecimal(d: string): string {
   return `${whole.replace(/^0+(?=\d)/, '')}${f ? `.${f}` : ''}`;
 }
 
-export function readCardFundingAnswer(raw: unknown): CardFundingAnswer | null {
+function readCardFundingAnswer(raw: unknown): CardFundingAnswer | null {
   if (!isRecord(raw) || typeof raw.kind !== 'string' || typeof raw.amount !== 'string' || typeof raw.partnerRef !== 'string') return null;
   if (!(raw.threshold === null || typeof raw.threshold === 'string')) return null;
   return { kind: raw.kind, amount: raw.amount, threshold: raw.threshold, partnerRef: raw.partnerRef };
@@ -148,7 +147,7 @@ interface CapitalThresholdAnswer {
   readonly version: number;
 }
 
-export function readCapitalThresholdAnswer(raw: unknown): CapitalThresholdAnswer | null {
+function readCapitalThresholdAnswer(raw: unknown): CapitalThresholdAnswer | null {
   if (!isRecord(raw)) return null;
   const { assetId, minimum, contact, version } = raw;
   return typeof assetId === 'string' && typeof minimum === 'string' && typeof contact === 'string' && typeof version === 'number'
@@ -260,11 +259,9 @@ export function opsExecute(ctx: FounderCallContext): ExecuteFn {
       return { ok: true, detail: `svc-academy answered and its returned application is ${a.status}.` };
     }
     if (request.kind === 'academy.cert.revoke') {
-      const result = await founderCall(
+      const result = await founderRecordRead(
         ctx,
-        'academy',
-        'admin.revokeCert',
-        'POST',
+        ACADEMY_ADMIN_REVOKE_CERT,
         { publicId: request.publicId, reason: request.reason, ...ids },
         readCertRevocationAnswer,
       );
@@ -307,10 +304,8 @@ export function opsExecute(ctx: FounderCallContext): ExecuteFn {
       // svc-bank asks for `admin:treasury`, which a founder session never carries, so the instruction goes on the console's
       // treasury transport (`ADMIN_TREASURY_TOKEN`), as the posting freeze, the reconciliation run and staff holds do. The
       // two founders' approval still binds it. A console without that credential sends nothing and names the setting.
-      const transport = treasuryTransport();
-      if ('reason' in transport) {
-        return { ok: false, refusal: { ...explainRefusal('admin.ledger_unconfigured', 503, false), body: transport.reason } };
-      }
+      const transport = treasuryWriteTransport(ctx.session.userId);
+      if ('blocked' in transport) return { ok: false, refusal: transport.blocked.refusal };
       const result = await edgeCall(
         transport,
         'bank',

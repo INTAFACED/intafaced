@@ -1,11 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { defineConfig, loadEnv, runnerImport, type Plugin } from 'vite';
+import { build, defineConfig, loadEnv, runnerImport, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { homeBoot } from './src/app/boot';
 import { testBanner } from './deployment/test-banner.mjs';
-import { localWorkers } from '../../tooling/scripts/local-jobs.mjs';
-import { nodeStorageOff, testResults } from '../../tooling/vitest/budget.mjs';
+import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
 
 /**
  * Production guard. `VITE_LOCAL_TEST=1` turns on the dev-only screens (`/dev/features`) in a build. It no longer changes
@@ -105,14 +104,36 @@ export function developerDocs(): Plugin {
   };
 }
 
-const VOLT_COUNT = fileURLToPath(new URL('./src/app/volt-count.ts', import.meta.url));
+/**
+ * The separate signing page (sign.html, J-wallet-27), built on its own after the app and into the same folder, so it shares no
+ * file with the app: only what the page itself imports runs where a person's post-quantum keys are made.
+ */
+export function signingPage(env: Record<string, string | undefined>): Plugin {
+  return {
+    name: 'intafaced-signing-page',
+    apply: 'build',
+    async writeBundle({ dir }) {
+      await build({
+        configFile: false,
+        root: fileURLToPath(new URL('.', import.meta.url)),
+        publicDir: false,
+        logLevel: 'error',
+        esbuild: { jsx: 'automatic' },
+        plugins: [tailwindcss(), testBanner(env)],
+        build: { target: 'es2022', outDir: dir, emptyOutDir: false, assetsInlineLimit, rolldownOptions: { input: 'sign.html' } },
+      });
+    },
+  };
+}
+
+const BETA_SCREENS = fileURLToPath(new URL('./src/app/beta-screens.json', import.meta.url));
 const BETA_VOLT = fileURLToPath(new URL('./src/app/beta-volt.ts', import.meta.url));
 const NAVIGATION = fileURLToPath(new URL('./src/app/navigation.ts', import.meta.url));
 
 /**
- * The beta's switch (`INTAFACED_BETA_VOLT_ONLY=1`, set only by tooling/beta/beta-host.mjs): the build reads the Volt count
- * as it stands and gives the app `__BETA_VOLT_ROOMS__`, so the menus and links hide each room not yet in Volt
- * (src/app/beta-volt.ts). Off, nothing is defined and every room shows, as on the test stack and in CI.
+ * The beta's switch (`INTAFACED_BETA_VOLT_ONLY=1`, set only by tooling/beta/beta-host.mjs): the build reads the rooms
+ * Order 1's journey steps showed (src/app/beta-screens.json) and gives the app `__BETA_VOLT_ROOMS__`, so the menus and
+ * links hide every other room (src/app/beta-volt.ts). Off, nothing is defined and every room shows, as on the test stack and in CI.
  */
 export function betaVolt(env: Record<string, string | undefined> = process.env): Plugin {
   const on = env.INTAFACED_BETA_VOLT_ONLY === '1';
@@ -143,18 +164,24 @@ export async function betaVoltDefine(env: Record<string, string | undefined> = p
   if (env.INTAFACED_BETA_VOLT_ONLY !== '1') return {};
   const load = <T>(file: string) =>
     runnerImport<T>(file, { configFile: false, root: fileURLToPath(new URL('.', import.meta.url)), logLevel: 'error' });
-  const { module: count } = await load<typeof import('./src/app/volt-count')>(VOLT_COUNT);
   const { module: beta } = await load<typeof import('./src/app/beta-volt')>(BETA_VOLT);
   const { module: navigation } = await load<typeof import('./src/app/navigation')>(NAVIGATION);
-  return { __BETA_VOLT_ROOMS__: JSON.stringify(beta.betaRoomList(count.voltCount().rooms, navigation.rooms)) };
+  return { __BETA_VOLT_ROOMS__: JSON.stringify(beta.betaRoomList(JSON.parse(readFileSync(BETA_SCREENS, 'utf8')).rooms, navigation.rooms)) };
 }
+
+/**
+ * A feature's entry (src/features/<area>/index.ts) only re-exports (garden/entry-only-reexports), so the build treats it
+ * as free of side effects: a page that imports one name through an entry loads the file that name comes from, not every
+ * file the entry names. Every other module keeps the build's default (undefined).
+ */
+export const FEATURE_ENTRY = /\/src\/features\/[^/]+\/index\.ts$/;
 
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ['VITE_', 'INTAFACED_']), ...process.env };
   assertLocalTestBuildAllowed(mode, env);
   return {
     esbuild: { jsx: 'automatic' },
-    plugins: [tailwindcss(), homeBoot(), testBanner(env), hostDispatchReceipt(), developerDocs(), betaVolt()],
+    plugins: [tailwindcss(), homeBoot(), testBanner(env), hostDispatchReceipt(), developerDocs(), betaVolt(), signingPage(env)],
     server: {
       proxy: {
         '/api': { target: process.env.CUSTOMER_EDGE_URL ?? 'http://127.0.0.1:4000', changeOrigin: false },
@@ -164,11 +191,14 @@ export default defineConfig(({ mode }) => {
     // Hidden source maps (no sourceMappingURL in the scripts, so the scripts are byte for byte the same) only when the
     // local test stack asks: the journeys' reach recorder maps the functions a page ran back to source lines with them
     // (tooling/scripts/journey-reach.mjs). Every other build has none.
-    build: { target: 'es2022', sourcemap: process.env.INTAFACED_SOURCEMAP === 'hidden' ? 'hidden' : false, assetsInlineLimit },
-    // vitest reads this config too: on a shared machine at most INTAFACED_LOCAL_JOBS workers (tooling/scripts/local-jobs.mjs),
-    // and on Node 25+ the workers' own localStorage off, so happy-dom's stands (tooling/vitest/budget.mjs nodeStorageOff),
-    // and in CI's Tests job the reporter that records what failed (tooling/vitest/budget.mjs testResults).
+    build: {
+      target: 'es2022',
+      sourcemap: process.env.INTAFACED_SOURCEMAP === 'hidden' ? 'hidden' : false,
+      assetsInlineLimit,
+      rolldownOptions: { treeshake: { moduleSideEffects: (id: string) => (FEATURE_ENTRY.test(id) ? false : undefined) } },
+    },
+    // vitest reads this config too, so its tests take the one shared budget here (tooling/vitest/budget.mjs).
     // vitest.render.config.ts merges this, its own execArgv added after.
-    test: { ...localWorkers(), ...nodeStorageOff(), ...testResults() },
+    test: { ...TEST_BUDGET },
   };
 });

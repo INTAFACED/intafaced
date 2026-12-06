@@ -94,6 +94,17 @@ describe('a signed-in person keeps the app header on public pages (#10314)', () 
     });
   }
 
+  // Issue 13990: the look gate's kit check found every one of these rooms in the older wrapper (`.legacy-room`) inside the
+  // app's main, though each is drawn on the kit; the public frame carries its own element base instead.
+  for (const path of INFORMATION) {
+    it(`${path} renders in the app's main with no older wrapper (#13990)`, async () => {
+      await open(path);
+      const main = host.querySelector('main');
+      expect(main?.querySelector('.public-shell')).not.toBeNull();
+      expect(main?.querySelector('.legacy-room, .if-business')).toBeNull();
+    });
+  }
+
   it('keeps the website frame on a sign-in step', async () => {
     await open('/login');
     expect(host.querySelector('.public-header')).not.toBeNull();
@@ -106,7 +117,7 @@ describe('a signed-in person keeps the app header on public pages (#10314)', () 
     expect(host.querySelector('.if-app')).toBeNull();
     const menu = host.querySelector('.public-header details.public-menu');
     expect(menu?.querySelector('summary')?.textContent).toBe('Menu');
-    expect([...(menu?.querySelectorAll('a') ?? [])].map((a) => a.getAttribute('href'))).toEqual(['/exchange', '/help', '/about-us']);
+    expect([...(menu?.querySelectorAll('a') ?? [])].map((a) => a.getAttribute('href'))).toEqual(['/trade', '/fees', '/help']);
     expect(host.querySelectorAll('main')).toHaveLength(1);
   });
 });

@@ -4,11 +4,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { generatedProof, isTestPath, kindOf } from '../ci/bug-test-base.mjs';
+import { NEEDS_BUILD } from './tooling-tests.mjs';
 import {
+  bugTestRefusal,
   formatExtensions,
   partOfFile,
   pickRecordings,
@@ -17,7 +20,10 @@ import {
   plan,
   registriesOf,
   renderPattern,
+  toolingTestsOf,
 } from './pre-push-changed.mjs';
+// Read off the module, not imported by name, so this file loads on the code before #13254 and its tests fail there by assert.
+import * as prePushChanged from './pre-push-changed.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const readJson = (f) => JSON.parse(readFileSync(join(ROOT, f), 'utf8'));
@@ -79,10 +85,9 @@ test("the registry check is CI's own: it passes on this checkout and fails a pla
 });
 
 test('the test checks run only on the changes they read, and none without the install', () => {
-  assert.deepEqual(ids(['apps/customer/src/screens/pay/index.tsx']), [
+  assert.deepEqual(ids(['apps/customer/src/features/pay/screen/index.tsx']), [
     'format',
     'dead-code',
-    'volt count',
     'recorded calls',
     'ui tokens',
     'render record',
@@ -92,16 +97,10 @@ test('the test checks run only on the changes they read, and none without the in
   assert.deepEqual(ids(['crates/svc-ledger/src/lib.rs']), []);
   // A journey file reaches none of the Customer app's test checks; a helper beside the journeys still runs them all.
   assert.deepEqual(ids(['apps/customer/tests/real-app/J-pay-01.pw.mjs']), ['format', 'dead-code']);
-  assert.deepEqual(ids(['apps/customer/tests/real-app/helpers.mjs']), [
-    'format',
-    'dead-code',
-    'volt count',
-    'recorded calls',
-    'render record',
-  ]);
-  assert.deepEqual(ids(['apps/customer/render-record/root.html']), ['volt count', 'recorded calls', 'render record']);
+  assert.deepEqual(ids(['apps/customer/tests/real-app/helpers.mjs']), ['format', 'dead-code', 'recorded calls', 'render record']);
+  assert.deepEqual(ids(['apps/customer/render-record/root.html']), ['recorded calls', 'render record']);
   assert.deepEqual(
-    ids(['apps/customer/src/screens/pay/index.tsx'], (f) => !f.startsWith('node_modules/')),
+    ids(['apps/customer/src/features/pay/screen/index.tsx'], (f) => !f.startsWith('node_modules/')),
     [],
   );
 });
@@ -116,6 +115,71 @@ test('every refusal names its fix command', () => {
   });
   for (const c of checks) assert.match(c.fix, /pnpm |node /, c.id);
   assert.match(checks.find((c) => c.id === 'render record').fix, /^pnpm --filter @intafaced\/customer render:record/);
+});
+
+test("each test check runs its package's own vitest from that package, with no pnpm held beside it (project-state#3674)", () => {
+  const checks = plan({
+    changed: ['apps/customer/src/a.tsx', 'packages/ui/src/theme/t.ts', 'apps/admin/src/lib/c.ts'],
+    present: ['apps/customer/src/a.tsx'],
+    formatExts: EXTS,
+    registries: REGISTRIES,
+    has: all,
+  });
+  const where = Object.fromEntries(checks.filter((c) => c.cmd?.[1] === 'run').map((c) => [c.id, [c.cwd, ...c.cmd.slice(0, 3)]]));
+  assert.deepEqual(where, {
+    'recorded calls': ['apps/customer', 'node_modules/.bin/vitest', 'run', 'src/app/recorded-calls.test.ts'],
+    'ui tokens': ['packages/ui', 'node_modules/.bin/vitest', 'run', 'src/theme/tokens.test.ts'],
+    'ops-desk catalog': ['apps/admin', 'node_modules/.bin/vitest', 'run', 'src/lib/ops-desk/catalog.test.ts'],
+  });
+});
+
+test("a test check's vitest takes the check's remaining limit per test and per hook, never under vitest's own 5 s", () => {
+  assert.deepEqual(prePushChanged.ownLimit(84_321.7), ['--testTimeout=84321', '--hookTimeout=84321']);
+  assert.deepEqual(prePushChanged.ownLimit(1_200), ['--testTimeout=5000', '--hookTimeout=5000']);
+  assert.deepEqual(prePushChanged.ownLimit(-3), ['--testTimeout=5000', '--hookTimeout=5000']);
+});
+
+test('the one-at-a-time line runs the tests beside the changed files first, then the typecheck, then the list checks', () => {
+  const line = ['recorded calls', 'typecheck', 'render record', 'unit tests (@intafaced/customer)', 'ui tokens'].map((id) => ({ id }));
+  assert.deepEqual(
+    [...line].sort((a, b) => prePushChanged.lineRank(a) - prePushChanged.lineRank(b)).map((c) => c.id),
+    ['unit tests (@intafaced/customer)', 'typecheck', 'recorded calls', 'render record', 'ui tokens'],
+  );
+});
+
+test("a push that changes a file the futures selector list is built from runs that list's own test; any other push doesn't", async () => {
+  const { changesTheList } = await import('../../apps/customer/scripts/futures-selectors-reads.mjs');
+  const planned = (changed) =>
+    plan({ changed, present: changed, formatExts: [], registries: [], has: all, changesFuturesList: changesTheList }).find(
+      (c) => c.id === 'futures selectors',
+    );
+  for (const f of [
+    'apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs',
+    'apps/customer/tests/real-app/futures-desk.mjs',
+    'apps/customer/tests/real-app/venue-hl.mjs',
+    'apps/customer/scripts/futures-selectors.json',
+  ]) {
+    const c = planned([f]);
+    assert.ok(c, f);
+    assert.deepEqual(
+      [c.cwd, ...c.cmd.slice(0, 3)],
+      ['apps/customer', 'node_modules/.bin/vitest', 'run', 'scripts/futures-selectors.test.mjs'],
+    );
+    assert.match(c.fix, /^node apps\/customer\/scripts\/futures-selectors\.mjs --write/);
+  }
+  for (const f of [
+    'apps/customer/tests/real-app/J-bank-31.pw.mjs',
+    'apps/customer/src/a.tsx',
+    'apps/customer/tests/real-app/sub/venue.mjs',
+  ])
+    assert.equal(planned([f]), undefined, f);
+  // Without the predicate (a repo without the list) nothing is planned.
+  assert.equal(
+    plan({ changed: ['apps/customer/tests/real-app/futures-desk.mjs'], present: [], formatExts: [], registries: [], has: all }).find(
+      (c) => c.id === 'futures selectors',
+    ),
+    undefined,
+  );
 });
 
 test('a recording names its part as render.compare names it', () => {
@@ -149,7 +213,10 @@ test('the parts picked are those that show what the change touches, rarer pieces
 
 // The real hook and the real script on a planted repo, pushing to a local bare remote; prettier planted.
 const BUILDER = Object.fromEntries(Object.entries(process.env).filter(([k]) => !['CI', 'GITHUB_ACTIONS', 'NODE_TEST_CONTEXT'].includes(k)));
-function plant(prettier) {
+function plant(
+  prettier,
+  { copy = [], base = {}, change = { 'notes.md': '# notes\n' }, branch = 'feat', gh, worktree = false, parser = false, bins = {} } = {},
+) {
   const dir = mkdtempSync(join(tmpdir(), 'pre-push-changed-'));
   const work = join(dir, 'work');
   const git = (...a) => execFileSync('git', a, { cwd: work, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -157,10 +224,17 @@ function plant(prettier) {
   execFileSync('git', ['init', '-q', '-b', 'main', work]);
   git('config', 'user.email', 't@example.invalid');
   git('config', 'user.name', 't');
-  for (const f of ['.githooks/pre-push', 'tooling/scripts/pre-push-changed.mjs']) {
+  for (const f of ['.githooks/pre-push', 'tooling/scripts/pre-push-changed.mjs', 'tooling/scripts/local-jobs.mjs', ...copy]) {
     mkdirSync(dirname(join(work, f)), { recursive: true });
     copyFileSync(join(ROOT, f), join(work, f));
   }
+  const put = (files) => {
+    for (const [f, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(work, f)), { recursive: true });
+      writeFileSync(join(work, f), text);
+    }
+  };
+  put(base);
   chmodSync(join(work, '.githooks/pre-push'), 0o755);
   writeFileSync(join(work, 'package.json'), JSON.stringify({ scripts: { 'format:check': 'prettier --check "**/*.{ts,md}"' } }));
   writeFileSync(join(work, '.gitignore'), 'node_modules\n');
@@ -173,15 +247,45 @@ function plant(prettier) {
   mkdirSync(join(work, 'node_modules', '.bin'), { recursive: true });
   writeFileSync(join(work, 'node_modules', '.bin', 'prettier'), `#!/bin/sh\n${prettier}\n`);
   chmodSync(join(work, 'node_modules', '.bin', 'prettier'), 0o755);
-  git('checkout', '-q', '-b', 'feat');
-  writeFileSync(join(work, 'notes.md'), '# notes\n');
+  for (const [f, text] of Object.entries(bins)) {
+    mkdirSync(dirname(join(work, f)), { recursive: true });
+    writeFileSync(join(work, f), `#!/bin/sh\n${text}\n`);
+    chmodSync(join(work, f), 0o755);
+  }
+  if (parser) symlinkSync(realpathSync(join(ROOT, 'node_modules/oxc-parser')), join(work, 'node_modules/oxc-parser'));
+  git('checkout', '-q', '-b', branch);
+  put(change);
   git('add', '-A');
   git('commit', '-q', '-m', 'change');
+  // A planted `gh` that answers the issue the bug test asks about, first on the PATH.
+  const env = { ...BUILDER };
+  // A push from a linked worktree (every builder's) hands its hook GIT_DIR; a plain clone's push does not.
+  if (worktree) env.GIT_DIR = join(work, '.git');
+  if (gh !== undefined) {
+    mkdirSync(join(dir, 'bin'));
+    writeFileSync(join(dir, 'bin', 'gh'), `#!/bin/sh\necho "$*" >> "${join(dir, 'gh-calls')}"\n${gh}\n`);
+    chmodSync(join(dir, 'bin', 'gh'), 0o755);
+    env.PATH = `${join(dir, 'bin')}:${process.env.PATH}`;
+  }
+  // A planted `pnpm` (the test checks' turbo build), first on the PATH: the packages build from nothing here.
+  if (bins['node_modules/.bin/turbo'] !== undefined) {
+    mkdirSync(join(dir, 'pnpm-bin'));
+    writeFileSync(join(dir, 'pnpm-bin', 'pnpm'), '#!/bin/sh\nexit 0\n');
+    chmodSync(join(dir, 'pnpm-bin', 'pnpm'), 0o755);
+    env.PATH = `${join(dir, 'pnpm-bin')}:${env.PATH ?? process.env.PATH}`;
+  }
   const push = () => {
-    const r = spawnSync('git', ['push', 'origin', 'HEAD:refs/heads/feat'], { cwd: work, encoding: 'utf8', env: BUILDER });
+    const r = spawnSync('git', ['push', 'origin', `HEAD:refs/heads/${branch}`], { cwd: work, encoding: 'utf8', env });
     return { code: r.status, out: `${r.stdout}${r.stderr}` };
   };
-  return { push, done: () => rmSync(dir, { recursive: true, force: true }) };
+  const ghCalls = () => {
+    try {
+      return readFileSync(join(dir, 'gh-calls'), 'utf8');
+    } catch {
+      return '';
+    }
+  };
+  return { push, ghCalls, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
 test('an unformatted pushed file refuses the push, named, with the command that formats it; a formatted one goes through', () => {
@@ -200,6 +304,489 @@ test('an unformatted pushed file refuses the push, named, with the command that 
     const r = green.push();
     assert.equal(r.code, 0, r.out);
     assert.match(r.out, /changed-file checks: format pass/);
+  } finally {
+    green.done();
+  }
+});
+
+// ── #11485: the tooling tests beside a change, and a bug fix with no test file ─────────────────────────────────────
+
+test("the tooling tests a push runs: each changed tooling test and each changed tooling file's own test, never one that reads a build", () => {
+  const there = new Set([
+    'tooling/ci/a.test.mjs',
+    'tooling/ci/b.test.mjs',
+    'tooling/lint/deep-entries.test.mjs',
+    'tooling/ci/gone.test.mjs',
+    'tooling/ci/parts.test.mjs',
+  ]);
+  const has = (f) => there.has(f);
+  assert.deepEqual(
+    toolingTestsOf(
+      [
+        'tooling/ci/a.mjs', // its own test is there
+        'tooling/ci/b.test.mjs', // a changed test
+        'tooling/ci/c.mjs', // no test of its own
+        'tooling/ci/parts/d.mjs', // no test of its own, but its folder has one
+        'tooling/ci/gone.mjs', // deleted, its test still there: CI runs it, so the push does
+        'tooling/lint/deep-entries.mjs', // its test reads the Customer app's build: CI's build job runs it
+        'tooling/ci/x.test.mjs', // a deleted test
+        'tooling/pay-sim/node_modules/y.mjs',
+        'apps/customer/src/a.test.mjs',
+      ],
+      has,
+      NEEDS_BUILD,
+    ),
+    ['tooling/ci/a.test.mjs', 'tooling/ci/b.test.mjs', 'tooling/ci/gone.test.mjs', 'tooling/ci/parts.test.mjs'],
+  );
+  const [check] = plan({ changed: ['tooling/ci/a.mjs'], present: [], formatExts: [], registries: [], has });
+  assert.deepEqual(check.cmd, ['node', '--test', '--test-concurrency=1', 'tooling/ci/a.test.mjs']);
+  assert.match(check.fix, /node --test tooling\/ci\/a\.test\.mjs$/);
+  // A test marked to run alone (it takes the checkout's index lock) is left to CI.
+  assert.deepEqual(plan({ changed: ['tooling/ci/a.mjs'], present: [], formatExts: [], registries: [], has, runsAlone: () => true }), []);
+});
+
+test("a fix with no test file is refused as CI's Bug test on the base refuses it; any test, journey, Rust, forge or Java test clears it", () => {
+  const judge = (changedStatus) => bugTestRefusal({ issue: 7, changedStatus, isTestPath, kindOf });
+  assert.match(
+    judge([
+      { status: 'M', path: 'services/svc-pay/src/a.ts' },
+      { status: 'D', path: 'services/svc-pay/src/a.test.ts' }, // a deleted test shows nothing
+      { status: 'A', path: 'services/svc-pay/src/__fixtures__/a.json' }, // a helper in a test folder is not run
+    ]),
+    /this fix for #7 adds or changes no test file/,
+  );
+  for (const path of [
+    'services/svc-pay/src/a.test.ts',
+    'apps/customer/tests/real-app/J-x-01.pw.mjs',
+    'crates/svc-tax/tests/a.rs',
+    'services/svc-protocol/test/forge/VenueReservedQuoteStranded.t.sol',
+    'services/svc-fix/src/test/java/io/intafaced/fix/FixAcceptorSessionTest.java', // #7232
+    'tooling/ci/a.test.mjs',
+  ])
+    assert.equal(
+      judge([
+        { status: 'M', path: 'services/svc-pay/src/a.ts' },
+        { status: 'A', path },
+      ]),
+      null,
+      path,
+    );
+});
+
+// #11985: the regenerated journey list is proven by its own check, as CI's Bug test on the base reads it.
+test("a fix that only regenerates the journey list is not refused; with any other untested file it is, as CI's Bug test on the base", () => {
+  const judge = (changedStatus) => bugTestRefusal({ issue: 7, changedStatus, isTestPath, kindOf, generatedProof });
+  const list = [
+    { status: 'M', path: 'docs/roadmap/journeys.json' },
+    { status: 'M', path: 'docs/roadmap/slices.json' },
+  ];
+  assert.equal(judge(list), null);
+  assert.equal(judge(list.slice(0, 1)), null);
+  for (const other of [
+    { status: 'M', path: 'services/svc-pay/src/a.ts' },
+    { status: 'M', path: 'tooling/scripts/roadmap.mjs' },
+    { status: 'M', path: 'docs/roadmap/lane-overrides.json' },
+  ])
+    assert.match(judge([...list, other]), /this fix for #7 adds or changes no test file/, other.path);
+});
+
+const BUG_TEST = [
+  'tooling/ci/bug-test-base.mjs',
+  'tooling/vitest/run-all.mjs',
+  'tooling/ci/github-fetch.mjs',
+  'tooling/ci/api-budget.mjs',
+  'tooling/ci/api-count.mjs',
+];
+const issueAnswer = (labels) => `echo '${JSON.stringify({ number: 123, labels: labels.map((name) => ({ name })) })}'`;
+
+test('a fix/<n> push for a bug issue that changes no test file is refused, named, with its fix; a test file in it lets it through', () => {
+  const red = plant('exit 0', {
+    copy: BUG_TEST,
+    branch: 'fix/123',
+    change: { 'src/a.mjs': 'export const a = 1;\n' },
+    gh: issueAnswer(['bug']),
+  });
+  try {
+    const r = red.push();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /✖ bug test failed — push refused/);
+    assert.match(r.out, /this fix for #123 adds or changes no test file/);
+    assert.match(r.out, /Fix: add the test that fails on the code before this fix/);
+    assert.match(r.out, /- bug test\n/);
+    assert.match(red.ghCalls(), /repos\/INTAFACED\/intafaced\/issues\/123/);
+  } finally {
+    red.done();
+  }
+  const green = plant('exit 0', {
+    copy: BUG_TEST,
+    branch: 'fix/123',
+    change: { 'src/a.mjs': 'export const a = 1;\n', 'src/a.test.mjs': "import 'node:test';\n" },
+    gh: issueAnswer(['bug']),
+  });
+  try {
+    const r = green.push();
+    assert.equal(r.code, 0, r.out);
+    // With a test file there, GitHub is not asked.
+    assert.equal(green.ghCalls(), '');
+  } finally {
+    green.done();
+  }
+});
+
+test('a fix/<n> push whose every changed test imports what only the fix adds is refused, named, with its fix; one test that loads on main lets it through', () => {
+  const copy = [...BUG_TEST, 'tooling/scripts/pre-push-bug-imports.mjs'];
+  const base = { 'src/a.mjs': 'export const a = 1;\n' };
+  const red = plant('exit 0', {
+    copy,
+    base,
+    branch: 'fix/123',
+    change: {
+      'src/a.mjs': "export const a = 2;\nexport { fresh } from './fresh.mjs';\n",
+      'src/fresh.mjs': 'export const fresh = 1;\n',
+      'src/a.test.mjs': "import { test } from 'node:test';\nimport { fresh } from './fresh.mjs';\n",
+    },
+    gh: issueAnswer(['bug']),
+  });
+  try {
+    const r = red.push();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /no test this fix for #123 changes loads on the code before the fix/);
+    assert.match(r.out, /`src\/a\.test\.mjs` imports `\.\/fresh\.mjs`, a module only this fix adds \(TS2307\)/);
+    assert.match(r.out, /Fix: at least one changed test must load on main/);
+    assert.match(r.out, /- bug test\n/);
+    assert.match(red.ghCalls(), /repos\/INTAFACED\/intafaced\/issues\/123/);
+  } finally {
+    red.done();
+  }
+  const green = plant('exit 0', {
+    copy,
+    base,
+    branch: 'fix/123',
+    change: {
+      'src/a.mjs': 'export const a = 2;\n',
+      'src/fresh.mjs': 'export const fresh = 1;\n',
+      'src/a.test.mjs': "import { test } from 'node:test';\nimport { fresh } from './fresh.mjs';\n",
+      'src/b.test.mjs': "import { test } from 'node:test';\nimport { a } from './a.mjs';\n",
+    },
+    gh: issueAnswer(['bug']),
+  });
+  try {
+    const r = green.push();
+    assert.equal(r.code, 0, r.out);
+    // Nothing found, so GitHub is not asked.
+    assert.equal(green.ghCalls(), '');
+  } finally {
+    green.done();
+  }
+});
+
+test('a fix/<n> push for a bug issue that only regenerates the journey list goes through without asking GitHub; with untested code it is refused', () => {
+  const base = { 'docs/roadmap/journeys.json': '[]\n', 'docs/roadmap/slices.json': '[]\n' };
+  const green = plant('exit 0', {
+    copy: BUG_TEST,
+    branch: 'fix/123',
+    base,
+    change: { 'docs/roadmap/journeys.json': '[{"id":"J-x-01"}]\n' },
+    gh: issueAnswer(['bug']),
+  });
+  try {
+    const r = green.push();
+    assert.equal(r.code, 0, r.out);
+    assert.doesNotMatch(r.out, /bug test/);
+    assert.equal(green.ghCalls(), '');
+  } finally {
+    green.done();
+  }
+  const red = plant('exit 0', {
+    copy: BUG_TEST,
+    branch: 'fix/123',
+    base,
+    change: { 'docs/roadmap/journeys.json': '[{"id":"J-x-01"}]\n', 'src/a.mjs': 'export const a = 1;\n' },
+    gh: issueAnswer(['bug']),
+  });
+  try {
+    const r = red.push();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /this fix for #123 adds or changes no test file/);
+  } finally {
+    red.done();
+  }
+});
+
+test('a fix/<n> push for a bug issue that changes only a comment goes through, saying why; with a changed string it is refused', () => {
+  const base = { 'src/a.tsx': "// JournalRoom\nexport const a = <p>{'a'}</p>;\n" };
+  const push = (text) => {
+    const p = plant('exit 0', {
+      copy: BUG_TEST,
+      branch: 'fix/123',
+      base,
+      change: { 'src/a.tsx': text },
+      gh: issueAnswer(['bug']),
+      parser: true,
+    });
+    try {
+      return p.push();
+    } finally {
+      p.done();
+    }
+  };
+  const green = push("// JournalView\nexport const a = <p>{'a'}</p>;\n");
+  assert.equal(green.code, 0, green.out);
+  assert.match(green.out, /bug test: this push changes only comments/);
+  const red = push("// JournalView\nexport const a = <p>{'b'}</p>;\n");
+  assert.equal(red.code, 1, red.out);
+  assert.match(red.out, /this fix for #123 adds or changes no test file/);
+});
+
+test('a fix/<n> push whose issue is not a bug, or a branch that names no issue, is not held to a test file', () => {
+  for (const [branch, gh] of [
+    ['fix/123', issueAnswer(['enhancement'])],
+    ['feat/no-issue', issueAnswer(['bug'])],
+  ]) {
+    const p = plant('exit 0', { copy: BUG_TEST, branch, change: { 'src/a.mjs': 'export const a = 1;\n' }, gh });
+    try {
+      const r = p.push();
+      assert.equal(r.code, 0, `${branch}: ${r.out}`);
+      assert.doesNotMatch(r.out, /bug test/);
+    } finally {
+      p.done();
+    }
+  }
+});
+
+test('a push that changes a tooling file runs its own test, and a red one refuses the push, named; the slow rest stays in CI', () => {
+  const base = {
+    'tooling/ci/rule.test.mjs': "import { RULE } from './rule.mjs';\nif (RULE !== 1) throw new Error('planted: the rule moved');\n",
+    'tooling/ci/rule.mjs': 'export const RULE = 1;\n',
+    'tooling/ci/other.test.mjs': "console.log('other test ran'); process.exit(1);\n",
+  };
+  const red = plant('exit 0', {
+    copy: ['tooling/scripts/tooling-tests.mjs'],
+    base,
+    change: { 'tooling/ci/rule.mjs': 'export const RULE = 2;\n' },
+  });
+  try {
+    const r = red.push();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /✖ tooling tests failed — push refused/);
+    assert.match(r.out, /planted: the rule moved/);
+    assert.match(r.out, /Fix: make each failing test named above pass.*node --test tooling\/ci\/rule\.test\.mjs/);
+    assert.doesNotMatch(r.out, /other test ran/);
+  } finally {
+    red.done();
+  }
+  // The test makes a repo of its own, as pre-push-hook.test.mjs does: inside the hook it must not reach the pushing one.
+  const nested = [
+    "import { execFileSync } from 'node:child_process';",
+    "import { mkdtempSync, realpathSync } from 'node:fs';",
+    "import { tmpdir } from 'node:os';",
+    "const d = realpathSync(mkdtempSync(tmpdir() + '/nested-'));",
+    "execFileSync('git', ['init', '-q', d]);",
+    "const gitDir = execFileSync('git', ['rev-parse', '--absolute-git-dir'], { cwd: d, encoding: 'utf8' }).trim();",
+    "if (gitDir !== d + '/.git') throw new Error('planted: git in the test reached ' + gitDir);",
+    "console.log('nested repo ok');",
+  ].join('\n');
+  const green = plant('exit 0', {
+    copy: ['tooling/scripts/tooling-tests.mjs'],
+    base: { ...base, 'tooling/ci/rule.test.mjs': `${nested}\n` },
+    change: { 'tooling/ci/rule.mjs': 'export const RULE = 1; // same\n' },
+    worktree: true,
+  });
+  try {
+    const r = green.push();
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /tooling tests pass/);
+  } finally {
+    green.done();
+  }
+});
+
+// vitest 4's own reports, as `vitest run` prints them (a 100 ms limit standing in for the 5 s one), each cut to what is read.
+const VITEST_HEAD = ' RUN  v4.1.12 /work/apps/customer\n\n';
+const timedOut = (name) =>
+  ` FAIL  src/app/recorded-calls.test.ts > recorded calls > ${name}\nError: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".\n ❯ src/app/recorded-calls.test.ts:3:3\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n`;
+const found = (name) =>
+  ` FAIL  src/app/recorded-calls.test.ts > recorded calls > ${name}\nAssertionError: expected [ Array(1) ] to deeply equal []\n\n- Expected\n+ Received\n\n- []\n+ [\n+   "src/pay/x.ts names bank spaces.list",\n+ ]\n\n ❯ src/app/recorded-calls.test.ts:4:112\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯\n\n`;
+const report = (failed, passed, blocks) =>
+  `${VITEST_HEAD}⎯⎯⎯⎯⎯⎯⎯ Failed Tests ${failed} ⎯⎯⎯⎯⎯⎯⎯\n\n${blocks.join('')}\n Test Files  1 failed (1)\n      Tests  ${failed} failed${passed ? ` | ${passed} passed` : ''} (${failed + passed})\n   Duration  247ms\n`;
+const NAMES = 'no app source names one by its module and path';
+const VITEST_REPORTS = {
+  timeout: report(1, 1, [timedOut(NAMES)]),
+  twoTimeouts: report(2, 0, [timedOut(NAMES), timedOut('no hand schema')]),
+  found: report(1, 0, [found(NAMES)]),
+  timeoutAndFound: report(2, 0, [timedOut('slow'), found(NAMES)]),
+  // A test that throws vitest's words itself: no hint follows.
+  thrownTimeoutWords: report(1, 0, [
+    ` FAIL  src/app/recorded-calls.test.ts > throws\nError: Test timed out in 5000ms.\n ❯ src/app/recorded-calls.test.ts:2:54\n\n`,
+  ]),
+  hookTimeout: `${VITEST_HEAD}⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/app/recorded-calls.test.ts > recorded calls\nError: Hook timed out in 100ms.\nIf this is a long-running hook, pass a timeout value as the last argument or configure it globally with "hookTimeout".\n\n Test Files  1 failed (1)\n      Tests  1 skipped (1)\n`,
+  loadFailed: `${VITEST_HEAD}⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/app/recorded-calls.test.ts [ src/app/recorded-calls.test.ts ]\nError: Cannot find module '@intafaced/contracts/procedure-registry'\n\n Test Files  1 failed (1)\n      Tests  no tests\n`,
+  timeoutAndUnhandled: `${report(1, 1, [timedOut(NAMES)])}\n⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯\nTypeError: x is not a function\n`,
+  timeoutButMiscounted: report(2, 0, [timedOut(NAMES)]),
+  noReport: 'Error: ENOMEM: not enough memory\n',
+};
+
+test("a test check that failed only by vitest's per-test timeout found nothing; any other failure is a finding (#13254)", () => {
+  const { onlyTimedOut } = prePushChanged;
+  assert.equal(typeof onlyTimedOut, 'function', 'pre-push-changed.mjs reads no vitest report for a timeout alone');
+  assert.equal(onlyTimedOut(VITEST_REPORTS.timeout), true);
+  assert.equal(onlyTimedOut(VITEST_REPORTS.twoTimeouts), true);
+  assert.equal(onlyTimedOut(`\u001b[31m${VITEST_REPORTS.timeout}\u001b[39m`), true);
+  for (const real of [
+    'found',
+    'timeoutAndFound',
+    'thrownTimeoutWords',
+    'hookTimeout',
+    'loadFailed',
+    'timeoutAndUnhandled',
+    'timeoutButMiscounted',
+    'noReport',
+  ])
+    assert.equal(onlyTimedOut(VITEST_REPORTS[real]), false, real);
+  assert.equal(onlyTimedOut(''), false);
+  assert.equal(onlyTimedOut(undefined), false);
+});
+
+test('the recorded-calls check lets a push go when its test only timed out, and still refuses one when it finds a call (#13254)', () => {
+  const plantWith = (report) =>
+    plant('exit 0', {
+      base: { 'apps/customer/src/app/recorded-calls.test.ts': "it('scans', () => {});\n", 'apps/customer/src/x.ts': 'export {};\n' },
+      change: { 'apps/customer/src/x.ts': "export const x = 'a comment-only change';\n" },
+      bins: {
+        'node_modules/.bin/turbo': 'exit 0',
+        'apps/customer/node_modules/.bin/vitest': `cat <<'REPORT'\n${report}REPORT\nexit 1`,
+      },
+    });
+  const late = plantWith(VITEST_REPORTS.timeout);
+  try {
+    const r = late.push();
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /recorded calls TIMEOUT — its only failures were tests past their time limit/);
+    assert.doesNotMatch(r.out, /recorded calls failed — push refused/);
+    assert.doesNotMatch(r.out, /Fix: make each call named above/);
+  } finally {
+    late.done();
+  }
+  for (const name of ['found', 'timeoutAndFound', 'loadFailed']) {
+    const red = plantWith(VITEST_REPORTS[name]);
+    try {
+      const r = red.push();
+      assert.equal(r.code, 1, `${name}: ${r.out}`);
+      assert.match(r.out, /✖ recorded calls failed — push refused/, name);
+      assert.match(r.out, /Fix: make each call named above with api\.call\(RECORD, input\)/, name);
+    } finally {
+      red.done();
+    }
+  }
+});
+
+// project-state#4355: the rest of t3code's check:changed. Over 3-5 Dec 2026, 19 first pushes failed CI's typecheck and 26
+// a unit test that the builder had not run, each a CI round.
+test("a push's changed packages are typechecked and the vitest files beside its changed files run, never a database one", () => {
+  const workspaces = [
+    { dir: 'services/svc-x', json: { name: '@intafaced/svc-x', scripts: { typecheck: 'tsc', test: 'vitest run' } } },
+    {
+      dir: 'apps/customer',
+      json: { name: '@intafaced/customer', scripts: { typecheck: 'tsc', test: 'node ../../tooling/vitest/run-all.mjs vite.config.ts' } },
+    },
+    { dir: 'packages/untouched', json: { name: '@intafaced/untouched', scripts: { typecheck: 'tsc', test: 'vitest run' } } },
+  ];
+  const folders = {
+    'services/svc-x/src': ['a.ts', 'a.test.ts', 'a.pg.test.ts', 'a.db.test.ts', 'ab.test.ts', 'b.ts'],
+    'apps/customer/src/screens': ['Row.tsx', 'Row.render.test.tsx', 'row-copy.ts'],
+  };
+  const changed = ['services/svc-x/src/a.ts', 'services/svc-x/src/b.ts', 'apps/customer/src/screens/Row.tsx', 'apps/customer/README.md'];
+  const checks = plan({
+    changed,
+    present: changed,
+    formatExts: [],
+    registries: [],
+    has: all,
+    workspaces,
+    siblings: (d) => folders[d] ?? [],
+    jobs: 2,
+  });
+  const typecheck = checks.find((c) => c.id === 'typecheck');
+  assert.deepEqual(typecheck.cmd, [
+    'node_modules/.bin/turbo',
+    'run',
+    'typecheck',
+    '--output-logs=errors-only',
+    '--concurrency=2',
+    '--filter=@intafaced/svc-x',
+    '--filter=@intafaced/customer',
+  ]);
+  assert.match(typecheck.fix, /^fix each type error named above; check again: pnpm turbo run typecheck --filter=@intafaced\/svc-x/);
+  const units = checks.filter((c) => c.id.startsWith('unit tests'));
+  assert.deepEqual(
+    units.map((c) => [c.id, c.cwd, c.build, ...c.cmd]),
+    [
+      ['unit tests (@intafaced/svc-x)', 'services/svc-x', '@intafaced/svc-x', 'node_modules/.bin/vitest', 'run', 'src/a.test.ts'],
+      [
+        'unit tests (@intafaced/customer)',
+        'apps/customer',
+        '@intafaced/customer',
+        'node_modules/.bin/vitest',
+        'run',
+        'src/screens/Row.render.test.tsx',
+      ],
+    ],
+  );
+  // A changed test file runs itself; a database one is CI's; without this worktree's install nothing runs; unset, turbo keeps its own concurrency.
+  const only = (files, has = all, jobs = null) =>
+    plan({ changed: files, present: files, formatExts: [], registries: [], has, workspaces, siblings: (d) => folders[d] ?? [], jobs });
+  assert.deepEqual(
+    only(['services/svc-x/src/ab.test.ts'])
+      .find((c) => c.id.startsWith('unit tests'))
+      .cmd.slice(2),
+    ['src/ab.test.ts'],
+  );
+  assert.ok(!only(['services/svc-x/src/a.pg.test.ts']).some((c) => c.id.startsWith('unit tests')));
+  assert.deepEqual(
+    only(['services/svc-x/src/a.ts'], (f) => !f.startsWith('node_modules/') && !f.includes('/node_modules/')),
+    [],
+  );
+  assert.ok(
+    !only(['services/svc-x/src/a.ts'])
+      .find((c) => c.id === 'typecheck')
+      .cmd.some((a) => a.startsWith('--concurrency')),
+  );
+  assert.ok(!only(['apps/customer/README.md']).some((c) => c.id === 'typecheck' || c.id.startsWith('unit tests')));
+});
+
+test('a push whose changed package fails its typecheck or a test beside the change is refused, each named with its fix; a clean one goes through', () => {
+  const plantWith = (turbo, vitest) =>
+    plant('exit 0', {
+      base: {
+        'services/svc-x/package.json': JSON.stringify({ name: '@intafaced/svc-x', scripts: { typecheck: 'tsc', test: 'vitest run' } }),
+        'services/svc-x/src/a.ts': 'export const a = 1;\n',
+        'services/svc-x/src/a.test.ts': "it('a', () => {});\n",
+      },
+      change: { 'services/svc-x/src/a.ts': "export const a = 'one';\n" },
+      bins: { 'node_modules/.bin/turbo': turbo, 'services/svc-x/node_modules/.bin/vitest': vitest },
+    });
+  const red = plantWith(
+    'case "$*" in *typecheck*) echo "@intafaced/svc-x:typecheck: src/a.ts(1,14): error TS2322: planted"; exit 1;; esac; exit 0',
+    'echo "FAIL  src/a.test.ts > a: planted"; exit 1',
+  );
+  try {
+    const r = red.push();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /✖ typecheck failed — push refused/);
+    assert.match(r.out, /error TS2322: planted/);
+    assert.match(r.out, /Fix: fix each type error named above; check again: pnpm turbo run typecheck --filter=@intafaced\/svc-x/);
+    assert.match(r.out, /✖ unit tests \(@intafaced\/svc-x\) failed — push refused/);
+    assert.match(r.out, /FAIL {2}src\/a\.test\.ts > a: planted/);
+    assert.match(r.out, /check again: pnpm --filter @intafaced\/svc-x exec vitest run src\/a\.test\.ts/);
+  } finally {
+    red.done();
+  }
+  const green = plantWith('exit 0', 'exit 0');
+  try {
+    const r = green.push();
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /typecheck pass/);
+    assert.match(r.out, /unit tests \(@intafaced\/svc-x\) pass/);
   } finally {
     green.done();
   }

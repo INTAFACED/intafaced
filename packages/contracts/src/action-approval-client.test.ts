@@ -39,6 +39,7 @@ const client = (timeoutMs?: number) =>
     internalSecret: SECRET,
     fail: (m) => new TestError(m),
     timeoutMs,
+    s2s: undefined,
   });
 const reply = (body: unknown, status = 200) => vi.fn(async () => new Response(JSON.stringify(body), { status }));
 

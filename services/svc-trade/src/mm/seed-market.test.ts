@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { tradeLedgerOver } from '../ledger-client.js';
 import {
   formatAmount,
   marketMaker,
@@ -136,7 +137,7 @@ describe('seedMarket', () => {
    * user placeOrder. No isHouse bypass.
    */
   it('refuses halted market before hold and before matching.submit', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await fundMm(ledger, 'USDT', '10000', 'fund-h');
     await fundMm(ledger, 'BTC', '100', 'fund-h-b');
     const matching = new SeedStubMatching();
@@ -169,7 +170,7 @@ describe('seedMarket', () => {
   });
 
   it('refuses an active market when lifecycle authority is absent', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await fundMm(ledger, 'USDT', '10000', 'fund-no-authority');
     await fundMm(ledger, 'BTC', '100', 'fund-no-authority-b');
     const matching = new SeedStubMatching();
@@ -196,7 +197,7 @@ describe('seedMarket', () => {
   });
 
   it('refuses futures when TRADE_FUTURES_ENABLED is off — before hold/submit', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await fundMm(ledger, 'USDT', '10000', 'fund-f');
     await fundMm(ledger, 'BTC', '100', 'fund-f-b');
     const matching = new SeedStubMatching();
@@ -227,7 +228,7 @@ describe('seedMarket', () => {
     const previous = process.env.TRADE_FUTURES_ENABLED;
     process.env.TRADE_FUTURES_ENABLED = 'false';
     try {
-      const ledger = new MemoryLedger();
+      const ledger = tradeLedgerOver(new MemoryLedger());
       const matching = new SeedStubMatching();
       const result = await seedMarket(
         {
@@ -254,7 +255,7 @@ describe('seedMarket', () => {
   });
 
   it('seeds futures when futuresEnabled is true and market is active', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await fundMm(ledger, 'USDT', '10000', 'fund-fon');
     await fundMm(ledger, 'BTC', '100', 'fund-fon-b');
     const matching = new SeedStubMatching();
@@ -277,7 +278,7 @@ describe('seedMarket', () => {
   });
 
   it('refuses missing mid — no hold, no submit', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     const matching = new SeedStubMatching();
     const result = await seedMarket(
       {
@@ -300,7 +301,7 @@ describe('seedMarket', () => {
   });
 
   it('refuses unset half-spread/step rather than inventing 10 — no hold, no submit', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     const matching = new SeedStubMatching();
     const result = await seedMarket(
       {
@@ -323,7 +324,7 @@ describe('seedMarket', () => {
   });
 
   it('holds inventory and rests post-only limits under house:market-maker', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await fundMm(ledger, 'USDT', '10000', 'fund-quote');
     await fundMm(ledger, 'BTC', '100', 'fund-base');
     const matching = new SeedStubMatching();
@@ -373,7 +374,7 @@ describe('seedMarket', () => {
   });
 
   it('releases hold when engine rejects (post-only would cross)', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await fundMm(ledger, 'USDT', '1000', 'fund-r');
     await fundMm(ledger, 'BTC', '10', 'fund-r-b');
     const matching = new SeedStubMatching();
@@ -413,7 +414,7 @@ describe('seedMarket', () => {
   });
 
   it('idempotent re-seed reuses order hold key (no double draw)', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await fundMm(ledger, 'USDT', '1000', 'fund-i');
     await fundMm(ledger, 'BTC', '10', 'fund-i-b');
     const matching = new SeedStubMatching();
@@ -444,7 +445,7 @@ describe('seedMarket', () => {
   });
 
   it('hold_failed when pot empty — no matching submit for that intent', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     // only base funded; buy side needs quote
     await fundMm(ledger, 'BTC', '10', 'fund-only-base');
     const matching = new SeedStubMatching();
@@ -486,7 +487,7 @@ describe('cancelSeedMarket', () => {
   });
 
   it('cancels live seed orders and releases MM holds back to pot', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await fundMm(ledger, 'USDT', '10000', 'fund-c');
     await fundMm(ledger, 'BTC', '100', 'fund-c-b');
     const matching = new SeedStubMatching();
@@ -532,7 +533,7 @@ describe('cancelSeedMarket', () => {
   });
 
   it('not-live cancel leaves a positive hold in place (levels already off the book)', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await fundMm(ledger, 'USDT', '1000', 'fund-nl');
     await fundMm(ledger, 'BTC', '10', 'fund-nl-b');
     const matching = new SeedStubMatching();
@@ -581,7 +582,7 @@ describe('cancelSeedMarket', () => {
   });
 
   it('does not release a positive hold when matching answers cancelled false', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await fundMm(ledger, 'USDT', '1000', 'fund-filled');
     await fundMm(ledger, 'BTC', '10', 'fund-filled-b');
     const matching = new SeedStubMatching();
@@ -643,7 +644,7 @@ describe('cancelSeedMarket', () => {
   });
 
   it('cancel_indeterminate does not release hold (order may still be live)', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await fundMm(ledger, 'USDT', '1000', 'fund-ind');
     await fundMm(ledger, 'BTC', '10', 'fund-ind-b');
     const matching = new SeedStubMatching();
@@ -685,7 +686,7 @@ describe('cancelSeedMarket', () => {
   });
 
   it('reseed after cancel with new runId redraws holds (same runId would not)', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await fundMm(ledger, 'USDT', '10000', 'fund-rs');
     await fundMm(ledger, 'BTC', '100', 'fund-rs-b');
     const matching = new SeedStubMatching();

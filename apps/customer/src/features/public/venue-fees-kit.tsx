@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
-import { Button } from '@intafaced/ui/lit';
-import { WalletProvider, useWallet } from '../protocol';
+import { WalletProvider } from '../protocol';
 import { venueCopy, type VenueMode } from '../trade';
 
 /**
@@ -27,57 +26,5 @@ export function FeesVenueFrame({ mode, children }: { mode: Extract<VenueMode, { 
     <WalletProvider chainId={chainId} scope="venue-desk">
       {children}
     </WalletProvider>
-  );
-}
-
-/** Connect, the connected address and network, and the switch when the wallet is on another network. */
-export function FeesWalletBar() {
-  const { t } = venueCopy.useCopy();
-  const wallet = useWallet();
-  return (
-    <section className="lt-stack" aria-label={t('Your wallet')} data-testid="venue-wallet">
-      <h2>{t('Your wallet')}</h2>
-      {wallet.status === 'connected' && wallet.address ? (
-        <>
-          <dl className="lt-kv">
-            <div>
-              <dt>{t('Connected address')}</dt>
-              <dd className="lt-mono lt-wrap" data-testid="venue-wallet-address">
-                {wallet.address.toLowerCase()}
-              </dd>
-            </div>
-            <div>
-              <dt>{t('Network')}</dt>
-              <dd className="lt-mono">{wallet.chainId ?? ''}</dd>
-            </div>
-          </dl>
-          {wallet.guard && !wallet.guard.ok ? (
-            <p role="alert">
-              {t('Wrong network', { observed: String(wallet.guard.observed ?? ''), configured: String(wallet.guard.configured) })}{' '}
-              <Button onClick={() => void wallet.switchNetwork()}>{t('Switch network')}</Button>
-            </p>
-          ) : null}
-          <div className="lt-actions">
-            <Button onClick={wallet.disconnect}>{t('Disconnect')}</Button>
-          </div>
-        </>
-      ) : wallet.wallets.length === 0 ? (
-        <p className="lt-hint">{t('No wallet')}</p>
-      ) : (
-        <div className="lt-actions">
-          {wallet.wallets.map((entry) => (
-            <Button
-              key={entry.info.uuid}
-              tone="primary"
-              disabled={wallet.status === 'connecting'}
-              onClick={() => void wallet.connect(entry)}
-            >
-              {t('Connect wallet', { name: entry.info.name })}
-            </Button>
-          ))}
-        </div>
-      )}
-      {wallet.problem ? <p role="alert">{wallet.problem}</p> : null}
-    </section>
   );
 }

@@ -1,17 +1,7 @@
 import { useMemo, useState } from 'react';
-import {
-  Button,
-  Checkbox,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Field,
-  Input,
-  KeyValue,
-} from '@intafaced/ui';
+import { Button, Checkbox, Field } from '@intafaced/ui/lit';
+import { DecimalInput, Dialog } from '@intafaced/ui/lit/templates';
+import { KeyValue } from './kit';
 import { dec } from '../../../data/decimal';
 import { displayAmount } from '../../../shared/money';
 import { useResource } from '../../../shared/resource';
@@ -27,13 +17,14 @@ import {
   submitAgentAction,
   type AgentAccount,
 } from '../../../features/more/agent-connect-api';
-import { useVenueApi, WalletBar } from '../../../features/trade/venue/VenueKit';
+import { useVenueApi, useWhenConnected, WalletBar } from '../../../features/trade/venue/VenueKit';
 import { draftId, keys, walletTypedData, type PreparedAnswer, type VenueUp } from '../../../features/trade/venue-api';
 import type { Failure } from './guard';
 import type { CopyDesk, FollowRequest, LeaderRow, RoomApi } from './api';
 import { bpsText, deskState } from './desk';
 import { roomCopy } from './copy';
 import { InfoNote, RefusalNote } from './parts';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type Step = 1 | 2 | 3 | 4;
 
@@ -44,7 +35,7 @@ function instantOf(local: string): string | null {
   return Number.isNaN(when.getTime()) ? null : when.toISOString();
 }
 
-const asOfText = (iso: string) => new Date(iso).toLocaleString();
+const asOfText = (iso: string) => localeDateTime(new Date(iso));
 
 type Typed = PreparedAnswer['prepared']['typedData'];
 const failed = (code: string): Failure => ({ ok: false, reason: 'error', message: '', code });
@@ -108,6 +99,7 @@ export function VenueFollowWizard({
   // While the wallet asks, its own "Check before you sign" sheet is the only thing on screen: this modal would hide it from
   // the accessibility tree and block pointer input to it. The wizard keeps its state and comes back once the wallet answers.
   const [signing, setSigning] = useState(false);
+  const connected = useWhenConnected(owner ?? '', setSigning);
   const [touched, setTouched] = useState(false);
   const state = deskState(desk);
 
@@ -235,11 +227,9 @@ export function VenueFollowWizard({
         setFailure(failed(signed.status === 'rejected' ? 'trade.copy_venue_wallet_rejected' : 'trade.copy_venue_wallet_failed'));
         return null;
       }
-      const sent = await submitAgentAction(transport, view.accountId, next.actionKey, {
-        digest: next.prepared.digest,
-        signature: signed.signature,
-        signedBy: view.owner,
-      });
+      const { accountId: id, owner: signedBy } = view;
+      const signature = { digest: next.prepared.digest, signature: signed.signature, signedBy };
+      const sent = await connected(() => submitAgentAction(transport, id, next.actionKey, signature));
       if (!sent.ok) return (setFailure(sent), null);
       view = sent.data;
     }
@@ -250,12 +240,14 @@ export function VenueFollowWizard({
   /** Our builder fee rides on every copy: the wallet approves it once on the follow's sub-account, sent once. */
   async function approveBuilder(account: AgentAccount): Promise<boolean> {
     if (!builder || !owner || !account.subAccount) return true;
-    const prepared = await venue.prepare({
-      owner,
-      subAccount: account.subAccount,
-      intent: { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
-      actionKey: `${keys.builderApproval(owner, builder.address, builder.feeBps, undefined, approvalDraft)}:${account.subAccount}`,
-    });
+    const prepared = await connected(() =>
+      venue.prepare({
+        owner,
+        subAccount: account.subAccount,
+        intent: { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
+        actionKey: `${keys.builderApproval(owner, builder.address, builder.feeBps, undefined, approvalDraft)}:${account.subAccount}`,
+      }),
+    );
     if (!prepared.ok) return (setFailure(prepared), false);
     if (prepared.data.lastOutcome?.definite && prepared.data.lastOutcome.accepted) return true;
     const signed = await walletSigns(prepared.data.prepared.typedData);
@@ -263,11 +255,8 @@ export function VenueFollowWizard({
       setFailure(failed(signed.status === 'rejected' ? 'trade.copy_venue_wallet_rejected' : 'trade.copy_venue_wallet_failed'));
       return false;
     }
-    const sent = await venue.submit(prepared.data.actionKey, {
-      digest: prepared.data.prepared.digest,
-      signature: signed.signature,
-      signedBy: owner,
-    });
+    const signature = { digest: prepared.data.prepared.digest, signature: signed.signature, signedBy: owner };
+    const sent = await connected(() => venue.submit(prepared.data.actionKey, signature));
     if (!sent.ok) return (setFailure(sent), false);
     if (!sent.data.outcome.definite || !sent.data.outcome.accepted) return (setFailure(failed('trade.copy_venue_refused')), false);
     return true;
@@ -317,9 +306,10 @@ export function VenueFollowWizard({
     setAsking(false);
     setBusy(true);
     try {
-      const created = await createAgentAccount(transport, ask(), stepUpApprovalId);
+      const created = await connected(() => createAgentAccount(transport, ask(), stepUpApprovalId));
       if (!created.ok) {
         setFailure(created);
+        if (created.reason === 'aborted') await abandonAgentAccount(transport, accountId);
         // A definite refusal ends this request; one whose answer was lost keeps its id, so the retry is the same account.
         if (created.reason !== 'uncertain') newRequest();
         return;
@@ -334,223 +324,238 @@ export function VenueFollowWizard({
   };
 
   const share = bpsText(desk?.leaderShareBps ?? null);
-  return (
+  return open && !signing ? (
     <Dialog
-      open={open && !signing}
-      onOpenChange={(next) => {
-        onOpenChange(next);
-        if (!next) reset();
+      title={t('Follow a leader')}
+      closeLabel={t('Close')}
+      onClose={() => {
+        onOpenChange(false);
+        reset();
       }}
     >
-      <DialogContent className="cb-dialog">
-        <DialogHeader>
-          <DialogTitle>{t('Follow a leader')}</DialogTitle>
-          <DialogDescription>
-            {t('Step {step} of 4. You set every limit. A leader’s order is only a suggestion.', { step })}
-          </DialogDescription>
-        </DialogHeader>
+      <p className="lt-hint">{t('Step {step} of 4. You set every limit. A leader’s order is only a suggestion.', { step })}</p>
 
-        {state && !state.open ? (
-          <InfoNote tone="warn">
-            {t('Copy trading is closed right now, so the final step will be refused. Nothing is followed and no money moves.')}
-          </InfoNote>
-        ) : null}
+      {state && !state.open ? (
+        <InfoNote tone="warn">
+          {t('Copy trading is closed right now, so the final step will be refused. Nothing is followed and no money moves.')}
+        </InfoNote>
+      ) : null}
 
-        {step === 1 ? (
-          <div className="lt-stack">
-            {listed ? (
-              <KeyValue items={[{ label: t('Leader'), value: listed.displayName }]} />
+      {step === 1 ? (
+        <div className="lt-stack">
+          {listed ? (
+            <KeyValue items={[{ label: t('Leader'), value: listed.displayName }]} />
+          ) : (
+            <Field
+              label={t('Leader’s code')}
+              hint={t('The code the leader gave you')}
+              error={show(problems.leader)}
+              required
+              value={leader}
+              onChange={(e) => setLeader(e.target.value)}
+              maxLength={120}
+              autoComplete="off"
+            />
+          )}
+          <Field
+            label={t('Your country')}
+            hint={t('Two letters. Copy trading is only offered in some countries.')}
+            error={show(problems.region)}
+            required
+            value={region}
+            onChange={(e) => setRegion(e.target.value.toUpperCase())}
+            maxLength={2}
+            autoComplete="country"
+          />
+        </div>
+      ) : null}
+
+      {step === 2 ? (
+        <div className="lt-stack">
+          <fieldset className="cb-fieldset">
+            <legend className="cb-label">{t('Markets you allow')}</legend>
+            {markets.resource.status === 'failed' ? (
+              <RefusalNote failure={markets.resource.failure} retry={markets.reload} />
+            ) : spot.length === 0 ? (
+              <InfoNote>{t('No markets are open for copying right now.')}</InfoNote>
             ) : (
-              <Field label={t('Leader’s code')} hint={t('The code the leader gave you')} error={show(problems.leader)} required>
-                <Input kind="text" value={leader} onValueChange={setLeader} maxLength={120} autoComplete="off" />
-              </Field>
+              <ul className="cb-checklist">
+                {spot.map((market) => (
+                  <li key={market.symbol}>
+                    <Checkbox
+                      checked={picked.includes(market.symbol)}
+                      onCheckedChange={(checked) =>
+                        setPicked((p) => (checked ? [...p, market.symbol] : p.filter((s) => s !== market.symbol)))
+                      }
+                    >
+                      {market.symbol}
+                    </Checkbox>
+                  </li>
+                ))}
+              </ul>
             )}
-            <Field
-              label={t('Your country')}
-              hint={t('Two letters. Copy trading is only offered in some countries.')}
-              error={show(problems.region)}
-              required
-            >
-              <Input kind="text" value={region} onValueChange={(v) => setRegion(v.toUpperCase())} maxLength={2} autoComplete="country" />
-            </Field>
-          </div>
-        ) : null}
-
-        {step === 2 ? (
-          <div className="lt-stack">
-            <fieldset className="cb-fieldset">
-              <legend className="cb-label">{t('Markets you allow')}</legend>
-              {markets.resource.status === 'failed' ? (
-                <RefusalNote failure={markets.resource.failure} retry={markets.reload} />
-              ) : spot.length === 0 ? (
-                <InfoNote>{t('No markets are open for copying right now.')}</InfoNote>
-              ) : (
-                <ul className="cb-checklist">
-                  {spot.map((market) => (
-                    <li key={market.symbol}>
-                      <label>
-                        <Checkbox
-                          checked={picked.includes(market.symbol)}
-                          onCheckedChange={(checked) =>
-                            setPicked((p) => (checked ? [...p, market.symbol] : p.filter((s) => s !== market.symbol)))
-                          }
-                        />
-                        <span>{market.symbol}</span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {show(problems.markets || problems.mixedQuote) ? (
-                <p className="cb-error" role="alert">
-                  {problems.markets || problems.mixedQuote}
-                </p>
-              ) : null}
-            </fieldset>
-            <InfoNote>{t('Only the leader’s trades in these markets can be copied. Nothing else.')}</InfoNote>
-          </div>
-        ) : null}
-
-        {step === 3 ? (
-          <div className="lt-stack">
-            <WalletBar />
-            {show(problems.wallet) ? (
+            {show(problems.markets || problems.mixedQuote) ? (
               <p className="cb-error" role="alert">
-                {problems.wallet}
+                {problems.markets || problems.mixedQuote}
               </p>
             ) : null}
+          </fieldset>
+          <InfoNote>{t('Only the leader’s trades in these markets can be copied. Nothing else.')}</InfoNote>
+        </div>
+      ) : null}
+
+      {step === 3 ? (
+        <div className="lt-stack">
+          <WalletBar />
+          {show(problems.wallet) ? (
+            <p className="cb-error" role="alert">
+              {problems.wallet}
+            </p>
+          ) : null}
+          <KeyValue
+            items={[
+              {
+                label: t('Free {asset} on your venue account', { asset }),
+                value: read && freeText !== null ? `${freeText} ${asset}` : t('Balance unread'),
+                hint: read ? t('As the venue reports it, as of {time}', { time: asOfText(read.asOf) }) : undefined,
+              },
+            ]}
+          />
+          <DecimalInput
+            label={t('Most per order ({asset})', { asset })}
+            error={show(problems.perOrder)}
+            required
+            value={perOrder}
+            onValueChange={setPerOrder}
+            precision={8}
+            unit={asset}
+          />
+          <DecimalInput
+            label={t('Most in total ({asset})', { asset })}
+            hint={t('All copied orders together can never go past this. It is a limit: nothing is set aside or moved.')}
+            error={show(problems.aggregate)}
+            required
+            value={aggregate}
+            onValueChange={setAggregate}
+            precision={8}
+            unit={asset}
+          />
+          <DecimalInput
+            label={t('Fixed amount per copied order ({asset})', { asset })}
+            hint={t('Each copied order uses this much, never more than the most per order.')}
+            error={show(problems.fixed)}
+            required
+            value={fixed}
+            onValueChange={setFixed}
+            precision={8}
+            unit={asset}
+          />
+          {show(problems.balance) ? (
+            <p className="cb-error" role="alert">
+              {problems.balance}
+            </p>
+          ) : null}
+          <Field
+            label={t('Permission ends')}
+            hint={t('After this time no new trades are copied.')}
+            error={show(problems.expiry)}
+            required
+            type="datetime-local"
+            value={expiry}
+            onChange={(e) => setExpiry(e.target.value)}
+          />
+          <InfoNote>{t('The leader can never raise these limits.')}</InfoNote>
+        </div>
+      ) : null}
+
+      {step === 4 ? (
+        <div className="lt-stack">
+          {failure ? <RefusalNote failure={failure} /> : null}
+          <KeyValue
+            items={[
+              listed ? { label: t('Leader'), value: listed.displayName } : { label: t('Leader'), value: leader.trim(), mono: true },
+              { label: t('Country'), value: region.trim().toUpperCase() },
+              { label: t('Markets'), value: picked.join(', ') },
+              { label: t('Your venue account'), value: owner ?? t('Not connected'), mono: true },
+              { label: t('Most per order'), value: `${displayAmount(perOrder)} ${asset}` },
+              { label: t('Most in total'), value: `${displayAmount(aggregate)} ${asset}` },
+              { label: t('Fixed amount per copied order'), value: `${displayAmount(fixed)} ${asset}` },
+              { label: t('Permission ends'), value: localeDateTime(new Date(expiry)) },
+            ]}
+          />
+          <section aria-label={t('What it costs')} className="cb-cost">
+            <h3>{t('What it costs')}</h3>
             <KeyValue
               items={[
+                { label: t('Fee on each copied order'), value: t('The venue’s own fee and our builder fee, as the venue reports them') },
                 {
-                  label: t('Free {asset} on your venue account', { asset }),
-                  value: read && freeText !== null ? `${freeText} ${asset}` : t('Balance unread'),
-                  hint: read ? t('As the venue reports it, as of {time}', { time: asOfText(read.asOf) }) : undefined,
+                  label: t('Leader’s share'),
+                  value: share ? t('{share} of our fee, paid by the platform from that fee', { share }) : t('Not approved'),
                 },
+                { label: t('Extra charge on your profit'), value: t('None. Leaders are never paid from your profit') },
               ]}
             />
-            <Field label={t('Most per order ({asset})', { asset })} error={show(problems.perOrder)} required>
-              <Input kind="decimal" value={perOrder} onValueChange={setPerOrder} precision={8} trailing={asset} />
-            </Field>
-            <Field
-              label={t('Most in total ({asset})', { asset })}
-              hint={t('All copied orders together can never go past this. It is a limit: nothing is set aside or moved.')}
-              error={show(problems.aggregate)}
-              required
-            >
-              <Input kind="decimal" value={aggregate} onValueChange={setAggregate} precision={8} trailing={asset} />
-            </Field>
-            <Field
-              label={t('Fixed amount per copied order ({asset})', { asset })}
-              hint={t('Each copied order uses this much, never more than the most per order.')}
-              error={show(problems.fixed)}
-              required
-            >
-              <Input kind="decimal" value={fixed} onValueChange={setFixed} precision={8} trailing={asset} />
-            </Field>
-            {show(problems.balance) ? (
-              <p className="cb-error" role="alert">
-                {problems.balance}
-              </p>
-            ) : null}
-            <Field
-              label={t('Permission ends')}
-              hint={t('After this time no new trades are copied.')}
-              error={show(problems.expiry)}
-              required
-            >
-              <Input kind="text" {...{ type: 'datetime-local' }} value={expiry} onValueChange={setExpiry} />
-            </Field>
-            <InfoNote>{t('The leader can never raise these limits.')}</InfoNote>
-          </div>
-        ) : null}
-
-        {step === 4 ? (
-          <div className="lt-stack">
-            {failure ? <RefusalNote failure={failure} /> : null}
-            <KeyValue
-              items={[
-                listed ? { label: t('Leader'), value: listed.displayName } : { label: t('Leader'), value: leader.trim(), mono: true },
-                { label: t('Country'), value: region.trim().toUpperCase() },
-                { label: t('Markets'), value: picked.join(', ') },
-                { label: t('Your venue account'), value: owner ?? t('Not connected'), mono: true },
-                { label: t('Most per order'), value: `${displayAmount(perOrder)} ${asset}` },
-                { label: t('Most in total'), value: `${displayAmount(aggregate)} ${asset}` },
-                { label: t('Fixed amount per copied order'), value: `${displayAmount(fixed)} ${asset}` },
-                { label: t('Permission ends'), value: new Date(expiry).toLocaleString() },
-              ]}
-            />
-            <section aria-label={t('What it costs')} className="cb-cost">
-              <h3>{t('What it costs')}</h3>
-              <KeyValue
-                items={[
-                  { label: t('Fee on each copied order'), value: t('The venue’s own fee and our builder fee, as the venue reports them') },
-                  {
-                    label: t('Leader’s share'),
-                    value: share ? t('{share} of our fee, paid by the platform from that fee', { share }) : t('Not approved'),
-                  },
-                  { label: t('Extra charge on your profit'), value: t('None. Leaders are never paid from your profit') },
-                ]}
-              />
-            </section>
-            <section aria-label={t('Copy permission')} className="cb-cost">
-              <h3>{t('Copy permission')}</h3>
-              <InfoNote>
-                {t(
-                  'Your wallet is asked to open an agent account for this follow on your own venue account, sign its agent permission and move the most in total into it. The permission can place and cancel orders there and can never withdraw. Nothing is moved or held by INTAFACED.',
-                )}
-              </InfoNote>
-              {reach === 'owner_accounts' ? (
-                <InfoNote tone="warn">
-                  {t(
-                    'On {venue}, this permission also reaches your other accounts there. Your limits here are then the only limit on its orders.',
-                    {
-                      venue: venueName,
-                    },
-                  )}
-                </InfoNote>
-              ) : null}
-            </section>
-            {asking ? (
-              <StepUpConfirm
-                request={() => createStepUp(ask())}
-                words={{
-                  why: t('Confirm it’s you to open the agent account for this follow and move {amount} {asset} into it.', {
-                    amount: displayAmount(aggregate),
-                    asset,
-                  }),
-                  code: t('Authenticator code'),
-                  codeHint: t('The 6-digit code from your authenticator app'),
-                  codeShort: t('Enter the 6-digit code'),
-                  noFactor: t('You have no authenticator app or passkey. The request is sent without one, and the service decides.'),
-                  sendWithout: t('Continue'),
-                }}
-                disabled={busy}
-                onApproved={(id) => void approved(id)}
-              />
-            ) : null}
+          </section>
+          <section aria-label={t('Copy permission')} className="cb-cost">
+            <h3>{t('Copy permission')}</h3>
             <InfoNote>
               {t(
-                'Each new trade the leader makes is then placed on your venue account, within these limits, until you turn copying off or the permission ends.',
+                'Your wallet is asked to open an agent account for this follow on your own venue account, sign its agent permission and move the most in total into it. The permission can place and cancel orders there and can never withdraw. Nothing is moved or held by INTAFACED.',
               )}
             </InfoNote>
-          </div>
-        ) : null}
-
-        <DialogFooter>
-          {step > 1 ? (
-            <Button variant="secondary" onClick={() => setStep((step - 1) as Step)} disabled={busy}>
-              {t('Back')}
-            </Button>
+            {reach === 'owner_accounts' ? (
+              <InfoNote tone="warn">
+                {t(
+                  'On {venue}, this permission also reaches your other accounts there. Your limits here are then the only limit on its orders.',
+                  {
+                    venue: venueName,
+                  },
+                )}
+              </InfoNote>
+            ) : null}
+          </section>
+          {asking ? (
+            <StepUpConfirm
+              request={() => createStepUp(ask())}
+              words={{
+                why: t('Confirm it’s you to open the agent account for this follow and move {amount} {asset} into it.', {
+                  amount: displayAmount(aggregate),
+                  asset,
+                }),
+                code: t('Authenticator code'),
+                codeHint: t('The 6-digit code from your authenticator app'),
+                codeShort: t('Enter the 6-digit code'),
+                noFactor: t('You have no authenticator app or passkey. The request is sent without one, and the service decides.'),
+                sendWithout: t('Continue'),
+              }}
+              disabled={busy}
+              onApproved={(id) => void approved(id)}
+            />
           ) : null}
-          {step < 4 ? (
-            <Button onClick={next}>{t('Next')}</Button>
-          ) : (
-            <Button onClick={() => void confirm()} loading={busy} disabled={!owner || asking}>
-              {t('Start copying')}
-            </Button>
-          )}
-        </DialogFooter>
-      </DialogContent>
+          <InfoNote>
+            {t(
+              'Each new trade the leader makes is then placed on your venue account, within these limits, until you turn copying off or the permission ends.',
+            )}
+          </InfoNote>
+        </div>
+      ) : null}
+
+      <div className="lt-toolbar">
+        {step > 1 ? (
+          <Button onClick={() => setStep((step - 1) as Step)} disabled={busy}>
+            {t('Back')}
+          </Button>
+        ) : null}
+        {step < 4 ? (
+          <Button tone="primary" onClick={next}>
+            {t('Next')}
+          </Button>
+        ) : (
+          <Button tone="primary" onClick={() => void confirm()} busy={busy} disabled={!owner || asking}>
+            {t('Start copying')}
+          </Button>
+        )}
+      </div>
     </Dialog>
-  );
+  ) : null;
 }

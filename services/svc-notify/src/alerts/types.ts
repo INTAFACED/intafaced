@@ -30,6 +30,7 @@ import {
   type UnpublishedAlertKind,
   UNPUBLISHED_ALERT_KINDS,
 } from '@intafaced/contracts/notify-call-schemas';
+import type { AlertMarket } from '@intafaced/contracts/notify-room';
 
 export type AlertKind = SourcedAlertKind | 'portfolio' | UnpublishedAlertKind;
 
@@ -92,7 +93,6 @@ export type AlertDirection = 'above' | 'below';
 export type AlertStatus = 'active' | 'fired' | 'cancelled' | 'expired' | 'stopped';
 
 export type AlertStopReason = 'burst';
-export const ALERT_STOP_REASONS = ['burst'] as const satisfies readonly AlertStopReason[];
 
 /** A source other than the mark: one field of the ticker, read on its own. */
 export type AlertPriceSide = Exclude<AlertPriceSource, 'mark'>;
@@ -119,10 +119,26 @@ export function conditionOfDirection(direction: AlertDirection): AlertCondition 
   return direction === 'above' ? 'greater_than' : 'less_than';
 }
 
+/** `ours`: `marketId` is one of our own market ids. `venue`: it is a symbol the venue door lists (`BTC-PERP`). */
+export type AlertMarketKind = AlertMarket['kind'];
+
+/** The kind of market an alert names. A row from before the venue could be named carries none and is one of ours. */
+export function marketKindOf(alert: Pick<PriceAlert, 'marketKind'>): AlertMarketKind {
+  return alert.marketKind ?? 'ours';
+}
+
+/** The typed market an alert watches, as the wire carries it. */
+export function alertMarketOf(alert: Pick<PriceAlert, 'marketId' | 'marketKind'>): AlertMarket {
+  return marketKindOf(alert) === 'venue' ? { kind: 'venue', symbol: alert.marketId } : { kind: 'ours', marketId: alert.marketId };
+}
+
 export type PriceAlert = {
   readonly id: string;
   readonly userId: string;
+  /** Our market id, or the venue's symbol when `marketKind` is `venue`. */
   readonly marketId: string;
+  /** Which kind of market `marketId` names. Every store sets it; absent reads as `ours`. */
+  readonly marketKind?: AlertMarketKind;
   /** Sourced-mark kind. Unpublished kinds never become a row. */
   readonly kind: SourcedAlertKind;
   readonly direction: AlertDirection;
@@ -189,6 +205,8 @@ export type AlertEditState = Pick<
 export type CreatePriceAlertInput = {
   readonly userId: string;
   readonly marketId: string;
+  /** Omitted: `ours`. `venue` only for kind `price`, and the service checks the symbol is listed before it reaches the store. */
+  readonly marketKind?: AlertMarketKind;
   readonly kind?: SourcedAlertKind;
   readonly direction: AlertDirection;
   readonly targetPrice: string;

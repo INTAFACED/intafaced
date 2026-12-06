@@ -5,8 +5,6 @@
 import { dec, str, times } from '../../../data/decimal';
 import type { Offer, Reputation, TakeQuote, Trade } from '../schemas';
 
-// ── Orders ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
 export type OrderBucket = 'active' | 'disputed' | 'completed' | 'cancelled';
 export type OrderFilter = OrderBucket | 'all';
 
@@ -34,8 +32,6 @@ export function orderCounts(trades: readonly Pick<Trade, 'status'>[]): Record<Or
   for (const trade of trades) counts[orderBucket(trade)] += 1;
   return counts;
 }
-
-// ── The escrow path of one order ────────────────────────────────────────────────────────────────────────────────
 
 export type StepId = 'created' | 'escrowed' | 'fiat_sent' | 'closed';
 export type StepState = 'done' | 'current' | 'pending' | 'unknown' | 'stopped';
@@ -172,8 +168,6 @@ export function disputeStages(dispute: {
   });
 }
 
-// ── Offers ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
 export const offerMethodIds = (offer: Pick<Offer, 'methods'>): string[] =>
   offer.methods.flatMap((method) =>
     typeof method === 'string'
@@ -213,8 +207,6 @@ export function checkTake(
   if (typed > remaining) return { kind: 'aboveRemaining' };
   return { kind: 'ok', amount: str(typed), fiatTotal: offer.priceType === 'fixed' ? str(times(typed, price)) : null };
 }
-
-// ── Taking an offer ─────────────────────────────────────────────────────────────────────────────────────────────
 
 /** True when the signed-in person made this offer. A maker never gets a take form on their own offer. */
 export const isOwnOffer = (offer: Pick<Offer, 'makerId'>, userId: string | null | undefined): boolean =>
@@ -338,6 +330,7 @@ export type TakeFailure =
   | 'quoteChanged'
   | 'quoteExpired'
   | 'orderCap'
+  | 'requirementNotMet'
   | 'pairLimit'
   | 'verificationLimit'
   | 'limitsUnset'
@@ -367,7 +360,7 @@ export type TakeFailure =
   | 'generic';
 
 /** Service refusals that are proof nothing was reserved or locked: they are raised before any inventory moves. */
-export const DEFINITE_TAKE_CODES: ReadonlySet<string> = new Set([
+const DEFINITE_TAKE_CODES: ReadonlySet<string> = new Set([
   // A locked quote is checked before anything is reserved, and a take that already placed skips the check.
   'p2p.quote_expired',
   'p2p.quote_changed',
@@ -407,6 +400,7 @@ export const DEFINITE_TAKE_CODES: ReadonlySet<string> = new Set([
   'p2p.share_link_revoked',
   // P-ads-merchant-08: the ad's maker is away; refused before anything is reserved.
   'p2p.maker_offline',
+  'p2p.requirement_not_met',
   // #4689: the ad's maker may not trade, or identity could not say; refused before anything is reserved.
   'p2p.counterparty_unavailable',
   'p2p.counterparty_unverifiable',
@@ -431,7 +425,7 @@ export const DEFINITE_TAKE_CODES: ReadonlySet<string> = new Set([
   'p2p.step_up_unverifiable',
 ]);
 /** Replies that can follow a reservation or a lock: the order may exist, so these are never "nothing happened". */
-export const OPEN_TAKE_CODES: ReadonlySet<string> = new Set([
+const OPEN_TAKE_CODES: ReadonlySet<string> = new Set([
   'p2p.trade_exists',
   'p2p.escrow_lock_uncertain',
   'p2p.escrow_terms_unproven',
@@ -471,6 +465,8 @@ export function takeFailureKind(failure: { reason: string; code?: string; status
       return 'quoteExpired';
     case 'p2p.active_order_cap':
       return 'orderCap';
+    case 'p2p.requirement_not_met':
+      return 'requirementNotMet';
     case 'p2p.pair_limit_exceeded':
       return 'pairLimit';
     case 'p2p.verification_order_min':
@@ -573,8 +569,6 @@ export function placedNotice(input: {
   return held ? 'resent' : null;
 }
 
-// ── Who is on the other side ────────────────────────────────────────────────────────────────────────────────────
-
 export type MakerSummary =
   | { kind: 'new' }
   | { kind: 'unfinished'; orders: number }
@@ -605,8 +599,6 @@ export function splitDuration(seconds: number): { unit: 'seconds' | 'minutes' | 
   return { unit: 'hours', major: Math.floor(total / 3600), minor: Math.floor((total % 3600) / 60) };
 }
 
-// ── Offer form ──────────────────────────────────────────────────────────────────────────────────────────────────
-
 export interface OfferFormValues {
   side: 'buy' | 'sell';
   asset: string;
@@ -620,6 +612,41 @@ export interface OfferFormValues {
   terms: string;
   /** P-disputes-security-09: the seller accepts methods that are not instant. Set at post; an edit keeps it. */
   acceptsNonInstant: boolean;
+  /** P-ads-merchant-04: what a taker must have, set at post; blank asks nothing. An edit keeps what the ad was posted with. */
+  reqLevel: '' | RequiredLevel;
+  reqOrders: string;
+  reqRate: string;
+  /** P-ads-merchant-04: the greeting sent to a taker, set at post; blank is none. */
+  autoReply: string;
+}
+
+/** A verification level an ad may ask a taker for. */
+export type RequiredLevel = 'basic' | 'full' | 'institutional';
+export const REQUIRED_LEVELS: readonly RequiredLevel[] = ['basic', 'full', 'institutional'];
+
+/** The counterparty requirement fields that are not blank and not well formed: a whole number, a percent to 100. */
+export function requirementProblems(values: OfferFormValues): { reqOrders?: 'invalid'; reqRate?: 'invalid'; autoReply?: 'tooLong' } {
+  const orders = values.reqOrders.trim();
+  const rate = values.reqRate.trim();
+  return {
+    ...(values.autoReply.trim().length > 500 ? { autoReply: 'tooLong' as const } : {}),
+    ...(orders === '' || /^\d{1,9}$/.test(orders) ? {} : { reqOrders: 'invalid' as const }),
+    ...(rate === '' || /^(?:100(?:\.0{1,2})?|\d{1,2}(?:\.\d{1,2})?)$/.test(rate) ? {} : { reqRate: 'invalid' as const }),
+  };
+}
+
+/** The requirements as `offers.create` takes them, or undefined when every field is blank. */
+export function requirementsInput(
+  values: OfferFormValues,
+): { minKycTier?: RequiredLevel; minCompletedOrders?: string; minCompletionRatePct?: string } | undefined {
+  const orders = values.reqOrders.trim();
+  const rate = values.reqRate.trim();
+  const out = {
+    ...(values.reqLevel === '' ? {} : { minKycTier: values.reqLevel }),
+    ...(orders === '' ? {} : { minCompletedOrders: orders }),
+    ...(rate === '' ? {} : { minCompletionRatePct: rate }),
+  };
+  return Object.keys(out).length === 0 ? undefined : out;
 }
 
 export type OfferFormField = 'asset' | 'fiatCurrency' | 'price' | 'minAmount' | 'maxAmount' | 'totalAmount' | 'methods' | 'terms';
@@ -637,6 +664,10 @@ export const emptyOffer = (): OfferFormValues => ({
   methods: [],
   terms: '',
   acceptsNonInstant: false,
+  reqLevel: '',
+  reqOrders: '',
+  reqRate: '',
+  autoReply: '',
 });
 
 /** An existing offer as form values. The service does not return the original total, so that field starts empty. */
@@ -652,6 +683,10 @@ export const offerToForm = (offer: Offer): OfferFormValues => ({
   methods: offerMethodIds(offer),
   terms: offer.terms,
   acceptsNonInstant: offer.acceptsNonInstant ?? false,
+  reqLevel: offer.takerRequirements?.minKycTier ?? '',
+  reqOrders: offer.takerRequirements?.minCompletedOrders ?? '',
+  reqRate: offer.takerRequirements?.minCompletionRatePct ?? '',
+  autoReply: offer.autoReply ?? '',
 });
 
 const exact = (value: string): bigint | null => {
