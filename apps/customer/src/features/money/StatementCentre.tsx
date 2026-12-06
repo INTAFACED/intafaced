@@ -13,7 +13,7 @@ import { refusedWords } from './statement-refusals';
 import { StatementDocuments } from './StatementDocuments';
 import './bank-depth.css';
 import { BANK_STATEMENTS_EXPORT, BANK_STATEMENTS_JOBS_CREATE } from '@intafaced/contracts/bank-statements-procedures';
-import { DateInput, Field, Radio, Select } from '@intafaced/ui/lit';
+import { DateInput, Radio, Select } from '@intafaced/ui/lit';
 
 type Said =
   | { kind: 'done'; name: string; count: number; fingerprint: string; totals: readonly LineTotal[] | null }
@@ -139,13 +139,15 @@ export function StatementCentre() {
           </div>
         </fieldset>
         {report === 'statement' ? (
-          <Field
-            label={t('month')}
-            type="month"
-            value={month}
-            max={lastFullMonth(new Date())}
-            onChange={(event) => changed(setMonth)(event.target.value)}
-          />
+          <label className="lt-field">
+            <span>{t('month')}</span>
+            <DateInput
+              type="month"
+              value={month}
+              max={lastFullMonth(new Date())}
+              onChange={(event) => changed(setMonth)(event.target.value)}
+            />
+          </label>
         ) : report === 'balances' ? (
           <label className="lt-field">
             <span>{t('asOf')}</span>
