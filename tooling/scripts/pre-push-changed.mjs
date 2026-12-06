@@ -87,9 +87,12 @@ const VITEST = ['node_modules/.bin/vitest'];
 
 const CODE = /\.(?:ts|tsx|mts|cts|mjs|cjs|js|jsx)$/;
 const TEST = /\.(?:test|spec|node-test|compare)\.[cm]?[jt]sx?$/;
-/** A file a package's vitest runs, and one of those that needs a database (CI's Tests job has Postgres; a push does not). */
+/**
+ * A file a package's vitest runs, and one of those that needs a database (CI's Tests job has Postgres; a push does not):
+ * `x.pg.test.ts`, `x.db.test.ts`, or svc-trade's `x.sql.test.ts` (#13836).
+ */
 const VITEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
-const DATABASE_TEST = /\.(?:pg|db)\.(?:test|spec)\./;
+const DATABASE_TEST = /\.(?:pg|db|sql)\.(?:test|spec)\./;
 
 /**
  * The vitest files a push's changed files call for in one package (its folder `dir`), relative to that folder: each

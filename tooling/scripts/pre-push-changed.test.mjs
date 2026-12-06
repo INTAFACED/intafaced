@@ -703,7 +703,7 @@ test("a push's changed packages are typechecked and the vitest files beside its 
     { dir: 'packages/untouched', json: { name: '@intafaced/untouched', scripts: { typecheck: 'tsc', test: 'vitest run' } } },
   ];
   const folders = {
-    'services/svc-x/src': ['a.ts', 'a.test.ts', 'a.pg.test.ts', 'a.db.test.ts', 'ab.test.ts', 'b.ts'],
+    'services/svc-x/src': ['a.ts', 'a.test.ts', 'a.pg.test.ts', 'a.db.test.ts', 'a.sql.test.ts', 'ab.test.ts', 'b.ts'],
     'apps/customer/src/screens': ['Row.tsx', 'Row.render.test.tsx', 'row-copy.ts'],
   };
   const changed = ['services/svc-x/src/a.ts', 'services/svc-x/src/b.ts', 'apps/customer/src/screens/Row.tsx', 'apps/customer/README.md'];
@@ -753,6 +753,8 @@ test("a push's changed packages are typechecked and the vitest files beside its 
     ['src/ab.test.ts'],
   );
   assert.ok(!only(['services/svc-x/src/a.pg.test.ts']).some((c) => c.id.startsWith('unit tests')));
+  // svc-trade names its Postgres tests `x.sql.test.ts`: CI's too, never a push's (#13836).
+  assert.ok(!only(['services/svc-x/src/a.sql.test.ts']).some((c) => c.id.startsWith('unit tests')));
   assert.deepEqual(
     only(['services/svc-x/src/a.ts'], (f) => !f.startsWith('node_modules/') && !f.includes('/node_modules/')),
     [],
