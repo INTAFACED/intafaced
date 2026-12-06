@@ -973,6 +973,24 @@
   padding: 0.25rem 0.5rem;
   border-block-start: 1px solid var(--lit-line);
 }
+.symbol-news {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border-block-start: 1px solid var(--lit-line);
+}
+.symbol-news-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.symbol-news-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
 .pdc-date-form {
   display: flex;
   flex-wrap: wrap;
