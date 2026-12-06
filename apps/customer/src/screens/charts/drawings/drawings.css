@@ -20,7 +20,7 @@
     overflow: auto;
     padding: var(--if-space-3);
     background: var(--lit-page);
-    border-top: 1px solid var(--lit-line-strong);
+    border-block-start: 1px solid var(--lit-line-strong);
   }
   .dw-layer > .dw-toolbar {
     flex: 1 1 480px;
@@ -44,7 +44,7 @@
   }
   .dw-group + .dw-group {
     padding-top: var(--if-space-2);
-    border-top: 1px solid var(--lit-line-strong);
+    border-block-start: 1px solid var(--lit-line-strong);
   }
   .dw-tool,
   .dw-toggle {

@@ -237,7 +237,7 @@
   .cw-note {
     margin: 0;
     padding: var(--if-space-2) var(--if-space-3);
-    border-top: 1px solid var(--lit-line-strong);
+    border-block-start: 1px solid var(--lit-line-strong);
     font: 400 var(--lit-type-label-size)/var(--lit-type-label-line) var(--lit-font-ui);
     color: var(--lit-text-1);
   }
@@ -475,7 +475,7 @@
     align-items: center;
     gap: var(--if-space-2);
     padding: var(--if-space-2) var(--if-space-3);
-    border-top: 1px solid var(--lit-line-strong);
+    border-block-start: 1px solid var(--lit-line-strong);
     font: 400 var(--lit-type-label-size)/var(--lit-type-label-line) var(--lit-font-ui);
     color: var(--lit-text-1);
   }
@@ -627,7 +627,7 @@
   .cw-banner {
     margin: 0;
     padding: var(--if-space-2) var(--if-space-3);
-    border-top: 1px solid var(--lit-line-strong);
+    border-block-start: 1px solid var(--lit-line-strong);
     font: 500 var(--lit-type-label-size)/var(--lit-type-label-line) var(--lit-font-ui);
     color: var(--lit-text-1);
   }
@@ -647,7 +647,7 @@
     flex-direction: column;
     gap: var(--if-space-2);
     padding: var(--if-space-2) var(--if-space-3);
-    border-top: 1px solid var(--lit-line-strong);
+    border-block-start: 1px solid var(--lit-line-strong);
   }
   .cw-lines-list {
     display: flex;
@@ -817,12 +817,13 @@
 }
 
 /*
- * The kit's bare key (Button tone="bare": "the room's class draws it") clears its look in an unlayered rule, and an
- * unlayered rule outranks every rule in this sheet's layer, whatever its selector. On the workbench and in its menus and
- * dialogs that reset steps back to the layers, so each key keeps the look this sheet and the drawing, studies, trading
- * and watchlist sheets give it. Outside the layer on purpose; it names only the workbench's own roots.
+ * The kit's bare key (Button tone="bare": "the room's class draws it") clears its look in an unlayered rule of no
+ * weight, and an unlayered rule outranks every rule in this sheet's layer, whatever its selector. On the workbench and in
+ * its menus and dialogs a key steps back to the layers, so it keeps the look this sheet and the drawing, studies, trading
+ * and watchlist sheets give it; a kit key with its own class outweighs this rule and keeps the kit's. Outside the layer on
+ * purpose; it names only the workbench's own roots.
  */
-:where(.cw-page, .cw-templates, .cw-settings, .st-dialog) .lit-bare {
+:where(.cw-page, .cw-templates, .cw-settings, .st-dialog) button {
   margin: revert-layer;
   padding: revert-layer;
   border: revert-layer;

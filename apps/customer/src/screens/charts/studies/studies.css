@@ -43,7 +43,7 @@
     flex-direction: column;
     gap: var(--if-space-2);
     padding: var(--if-space-1-5) var(--if-space-3);
-    border-top: 1px solid var(--lit-line-strong);
+    border-block-start: 1px solid var(--lit-line-strong);
     min-width: 0;
     font: 500 var(--lit-type-label-size)/var(--lit-type-label-line) var(--lit-font-ui);
     color: var(--lit-text-2);
@@ -160,7 +160,7 @@
   .st-table td {
     padding: var(--if-space-0-5) var(--if-space-1-5);
     text-align: right;
-    border-bottom: 1px solid var(--lit-line-strong);
+    border-block-end: 1px solid var(--lit-line-strong);
   }
   .st-table tr[data-poc] td {
     color: var(--lit-text-1);

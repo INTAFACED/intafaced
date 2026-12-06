@@ -128,7 +128,7 @@
 .wl-table th,
 .wl-table td {
   padding: 5px var(--if-space-1-5);
-  border-bottom: 1px solid var(--lit-line-strong);
+  border-block-end: 1px solid var(--lit-line-strong);
   text-align: right;
   white-space: nowrap;
   overflow: hidden;

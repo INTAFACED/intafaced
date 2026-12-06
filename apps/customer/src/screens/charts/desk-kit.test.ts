@@ -42,7 +42,7 @@ describe('the chart workbench draws on the desk kit only', () => {
 
   it("the workbench's bare keys keep their sheets' look, over the kit's unlayered reset", () => {
     expect(css('./charts.css')).toMatch(
-      /:where\(\.cw-page, \.cw-templates, \.cw-settings, \.st-dialog\) \.lit-bare \{[^}]*padding: revert-layer;[^}]*background: revert-layer;/,
+      /:where\(\.cw-page, \.cw-templates, \.cw-settings, \.st-dialog\) button \{[^}]*padding: revert-layer;[^}]*background: revert-layer;/,
     );
   });
 });
