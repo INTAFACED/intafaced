@@ -48,3 +48,16 @@ export function dayIn(iso: string, zone: Zone): string {
   if (Number.isNaN(at)) return '';
   return dateTimeFormatter({ year: 'numeric', month: '2-digit', day: '2-digit', timeZone: zoneName(zone) }, 'en-CA').format(at);
 }
+
+/**
+ * The day an instant falls on in the viewer's zone, as a heading over that day's rows: "30 November" ("30 November 2025"
+ * when it is not this year). An unreadable time is "—".
+ */
+export function dayHeading(iso: string, zone: Zone, now: number = Date.now()): string {
+  const at = Date.parse(iso);
+  if (Number.isNaN(at)) return '—';
+  const timeZone = zoneName(zone);
+  const year = (ms: number) => dateTimeFormatter({ year: 'numeric', timeZone }, 'en-GB').format(ms);
+  const sameYear = year(at) === year(now);
+  return dateTimeFormatter({ day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }), timeZone }, 'en-GB').format(at);
+}

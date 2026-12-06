@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { InsufficientFundsError, LedgerError, parseAmount as amt, type PostRequest } from '@intafaced/ledger-client';
+import { InsufficientFundsError, LedgerError, parseAmount as amt, stampPostAttempts, type PostRequest } from '@intafaced/ledger-client';
+
+/** A refusal as the HTTP client throws it after `attempts` attempts of one call. */
+function refusal<E extends Error>(err: E, attempts = 1): E {
+  stampPostAttempts(err, attempts);
+  return err;
+}
 import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { parseFeeScheduleJson } from './fee-schedule.js';
 import {
@@ -141,7 +147,7 @@ describe('charging one leg', () => {
         posts.push(postRecipeRequest(call).request);
         if (outcome === 'ok') return { id: 'tx' };
         if (outcome === 'down') throw new Error('socket hang up');
-        throw new InsufficientFundsError('user:test', 'IFC', '80', '10');
+        throw refusal(new InsufficientFundsError('user:test', 'IFC', '80', '10'));
       },
       getTxByKey: async (key: string) => (outcome === 'short-but-booked' && key === 'fee:trade:ifc:leg-1' ? { id: 'tx' } : null),
     };
@@ -177,7 +183,7 @@ describe('charging one leg', () => {
     expect(await chargeIfcLeg(ledger('short'), leg)).toEqual({ charged: null, fallback: 'trade.fee_ifc_insufficient' });
     const coded = {
       postRecipe: async () => {
-        throw new LedgerError('short', 'ledger.insufficient_funds');
+        throw refusal(new LedgerError('short', 'ledger.insufficient_funds'));
       },
       getTxByKey: async () => null,
     };
@@ -187,13 +193,18 @@ describe('charging one leg', () => {
   it('falls back when the ledger refuses this charge itself, and retries the fill on any other refusal', async () => {
     const refusing = (code: string) => ({
       postRecipe: async () => {
-        throw new LedgerError('refused', code);
+        throw refusal(new LedgerError('refused', code));
       },
       getTxByKey: async () => null,
     });
     expect(await chargeIfcLeg(refusing('ledger.invalid_entry'), leg)).toEqual({ charged: null, fallback: 'trade.fee_ifc_refused' });
-    expect(await chargeIfcLeg(refusing('ledger.caller_forbidden'), leg)).toEqual({ charged: null, fallback: 'trade.fee_ifc_refused' });
-    for (const code of ['ledger.frozen', 'ledger.idempotency_conflict', 'ledger.writes_blocked_store_unavailable']) {
+    // A caller refused at the door was refused before the key was read: no proof about this charge, so the fill retries.
+    for (const code of [
+      'ledger.caller_forbidden',
+      'ledger.frozen',
+      'ledger.idempotency_conflict',
+      'ledger.writes_blocked_store_unavailable',
+    ]) {
       await expect(chargeIfcLeg(refusing(code), leg)).rejects.toThrow('refused');
     }
   });
@@ -215,6 +226,20 @@ describe('charging one leg', () => {
 
   it('counts a charge the ledger already booked under the key as charged, even when a retry is refused for funds', async () => {
     expect(await chargeIfcLeg(ledger('short-but-booked'), leg)).toEqual({ charged: { tokenAsset: 'IFC', net: amt('80') }, fallback: null });
+  });
+
+  it('never falls back on a refusal of a retried charge whose earlier attempt may still book the token', async () => {
+    // The first attempt timed out on this side and is still in flight on the ledger: the key is not readable yet. The
+    // retry is refused for funds. Falling back would charge the fee in the received asset while the token charge books.
+    for (const err of [new InsufficientFundsError('user:test', 'IFC', '80', '10'), new LedgerError('refused', 'ledger.invalid_entry')]) {
+      const retried = {
+        postRecipe: async () => {
+          throw refusal(err, 2);
+        },
+        getTxByKey: async () => null,
+      };
+      await expect(chargeIfcLeg(retried, leg)).rejects.toBe(err);
+    }
   });
 
   it('throws any other ledger failure, so the fill is retried and never settled half-decided', async () => {

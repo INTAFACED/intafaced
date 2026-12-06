@@ -12,6 +12,7 @@ import { createPortal } from 'react-dom';
 import { chartValue } from '../../../shared/chart-value';
 import { usePreferences } from '../../../shared/preferences';
 import { removeAfterItsPartsLetGo, useChartOptionsInPlace } from '../../../shared/chart-stage';
+import { clearingTop } from '../../../shared/chart-overlay';
 import type { Candle } from '../../../data/types';
 import type { ChartInterval } from './candles';
 import type { ChartApi, ChartHost, ChartSeries } from '../../charts/chart-host';
@@ -183,6 +184,17 @@ const VOLUME_FOOT = { scaleMargins: { top: 0.75, bottom: 0 } };
 const RIGHT_OFFSET = 6;
 /** The axes' type size, as the redesign draws them; the price scale's tick labels keep clear of its tags at it. */
 const AXIS_TYPE = 13;
+
+/**
+ * The band at the plot's top the room lays a strip over, in pixels: `--pc-clear-top` on the chart's element, in rem (the
+ * perp desk's order strip in a wide room). Unset, or in any other unit, there is none.
+ */
+function clearTopOf(el: HTMLElement | null): number {
+  if (!el) return 0;
+  const value = getComputedStyle(el).getPropertyValue('--pc-clear-top').trim();
+  if (!value.endsWith('rem')) return 0;
+  return parseFloat(value) * parseFloat(getComputedStyle(el.ownerDocument.documentElement).getPropertyValue('font-size'));
+}
 
 interface Zone {
   language: string;
@@ -368,6 +380,7 @@ export function PriceChart({
     own = main.current = api.addSeries(lib[SERIES_KIND[mode]], {
       ...seriesColours(mode, c, ownColour()),
       priceFormat: clearOfTags,
+      autoscaleInfoProvider: clearingTop(() => clearTopOf(host.current)),
     });
     own.attachPrimitive(clearance.primitive);
     // The axis follows the first series on it (the averages were added first), so they carry the price format too.

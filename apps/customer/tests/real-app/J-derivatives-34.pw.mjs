@@ -511,8 +511,8 @@ test(`${J} #6 closes part of the position, moves its stop and cancels a resting 
   expect(sameDecimal(closed.filled, half)).toBe(true);
   await sheet.getByRole('button', { name: 'Back', exact: true }).click();
 
-  // Its stop moved after the partial close: the old trigger cancelled and the new one placed on what the position
-  // holds now, each sent once, no checklist on the way.
+  // Its stop moved after the partial close: the new stop placed on what the position holds now and the old one
+  // cancelled, each sent once, no checklist on the way.
   const stopAt = async (price) => (await openOrders(owner)).filter((o) => o.reduceOnly && o.trigger && sameDecimal(o.trigger.price, price));
   expect(await stopAt(STOP)).toHaveLength(1);
   const dialog = await exitOrders(page);
@@ -524,7 +524,8 @@ test(`${J} #6 closes part of the position, moves its stop and cancels a resting 
   await continueInWallet(page);
   await continueInWallet(page);
   await expect.poll(async () => (await stopAt('2950')).length, { timeout: 20_000 }).toBe(1);
-  expect(await stopAt(STOP)).toHaveLength(0);
+  // The new stop rests before the old one is cancelled (a move never leaves the position without one): the old one goes next.
+  await expect.poll(async () => (await stopAt(STOP)).length, { timeout: 20_000 }).toBe(0);
   await expect(dialog.getByTestId('protection-refusal')).toHaveCount(0);
   await expect(page.getByTestId('pre-trade-checklist')).toHaveCount(0);
   expect(signatures(wallet) - mark.signed).toBe(2);

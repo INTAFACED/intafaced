@@ -10,7 +10,7 @@ import { useSession } from '../../../features/session/session';
 import { DEFAULT_CHART_SETTINGS, readDeviceChartSettings, type ChartSettings } from '../../charts/chart-settings';
 import { chartSwitchesOf, withChartSwitches } from './desk-chart-record';
 import { chartLookOf, withChartLook, withoutChartLook, type ChartLook } from '../../charts/chart-look';
-import { useDeskSettingsRecord } from './desk-settings';
+import { useDeskSettingsRecord, withoutOrderDefaults, type DeskSettingsValue } from './desk-settings';
 
 export type ChartSwitch = keyof ChartSettings;
 
@@ -26,11 +26,13 @@ export function useDeskChartSwitches() {
     look,
     setLook: (patch: Parameters<typeof withChartLook>[1]) => change((value) => withChartLook(value, patch)),
     resetPage: (keys: readonly ChartSwitch[], lookKeys: readonly (keyof ChartLook)[]) =>
-      change((value) => {
-        const next = chartSwitchesOf(value, device);
-        for (const key of keys) next[key] = DEFAULT_CHART_SETTINGS[key];
-        return withoutChartLook(keys.length > 0 ? withChartSwitches(value, next) : value, lookKeys);
-      }),
+      change((value) => withDefaults(value, device, keys, lookKeys)),
+    /**
+     * Reset settings: these chart settings back to their defaults and every order default forgotten, in one write. The
+     * chart's interval, indicators, comparisons and drawings are kept: the chart holds them, not the settings pages.
+     */
+    resetSettings: (keys: readonly ChartSwitch[], lookKeys: readonly (keyof ChartLook)[]) =>
+      change((value) => withDefaults(withoutOrderDefaults(value), device, keys, lookKeys)),
     set: (key: ChartSwitch, on: boolean) => change((value) => withChartSwitches(value, { ...chartSwitchesOf(value, device), [key]: on })),
     reset: (keys: readonly ChartSwitch[]) =>
       change((value) => {
@@ -39,4 +41,16 @@ export function useDeskChartSwitches() {
         return withChartSwitches(value, next);
       }),
   };
+}
+
+/** The record with these switches set to their defaults and these drawing settings forgotten; every other field kept. */
+function withDefaults(
+  value: DeskSettingsValue,
+  device: Partial<ChartSettings>,
+  keys: readonly ChartSwitch[],
+  lookKeys: readonly (keyof ChartLook)[],
+): DeskSettingsValue {
+  const next = chartSwitchesOf(value, device);
+  for (const key of keys) next[key] = DEFAULT_CHART_SETTINGS[key];
+  return withoutChartLook(keys.length > 0 ? withChartSwitches(value, next) : value, lookKeys);
 }

@@ -10,9 +10,12 @@ import {
   VenueRefusalError,
   type PreparedVenueAction,
   type PlaceUserOrderIntent,
+  type UserVenue,
   type UserVenueAccount,
+  type UserVenueFill,
   type UserVenueMarket,
   type UserVenueOrder,
+  type UserVenuePosition,
   type VenueSignature,
   openingFeesOf,
   venueClientOrderId,
@@ -117,6 +120,12 @@ export interface ProtectionRequest {
   /** The entry order's own client order key (`clientOrderKey`), for a protection attached to it. */
   readonly attachTo?: unknown;
   /**
+   * A stop move: the venue's client id of the resting reduce-only stop or take profit of the same role, symbol and side
+   * this one replaces. The one-whole-close rule (J-derivatives-04 #6) judges the new one without it, so the new one rests
+   * before the old one is cancelled.
+   */
+  readonly replaces?: unknown;
+  /**
    * Who signs a trigger order that rests on the venue: the owner's wallet (the default), or the person's trading session
    * key on a venue whose trades only a session key signs (status `tradesSignedBy: session_key`: Hyperliquid's orders name
    * chain 1337, which a wallet refuses). The door checks an agent is this sign-in's live session key.
@@ -148,6 +157,8 @@ export interface ProtectionView {
   readonly agentPermission: { readonly agentAddress: string } | null;
   readonly clientOrderId: string;
   readonly actionKey: string | null;
+  /** When our record of it was stored: the order before it was signed, or the engine stop when armed; `null` if unread. */
+  readonly placedAt: string | null;
 }
 
 export type ProtectionCreated =
@@ -332,6 +343,60 @@ export function stopWorstPrice(
     reference: stop.from,
     tick: stop.tick,
   });
+}
+
+/** One account's positions now, signed (a long above zero, a short below), and its fills since `since`, oldest first. */
+interface HeldPositions {
+  readonly signed: ReadonlyMap<string, Amount>;
+  /** `null` when the fills could not be read, or the positions moved while they were: the fills wait for the next pass. */
+  readonly fills: readonly UserVenueFill[] | null;
+}
+
+const signedPositions = (positions: readonly UserVenuePosition[]) =>
+  new Map(positions.filter((p) => p.size !== ZERO).map((p) => [p.symbol, p.side === 'long' ? p.size : -p.size]));
+
+const samePositions = (a: ReadonlyMap<string, Amount>, b: ReadonlyMap<string, Amount>) =>
+  a.size === b.size && [...a].every(([symbol, size]) => b.get(symbol) === size);
+
+/**
+ * The positions read on both sides of the fills, so the fills are exactly the ones that made the positions read: a fill
+ * landing between the reads changes the second, and the fills are then left for the next pass. A fills read that fails
+ * leaves the fills for the next pass too: a stop is then judged on the positions alone, so a venue whose fills cannot be
+ * read never holds back a stop whose price has crossed.
+ */
+async function heldPositions(venue: UserVenue, account: UserVenueAccount, since: Date): Promise<HeldPositions> {
+  const before = signedPositions((await venue.positions(account)).value);
+  const fills = await venue.fills(account, since).then(
+    (read) => read.value,
+    () => null,
+  );
+  if (fills === null) return { signed: before, fills: null };
+  const after = signedPositions((await venue.positions(account)).value);
+  if (!samePositions(before, after)) return { signed: after, fills: null };
+  const ordered = fills.map((f, i) => [f, i] as const).sort(([a, i], [b, j]) => a.filledAt.getTime() - b.filledAt.getTime() || i - j);
+  return { signed: after, fills: ordered.map(([f]) => f) };
+}
+
+/**
+ * Whether the position an engine stop was set on has ended: none is held on its side now (closed, or reversed
+ * to the other side), or the fills since the stop was armed, undone newest first, pass through no position on its side
+ * before reaching one held on its side again: the position was closed and another opened after it. The earliest state the
+ * fills reach is the one the stop was set on and is not judged, so an opening fill the venue stamps a moment after the
+ * stop's own clock never reads as a close.
+ */
+export function positionEnded(row: Pick<EngineProtection, 'symbol' | 'side' | 'createdAt'>, held: HeldPositions): boolean {
+  const onSide = (size: Amount) => (row.side === 'sell' ? size > ZERO : size < ZERO);
+  let size = held.signed.get(row.symbol) ?? ZERO;
+  if (!onSide(size)) return true;
+  if (held.fills === null) return false;
+  const after = held.fills.filter((f) => f.symbol === row.symbol && f.filledAt.getTime() > row.createdAt.getTime());
+  let wentOff = false;
+  for (const f of [...after].reverse()) {
+    size = f.side === 'buy' ? size - f.amount : size + f.amount;
+    if (!onSide(size)) wentOff = true;
+    else if (wentOff) return true;
+  }
+  return false;
 }
 
 /** Whether an entry still rests on the venue, so it may fill further. */
@@ -533,6 +598,10 @@ export class VenueProtections {
     const trailingDistance = FIELDS[kind].includes('trailingDistance') ? positive(req.trailingDistance, 'trailingDistance') : null;
     const attachTo = typeof req.attachTo === 'string' && req.attachTo !== '' ? req.attachTo : null;
     if (attachTo && kind !== 'take_profit' && kind !== 'stop_loss') bad('only a take profit or a stop loss is attached to an entry order');
+    const replaces = req.replaces === undefined || req.replaces === null || req.replaces === '' ? null : req.replaces;
+    if (replaces !== null && (typeof replaces !== 'string' || !/^\S{1,128}$/.test(replaces)))
+      bad("replaces must be the venue's client id of the resting stop or take profit this one replaces");
+    if (replaces !== null && attachTo) bad('an exit attached to an entry replaces nothing');
     const agentSigner = agentSignerOf(req.signer, bad);
 
     const account = await this.deps.door.account(typeof req.owner === 'string' ? req.owner : '');
@@ -637,7 +706,28 @@ export class VenueProtections {
     if (triggerPrice !== null && price !== null && !unfilledEntry)
       requireRightSide({ kind, side, triggerPrice, against: price, words: sourceWords(source), now: true });
 
+    if (replaces !== null && !venueTakes) bad('only an exit that rests on the venue replaces a resting one');
     if (venueTakes) {
+      const role = kind === 'take_profit' ? 'take_profit' : 'stop_loss';
+      const replaced =
+        replaces === null
+          ? null
+          : ((await venue.openOrders(account)).value.find(
+              (o) =>
+                o.symbol === symbol &&
+                o.venueClientOrderId?.toLowerCase() === replaces.toLowerCase() &&
+                o.reduceOnly &&
+                o.side === side &&
+                o.trigger?.state === 'waiting' &&
+                o.trigger.role === role,
+            ) ?? null);
+      if (replaces !== null && !replaced?.venueClientOrderId) {
+        throw new ProtectionError(
+          'trade.trigger_not_resting',
+          `no ${role.replace('_', ' ')} ${replaces} waits on ${symbol} on ${venue.venue.displayName}: nothing was prepared`,
+          409,
+        );
+      }
       const intent: PlaceUserOrderIntent = {
         kind: 'place_order',
         symbol,
@@ -650,17 +740,17 @@ export class VenueProtections {
         trigger: {
           price: triggerPrice as Amount,
           source: source as 'mark' | 'last',
-          role: kind === 'take_profit' ? 'take_profit' : 'stop_loss',
+          role,
         },
         parentClientOrderKey: parentKey,
         clientOrderKey: `protection:${account.owner}:${kind}:${clientOrderId}`,
         builderFee: null,
       };
-      const answer = await this.deps.door.prepare(principal, {
-        owner: account.owner,
-        signer: orderSigner(agentSigner, account.owner),
-        intent,
-      });
+      const answer = await this.deps.door.prepare(
+        principal,
+        { owner: account.owner, signer: orderSigner(agentSigner, account.owner), intent },
+        replaced?.venueClientOrderId ? { replacesClose: replaced.venueClientOrderId } : {},
+      );
       return { restsOn: 'venue', actionKey: answer.actionKey, prepared: answer.prepared, reused: answer.reused };
     }
 
@@ -870,7 +960,8 @@ export class VenueProtections {
    * venue that refuses leaves it as it rested. Its worst price follows the new trigger at the owner's close tolerance (a
    * market exit), or a stop limit's limit moves by as much as its trigger. Nothing is sent here: the person signs the one
    * action and sends it through `/api/v1/venue/submit`, under `trigger-move:<owner>:<client id>:<trigger price>`, so the
-   * same move sent again is the same action. A trigger already crossed is refused before anything is prepared.
+   * same move sent again before the venue answers it is the same action; once the venue has answered, a move to that
+   * trigger is a new action under its own try. A trigger already crossed is refused before anything is prepared.
    *
    * Crash points: none strands funds (no value moves through INTAFACED). Before the signature nothing changes on the
    * venue; a move whose answer was lost is read back by the order's own client id.
@@ -998,7 +1089,9 @@ export class VenueProtections {
   async tick(): Promise<{ readonly fired: number }> {
     let fired = 0;
     const markets = new Map<string, Map<string, UserVenueMarket>>();
-    for (const row of await this.deps.store.live()) {
+    const live = await this.deps.store.live();
+    const held = new Map<string, Promise<HeldPositions>>();
+    for (const row of live) {
       try {
         if (row.status === 'firing') {
           await this.send(row);
@@ -1006,6 +1099,19 @@ export class VenueProtections {
         }
         const account: UserVenueAccount = { venueId: row.venueId, owner: row.owner, subAccount: null };
         const venue = await this.deps.door.venue();
+        const heldKey = `${row.venueId}\u0000${row.owner}`;
+        let positions = held.get(heldKey);
+        if (!positions) {
+          const since = live
+            .filter((r) => r.status === 'armed' && r.venueId === row.venueId && r.owner === row.owner)
+            .reduce((at, r) => (r.createdAt < at ? r.createdAt : at), row.createdAt);
+          positions = heldPositions(venue, account, since);
+          held.set(heldKey, positions);
+        }
+        if (positionEnded(row, await positions)) {
+          await this.deps.store.move(row.id, 'armed', 'cancelled', this.deps.now(), { cancelReason: 'position_closed' });
+          continue;
+        }
         let byVenue = markets.get(row.venueId);
         if (!byVenue) {
           byVenue = new Map((await venue.markets(account)).value.map((m) => [m.symbol, m]));
@@ -1273,6 +1379,7 @@ function engineView(row: EngineProtection, order: UserVenueOrder | null): Protec
     agentPermission: { agentAddress: row.agentAddress },
     clientOrderId: row.clientKey,
     actionKey: null,
+    placedAt: row.createdAt.toISOString(),
   };
 }
 
@@ -1318,5 +1425,6 @@ function venueView(o: VenueOrderByKey): ProtectionView | null {
     agentPermission: null,
     clientOrderId: m[2]!,
     actionKey: o.actionKey,
+    placedAt: o.placedAt?.toISOString() ?? null,
   };
 }

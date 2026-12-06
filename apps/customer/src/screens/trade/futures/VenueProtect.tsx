@@ -21,9 +21,11 @@ import {
   type ProtectionView,
   type VenueLegOutcome,
   type VenueMarket,
+  type VenueFill,
   type VenuePosition,
   type VenuePreview,
 } from '../../../features/trade/venue-api';
+import { lostStop } from './lost-stop';
 import {
   AsOfLine,
   Known,
@@ -41,7 +43,7 @@ import {
   type RunAction,
 } from '../../../features/trade/venue/VenueKit';
 import { signWithSessionKey, useConnectWallet, useWallet } from '../../../features/protocol';
-import { whenConnected } from '../../../features/trade/venue/session-signer';
+import { whenConnected, type SessionSigning } from '../../../features/trade/venue/session-signer';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { useBalance, useDeskView } from './desk-view';
 import { venueProtectCopy } from './venue-protect-copy';
@@ -66,8 +68,8 @@ type Field = 'triggerPrice' | 'limitPrice' | 'trailingDistance';
  * refuses), else the owner's wallet. With no session on such a venue it answers the desk's refusal, and nothing is
  * prepared.
  */
-export function useExitSigner(owner: string): () => ExitSigner | { refusal: Refusal } {
-  const exitSigner = useExitSignerChoice(owner);
+export function useExitSigner(owner: string, given?: SessionSigning | null): () => ExitSigner | { refusal: Refusal } {
+  const exitSigner = useExitSignerChoice(owner, given);
   const v = venueCopy.useCopy().t;
   return useCallback(() => {
     const choice = exitSigner();
@@ -82,11 +84,13 @@ export function useExitSigner(owner: string): () => ExitSigner | { refusal: Refu
  * desk's live one signs nothing. An action the door holds as signed already answers its recorded outcome and is never
  * signed again. The desk hears the answer of one with a client order id: an order, which the agent permission is not.
  */
-export function useSignPrepared(owner: string) {
+export function useSignPrepared(owner: string, given?: SessionSigning | null) {
   const venue = useVenueApi();
   const wallet = useWallet();
   const connect = useConnectWallet(wallet.sign);
-  const signing = useDeskSigning();
+  // Not given: the session of the desk this room sits in (DeskSigningContext), as `useExitSigner`.
+  const fromDesk = useDeskSigning();
+  const signing = given === undefined ? fromDesk : given;
   const { events } = useDeskView();
   const v = venueCopy.useCopy().t;
   const sign = useCallback(
@@ -175,6 +179,7 @@ export function ProtectDialog({
   venueName,
   run,
   onClose,
+  fills = null,
 }: {
   market: VenueMarket;
   /** The venue's position now; null once it is gone. */
@@ -185,6 +190,8 @@ export function ProtectDialog({
   venueName: string;
   run: RunAction;
   onClose: () => void;
+  /** The account's fills, to tell when the open position began (lost-stop.ts); null or absent: no lost stop is claimed. */
+  fills?: readonly VenueFill[] | null;
 }) {
   const { t } = venueProtectCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -215,6 +222,7 @@ export function ProtectDialog({
   const quantityValue = sizeToClose(typedQuantity, size);
   const covers = size && quantityValue.trim() ? coverage(quantityValue, size) : null;
   const mine = (list.data?.protections ?? []).filter((p) => p.symbol === market.symbol);
+  const lost = position ? lostStop(position, mine, fills) : null;
 
   async function arm() {
     if (busy.current) return;
@@ -276,14 +284,12 @@ export function ProtectDialog({
   const left = () => waitStop.current?.signal.aborted === true;
 
   /**
-   * Move a stop that rests on the venue to a new trigger (J-derivatives-34 #6, J-derivatives-35 #4): the venue holds a
-   * trigger order, so a new one is placed on the same side and source, on no more than the position holds now (a part
-   * closed since leaves the old stop larger than the position), and the old one cancelled, each signed once. A part stop
-   * is placed first and only then the old one cancelled, so a refused new stop cancels nothing and an old one whose cancel
-   * fails rests beside the new one, said so. A whole-position stop is cancelled first: the venue door lets one stop for
-   * the whole position rest at a time (svc-trade user-venue-door.ts `assertOneWholeClose`) and Hyperliquid replaces no
-   * trigger order in one action, so between the two the position has no stop, as with the breakeven stop; a failed second
-   * step says so. Both are reduce-only, so a daily loss limit never holds them.
+   * Move a stop that rests on the venue to a new trigger (J-derivatives-35 #4): the venue holds a trigger order, so the new
+   * one is placed first, on the same side and source and on no more than the position holds now (a part closed since
+   * leaves the old stop larger than the position), and the old one cancelled only once the venue took it, each
+   * signed once. A move never leaves the position less protected than before: a new stop not placed leaves the
+   * old one resting, and an old one not cancelled leaves both resting, each said in words. Both are reduce-only, so a
+   * daily loss limit never holds them.
    */
   async function refusalOnMarkNow(p: ProtectionView, trigger: string): Promise<Refusal | null> {
     const held = { kind: kindWords(t, p.kind).toLowerCase(), from: canonical(p.triggerPrice ?? '') };
@@ -306,8 +312,7 @@ export function ProtectDialog({
   async function move(p: ProtectionView, trigger: string): Promise<{ moved: true } | { refusal: Refusal }> {
     if (busy.current) return { refusal: { message: t('Move busy'), code: null } };
     if (!positive(trigger)) return { refusal: { message: t('Field invalid', { field: t('Trigger price') }), code: null } };
-    const oldKey = p.actionKey;
-    if (!oldKey) return { refusal: { message: t('Move engine'), code: null } };
+    if (!p.actionKey) return { refusal: { message: t('Move engine'), code: null } };
     const chosen = exitSigner();
     if ('refusal' in chosen) return { refusal: chosen.refusal };
     busy.current = true;
@@ -316,15 +321,6 @@ export function ProtectDialog({
       const crossed = await refusalOnMarkNow(p, canonical(trigger));
       if (crossed) return { refusal: crossed };
       const held = { kind: kindWords(t, p.kind).toLowerCase(), from: canonical(p.triggerPrice ?? ''), to: canonical(trigger) };
-      const quantity = movedSize(p.quantity, position?.size ?? null);
-      const cancelOld = async () =>
-        refusalOf(await run({ kind: 'cancel_order', symbol: p.symbol, clientOrderKey: oldKey }), (r) => outcomeText(v, r));
-      const whole = quantity !== p.quantity || coverage(p.quantity, position?.size ?? '0')?.whole === true;
-      if (whole) {
-        const notCancelled = await cancelOld();
-        if (notCancelled) return { refusal: notCancelled };
-      }
-      const notPlaced = whole ? 'Move unprotected' : 'Move not placed';
       const clientOrderId = protectionClientId(Date.now(), counter.current++);
       const created = await connected(() =>
         createThroughHolds({
@@ -332,26 +328,27 @@ export function ProtectDialog({
           symbol: p.symbol,
           kind: p.kind,
           side: p.side,
-          quantity: canonical(quantity),
+          quantity: canonical(movedSize(p.quantity, position?.size ?? null)),
           triggerSource: p.triggerSource,
           triggerPrice: canonical(trigger),
           clientOrderId,
+          ...(p.venueClientOrderId ? { replaces: p.venueClientOrderId } : {}),
           signer: chosen.signer,
         }),
       );
-      if (left()) return { refusal: { message: t(notPlaced, { detail: t('Arm still waiting'), ...held }), code: null } };
+      if (left()) return { refusal: { message: t('Move not placed', { detail: t('Arm still waiting'), ...held }), code: null } };
       if (!created.ok) {
         const detail = heldReadSeconds(created) !== null ? t('Arm still waiting') : created.message;
-        return { refusal: { message: t(notPlaced, { detail, ...held }), code: created.code ?? null } };
+        return { refusal: { message: t('Move not placed', { detail, ...held }), code: created.code ?? null } };
       }
       if (created.data.restsOn === 'venue') {
         const placed = refusalOf(await sign(created.data), (r) => outcomeText(v, r));
-        if (placed) return { refusal: { message: t(notPlaced, { detail: placed.message, ...held }), code: placed.code } };
+        if (placed) return { refusal: { message: t('Move not placed', { detail: placed.message, ...held }), code: placed.code } };
       }
-      if (whole) return { moved: true };
-      const notCancelled = await cancelOld();
+      const cancelled = await run({ kind: 'cancel_order', symbol: p.symbol, clientOrderKey: p.actionKey });
+      const notCancelled = refusalOf(cancelled, (r) => outcomeText(v, r));
       if (notCancelled)
-        return { refusal: { message: t('Move both rest', { detail: notCancelled.message, ...held }), code: notCancelled.code } };
+        return { refusal: { message: t('Move old kept', { detail: notCancelled.message, ...held }), code: notCancelled.code } };
       return { moved: true };
     } finally {
       busy.current = false;
@@ -417,6 +414,7 @@ export function ProtectDialog({
         ) : null}
         <section className="lt-stack" aria-label={t('Listed title')} data-testid="protection-list">
           <h3 className="lt-panel-title">{t('Listed title')}</h3>
+          {lost ? <LostStopWarning stop={lost} testId="protection-lost-stop" /> : null}
           {list.failure ? (
             <p className="lt-callout lt-callout-bad">{list.failure.message}</p>
           ) : mine.length === 0 ? (
@@ -862,5 +860,16 @@ export function ReverseDialog({
         ) : null}
       </div>
     </Sheet>
+  );
+}
+
+/** A position that had a stop and has none now: said on its row and in its Exit orders. */
+export function LostStopWarning({ stop, testId }: { stop: ProtectionView; testId: string }) {
+  const { t } = venueProtectCopy.useCopy();
+  const price = stop.currentTrigger ?? stop.triggerPrice;
+  return (
+    <p className="lt-callout lt-callout-bad" role="alert" data-testid={testId} data-protection={stop.id}>
+      {price === null ? t('Lost stop no price') : t('Lost stop', { price: displayAmount(price) })}
+    </p>
   );
 }
