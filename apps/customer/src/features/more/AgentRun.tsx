@@ -151,7 +151,7 @@ export function AgentRunPage({ runId }: { runId: string }) {
           />
           {run.failureCode ? (
             <p role="alert">
-              {t('failed')} <code>{run.failureCode}</code>
+              <AgentRefusal message={run.failureCode} lead={t('failed')} />
             </p>
           ) : null}
           {run.resumedAt ? <p>{t('resumedFrom')}</p> : null}
@@ -201,7 +201,7 @@ export function AgentRunPage({ runId }: { runId: string }) {
           {repeated ? <p role="status">{t('alreadyStopped')}</p> : null}
           {refusal ? (
             <p role="alert">
-              <AgentRefusal message={refusal} />
+              <AgentRefusal message={refusal} lead={t('refused')} />
             </p>
           ) : null}
           <div className="lt-actions">
@@ -287,7 +287,7 @@ export function BackgroundRunStart({
           </Button>
           {refusal ? (
             <p role="alert">
-              <AgentRefusal message={refusal} />
+              <AgentRefusal message={refusal} lead={t('refused')} />
             </p>
           ) : null}
           {started ? (
@@ -306,13 +306,12 @@ export function BackgroundRunStart({
   );
 }
 
-/** A refusal of a background run in words, its code kept only as the labelled support reference */
-function AgentRefusal({ message }: { message: string }) {
-  const { t } = agentRunCopy.useCopy();
+/** A refusal or failure of a background run in words, after its lead ("Refused:"), its code kept only as the labelled support reference */
+function AgentRefusal({ message, lead }: { message: string; lead: string }) {
   const refusal = agentRefusal(message);
   return (
     <>
-      {t('refused')} {refusal.words} {refusal.code ? <RefusalReference code={refusal.code} /> : null}
+      {lead} {refusal.words} {refusal.code ? <RefusalReference code={refusal.code} /> : null}
     </>
   );
 }

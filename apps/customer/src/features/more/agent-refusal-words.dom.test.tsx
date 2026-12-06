@@ -37,7 +37,7 @@ vi.mock('../session/session', () => {
   return { useApi: () => api, useSession: () => ({ userId: 'u-test', api }) };
 });
 
-const { BackgroundRunStart } = await import('./AgentRun');
+const { AgentRunPage, BackgroundRunStart } = await import('./AgentRun');
 const { AgentsSections } = await import('./Agents');
 const { agentRefusal } = await import('./AgentsCatalogue');
 
@@ -88,6 +88,38 @@ describe('the Agents room words a refusal, never the bare service code', () => {
     );
     expect(note.textContent).toContain('the library has no lessons to cite');
     expect(note.textContent).not.toContain('curriculum_empty');
+  });
+
+  it('a run page whose run ended on a failure says why in words, its code only as the labelled reference', async () => {
+    const runId = '11111111-1111-4111-8111-111111111111';
+    answers = {
+      'run.background.get': {
+        ok: true,
+        data: {
+          runId,
+          sessionId: '22222222-2222-4222-8222-222222222222',
+          agentId: 'TEST-agent',
+          task: 'TEST-task',
+          ask: 'TEST ask',
+          followUps: [],
+          notice: 'inapp',
+          state: 'failed',
+          stepsTotal: 1,
+          failureCode: 'agents.provider_failed',
+          resumedAt: null,
+          finishedAt: '2026-12-06T00:00:00.000Z',
+          reply: null,
+          steps: [],
+          stop: null,
+          createdAt: '2026-12-06T00:00:00.000Z',
+          updatedAt: '2026-12-06T00:00:00.000Z',
+        },
+      },
+    };
+    const page = await render(<AgentRunPage runId={runId} />);
+    const alert = await vi.waitFor(() => page.querySelector('[role="alert"]')!);
+    expect(alert.textContent).toContain('The run ended on a refusal: The engine did not answer; nothing was charged for it');
+    expect(alert.querySelector('[data-testid="refusal-reference"]')?.textContent).toContain('agents.provider_failed');
   });
 
   it('a Runs or Activity row refused by the spend cap reads as words; an unknown code as a plain refusal; a sentence as itself', () => {
