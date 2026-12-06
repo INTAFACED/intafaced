@@ -111,24 +111,25 @@
 }
 
 .pda-form {
-  --fields-words: 10rem;
+  --fields-words: 10.5714rem;
   display: flex;
   flex-direction: column;
   gap: 0.8571rem;
   padding-block: 0.1429rem 0;
-  padding-inline: 1.5714rem 1.4286rem;
+  padding-inline: 1.0714rem 1.0714rem;
 }
 
-/* Each field one row: its words in the redesign's column, its control filling the rest (208 by 32 in the dialog's 400).
+/* Each field one row: its words 13px in the redesign's column, its control filling the rest: 208 by 32 from 176 in the
+   dialog's 400 (S12): the panel's clear 1px edge and 15, the words 148, 12, then the control.
    The kit's fields take it from data-lit-fields='beside' on the form; the select is the older kit's. A native select
    never wraps, so the control keeps room for the longest trigger ("Crosses down through target price", 12rem). */
 .pda-form .lt-field {
   display: grid;
-  grid-template-columns: 10rem minmax(0, 1fr);
+  grid-template-columns: 10.5714rem minmax(0, 1fr);
   align-items: center;
-  column-gap: 0.75rem;
+  column-gap: 0.8571rem;
   row-gap: 0.125rem;
-  font-size: 0.875rem;
+  font-size: 0.9286rem;
 }
 .pda-form .lt-field > span {
   grid-column: 1;
@@ -136,14 +137,20 @@
   color: var(--lit-text-1);
 }
 
+/* The kit's own fields (the price) take the same 12 to their control and the same 13px words. */
+.pda-form[data-lit-fields='beside'] .lit-field-control {
+  column-gap: 0.8571rem;
+  font-size: 0.9286rem;
+}
+
 /* The market: its words in the field's column, then a key with a search icon and the market, which opens the desk's
    market search. */
 .pda-market {
   display: grid;
-  grid-template-columns: 10rem minmax(0, 1fr);
+  grid-template-columns: 10.5714rem minmax(0, 1fr);
   align-items: center;
-  column-gap: 0.75rem;
-  font-size: 0.875rem;
+  column-gap: 0.8571rem;
+  font-size: 0.9286rem;
 }
 .pda-market-words {
   color: var(--lit-text-1);
@@ -169,6 +176,9 @@
   grid-column: 2;
   grid-row: 1;
   padding-inline-end: 1.75rem;
+  /* Kept at 12.25px, not the words' 13: the longest trigger already overruns the select at this size, and 13 would cut
+     it further. */
+  font-size: 0.875rem;
 }
 .pda-form .lt-field::after {
   content: '';
@@ -217,11 +227,12 @@
   cursor: pointer;
 }
 
-/* The foot: a rule across the dialog, then its keys, 32 tall, lined up with the fields. */
+/* The foot: a rule across the dialog, then 12, its keys 32 tall and 16 from the end, then 12 to the bottom (each
+   measured from the painted edge: the panel's clear 1px edge is the last of the 16 and the 12). */
 .pda-form .lo-alert-foot {
-  margin-inline: -1.5714rem -1.4286rem;
-  padding-block: 0.8571rem 1.1429rem;
-  padding-inline: 1.5714rem 1.4286rem;
+  margin-inline: -1.0714rem;
+  padding-block: 0.8571rem 0.7857rem;
+  padding-inline: 1.0714rem;
   border-block-start: 1px solid var(--lit-line);
 }
 .pda-form .lo-alert-foot > .lo-btn {
