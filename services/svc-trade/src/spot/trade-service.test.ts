@@ -1646,7 +1646,8 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
         kind: 'options',
         optionType: 'call',
         optionStrike: amt('100'),
-        optionExpiryAt: new Date('2027-06-01T00:00:00.000Z'),
+        // Thirty days from the run's own clock: a fixed date passes in the year-ahead run and the contract is expired.
+        optionExpiryAt: new Date(Date.now() + 30 * 86_400_000),
         paper: true,
       });
       await sql`UPDATE trade.markets SET contract_size = 1 WHERE id = ${listed.id}`;
