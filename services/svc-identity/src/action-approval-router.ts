@@ -9,6 +9,7 @@ import {
   actionApprovalConsumeInputSchema,
   actionApprovalSchema,
 } from '@intafaced/contracts/action-approval';
+import { type DeviceApprovalBinding, type WithdrawTokenApproval, withdrawTokenApprovalSchema } from '@intafaced/contracts/device-signature';
 import { protectedProcedure, router, scopedProcedure, serviceProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError as GuardError, hasScope, requireMfa } from '@intafaced/auth';
 import { IDENTITY_ACTION_APPROVAL_LIST } from '@intafaced/contracts/identity-action-approval-procedures';
@@ -44,6 +45,9 @@ export type SamePersonFactorVerifier = (input: {
   readonly sessionId: string;
   readonly totpCode?: string;
   readonly webauthn?: Parameters<AuthService['stepUp']>[0]['webauthn'];
+  /** This device's signature, when its session holds a signing key, over this approval's own action type and payload. */
+  readonly deviceApproval?: WithdrawTokenApproval;
+  readonly deviceBinding?: DeviceApprovalBinding;
 }) => Promise<void>;
 
 const webauthnShape = () =>
@@ -80,6 +84,9 @@ const samePersonCreateInput = z
       .regex(/^\d{6}$/)
       .optional(),
     webauthn: webauthnShape().optional(),
+    // A trusted device holding a signing key signs `deviceApprovalMessage` over a `deviceKey.challenge` challenge,
+    // this action type as its scope and this payload hash, so the signature approves this one payload only.
+    deviceApproval: withdrawTokenApprovalSchema.optional(),
   })
   .strict()
   .refine((v) => Boolean(v.totpCode) !== Boolean(v.webauthn), {
@@ -240,6 +247,8 @@ export function createActionApprovalRouter(
               sessionId: ctx.principal.sid,
               ...(input.totpCode ? { totpCode: input.totpCode } : {}),
               ...(input.webauthn ? { webauthn: input.webauthn } : {}),
+              ...(input.deviceApproval ? { deviceApproval: input.deviceApproval } : {}),
+              deviceBinding: { scope: input.actionType, payloadHash: input.payloadHash },
             });
             return await svc.createSamePerson(
               { userId: ctx.principal.userId, sessionId: ctx.principal.sid },

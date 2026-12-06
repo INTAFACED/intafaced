@@ -120,6 +120,15 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
   const [open, setOpen] = React.useState(false);
   const region = React.useRef<HTMLDivElement | null>(null);
   const next = React.useRef(0);
+  /** The way-out removals still to run, cleared when the provider leaves the page. */
+  const wayOut = React.useRef(new Set<ReturnType<typeof setTimeout>>());
+  React.useEffect(() => {
+    const pending = wayOut.current;
+    return () => {
+      for (const timer of pending) clearTimeout(timer);
+      pending.clear();
+    };
+  }, []);
   const remove = React.useCallback((id?: string) => setToasts((now) => (id === undefined ? [] : now.filter((t) => t.id !== id))), []);
   const close = React.useCallback(
     (id?: string) => {
@@ -128,7 +137,11 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
       const way = out ? getComputedStyle(out).getPropertyValue('--toast-out').trim() : '';
       if (way === '' || /^0m?s$/.test(way)) return remove(id);
       setToasts((now) => now.map((t) => (id === undefined || t.id === id ? { ...t, leaving: true } : t)));
-      setTimeout(() => remove(id), WAY_OUT_BOUND_MS);
+      const timer = setTimeout(() => {
+        wayOut.current.delete(timer);
+        remove(id);
+      }, WAY_OUT_BOUND_MS);
+      wayOut.current.add(timer);
     },
     [stack, remove],
   );
@@ -137,7 +150,13 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
       add: (options) => {
         next.current += 1;
         const id = `toast-${next.current}`;
-        setToasts((now) => [...now.filter((t) => !t.leaving), { timeout, ...options, id }].slice(-limit));
+        // A toast on its way out stays until its own way out takes it (onGone, or WAY_OUT_BOUND_MS); the limit counts
+        // only the ones staying, the oldest of them going first.
+        setToasts((now) => {
+          const added: Shown = { timeout, ...options, id };
+          const staying = [...now.filter((t) => !t.leaving), added].slice(-limit);
+          return [...now, added].filter((t) => t.leaving || staying.includes(t));
+        });
         return id;
       },
       close,

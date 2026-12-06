@@ -20,6 +20,9 @@ import {
   venueTradesReadSchema,
 } from '@intafaced/contracts/trade-venue-door';
 import { tradingSessionStatusSchema } from '@intafaced/contracts/protocol-trading-session';
+import { optionsPolicySchema } from '@intafaced/contracts/trade-rooms';
+import { TRADE_OPTIONS_CATALOGUE } from '@intafaced/contracts/trade-options-procedures';
+import { listingSchema } from '../../src/features/trade/trade-api';
 import { privateKeyToAccount } from 'viem/accounts';
 import { demoChain } from './chain.mjs';
 import { DEMO_NOW, RECORDING, callKey, demoAnswer, recordedAnswer } from './index.mjs';
@@ -107,6 +110,30 @@ describe('the demo world', () => {
       venuePublicFeesSchema.parse(recordedAnswer(`/api/v1/venue/fees?venueId=${venueId}`, 'GET', { signedIn: true }).json),
     ).toBeTruthy();
     expect(recordedAnswer('/api/v1/venue/fees?venueId=another-venue', 'GET', { signedIn: true })).toBeNull();
+  });
+
+  it("answers the desk's Options layout (#13829): the policy, TEST paper contracts after the recorded markets, and their TEST figures", () => {
+    const trpc = (procedure, input) =>
+      read(`/api/trade/trpc/${procedure}${input ? `?${new URLSearchParams({ input: JSON.stringify(input) })}` : ''}`);
+    expect(optionsPolicySchema.parse(trpc('options.policy').json.result.data)).toMatchObject({
+      allowed: { paperOptionsOrders: true, liveOptionsOrders: false },
+    });
+    const recorded = RECORDING.calls.signedIn['GET /api/v1/markets?limit=500'].json;
+    const markets = z.array(listingSchema.passthrough()).parse(read('/api/v1/markets?limit=500').json);
+    expect(markets.slice(0, recorded.length).map((m) => m.symbol)).toEqual(recorded.map((m) => m.symbol));
+    const options = markets.filter((m) => m.option);
+    expect(options.length).toBeGreaterThan(0);
+    for (const m of options) expect([m.symbol.startsWith('TEST-'), m.option, m.spot, m.swap]).toEqual([true, true, false, false]);
+    expect(options.filter((m) => m.paper).length).toBeGreaterThan(0);
+    const catalogue = TRADE_OPTIONS_CATALOGUE.output.parse(trpc('options.catalogue', { underlying: 'BTC', limit: 500 }).json.result.data);
+    expect(catalogue.rows.length).toBeGreaterThan(0);
+    for (const row of catalogue.rows) {
+      expect([row.underlying, row.test, row.settlement]).toEqual(['BTC', true, 'TEST']);
+      expect(options.map((m) => m.symbol)).toContain(row.symbol);
+    }
+    // Signed out the catalogue is the service's private read: refused, never answered.
+    const signedOut = demoAnswer('http://x/api/trade/trpc/options.catalogue', 'GET', null, { signedIn: false, now: DEMO_NOW });
+    expect(signedOut).toBeNull();
   });
 
   it('answers the Convert room with no conversions yet, never a failed read', () => {

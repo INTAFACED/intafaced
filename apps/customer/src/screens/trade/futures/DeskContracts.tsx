@@ -158,7 +158,7 @@ export function Contracts({
   };
   const look = useContext(ChartLookContext);
   const layersFor = (shown: VenueMarket, now: AccountNow): ChartLayers =>
-    chartLayersOf(shown, now, { owner, perps, status, breakeven, reloadAccount, look, t, toTicketOn, keys });
+    chartLayersOf(shown, now, { owner, perps, status, breakeven, reloadAccount, look, t, toTicketOn, keys, side });
   const ticket = unverified ? (
     <div className="lt-stack" ref={ticketRef}>
       <VerifyFirstNote />
