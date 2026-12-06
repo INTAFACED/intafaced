@@ -125,7 +125,7 @@ export function MoveIn({
   const moves = usePolled((signal) => api.call(BANK_OWN_MOVES_LIST, { limit: 20 }, { signal }), `moves:${userId}`, READ_EVERY_MS);
   const [amount, setAmount] = useState('');
   const [stage, setStage] = useState<Stage>({ at: 'idle' });
-  /** A refusal's words, its code when it has one, and the asset to convert from when converting is what to do (#14284). */
+  /** A refusal's words, its code when it has one, and the asset to convert from when converting is what to do. */
   const [refusal, setRefusal] = useState<{ body: string; code?: string; convertFrom?: string } | null>(null);
   const kept = useRef<{ moveId: string; amount: string; walletSignature: string; stepUpApprovalId: string | null } | null>(null);
   const inFlight = useRef(false);
@@ -158,7 +158,7 @@ export function MoveIn({
       return setRefusal({ body: t('moveBadAmount', { count: String(decimals) }) });
     // Above what the partner reports free (#3): refused here with its figure, before the second factor or the wallet is asked.
     const over = moveInRefusal(sent, spending);
-    // The partner holds the money in another asset only (#14284): say which, and what to do, in plain words.
+    // The partner holds the money in another asset only: say which, and what to do, in plain words.
     if (over === 'other_asset' && spending)
       return setRefusal({
         body: t('moveOtherAsset', { partner: spending.partner, held: spending.others.join(', '), asset: ASSET, venue: venue.name }),

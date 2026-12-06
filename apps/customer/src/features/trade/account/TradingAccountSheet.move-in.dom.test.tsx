@@ -315,8 +315,7 @@ describe('the move in above what the partner reports free (J-derivatives-25 #3)'
     expect(world.sends).toBe(0);
   });
 
-  // #14284 (beta walk 6 Dec): the partner held 1,000 TEST USDT, the move carries USDC, and the trader read "does not
-  // report a figure for USDC" and a raw code, with nothing saying which asset the partner holds or what to do.
+  // The move carries USDC and the partner holds USDT only: the trader is told which asset, and what to do, in words.
   it('the partner holds the person’s money in another asset only: says which asset, what to do, and shows no raw code', async () => {
     world.spaces = [held('USDT', '1000')];
     const tab = await openTab();

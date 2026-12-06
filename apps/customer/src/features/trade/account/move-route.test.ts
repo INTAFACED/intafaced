@@ -63,7 +63,7 @@ describe('a move in above what the partner reports free (J-derivatives-25 #3, #1
     expect(moveInRefusal('5000', { free: '1000' })).toBe('above');
     expect(moveInRefusal('1', { free: null })).toBe('unreported');
     expect(moveInRefusal('1', { free: null, others: [] })).toBe('unreported');
-    // #14284: the partner holds the money in another asset, so the refusal says which and what to do.
+    // The partner holds the money in another asset, so the refusal says which and what to do.
     expect(moveInRefusal('100', { free: null, others: ['USDT'] })).toBe('other_asset');
     expect(moveInRefusal('5000', null)).toBeNull();
   });
