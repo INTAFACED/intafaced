@@ -114,12 +114,31 @@ export function caller(token, { fetchFn = fetch, wait = (ms) => new Promise((r) 
   };
 }
 
-/** The newer run that stops this one from writing, or null. */
+export const PUBLISH = "The seal's verdict from its App";
+
+/** Whether a run's latest attempt ran its `publish` job, the one that writes the App's verdict (not skipped, not absent). */
+export function published(jobs) {
+  return (jobs ?? []).some((j) => j?.name === PUBLISH && j?.conclusion && j.conclusion !== 'skipped');
+}
+
+/**
+ * The newer run that stops this one from writing, or null. A newer run that has finished without its `publish` job
+ * running (a waiting run: its seal decided to wait, so everything after was skipped) wrote no verdict and never will
+ * unless re-run, and a re-run starts later than this one, so it decides then: it stops nothing (intafaced #13884 and
+ * #13843, 5 Dec 2026: run 47569949681's verdict deferred to waiting run 47570076655, already finished, and the App's
+ * seal never closed, so two green armed PRs stayed blocked).
+ */
 async function superseded({ read, repo, sha, runId }) {
   const q = new URLSearchParams({ head_sha: sha, event: 'pull_request_target', per_page: '100' });
-  const runs = (await read('GET', `/repos/${repo}/actions/workflows/${WORKFLOW}/runs?${q}`))?.workflow_runs;
+  let runs = (await read('GET', `/repos/${repo}/actions/workflows/${WORKFLOW}/runs?${q}`))?.workflow_runs;
   if (!Array.isArray(runs)) throw new Error(`${WORKFLOW} runs on ${sha}: not a list`);
-  return newerRun(runs, runId);
+  for (;;) {
+    const newer = newerRun(runs, runId);
+    if (!newer || newer.status !== 'completed') return newer;
+    const jobs = (await read('GET', `/repos/${repo}/actions/runs/${newer.id}/jobs?filter=latest&per_page=100`))?.jobs;
+    if (!Array.isArray(jobs) || published(jobs)) return newer;
+    runs = runs.filter((r) => r !== newer);
+  }
 }
 
 async function listed({ call, repo, sha }) {
@@ -166,8 +185,14 @@ export async function open(ctx) {
 }
 
 /** --close: the seal job's result as the App's newest check on the head. Returns the conclusion, or a reason it wrote nothing. */
-export async function close({ jobStatus, ...ctx }) {
-  const newer = await superseded(ctx);
+export async function close({ jobStatus, wait = (ms) => new Promise((r) => setTimeout(r, ms)), ...ctx }) {
+  // A newer run still running may be one that only waits (its `now` job takes seconds): give it a minute to finish,
+  // so a waiting run that ends meanwhile stops nothing (superseded) and this verdict is written.
+  let newer = await superseded(ctx);
+  for (let i = 0; ['queued', 'in_progress', 'waiting', 'pending', 'requested'].includes(newer?.status) && i < 4; i++) {
+    await wait(15_000);
+    newer = await superseded(ctx);
+  }
   if (newer) return { skipped: `run ${newer.id} is newer on this head and writes the App's check` };
   const conclusion = conclusionOf(jobStatus);
   const { id, newer: late } = await write(ctx, {
