@@ -13,8 +13,8 @@ const ui = join(here, '../../../../packages/ui/src');
 const NOT_LOADED = new Set([join(ui, 'tokens.css')]);
 
 const KIT_NAME = /--(?:if|lit)-[\w-]+/;
-const DECLARED = new RegExp(`(${KIT_NAME.source})['"]?\\s*:|setProperty\\(\\s*['"](${KIT_NAME.source})['"]`, 'g');
-const READ = new RegExp(`(?:var\\(\\s*|\\()(${KIT_NAME.source})\\s*[,)]`, 'g');
+const DECLARED = new RegExp(`(${KIT_NAME.source})['"]?\\\\s*:|setProperty\\\\(\\\\s*['"](${KIT_NAME.source})['"]`, 'g');
+const READ = new RegExp(`(?:var\\(\\s*|\\()(${KIT_NAME.source})\\s*[,)]|text-\\(${KIT_NAME.source})`, 'g');
 
 function files(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -56,5 +56,28 @@ describe('kit token names the customer app reads', () => {
     const declaredIn = [...appFiles, ...files(ui)].map((path) => readFileSync(path, 'utf8'));
     const sources = Object.fromEntries(appFiles.map((path) => [relative(app, path), readFileSync(path, 'utf8')]));
     expect(undeclaredKitReads(sources, declaredIn)).toEqual([]);
+  });
+});
+describe('Kit token usage validation', () => {
+  const forbiddenColorPatterns = [
+    /rgb\([^)]+\)/,
+    /oklab\([^)]+\)/,
+    /#([0-9a-fA-F]{3,6})/
+  ];
+
+  const customerAppFiles = [
+    'apps/customer/src/**/*.{css,scss,tsx}',
+    'apps/customer/src/**/*.{ts,js}'
+  ];
+
+  test('No raw color values in customer app', () => {
+    for (const pattern of forbiddenColorPatterns) {
+      const matches = customerAppFiles.flatMap(file => {
+        const content = readFileSync(join(__dirname, '..', 'src', file.replace('apps/customer/src/', '')), 'utf-8');
+        return content.match(pattern) || [];
+      });
+
+      expect(matches).toEqual([]);
+    }
   });
 });
