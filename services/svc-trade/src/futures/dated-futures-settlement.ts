@@ -16,7 +16,7 @@
  *
  * Idempotent on settlement id (`dated-settle:${positionId}`).
  */
-import { InsufficientFundsError } from '@intafaced/ledger-client';
+import { LedgerError } from '@intafaced/ledger-client';
 import type { PostRecipeCall, RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { planClose, type ClosePosition } from './close-planner.js';
 import {
@@ -77,6 +77,14 @@ export type DatedFuturesSettlementJobResult =
 
 export const DATED_FUTURES_SETTLEMENT_UNPAID = 'trade.dated_futures_settlement_unpaid';
 export const DATED_FUTURES_SETTLEMENT_FAILED = 'trade.dated_futures_settlement_failed';
+
+/**
+ * Words only: which code an unsettled position is reported under. Both leave the position open for the next run, which
+ * replays the same keys; neither says whether a post of this run booked.
+ */
+const UNSETTLED_CODE_OF: Readonly<Record<string, string>> = {
+  'ledger.insufficient_funds': DATED_FUTURES_SETTLEMENT_UNPAID,
+};
 
 export interface DatedFuturesUnsettled {
   readonly positionId: string;
@@ -173,7 +181,7 @@ export async function runDatedFuturesSettlementJob(input: {
       calls.push(...posted);
       unsettled.push({
         positionId: listed.positionId,
-        code: err instanceof InsufficientFundsError ? DATED_FUTURES_SETTLEMENT_UNPAID : DATED_FUTURES_SETTLEMENT_FAILED,
+        code: (err instanceof LedgerError ? UNSETTLED_CODE_OF[err.code] : undefined) ?? DATED_FUTURES_SETTLEMENT_FAILED,
         message: err instanceof Error ? err.message : String(err),
       });
       continue;

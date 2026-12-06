@@ -17,6 +17,7 @@ import {
   formatAmount,
   InsufficientFundsError,
   parseAmount as amt,
+  stampPostAttempts,
   type AccountRef,
   type Amount,
   type PostRequest,
@@ -62,6 +63,12 @@ const WIDE_POLICY = {
 /** The posts the door builds for a plan's calls. */
 const built = (plan: RungPlan) => plan.calls.map((c) => postRecipeRequest(c).request);
 const body = (req: PostRequest) => JSON.stringify(req, (_k, v) => (typeof v === 'bigint' ? `${v}n` : v));
+
+/** The ledger's refusal of one first attempt, as the HTTP client stamps it: it proves nothing booked. */
+function firstAttempt<E extends Error>(err: E): E {
+  stampPostAttempts(err, 1);
+  return err;
+}
 
 function harness(opts: { insurance?: Amount; pot?: Amount } = {}) {
   const row = {
@@ -139,11 +146,13 @@ function harness(opts: { insurance?: Amount; pot?: Amount } = {}) {
           (e) => e.direction === 'credit' && e.account.ownerType === 'house' && e.account.ownerId === 'insurance-fund',
         );
         if (insuranceLeg && !booked.has(req.idempotencyKey) && insuranceLeg.amount > insurance.available) {
-          throw new InsufficientFundsError(
-            'house:insurance-fund',
-            'USDT',
-            formatAmount(insuranceLeg.amount),
-            formatAmount(insurance.available),
+          throw firstAttempt(
+            new InsufficientFundsError(
+              'house:insurance-fund',
+              'USDT',
+              formatAmount(insuranceLeg.amount),
+              formatAmount(insurance.available),
+            ),
           );
         }
         // A recipe can only take out of the pot what the pot holds (the real ledger's non-negative CHECK).
@@ -152,7 +161,7 @@ function harness(opts: { insurance?: Amount; pot?: Amount } = {}) {
           .reduce((sum, e) => sum + e.amount, 0n);
         const firstTime = !booked.has(req.idempotencyKey);
         if (potTake > 0n && firstTime && potTake > pot.amount) {
-          throw new InsufficientFundsError('user:position-pot', 'USDT', formatAmount(potTake), formatAmount(pot.amount));
+          throw firstAttempt(new InsufficientFundsError('user:position-pot', 'USDT', formatAmount(potTake), formatAmount(pot.amount)));
         }
         if (firstTime) pot.amount -= potTake;
         posts.push(req);
@@ -707,6 +716,28 @@ describe('probe L: the margin release comes up short (the position must never st
     expect(t.items[0]).toMatchObject({ outcome: 'errored' });
     expect(h.row.status).toBe('open');
     expect((await h.rungs.findLive('pos-1'))!.plan.releaseShort).toBe(0n);
+  });
+  it('a short pot refusing a RETRIED release is not amended: its earlier attempt may still book, so it errors and the rung stays live', async () => {
+    const h = harness({ pot: amt('95') });
+    await storedRung(h);
+    h.row.margin -= amt('5'); // a real shortfall, the one the amendment exists for
+    let retried = true;
+    h.hooks.beforePost = (req) => {
+      if (retried && req.idempotencyKey.includes('margin.release')) {
+        retried = false;
+        // The release's first attempt is still in flight; the client's retry is refused for funds.
+        const err = new InsufficientFundsError('user:position-pot', 'USDT', '30', '25');
+        stampPostAttempts(err, 2);
+        throw err;
+      }
+    };
+    const t = await runLiquidationTick(h.deps);
+    expect(t.items[0]).toMatchObject({ outcome: 'errored' });
+    expect(h.row.status).toBe('open');
+    const live = (await h.rungs.findLive('pos-1'))!;
+    expect(live.plan.releaseShort).toBe(0n);
+    expect(built(live.plan).find((r) => r.reason === 'futures.margin.release')!.entries[0]!.amount).toBe(amt('30'));
+    expect(releaseOf(h)).toBeUndefined();
   });
 });
 
