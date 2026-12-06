@@ -328,15 +328,24 @@ test.describe('a passkey or a wallet', () => {
     await virtualAuthenticator(page);
     const nobody = person();
     await openSheet(page);
+    const walletAnswered = page.waitForResponse((r) => r.url().includes('auth.walletSignIn'));
     await sheet(page).getByRole('button', { name: 'Connect a wallet', exact: true }).click();
+    const { error: walletError } = await (await walletAnswered).json();
+    expect(walletError?.data?.intafacedCode ?? walletError?.data?.cause?.code ?? walletError?.data?.code).toBe('auth.invalid_credentials');
     await expect(sheetRefusal(page)).toContainText('That wallet does not sign in to any account.');
+    await expect(sheetRefusal(page).locator('small')).toHaveText('Reference · auth.invalid_credentials');
+    // Refused, nothing made: no session in this browser and no account menu.
+    expect((await page.context().cookies()).some((cookie) => cookie.name === 'ifc_rt')).toBe(false);
+    await expect(page.getByRole('button', { name: 'Account menu', exact: true, includeHidden: true })).toHaveCount(0);
     await sheet(page).getByLabel('Email or phone number', { exact: true }).fill(nobody.email);
+    // A passkey of no account: identity answers a name it does not know as it answers any other (decoy keys), so no key
+    // in this browser answers, nothing is sent to be verified, and the sheet says so in words.
+    const verified = [];
+    page.on('request', (r) => r.url().includes('webauthn.authVerify') && verified.push(r.url()));
     await sheet(page).getByRole('button', { name: 'Use a passkey', exact: true }).click();
-    // A passkey of no account: identity answers a name it does not know as it answers any other, so no key in this browser
-    // answers it, and the sheet says so in words.
-    await expect(sheet(page).getByTestId('failure')).toContainText(
-      /Passkey sign-in was cancelled or timed out\.|The browser could not complete passkey sign-in\./,
-    );
+    await expect(sheet(page).getByTestId('failure')).toContainText('Passkey sign-in was cancelled or timed out.');
+    expect(verified).toEqual([]);
+    expect((await page.context().cookies()).some((cookie) => cookie.name === 'ifc_rt')).toBe(false);
     await expect(page.getByRole('button', { name: 'Account menu', exact: true, includeHidden: true })).toHaveCount(0);
     await noAccount(nobody);
 
