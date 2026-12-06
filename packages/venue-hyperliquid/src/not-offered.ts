@@ -12,6 +12,7 @@ export type BuiltIntentKind =
   | 'update_leverage'
   | 'update_isolated_margin'
   | 'withdraw'
+  | 'usd_send'
   | 'spot_perps_transfer'
   | 'set_account_mode'
   | 'approve_builder_fee'

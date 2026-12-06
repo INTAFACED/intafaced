@@ -143,6 +143,26 @@ export const venuePreparedSchema = z.object({
 export type VenuePrepared = z.infer<typeof venuePreparedSchema>;
 
 const refusalSchema = z.object({ code: z.string(), detail: z.string() }).passthrough();
+/**
+ * The credits into a venue account from outside it, as the venue records them (J-wallet-27 #3): each transfer in that
+ * opened the account carries the one-time fee the venue took out of it.
+ */
+export const venueArrivalsSchema = z.object({
+  venueId: z.string(),
+  asOf: z.string(),
+  value: z.array(
+    z.object({
+      arrivalId: z.string(),
+      kind: z.enum(['deposit', 'transfer_in']),
+      asset: z.string(),
+      amount: decimal,
+      arrivedAt: z.string(),
+      accountFee: decimal.optional(),
+    }),
+  ),
+});
+export type VenueArrivals = z.infer<typeof venueArrivalsSchema>;
+
 export const venueSubmittedSchema = z.object({
   actionKey: z.string(),
   outcome: z.union([

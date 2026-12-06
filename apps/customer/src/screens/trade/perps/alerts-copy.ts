@@ -37,6 +37,7 @@ export const deskAlertsCopy = defineCopy('trade.perps.alerts', {
   'channel.not_configured': 'no way to notify you is set up.',
   'channel.disabled': 'notifications are switched off in your settings.',
   Market: 'Market',
+  'Choose market': 'Market: {symbol}. Search markets',
   Trigger: 'Trigger',
   'Target price': 'Target price',
   Mark: 'Mark: {price}',
