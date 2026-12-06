@@ -99,9 +99,9 @@ test(`${J} #1 my referral code and link, with copy`, async ({ page, context, ste
   await codeCard.getByRole('button', { name: 'Copy code' }).click();
   await expect(codeCard.getByText('Referral code copied.')).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
-  // The step's picture is taken here, with the link and the code both on screen: a reload empties the link card until
-  // the link is asked for again, so the end picture showed the code alone (NOT SHOWN on #14062's read).
-  await expect(page.getByLabel('Invitation link · private')).toHaveValue(href);
+  // The step's picture is taken here, with the link and the code both on screen: the reload below empties the link
+  // card until the link is asked for again.
+  await expect(page.getByLabel('Invitation link · private', { exact: true })).toHaveValue(href);
   await stepPicture();
 
   // The same code comes back after a reload and through the person's own API: one code per account.
