@@ -22,6 +22,7 @@ import { measurePanels, settlePanels } from './desk-settle';
 import { askedToOpen } from './popover';
 import { PLACE_PANEL, layoutHref, layoutOf, useDeskPlace } from './places';
 import { useSearchKey, useTradingKeys } from './trading-keys';
+import { useBoundKeys } from './desk-keys';
 import { holdsOrders, leavingOrders, ordersPlaceOf, showingOrders } from './orders-place';
 import {
   activeLayout,
@@ -222,14 +223,20 @@ export function PerpsFrame(parts: DeskParts) {
     });
     if (from === 'scratch') setGallery(true);
   };
+  const boundKeys = useBoundKeys();
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) =>
-    layoutKey(e, move, () => {
-      const now = keyed.current;
-      if (!adding) now.back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      if (adding && now.first) return now.first.focus();
-      now.focusFirst = true;
-      setAdding(true);
-    }),
+    layoutKey(
+      e,
+      move,
+      () => {
+        const now = keyed.current;
+        if (!adding) now.back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        if (adding && now.first) return now.first.focus();
+        now.focusFirst = true;
+        setAdding(true);
+      },
+      boundKeys,
+    ),
   );
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => panelKey(e, layer.current));
   const [inUse, setInUse] = useState<string | null>(null);
