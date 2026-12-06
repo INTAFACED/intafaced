@@ -688,19 +688,21 @@
   max-width: calc(100vw - 1.4286rem);
   overflow: hidden;
 }
+/* Add price alert (S12): a 40 head, its title 13/700 16 in from the painted edge (15 inside the panel's clear 1px
+   edge), the close glyph centred 24 from the end. */
 :where(.pd) .lo-alert-head {
   flex: 0 0 2.8571rem;
   height: 2.8571rem;
   display: flex;
   align-items: center;
   padding-block: 0;
-  padding-inline: 1.5714rem 1.1429rem;
+  padding-inline: 1.0714rem 0.6429rem;
 }
 :where(.pd) .lo-alert-title {
   margin: 0;
   color: var(--lo-text, var(--lit-text-1));
-  font-size: 1.1071rem;
-  font-weight: 600;
+  font-size: 0.9286rem;
+  font-weight: 700;
 }
 :where(.pd) .lo-alert-head .lo-close {
   margin-inline-start: auto;
@@ -708,7 +710,7 @@
 :where(.pd) .lo-alert-note {
   margin: 1.1429rem 0 1rem;
   color: color-mix(in srgb, var(--lit-text-2) 43%, var(--lit-text-3));
-  font-size: 0.8929rem;
+  font-size: 0.9286rem;
   line-height: 1.4;
 }
 :where(.pd) .lo-alert-foot {
@@ -719,7 +721,9 @@
 }
 :where(.pd) .lo-alert-cancel {
   height: 2.1429rem;
-  padding: 0 1rem;
+  padding: 0 0.8571rem;
+  font-size: 0.9286rem;
+  font-weight: 700;
   border: 0;
   border-radius: 0.4286rem;
   background: color-mix(in srgb, var(--lit-text-1) 10%, var(--lit-solid-bg-raised));
@@ -727,7 +731,9 @@
 }
 :where(.pd) .lo-alert-save {
   height: 2.1429rem;
-  padding: 0 1rem;
+  padding: 0 0.8571rem;
+  font-size: 0.9286rem;
+  font-weight: 700;
   border: 0;
   border-radius: 0.4286rem;
   background: color-mix(in srgb, var(--lit-text-1) 90%, var(--lit-solid-bg-raised));
@@ -1118,6 +1124,10 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+/* One chevron, the desk's own at the list's end as the redesign draws it: the kit's in-flow mark gave each list a second (issue 13828). */
+.pd .lo-select-wrap .lt-select-mark {
+  display: none;
 }
 .pd .lo-select-wrap::after {
   content: '';
