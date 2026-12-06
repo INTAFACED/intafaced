@@ -126,6 +126,8 @@ export default function ActivityDetail({ rawId }: { rawId: string }) {
         action={{ label: t('Back to activity'), href: '/money/activity' }}
       />
     );
+  } else if (!group && feed?.moreFailed) {
+    body = <StateBlock kind="error" title={t('Couldn’t load this transaction')} onRetry={feed.loadMore} retryLabel={t('Try again')} />;
   } else if (!group) {
     body = (
       <div aria-busy="true" role="status" aria-label={t('Looking for this transaction')} className="lt-stack">
