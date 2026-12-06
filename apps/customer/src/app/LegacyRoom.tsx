@@ -10,6 +10,12 @@ export const preloadAccountRoutes = () => import('../features/account/AccountRou
 const AccountRoutes = lazyRoom(preloadAccountRoutes);
 const MoreRoutes = lazyRoom(() => import('../features/more/MoreRoutes').then((module) => ({ default: module.MoreRoutes })));
 
+/**
+ * The Algo dev rooms: outside the old element sheet like the rooms below, and also `.algo-room`, which scopes the
+ * rooms' own baseline (features/quant/algo.css, on the kit's `--lit-*` roles) so it never reaches another desk room.
+ */
+const isAlgoRoom = (path: string) => /^\/quant(?:[/?#]|$)/.test(path);
+
 export type LegacyArea = 'money' | 'trade' | 'pay' | 'more' | 'person';
 
 /**
@@ -42,7 +48,7 @@ export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
   const bare = path.split('?')[0] ?? path;
   const desk = area === 'person' || DESK_PATHS.has(bare) || (area === 'more' && isSupport(bare));
   return (
-    <div className={desk ? 'desk-room' : area === 'pay' ? 'if-business' : 'legacy-room'}>
+    <div className={isAlgoRoom(path) ? 'desk-room algo-room' : desk ? 'desk-room' : area === 'pay' ? 'if-business' : 'legacy-room'}>
       <Suspense fallback={<RoomLoading label={t('Opening room')} />}>{view}</Suspense>
     </div>
   );
