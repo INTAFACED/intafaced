@@ -181,8 +181,8 @@ vi.mock('../../charts/owner-values', async (original) => ({
   useChartOwnerValues: () => ({ status: 'loading' }),
   useChartOwnerCounts: () => ({ status: 'loading' }),
 }));
-// Our engine's option orders on the chart's base: none here, as with no option order.
-vi.mock('../perps/option-lines', () => ({ useOptionOrderLines: () => [] }));
+// Our engine's option orders and paper option positions on the chart's base: none here.
+vi.mock('../perps/option-lines', () => ({ useOptionOrderLines: () => [], useOptionPositionLines: () => [] }));
 
 const STATUS: VenueUp = {
   enabled: true,
