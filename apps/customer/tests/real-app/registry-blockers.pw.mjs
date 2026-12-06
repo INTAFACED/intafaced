@@ -56,8 +56,9 @@ const SWEEP = {
   },
   'execution-quote': { proof: 'its reason is that it is not a first-release customer path' },
   'simulated-markets': { noRoute: true },
-  // Bill pay and Send globally run on the stack's TEST partner rails; Request has no service on any stack.
-  'request-bills-global': { at: '/pay/request', shows: 'This screen keeps your requests in this browser only' },
+  // Bill pay runs on the stack's TEST billers and Request lists requests from its service, so neither names a blocker
+  // here; Send globally runs on the TEST cross-border stand-in and says so beside every figure (J-bank-05 #1).
+  'request-bills-global': { at: '/pay/global', shows: 'TEST mode: Nobody receives the money' },
   'pay-request-detail': { at: '/pay/request/TEST-not-a-record', shows: 'The request service is not connected' },
   'pay-scheduled-preferences': { at: '/pay/scheduled', shows: 'No service stores a payment for a later date' },
   'pay-contacts': { at: '/pay/contacts', shows: 'Saved contacts, groups and pools are not stored by any service.' },
