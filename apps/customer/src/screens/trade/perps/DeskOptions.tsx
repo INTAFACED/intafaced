@@ -350,11 +350,17 @@ function Chain({
               {o('Strike')} <DeskIcon name="sortUp" />
             </Button>
           </span>
-          {(['Vol', 'OI', 'COP', 'Delta', side === 'buy' ? 'Ask' : 'Bid'] as const).map((head) => (
-            <span key={head} className="chain-cell" role="columnheader">
-              {t(head)}
+          {CHAIN_FIGURES.map(([short, full]) => (
+            <span key={short} className="chain-cell" role="columnheader">
+              <span className="pdo-head-full">{t(full)}</span>
+              <span className="pdo-head-short" aria-hidden="true">
+                {t(short)}
+              </span>
             </span>
           ))}
+          <span className="chain-cell" role="columnheader">
+            {t(side === 'buy' ? 'Ask' : 'Bid')}
+          </span>
         </div>
         {rows.slice(0, at).map(line)}
         {mark === null ? null : (
@@ -370,6 +376,17 @@ function Chain({
     </>
   );
 }
+
+/**
+ * The chain's figure columns, each named in full as the redesign's options picture (S02, issue 12921) names them, and by
+ * its short name only in a chain too narrow for the full one (options.css, `chain` container).
+ */
+const CHAIN_FIGURES = [
+  ['Vol', 'Volume'],
+  ['OI', 'Open interest'],
+  ['COP', 'Chance of profit'],
+  ['Delta', 'Delta'],
+] as const;
 
 /**
  * Where the chain's figures come from: an outside market's quotes, named with the time of the latest read, and what any
