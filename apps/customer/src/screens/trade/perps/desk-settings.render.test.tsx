@@ -626,8 +626,8 @@ describe('the settings dialog’s Chart pages', () => {
     held = { chart: { gridLines: false } };
     draw();
     openChart('trading');
+    expect(testId('perps-settings-chart-optionPositions'), 'the redesign carries the tick on the Trading page (S07d, C96)').not.toBeNull();
     const tick = box('optionPositions');
-    expect(tick, 'the redesign carries the tick on the Trading page (S07d, C96)').not.toBeNull();
     expect(tick.closest('label')!.textContent).toBe('Include option positions on underlying');
     expect(tick.checked, 'no option position can be read, so it is never shown on').toBe(false);
     expect(tick.disabled).toBe(true);
