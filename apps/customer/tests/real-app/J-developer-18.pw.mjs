@@ -106,39 +106,81 @@ test(`${J} part of #1 (not built: a counter shared across edge replicas) opens t
   });
 });
 
+/** svc-identity's published tiers, as the platform uses them. */
+async function publishedTiers() {
+  const res = await fetch(`${EDGE}/api/identity/trpc/apiRateTiers`, { headers: { origin: ORIGIN } });
+  return (await res.json()).result.data.tiers;
+}
+
+/** One tier set through the console's own door, as the founder's page sends it. */
+async function setTierFrom(page, input) {
+  return page.evaluate(async (body) => {
+    const s = await fetch('/api/session', { cache: 'no-store' });
+    const csrf = s.ok ? (await s.json()).csrf : '';
+    const res = await fetch('/api/identity-ops/limits/tiers', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-intafaced-csrf': csrf ?? '' },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  }, input);
+}
+
 test(`${J} #2 sets a base tier: the tiers saved with an audit entry`, async ({ founders, stepPicture }) => {
   test.setTimeout(240_000);
   const ops = await founderOn(founders, '/identity-ops/limits');
   const form = ops.getByRole('form', { name: 'Set a tier', exact: true });
   await expect(form, 'the founders’ limits view sets a tier').toBeVisible({ timeout: UNBUILT_MS });
-  // The base tier as it stands, set again with a reason: what the founder saves is what the platform uses.
-  const published = await (await fetch(`${EDGE}/api/identity/trpc/apiRateTiers`, { headers: { origin: ORIGIN } })).json();
-  const base = published.result.data.tiers.find((tier) => tier.id === 'base');
+  // The base tier as it stands, and a new burst that still holds with the others (sandbox no higher, the per-user budget
+  // no lower): a value the tier did not have, so reading it back proves the save.
+  const before = await publishedTiers();
+  const base = before.find((tier) => tier.id === 'base');
+  const sandbox = before.find((tier) => tier.id === 'sandbox');
+  const user = before.find((tier) => tier.id === 'user');
+  const burst = base.burst > 1 && (!sandbox || sandbox.burst < base.burst) ? base.burst - 1 : base.burst + 1;
+  expect(!user || user.burst >= burst, `a base burst of ${burst} holds with the stack's TEST tiers`).toBe(true);
   const reason = `TEST ${J} #2 base tier ${RUN}`;
-  await form.getByLabel('Tier', { exact: true }).selectOption('base');
-  await form.getByLabel('Burst (tokens)', { exact: true }).fill(String(base.burst));
-  await form.getByLabel('Refill per minute', { exact: true }).fill(String(base.refillPerMinute));
-  await form.getByLabel('Reason', { exact: true }).fill(reason);
-  await form.getByRole('button', { name: 'Save tier', exact: true }).click();
-  await expect(form.getByRole('status')).toContainText('Saved');
+  try {
+    await form.getByLabel('Tier', { exact: true }).selectOption('base');
+    await form.getByLabel('Burst (tokens)', { exact: true }).fill(String(burst));
+    await form.getByLabel('Refill per minute', { exact: true }).fill(String(base.refillPerMinute));
+    await form.getByLabel('Reason', { exact: true }).fill(reason);
+    await form.getByRole('button', { name: 'Save tier', exact: true }).click();
+    await expect(form.getByRole('status')).toContainText('Saved');
 
-  // Saved: the tiers read back the same after a reload, and one audit entry names the change and why.
-  await ops.reload();
-  const baseRow = bodyRows(tableIn(ops, 'Rate-limit tiers')).filter({ hasText: /^Base/ });
-  await expect.poll(async () => numberIn(await baseRow.getByRole('cell').nth(0).textContent())).toBe(base.burst);
-  await expect.poll(async () => numberIn(await baseRow.getByRole('cell').nth(1).textContent())).toBe(base.refillPerMinute);
-  const audit = bodyRows(tableIn(ops, 'Tier audit')).filter({ hasText: reason });
-  await expect(audit).toHaveCount(1);
-  await expect(audit).toContainText('Base');
-  await stepPicture(ops);
+    // Saved: the tier the platform publishes is the new one, the view reads it back after a reload, and one audit entry
+    // names the tier, what it was, what it is now and why.
+    await expect.poll(async () => (await publishedTiers()).find((tier) => tier.id === 'base').burst).toBe(burst);
+    await ops.reload();
+    const baseRow = bodyRows(tableIn(ops, 'Rate-limit tiers')).filter({ hasText: /^Base/ });
+    await expect.poll(async () => numberIn(await baseRow.getByRole('cell').nth(0).textContent())).toBe(burst);
+    await expect.poll(async () => numberIn(await baseRow.getByRole('cell').nth(1).textContent())).toBe(base.refillPerMinute);
+    const audit = bodyRows(tableIn(ops, 'Tier audit')).filter({ hasText: reason });
+    await expect(audit).toHaveCount(1);
+    await expect(audit).toContainText('Base');
+    // Burst before, refill before, burst, refill: the cells after the tier's.
+    const cells = audit.getByRole('cell');
+    await expect.poll(async () => numberIn(await cells.nth(1).textContent())).toBe(base.burst);
+    await expect.poll(async () => numberIn(await cells.nth(3).textContent())).toBe(burst);
+    await stepPicture(ops);
 
-  // A blank rate is refused and saves nothing.
-  await form.getByLabel('Tier', { exact: true }).selectOption('base');
-  await form.getByLabel('Burst (tokens)', { exact: true }).fill('');
-  await form.getByLabel('Refill per minute', { exact: true }).fill(String(base.refillPerMinute));
-  await form.getByLabel('Reason', { exact: true }).fill(`${reason} blank`);
-  await expect(form.getByRole('button', { name: 'Save tier', exact: true })).toBeDisabled();
-  await expect(bodyRows(tableIn(ops, 'Tier audit')).filter({ hasText: `${reason} blank` })).toHaveCount(0);
+    // A blank rate is refused and saves nothing.
+    await form.getByLabel('Tier', { exact: true }).selectOption('base');
+    await form.getByLabel('Burst (tokens)', { exact: true }).fill('');
+    await form.getByLabel('Refill per minute', { exact: true }).fill(String(base.refillPerMinute));
+    await form.getByLabel('Reason', { exact: true }).fill(`${reason} blank`);
+    await expect(form.getByRole('button', { name: 'Save tier', exact: true })).toBeDisabled();
+    await expect(bodyRows(tableIn(ops, 'Tier audit')).filter({ hasText: `${reason} blank` })).toHaveCount(0);
+  } finally {
+    // The base tier back as it was found, for the steps and journeys after this one.
+    const back = await setTierFrom(ops, {
+      tierId: 'base',
+      burst: base.burst,
+      refillPerMinute: base.refillPerMinute,
+      reason: `${reason} put back`,
+    });
+    expect(back.status, JSON.stringify(back.body)).toBe(200);
+  }
 });
 
 test(`${J} #3 grants part of a customer's limit request: the owner value changes once with one audit entry`, async ({
