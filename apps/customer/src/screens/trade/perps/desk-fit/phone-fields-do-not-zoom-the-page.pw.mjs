@@ -53,6 +53,13 @@ test('spot desk at 390x844, by touch: every field a trader types or picks in has
     await expect.poll(async () => (await fieldsShown(page)).names, part).toEqual(expect.arrayContaining(expected));
     expect((await fieldsShown(page)).small, part).toEqual([]);
   }
+  // Every other phone part too (Markets, Positions, …): whatever fields it draws are 16px or more.
+  const parts = await page.getByTestId('perps-phone-tabs').getByRole('button').allTextContents();
+  expect(parts.length, 'the phone parts').toBeGreaterThan(2);
+  for (const part of parts.map((name) => name.trim()).filter((name) => !['Chart', 'Order'].includes(name))) {
+    await showPart(page, part);
+    expect((await fieldsShown(page)).small, part).toEqual([]);
+  }
 });
 
 test('desk at 390x844, by touch: a pinch still zooms the page', async ({ page }) => {
