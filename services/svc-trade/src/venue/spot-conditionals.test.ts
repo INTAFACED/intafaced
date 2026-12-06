@@ -74,6 +74,8 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
   let s: VenueSpotConditionals;
   let freeze: MemoryFreezeRead;
   let n = 0;
+  /** How far the door's clock runs ahead of the venue's (so the signed close's nonce window passes). */
+  let doorAhead = 0;
   const id = (tag: string) => `${tag}-${(n += 1)}`;
   let SYM = '';
   let BASE = '';
@@ -159,8 +161,9 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       slippageCapBps: 500,
       closeSlippageBps: 1000,
       spreadLimitBps: 5000,
-      now: () => new Date(),
+      now: () => new Date(Date.now() + doorAhead),
     } as never);
+    doorAhead = 0;
     freeze = new MemoryFreezeRead();
     store = new InMemorySpotConditionalStore();
     s = engine();
@@ -1070,7 +1073,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
     });
 
     it.each(['cancel', 'freeze'] as const)(
-      '2: a crash after the close is signed and stored, before it is sent, then a %s with the key still on the venue: nothing is sent, and the row reads cancelling',
+      "2: a crash after the close is signed and stored, before it is sent, then a %s: nothing is sent, the row reads cancelling until the close's nonce window closes, then cancelled",
       async (how) => {
         const rowId = await filledEntry();
         const realSign = actions.signOnce.bind(actions);
@@ -1100,6 +1103,18 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
         expect((await door.orderByKey(person, closeKey)).state).toBe('unknown');
         expect(await closeOf(rowId)).toBeNull();
         expect(store.rows.get(rowId)!.status).toBe('cancelling');
+        // Just inside the venue's nonce window (and our margin past it) the close could still land: it still waits.
+        const expiresAtMs = (await actions.find(USER, closeKey))!.prepared.expiresAtMs!;
+        expect(expiresAtMs).toBeGreaterThan(Date.now());
+        doorAhead = expiresAtMs - Date.now();
+        await s.tick();
+        expect(store.rows.get(rowId)!.status).toBe('cancelling');
+        // Past it the venue never applies the signed close: the key reads refused for good, the row ends, nothing rests.
+        doorAhead = expiresAtMs + 11 * 60 * 1000 - Date.now();
+        await s.tick();
+        expect(store.rows.get(rowId)!.status).toBe('cancelled');
+        expect(await door.orderByKey(person, closeKey)).toMatchObject({ state: 'refused', refusal: { code: 'nonce_rejected' } });
+        expect(await closeOf(rowId)).toBeNull();
       },
     );
 

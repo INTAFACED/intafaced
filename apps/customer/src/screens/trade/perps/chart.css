@@ -451,6 +451,17 @@
   margin: 0;
   padding: 0.5rem 1.142857143rem;
 }
+.pdc-price-lines {
+  border-block-start: 1px solid var(--lit-line);
+}
+.pdc-price-lines form {
+  display: grid;
+  gap: 0.5rem;
+}
+.pdc-price-lines ul {
+  list-style: none;
+  padding-inline: 0;
+}
 .lo-drawing-menu .dw-layer {
   block-size: auto;
   overflow: visible;
@@ -850,4 +861,20 @@
 .chart-footer > .interval-favourites > .interval-btn {
   justify-content: center;
   inline-size: 2.285714286rem;
+}
+.pdc-date {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  border-block-start: 1px solid var(--lit-line);
+}
+.pdc-date-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+}
+.pdc-date-field {
+  display: grid;
+  gap: 0.25rem;
 }

@@ -4,7 +4,7 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { DeskError } from '../desk/errors.js';
 import { OPTIONS_SETTLEMENT_LAW_UNSET } from './options-policy.js';
 import type { OptionTestQuotes } from './options-test-quotes.js';
-import type { OptionQuoteSource, OutsideQuoteRead } from './options-outside-quotes.js';
+import type { OptionQuoteSource, OutsideOptionQuote, OutsideQuoteRead } from './options-outside-quotes.js';
 
 export const OPTIONS_CATALOGUE_LIMIT_MAX = 500;
 export const TRADE_OPTIONS_CATALOGUE_LIMIT_UNSET = 'trade.options_catalogue_limit_unset' as const;
@@ -51,7 +51,7 @@ export interface OptionsCatalogueRow {
   /** True only when the figures above are illustrative TEST values. */
   readonly test: boolean;
   /** Where the figures above came from when an outside market quoted them: its name, its instrument and when. */
-  readonly quoteSource: { readonly name: string; readonly instrument: string; readonly url: string; readonly at: string } | null;
+  readonly quoteSource: OutsideOptionQuote['source'] | null;
   /** Why the figures are missing; null when an outside market quoted them. */
   readonly quoteReason: OptionsRowQuoteReason | null;
 }
