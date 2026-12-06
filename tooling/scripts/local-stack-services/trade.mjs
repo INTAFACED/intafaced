@@ -79,6 +79,9 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     TRADE_COIN_FACTS_SOURCE: liveOutsideSource('coingecko'),
     // The asset panel's Recent headlines: two news sites' public RSS feeds, no key and no sign-up, on the beta alone.
     TRADE_HEADLINES_SOURCE: liveOutsideSource('rss'),
+    // The options chain's quotes: Deribit's public market data for the same contracts, no key and no sign-up, on the beta
+    // alone; elsewhere the chain keeps its TEST figures with the reason.
+    TRADE_OPTIONS_QUOTE_SOURCE: liveOutsideSource('deribit'),
     IDENTITY_URL: urlOf('identity'),
     // With the owner's paid wallet provider or Hyperliquid testnet on (the beta stack), point svc-trade at
     // svc-protocol for the venue-wallet connection + sanctions gate and monthly paid-signature cap.

@@ -1,8 +1,8 @@
 // World: book, gates, restart, stack
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
-import { api, journeyState, restartService, toUnits, fromUnits } from './stack.mjs';
-import { signUp, verify } from './desk.mjs';
+import { api, journeyState, restartService, signUpUnchecked, testPerson, toUnits, fromUnits } from './stack.mjs';
+import { signIn, signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
   continueInWallet,
@@ -268,7 +268,9 @@ test(`${J} #2 opens the gated list: each contract marked open or blocked for thi
   const context = await browser.newContext();
   try {
     const other = await context.newPage();
-    const newcomer = await signUp(other, 'jd01lvl');
+    const newcomer = testPerson('jd01lvl');
+    await signUpUnchecked(other, newcomer);
+    await signIn(other, newcomer);
     await other.goto(DESK);
     await expect(other.getByTestId('venue-header')).toBeVisible({ timeout: 30_000 });
     const theirs = await gatedList(await api(newcomer));
@@ -421,7 +423,7 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   page.off('request', onWrite);
 
   const sheet = await reviewLong(page);
-  const clientId = (await line(sheet, 'client-id').innerText()).trim();
+  const clientId = await line(sheet, 'client-id').getAttribute('data-order-key');
   const p = (
     await venueRecord(owner, '/preview', {
       intent: {

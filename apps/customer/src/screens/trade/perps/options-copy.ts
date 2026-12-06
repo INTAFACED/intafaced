@@ -21,6 +21,10 @@ export const deskOptionsCopy = defineCopy('trade.perps.options', {
   'Contract terms': 'Terms of {contract}',
   'No quotes': 'Volume, open interest, chance of profit and price show — because no options quote feed is published.',
   'Test quotes': 'No options quote feed is published. Figures marked TEST are illustrative: no market prices these contracts.',
+  'Outside quotes':
+    'Bid, ask, volatility, open interest, volume and delta are {source}’s own quotes for the same contracts, read {time}. Orders here are paper: they fill nothing on {source}. Chance of profit isn’t published, so it shows —.',
+  'Some test quotes': 'A row {source} doesn’t quote shows TEST figures, which are illustrative.',
+  'Some unquoted': 'A row with no quote shows —.',
   'None on base': 'No {base} option is listed. Contracts are listed on:',
   'Show base': 'Show {base} options',
   'Buy to open': 'Buy to open',
@@ -47,16 +51,4 @@ export const deskOptionsCopy = defineCopy('trade.perps.options', {
   'You pay': 'Estimated cost',
   'You receive': 'Estimated premium',
   'Per contract': '{size} a contract',
-  'Paper positions': 'Paper option positions',
-  'Paper positions note':
-    'Paper positions are practice: marked at each contract’s bid, they settle at expiry against the underlying’s mark and never touch your real balance.',
-  'Paper positions unread': 'Could not read your paper option positions',
-  'Paper positions unread body': 'Nothing has changed with them. Try again.',
-  'Paper contract': 'Contract',
-  Paper: 'Paper',
-  'Paper size': 'Contracts',
-  'Paper average': 'Avg price',
-  'Paper mark': 'Mark',
-  'Paper cost': 'Cost',
-  'Paper P&L': 'P&L',
 });
