@@ -10,6 +10,7 @@ import { deskSounds } from './desk-sounds';
 import { PerpLayoutsProvider, usePerpLayouts, type LayoutsList } from './layouts-book';
 import { deviceChartSettings } from './PerpsChart';
 import { perpsCopy, presetNames } from './copy';
+import './PerpsFrame';
 import './frame.css';
 import './perps.css';
 import './blotter.css';
@@ -23,7 +24,8 @@ import './touch.css';
  * they set; the desk's view (privacy mode masks balances; the perpetual order defaults and the
  * desk's sounds reach Futures alone); and the person's layouts for `list`, each desk naming only its own list, so opening Spot never writes Futures'
  * layouts. While `checking` or while the account's layouts are read, a skeleton that takes no order; `off`, when given, is
- * drawn at once in their place; while the venue status read retries, the skeleton says it is reconnecting; else `children`, given the market the layouts open on.
+ * drawn at once in their place (the frame's own styles load before the desk's sheets here, in the order the Futures room
+ * always loaded them, so the desk's touch and ticket rules still win); while the venue status read retries, the skeleton says it is reconnecting; else `children`, given the market the layouts open on.
  */
 export function DeskShell({
   list,

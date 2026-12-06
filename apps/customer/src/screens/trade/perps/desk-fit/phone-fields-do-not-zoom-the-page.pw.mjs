@@ -44,8 +44,15 @@ test('spot desk at 390x844, by touch: every field a trader types or picks in has
   await page.goto('/trade/spot/PURR-USDC');
   await connectDemoWallet(page, { signedIn: true });
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
-  await expect.poll(async () => (await fieldsShown(page)).names).toEqual(expect.arrayContaining(['Price', 'Amount', 'Total']));
-  expect((await fieldsShown(page)).small).toEqual([]);
+  // The spot desk is the new desk's frame (#12918): a phone shows one part at a time, the ticket on Order.
+  for (const [part, expected] of [
+    ['Chart', ['Search markets']],
+    ['Order', ['Price', 'Amount', 'Total']],
+  ]) {
+    await showPart(page, part);
+    await expect.poll(async () => (await fieldsShown(page)).names, part).toEqual(expect.arrayContaining(expected));
+    expect((await fieldsShown(page)).small, part).toEqual([]);
+  }
 });
 
 test('desk at 390x844, by touch: a pinch still zooms the page', async ({ page }) => {
