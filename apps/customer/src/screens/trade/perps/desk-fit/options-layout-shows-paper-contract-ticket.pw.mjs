@@ -67,8 +67,12 @@ for (const { width, height } of [
     expect(box.x + box.width).toBeLessThanOrEqual(width + 0.5);
     expect(box.y + box.height).toBeLessThanOrEqual(height + 0.5);
     await expect(ticket.getByRole('button', { name: 'Review order' })).toBeEnabled();
-    // Long and Short at a phone's foot fill the perpetual ticket: not while the option ticket is shown.
+    // Long and Short at a phone's foot fill the perpetual ticket: not while the option ticket is shown, with a field
+    // focused or not, so the bar never covers the ticket's keys (a press on Review order lands on it).
     await expect(page.getByTestId('venue-phone-bar')).toBeHidden();
+    await ticket.getByLabel('Limit price').blur();
+    await expect(page.getByTestId('venue-phone-bar')).toBeHidden();
+    await ticket.getByRole('button', { name: 'Review order' }).click({ trial: true, timeout: 5_000 });
     await ticket.getByRole('button', { name: 'Close the option ticket' }).click();
     // / puts focus in the desk's market search.
     await page.locator('body').click({ position: { x: 1, y: 1 } });

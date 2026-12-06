@@ -83,6 +83,8 @@ export interface TicketHandle {
   pick: (pick: TicketPick) => void;
   /** A book level or a print clicked: its price on a limit ticket, the size kept, nothing reviewed or sent. */
   price: (at: string) => void;
+  /** The chart's book Buy or Sell: its size on the ticket, in the base, the price kept, nothing reviewed or sent. */
+  amount: (size: string) => void;
   /**
    * A desk's trading key: a limit at `at` or a market order bounded by `worst`, with the size the ticket holds, its review
    * opened. Never sent from here, whatever instant placement says; nothing while an order has no answer yet.
@@ -388,6 +390,13 @@ export function VenueSideForm({
     focus: () => document.getElementById(unit === 'quote' ? valueId : amountId)?.focus(),
     price(at: string) {
       setPrice(at);
+      setResult(null);
+      setProblem(null);
+    },
+    amount(size: string) {
+      setUnit('base');
+      setValue('');
+      setAmount(size);
       setResult(null);
       setProblem(null);
     },

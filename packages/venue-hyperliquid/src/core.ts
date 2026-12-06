@@ -444,6 +444,9 @@ export abstract class HyperliquidCore {
       // An order, cancel or leverage change is an L1 action whose EIP-712 domain names chain 1337 (signing.ts L1_DOMAIN),
       // which no wallet signs on: it is signed by the trading session's agent key, approved once by the owner's wallet.
       tradesSignedBy: 'session_key',
+      // Hyperliquid's "Nonces and API wallets": a master account keeps one unnamed agent and up to three named ones; a fourth
+      // name is refused. The trading session's key, the protections, grid and auto top-up keys are each named.
+      namedAgentsOnMain: 3,
       // `cancel_orders`: Hyperliquid's `cancelByCloid` names any resting order by its client id, so an order this page
       // or this stack did not place (another browser's, or a run's that was cut short) is still cancelled from the desk.
       // Hyperliquid publishes no cap on cancels in one action, only their weight (1, plus 1 per 40); this adapter declares
