@@ -206,7 +206,8 @@ async function runChecks(scope, { legalName, country }) {
 /** No ID document, selfie or ID vendor for trading. */
 async function noIdAsked(scope) {
   await expect(scope.locator('input[type=file]')).toHaveCount(0);
-  await expect(scope.getByText(/passport|ID document|driving licen[cs]e|identity card/i)).toHaveCount(0);
+  // The sheet's own promise, "No document, no selfie.", is the one mention allowed; any other selfie is an ask.
+  await expect(scope.getByText(/(?<!\bno )selfie|passport|ID document|driving licen[cs]e|identity card/i)).toHaveCount(0);
   await expect(scope.locator('iframe')).toHaveCount(0);
 }
 
