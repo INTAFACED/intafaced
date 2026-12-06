@@ -467,8 +467,13 @@ test(`${J} #1 signs up as a fresh customer: a new signed-in account; INTAFACED h
 }) => {
   const who = await signUp(page, 'jm');
   run.reset({ who, walletKey: testWalletKey() });
-  // The trading checks cleared it while it signed up; the bank is what still asks for the full verification.
-  await page.goto('/uc/recharge');
+  // The trading checks cleared it while it signed up, so no order waits for #2: Trade already reads verified at basic.
+  await page.goto('/trade');
+  await page.mouse.move(0, 600);
+  await expect(page.getByTestId('trade-access')).toHaveAttribute('data-state', 'verified');
+  await expect(page.getByTestId('trade-access')).toHaveAttribute('data-level', 'basic');
+  // The bank, the partner account of #6, is what still asks for the full verification: Money's balance card, on the beta.
+  await page.goto('/money');
   await expect(page.getByRole('main').getByText('Verify your identity first', { exact: true }).first()).toBeVisible();
   const asked = new URL(page.url());
   run.write({ askedAt: `${asked.pathname}${asked.search}` });
