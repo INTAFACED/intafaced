@@ -66,6 +66,7 @@ import type { ChartOwn } from './desk-chart-record';
 import { useDeskChartSwitches } from './desk-chart-switches';
 import { OLDER_PAGE, useOlderCandles } from './older-candles';
 import { DeskChartAlerts } from './DeskChartAlerts';
+import { DeskGoToDate } from './DeskGoToDate';
 import { ChartSession } from './ChartSession';
 import { useOptionOrderLines } from './option-lines';
 import './redesign/shell.css';
@@ -233,6 +234,7 @@ export function PerpsChart({
   const menus = useRef<HTMLDivElement>(null);
   const { switches, favourites, setFavourite } = useDeskChartSwitches();
   const [favouriteRefused, setFavouriteRefused] = useState<string | null>(null);
+  const [dateOpen, setDateOpen] = useState(false);
   const menuKeys = useRef<Partial<Record<DeskChartMenu, HTMLButtonElement | null>>>({});
   const closeMenu = (refocus = true) => {
     const key = menu ? menuKeys.current[menu.id] : null;
@@ -435,7 +437,11 @@ export function PerpsChart({
             tone="bare"
             className="icon-btn chart-tool"
             container={menus}
-            items={[...alertItems, ...panelItems]}
+            items={[
+              { key: 'go-to-date', label: t('Go to date'), testId: 'perps-chart-go-to-date', onSelect: () => setDateOpen(true) },
+              ...alertItems,
+              ...panelItems,
+            ]}
           />
         </div>
       </header>
@@ -574,6 +580,15 @@ export function PerpsChart({
               )}
               {onAlertAt ? <PriceBell host={host} bars={chart ?? NO_BARS} onAlert={onAlertAt} /> : null}
             </div>
+            {dateOpen ? (
+              <DeskGoToDate
+                key={chartKey}
+                host={chart !== null && chart.length > 0 ? host : null}
+                venueName={venueName}
+                reach={older.reach}
+                onClose={() => setDateOpen(false)}
+              />
+            ) : null}
             <DeskChartTools
               idPrefix={menuId}
               root={menus}
