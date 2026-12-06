@@ -59,6 +59,7 @@ export function SwitchRow({
   why,
   checked,
   disabled,
+  plain = false,
   onChange,
   testId,
 }: {
@@ -67,6 +68,8 @@ export function SwitchRow({
   why?: string;
   checked: boolean;
   disabled?: boolean;
+  /** Its words in the row's regular weight, as a sub-row under a section's title is (the redesign's Price page, S07b). */
+  plain?: boolean;
   onChange: (next: boolean) => void;
   testId: string;
 }) {
@@ -75,7 +78,7 @@ export function SwitchRow({
     <Button
       tone="bare"
       role="switch"
-      className="lo-row lo-switch-row"
+      className={plain ? 'lo-row lo-switch-row lo-switch-row--plain' : 'lo-row lo-switch-row'}
       aria-checked={checked}
       aria-label={label}
       aria-describedby={why ? note : undefined}

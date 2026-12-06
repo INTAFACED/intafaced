@@ -69,3 +69,46 @@ export const protocolPqTradingKeyApproveInputSchema = z
   .strict();
 /** The key the account approved, as the chain reports it; the venue's own list says whether it is live there. */
 export const protocolPqTradingKeyApproveOutputSchema = z.object({ account: address, key: address, name: z.string(), nonce: z.string() });
+
+/** Chain seconds since 1970, as a whole number. */
+const chainSeconds = z.string().regex(/^(0|[1-9][0-9]{0,15})$/);
+
+/**
+ * The account's withdrawal addresses (J-wallet-27 #5), as the chain reports them: the only places money ever leaves to.
+ * Each becomes usable at `usableAt` (chain seconds), `delaySeconds` after it was added; until then it can be cancelled.
+ */
+export const protocolPqWithdrawalAddressesSchema = z.object({
+  account: address,
+  /** How long a new address waits on this account: 48 hours on any network a person uses; less only on a TEST chain. */
+  delaySeconds: chainSeconds,
+  addresses: z.array(z.object({ address, usableAt: chainSeconds })),
+});
+export type ProtocolPqWithdrawalAddresses = z.infer<typeof protocolPqWithdrawalAddressesSchema>;
+
+/** Add an address to the list, or cancel one on it. */
+const withdrawalAddressAction = z.enum(['add', 'cancel']);
+export const protocolPqWithdrawalAddressPrepareInputSchema = z.object({ action: withdrawalAddressAction, to: address }).strict();
+/**
+ * Everything the post-quantum signature covers, for the signing page to show and to recompute `digest` from before it
+ * signs: the action, the address, this chain, the account, the account's next nonce and the signature's deadline (chain
+ * seconds); and the account's wait, for the page to say when a new address becomes usable.
+ */
+export const protocolPqWithdrawalAddressPrepareOutputSchema = z.object({
+  account: address,
+  chainId: z.number().int().positive(),
+  action: withdrawalAddressAction,
+  to: address,
+  delaySeconds: chainSeconds,
+  nonce: z.string().regex(/^(0|[1-9][0-9]{0,30})$/),
+  deadline,
+  digest: z.string().regex(/^0x[0-9a-f]{64}$/),
+});
+export const protocolPqWithdrawalAddressSendInputSchema = z
+  .object({
+    action: withdrawalAddressAction,
+    to: address,
+    deadline,
+    by: z.enum(['main', 'backup']),
+    signature: z.string().regex(new RegExp(`^0x[0-9a-f]{${PQ_SIGNATURE_BYTES * 2}}$`)),
+  })
+  .strict();
