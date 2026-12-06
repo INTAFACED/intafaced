@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Field } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../shared/ui-copy';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
@@ -472,12 +472,7 @@ function positive(value: string): boolean {
 }
 
 function NumberField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  return (
-    <label className="lt-field">
-      <span>{label}</span>
-      <input inputMode="decimal" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
-    </label>
-  );
+  return <Field label={label} aria-label={label} inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} />;
 }
 
 /** One protection as our record reads it now, with its trigger, its source, how much it covers and what became of it. */
