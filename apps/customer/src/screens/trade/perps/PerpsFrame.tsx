@@ -11,6 +11,7 @@ import { navigate, useLocation } from '../../../app/location';
 import { useEventListener, useMediaQuery, useWhenSet } from '../../../shared/outside';
 import { useVenueOrdersTitle } from '../../../features/trade/orders/VenueOrders';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
+import type { ChartInterval } from '../chart/candles';
 import { perpsCopy, presetNames } from './copy';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { AccountSheet } from './DeskAccount';
@@ -21,7 +22,7 @@ import { PanelGallery } from './PanelGallery';
 import { useLayoutsDesk } from './layouts-book';
 import { measurePanels, settlePanels } from './desk-settle';
 import { askedToOpen } from './popover';
-import { PLACE_PANEL, layoutHref, layoutOf, useDeskPlace } from './places';
+import { PLACE_PANEL, chartIntervalOf, layoutHref, layoutOf, useDeskPlace } from './places';
 import { useSearchKey, useTradingKeys } from './trading-keys';
 import { useBoundKeys } from './desk-keys';
 import { holdsOrders, leavingOrders, ordersPlaceOf, showingOrders } from './orders-place';
@@ -42,6 +43,7 @@ import {
   switchTo,
   treeOf,
   withDesk,
+  withSettings,
   holdsOptions,
   marketOf,
   type DeskPerpPresetId,
@@ -145,14 +147,17 @@ export function PerpsFrame(parts: DeskParts) {
     ),
   );
   // `?open=chart`: the Chart focus layout on the address's market, the person's own if they have one, else one made from
-  // the preset (where `/charts/:symbol` is to forward, issue 13043).
-  useWhenSet(place === 'chart' ? 'chart-focus' : null, () => {
-    if (isChartFocus(desk)) return;
+  // the preset (where `/charts/:symbol` is to forward, issue 13043). With `&interval=`, its chart shows that interval.
+  const chartInterval = chartIntervalOf(path);
+  useWhenSet(place === 'chart' ? `chart-focus:${chartInterval ?? ''}` : null, () => {
+    if (isChartFocus(desk) && chartInterval === null) return;
     move((held) => {
-      const there = held.layouts.find((one) => isChartFocus(one.desk));
-      if (there) return showing(switchTo(held, there.id), deskMarket);
-      const next = createLayout(held, 'chart-focus', names['chart-focus'], markets);
-      return typeof next === 'string' ? held : showing(next, deskMarket);
+      const shownNow = activeLayout(held);
+      const there = isChartFocus(shownNow.desk) ? shownNow : held.layouts.find((one) => isChartFocus(one.desk));
+      const made = there ? null : createLayout(held, 'chart-focus', names['chart-focus'], markets);
+      if (typeof made === 'string') return held;
+      const focus = made ?? (there && there.id !== held.active ? switchTo(held, there.id) : held);
+      return showing(chartInterval === null ? focus : atInterval(focus, chartInterval), deskMarket);
     }, 'replace');
   });
   const setDesk = (next: DeskWorkspaceV2) => setState((held) => withDesk(held, next));
@@ -502,6 +507,14 @@ function showHolding(
     const there = held.layouts.find((one) => one.desk.panels.some((panel) => panel.type === wanted));
     return showing(there ? switchTo(held, there.id) : made(held), deskMarket);
   });
+}
+
+/** The shown layout with its first chart at this interval, over the whole of its history (no range). */
+function atInterval(held: PerpLayouts, interval: ChartInterval): PerpLayouts {
+  const { desk } = activeLayout(held);
+  const chart = desk.panels.find((panel) => panel.type === 'chart');
+  if (!chart || (chart.settings.interval === interval && (chart.settings.range ?? null) === null)) return held;
+  return withDesk(held, withSettings(desk, chart.id, { interval, range: null }));
 }
 
 /** A layout made from the Chart focus preset that still holds a chart. */

@@ -1,6 +1,8 @@
 import { useRef } from 'react';
 import { useLocation } from '../../../app/location';
 import { useWhenSet } from '../../../shared/outside';
+import type { ChartInterval } from '../chart/candles';
+import { isChartInterval } from '../desk/chart-setting';
 
 /**
  * The trading pages that are parts of the desk, one workspace, and the address that opens each: `/trade/journal` the P&L layout's Closed trades panel (`?trade=`, `?replay=` and `?view=equity` as before),
@@ -49,12 +51,21 @@ export function useScrolledTo<T extends HTMLElement>(on: boolean) {
 export const whosTradingHref = (symbol: string) => `/trade/futures?symbol=${encodeURIComponent(symbol)}&open=whos-trading`;
 
 /**
- * A market's Chart focus layout on the desk: a perpetual on the futures desk, a spot pair on its own spot desk.
+ * A market's Chart focus layout on the desk: a perpetual on the futures desk, a spot pair on its own spot desk. With an
+ * interval, its chart opens at that interval (`&interval=`), as `/charts/:symbol?interval=` did.
  */
-export const chartFocusHref = (symbol: string, kind: 'perpetual' | 'spot') =>
-  kind === 'spot'
+export const chartFocusHref = (symbol: string, kind: 'perpetual' | 'spot', interval?: ChartInterval) =>
+  (kind === 'spot'
     ? `/trade/spot/${encodeURIComponent(symbol)}?open=chart`
-    : `/trade/futures?symbol=${encodeURIComponent(symbol)}&open=chart`;
+    : `/trade/futures?symbol=${encodeURIComponent(symbol)}&open=chart`) + (interval ? `&interval=${encodeURIComponent(interval)}` : '');
+
+/** The interval a Chart focus address names (`?open=chart&interval=1m`); null when it names none or one the chart has not. */
+export function chartIntervalOf(path: string): ChartInterval | null {
+  const url = new URL(path, 'http://desk.invalid');
+  if (url.searchParams.get('open') !== 'chart') return null;
+  const interval = url.searchParams.get('interval');
+  return isChartInterval(interval) ? interval : null;
+}
 
 /**
  * The layout the address names (`?layout=<id>`), each layout's own address: switching layouts is a move in the
