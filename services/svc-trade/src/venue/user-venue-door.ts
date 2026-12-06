@@ -378,7 +378,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_action_key_reserved'
   | 'trade.venue_session_key_reused'
   | 'trade.venue_session_pending'
-  // #14039: every named-agent place on the main account is held by another named agent, so the venue would refuse the approval.
+  // Every named-agent place on the main account is held by another named agent, so the venue would refuse the approval.
   | 'trade.venue_session_places_full'
   | 'trade.venue_session_none'
   | 'trade.venue_session_unavailable'

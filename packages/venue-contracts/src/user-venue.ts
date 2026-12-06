@@ -2280,7 +2280,7 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    */
   readonly agentValidityMaxMs?: number;
   /**
-   * How many named agents the venue keeps on an owner's main account at once (#14039): approving a key under a new name
+   * How many named agents the venue keeps on an owner's main account at once: approving a key under a new name
    * when that many live named agents already hold the places is refused by the venue. A key under a name already in use
    * replaces that one and takes no new place. A venue that declares none is never refused in advance by us, only by itself.
    */

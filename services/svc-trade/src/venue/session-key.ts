@@ -83,7 +83,7 @@ export interface SessionKeyView {
 }
 
 /**
- * The venue's named-agent places on the main account, as a new session key would find them (#14039). The session key is
+ * The venue's named-agent places on the main account, as a new session key would find them. The session key is
  * named, so it takes a place unless a key under its own name is live there (it then replaces that one). When every place
  * is held by other named agents (the protections, grid and auto top-up keys, an assistant's), the venue refuses the
  * approval: Start refuses first, naming them, and nothing is put to the wallet.
