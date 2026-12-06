@@ -4,7 +4,7 @@
 // nothing while the person types in a field. The focus lands on the panel itself, never a control in it: a field kept
 // every later press, and a menu key opened its menu on the next (issue 13363).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { panelKey } from './PerpsFrame';
+import { panelKey } from './frame/frame-keys';
 
 let room: HTMLDivElement;
 const pressed = vi.fn();
