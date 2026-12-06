@@ -5,6 +5,7 @@ import { useResource } from '../../shared/resource';
 import { Button, Select } from '@intafaced/ui/lit';
 import { DataTable, Field, Panel } from './agent-room/parts';
 import type { ApiResult } from '../../shared/api';
+import { RefusalReference } from '../../shared/refusal-reference';
 import { useVenueMode, walletTypedData, VenueFrame, WalletBar, useOwner } from '../trade';
 import { useWallet } from '../protocol';
 import { agentAllowanceCopy } from './agent-allowance-copy';
@@ -55,7 +56,7 @@ function Refused({ refusal }: { refusal: Refusal }) {
   return (
     <p role="alert">
       {KNOWN.has(refusal.code) ? t(`code_${refusal.code.replaceAll('.', '_')}` as 'code_other') : t('code_other')}{' '}
-      <code lang="zxx">{refusal.code}</code>
+      <RefusalReference code={refusal.code} />
     </p>
   );
 }
