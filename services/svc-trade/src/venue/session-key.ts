@@ -295,7 +295,8 @@ export class SessionKeys {
    * another named agent; else the name of a key that is no session of ours (a revoke's keyless stand-in), ending
    * nobody's session; else the name of the oldest live session key, which that session loses.
    */
-  private slot(sid: string, all: readonly Parsed[], agents: AsOf<readonly UserVenueAgent[]>, limit: number | null) {
+  private slot(sid: string, all: readonly Parsed[], on: { agents: AsOf<readonly UserVenueAgent[]>; limit: number | null }) {
+    const { agents, limit } = on;
     const asOf = agents.asOf.getTime();
     const live = agents.value.filter((a) => a.validUntil === null || a.validUntil.getTime() > asOf);
     const holderOf = (name: string) => live.find((a) => baseName(a.name) === name) ?? null;
@@ -363,7 +364,7 @@ export class SessionKeys {
       venueId: venue.venue.id,
       owner: account.owner,
       current: latest ? this.view(latest, all, ends, agents) : null,
-      next: { replaces: this.slot(sid, all, agents, places.limit).replaces },
+      next: { replaces: this.slot(sid, all, { agents, limit: places.limit }).replaces },
       places,
       asOf: agents.asOf,
     };
@@ -437,7 +438,12 @@ export class SessionKeys {
       {
         owner: account.owner,
         signer,
-        intent: { kind: 'approve_agent', agentAddress: address, agentName: this.slot(sid, all, agents, places.limit).name, validUntil },
+        intent: {
+          kind: 'approve_agent',
+          agentAddress: address,
+          agentName: this.slot(sid, all, { agents, limit: places.limit }).name,
+          validUntil,
+        },
         actionKey: key,
       },
       { sessionKey: true },

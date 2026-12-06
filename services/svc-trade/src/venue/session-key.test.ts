@@ -475,7 +475,7 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     const startedAt = new Date('2026-11-09T10:00:00.000Z');
     // The second device is told, before its approval is even prepared, which session its start ends.
     const toldStatus = await w.sessions.status(person(SIGN_IN_B), owner);
-    // Every place is held, but one by a session key a start may replace: Start is never refused (#14039's refusal).
+    // Every place is held, but one by a session key a start may replace: Start is not refused for want of a place.
     expect(toldStatus.places.full).toBe(false);
     const told = toldStatus.next;
     expect(told).toEqual({
