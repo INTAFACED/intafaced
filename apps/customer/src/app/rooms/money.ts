@@ -697,7 +697,7 @@ const bankFeatureRows = {
     reason:
       'Statements, ledgers and trades are signed by svc-bank; a balance snapshot at a past date refuses bank.statement_balances_unavailable until the ledger offers a past-balance read, and background export jobs are not built',
     unlock: 'J-portfolio-11 passing on main',
-    waitsFor: 'balances at a past date: a statement lists your lines but cannot yet show what you held on an earlier day',
+    waitsFor: 'a record of past balances: a statement lists your lines and shows no balance at an earlier date',
   },
   'bank-calendar': {
     label: 'Money calendar',

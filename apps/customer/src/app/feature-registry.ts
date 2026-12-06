@@ -161,7 +161,7 @@ export const features: readonly Feature[] = [
     status: 'blocked',
     reason: 'Scheduled transfers are off locally',
     unlock: 'scheduler flag + review',
-    waitsFor: 'scheduled transfers, which are switched off for now',
+    waitsFor: 'scheduled transfers, which are switched off',
     tab: 'money',
   },
   // The Bank's rows: their one table is in rooms/money.ts.

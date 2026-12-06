@@ -15,9 +15,9 @@ const messages = {
   'a payment partner, so a bank account can be linked and verified': 'a payment partner, so a bank account can be linked and verified',
   'a full check that this room shows your spending correctly': 'a full check that this room shows your spending correctly',
   'business accounts: a business has no account of its own yet': 'business accounts: a business has no account of its own yet',
-  'scheduled transfers, which are switched off for now': 'scheduled transfers, which are switched off for now',
-  'balances at a past date: a statement lists your lines but cannot yet show what you held on an earlier day':
-    'balances at a past date: a statement lists your lines but cannot yet show what you held on an earlier day',
+  'scheduled transfers, which are switched off': 'scheduled transfers, which are switched off',
+  'a record of past balances: a statement lists your lines and shows no balance at an earlier date':
+    'a record of past balances: a statement lists your lines and shows no balance at an earlier date',
   'a payroll partner, so a salary can be paid into your account': 'a payroll partner, so a salary can be paid into your account',
   'the partner bank, which opens, reviews and closes your bank account':
     'the partner bank, which opens, reviews and closes your bank account',
@@ -46,9 +46,9 @@ export const waitsForCopy: ReturnType<typeof defineCopy<typeof messages>> = defi
       'un socio de pagos, para poder vincular y verificar una cuenta bancaria',
     'a full check that this room shows your spending correctly': 'una comprobación completa de que esta sección muestra bien tus gastos',
     'business accounts: a business has no account of its own yet': 'cuentas de empresa: una empresa aún no tiene cuenta propia',
-    'scheduled transfers, which are switched off for now': 'las transferencias programadas, que por ahora están desactivadas',
-    'balances at a past date: a statement lists your lines but cannot yet show what you held on an earlier day':
-      'los saldos en una fecha pasada: un extracto lista tus movimientos, pero aún no puede mostrar lo que tenías un día anterior',
+    'scheduled transfers, which are switched off': 'las transferencias programadas, que están desactivadas',
+    'a record of past balances: a statement lists your lines and shows no balance at an earlier date':
+      'un registro de saldos pasados: un extracto lista tus movimientos y no muestra ningún saldo en una fecha anterior',
     'a payroll partner, so a salary can be paid into your account':
       'un socio de nóminas, para que se pueda ingresar un salario en tu cuenta',
     'the partner bank, which opens, reviews and closes your bank account': 'el banco socio, que abre, revisa y cierra tu cuenta bancaria',
@@ -74,9 +74,9 @@ export const waitsForCopy: ReturnType<typeof defineCopy<typeof messages>> = defi
       'une vérification complète que cet espace affiche correctement vos dépenses',
     'business accounts: a business has no account of its own yet':
       'les comptes d’entreprise : une entreprise n’a pas encore de compte à elle',
-    'scheduled transfers, which are switched off for now': 'les virements programmés, qui sont désactivés pour l’instant',
-    'balances at a past date: a statement lists your lines but cannot yet show what you held on an earlier day':
-      'les soldes à une date passée : un relevé liste vos lignes, mais ne peut pas encore montrer ce que vous déteniez un jour antérieur',
+    'scheduled transfers, which are switched off': 'les virements programmés, qui sont désactivés',
+    'a record of past balances: a statement lists your lines and shows no balance at an earlier date':
+      'un registre des soldes passés : un relevé liste vos lignes et n’affiche aucun solde à une date antérieure',
     'a payroll partner, so a salary can be paid into your account':
       'un partenaire de paie, pour qu’un salaire puisse être versé sur votre compte',
     'the partner bank, which opens, reviews and closes your bank account':
