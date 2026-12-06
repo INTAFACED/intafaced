@@ -33,7 +33,7 @@ import {
   type DeviceApproval,
   type DeviceSigningState,
 } from '@intafaced/contracts/device-signature';
-import { liveDeviceKeyOfSession, type LiveDeviceKey } from './live-device-key.js';
+import { liveDeviceKeyOfSession, namesDeviceKey, type LiveDeviceKey } from './live-device-key.js';
 import { verifyHybrid } from './hybrid-signature.js';
 import { newApprovalIds } from './action-approval-store.js';
 import { AuthError, type AuthService } from './auth-service.js';
@@ -286,7 +286,7 @@ export class CustomerStepUpService {
   /** Both halves of this device's signature over this step-up's exact payload, by this device's own key. */
   private assertDeviceSigned(key: LiveDeviceKey, row: CustomerStepUpRow, approval: DeviceApproval | undefined): void {
     if (!approval) refuse('step_up.device_signature_required');
-    if (approval.keyId.toLowerCase() !== key.id.toLowerCase()) refuse('step_up.device_signature_invalid');
+    if (!namesDeviceKey(key, approval.keyId)) refuse('step_up.device_signature_invalid');
     const message = deviceApprovalMessage({
       keyId: key.id,
       challengeId: row.challengeId,

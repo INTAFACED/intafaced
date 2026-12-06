@@ -1868,73 +1868,6 @@ export function clearedLines(cleared) {
   return ['', '### Checked and cleared', '', ...cleared.map((c) => `  * ${String(c).replace(/\s+/g, ' ')}`)];
 }
 
-/** The first line of the comment that carries a review's notes to its pull request (#9357). */
-export const NOTES_MARK = '<!-- ci-review-notes -->';
-
-/** A review's non-blocking notes: each finding that starts `note:`, as the reviewer wrote it. */
-export const notesOf = (findings) => (findings ?? []).filter((f) => typeof f === 'string' && /^note:/i.test(f.trim()));
-
-/**
- * The comment that carries a head's notes to its pull request (#9357): a note written only into the run's summary
- * reached nobody once the review PASSed, so the problems it named merged (#8823's, #8712's and #8940's notes, now
- * #9352 to #9355). One per pull request, edited for each new head: a new comment wakes the builder's watch and an edit
- * does not (project-state#4480). The builder fixes a note only if it is a real defect in this change and answers none
- * (AGENTS.md, How work flows 5). A mention in a note is broken, so it notifies nobody.
- */
-export function notesComment({ head, notes, run }) {
-  const quiet = (n) =>
-    String(n)
-      .replace(/\s+/g, ' ')
-      .replace(/@(?=[A-Za-z0-9])/g, '@\u200b');
-  return [
-    NOTES_MARK,
-    `**CI review notes on ${head}**: not blocking, not read by any check, and this comment is edited for each new head. Fix a note only if it is a real defect in this change, and answer none (AGENTS.md, How work flows 5): each push runs the journeys again, about 40 minutes. Anything else a note names, product or polish, gets its own \`bug\` issue.`,
-    '',
-    ...notes.map((n) => `- ${quiet(n)}`),
-    ...(run ? ['', `From the CI review run ${run}.`] : []),
-  ].join('\n');
-}
-
-/**
- * Put a head's notes on pull request `pr`: edit the workflow's own notes comment if it has one, else post it. Nothing
- * when that comment already carries this head (a re-run) or the pull request has moved to a newer head (an old head's
- * late run must not overwrite the new head's notes). `gh(args, input)` runs the gh CLI and returns its stdout.
- */
-export function putNotes(gh, { repo, pr, head, notes, run }) {
-  const now = gh(['api', `repos/${repo}/pulls/${pr}`, '--jq', '.head.sha']).trim();
-  if (now && now !== head) return `#${pr} has moved on to ${now}: the notes on ${head} are not posted`;
-  const listed = gh([
-    'api',
-    '--paginate',
-    `repos/${repo}/issues/${pr}/comments`,
-    '--jq',
-    '.[] | select(.user.type == "Bot") | {id, body} | @json',
-  ]);
-  const mine = listed
-    .split('\n')
-    .filter(Boolean)
-    .map((l) => JSON.parse(l))
-    .filter((c) => String(c.body).startsWith(NOTES_MARK));
-  const last = mine.at(-1);
-  if (last && last.body.includes(`**CI review notes on ${head}**`)) return `notes on ${head} are already on #${pr}`;
-  const body = JSON.stringify({ body: notesComment({ head, notes, run }) });
-  if (last) {
-    gh(['api', '-X', 'PATCH', `repos/${repo}/issues/comments/${last.id}`, '--input', '-'], body);
-    return `edited the notes comment on #${pr} with ${notes.length} note(s) on ${head}`;
-  }
-  gh(['api', '-X', 'POST', `repos/${repo}/issues/${pr}/comments`, '--input', '-'], body);
-  return `posted ${notes.length} note(s) on #${pr}`;
-}
-
-/** The notes job: put the review's notes (env NOTES, a JSON list) on pull request PR_NUMBER, in its one notes comment. */
-function cmdNotes() {
-  const { REPO, PR_NUMBER, HEAD_SHA, RUN_URL } = process.env;
-  const notes = notesOf(JSON.parse(process.env.NOTES || '[]'));
-  if (notes.length === 0) return console.log('no notes on this head: nothing to post');
-  const gh = (args, input) => execFileSync('gh', args, { encoding: 'utf8', input, maxBuffer: 64 * 1024 * 1024 });
-  console.log(putNotes(gh, { repo: REPO, pr: PR_NUMBER, head: HEAD_SHA, notes, run: RUN_URL }));
-}
-
 /** The FAILs in a row at which the judge says to stop fixing (pstack principle-attack-the-premise: two fixes failed). */
 export const PREMISE_AT = 3;
 
@@ -2044,11 +1977,10 @@ async function cmdJudge(dir) {
       console.log(`::warning::could not count this branch's FAILs in a row: ${e.message}`);
     }
   lines.push(...premise);
+  // The notes, too, stay in this summary and the log: a pull request comment, even an edited one, wakes the builder's
+  // watch (project-state#4480).
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
   console.log(lines.join('\n'));
-  // The notes leave the run for the notes job, which posts them on the pull request (#9357). One JSON line.
-  const notes = notesOf(v.findings);
-  if (notes.length && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `notes=${JSON.stringify(notes)}\n`);
   if (v.verdict !== 'PASS') {
     // The classes only: no finding's text, so nothing in it can change how the census reads this run (its classOf).
     console.error(`::error title=${CLASSES_TITLE}::${findingClasses(v.findings).join(' ') || 'other'}`);
@@ -2097,8 +2029,7 @@ async function main() {
   if (cmd === 'read') return cmdRead(dir);
   if (cmd === 'judge') return cmdJudge(dir);
   if (cmd === 'premise') return cmdPremise(dir, process.argv[4]);
-  if (cmd === 'notes') return cmdNotes();
-  console.error('usage: ci-review.mjs index|diff|read|judge <dir> | premise <pr> [head] | notes');
+  console.error('usage: ci-review.mjs index|diff|read|judge <dir> | premise <pr> [head]');
   process.exit(2);
 }
 

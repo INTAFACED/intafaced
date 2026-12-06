@@ -423,10 +423,12 @@ jobs:
         with:
           fetch-depth: 2 # the merge commit and main, its first parent: the base
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # Node with no pnpm cache: a run that finds no bug installs nothing, and setup-node's post step fails a run whose
+      # pnpm store was never made (#13603). The cache comes with the install, in the setup-node below.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
+          package-manager-cache: false
       # The `bug` issue it fixes: `Fixes #N` in its body, its claim branch fix/<n> or fix/<n>-<words>, an issue GitHub
       # links to it as closing, or one a pull request it names closes (bug-test-base.mjs --which).
       - name: Which bug this fixes (rules from main)
@@ -445,6 +447,11 @@ jobs:
           fi
           echo "script=$script" >> "$GITHUB_OUTPUT"
           node "$script" --which
+      - if: steps.bug.outputs.issue != ''
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
       - if: steps.bug.outputs.issue != ''
         run: pnpm install --frozen-lockfile
       - if: steps.bug.outputs.issue != ''
@@ -1207,6 +1214,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Require needed jobs
         id: needed
+        # On a pull request this only repeats a red job of this run, which is the builder's wake already, and merge-seal.yml
+        # judges the same jobs (ci-jobs-seal.mjs), so it never turns `CI jobs` red (project-state#4480). A merge queue's
+        # commit is judged here alone.
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
         env:
           FULL: ${{ needs.changes.outputs.full }}
           AFFECTED: ${{ needs.changes.outputs.affected }}

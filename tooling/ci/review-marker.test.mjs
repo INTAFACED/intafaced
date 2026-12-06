@@ -2,7 +2,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  JUDGE_CHECK,
   REVIEW_BASE,
+  REVIEW_CHECK,
+  awaitReview,
+  failOnly,
+  requiredChecks,
   REVIEW_WORKFLOW,
   STATUS_CONTEXT,
   groupPulls,
@@ -159,4 +164,73 @@ test('a draft missing its review is told to go ready, never to re-run a review t
   assert.match(draft, /is a draft and the CI review skips drafts/);
   assert.match(draft, /run `gh pr ready 12`/);
   assert.doesNotMatch(draft, /re-run/);
+});
+
+// ---- The merge bar: no CI review FAIL holds any change (project-state decision PR #4482) ----------------------------
+
+/** awaitReview with each part's verdicts in turn (`seq[label]`, the last repeating) and no real waiting. */
+async function bar(needs, seq, { polls = 5 } = {}) {
+  const seen = new Map();
+  let t = 0;
+  const look = async (check) => {
+    const i = seen.get(check.label) ?? 0;
+    seen.set(check.label, i + 1);
+    const list = seq[check.label] ?? [{ ok: false, state: 'none', why: 'no run' }];
+    return list[Math.min(i, list.length - 1)];
+  };
+  return awaitReview({
+    needs,
+    look,
+    deadline: polls * 10,
+    pollMs: 10,
+    now: () => t,
+    sleep: async (ms) => {
+      t += ms;
+    },
+    log: () => {},
+  });
+}
+const PASS = { ok: true, state: 'pass', why: 'passed' };
+const FAIL = { ok: false, state: 'fail', why: 'the CI review found blocking findings' };
+const RUNNING = { ok: false, state: 'pending', why: 'still running' };
+const NONE = { ok: false, state: 'none', why: 'no run' };
+const DOWN = { ok: false, state: 'none', why: 'the judge was down in run 1 attempt 1, so x has no CI review verdict yet' };
+const labels = (r) => r.holding.map((h) => h.check.label).sort();
+
+test('the merge bar: a CI review FAIL holds a product change that needs no PASS; no FAIL seals it', async () => {
+  const product = requiredChecks(['services/svc-pay/src/a.ts']);
+  assert.deepEqual(product, [], 'a product change needs no PASS, as before');
+  assert.deepEqual(failOnly(product), [REVIEW_CHECK, JUDGE_CHECK]);
+  // Planted: the review FAILed on this head. Before this change the seal returned at once and the merge opened.
+  assert.deepEqual(labels(await bar(product, { 'CI review': [FAIL] })), ['CI review']);
+  assert.deepEqual(labels(await bar(product, { 'test judge': [FAIL] })), ['test judge']);
+  // Still running: it waits, and holds if the review has not finished by the deadline; a FAIL at the end still holds.
+  assert.deepEqual(labels(await bar(product, { 'CI review': [RUNNING] })), ['CI review']);
+  assert.deepEqual(labels(await bar(product, { 'CI review': [RUNNING, RUNNING, FAIL] })), ['CI review']);
+  // No FAIL: a PASS, no review run, or the judge down (OWNER 302: it merges on its tests and journeys) seals it.
+  assert.deepEqual(labels(await bar(product, { 'CI review': [PASS], 'test judge': [NONE] })), []);
+  assert.deepEqual(labels(await bar(product, {})), []);
+  assert.deepEqual(labels(await bar(product, { 'CI review': [DOWN], 'test judge': [DOWN] })), []);
+  assert.deepEqual(labels(await bar(product, { 'CI review': [RUNNING, PASS] })), []);
+});
+
+test('the merge bar keeps every PASS a change needed: gate files and journey tests', async () => {
+  const gate = requiredChecks(['tooling/ci/journey-seal.mjs']);
+  assert.deepEqual(
+    gate.map((n) => n.check),
+    [REVIEW_CHECK],
+  );
+  assert.deepEqual(labels(await bar(gate, { 'CI review': [NONE] })), ['CI review'], 'no PASS: held, as before');
+  assert.deepEqual(labels(await bar(gate, { 'CI review': [DOWN] })), ['CI review'], 'judge down: held, as before');
+  assert.deepEqual(labels(await bar(gate, { 'CI review': [PASS] })), []);
+  // Its Test verdict needs no PASS, but a FAIL there now holds it too.
+  assert.deepEqual(labels(await bar(gate, { 'CI review': [PASS], 'test judge': [FAIL] })), ['test judge']);
+  const tests = requiredChecks(['apps/customer/tests/real-app/J-bank-13.pw.mjs']);
+  assert.ok(
+    tests.some((n) => n.check === JUDGE_CHECK),
+    'a journey test needs the test judge PASS, as before',
+  );
+  assert.ok(labels(await bar(tests, { 'test judge': [NONE] })).includes('test judge'));
+  // A test-only change's review FAIL held nothing before this; now it holds.
+  assert.deepEqual(labels(await bar(tests, { 'test judge': [PASS], 'CI review': [FAIL] })), ['CI review']);
 });
