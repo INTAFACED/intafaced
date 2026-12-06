@@ -6,7 +6,7 @@ import { founderPagesOf } from './admin.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { EDGE, ORIGIN, api, fund, journeyState, signOutBrowser, signUpInBrowser, stepState, toUnits, tool } from './stack.mjs';
+import { EDGE, ORIGIN, api, bestPrices, fund, journeyState, signOutBrowser, signUpInBrowser, stepState, toUnits, tool } from './stack.mjs';
 import { agePast } from './test-age.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
 import { CHAIN_ID, TOKEN_USD, fundOnTestChain, testChain } from './dex.mjs';
@@ -18,6 +18,7 @@ import { chainUsd, mineBlocks } from './chain-node.mjs';
 import { sumDecimal } from './reward-funds.mjs';
 import { ownerDoor } from './venue-room.mjs';
 import { testPasskey } from './p2p.mjs';
+import { REQUOTE_WAIT_MS } from './book-wait.mjs';
 
 // J-campaigns-03, in the running app (docs/roadmap/journeys.json): see what I have earned, what is on hold, and why.
 // One test per step, titled "J-campaigns-03 #<n>", run in order. The launch money model (OWNER 226, OWNER 288): a reward
@@ -108,8 +109,12 @@ async function verifyAs(page, who, level) {
 const mine = (who) => call(who, 'GET', 'rewards.mine', {});
 const progressOf = (who, campaignId) => call(who, 'GET', 'tasks.progress', { campaignId });
 
-/** One TEST market buy on the real book, through the customer's own API: it fills against the market maker. */
+/**
+ * One TEST market buy on the real book, through the customer's own API: it fills against the market maker. #3's posting
+ * freeze leaves BTC/USDT with no ask until the maker's next turn on it, so the buy waits for an ask first.
+ */
 async function buy(who) {
+  await bestPrices(SYMBOL, 1, REQUOTE_WAIT_MS);
   const res = await (
     await api(who)
   ).post('/api/v1/orders', {
@@ -376,8 +381,7 @@ test(`${J} #1 opens /uc/promotion with no activity: an honest empty state, no in
   const me = person(`jc03me${tag}`.slice(0, 20));
   await signUpInBrowser(page, me);
   await signOutBrowser(page.context());
-  // Basic is what trading and the claims need; the withdraw form #5 opens needs Full.
-  await verifyAs(page, me, 'Basic');
+  // Full is what the withdraw form #5 opens needs; trading and the claims need less.
   await verifyAs(page, me, 'Full');
   expect(fund(me.email, 'USDT', '500').tx).toBeTruthy();
   // Starts: a wallet connected. The person's own TEST wallet (a key kept in this run's state, holding nothing real).

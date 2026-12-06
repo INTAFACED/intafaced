@@ -20,6 +20,16 @@ const isAlgoRoom = (path: string) => /^\/quant(?:[/?#]|$)/.test(path);
 export type LegacyArea = 'money' | 'trade' | 'pay' | 'more' | 'person';
 
 /**
+ * The personal banking rooms: `/bank` and everything under it but business banking and ramps. They draw on the kit's
+ * parts and their own element defaults on its roles (`features/money/bank-room.css`), not the old element sheet.
+ */
+export function isBankRoom(path: string): boolean {
+  const pathname = path.split(/[?#]/)[0] ?? path;
+  if (pathname !== '/bank' && !pathname.startsWith('/bank/')) return false;
+  return !/^\/bank\/(?:business|ramps)(?:\/|$)/.test(pathname);
+}
+
+/**
  * Every Support room (`/support` and under it) draws only with the desk's kit parts too, with its own element defaults
  * in features/more/support-room.css, so it sits outside the old element sheet as well.
  */
@@ -49,7 +59,19 @@ export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
   const bare = path.split('?')[0] ?? path;
   const desk = area === 'person' || findRoom(bare)?.kit === true || (area === 'more' && isSupport(bare));
   return (
-    <div className={isAlgoRoom(path) ? 'desk-room algo-room' : desk ? 'desk-room' : area === 'pay' ? 'if-business' : 'legacy-room'}>
+    <div
+      className={
+        isAlgoRoom(path)
+          ? 'desk-room algo-room'
+          : desk
+            ? 'desk-room'
+            : area === 'money' && isBankRoom(path)
+              ? 'bank-room'
+              : area === 'pay'
+                ? 'if-business'
+                : 'legacy-room'
+      }
+    >
       <Suspense fallback={<RoomLoading label={t('Opening room')} />}>{view}</Suspense>
     </div>
   );

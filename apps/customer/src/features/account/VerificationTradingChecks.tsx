@@ -34,7 +34,7 @@ export function VerificationTradingChecks({
   levelHeld = false,
 }: {
   disabled: boolean;
-  onDone: () => void;
+  onDone: (state: 'cleared' | 'held') => void;
   /**
    * Whether the account already holds a verification level (any level above none), read from `kyc.status`; `null` while
    * that read is in flight. A held level already covers trading, and identity refuses the checks with `kyc.level_held`,
@@ -82,7 +82,7 @@ export function VerificationTradingChecks({
     setBusy(false);
     if (!answer.ok) return setRefused({ code: answer.code ?? null, failure: answer });
     reload();
-    onDone();
+    onDone(answer.data.state);
   }
 
   if (view.state !== 'not_run')
