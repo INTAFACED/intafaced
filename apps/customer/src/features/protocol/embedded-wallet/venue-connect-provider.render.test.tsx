@@ -120,8 +120,8 @@ describe('Connect to the venue signs where the wallet just made is kept (#13855)
     root = createRoot(host);
     const mounted = root;
     await act(async () => mounted.render(<EmbeddedWalletRoom />));
-    await vi.waitFor(() => expect(button('Create my wallet')).toBeDefined());
-    await act(async () => button('Create my wallet')!.click());
+    await vi.waitFor(() => expect(button('Create with a passkey')).toBeDefined());
+    await act(async () => button('Create with a passkey')!.click());
     await vi.waitFor(() => expect(button('Connect to the venue')?.disabled).toBe(false));
     await act(async () => button('Connect to the venue')!.click());
     await vi.waitFor(() => expect(signedAt.providers).toEqual(['test']));

@@ -74,7 +74,7 @@ export function BuilderFeeAmount({ preview: p }: { preview: BuilderFeePreview })
 /**
  * The Review sheet of one order, every line the venue's: what it locks, its fee and our builder fee as separate lines,
  * the fee role, the time in force and the client id held for retry, the builder-fee approval when the wallet has not
- * signed one (signed here, before the order), and, on a perpetual, `extra` (margin, liquidation, total). Confirm signs
+ * signed one (signed here, or on Confirm, before the order), and, on a perpetual, `extra` (margin, liquidation, total). Confirm signs
  * and sends; a second press while it runs is the same action.
  */
 export function ReviewDialog({
@@ -131,8 +131,8 @@ export function ReviewDialog({
   const [busy, setBusy] = useState(false);
   const feeBps = requiredBps ?? '';
 
-  async function approve() {
-    if (!status.builder || !requiredBps || busy) return;
+  async function approve(): Promise<boolean> {
+    if (!status.builder || !requiredBps || busy) return false;
     setBusy(true);
     const answer = await run(
       { kind: 'approve_builder_fee', builder: status.builder.address, maxFeeBps: requiredBps },
@@ -141,6 +141,12 @@ export function ReviewDialog({
     setBusy(false);
     setApproving(answer);
     account.reload();
+    return answer.kind === 'outcome' && answer.outcome.accepted;
+  }
+
+  /** Confirming an order whose fee the wallet has not approved asks for that first; declined, no order is sent. */
+  async function confirm() {
+    if (approved === true || (approved === false && (await approve()))) onConfirm();
   }
 
   const actions = (
@@ -156,9 +162,12 @@ export function ReviewDialog({
         <Button
           tone="primary"
           disabled={
-            approved !== true || confirmDisabled || (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed')
+            approved === null ||
+            busy ||
+            confirmDisabled ||
+            (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed')
           }
-          onClick={onConfirm}
+          onClick={() => void confirm()}
           data-lit-ring={ring ?? undefined}
           onAnimationEnd={(e) => {
             if (e.animationName === 'lit-ring-clear') onRingEnd?.();
@@ -170,6 +179,9 @@ export function ReviewDialog({
           {t('Close review')}
         </Button>
       </div>
+      {result?.kind === 'outcome' && result.outcome.accepted && result.outcome.order?.status !== 'canceled' ? (
+        <p role="status">{t('Order placed')}</p>
+      ) : null}
       <OutcomeLine result={result} owner={owner} />
     </>
   );
