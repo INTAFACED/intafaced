@@ -4,7 +4,7 @@ import { Skeleton } from '@intafaced/ui/lit/templates';
 import { useVenueMarketStates, useVenueTickers } from '../../../data';
 import { isVerifyFirst } from '../../../shared/api';
 import '../desk/venue-widgets.css';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Field, Radio } from '@intafaced/ui/lit';
 import { parseAmount } from '../../../shared/money';
 import type { VenueMode } from '../../../features/trade/use-venue-mode';
 import { publicMarkets, UnverifiedContext } from '../../../features/trade/venue/public-reads';
@@ -351,15 +351,13 @@ export function MarketMarginStep({ market, owner, run, test }: { market: VenueMa
         </div>
       </dl>
       <AsOfLine of={read.data} />
-      <label className="lt-field">
-        <span>{t('Market margin amount', { asset: rule.collateralAsset })}</span>
-        <input
-          inputMode="decimal"
-          aria-label={t('Market margin amount', { asset: rule.collateralAsset })}
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-        />
-      </label>
+      <Field
+        label={t('Market margin amount', { asset: rule.collateralAsset })}
+        aria-label={t('Market margin amount', { asset: rule.collateralAsset })}
+        inputMode="decimal"
+        value={amount}
+        onChange={(e) => setAmount(e.target.value)}
+      />
       <Button tone="secondary" onClick={() => void move('into_market')}>
         {t('Market margin in')}
       </Button>
@@ -434,20 +432,12 @@ export function MarginStep({
         {MODES.map((m) => {
           const offered = market.marginModes.includes(m);
           return (
-            <label key={m} className="lt-field" data-mode={m} data-offered={offered ? 'true' : 'false'}>
-              <input
-                type="radio"
-                name={`mode-${market.symbol}`}
-                value={m}
-                checked={mode === m}
-                disabled={!offered}
-                onChange={() => setMode(m)}
-              />
-              <span>
+            <div key={m} data-mode={m} data-offered={offered ? 'true' : 'false'}>
+              <Radio name={`mode-${market.symbol}`} value={m} checked={mode === m} disabled={!offered} onSelect={() => setMode(m)}>
                 {t(`mode_${m}`)}
                 {offered ? '' : ` · ${v('Not offered')}`}
-              </span>
-            </label>
+              </Radio>
+            </div>
           );
         })}
       </div>
@@ -458,10 +448,13 @@ export function MarginStep({
             ? t('Leverage not set')
             : ''}
       </p>
-      <label className="lt-field">
-        <span>{t('Leverage x')}</span>
-        <input inputMode="numeric" aria-label={t('Leverage x')} value={times} onChange={(e) => setTimes(e.target.value)} />
-      </label>
+      <Field
+        label={t('Leverage x')}
+        aria-label={t('Leverage x')}
+        inputMode="numeric"
+        value={times}
+        onChange={(e) => setTimes(e.target.value)}
+      />
       <p className="lt-hint" data-line="cap" data-testid="venue-leverage-cap">
         {cap === null
           ? t('Leverage cap none', { symbol: market.symbol })

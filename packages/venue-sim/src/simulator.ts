@@ -815,6 +815,15 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     this.venue = on ? { ...rest, amendsInPlace: true } : rest;
   }
   /**
+   * TEST: whether the descriptor declares a stop or target moved in place (`movesTriggersInPlace`, on by default), so a
+   * journey can drive the branch Hyperliquid's venue takes, where none is (J-derivatives-32). A door reads it
+   * when it connects.
+   */
+  declareMovesTriggersInPlace(on: boolean): void {
+    const { movesTriggersInPlace: _dropped, ...rest } = this.venue;
+    this.venue = on ? { ...rest, movesTriggersInPlace: true } : rest;
+  }
+  /**
    * TEST: how many cancels the descriptor declares it takes in one signed action (`cancelsPerAction`); `null` declares
    * none, so a cancel goes one per signature. A door reads it when it connects (J-cex-spot-05 #5, #6).
    */
@@ -993,6 +1002,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       proofLevel: 'simulator',
       figureStaleAfterMs: TEST_VENUE_FIGURE_STALE_AFTER_MS,
       agentValidityMaxMs: TEST_VENUE_AGENT_VALIDITY_MAX_MS,
+      namedAgentsOnMain: MAX_NAMED_AGENTS_MAIN,
       // An agent approved on a sub-account is live only in that account's state (`agentLive`), so it trades nothing else.
       agentPermissionReach: 'own_account_only',
       // As the venue it stands for: one net position per contract (no hedge mode), unless this TEST venue declares more.
@@ -1001,8 +1011,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       ...(options.ordersPerAction !== undefined ? { ordersPerAction: options.ordersPerAction } : {}),
       ...(options.amendsInPlace ? { amendsInPlace: true } : {}),
       ...(options.replacesCarryBuilderFee === false ? { replacesCarryBuilderFee: false } : {}),
-      // The TEST venue moves a resting trigger order's price in place (J-derivatives-32); Hyperliquid's adapter does not
-      // offer it, as its modify carries no builder fee (venue-hyperliquid not-offered.ts).
+      // The TEST venue moves a resting trigger order's price in place (J-derivatives-32) unless switched off
+      // (`declareMovesTriggersInPlace`); Hyperliquid's adapter does not offer it, as its modify carries no builder fee
+      // (venue-hyperliquid not-offered.ts).
       movesTriggersInPlace: true,
       ...(options.cancelsPerAction !== undefined ? { cancelsPerAction: options.cancelsPerAction } : {}),
       ...(options.scheduledCancelMinLeadMs !== undefined ? { scheduledCancel: { minLeadMs: options.scheduledCancelMinLeadMs } } : {}),
@@ -2292,6 +2303,12 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         return;
       }
       case 'move_trigger': {
+        if (!this.venue.movesTriggersInPlace)
+          refuse(
+            this.venue.id,
+            'not_offered',
+            `${this.venue.displayName} does not move a stop or target in place: cancel and place it again`,
+          );
         // Moved in place: a waiting trigger order of this account, to a trigger on the tick that does not fire at once.
         const resting = this.restingOrder(state, intent.symbol, intent.venueClientOrderId);
         const trigger = resting.order.trigger;

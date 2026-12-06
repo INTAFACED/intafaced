@@ -1229,8 +1229,7 @@ import {
   IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
   IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
   IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING,
-  IDENTITY_AUTH_SIGN_UP_START,
-  IDENTITY_AUTH_SIGN_UP_RESEND,
+  IDENTITY_AUTH_SIGN_UP_FINISH,
   IDENTITY_AUTH_OAUTH_START,
   IDENTITY_AUTH_SUB_ACCOUNT_SESSION,
   IDENTITY_AUTH_OWNER_PROOF_OPTIONS,
@@ -1247,7 +1246,6 @@ import {
   IDENTITY_AUTH_STEP_UP,
   IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
   IDENTITY_AUTH_STEP_UP_PAY,
-  IDENTITY_AUTH_SIGN_UP_CONFIRM,
 } from './identity-auth-procedures.js';
 
 import { IDENTITY_BIND_API_KEY_IP_ALLOWLIST } from './identity-bind-api-key-ip-allowlist-procedures.js';
@@ -2841,6 +2839,8 @@ import {
   TRADE_OPTIONS_PAPER_POSITIONS,
 } from './trade-options-procedures.js';
 
+import { TRADE_OPTIONS_DAY_VOLUME } from './trade-options-volume-procedures.js';
+
 import {
   TRADE_OTC_MAKERS_LIST,
   TRADE_OTC_ACCEPT,
@@ -4169,8 +4169,7 @@ const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
   IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
   IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING,
-  IDENTITY_AUTH_SIGN_UP_START,
-  IDENTITY_AUTH_SIGN_UP_RESEND,
+  IDENTITY_AUTH_SIGN_UP_FINISH,
   IDENTITY_AUTH_OAUTH_START,
   IDENTITY_AUTH_SUB_ACCOUNT_SESSION,
   IDENTITY_AUTH_OWNER_PROOF_OPTIONS,
@@ -4187,7 +4186,6 @@ const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   IDENTITY_AUTH_STEP_UP,
   IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
   IDENTITY_AUTH_STEP_UP_PAY,
-  IDENTITY_AUTH_SIGN_UP_CONFIRM,
 ];
 
 const part_identity_bind_api_key_ip_allowlist_procedures: readonly ProcedureRecord[] = [IDENTITY_BIND_API_KEY_IP_ALLOWLIST];
@@ -5842,6 +5840,8 @@ const part_trade_options_procedures: readonly ProcedureRecord[] = [
   TRADE_OPTIONS_PAPER_POSITIONS,
 ];
 
+const part_trade_options_volume_procedures: readonly ProcedureRecord[] = [TRADE_OPTIONS_DAY_VOLUME];
+
 const part_trade_otc_procedures: readonly ProcedureRecord[] = [
   TRADE_OTC_MAKERS_LIST,
   TRADE_OTC_ACCEPT,
@@ -6277,6 +6277,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_headlines_procedures,
   ...part_trade_journal_procedures,
   ...part_trade_options_procedures,
+  ...part_trade_options_volume_procedures,
   ...part_trade_otc_procedures,
   ...part_trade_profit_lock_procedures,
   ...part_trade_recurring_procedures,

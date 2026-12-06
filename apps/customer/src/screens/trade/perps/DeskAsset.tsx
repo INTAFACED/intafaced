@@ -27,6 +27,7 @@ import { useDeskPlace } from './places';
 import { WhosTrading } from './WhosTrading';
 import { TRADE_COIN_FACTS } from '@intafaced/contracts/trade-coin-facts-procedures';
 import { TRADE_HEADLINES } from '@intafaced/contracts/trade-headlines-procedures';
+import { TRADE_OPTIONS_DAY_VOLUME } from '@intafaced/contracts/trade-options-volume-procedures';
 import { formatDateTime } from '@intafaced/i18n';
 import { useApi } from '../../../features/session';
 import { useResource } from '../../../shared/resource';
@@ -69,6 +70,7 @@ export function DeskAsset({ test, market, toTicket }: { test: boolean; market: V
   const span = spanOf(year);
   const moves = largestMoves(year);
   const funding = hourlyFunding(market);
+  const optionsToday = useOptionsToday(market.baseAsset);
   return (
     <div className="rd pd-own">
       <div className="scan-body">
@@ -137,6 +139,7 @@ export function DeskAsset({ test, market, toTicket }: { test: boolean; market: V
                 [t('Volume month'), inBaseAsset(averageVolume(year, 30))],
                 [t('Volume week'), inBaseAsset(averageVolume(year, 7))],
                 [t('Open interest'), inBaseAsset(market.openInterest?.known ? market.openInterest.value.size : null)],
+                [t('Options today'), optionsToday === 'none' ? t('Options none') : inBaseAsset(optionsToday)],
               ]}
             />
             <div className="scan-divider" />
@@ -276,6 +279,17 @@ function RecentHeadlines({ asset, name }: { asset: string; name: string | null }
       ) : null}
     </section>
   );
+}
+
+/**
+ * The coin's option contracts traded in the last 24 hours on the outside options market (the redesign's "Options today"),
+ * in the coin. `none`: that market lists no options on it; null: not read (yet, or the source refused), shown as unknown.
+ */
+function useOptionsToday(asset: string): string | 'none' | null {
+  const api = useApi();
+  const { resource } = useResource((signal) => api.call(TRADE_OPTIONS_DAY_VOLUME, { asset }, { signal }), `options-volume:${asset}`);
+  if (resource.status !== 'ready') return null;
+  return resource.data.status === 'known' ? resource.data.volume : 'none';
 }
 
 /** A headline's age as the redesign's badge shows it: "48m", "3h", "2d". */
