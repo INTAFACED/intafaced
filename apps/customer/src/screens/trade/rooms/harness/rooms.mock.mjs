@@ -225,6 +225,10 @@ export async function installMock(page, { room, now, optionsPolicy = 'paper', sc
   const bound = TEST_QUOTES.bound;
   const handlers = {
     'options.policy': () => trpcOk(state.optionsPolicy === 'live' ? testPolicyLive : testPolicyPaper),
+    // The paper options balance (svc-trade options.paperAccount): a TEST starting amount, nothing held yet.
+    'options.paperAccount': () =>
+      trpcOk({ asset: 'USDC', startBalance: '100000', cash: '100000', held: '0', buyingPower: '100000', paper: true }),
+    'options.paperPositions': () => trpcOk([]),
     'algo.policy': () => trpcOk(state.schedulerOn ? TEST_POLICY_ON : TEST_POLICY_OFF),
     'algo.createTwap': () => trpcOk(state.algos.get('TEST-algo-running').parent),
     'algo.get': ({ algoId }) => (state.algos.has(algoId) ? trpcOk(state.algos.get(algoId).parent) : trpcRefusal('trade.algo_not_found')),
