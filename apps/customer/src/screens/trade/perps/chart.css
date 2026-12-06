@@ -689,7 +689,7 @@
   flex-wrap: wrap;
   gap: 0.25rem 0.857142857rem;
   margin: 0;
-  font-size: 0.821428571rem;
+  font-size: var(--lit-type-label-size);
 }
 .pdc-figures > div {
   display: flex;
