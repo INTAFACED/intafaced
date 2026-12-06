@@ -41,6 +41,7 @@ import {
   keepsDraft,
   ReadBack,
   useVenueApi,
+  partialEnd,
   word,
   type ActionResult,
   type RunAction,
@@ -58,7 +59,8 @@ import { slippageLimit } from '../desk/venue-desk';
 import { VenueCancelMany, VenueEditOrder } from '../desk/VenueOrderChanges';
 import { VenueDeadMan } from '../desk/VenueDeadMan';
 import { spotVenueCopy } from '../desk/venue-copy';
-import { ProtectDialog, ReverseDialog } from './VenueProtect';
+import { LostStopWarning, ProtectDialog, ReverseDialog } from './VenueProtect';
+import { lostStop } from './lost-stop';
 import { venueProtectCopy } from './venue-protect-copy';
 import { VenueCalculator } from './VenueCalculator';
 import { BreakevenAnswer } from './BreakevenAnswer';
@@ -205,6 +207,7 @@ export function Blotter({
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const narrowed = usePanelMarket();
   const positions = onMarket(account.positions.data, narrowed?.symbol);
+  const shownOrders = onMarket(account.openOrders.data, narrowed?.symbol);
   const v = venueCopy.useCopy().t;
   const headKeys = usePanelKeys();
   const venuesKey = desk.allVenues ? (
@@ -264,6 +267,7 @@ export function Blotter({
           ordersPerAction={status.ordersPerAction ?? 1}
           closeSlippageBps={status.closeSlippageBps ?? null}
           onDone={account.reload}
+          fills={account.fills.data?.value ?? null}
           onBreakeven={onBreakeven}
           breakevenBusy={breakevenBusy}
           breakevenNote={breakevenNote}
@@ -272,7 +276,7 @@ export function Blotter({
       ) : tab === 'orders' ? (
         <>
           <OrdersTable
-            orders={onMarket(account.openOrders.data, narrowed?.symbol)}
+            orders={shownOrders}
             test={status.test}
             hidden={hideBalances}
             tagOf={tagOf}
@@ -316,7 +320,7 @@ export function Blotter({
             run={run}
             spotOnly={false}
             labelOf={tagOf}
-            selected={open.filter((o) => o.venueClientOrderId && selected.has(o.venueClientOrderId))}
+            selected={(shownOrders?.value ?? []).filter((o) => o.venueClientOrderId && selected.has(o.venueClientOrderId))}
             onDone={() => {
               setSelected(new Set());
               account.reload();
@@ -357,6 +361,7 @@ function PositionsTable({
   ordersPerAction,
   closeSlippageBps,
   onDone,
+  fills,
   onBreakeven,
   breakevenBusy,
   breakevenNote,
@@ -375,6 +380,8 @@ function PositionsTable({
   /** The owner's close tolerance (status `closeSlippageBps`): null is blank, and svc-trade refuses every close. */
   closeSlippageBps: number | null;
   onDone: () => void;
+  /** The account's fills: when each open position began, so a stop it lost is told from an earlier one's. */
+  fills: readonly VenueFill[] | null;
   onBreakeven: (symbol: string) => void;
   breakevenBusy: boolean;
   breakevenNote: (symbol: string) => BreakevenNote | null;
@@ -387,6 +394,9 @@ function PositionsTable({
   const p = venueProtectCopy.useCopy().t;
   const x = exitLinesCopy.useCopy().t;
   const rows = positions?.value ?? [];
+  const venue = useVenueApi();
+  const exits = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
+  const lostOf = (row: VenuePosition) => lostStop(row, exits.data?.protections ?? [], fills);
   // The open dialog, with the position as it was when it was opened: it stays open when the position closes.
   const [open, setOpen] = useState<{ kind: 'protect' | 'reverse'; position: VenuePosition } | null>(null);
   const liveOf = (symbol: string) => rows.find((r) => r.symbol === symbol && parseAmount(r.size) > 0n) ?? null;
@@ -436,7 +446,21 @@ function PositionsTable({
   const money = (value: string | null) => shown(fmtPrice(value, '0.01'));
   const pct = (ratio: string | null) => shown(fmtPct(ratio));
   const deskColumns: Column<VenuePosition>[] = [
-    { key: 'market', label: v('Market'), cell: (row) => row.symbol },
+    {
+      key: 'market',
+      label: v('Market'),
+      cell: (row) => {
+        const lost = lostOf(row);
+        return lost ? (
+          <span className="lt-stack-tight">
+            {row.symbol}
+            <LostStopWarning stop={lost} testId="position-lost-stop" />
+          </span>
+        ) : (
+          row.symbol
+        );
+      },
+    },
     { key: 'side', label: v('Side'), cell: (row) => word(v, 'side', row.side), cellMarks: (row) => ({ 'data-side': row.side }) },
     {
       key: 'size',
@@ -456,14 +480,14 @@ function PositionsTable({
       key: 'mark',
       label: t('Mark'),
       align: 'end',
-      cell: (row) => row.markPrice,
+      cell: (row) => <MarketPrice value={row.markPrice} tick={tickOf(row.symbol)} />,
       cellMarks: () => ({ 'data-cell': 'mark' }),
     },
     {
       key: 'entry',
       label: t('Average price'),
       align: 'end',
-      cell: (row) => shown(row.entryPrice),
+      cell: (row) => <MarketPrice value={row.entryPrice} tick={tickOf(row.symbol)} hide={shown} />,
       cellMarks: () => ({ 'data-cell': 'entry' }),
     },
     {
@@ -499,7 +523,9 @@ function PositionsTable({
       key: 'liquidation',
       label: t('Liquidation price'),
       align: 'end',
-      cell: (row) => <Known value={row.liquidationPrice} render={shown} />,
+      cell: (row) => (
+        <Known value={row.liquidationPrice} render={(value) => <MarketPrice value={value} tick={tickOf(row.symbol)} hide={shown} />} />
+      ),
       cellMarks: () => ({ 'data-cell': 'liquidation' }),
     },
     { key: 'keys', label: '', cell: keysOf, cellMarks: () => ({ 'data-cell': 'keys' }) },
@@ -538,6 +564,7 @@ function PositionsTable({
           venueName={venueName}
           run={run}
           onClose={() => setOpen(null)}
+          fills={fills}
         />
       ) : null}
       {open && dialogMarket && open.kind === 'reverse' ? (
@@ -555,6 +582,16 @@ function PositionsTable({
       ) : null}
     </div>
   );
+}
+
+/**
+ * A price on a position's row at its market's own digits, the venue's exact figure on hover (J-derivatives-01 #9). `hide`
+ * is privacy mode's mask: while it masks, the exact figure is not on hover either.
+ */
+function MarketPrice({ value, tick, hide }: { value: string; tick: string | null; hide?: (text: string) => string }) {
+  const text = fmtPrice(value, tick);
+  const seen = hide ? hide(text) : text;
+  return <span title={seen === text ? value : undefined}>{seen}</span>;
 }
 
 /** The last trade the venue publishes for a contract; a dash where it publishes none (a perpetual's ticker has no last print). */
@@ -957,7 +994,10 @@ export function RecentOrders({
           {
             key: 'status',
             label: v('Status'),
-            cell: (r) => word(v, 'status', r.order.status),
+            cell: (r) => {
+              const part = partialEnd(r.order);
+              return part ? v('Status part filled', { unfilled: shown(displayAmount(part.unfilled)) }) : word(v, 'status', r.order.status);
+            },
             cellMarks: (r) => ({ 'data-cell': 'status', 'data-status': r.order.status }),
           },
           {
