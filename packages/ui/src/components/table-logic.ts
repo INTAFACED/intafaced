@@ -243,6 +243,18 @@ export function moveColumn(freeKeys: readonly string[], key: string, by: -1 | 1)
   return keys;
 }
 
+/**
+ * A free column dragged onto another: `key` taken out of the free order and put just before `target` (`after`: just after
+ * it); the whole order, as it is kept. A column dropped on itself, or a key or target the order lacks, leaves it as it is.
+ */
+export function placeColumn(freeKeys: readonly string[], key: string, target: string, after: boolean): string[] {
+  const keys = [...freeKeys];
+  if (key === target || !keys.includes(key) || !keys.includes(target)) return keys;
+  const rest = keys.filter((k) => k !== key);
+  rest.splice(rest.indexOf(target) + (after ? 1 : 0), 0, key);
+  return rest;
+}
+
 /** Whether a filter asks anything: an empty text, an empty choice or two blank bounds ask nothing. */
 export function filterAsks(filter: ColumnFilter): boolean {
   if ('has' in filter) return filter.has.trim() !== '';
