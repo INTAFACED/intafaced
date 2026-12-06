@@ -302,8 +302,6 @@ test(`${J} #3 asks the agent to place an order before any allowance or agent per
 test(`${J} #4 grants an allowance with the amount blank, then TEST 20 for a week: the blank grant names the field; the real one asks the wallet to sign the agent permission (a rejected signature grants nothing), then is listed with remaining amount and expiry`, async ({
   page,
 }) => {
-  // The venue holds the submit past svc-trade's 13 second wait, so this step runs longer than most.
-  test.setTimeout(150_000);
   const testWallet = await openAllowance(page);
   const id = await agentId(page);
   const form = allowanceForm(page);
@@ -446,6 +444,8 @@ test(`${J} #6 approves the preview: the order appears on the person's own venue 
 test(`${J} #7 revokes the allowance during a run: our copy of the agent key is dropped at once and the next admission refuses; an order already sent finishes or is read back from the venue by its client order id; the wallet is asked to sign the venue's revoke`, async ({
   page,
 }) => {
+  // The venue holds the submit past svc-trade's 13 second wait, so this step runs longer than most.
+  test.setTimeout(150_000);
   const testWallet = await openAllowance(page);
   const id = await agentId(page);
   const { agentAddress } = agents.run.read();
