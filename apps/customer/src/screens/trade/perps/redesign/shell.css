@@ -545,13 +545,12 @@
   margin-block-start: 0.142857143rem;
   padding: 0.142857143rem 1rem 0.714285714rem;
 }
+/* "Overview" as the redesign's options picture writes it (S02, issue 12921): 13px bold in the main text, not spaced capitals. */
 :where(.rd) .overview-title {
   margin: 0.428571429rem 0 0.285714286rem;
-  color: var(--muted);
-  font-size: var(--lit-type-caption-size);
-  font-weight: 600;
-  letter-spacing: 0.035714286rem;
-  text-transform: uppercase;
+  color: var(--text);
+  font-size: 0.928571429rem;
+  font-weight: 700;
 }
 :where(.rd) .overview-row {
   display: flex;
