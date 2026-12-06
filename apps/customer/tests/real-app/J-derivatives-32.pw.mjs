@@ -201,12 +201,32 @@ async function bringOnScale(price) {
     await expect.poll(async () => JSON.stringify(await scaleNow())).not.toBe(JSON.stringify({ lo, hi }));
   }
 }
+/**
+ * The handle's box once it stays put for a moment: just after the chart switches market, its bars and price scale are
+ * still arriving and the line moves with them, so a press at an earlier box lands where the line was.
+ */
+async function settledBox(handle) {
+  let last = null;
+  let box = null;
+  await expect
+    .poll(
+      async () => {
+        box = await handle.boundingBox();
+        const still = !!(box && last && Math.abs(box.x - last.x) < 0.5 && Math.abs(box.y - last.y) < 0.5);
+        last = box;
+        return still;
+      },
+      { timeout: 20_000, intervals: [300] },
+    )
+    .toBe(true);
+  return box;
+}
 /** Press a line's handle and drag it to the pixel of `price`, still held; answers a function that lets go. */
 async function holdAt(kind, price) {
   const handle = line(kind);
   // The lines are drawn once the chart reads prices back from its pixels (it has its bars).
   await expect(handle).toBeVisible({ timeout: 20_000 });
-  const box = await handle.boundingBox();
+  const box = await settledBox(handle);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2, await yOfPrice(price), { steps: 12 });

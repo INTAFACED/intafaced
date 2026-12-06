@@ -116,6 +116,7 @@ describe('TEST venue simulator: the TEST gold perpetual (J-derivatives-21)', () 
       'XRPY-PERP',
       'XCRB-PERP',
       'XCDK-PERP',
+      'XCST-PERP',
     ]);
     const xau = markets.find((m) => m.symbol === XAU)!;
     expect(xau).toMatchObject({
@@ -139,8 +140,8 @@ describe('TEST venue simulator: the TEST gold perpetual (J-derivatives-21)', () 
 
   it("seeds XAU-PERP's ladder around its own price, and BTC's around 60000 as before", async () => {
     const w = world();
-    // Five levels a side on each of the sixteen laddered TEST markets (BTC-USDC, BTC-PERP, ETH-PERP, XAU-PERP, XSTK-PERP, XSTD-PERP, XLIQ-PERP, XFND-PERP, XBIL-PERP, XCRS-PERP, XTGM-PERP, XJRL-PERP, XEXA-PERP, XEXB-PERP, XCRB-PERP, XCDK-PERP).
-    expect((await seedTestVenue(w.sim)).orders).toBe(160);
+    // Five levels a side on each of the seventeen laddered TEST markets (BTC-USDC, BTC-PERP, ETH-PERP, XAU-PERP, XSTK-PERP, XSTD-PERP, XLIQ-PERP, XFND-PERP, XBIL-PERP, XCRS-PERP, XTGM-PERP, XJRL-PERP, XEXA-PERP, XEXB-PERP, XCRB-PERP, XCDK-PERP, XCST-PERP).
+    expect((await seedTestVenue(w.sim)).orders).toBe(170);
     // The book is read through what a taker meets: a market buy of one lot fills at the best ask.
     w.sim.deposit(w.account, 'USDC', a('100000'), 'chain:gold:seed');
     await w.run(fiveX);

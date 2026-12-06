@@ -483,6 +483,62 @@ test("#11343: a head that carries an earlier commit's journeys run takes the ste
   assert.match(going.why, /46192749893 not finished/);
 });
 
+// project-state#4453: #13559's Proof read (run 47529623195) waited for journeys run 47529623311; at 14:58 UTC the
+// repository's hourly API budget was spent, every poll after failed with "API rate limit exceeded for installation", and
+// at 50 minutes the wait gave up before the reset: all 7 steps read picture NOT READ though the run held their pictures.
+test('#4453 planted: a poll stopped by a spent API budget holds the wait until the reset, then reads the pictures', async () => {
+  const HEAD_SHA = 'c'.repeat(40);
+  const picDir = tmp();
+  const now = Date.parse('2026-12-05T15:35:00Z');
+  const reset = Date.parse('2026-12-05T15:50:00Z') / 1000;
+  let spent = true;
+  const io = {
+    runsOn: async () => {
+      if (spent) {
+        const e = new Error(
+          `Command failed: gh api repos/INTAFACED/intafaced/actions/workflows/real-app-journeys.yml/runs?head_sha=${HEAD_SHA}&per_page=50`,
+        );
+        e.stderr =
+          'gh: API rate limit exceeded for installation. If you reach out to GitHub Support for help, please include the request ID D808';
+        throw e;
+      }
+      return [{ id: 47529623311, head_sha: HEAD_SHA, status: 'completed' }];
+    },
+    carried: async () => [],
+    deferred: async () => false,
+    fetch: async (run) => shards({ 'J-cex-spot-05 #1 sees': true }, { root: picDir, run: `${run.id}-1` }),
+    reset: async () => reset,
+  };
+  const { pollOnce, nextPoll } = stepPictures;
+  let v;
+  await assert.doesNotReject(async () => {
+    v = await pollOnce({ sha: HEAD_SHA, steps: ['J-cex-spot-05 #1'], picDir, io, state: {} });
+  }, 'a spent budget ended the poll as a failure, and the wait gave up at its own minutes');
+  assert.equal(v.over, false);
+  assert.equal(v.resetAt, reset);
+  assert.match(v.why, /budget is spent until 15:50 UTC/);
+  // The wait's own 50 minutes end at 15:35; the reset at 15:50 holds it, and the next poll is the first after the reset.
+  const held = nextPoll(now, v, now);
+  assert.ok(held.until >= reset * 1000, 'the wait ends before the reset');
+  assert.ok(held.sleep >= reset * 1000 - now, 'the next poll comes before the reset');
+  assert.deepEqual(
+    nextPoll(now, { over: false, why: 'journeys run 1 not finished' }, now),
+    { until: now, sleep: 60_000 },
+    'another wait is unchanged',
+  );
+  assert.equal(nextPoll(now, { over: false, resetAt: now / 1000 + 3 * 3600 }, now).until, now, 'a reset hours off holds nothing');
+  // After the reset the same poll fetches the run and the step has its picture.
+  spent = false;
+  const after = await pollOnce({ sha: HEAD_SHA, steps: ['J-cex-spot-05 #1'], picDir, io, state: {} });
+  assert.equal(after.over, true);
+  assert.equal(picturesIn(picDir).get('J-cex-spot-05#1').run, '47529623311');
+  // Any other failure still throws, as before.
+  io.runsOn = async () => {
+    throw new Error('HTTP 502');
+  };
+  await assert.rejects(pollOnce({ sha: HEAD_SHA, steps: ['J-cex-spot-05 #1'], picDir: tmp(), io, state: {} }), /502/);
+});
+
 test('#2693 review S5 planted: a picture that is a link, or that climbs out of its shard, is no picture', async () => {
   const { symlinkSync } = await import('node:fs');
   const root = shards({ 'J-x-01 #1 does': true, 'J-x-01 #2 sees': false, 'J-x-01 #3 climbs': false });
