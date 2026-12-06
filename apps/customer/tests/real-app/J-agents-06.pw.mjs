@@ -129,10 +129,19 @@ test(`${J} #3 pauses a running run: no further step starts and a new request get
   // Long enough to still be going while #3 to #5 pause, resume and stop it.
   await startInBackground(page, 'longRun', 'TEST: check every market one by one and summarise each', { steps: '60' });
   await openRun(page, 'longRun');
+  // The run is going when it is paused: svc-agents holds it running, and the page says so.
+  await expect.poll(async () => (await ownRun('longRun')).state, { timeout: 30_000 }).toBe('running');
+  await expect(runPage(page).getByTestId('run-status')).toHaveText('Running');
   await runPage(page).getByRole('button', { name: 'Pause' }).click();
   await expect(runPage(page).getByTestId('run-status')).toHaveText('Paused');
+  // No further step starts: the steps svc-agents stored at the pause are all it holds after a wait, and the page agrees.
+  const paused = await ownRun('longRun');
+  expect(paused.state).toBe('paused');
   const steps = await tableIn(runPage(page), 'Steps').getByRole('row').count();
   await page.waitForTimeout(5_000);
+  const later = await ownRun('longRun');
+  expect(later.state).toBe('paused');
+  expect(later.steps.map(({ n }) => n)).toEqual(paused.steps.map(({ n }) => n));
   await expect(tableIn(runPage(page), 'Steps').getByRole('row')).toHaveCount(steps);
   await runPage(page).getByRole('textbox', { name: 'Ask the run more' }).fill('TEST: and the next market');
   await runPage(page).getByRole('button', { name: 'Ask more' }).click();
