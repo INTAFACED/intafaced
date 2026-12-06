@@ -186,15 +186,17 @@ async function scaleNow() {
 }
 /**
  * The price scale widened by dragging down its axis, as a person does, until `price` is on it: the scale fits the bars
- * and the position's lines, not its liquidation price, so a stop far from the bars is first brought into view.
+ * and the position's lines, not its liquidation price, so a stop far from the bars is first brought into view. With
+ * `inset`, the price must sit that share of the pane's height inside both edges: the chart's own toggles cover its top.
  */
-async function bringOnScale(price) {
+async function bringOnScale(price, inset = 0) {
   const box = await host().boundingBox();
   const x = box.x + box.width - 20;
   const y = box.y + box.height * 0.3;
   for (let drag = 0; drag < 12; drag++) {
     const { lo, hi } = await scaleNow();
-    if (Number(price) >= lo && Number(price) <= hi) return;
+    const margin = (hi - lo) * inset;
+    if (Number(price) >= lo + margin && Number(price) <= hi - margin) return;
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x, y + 300, { steps: 12 });
@@ -202,6 +204,7 @@ async function bringOnScale(price) {
     // The overlay reads the chart's scale once a second.
     await expect.poll(async () => JSON.stringify(await scaleNow())).not.toBe(JSON.stringify({ lo, hi }));
   }
+  throw new Error(`the chart's price scale did not take in ${price} within ${inset} of its edges`);
 }
 /**
  * The handle's box once it stays put for a moment: just after the chart switches market, its bars and price scale are
@@ -602,9 +605,9 @@ test(`${J} #7 switches the chart to the short and drags a new stop out from its 
   await expect(strip().getByTestId('venue-risk-stops')).toHaveAttribute('data-value', fromUnits(total), { timeout: 15_000 });
   await expect(strip().getByTestId('venue-risk-no-stop')).toHaveCount(0);
   expect(await ledgerView(s.account)).toEqual(s.ledger);
-  // The chart fits its scale to the bars again once the drag ends; the picture shows the new stop on the scale.
-  await bringOnScale(at);
-  await scaleHolds([at]);
+  // At the drag's end the stop sits at the pane's top edge, under the chart's own toggles; the picture shows its label
+  // well inside the pane.
+  await bringOnScale(at, 0.25);
   await stepPicture(page);
 });
 
