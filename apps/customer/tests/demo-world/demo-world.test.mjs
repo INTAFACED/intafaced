@@ -23,8 +23,8 @@ import { tradingSessionStatusSchema } from '@intafaced/contracts/protocol-tradin
 import { privateKeyToAccount } from 'viem/accounts';
 import { demoChain } from './chain.mjs';
 import { DEMO_NOW, RECORDING, callKey, demoAnswer, recordedAnswer } from './index.mjs';
-// The page's record store is reached through the module, so the namespace test below still loads and fails by its own
-// assertion on code from before the store (#13975).
+// The page's record store is reached through the module, so the namespace test below loads and fails by its own
+// assertion on a demo world with no store.
 import * as demoWorld from './index.mjs';
 import { demoWalletKey } from './seed.mjs';
 import { verificationStatus } from '../../src/features/account/verification-guards';
