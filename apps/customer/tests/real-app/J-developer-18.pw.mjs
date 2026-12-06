@@ -14,9 +14,8 @@ import { bodyRows, numberIn, tableIn } from './tables.mjs';
 // a breaking-change notice and an incident live, and a limit request granted. Moves no money. Tests titled
 // "J-developer-18 #<n>" prove a whole step. #1 and #2 wait for the founders' limits view (/identity-ops/limits), which is
 // not built: their tests are titled "J-developer-18 part of #<n> (not built: ...)", so they run and fail on the missing
-// room without claiming the step (journey-verdict.mjs STEP_TITLE); each takes its "#<n>" title when the view lands.
-// (Failure it prevents: #14169 titled them as steps, the full run on main read two failing steps outside the baseline
-// and went red, run 47660914510, #14239.)
+// room without claiming the step (journey-verdict.mjs STEP_TITLE); each takes its "#<n>" title when the view lands: a failing step outside the
+// baseline turns main's full run red.
 //
 // The tiers are the stack's labelled TEST owner values (tooling/profiles/test-owner-values/identity.json); "with a blank
 // rate" is seen by restarting identity with them blank (LOCAL_STACK_IDENTITY_RATE_LIMITS=off) and putting them back.
