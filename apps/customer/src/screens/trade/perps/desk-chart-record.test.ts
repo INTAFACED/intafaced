@@ -8,6 +8,7 @@ import { EMPTY_DOC, type DrawingDoc } from '../../charts/drawings/model';
 import {
   chartSwitchesOf,
   comparisonsOf,
+  deskStudies,
   drawingsOf,
   studiesOf,
   withChartSwitches,
@@ -16,7 +17,7 @@ import {
   withStudies,
 } from './desk-chart-record';
 import { STUDIES } from '../../charts/studies/catalogue';
-import { FRESH_STORE, addStudy, type StudyStore } from '../../charts/studies/model';
+import { EMPTY_STORE, FRESH_STORE, addStudy, type StudyStore } from '../../charts/studies/model';
 import { readStudies } from '../../charts/templates';
 import { CHART_SETTING_KEYS, DEFAULT_CHART_SETTINGS, chartSettingsKey, readDeviceChartSettings } from '../../charts/chart-settings';
 
@@ -148,7 +149,7 @@ describe("the perp desk chart's settings, moved from the device to the account",
 describe('the desk’s indicators in the account record (#12906)', () => {
   it('the account accepts every indicator the desk lists, as added with its defaults and as removed and remembered', () => {
     for (const { kind } of STUDIES) {
-      const added = addStudy(FRESH_STORE, kind);
+      const added = addStudy(deskStudies(EMPTY_STORE), kind);
       expect(deskSettingsValueSchema.safeParse(withStudies({}, added)).success, kind).toBe(true);
       const kept = stored(withStudies({}, added));
       expect(studiesOf(kept, FRESH_STORE), kind).toEqual(added);

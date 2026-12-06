@@ -38,8 +38,6 @@ export type BridgeRoute = z.infer<typeof bridgeRouteSchema>;
 export const bridgeRoutesListOutputSchema = z.object({ routes: z.array(bridgeRouteSchema).min(1) }).strict();
 export type BridgeRoutesListOutput = z.infer<typeof bridgeRoutesListOutputSchema>;
 
-// ── transfers (D-bridge-chain-03, J-dex-protocol-05 #6 #7) ────────────────────────────────────────────────────────────
-
 /**
  * No bridge provider is connected: the owner has chosen none, so a route can be listed but no transfer is built. Only the
  * labelled TEST provider on the local and test stacks carries a transfer today.

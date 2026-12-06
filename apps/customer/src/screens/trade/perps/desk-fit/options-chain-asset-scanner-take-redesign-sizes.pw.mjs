@@ -82,7 +82,7 @@ for (const { width, height } of [
     await page.route(/\/options\.policy(\?|$)/, (route) => route.fulfill({ json: { result: { data: OPTIONS_POLICY } } }));
     await page.route(/\/options\.catalogue(\?|$)/, (route) => route.fulfill({ json: { result: { data: OPTIONS_CATALOGUE } } }));
     await page.route(/\/api\/v1\/ohlcv\/TEST-BTC-/, (route) => route.fulfill({ json: [] }));
-    await page.goto('/trade/perps');
+    await page.goto('/trade/futures');
     await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     const shot = (name) =>
@@ -117,6 +117,7 @@ for (const { width, height } of [
             background: s.backgroundColor,
             radius: s.borderTopLeftRadius,
             pad: s.paddingTop,
+            across: [s.paddingInlineStart, s.paddingInlineEnd],
             align: s.textAlign,
             cut: el.scrollWidth > el.clientWidth + 0.5,
             text1: colour('--lit-text-1'),
@@ -227,6 +228,8 @@ for (const { width, height } of [
       ['400', false, true, false],
       ['400', false, true, false],
     ]);
+    // Each tab keeps the redesign's 16 on either side of its words (its spacing.04), a phone's too.
+    for (const one of assetTabs) expect(one.across, one.text).toEqual(['16px', '16px']);
     // The scan's title 21/400, its empty words 15, its chips 24 tall at 13/700: each whole inside the panel, a phone's too.
     await scanner.scrollIntoViewIfNeeded();
     await shot('redesign-scanner');

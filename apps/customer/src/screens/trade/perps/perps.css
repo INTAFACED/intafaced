@@ -101,6 +101,15 @@
 .pd-column-window + .pd-column-window {
   margin-block-start: 0.285714286rem;
 }
+/* A panel the widget keys (Shift with an arrow) moved to holds the focus itself: its ring is drawn inside its edge, which
+   the cell would clip. */
+.pd-slot .pd-panel:focus-visible {
+  outline: 0.1429rem solid var(--lit-focus);
+  outline-offset: -0.1429rem;
+}
+.pd-slot .pd-panel:focus:not(:focus-visible) {
+  outline: none;
+}
 .pd-room[data-settling] .lt-split-cell {
   overflow: visible;
 }
@@ -321,6 +330,16 @@
 .pd-panel-search [data-part='before'] {
   display: flex;
 }
+/* The magnifier is the field's label, so a press opens the field. */
+.pd-panel-search [data-part='before'] label {
+  display: flex;
+  cursor: pointer;
+}
+/* A list panel narrowed to one market by its search key: "BTC ×", which shows every market again. */
+.pd .pd-head-search .pd-narrowed {
+  flex: none;
+  margin-inline-start: 0.3571rem;
+}
 .pd-panel-search svg {
   flex: none;
   inline-size: 1rem;
@@ -398,6 +417,12 @@
   }
   .pd-phone-part[hidden] {
     display: none !important;
+  }
+  /* The spot desk's market strip (its pair, mode and session lines) above every part, so the part shown names it. */
+  .pd-room > .pd-phone-ticker {
+    flex: none;
+    padding-block: 0.5rem;
+    padding-inline: 1rem;
   }
   .pd-room:has(> .pd-foot-pair) {
     padding-block-end: 5rem;

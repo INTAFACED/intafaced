@@ -15,7 +15,7 @@ import type { DrawingsApi } from '../../charts/drawings/useDrawings';
 import { FEATURESETS } from '../../charts/featureset';
 import { ownerValue, useChartOwnerCounts } from '../../charts/owner-values';
 import { StudiesBar } from '../../charts/studies/StudiesBar';
-import { EMPTY_STORE, storeKey } from '../../charts/studies/model';
+import { storeKey } from '../../charts/studies/model';
 import { TemplatesMenu } from '../../charts/TemplatesMenu';
 import { planTemplate, readStudies, type ChartTemplate, type TemplateRefusal } from '../../charts/templates';
 import { ChartLookContext, withChartLook } from '../../charts/chart-look';
@@ -24,9 +24,10 @@ import { templatesCopy } from '../../charts/templates-copy';
 import type { ChartInterval } from '../chart/candles';
 import type { DeskMarket } from '../desk/market';
 import { perpsChartCopy } from './chart-copy';
-import { comparisonsOf, drawingsOf, withComparisons, withDrawings, withDrawingSnap, withStudies } from './desk-chart-record';
+import { comparisonsOf, deskStudies, drawingsOf, withComparisons, withDrawings, withDrawingSnap, withStudies } from './desk-chart-record';
 import { keptSettings, useDeskSettingsRecord } from './desk-settings';
 import { useDeskStudies } from './desk-studies';
+import { useLeaving } from './leaving';
 import { RdMark } from './redesign/icons';
 
 /** The perp desk's chart parts: the workbench's studies, drawings and templates, on candles (charts-desk-embed-feed-ops-018). */
@@ -150,8 +151,10 @@ export function DeskChartTools({
     if (panel?.contains(pressed) && (open?.id === 'drawings' || pressed.closest('.chart-tools'))) return;
     onClose(false);
   });
+  const last = useLeaving(open);
   const fly = (menu: DeskChartMenu, label: string, look: string) => {
     const shown = open?.id === menu;
+    const leaving = last.leaving && last.shown?.id === menu;
     return {
       id: `${idPrefix}-${menu}`,
       className: `lo-panel lo-menu ${look}`,
@@ -159,8 +162,9 @@ export function DeskChartTools({
       'aria-label': shown ? label : undefined,
       'data-testid': `perps-fly-${menu}`,
       tabIndex: -1,
-      hidden: !shown,
-      style: shown ? open.at : undefined,
+      hidden: !shown && !leaving,
+      style: shown ? open.at : leaving ? last.shown?.at : undefined,
+      ...(leaving ? { ref: last.ref, ...last.marks } : {}),
     };
   };
   const head = (title: string, words: string, mark: 'folder' | 'share', on: boolean, press: () => void) => (
@@ -196,7 +200,7 @@ export function DeskChartTools({
                 bars={bars}
                 workbench={STUDIES_AT}
                 account={studies}
-                fresh={EMPTY_STORE}
+                read={deskStudies}
                 leftOut={PERP_DESK.studiesLeftOut}
                 menu={{
                   managing,
@@ -225,7 +229,7 @@ export function DeskChartTools({
               <div className="pdc-fly-more" hidden={!managing}>
                 <TemplatesMenu
                   current={() => ({
-                    studies: studies?.store ?? readStudies(studiesKey, EMPTY_STORE),
+                    studies: studies?.store ?? deskStudies(readStudies(studiesKey)),
                     style: mode,
                     scheme: 'standard',
                     drawings: kept ? { symbol, doc: drawingsOf(kept, symbol) } : undefined,

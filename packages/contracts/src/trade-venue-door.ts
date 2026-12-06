@@ -31,6 +31,16 @@ export const maybeKnown = <T extends z.ZodTypeAny>(value: T) =>
   z.union([z.object({ known: z.literal(true), value }), z.object({ known: z.literal(false) })]);
 export type MaybeKnown<T> = { known: true; value: T } | { known: false };
 
+/**
+ * A position's liquidation price: the venue's figure; `none` when the venue gives none because the account's money covers
+ * the position at this size, so no fall in price liquidates it shown in words, never as 0; else not known.
+ */
+export const liquidationPriceSchema = z.union([
+  z.object({ known: z.literal(true), value: decimalSchema }),
+  z.object({ known: z.literal(false), none: z.literal(true).optional() }),
+]);
+export type LiquidationPrice = z.infer<typeof liquidationPriceSchema>;
+
 export const asOf = <T extends z.ZodTypeAny>(value: T) => z.object({ venueId: z.string(), value, asOf: isoTime });
 export type AsOf<T> = { venueId: string; value: T; asOf: string };
 
@@ -88,7 +98,11 @@ export const venueStatusSchema = z.union([
     // J-cex-spot-07: the venue's own scheduled cancel with the owner's published timeouts (null: blank); null where the
     // venue offers none.
     scheduledCancel: z
-      .object({ minLeadMs: z.number().int().min(0), timeoutsSec: z.array(z.number().int().positive()).nullable() })
+      .object({
+        minLeadMs: z.number().int().min(0),
+        timeoutsSec: z.array(z.number().int().positive()).nullable(),
+        firesPerDay: z.number().int().positive().optional(),
+      })
       .nullable()
       .optional(),
     // The owner's close tolerance in bps (svc-trade TRADE_CLOSE_SLIPPAGE_BPS): how far a reduce-only close crosses from
@@ -568,7 +582,7 @@ export const venuePositionSchema = z.object({
   marginMode,
   margin: decimalSchema,
   leverageBps: z.number().int().positive(),
-  liquidationPrice: maybeKnown(decimalSchema),
+  liquidationPrice: liquidationPriceSchema,
   // The margin the venue requires to keep the position open (J-derivatives-05 #2); absent from an older door: not published.
   maintenanceMargin: maybeKnown(decimalSchema).optional(),
 });
@@ -597,7 +611,7 @@ export const venueIsolatedMarginSchema = z.object({
   removable: decimalSchema,
   free: decimalSchema,
   asset: z.string(),
-  liquidationPrice: maybeKnown(decimalSchema),
+  liquidationPrice: liquidationPriceSchema,
   rule: z.string(),
 });
 export type VenueIsolatedMargin = z.infer<typeof venueIsolatedMarginSchema>;
@@ -691,8 +705,6 @@ export type VenueAccountMode = NonNullable<VenueAccountModeRead['mode']>;
 export const venuePositionModeSchema = z.enum(['one_way', 'hedge']);
 export type VenuePositionMode = z.infer<typeof venuePositionModeSchema>;
 
-// ── J-derivatives-31: the venue's vaults, a position in one, and its lock-up, each the venue's own figure ──────────
-
 /**
  * One vault the venue lists (J-derivatives-31 #1): its lock-up in seconds, the leader's profit share in basis points, what
  * it holds and its past return over `days` (basis points, negative a loss); each `null` where the venue does not publish it.
@@ -730,8 +742,6 @@ export const venueVaultHoldingsSchema = z.object({
   ),
 });
 export type VenueVaultHoldings = z.infer<typeof venueVaultHoldingsSchema>;
-
-// ── J-cex-spot-21: staking on the venue, each figure the venue's own ──────────────────────────────────────────────
 
 /**
  * The venue's staking terms (J-cex-spot-21 #1): its validators with their commission (basis points), stake and status, its
@@ -772,8 +782,6 @@ export const venueStakingAccountSchema = z.object({
   }),
 });
 export type VenueStakingAccount = z.infer<typeof venueStakingAccountSchema>;
-
-// ── J-derivatives-07: a liquidation and its aftermath, each the venue's own figure ────────────────────────────────
 
 /** One part of a liquidation the venue carried out, with its own id, size, price and fee. */
 export const venueLiquidationPartSchema = z.object({
@@ -955,9 +963,9 @@ export type VenueAnalyticsRead = z.infer<typeof venueAnalyticsReadSchema>;
 
 /**
  * Public venue ticker row (J-cex-spot-14 #8): a spot market's last print and best prices from the venue's own tape and
- * book, and its day's high, low and volumes as the venue publishes them (never summed from a tape); a
- * perpetual's from the venue's own published prices (`mark`, its oracle `index`, `open` 24 hours ago, the move since
- * then as `change` and the ratio `changePct`), with no last print. A figure the venue does not publish is null.
+ * book, and its day's high, low and volumes as the venue publishes them (never summed from a tape), with
+ * `open` 24 hours ago and the last print's move since as `change` and the ratio `changePct`; a perpetual's from the venue's own published prices (`mark`, its
+ * oracle `index`, the same `open`, and the mark's move since), with no last print. A figure the venue does not publish is null.
  */
 export const venueTickerRowSchema = z.object({
   symbol: z.string(),
@@ -1057,7 +1065,7 @@ export const venuePreviewSchema = z.object({
       leverageBps: z.number().int().positive(),
       marginMode,
       initialMargin: maybeKnown(decimalSchema),
-      liquidationPrice: maybeKnown(decimalSchema),
+      liquidationPrice: liquidationPriceSchema,
       riskTier: z
         .object({
           current: z.number().int().positive().nullable(),
@@ -1072,8 +1080,6 @@ export const venuePreviewSchema = z.object({
     .nullable(),
 });
 export type VenuePreview = z.infer<typeof venuePreviewSchema>;
-
-// ── Routing over several venues (J-derivatives-28) ───────────────────────────────────────────────────────────────
 
 export const health = z.object({ state: z.enum(['up', 'down']), since: isoTime, reason: z.string().nullable(), checkedAt: isoTime });
 export type VenueHealth = z.infer<typeof health>;
@@ -1236,6 +1242,11 @@ export const protectionViewSchema = z.object({
   agentPermission: z.object({ agentAddress: z.string() }).nullable(),
   clientOrderId: z.string(),
   actionKey: z.string().nullable(),
+  /**
+   * When our record of it was stored (the order signed for the venue, or the engine's stop armed); `null` where no record
+   * says. The desk reads it to tell a stop the open position had from one an earlier position had.
+   */
+  placedAt: isoTime.nullable(),
 });
 export type ProtectionView = z.infer<typeof protectionViewSchema>;
 
@@ -1347,8 +1358,6 @@ export interface ProtectionRequest {
    */
   signer?: { role: 'owner' | 'agent'; address: string };
 }
-
-// ── Conditional spot orders (J-cex-spot-08; svc-trade src/venue/spot-conditionals.ts) ─────────────────────────────
 
 export const SPOT_CONDITIONAL_KINDS = ['stop_limit', 'stop_market', 'oco', 'bracket', 'oto'] as const;
 export type SpotConditionalKind = (typeof SPOT_CONDITIONAL_KINDS)[number];
@@ -1612,10 +1621,8 @@ export const venueConversionSchema = z.object({
     .optional(),
 });
 
-/** `/venue/convert/history`. */
 export const venueConvertHistorySchema = z.object({ conversions: z.array(venueConversionSchema), asOf: isoTime.nullable() });
 
-// ── The person's agent accounts and their assistant's connection (`/venue/agent-accounts/*`, J-agents-21) ───────────
 // These follow `services/svc-trade/src/venue/agent-account.ts`, `agent-orders.ts` and `agent-order-calls.ts`.
 
 /** The person's own caps on the assistant's orders on one agent account (#16); null is not set. */

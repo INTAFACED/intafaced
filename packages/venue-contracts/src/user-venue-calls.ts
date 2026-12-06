@@ -13,10 +13,10 @@ import type { UserVenue, UserVenueSubAccountReads } from './user-venue.js';
 type Calls = UserVenue & UserVenueSubAccountReads;
 type Fn = (...args: never[]) => unknown;
 
-/** The name of every call the HTTP client reads with: each method of `UserVenue` and its sub-account reads, less `submit` and `watchBook` (a push, not a read: http-user-venue.ts). */
+/** The name of every call the HTTP client reads with: each method of `UserVenue` and its sub-account reads, less `submit`, `watchBook` and `watchTrades` (pushes, not reads: http-user-venue.ts). */
 export type UserVenueReadName = Exclude<
   { [K in keyof Calls]-?: NonNullable<Calls[K]> extends Fn ? K : never }[keyof Calls],
-  'submit' | 'watchBook'
+  'submit' | 'watchBook' | 'watchTrades'
 >;
 
 /** One argument name for each of the method's parameters. */
@@ -100,3 +100,10 @@ export function userVenueReads(call: (path: `/${string}`, body: Record<string, u
   // the answer's type is the venue's own (the transport decodes it, as each hand-written method did).
   return reads as UserVenueReads;
 }
+
+/**
+ * The request header a caller names a read's lane in, on our HTTP venue protocol: `person` when a person's request is
+ * waiting on the read, anything else or none background. A venue whose one address is limited by weight (Hyperliquid's
+ * test network, packages/venue-hyperliquid budget.ts) lets a person's read go first and holds background reads to a share.
+ */
+export const VENUE_LANE_HEADER = 'x-venue-lane';

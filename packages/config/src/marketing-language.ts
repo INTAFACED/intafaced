@@ -6,7 +6,6 @@
  * user-facing catalogue line, the line (or the previous line) must carry an
  * owner seal marker — Nitro/Denon signed the claim, not an agent.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT THIS FILE IS
  *
  * The law the copy lint rule `garden/no-unsealed-claim` (tooling/lint/oxlint-plugin-garden/copy-rules.js) applies,
@@ -15,7 +14,6 @@
  * No I/O. No allowlist of product claims — seals are per-line, not a growing
  * exemption registry.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * HONEST USES (not claims)
  *
  * Negations (`not audited`, `unaudited`), status honesty (`audited: false`), and

@@ -14,6 +14,8 @@ export const personCopy = areaCopy({
     'Passkeys, sign-in checks and your devices': 'Passkeys, sign-in checks and your devices',
     'Create an API key': 'Create an API key',
     'Keys for your own programs to read and trade': 'Keys for your own programs to read and trade',
+    'Post-quantum account': 'Post-quantum account',
+    'An account where moving money out needs a post-quantum signature': 'An account where moving money out needs a post-quantum signature',
     'Staff access': 'Staff access',
     'Trading permissions': 'Trading permissions',
     'The builder fee you let us charge on each venue, and its revoke': 'The builder fee you let us charge on each venue, and its revoke',
@@ -142,6 +144,13 @@ export const personRooms = areaRooms('person', personCopy, [
     description: 'End every sign-in and key, freeze the account and work through a checklist',
     area: 'person',
     hidden: true,
+    screen: 'account',
+  },
+  {
+    path: '/uc/safe/post-quantum',
+    title: 'Post-quantum account',
+    description: 'An account where moving money out needs a post-quantum signature',
+    area: 'person',
     screen: 'account',
   },
   {

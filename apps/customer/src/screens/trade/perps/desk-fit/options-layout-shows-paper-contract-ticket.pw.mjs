@@ -2,64 +2,9 @@ import { node, showPart, useDemoNode, connectDeskWallet } from '../testing/desk-
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 import { testChain } from '../../options/fixtures.ts';
+import { OPTIONS_CATALOGUE, OPTIONS_POLICY } from '../testing/options-world.test-util.mjs';
 
 useDemoNode();
-
-/** svc-trade's options policy as it answers with no settlement rule published (`optionsPolicyAnswer`, trade-call-schemas.ts). */
-const OPTIONS_POLICY = {
-  socket: 'socket.options-settlement-asset-law',
-  settlementLawUnsetCode: 'trade.options_settlement_law_unset',
-  fixingUnconfiguredCode: 'trade.options_fixing_unconfigured',
-  termsIncompleteCode: 'trade.options_terms_incomplete',
-  settlementAssetLawStamped: false,
-  settlementFixingConfigured: false,
-  statusLine: 'TEST',
-  residual: 'TEST',
-  blockers: ['settlement_asset_law', 'settlement_fixing', 'european_terms'],
-  allowed: {
-    nonOptionsListing: true,
-    optionsListing: false,
-    optionsOrders: true,
-    paperOptionsOrders: true,
-    liveOptionsOrders: false,
-  },
-  europeanOnly: true,
-  fullCollateralV1: true,
-  inventsLiveSet: false,
-  inventsSettlementAsset: false,
-  inventsIvSurface: false,
-  ordersStillRefuseUntilEngine: false,
-  liveOrdersStillRefuse: true,
-  paperEngine: true,
-};
-
-/** svc-trade's options catalogue with the TEST figures of a test stack (`optionsCatalogueAnswer`, trade-call-schemas.ts). */
-const OPTIONS_CATALOGUE = {
-  rows: testChain
-    .filter((m) => m.strike)
-    .map((m) => ({
-      marketId: m.symbol,
-      symbol: m.symbol,
-      underlying: m.base,
-      expiry: m.expiryDatetime,
-      strike: m.strike,
-      type: m.optionType,
-      style: 'european',
-      settlement: 'TEST',
-      bid: '1830',
-      ask: '1890',
-      iv: '0.54',
-      openInterest: '845',
-      volume: '312',
-      chanceOfProfit: { buy: '0.2178', sell: '0.7805' },
-      delta: '0.3301',
-      test: true,
-      quoteReason: 'no_quote_feed',
-    })),
-  nextCursor: null,
-  reason: 'trade.options_settlement_law_unset',
-  quoteReason: 'no_quote_feed',
-};
 
 // The Options layout with paper (TEST) contracts listed: the contract picked opens the ticket over the desk, whole in the
 // window, its figures say TEST, and Simulated returns draws its result at expiry inside the chain's panel.
@@ -79,7 +24,7 @@ for (const { width, height } of [
     await page.route(/\/options\.catalogue(\?|$)/, (route) => route.fulfill({ json: { result: { data: OPTIONS_CATALOGUE } } }));
     // The paper contracts have never traded: svc-trade's candles for them are none.
     await page.route(/\/api\/v1\/ohlcv\/TEST-BTC-/, (route) => route.fulfill({ json: [] }));
-    await page.goto('/trade/perps');
+    await page.goto('/trade/futures');
     await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();

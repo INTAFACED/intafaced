@@ -2316,6 +2316,13 @@ import {
 } from './protocol-chain-procedures.js';
 
 import {
+  PROTOCOL_PQ_ACCOUNT_STATUS,
+  PROTOCOL_PQ_ACCOUNT_PREPARE,
+  PROTOCOL_PQ_ACCOUNT_TURN_ON,
+  PROTOCOL_PQ_ACCOUNT_OF,
+} from './protocol-pq-account-procedures.js';
+
+import {
   PROTOCOL_HEALTH,
   PROTOCOL_AUDIT_STATUS,
   PROTOCOL_AUDIT_PRODUCTS,
@@ -5286,6 +5293,13 @@ const part_protocol_chain_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_TX_BUILD_REPLACEMENT,
 ];
 
+const part_protocol_pq_account_procedures: readonly ProcedureRecord[] = [
+  PROTOCOL_PQ_ACCOUNT_STATUS,
+  PROTOCOL_PQ_ACCOUNT_PREPARE,
+  PROTOCOL_PQ_ACCOUNT_TURN_ON,
+  PROTOCOL_PQ_ACCOUNT_OF,
+];
+
 const part_protocol_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_HEALTH,
   PROTOCOL_AUDIT_STATUS,
@@ -6161,6 +6175,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_pay_withdrawal_procedures,
   ...part_protocol_amm_procedures,
   ...part_protocol_chain_procedures,
+  ...part_protocol_pq_account_procedures,
   ...part_protocol_procedures,
   ...part_protocol_wallet_procedures,
   ...part_quant_alert_procedures,

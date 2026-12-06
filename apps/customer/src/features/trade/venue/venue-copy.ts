@@ -6,6 +6,7 @@ export const venueCopy = defineCopy('trade.venue', {
   TEST: 'TEST',
   'Venue TEST note': 'Every figure here is a TEST figure from a TEST venue.',
   'Not known': 'not known',
+  'Liquidation none': 'none at this size: your account’s money covers it',
   'As of': 'As of {time}',
   Venue: 'Venue',
   'Trading mode': 'Trading mode',
@@ -39,7 +40,6 @@ export const venueCopy = defineCopy('trade.venue', {
   'Read stale': 'The venue hasn’t answered for a while, so its figures are hidden until it does.',
   'Reading markets': 'Reading the venue’s markets…',
 
-  // Balances
   Balances: 'Venue balances',
   Asset: 'Asset',
   Free: 'Free',
@@ -49,6 +49,8 @@ export const venueCopy = defineCopy('trade.venue', {
 
   // Orders and history
   'Open orders': 'Open orders',
+  'Finished orders': 'Finished orders',
+  Perpetual: 'Perpetual',
   'Trade history': 'Trade history',
   Positions: 'Positions',
   Market: 'Market',
@@ -80,6 +82,7 @@ export const venueCopy = defineCopy('trade.venue', {
   status_canceled: 'Cancelled',
   status_rejected: 'Rejected',
   status_expired: 'Expired',
+  'Status part filled': 'Part filled: {unfilled} not filled, cancelled',
   side_buy: 'Buy',
   side_sell: 'Sell',
   side_long: 'Long',
@@ -135,6 +138,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Outcome open': 'Open on the venue.',
   'Outcome filled': 'Filled on the venue.',
   'Outcome partly': 'Partly filled on the venue.',
+  'Outcome part filled': 'Filled {filled} of {amount} on the venue. The other {unfilled} did not fill and is cancelled.',
   'Outcome cancelled': 'Cancelled on the venue; its lock is released.',
   'Outcome done': 'The venue accepted it.',
   'Outcome fee approved': 'Our builder fee is approved. Your order is not sent: press {confirm} to send it.',
@@ -164,7 +168,6 @@ export const venueCopy = defineCopy('trade.venue', {
   'Enter amount': 'Enter an amount.',
   'Enter price': 'Enter a price.',
 
-  // Withdraw
   Withdraw: 'Withdraw to your wallet',
   'Withdraw amount': 'Amount to withdraw',
   'Withdraw asset': 'Asset',

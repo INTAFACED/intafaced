@@ -135,7 +135,6 @@ export function NoticeDetail({ id }: { id: string | null }) {
   return isNoticeId(id) ? <NoticeLoaded id={id} /> : <NoticeMissing />;
 }
 
-/** The feed on /notice. */
 export function NoticeFeed() {
   const { t } = noticeFeedCopy.useCopy();
   const { api } = useSession();
