@@ -43,7 +43,7 @@ async function placeVenueOrder(page, { side, price, amount }) {
 }
 
 // The start only sets up the run's TEST wallet, as every dex journey's does; what the venue shows of it is read by the
-// step that trades there (#3), so an unbuilt room fails a counted step, never this setup (#14209).
+// step that trades there (#3), so an unbuilt room fails a counted step, never this setup.
 test(`${J} starts: a TEST wallet holding TEST base and quote on the trading venue`, async ({ page }) => {
   dex.start();
   await connectWallet(page, dex, { tokens: [BASE, QUOTE] });
