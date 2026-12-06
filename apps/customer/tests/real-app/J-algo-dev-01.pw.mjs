@@ -208,6 +208,19 @@ test(`${J} #2 picks a starter template and presses Use: a draft with every numbe
   expect(drafts[0]).toMatchObject({ name: template.name, cash: '', drawdown: '', notional: '', kill: '' });
   expect(templateNumbers(drafts[0].modules)).toEqual(['', '', '', '', '']);
   await expect(page.getByText('No strategy is saved yet.')).toBeVisible();
+  // At svc-quant's own doors: the template the person used holds every number blank in each published version, and
+  // carries only its id, version, name, description, rules, release note, publish time and source, so no return or
+  // other performance figure is stored with it. The two presses of Use stored nothing: no strategy, no run, and the
+  // quick start still reads no step done.
+  const door = await quantOk('template.get', { id: template.id });
+  expect(door.versions[0].version).toBe(template.version);
+  for (const version of door.versions) {
+    expect(templateNumbers(version.rules), `version ${version.version}`).toEqual(['', '', '', '', '']);
+    expect(Object.keys(version).sort()).toEqual(['description', 'id', 'name', 'publishedAt', 'releaseNote', 'rules', 'source', 'version']);
+  }
+  expect(await libraryRows()).toEqual([]);
+  expect(await runs()).toEqual([]);
+  expect(await quantOk('quickStart', {})).toEqual({ strategy: false, backtest: false, paperRun: false });
   const list = await page.context().newPage();
   await list.goto('/quant/strategies');
   await expect(list.getByTestId('quant-strategies')).toContainText('No strategy is saved on this account.');
@@ -327,7 +340,7 @@ async function studioRules(page, { name, cash, symbol, qty, drawdown, notional, 
   await page.getByLabel('Kill threshold (service unit unspecified)').fill(kill);
 }
 
-// Steps #4 to #7 also check svc-quant's own doors through Edge, signed in as the developer with a session of its own
+// Each step also checks svc-quant's own doors through Edge, signed in as the developer with a session of its own
 // (stack.mjs api), beside what their screens show, so a wrong stored row fails at the layer that made it. A tRPC reply's
 // data, as the doors answer it.
 const dataOf = (body) => body?.result?.data?.json ?? body?.result?.data;
