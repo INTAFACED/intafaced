@@ -815,7 +815,8 @@ test(`${J} #7 opens session history: the run with exact usage, refusal codes as 
 
   await page.reload();
   await agentSection(page, 'Sessions');
-  await expect(selected.getByRole('code')).toHaveText(ranSession());
+  // The session id is the region's first code; the refusal's support reference below it is a code too.
+  await expect(selected.getByRole('code').first()).toHaveText(ranSession());
   await expect(engine).toHaveCount(1);
 
   const other = await browser.newContext();
@@ -825,7 +826,7 @@ test(`${J} #7 opens session history: the run with exact usage, refusal codes as 
     await device.goto('/agents');
     await agentSection(device, 'Sessions');
     const there = device.getByRole('main').getByRole('region', { name: 'Selected session' });
-    await expect(there.getByRole('code')).toHaveText(ranSession());
+    await expect(there.getByRole('code').first()).toHaveText(ranSession());
     expect(
       await usage(
         there.getByRole('list', { name: 'Agent audit activity' }).getByRole('listitem').filter({ hasText: 'Engine response · Executed' }),

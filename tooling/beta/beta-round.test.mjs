@@ -271,7 +271,7 @@ async function withFront(fn) {
       .end('<html><head><title>app</title></head><body>TEST FUNDS</body></html>');
   });
   await new Promise((r) => app.listen(0, '127.0.0.1', r));
-  const front = frontApp({ upstream: app.address().port, statusFile, cacheMs: 0 });
+  const front = frontApp({ upstream: app.address().port, dir, statusFile, cacheMs: 0 });
   await new Promise((r) => front.listen(0, '127.0.0.1', r));
   const port = front.address().port;
   const get = (url, accept = 'text/html') =>

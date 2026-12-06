@@ -15,7 +15,7 @@ import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { refusalOf, useExitSigner, useSignPrepared, type Refusal } from '../futures/VenueProtect';
 import { canonical } from '../futures/venue-protect-logic';
 import { useBalance } from '../futures/desk-view';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Field } from '@intafaced/ui/lit';
 import { spotConditionalCopy } from './spot-conditional-copy';
 import { ENTRY_KINDS, SPOT_FIELDS, legsOutOfOrder, optionalField, spotClientId, type SpotField } from './spot-conditional-logic';
 import { localeDateTime } from '@intafaced/i18n/display';
@@ -298,12 +298,7 @@ function ReviewRows({ legs }: { legs: SpotFeeLeg[] }) {
 }
 
 function NumberField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  return (
-    <label className="lt-field">
-      <span>{label}</span>
-      <input inputMode="decimal" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
-    </label>
-  );
+  return <Field label={label} aria-label={label} inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} />;
 }
 
 /** The agent permission our engine needs: the spot-order key approved on the person's venue account, once. */

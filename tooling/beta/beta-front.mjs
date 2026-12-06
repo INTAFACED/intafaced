@@ -43,10 +43,10 @@
  *
  * What a tester's trouble leaves behind (#12399), all on this machine, private: every identity call that answers 400 or
  * more, signed out included (the edge's own line names only a signed-in account), and the front's own refusals, is one
- * line in EVENTS_FILE by viewer, call name and typed code, never an address or a body; the same script sends each
+ * line in front-events.log by viewer, call name and typed code, never an address or a body; the same script sends each
  * uncaught error and rejected promise of the app's own code to BEACON_PATH, logged there by viewer with its words (any
  * address in them blanked) and the room it happened in. beta-testers.mjs reads that file and beta-reports.mjs files
- * what a builder must fix. Every request a viewer makes marks them seen in SEEN_FILE, which the round counts, so a tester
+ * what a builder must fix. Every request a viewer makes marks them seen in seen.json, which the round counts, so a tester
  * who signs in by passkey and never opens the mailbox holds the beta too.
  */
 import fs from 'node:fs';
@@ -326,18 +326,10 @@ function refuse(res, status, body) {
 
 // ── While the beta updates ──────────────────────────────────────────────────
 
-/** The status file beta-host.mjs writes after each step of a round. */
-const STATUS_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'status.json');
-/** When each viewer's account was last approved or funded (beta-invited.mjs markChanged). */
-const CHANGED_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'changed.json');
-/** The invite list (beta-invited.mjs): its `revoked` tokens are testers removed with `beta-host.mjs revoke` (#12398). */
-const INVITED_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'invited.json');
+/** The live beta's own folder on the box, where every file below lives. */
+const LIVE_DIR = path.join(os.homedir(), '.intafaced', 'beta');
 const STATE_PATH = '/__beta/state';
 const WATCH_PATH = '/__beta/watch.js';
-/** When the front last saw each viewer on any request (beta-invited.mjs readInvited `seen`); only the front writes it. */
-const SEEN_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'seen.json');
-/** The front's record of failed identity calls and app crashes, one JSON line each (beta-testers.mjs readFrontEvents). */
-const EVENTS_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'front-events.log');
 /** Where the app's page sends an uncaught error or rejected promise. */
 export const BEACON_PATH = '/__beta/error';
 /**
@@ -347,14 +339,14 @@ export const BEACON_PATH = '/__beta/error';
  * box, never in an issue (beta-testers.mjs counts the answers).
  */
 export const ANSWER_PATH = '/__beta/answer';
-const ANSWERS_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'answers.json');
+const ANSWERS_FILE = path.join(LIVE_DIR, 'answers.json');
 export const MOVE_ANSWERS = Object.freeze(['yes', 'not-yet', 'no']);
 const WHY_MAX = 1000;
-/** The `msg` of each line in EVENTS_FILE. */
+/** The `msg` of each line in front-events.log. */
 export const FRONT_EVENT = Object.freeze({ identity: 'front.identity_failure', client: 'front.client_error' });
 /** A viewer's repeat request rewrites their seen time at most this often. */
 const SEEN_EVERY_MS = 10 * 60_000;
-/** EVENTS_FILE past this size moves to `.1` (one kept), so the record never fills the disk. */
+/** The events log past this size moves to `.1` (one kept), so the record never fills the disk. */
 const EVENTS_MAX_BYTES = 5 * 1024 * 1024;
 const BEACON_MAX_BYTES = 4 * 1024;
 /** The most beacons one viewer is logged for per minute; past it they are answered 429 and dropped. */
@@ -580,16 +572,38 @@ function beaconEvent(text, viewer) {
   };
 }
 
+/**
+ * #13727: a front started by a test that writes into LIVE_DIR marks its planted viewers as testers in the live beta's
+ * seen.json, and the round then holds main off the beta for up to a day. Under the test runner a front refuses any
+ * file there: the test passes `dir` (its own mkdtemp) instead.
+ */
+function refuseLiveFilesUnderTest(files) {
+  if (!process.env.NODE_TEST_CONTEXT && !process.execArgv.includes('--test')) return;
+  const live = path.resolve(LIVE_DIR) + path.sep;
+  const hit = Object.entries(files).filter(([, f]) => path.resolve(f).startsWith(live));
+  if (hit.length > 0)
+    throw new Error(
+      `frontApp under node --test would use the live beta's ${hit.map(([k]) => k).join(', ')} in ${LIVE_DIR}: pass dir: fs.mkdtempSync(...) (#13727)`,
+    );
+}
+
 export function frontApp({
   upstream = APP.upstream,
-  statusFile = STATUS_FILE,
-  changedFile = CHANGED_FILE,
-  invitedFile = INVITED_FILE,
+  dir = LIVE_DIR,
+  /** The status file beta-host.mjs writes after each step of a round. */
+  statusFile = path.join(dir, 'status.json'),
+  /** When each viewer's account was last approved or funded (beta-invited.mjs markChanged). */
+  changedFile = path.join(dir, 'changed.json'),
+  /** The invite list (beta-invited.mjs): its `revoked` tokens are testers removed with `beta-host.mjs revoke` (#12398). */
+  invitedFile = path.join(dir, 'invited.json'),
   cacheMs = 1000,
-  eventsFile = EVENTS_FILE,
-  seenFile = SEEN_FILE,
-  answersFile = ANSWERS_FILE,
+  /** The front's record of failed identity calls and app crashes, one JSON line each (beta-testers.mjs readFrontEvents). */
+  eventsFile = path.join(dir, 'front-events.log'),
+  /** When the front last saw each viewer on any request (beta-invited.mjs readInvited `seen`); only the front writes it. */
+  seenFile = path.join(dir, 'seen.json'),
+  answersFile = path.join(dir, 'answers.json'),
 } = {}) {
+  refuseLiveFilesUnderTest({ statusFile, changedFile, invitedFile, eventsFile, seenFile, answersFile });
   const status = statusReader(statusFile, cacheMs);
   const changes = statusReader(changedFile, cacheMs);
   const invited = statusReader(invitedFile, cacheMs);
