@@ -70,6 +70,7 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Venue account': 'Your venue account',
   'Venue account note': 'Your own account on the venue. These are the venue’s figures; INTAFACED holds none of it.',
   'Venue account verify': 'Your own account on the venue. Verify for trading to see the venue’s figures, deposit and withdraw.',
+  'Venue account review': 'Your own account on the venue. Its figures, deposit and withdraw open once the review is done.',
   Free: 'Free',
   Used: 'Used',
   'As of': 'As of',
