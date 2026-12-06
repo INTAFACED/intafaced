@@ -225,7 +225,7 @@ test(`${J} #1 With the owner's agent-account ceiling switched off for one restar
     await createRoom.getByRole('button', { name: 'Create agent account', exact: true }).click();
     await page.getByLabel(`Cap (${terms.asset})`, { exact: true }).fill('200');
     await page.getByLabel(`First move in (${terms.asset})`, { exact: true }).fill('150');
-    // Pressing Create sends the ask with no confirmation: svc-trade refuses it before step-up is ever asked for (#13309).
+    // Pressing Create sends the ask with no confirmation, and svc-trade refuses it before any step-up is asked for.
     const createAnswer = page.waitForResponse((res) => res.url().endsWith(BASE) && res.request().method() === 'POST');
     await createRoom.locator('form').getByRole('button', { name: 'Create agent account', exact: true }).click();
     const answered = await createAnswer;
