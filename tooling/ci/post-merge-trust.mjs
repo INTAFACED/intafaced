@@ -62,7 +62,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readReport } from './journey-verdict.mjs';
+import { isJourneyFile, readReport } from './journey-verdict.mjs';
 import { countCall } from './api-count.mjs';
 
 export const JOURNEYS_WORKFLOW = 'Real-app journeys';
@@ -139,6 +139,9 @@ export function runFileStates(report) {
   const red = [];
   const green = [];
   for (const [file, byTitle] of Object.entries(readReport(report).runTests ?? {})) {
+    // A journey file's tests with no step title (`part of #n`, a blocked clause) are the verdict's to judge, once they
+    // have passed on main; one that never passed is work not built yet, never a regression (#14211).
+    if (isJourneyFile(file)) continue;
     const failing = Object.entries(byTitle)
       .filter(([, x]) => x !== 'passed')
       .map(([title, x]) => ({ title, status: x.status, first: x.first }));
@@ -149,14 +152,18 @@ export function runFileStates(report) {
   return { red: red.sort((a, b) => byName(a.file, b.file)), green: green.sort(byName) };
 }
 
-/** Which "Run file red on main" issues to open and which to close, against the open ones. Pure. */
+/**
+ * Which "Run file red on main" issues to open and which to close, against the open ones. An open one on a journey file
+ * closes as filed in error (`journey: true`): journey files are no run files (#14211). Pure.
+ */
 export function runFileIssueActions({ red, green }, issues) {
   const openBy = new Map(
     issues.filter((i) => i.title.startsWith(RUN_FILE_ISSUE_PREFIX)).map((i) => [i.title.slice(RUN_FILE_ISSUE_PREFIX.length), i]),
   );
+  const journey = [...openBy].filter(([file]) => isJourneyFile(file)).map(([file, issue]) => ({ file, issue, journey: true }));
   return {
     open: red.filter((r) => !openBy.has(r.file)),
-    close: green.filter((f) => openBy.has(f)).map((file) => ({ file, issue: openBy.get(file) })),
+    close: [...green.filter((f) => openBy.has(f)).map((file) => ({ file, issue: openBy.get(file) })), ...journey],
   };
 }
 
@@ -944,13 +951,15 @@ async function runFileCheck({ repo, runId, sha, runUrl }, report) {
   const tracked = new Set(issues.items.map((i) => i.title));
   for (const row of states.red)
     if (tracked.has(runFileIssueTitle(row.file))) lines.push(`- ${row.file}: ${row.failing.length} failing, its issue is open`);
-  for (const { file, issue } of close) {
+  for (const { file, issue, journey } of close) {
     await closeIssue(
       repo,
       issue,
-      `Every test in \`${file}\` passes on \`${sha.slice(0, 10)}\` ([run ${runId}](${runUrl})). Closing.\n\n_Closed by tooling/ci/post-merge-trust.mjs._`,
+      journey
+        ? `\`${file}\` is a journey file: the verdict judges its tests with no step title once they have passed on main, and one that never passed is work not built yet (#14211). Closing.\n\n_Closed by tooling/ci/post-merge-trust.mjs._`
+        : `Every test in \`${file}\` passes on \`${sha.slice(0, 10)}\` ([run ${runId}](${runUrl})). Closing.\n\n_Closed by tooling/ci/post-merge-trust.mjs._`,
     );
-    lines.push(`- ${file}: green again, closed #${issue.number}`);
+    lines.push(journey ? `- ${file}: a journey file, closed #${issue.number}` : `- ${file}: green again, closed #${issue.number}`);
   }
   return lines;
 }
