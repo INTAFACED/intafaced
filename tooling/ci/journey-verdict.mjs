@@ -116,6 +116,27 @@ export const redSummary = (verdict, { own }) =>
   own
     ? `Failing steps, and proven steps missing: ${verdict.failing}; red: **${verdict.red.length}**.`
     : `Failing or missing steps: ${verdict.failing}; tests with no step title failing after a pass on main: ${verdict.testsFailing ?? 0}; outside the list or against its rules: **${verdict.red.length}**.`;
+/**
+ * The verdict's section naming each test with no step title that failed or was skipped in this run, by its run file, with
+ * its error's first line. It turns no verdict red (a test with no step title is judged as judge() and judgeOwn say); it
+ * is there so a red one reads as failed in the run's own summary, never as passed by a green verdict (#14160: run
+ * 47640052394 was green while J-wallet-01-custodial.pw.mjs failed). The merge seal holds a pull request that changes
+ * such a file on the same reds (journey-seal.mjs judgeTouchedRun). `runTests` is readReport()'s.
+ */
+export function stepLessLines(runTests) {
+  const rows = [];
+  for (const [f, byTitle] of Object.entries(runTests ?? {}).sort(([a], [b]) => a.localeCompare(b)))
+    for (const [title, x] of Object.entries(byTitle))
+      if (x !== 'passed') rows.push(`- ${f} › ${title}: ${x.status}: ${stripVTControlCharacters(String(x.first ?? '')).slice(0, 200)}`);
+  return [
+    `### Tests with no step title that failed or were skipped in this run: ${rows.length}`,
+    '',
+    "They don't turn this verdict red on their own; the merge seal holds a pull request that changes their file until each passes or fails the same way on main.",
+    '',
+    ...(rows.length ? rows : ['None.']),
+    '',
+  ];
+}
 export const RED_SUMMARY = /(?:; red|outside the list or against its rules): \*\*(\d+)\*\*\.$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STEP_TITLE = /^(J-[a-z0-9-]+-\d+)\s+#(\d+)\b/;
@@ -154,6 +175,8 @@ export const passedAfterFailing = (t) => {
 export const testPassed = (t) => t.status === 'expected' || (t.status === 'flaky' && passedAfterFailing(t));
 /** A journey test file, as the real-app folder names them. */
 const PARTIAL_JOURNEY_FILE = /^J-[a-z0-9-]+\.pw\.mjs$/;
+/** Whether a run file's name is a journey file's. Main trust leaves these to the verdict (post-merge-trust.mjs, #14211). */
+export const isJourneyFile = (file) => PARTIAL_JOURNEY_FILE.test(file);
 /** Any run file in the real-app folder, a journey's or a look sweep's. */
 const RUN_FILE_NAME = /^[A-Za-z0-9._-]+\.pw\.mjs$/;
 /**
@@ -191,8 +214,8 @@ export function failureOf(tests) {
 }
 export function readReport(report) {
   const states = {};
-  // Each run file with no journey steps: { file: { title: failureOf(tests) ?? 'passed' } }. Two tests of one title in a file
-  // keep both failures, in the order the report lists them, so main's run and a head's read the same way.
+  // Each test with no step title, by its run file (a look sweep's, or a journey file's `part of #n`, `starts:` and the
+  // like): { file: { title: failureOf(tests) ?? 'passed' } }. Two tests of one title in a file keep both failures, in the order the report lists them, so main's run and a head's read the same way.
   const runTests = {};
   const files = {};
   // Tests with no step title in journey files: { key: "passed"|"flaky"|"failed"|"skipped" } by the steps' rule, and
@@ -220,19 +243,21 @@ export function readReport(report) {
         const f = String(spec.file ?? here ?? '')
           .split('/')
           .pop();
+        // Each test with no step title, in a journey file or another run file, keeps how it failed (runTests), so a
+        // file with no steps that ran red is named failed with its error, never "not run" (#14160).
+        if (RUN_FILE_NAME.test(f)) {
+          const byTitle = (runTests[f] ??= {});
+          const was = byTitle[spec.title];
+          const now = failureOf(tests) ?? 'passed';
+          byTitle[spec.title] =
+            was === undefined || was === 'passed'
+              ? now
+              : now === 'passed'
+                ? was
+                : { status: `${was.status} | ${now.status}`, first: `${was.first} | ${now.first}`, diff: [...was.diff, ...now.diff] };
+        }
         if (!PARTIAL_JOURNEY_FILE.test(f)) {
-          if (RUN_FILE_NAME.test(f)) {
-            (tests.length && tests.every(testPassed) ? partial : partialFailed).add(f);
-            const byTitle = (runTests[f] ??= {});
-            const was = byTitle[spec.title];
-            const now = failureOf(tests) ?? 'passed';
-            byTitle[spec.title] =
-              was === undefined || was === 'passed'
-                ? now
-                : now === 'passed'
-                  ? was
-                  : { status: `${was.status} | ${now.status}`, first: `${was.first} | ${now.first}`, diff: [...was.diff, ...now.diff] };
-          }
+          if (RUN_FILE_NAME.test(f)) (tests.length && tests.every(testPassed) ? partial : partialFailed).add(f);
           continue;
         }
         if (tests.length && tests.every(testPassed)) partial.add(f);
@@ -1592,6 +1617,7 @@ function main() {
     '',
     ...(verdict.retired.length ? verdict.retired.map((step) => `- ${step}: retired, missing now`) : ['None.']),
     '',
+    ...stepLessLines(newest?.runTests),
     `### Set aside by the machine: ${asideRows.filter((r) => r.active).length}`,
     '',
     `A step that failed, then passed on its retry, on main, is set aside for ${SET_ASIDE_DAYS} days from the first such run. It still runs and its result is below; it doesn't count as proven; its failure doesn't turn this verdict red. A money step is never set aside.`,

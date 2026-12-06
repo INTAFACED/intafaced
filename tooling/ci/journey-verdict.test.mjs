@@ -53,6 +53,7 @@ import {
   provenAt,
   journeyOfFile,
   PROVEN_PATH,
+  stepLessLines,
 } from './journey-verdict.mjs';
 import { provenFile } from './proven-steps.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -2448,4 +2449,37 @@ test('planted through the verdict itself: a pull request run red only on a prove
   const blind = go({ list: null });
   assert.equal(blind.status, 1, 'no list: red');
   assert.match(blind.stdout, /the proven list couldn't be read/);
+});
+
+test('a journey file test with no step title that fails is named failed in the verdict, with its error (#14160)', () => {
+  // Run 47640052394 (e01cee8) failed J-wallet-01-custodial.pw.mjs's one test and its verdict named nothing.
+  const W = 'J-wallet-01-custodial.pw.mjs';
+  const t = 'custodial Deposit and Withdraw pickers match the asset registry';
+  const r = readReport({
+    suites: [
+      {
+        file: W,
+        specs: [
+          {
+            title: t,
+            file: W,
+            tests: [
+              {
+                status: 'unexpected',
+                results: [{ status: 'failed', error: { message: '\u001b[2mError: a halted network counted as open\nmore' } }],
+              },
+            ],
+          },
+        ],
+      },
+      { file: 'rooms-fit.pw.mjs', specs: [{ title: 'rooms fit: /home', file: 'rooms-fit.pw.mjs', tests: [{ status: 'expected' }] }] },
+    ],
+  });
+  assert.deepEqual(r.runTests[W][t], { status: 'unexpected', first: 'Error: a halted network counted as open', diff: [] });
+  assert.equal(r.runTests['rooms-fit.pw.mjs']['rooms fit: /home'], 'passed');
+  assert.deepEqual(r.ran, ['rooms-fit.pw.mjs']);
+  const lines = stepLessLines(r.runTests);
+  assert.equal(lines[0], '### Tests with no step title that failed or were skipped in this run: 1');
+  assert.ok(lines.includes(`- ${W} › ${t}: unexpected: Error: a halted network counted as open`), lines.join('\n'));
+  assert.ok(stepLessLines({}).includes('None.'));
 });

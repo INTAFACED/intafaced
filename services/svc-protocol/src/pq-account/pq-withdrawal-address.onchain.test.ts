@@ -16,6 +16,9 @@ import {
   type WithdrawalAddressAction,
 } from './pq-account.js';
 
+/** The day's cap on relayer sends is its own test (relay-cap.router.test.ts); here every send is allowed. */
+const uncapped = async () => undefined;
+
 // The post-quantum account's withdrawal addresses (J-wallet-27 #5) against the real contracts and the real SLH-DSA
 // verifier: an address is added or cancelled only under a post-quantum signature from one of the account's two keys, over
 // the action, this chain, this account, the address, the next nonce and an unexpired deadline; a new one is usable only
@@ -67,7 +70,7 @@ describe.skipIf(!reachable)('PqAccount withdrawal addresses on chain (J-wallet-2
   };
   const prepare = (action: WithdrawalAddressAction, to: Address) => withdrawalAddressToSign({ chain, chainId, account, action, to });
   const send = (input: Parameters<typeof sendWithdrawalAddress>[2]) =>
-    sendWithdrawalAddress({ chain, setting, post: relayer }, account, input);
+    sendWithdrawalAddress({ chain, setting, take: uncapped, post: relayer }, account, input);
   const listed = async () => (await readWithdrawalAddresses(chain, account)).addresses;
   const chainSeconds = async () => (await clients.publicClient.getBlock()).timestamp;
 
@@ -78,14 +81,14 @@ describe.skipIf(!reachable)('PqAccount withdrawal addresses on chain (J-wallet-2
     const writer = loadArtifact('TestCoreWriter');
     await clients.publicClient.request({ method: 'anvil_setCode', params: [CORE_WRITER, writer.deployedBytecode] } as never);
     const verifier = await deploy('PqSignatureVerifier', []);
-    setting = { factory: await deploy('PqAccountFactory', [verifier, DELAY]), relayUrl: 'http://relayer.invalid' };
+    setting = { factory: await deploy('PqAccountFactory', [verifier, DELAY]), relayUrl: 'http://relayer.invalid', relaySendsPerDay: 1000 };
     sent = [];
     const owner = privateKeyToAccount(generatePrivateKey());
     const keys = { mainKey: bytesToHex(MAIN.publicKey), backupKey: bytesToHex(BACKUP.publicKey) };
     const now = new Date(Number(await chainSeconds()) * 1000);
     const { typedData, deadline } = turnOnTypedData({ setting, chainId, owner: owner.address, keys, now });
     const signature = await owner.signTypedData<Record<string, unknown>, string>(typedData);
-    await turnOnPqAccount({ chain, setting, post: relayer }, owner.address, { ...keys, deadline, signature });
+    await turnOnPqAccount({ chain, setting, take: uncapped, post: relayer }, owner.address, { ...keys, deadline, signature });
     account = getAddress((await readPqAccount(chain, setting.factory, owner.address))!.address);
   }, 120_000);
 

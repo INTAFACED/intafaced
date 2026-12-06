@@ -1447,6 +1447,47 @@ export function Ticket({
               ) : null}
             </>
           }
+          figures={
+            perp ? (
+              <>
+                <div>
+                  <dt>{t('Initial margin')}</dt>
+                  <dd className="lt-num" data-line="initial-margin">
+                    <Known value={reviewMargin ?? perp.initialMargin} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t('Liquidation price')}</dt>
+                  <dd className="lt-num" data-line="liquidation">
+                    <Known value={perp.liquidationPrice} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t('Leverage and mode')}</dt>
+                  <dd data-line="leverage">
+                    {t('Leverage value', { times: String(leverageTimes(perp.leverageBps)), mode: t(`mode_${perp.marginMode}`) })}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t('Total to commit')}</dt>
+                  <dd className="lt-num">
+                    <span data-line="total">
+                      <Known value={total === null ? { known: false } : { known: true, value: total }} /> {review.preview.value.lock.asset}
+                    </span>
+                    {commit?.extraLock ? (
+                      <span className="lt-kv-note" data-line="total-note">
+                        {t('Total lock note', {
+                          extra: displayAmount(commit.extraLock),
+                          marginAndFees: displayAmount(commit.marginAndFees),
+                          asset: review.preview.value.lock.asset,
+                        })}
+                      </span>
+                    ) : null}
+                  </dd>
+                </div>
+              </>
+            ) : null
+          }
           extra={
             <>
               <OrderRows intent={review.intent} exits={review.exits} market={market} />
@@ -1498,42 +1539,6 @@ export function Ticket({
                       </dd>
                     </div>
                   ) : null}
-                  <div>
-                    <dt>{t('Initial margin')}</dt>
-                    <dd className="lt-num" data-line="initial-margin">
-                      <Known value={reviewMargin ?? perp.initialMargin} />
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{t('Liquidation price')}</dt>
-                    <dd className="lt-num" data-line="liquidation">
-                      <Known value={perp.liquidationPrice} />
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{t('Leverage and mode')}</dt>
-                    <dd data-line="leverage">
-                      {t('Leverage value', { times: String(leverageTimes(perp.leverageBps)), mode: t(`mode_${perp.marginMode}`) })}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{t('Total to commit')}</dt>
-                    <dd className="lt-num">
-                      <span data-line="total">
-                        <Known value={total === null ? { known: false } : { known: true, value: total }} />{' '}
-                        {review.preview.value.lock.asset}
-                      </span>
-                      {commit?.extraLock ? (
-                        <span className="lt-kv-note" data-line="total-note">
-                          {t('Total lock note', {
-                            extra: displayAmount(commit.extraLock),
-                            marginAndFees: displayAmount(commit.marginAndFees),
-                            asset: review.preview.value.lock.asset,
-                          })}
-                        </span>
-                      ) : null}
-                    </dd>
-                  </div>
                   {review.priceCorrected ? (
                     <div>
                       <dt>{r('Price moved')}</dt>

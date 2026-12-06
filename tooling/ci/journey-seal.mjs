@@ -515,8 +515,8 @@ export async function countJobs(runs, jobsOf) {
  * A touched file no finished run on the head ran fails the seal and is named, with the runs by hand on `branch`
  * (the pull request's head branch) that run just those and each start (dispatchCommands). A run still going holds it, a
  * cancelled or skipped run says nothing, and a report or verdict that can't be read fails closed.
- * A touched run file with no journey steps (a look sweep, `registry-blockers.pw.mjs`) is covered only by a run that ran
- * it clean, or by runs whose every red test in it fails the same way on main's newest finished full run that this head
+ * A touched run file with no journey steps (a look sweep, `registry-blockers.pw.mjs`, or a journey file of `part of #n`
+ * tests, `J-wallet-01-custodial.pw.mjs`) is covered only by a run that ran it clean, or, for a look sweep alone, by runs whose every red test in it fails the same way on main's newest finished full run that this head
  * contains (`mainRunTests()`: sameFailure, sealPull): a test main's own run already fails the same way holds no pull request
  * (project-state decision PR #3859).
  * A test that passes there, isn't there (new), or fails another way (changed) still holds the file. (#13228's seal run
@@ -671,7 +671,10 @@ export async function judgeTouchedRun({
     for (const f of covered) left.delete(f);
     if (covered.length) read.push(`${where} ran ${covered.join(', ')} clean`);
   }
-  // A step-less run file every run here ran with only reds main has too (judgeTouchedRun's doc).
+  // A run file with no journey steps (a look sweep, or a journey file of `part of #n` tests) that a run here ran: covered
+  // only when it ran clean or, for a look sweep alone, its every red fails the same way on main's run (judgeTouchedRun's doc). Otherwise it ran and failed, and is
+  // named failed with its errors, never sent to a hand run (#14160: run 47640052394 failed J-wallet-01-custodial.pw.mjs,
+  // and the seal asked for it to be run by hand).
   const own = [];
   const stepLess = [...left].filter((f) => reps.some(({ rep }) => rep.runTests?.[f]));
   if (stepLess.length) {
@@ -683,27 +686,29 @@ export async function judgeTouchedRun({
     }
     for (const f of stepLess) {
       const onMain = ref.runTests?.[f];
-      if (!onMain) {
-        read.push(`${f}'s red tests count: ${ref.none ?? `main's run ${ref.at} didn't run ${f}`}`);
-        continue;
-      }
+      // A journey file's red is never main's to pass over: decision PR #3859 covers look sweeps alone, and a red journey
+      // or custody test holds the pull request that changes its file, as a red step does (AGENTS.md floor 5).
+      const journeyFile = JOURNEY_TEST.test(`apps/customer/tests/real-app/${f}`);
       const mine = [];
       const inherited = new Set();
       for (const { rep, where } of reps)
         for (const [title, x] of Object.entries(rep.runTests?.[f] ?? {}))
           if (x === 'passed') continue;
-          else if (sameFailure(onMain[title], x)) inherited.add(title);
+          else if (onMain && !journeyFile && sameFailure(onMain[title], x)) inherited.add(title);
           else
             mine.push(
-              `${title} (${where}: ${printable(x.first).slice(0, 160)}; ${onMain[title] === undefined ? 'not on main' : onMain[title] === 'passed' ? 'passes on main' : 'fails another way on main'})`,
+              `${title} (${where}: ${printable(x.first).slice(0, 160)}; ${journeyFile ? "a journey file's test, never passed over as main's" : !onMain ? 'not compared with main' : onMain[title] === undefined ? 'not on main' : onMain[title] === 'passed' ? 'passes on main' : 'fails another way on main'})`,
             );
       if (mine.length) {
+        if (!onMain) read.push(`${f}'s red tests count: ${ref.none ?? `main's run ${ref.at} didn't run ${f}`}`);
         own.push(`${f}: ${mine.slice(0, 5).join('; ')}${mine.length > 5 ? `; ${mine.length - 5} more` : ''}`);
         continue;
       }
       left.delete(f);
       read.push(
-        `${f} ran, and each of its ${inherited.size} red test(s) fails the same way on main's run ${ref.at}, which this head contains, so it is inherited: ${[...inherited].slice(0, 5).join('; ')}${inherited.size > 5 ? `; ${inherited.size - 5} more` : ''}`,
+        inherited.size
+          ? `${f} ran, and each of its ${inherited.size} red test(s) fails the same way on main's run ${ref.at}, which this head contains, so it is inherited: ${[...inherited].slice(0, 5).join('; ')}${inherited.size > 5 ? `; ${inherited.size - 5} more` : ''}`
+          : `${f} ran clean`,
       );
     }
   }
@@ -713,7 +718,7 @@ export async function judgeTouchedRun({
       state: 'fail',
       kinds: ['yours'],
       lines: [
-        `touched journeys: ${why}; tests in run files with no journey steps fail on this head and not the same way on main's newest finished full run it contains: ${own.join(' / ')}`,
+        `touched journeys: ${why}; tests in run files with no journey steps failed in a Real-app journeys run on this exact head, and not the same way on main's newest finished full run it contains: ${own.join(' / ')}`,
         ...read.map((l) => `touched journeys: ${l}`),
         ...passedOver,
       ],
@@ -3256,9 +3261,25 @@ async function waitInputsStep({ repo, token }) {
  * and the log says so; if the last poll still can't be read, the seal fails closed with GitHub's error. Any other error
  * stops at once. Before this, one such read ended the wait red: GitHub's Actions incident of 4 Dec 2026 (01:00 UTC) turned
  * four seals red on `…/jobs: HTTP 502` within minutes, with most of the hour left to wait (intafaced#12878).
+ * The bound is the clock's too: once WAIT_POLLS x WAIT_POLL_MS has passed since the first poll, the poll that finds an input
+ * still going is the last. A read that waits for a spent budget's reset (API_BUDGET_WAIT_MIN) takes up to an hour inside one
+ * poll, so counting polls alone let seal run 47390867755 (#13095, 4 Dec 2026) wait 180 minutes, to its job's timeout,
+ * cancelled rather than failed closed (intafaced#13585).
  */
-export async function waitInputs({ get, repo, sha, number, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.log }) {
+export async function waitInputs({
+  get,
+  repo,
+  sha,
+  number,
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  log = console.log,
+  now = Date.now,
+}) {
   let said = '';
+  const start = now();
+  const bound = WAIT_POLLS * WAIT_POLL_MS;
+  const last = (poll) => poll >= WAIT_POLLS || now() - start >= bound;
+  const waited = () => `${Math.round(Math.max(now() - start, bound) / 60_000)} min`;
   for (let poll = 1; ; poll++) {
     let step;
     try {
@@ -3266,8 +3287,8 @@ export async function waitInputs({ get, repo, sha, number, sleep = (ms) => new P
       step = waitStep({ pull, sha, going: await readGoing({ get, repo, sha, pulls: [pull], settle: false }) });
     } catch (e) {
       if (!unanswered(e)) throw e;
-      if (poll >= WAIT_POLLS)
-        throw new Error(`${e.message} on the last of ${WAIT_POLLS} polls; the seal fails closed (re-run it once GitHub answers)`, {
+      if (last(poll))
+        throw new Error(`${e.message} on the last poll, after ${waited()}; the seal fails closed (re-run it once GitHub answers)`, {
           cause: e,
         });
       log(
@@ -3278,8 +3299,7 @@ export async function waitInputs({ get, repo, sha, number, sleep = (ms) => new P
       continue;
     }
     if (step.act === 'judge') return log(`judging now: ${step.msg}`);
-    if (poll >= WAIT_POLLS)
-      throw new Error(`${step.msg} after ${(WAIT_POLLS * WAIT_POLL_MS) / 60_000} min; the seal fails closed (re-run it once they finish)`);
+    if (last(poll)) throw new Error(`${step.msg} after ${waited()}; the seal fails closed (re-run it once they finish)`);
     if (step.msg !== said) log(`${(said = step.msg)}; checking every ${WAIT_POLL_MS / 1000}s`);
     await sleep(WAIT_POLL_MS);
   }

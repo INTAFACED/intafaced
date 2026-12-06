@@ -294,6 +294,33 @@ describe('an answer in the languages the owner offers', () => {
   });
 });
 
+describe("the catalogue's status line (#13277)", () => {
+  const statusLine = () =>
+    [...host.querySelectorAll('p.lt-hint[role="status"]')].find(
+      (line) => line.textContent?.includes('Loading published answers') || line.textContent?.includes('answers shown'),
+    );
+  it('a failed read leaves the line out, so no "Loading" sits beside the failure', async () => {
+    const answers = world.query;
+    world.query = async (module, procedure, input) =>
+      procedure === 'searchKb' ? { ok: false, reason: 'unreachable', message: 'TEST unreachable' } : answers(module, procedure, input);
+    await mount();
+    expect(host.textContent).toContain('Trying again reloads the same list of answers.');
+    expect(host.textContent).not.toContain('Loading published answers');
+    expect([...host.querySelectorAll('p[role="status"]')].filter((line) => !line.textContent?.trim())).toEqual([]);
+  });
+  it('the line says it is loading while the read waits, and the count once loaded', async () => {
+    let release: (value: unknown) => void = () => undefined;
+    const answers = world.query;
+    world.query = (module, procedure, input) =>
+      procedure === 'searchKb' ? new Promise((resolve) => (release = resolve)) : answers(module, procedure, input);
+    await mount();
+    expect(statusLine()?.textContent).toBe('Loading published answers…');
+    await act(async () => release({ ok: true, data: [] }));
+    await act(async () => undefined);
+    expect(statusLine()?.textContent).toBe('0 answers shown · up to 100');
+  });
+});
+
 describe('the help centre on the desk kit (#13332)', () => {
   const primaries = () =>
     host.querySelectorAll(
