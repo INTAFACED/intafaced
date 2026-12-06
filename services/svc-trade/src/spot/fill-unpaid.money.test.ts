@@ -106,7 +106,7 @@ async function setup() {
     (await database().sql<Array<{ status: string }>>`SELECT status FROM trade.orders WHERE id = ${id}`)[0]?.status;
   const makerHold = async () => (await memory.balance(orderHoldAccount(BOB, 'BTC', MAKER_ID))).amount;
   const takerHold = async () => (await memory.balance(orderHoldAccount(ALICE, 'USDT', TAKER_ID))).amount;
-  return { memory, gate, trade, status, makerHold, takerHold };
+  return { memory, matching, gate, trade, status, makerHold, takerHold };
 }
 
 /** The fill event, delivered once: the ledger is down, so it throws after writing both fill rows. */
@@ -245,6 +245,32 @@ describe('a fill written but not paid by the ledger (#12374)', () => {
     expect(await memory.getTxByKey(`trade.fill:${fillIdFor(MARKET_ID, 2)}`)).not.toBeNull();
     const third = await trade.sweepUnbookedFills({ minAgeSeconds: 0, limit: 1 });
     expect(third).toMatchObject({ examined: 1, paid: 0, unpaid: [expect.objectContaining({ sequence: 1 })] });
+  });
+
+  it('an amend down while a fill is unpaid releases only what the book no longer needs: the unpaid slice stays in the hold (#13650)', async () => {
+    const { memory, matching, gate, trade, status, makerHold } = await setup();
+    gate.setDown(true);
+    for (let attempt = 0; attempt < REDELIVERY_BUDGET; attempt += 1) {
+      await expect(trade.settleFillEvent(fillEvent)).rejects.toThrow();
+    }
+    gate.setDown(false);
+    // The engine executed 1 of the maker's 2 BTC; 1 rests. The maker lowers it to 0.4.
+    matching.scriptLive(MAKER_ID, MARKET_ID, '1', 1, BOB);
+    const amended = await trade.amendOrder(principalFor(BOB), MAKER_ID, { qty: amt('0.4') });
+    expect(amended).toMatchObject({ accepted: true, code: 'AMENDED' });
+    expect(amended.order.qty).toBe(amt('1.4'));
+
+    // The release is 0.6, the part the book gave up. The hold keeps the unpaid 1 BTC and the 0.4 still resting.
+    expect(await memory.getTxByKey(`trade.fill:${fillIdFor(MARKET_ID, 1)}`)).toBeNull();
+    expect(await makerHold()).toBe(amt('1.4'));
+    expect((await memory.balance(userAvailable(BOB, 'BTC'))).amount).toBe(amt('3.6'));
+
+    // The unpaid fill is still paid from that hold, and what rests is still covered.
+    const swept = await trade.sweepUnbookedFills({ minAgeSeconds: 0 });
+    expect(swept).toMatchObject({ paid: 1, unpaid: [] });
+    expect(await makerHold()).toBe(amt('0.4'));
+    expect(await status(MAKER_ID)).toBe('open');
+    expect(memory.totalsByAsset()).toEqual({ BTC: '0', USDT: '0' });
   });
 
   it('a stranded closed order is named on every run without taking the place of an order not read yet', async () => {
