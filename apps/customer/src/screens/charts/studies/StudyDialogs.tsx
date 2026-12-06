@@ -63,8 +63,10 @@ export function IndicatorDialog({
   return open ? (
     <Dialog title={t('Add an indicator')} closeLabel={t('Cancel')} onClose={() => onOpenChange(false)}>
       <div className="st-dialog">
+        {/* The kit's search box is a text box; the role keeps it the searchbox the dialog's readers ask for. */}
         <SearchField
           className="st-search"
+          role="searchbox"
           label={t('Search indicators')}
           placeholder={t('Search indicators')}
           value={query}

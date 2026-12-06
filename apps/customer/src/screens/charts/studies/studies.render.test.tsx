@@ -180,7 +180,7 @@ const store = (workbench = 'main') => JSON.parse(localStorage.getItem(`charts-st
 /** Adds a study by searching the dialog for its name and pressing its Add. */
 async function addStudy(search: string, name: string) {
   await click(buttonNamed('Indicators', host));
-  await typeInto(document.querySelector('.st-search input'), search);
+  await typeInto(document.querySelector('.st-search input[role="searchbox"]'), search);
   await click(buttonNamed(`Add ${name}`));
 }
 
@@ -220,7 +220,7 @@ describe('the indicator dialog', () => {
   it('finds RSI under Oscillators and Add puts it in a sub-pane', async () => {
     await render();
     await click(buttonNamed('Indicators', host));
-    await typeInto(document.querySelector('.st-search input'), 'rsi');
+    await typeInto(document.querySelector('.st-search input[role="searchbox"]'), 'rsi');
     const group = document.querySelector('section[aria-label="Oscillators"]');
     expect(group?.textContent).toContain('Relative Strength Index');
     expect(document.querySelector('section[aria-label="Trend"]')).toBeNull();
@@ -235,7 +235,7 @@ describe('the indicator dialog', () => {
   it('says a search with no match in words', async () => {
     await render();
     await click(buttonNamed('Indicators', host));
-    await typeInto(document.querySelector('.st-search input'), 'zzz');
+    await typeInto(document.querySelector('.st-search input[role="searchbox"]'), 'zzz');
     expect(document.body.textContent).toContain('No indicator matches zzz.');
   });
 });
