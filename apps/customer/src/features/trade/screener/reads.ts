@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
 import { ohlcvSchema } from '@intafaced/exchange-contract/schemas';
-import { openSpot, pickSource, useMarkets, useTickers, useVenueMarketStates, useVenueTickers, type TickerRow } from '../../../data';
+import { openSpot, useMarketCatalogue, useVenueMarketStates, type TickerRow } from '../../../data';
 import { useSession } from '../../session';
 import { isCandleTimeframe, timeframeChange, type CandleRow, type ScreenKind, type ScreenTimeframe } from './model';
 
@@ -64,12 +64,9 @@ export function useTimeframeChanges(
  * venue's own contracts.
  */
 export function useScreenMarkets(kind: ScreenKind) {
-  const own = useMarkets();
-  const ownTickers = useTickers({ intervalMs: 5000 });
+  const catalogue = useMarketCatalogue({ intervalMs: 5000 });
   const states = useVenueMarketStates();
-  const prices = useVenueTickers();
   return useMemo(() => {
-    const catalogue = pickSource(states, own, ownTickers, prices);
     if (kind === 'spot') return { ...openSpot(catalogue), funding: undefined };
     const listed = states.status === 'ready' ? states.data.value.markets : [];
     return {
@@ -77,5 +74,5 @@ export function useScreenMarkets(kind: ScreenKind) {
       tickers: catalogue.tickers,
       funding: Object.fromEntries(listed.map((m) => [m.symbol, m.funding1h ?? null])),
     };
-  }, [kind, states, own, ownTickers, prices]);
+  }, [kind, catalogue, states]);
 }

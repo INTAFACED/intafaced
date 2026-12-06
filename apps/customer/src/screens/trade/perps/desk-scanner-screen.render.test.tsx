@@ -155,7 +155,11 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const settle = () => act(async () => await new Promise((resolve) => setTimeout(resolve, 0)));
+/** Lets the candle reads the scan started answer: each is a resolved promise, so a few turns of the queue are enough. */
+const settle = () =>
+  act(async () => {
+    for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+  });
 const rows = () => [...host.querySelectorAll<HTMLElement>('tbody tr[data-symbol]')].map((row) => row.dataset.symbol);
 const headers = () => [...host.querySelectorAll('thead th')].map((th) => th.textContent?.trim());
 const cell = (symbol: string, column: string) => host.querySelector(`tr[data-symbol="${symbol}"] td[data-column="${column}"]`);
