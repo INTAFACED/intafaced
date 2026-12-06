@@ -139,7 +139,7 @@ describe('older candles on the desk chart', () => {
 
   describe('J-charts-desk-01 #5 go to date: reads back until the date is on the chart', () => {
     const reach = async (minute: number) => {
-      let out: Reach = { kind: 'none' };
+      let out = { kind: 'none' } as Reach;
       await act(async () => void (out = await seen.reach(minute * M)));
       return out;
     };
