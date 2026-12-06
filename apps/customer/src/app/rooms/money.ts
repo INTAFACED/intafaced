@@ -917,7 +917,14 @@ export const moneyRooms = areaRooms('money', moneyCopy, [
     area: 'money',
   },
   { path: '/uc/withdraw/address', title: 'Addresses', description: 'Addresses you saved to withdraw to', door: 'Money', area: 'money' },
-  { path: '/uc/assets', title: 'Supported assets', description: 'What you can deposit and withdraw', door: 'Money', area: 'money' },
+  {
+    path: '/uc/assets',
+    title: 'Supported assets',
+    description: 'What you can deposit and withdraw',
+    door: 'Money',
+    area: 'money',
+    kit: true,
+  },
   // The page the new-address approval email links to (W-withdraw-09); identity's mail names this path.
   {
     path: '/approveAddress',

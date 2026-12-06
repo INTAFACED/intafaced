@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { lazyRoom } from '../shared/lazy-room';
 import { RoomLoading } from './RoomLoading';
 import { appCopy } from './app-copy';
+import { findRoom } from './navigation';
 
 const TradeRoutes = lazyRoom(() => import('../features/trade/TradeRoutes').then((module) => ({ default: module.TradeRoutes })));
 const PayRoutes = lazyRoom(() => import('../features/pay/PayRoutes').then((module) => ({ default: module.PayRoutes })));
@@ -16,9 +17,10 @@ export type LegacyArea = 'money' | 'trade' | 'pay' | 'more' | 'person';
  * Renders an old view inside the new shell. Its element selectors (`button`, `a`, `h1`, `table`, …)
  * are scoped to `.legacy-room` in `shared/styles.css`, so they cannot reach new screens.
  * `path` is the OLD route path plus query (for example `/exchange/BTC-USDT`), because the old views read it.
- * A room marked `kit` (`Room.kit`) draws only the kit's parts and templates, so it renders in `.kit-room` instead.
+ * A room that draws only with the desk's kit parts (a kit template, kit tables and controls) sits outside that sheet, in
+ * `.desk-room`: every `person` room, and each room whose row is marked `kit` (`Room.kit`).
  */
-export function LegacyRoom({ area, path, kit = false }: { area: LegacyArea; path: string; kit?: boolean }) {
+export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
   const { t } = appCopy.useCopy();
   const view =
     area === 'money' ? (
@@ -32,8 +34,9 @@ export function LegacyRoom({ area, path, kit = false }: { area: LegacyArea; path
     ) : (
       <AccountRoutes path={path} />
     );
+  const desk = area === 'person' || findRoom(path.split('?')[0] ?? path)?.kit === true;
   return (
-    <div className={kit ? 'kit-room' : area === 'pay' ? 'if-business' : 'legacy-room'}>
+    <div className={desk ? 'desk-room' : area === 'pay' ? 'if-business' : 'legacy-room'}>
       <Suspense fallback={<RoomLoading label={t('Opening room')} />}>{view}</Suspense>
     </div>
   );

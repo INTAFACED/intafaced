@@ -372,18 +372,18 @@
     color: var(--lit-text-2);
   }
 
-  /* Old screens inside the new shell */
+  /* Old screens inside the new shell, and rooms that left the old element sheet */
   .legacy-room,
-  .kit-room {
+  .desk-room {
     min-inline-size: 0;
   }
-  /* An old view on the kit (Room.kit): the kit's parts space its words by their gaps, so a bare heading or paragraph
+  /* A room on the desk's kit (LegacyRoom): the kit's parts space its words by their gaps, so a bare heading or paragraph
      takes no browser margin. Nothing else: its colour, type and controls come from the kit. */
-  :where(.kit-room),
-  :where(.kit-room) * {
+  :where(.desk-room),
+  :where(.desk-room) * {
     box-sizing: border-box;
   }
-  :where(.kit-room) :where(h1, h2, h3, h4, p) {
+  :where(.desk-room) :where(h1, h2, h3, h4, p) {
     margin: 0;
   }
 

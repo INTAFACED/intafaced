@@ -228,7 +228,7 @@ export function App() {
         <Screen path={path} search={search} params={matchPath(room.path, path) ?? {}} />
       </Suspense>
     );
-  } else if (area) body = <LegacyRoom area={area} path={current} kit={room?.kit === true} />;
+  } else if (area) body = <LegacyRoom area={area} path={current} />;
   else
     body = (
       <div className="legacy-room">

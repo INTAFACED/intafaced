@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { edgeEnvSchema, internalServiceEnvSchema, loadEnv, s2sEnvSchema, serviceEnvSchema } from '@intafaced/config';
 import { parseCustodyLayer, resolveOwnOrderBook } from '@intafaced/ledger-client';
 import { parseOwnerIntegerEnv } from './owner-int-env.js';
+import { COIN_FACTS_SOURCES } from './market-facts/coin-facts.js';
 
 // Both, and they are not alternatives. `edgeEnvSchema` authenticates the USER a
 // request claims to carry; `internalServiceEnvSchema` authenticates the SERVICE
@@ -509,6 +510,13 @@ const schema = serviceEnvSchema
        * exactly dev or test. Set only by the local stack's launcher.
        */
       TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS: z.string().default(''),
+
+      /**
+       * Where the desk's asset panel reads a coin's market cap, supply and description (`facts.coin`,
+       * market-facts/coin-facts.ts). Blank refuses every read by name (`trade.coin_facts_source_unset`); `coingecko` reads
+       * CoinGecko's public API, which takes no key and no sign-up.
+       */
+      TRADE_COIN_FACTS_SOURCE: z.enum(COIN_FACTS_SOURCES).default(''),
 
       /**
        * OPTIONS SETTLEMENT FIXING CONFIG (trade.options / D7).
