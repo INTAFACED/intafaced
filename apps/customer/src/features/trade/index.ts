@@ -52,3 +52,4 @@ export { createTradeApi } from './trade-api';
 export { useLiveBook, type LiveBook } from './live-book';
 /** The vendored chart library, loaded on demand: a page that draws a chart reads it when it draws one. */
 export const loadChartLibrary = () => import('./vendor/lightweight-charts.standalone.production.js');
+export { tradeRoomOnKit } from './kit-rooms';
