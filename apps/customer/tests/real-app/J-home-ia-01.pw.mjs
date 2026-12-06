@@ -209,38 +209,57 @@ async function approvedPerson(browser, prefix) {
   return { who, page, context };
 }
 
-test(`${J} #4 Needs you: an unverified person gets one item linking to Verification, and it is gone after approval`, async ({
+test(`${J} #4 Needs you asks nobody to verify until they ask for the bank account or a card; then one item links to Verification, and it is gone after approval`, async ({
   browser,
   stepPicture,
 }) => {
   test.setTimeout(300_000);
   const context = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1440, height: 900 } });
-  const page = await context.newPage();
-  const fresh = await signUp(page, 'hmw');
-  const { work, rows, settled } = needsYou(page);
+  // Home as the beta draws it: the person's total is the venue's, and the bank holds nothing until it is asked for.
+  await restartService('trade', { LOCAL_STACK_USER_VENUE: 'on' });
+  try {
+    const page = await context.newPage();
+    const fresh = await signUp(page, 'hmw');
+    const { work, rows, settled } = needsYou(page);
 
-  // Unverified: identity's one item, linking to Verification, and nothing else.
-  await page.goto('/');
-  await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toHaveAttribute('data-kind', 'verification');
-  await expect(rows.first()).toHaveAttribute('href', '/verification');
-  await expect(rows.first()).toContainText('Verify your identity');
-  await settled();
-  await expect(work).not.toContainText('Nothing needs you');
-  // The row opens the Verification room.
-  await rows.first().click();
-  await expect(page).toHaveURL(/\/verification$/);
+    // Before: nothing asks them to verify, anywhere on Home.
+    await page.goto('/home');
+    await settled();
+    await expect(rows).toHaveCount(0);
+    await expect(page.getByRole('main').getByText(/verify your identity/i)).toHaveCount(0);
 
-  // Approved by the stack's TEST operators: on the next load the item is gone, read from identity's record.
-  await verify(page, fresh);
-  await holdAtPartner(fresh);
-  await signIn(page, fresh);
-  await page.goto('/');
-  await settled();
-  await expect(rows).toHaveCount(0);
-  await expect(work.locator('[data-kind="verification"]')).toHaveCount(0);
-  await stepPicture(page);
-  await context.close();
+    // Asks for a card: its room says what it needs, and "Verify now" asks for it.
+    await page.goto('/bank/cards');
+    const asked = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/kyc.'));
+    await page.getByRole('main').getByRole('link', { name: 'Verify now', exact: true }).first().click();
+    expect((await asked).status()).toBe(200);
+    await expect(page).toHaveURL(/\/verification$/);
+
+    // After: identity's one item, linking to Verification, and nothing else.
+    await page.goto('/home');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toHaveAttribute('data-kind', 'verification');
+    await expect(rows.first()).toHaveAttribute('href', '/verification');
+    await expect(rows.first()).toContainText('Verify your identity');
+    await settled();
+    await expect(work).not.toContainText('Nothing needs you');
+    // The row opens the Verification room.
+    await rows.first().click();
+    await expect(page).toHaveURL(/\/verification$/);
+
+    // Approved by the stack's TEST operators: on the next load the item is gone, read from identity's record.
+    await verify(page, fresh);
+    await holdAtPartner(fresh);
+    await signIn(page, fresh);
+    await page.goto('/');
+    await settled();
+    await expect(rows).toHaveCount(0);
+    await expect(work.locator('[data-kind="verification"]')).toHaveCount(0);
+    await stepPicture(page);
+  } finally {
+    await restartService('trade', { LOCAL_STACK_USER_VENUE: 'off' });
+    await context.close();
+  }
 });
 
 test(`${J} #9 with nothing to do, the list says nothing needs you`, async ({ browser, stepPicture }) => {
@@ -340,7 +359,7 @@ async function firstVenueTrade(who, walletKey, owner) {
     .toBe(1);
 }
 
-test(`${J} #6 a brand-new account's Get started list has register done and the rest open with links; a deposit the venue reports in the trading account turns Add money done on the next load and a deposit outside it does not; the tile goes when all six are done; a cleared browser changes nothing`, async ({
+test(`${J} #6 a brand-new account's Get started list has register done and the rest open with links; a deposit the venue reports in the trading account turns Add money done on the next load and a deposit outside it does not; the tile goes when all five are done; a cleared browser changes nothing`, async ({
   browser,
   stepPicture,
 }) => {
@@ -363,13 +382,12 @@ test(`${J} #6 a brand-new account's Get started list has register done and the r
     const fresh = await signUp(page, 'hmg');
     await page.goto('/');
     const open = await startedSteps(page);
-    expect(statuses(open)).toEqual({ register: 'done', verify: 'todo', secure: 'todo', deposit: 'todo', trade: 'todo', alert: 'todo' });
-    expect(open.verify.href).toBe('/verification');
+    expect(statuses(open)).toEqual({ register: 'done', secure: 'todo', deposit: 'todo', trade: 'todo', alert: 'todo' });
     expect(open.secure.href).toBe('/uc/safe');
     expect(open.deposit.href).toBe('/uc/recharge');
     expect(open.trade.href).toBe('/trade/buy');
     expect(open.alert.href).toBe('/notifications?view=alerts');
-    await expect(page.getByTestId('home-started__count')).toHaveText('1 of 6 done');
+    await expect(page.getByTestId('home-started__count')).toHaveText('1 of 5 done');
 
     // Nothing is kept in the browser: with its storage cleared, the same steps come back from the account.
     await cleared(page);
@@ -377,7 +395,7 @@ test(`${J} #6 a brand-new account's Get started list has register done and the r
 
     // Verified, then TEST money paid in outside the venue: at the TEST partner bank, which holds the person's bank money
     // on the launch model (our own ledger holds no customer money with custody off). The partner holds it, our ledger
-    // holds nothing, and Add money stays open: only verification is done on the next load.
+    // holds nothing, and Add money stays open on the next load.
     await verify(page, fresh);
     await holdAtPartner(fresh);
     await signIn(page, fresh);
@@ -385,7 +403,7 @@ test(`${J} #6 a brand-new account's Get started list has register done and the r
     expect((await fundAtPartner(fresh, `hm01-6:${fresh.handle}`, 'USDT', PARTNER_USDT)).balance).toBe(PARTNER_USDT);
     expect(await partnerMainBalance(client.userId, 'USDT')).toBe(PARTNER_USDT);
     const ledgerUsdt = async () => toUnits((await client.balances()).USDT?.total ?? '0');
-    const verified = { register: 'done', verify: 'done', secure: 'todo', deposit: 'todo', trade: 'todo', alert: 'todo' };
+    const verified = { register: 'done', secure: 'todo', deposit: 'todo', trade: 'todo', alert: 'todo' };
     await page.goto('/');
     expect(statuses(await startedSteps(page))).toEqual(verified);
 
@@ -405,7 +423,7 @@ test(`${J} #6 a brand-new account's Get started list has register done and the r
     const funded = { ...verified, deposit: 'done' };
     await page.goto('/');
     expect(statuses(await startedSteps(page))).toEqual(funded);
-    await expect(page.getByTestId('home-started__count')).toHaveText('3 of 6 done');
+    await expect(page.getByTestId('home-started__count')).toHaveText('2 of 5 done');
     // Neither deposit posted anything to our ledger.
     expect(await ledgerUsdt()).toBe(0n);
     expect((await client.balances()).USDC?.total ?? '0').toMatch(/^0(\.0+)?$/);
@@ -424,10 +442,10 @@ test(`${J} #6 a brand-new account's Get started list has register done and the r
     const allButTrade = { ...funded, secure: 'done', alert: 'done' };
     await page.goto('/');
     expect(statuses(await startedSteps(page))).toEqual(allButTrade);
-    await expect(page.getByTestId('home-started__count')).toHaveText('5 of 6 done');
+    await expect(page.getByTestId('home-started__count')).toHaveText('4 of 5 done');
     await stepPicture(page);
 
-    // Still nothing kept in the browser: cleared again, the same five are done, Add money from the venue's record.
+    // Still nothing kept in the browser: cleared again, the same four are done, Add money from the venue's record.
     await cleared(page);
     expect(statuses(await startedSteps(page))).toEqual(allButTrade);
 
@@ -435,7 +453,7 @@ test(`${J} #6 a brand-new account's Get started list has register done and the r
     await firstVenueTrade(fresh, walletKey, owner);
 
     // Every step done: the tile has nothing left to say and is gone, on a Home that is drawn. A visit draws the tile
-    // while its steps are read (none before this one found it complete), so it leaves only once all six are done.
+    // while its steps are read (none before this one found it complete), so it leaves only once all five are done.
     const tile = page.locator('section[aria-labelledby="home-started-title"]');
     await page.goto('/');
     await homeDrawn(page);
