@@ -1,5 +1,6 @@
+import http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ranWhileStuck, takeCoverage } from './coverage-read.mjs';
+import { processesWhileStuck, ranWhileStuck, takeCoverage } from './coverage-read.mjs';
 import { BROWSER_HOOK_TIMEOUT, BROWSER_TEST_TIMEOUT, launchTestBrowser } from './test-browser.mjs';
 
 // The coverage read (journey.mjs readCoverage) on planted pages in a real Chromium: a page whose script never yields gets
@@ -12,6 +13,15 @@ beforeAll(async () => {
   ({ browser, why } = await launchTestBrowser());
 }, BROWSER_HOOK_TIMEOUT);
 afterAll(() => browser?.close());
+
+/** A server whose `/never` is never answered, so a page's synchronous request to it blocks the page outside its script. */
+async function silentServer() {
+  const server = http.createServer((req, res) => {
+    if (req.url !== '/never') res.end('<!doctype html><html lang="en"><title>TEST</title><body></body></html>');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { origin: `http://127.0.0.1:${server.address().port}`, close: () => server.closeAllConnections() || server.close() };
+}
 
 async function coveredPage() {
   const context = await browser.newContext();
@@ -71,6 +81,58 @@ describe('the coverage read', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     const { cdp, close } = await coveredPage();
     const result = await takeCoverage(cdp, { within: 10_000 });
     expect(result.some((script) => script.functions.some((f) => f.functionName === 'planted'))).toBe(true);
+    await close();
+  });
+
+  it('a page blocked outside its script: its script does not stop, and no renderer is named busy', async (ctx) => {
+    if (!browser) return ctx.skip(why);
+    if (process.platform !== 'linux') return ctx.skip('reads Linux proc files');
+    const server = await silentServer();
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto(server.origin);
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Profiler.enable');
+    await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
+    const blocking = page.waitForEvent('console', (msg) => msg.text() === 'blocking');
+    void page
+      .evaluate(() => {
+        console.log('blocking');
+        const request = new XMLHttpRequest();
+        request.open('GET', '/never', false);
+        request.send();
+      })
+      .catch(() => {});
+    await blocking;
+    const error = await takeCoverage(cdp, { within: 1_000 }).then(
+      () => null,
+      (e) => e,
+    );
+    expect(error?.stuck).toBe(true);
+    expect(await ranWhileStuck(cdp, error.asked, { within: 2_000 })).toBe(
+      'its script did not stop: frozen outside its own script, or closed',
+    );
+    const words = await processesWhileStuck(await browser.newBrowserCDPSession());
+    expect(words).toMatch(/renderer \d+, cpu 0\.0\d s\/s, main S/);
+    expect(words).not.toMatch(/renderer \d+, cpu (0\.[5-9]|1\.)/);
+    await context.close();
+    server.close();
+  });
+
+  it('a renderer spinning: named busy, its main thread running, its main thread the one that spins', async (ctx) => {
+    if (!browser) return ctx.skip(why);
+    if (process.platform !== 'linux') return ctx.skip('reads Linux proc files');
+    const { page, close } = await coveredPage();
+    const spinning = page.waitForEvent('console', (msg) => msg.text() === 'spinning');
+    void page
+      .evaluate(() => {
+        console.log('spinning');
+        for (;;);
+      })
+      .catch(() => {});
+    await spinning;
+    const words = await processesWhileStuck(await browser.newBrowserCDPSession());
+    expect(words).toMatch(/renderer \d+, cpu (0\.[5-9]|1\.)\d+ s\/s, main R, busiest main (0\.[5-9]|1\.)\d+/);
     await close();
   });
 });

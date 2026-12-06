@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from 'node:fs';
+
 /**
  * Reads a page's script coverage over its CDP session (journey.mjs readCoverage), giving up after `within` ms.
  *
@@ -49,4 +51,78 @@ export async function ranWhileStuck(cdp, asked, { where = (url, offset) => `${ur
     .sort((a, b) => b.count - a.count)
     .slice(0, BUSIEST);
   return `its script was stopped; called most: ${busiest.map((f) => `${f.name} ${f.count}x (${where(f.url, f.at)})`).join(', ') || 'nothing counted'}`;
+}
+
+/** How many of a busy process's busiest threads are named. */
+const BUSIEST_THREADS = 3;
+
+/** A Linux thread's state letter, kernel wait and CPU ticks (user + system), from its proc files; null where there are none (macOS). */
+function threadAt(dir) {
+  try {
+    const stat = readFileSync(`${dir}/stat`, 'utf8');
+    const end = stat.lastIndexOf(')');
+    const fields = stat.slice(end + 2).split(' ');
+    let wait = '';
+    try {
+      wait = readFileSync(`${dir}/wchan`, 'utf8').trim();
+    } catch {
+      /* a kernel that hides wchan: the state alone */
+    }
+    return {
+      name: stat.slice(stat.indexOf('(') + 1, end),
+      state: fields[0],
+      wait: wait === '0' ? '' : wait,
+      ticks: Number(fields[11]) + Number(fields[12]),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function threadsOf(pid, proc) {
+  try {
+    return new Map(readdirSync(`${proc}/${pid}/task`).map((tid) => [tid, threadAt(`${proc}/${pid}/task/${tid}`)]));
+  } catch {
+    return new Map();
+  }
+}
+
+const TICKS_PER_SECOND = 100;
+
+/**
+ * What the browser's renderers were doing while a page was frozen outside its own script (ranWhileStuck could not stop
+ * it), in words for the run's log. A renderer's main thread that runs (`R`) and spends about a second of CPU a second is
+ * stuck in the browser's own work (layout, style, paint); one that sleeps (`S`) on a wait (`futex_do_wait`) is blocked
+ * waiting for another process or a lock. Read over `gap` ms from the browser's CDP session (SystemInfo.getProcessInfo)
+ * and, on Linux, each process's threads in `proc`. Renderers, the GPU process and the network service are named.
+ */
+export async function processesWhileStuck(browserCdp, { gap = 1_000, proc = '/proc' } = {}) {
+  const read = async () => (await browserCdp.send('SystemInfo.getProcessInfo')).processInfo;
+  const kept = (list) => list.filter((p) => p.type === 'renderer' || p.type === 'GPU' || /NetworkService/.test(p.type));
+  const before = kept(await read());
+  const threadsBefore = new Map(before.map((p) => [p.id, threadsOf(p.id, proc)]));
+  await new Promise((resolve) => setTimeout(resolve, gap));
+  const after = kept(await read());
+  const words = after.map((p) => {
+    const was = before.find((q) => q.id === p.id);
+    const rate = was ? (p.cpuTime - was.cpuTime) / (gap / 1_000) : null;
+    const main = threadAt(`${proc}/${p.id}/task/${p.id}`);
+    const busiest = [...threadsOf(p.id, proc)]
+      .map(([tid, now]) => ({
+        name: tid === String(p.id) ? 'main' : now?.name,
+        used: now && threadsBefore.get(p.id)?.get(tid) ? now.ticks - threadsBefore.get(p.id).get(tid).ticks : 0,
+      }))
+      .filter((t) => t.used > 0)
+      .sort((a, b) => b.used - a.used)
+      .slice(0, BUSIEST_THREADS)
+      .map((t) => `${t.name} ${(t.used / TICKS_PER_SECOND / (gap / 1_000)).toFixed(2)}`);
+    const parts = [
+      `${p.type === 'renderer' ? 'renderer' : p.type === 'GPU' ? 'gpu' : 'network'} ${p.id}`,
+      rate === null ? 'cpu not read' : `cpu ${rate.toFixed(2)} s/s`,
+      main ? `main ${main.state}${main.wait ? ` ${main.wait}` : ''}` : 'main not read',
+      ...(busiest.length ? [`busiest ${busiest.join(', ')}`] : []),
+    ];
+    return parts.join(', ');
+  });
+  return words.length ? words.join('; ') : 'no renderer named';
 }
