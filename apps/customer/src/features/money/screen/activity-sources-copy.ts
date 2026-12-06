@@ -14,7 +14,7 @@ export const sourcesCopy = defineCopy('money.activity-sources', {
   'Wallet reading': 'Reading your wallet’s movements from the chain…',
   'Wallet unread': 'Your wallet’s movements couldn’t be read from the chain right now, so none are listed.',
   'Wallet not connected': 'Connect your wallet to list its movements and your venue account’s.',
-  'Venue read': 'Your venue account’s orders, fills, deposits and withdrawals, as {name} reports them at {time}.',
+  'Venue read': 'Your venue account’s orders, fills, deposits and withdrawals, as {name} reports them. {time}.',
   'Venue no deposit list': '{name} publishes no list of deposits, so none are listed here.',
   'Venue withdrawals unread': 'Your withdrawals couldn’t be read from {name} right now, so none are listed.',
   'Venue reading': 'Reading your venue account’s movements…',

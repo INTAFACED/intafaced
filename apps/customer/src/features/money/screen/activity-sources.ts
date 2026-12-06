@@ -62,6 +62,23 @@ export interface VenueFillLeg {
   fee: { asset: string; amount: string; rebate: boolean } | null;
 }
 
+/**
+ * One fill as the venue reported it, kept whole for the file a trader hands an accountant: its market, side,
+ * price, size, fees and realised result, every figure exactly as sent. `realisedPnl` is null when the venue sent none.
+ */
+export interface VenueFillRecord {
+  fillId: string;
+  at: string;
+  market: string;
+  side: 'buy' | 'sell';
+  price: string;
+  size: string;
+  venueFee: string;
+  builderFee: string;
+  feeAsset: string;
+  realisedPnl: string | null;
+}
+
 export interface SourceLine {
   /** Unique across sources: the source's kind and its own reference. */
   id: string;
@@ -96,6 +113,8 @@ export interface SourceLine {
         fee: { asset: string; amount: string; rebate: boolean } | null;
         /** Present when multiple fills of one order were grouped into this single row (J-portfolio-03 #3). */
         fills?: readonly VenueFillLeg[];
+        /** Every fill behind the row, newest first, as the venue reported it: the export writes one line each. */
+        records: readonly VenueFillRecord[];
       }
     | {
         kind: 'order';
@@ -194,7 +213,24 @@ export interface VenueFillRead {
   venueFee: string;
   builderFee: string;
   feeAsset: string;
+  /** The venue's realised result of the fill; null or absent when it sent none. */
+  realisedPnl?: string | null;
   filledAt: string;
+}
+
+function fillRecord(fill: VenueFillRead): VenueFillRecord {
+  return {
+    fillId: fill.fillId,
+    at: fill.filledAt,
+    market: fill.symbol,
+    side: fill.side,
+    price: fill.price,
+    size: fill.amount,
+    venueFee: fill.venueFee,
+    builderFee: fill.builderFee,
+    feeAsset: fill.feeAsset,
+    realisedPnl: fill.realisedPnl ?? null,
+  };
 }
 
 export interface VenueDepositRead {
@@ -273,6 +309,7 @@ function singleFillLine(fill: VenueFillRead, venue: string, converts: ReadonlyMa
       convert: conversion ? { from: conversion.from, to: conversion.to } : null,
       quote: { asset: quote, amount: product(fill.price, fill.amount) },
       fee: fee === 0n ? null : { asset: fill.feeAsset, amount: formatAmount(fee < 0n ? -fee : fee), rebate: fee < 0n },
+      records: [fillRecord(fill)],
     },
   };
 }
@@ -356,6 +393,7 @@ export function venueLines(
               ? { asset: newest.feeAsset, amount: formatAmount(feeUnits < 0n ? -feeUnits : feeUnits), rebate: feeUnits < 0n }
               : null,
           fills: legs,
+          records: sorted.map(fillRecord),
         },
       });
     }

@@ -485,7 +485,7 @@ test(`${J} #1 opens /money/activity on the launch model: every movement from the
   await expect(list.locator('[data-testid="money-source-note"][data-source="wallet"]')).toHaveText(
     /^Your wallet’s token transfers, read from the chain at block \d+\.$/,
   );
-  await expect(list.locator('[data-testid="money-source-note"][data-source="venue"]')).toContainText(`as ${venueName} reports them at`);
+  await expect(list.locator('[data-testid="money-source-note"][data-source="venue"]')).toContainText(`as ${venueName} reports them. As of`);
   await expect(list.locator('[data-testid="money-source-note"][data-source="partner"]')).toHaveText(
     `Your account’s movements, as ${PARTNER_BANK} reports them.`,
   );
