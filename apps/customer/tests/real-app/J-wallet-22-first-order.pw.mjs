@@ -6,7 +6,7 @@ import { signIn } from './desk.mjs';
 import { api, journeyState, restartService, testPerson } from './stack.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
 import { continueInWallet, doorOk, testDeposit, testVenue, venueForThisFile, venueRecord, walletDoorAct } from './venue.mjs';
-import { device, recorded } from './embedded-wallet.mjs';
+import { device } from './embedded-wallet.mjs';
 import { aboutYou, reachAboutYou } from './way-in.mjs';
 
 // J-wallet-22 #8 and #5 on the trading desk: a new person's first Buy, from the sign-up sheet on (#8), then Home's reminder
@@ -35,6 +35,28 @@ async function newWithWallet(page, prefix) {
   return { who, phone };
 }
 
+/**
+ * TEST setup, not a step: the key exported from the person's own wallet, TEST USDC in the venue account, and 5x isolated
+ * on the contract, which the TEST venue asks for before any order, signed with that key.
+ */
+async function readyToTrade(page, who) {
+  await page.goto('/wallet');
+  await page.getByRole('link', { name: 'Open My wallet', exact: true }).click();
+  await page.getByRole('button', { name: 'Export my key', exact: true }).click();
+  const shown = page.locator('[data-exported-key]');
+  await expect(shown).toHaveText(/^0x[0-9a-f]{64}$/, { timeout: 20_000 });
+  const key = privateKeyToAccount(await shown.textContent());
+  const owner = key.address.toLowerCase();
+  expect(await testDeposit(owner, 'USDC', '1000', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+  const session = await api(who);
+  expect(doorOk(await session.get('/api/v1/venue/status'))).toMatchObject({ tradesSignedBy: 'session_key' });
+  await walletDoorAct(session, key, {
+    intent: { kind: 'update_leverage', symbol: SYMBOL, leverageBps: 50_000, marginMode: 'isolated' },
+    actionKey: `leverage:${owner}:${SYMBOL.toLowerCase()}:5x`,
+  });
+  return { owner };
+}
+
 test.describe.configure({ mode: 'default' });
 
 test.use({ baseURL: PASSKEY_ORIGIN });
@@ -55,21 +77,13 @@ test(`${J} #8 the first Buy asks "Let the desk place your orders", then shows th
   test.setTimeout(300_000);
   const { who, phone } = await newWithWallet(page, 'jw22fo');
 
-  // TEST setup.
-  await page.goto('/wallet');
-  await page.getByRole('link', { name: 'Open My wallet', exact: true }).click();
-  await page.getByRole('button', { name: 'Export my key', exact: true }).click();
-  const shown = page.locator('[data-exported-key]');
-  await expect(shown).toHaveText(/^0x[0-9a-f]{64}$/, { timeout: 20_000 });
-  const key = privateKeyToAccount(await shown.textContent());
-  const owner = key.address.toLowerCase();
-  expect(await testDeposit(owner, 'USDC', '1000', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
-  const session = await api(who);
-  expect(doorOk(await session.get('/api/v1/venue/status'))).toMatchObject({ tradesSignedBy: 'session_key' });
-  await walletDoorAct(session, key, {
-    intent: { kind: 'update_leverage', symbol: SYMBOL, leverageBps: 50_000, marginMode: 'isolated' },
-    actionKey: `leverage:${owner}:${SYMBOL.toLowerCase()}:5x`,
-  });
+  const { owner } = await readyToTrade(page, who);
+
+  const reminder = page.getByTestId('home-backup');
+  await page.goto('/home');
+  await expect(page.getByRole('main')).toBeVisible();
+  await page.waitForLoadState('networkidle').catch(() => {});
+  await expect(reminder, 'no reminder before the first trade').toHaveCount(0);
 
   const prompts = [];
   page.on('request', (r) => {
@@ -139,9 +153,9 @@ test(`${J} #5 Home reminds the person to back up the wallet only after the first
   try {
     const fresh = await before.newPage();
     const { who: untraded } = await newWithWallet(fresh, 'jw22nt');
-    // Funded as #8's person was before its first order, so only the trade tells them apart.
-    const { wallet } = await recorded(untraded);
-    expect(await testDeposit(wallet.address, 'USDC', '1000', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+    // The same TEST setup as #8's person before its first order (key exported, funded, a leverage action signed), so
+    // only the trade tells them apart.
+    await readyToTrade(fresh, untraded);
     await fresh.goto('/home');
     await expect(fresh.getByRole('main')).toBeVisible({ timeout: 30_000 });
     await fresh.waitForLoadState('networkidle').catch(() => {});
