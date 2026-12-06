@@ -139,7 +139,7 @@ const stepCell = (row, step) => row.getByTestId(`invitee-step-${step}`);
 async function depositAddress(page) {
   await page.goto('/uc/recharge');
   await page.mouse.move(0, 600);
-  await page.getByRole('combobox', { name: /^Asset Coins you hold/ }).selectOption('USDT');
+  await page.getByRole('combobox', { name: 'Asset', exact: true }).first().selectOption('USDT');
   await page.getByRole('combobox', { name: 'Network', exact: true }).selectOption({ label: 'TEST Ethereum' });
   await page.getByRole('checkbox', { name: 'I will send only USDT on TEST Ethereum.' }).check();
   await page.getByRole('button', { name: 'Show my deposit address' }).click();
