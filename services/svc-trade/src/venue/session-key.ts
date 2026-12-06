@@ -128,10 +128,7 @@ interface Parsed {
 const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** The places a new session key would need on this account, read against the venue's list at its own time. */
-export function sessionPlaces(
-  venue: Pick<UserVenueDescriptor, 'namedAgentsOnMain'>,
-  agents: AsOf<readonly UserVenueAgent[]>,
-): SessionPlaces {
+function sessionPlaces(venue: Pick<UserVenueDescriptor, 'namedAgentsOnMain'>, agents: AsOf<readonly UserVenueAgent[]>): SessionPlaces {
   const declared = venue.namedAgentsOnMain;
   const limit = declared !== undefined && Number.isSafeInteger(declared) && declared >= 0 ? declared : null;
   // An expired agent signs nothing, so it holds no place; the one unnamed agent never holds a named place.
