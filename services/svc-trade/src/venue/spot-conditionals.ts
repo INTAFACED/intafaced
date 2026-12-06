@@ -863,7 +863,7 @@ export class VenueSpotConditionals {
     }
     // Its exits on their way to the venue: the pass placing them finishes the cancel once the venue has answered.
     if (row.status === 'placing' && (await this.askCancelWhilePlacing(row, 'cancelled')))
-      return this.view((await this.deps.store.get(principal.userId, id))!, new Map());
+      return this.view({ ...row, cancelReason: row.cancelReason ?? 'cancelled' }, new Map());
     for (const from of ['open', 'entry'] as const) {
       if (row.status === from && (await this.deps.store.move(row.id, from, 'cancelling', at, { cancelReason: 'cancelled' }))) {
         await this.finishCancel({ ...row, status: 'cancelling' });
