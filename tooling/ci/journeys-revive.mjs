@@ -457,7 +457,15 @@ async function freshHead(pr, said, io) {
  * 07:44, stayed held an hour after main recovered, until a person updated them (project-state#2548).
  */
 export const HELD_CHECKS = [
-  { workflow: 'Customer Money browser checks', file: 'customer-money-browser.yml', job: 'Money browser checks', timeouts: true },
+  // `job` is the run's roll-up (the one the seal reads); `parts` the jobs that run its steps, as the workflow names them
+  // (a matrix name's `${{ … }}` stands for any value). A part stopped by its own limit is red on its stopped step (#14094).
+  {
+    workflow: 'Customer Money browser checks',
+    file: 'customer-money-browser.yml',
+    job: 'Money browser checks',
+    parts: ['Money rooms', 'Perp desk frame (${{ matrix.shard }}/2)'],
+    timeouts: true,
+  },
   // CI's tests, read by test file (failedTestFiles). Planted: main red on the perp desk's live book test from #12953 (14:56
   // UTC on 5 Dec) until #13823; 11 armed pull requests whose Tests and Tests a year ahead failed on that file alone stayed
   // red after main had it fixed, each waiting for its builder to merge main (project-state#2548, 19:00 UTC).
@@ -502,19 +510,38 @@ export function jobLimitMinutes(yaml, job) {
   return null;
 }
 
-/** The time limit a held check's job is stopped at, read from its workflow on this checkout (main's), or null. */
+/**
+ * The time limit a held check's jobs are stopped at, read from its workflow on this checkout (main's), or null: its
+ * parts' shortest (the roll-up only judges them), else its job's.
+ */
 export function checkLimitMinutes(check) {
   if (!check.timeouts) return null;
-  return jobLimitMinutes(readFileSync(new URL(`../../.github/workflows/${check.file}`, import.meta.url), 'utf8'), check.job);
+  const yaml = readFileSync(new URL(`../../.github/workflows/${check.file}`, import.meta.url), 'utf8');
+  const limits = (check.parts ?? [check.job]).map((name) => jobLimitMinutes(yaml, name)).filter((m) => m !== null);
+  return limits.length ? Math.min(...limits) : null;
+}
+
+/** Whether a run's job named `name` is one of `job` and `parts` (workflow job names; `${{ … }}` matches any value). */
+export function isCheckJob(name, job, parts = []) {
+  if (name === job) return true;
+  const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return parts.some((p) =>
+    new RegExp(
+      `^${p
+        .split(/\$\{\{[^}]*\}\}/)
+        .map(esc)
+        .join('.+')}$`,
+    ).test(String(name)),
+  );
 }
 
 /**
- * The failed steps of a check's run, or null when a job other than `job` is red (a red of the pull request's own). A job
- * stopped by its time limit (`minutes`, timedOut) is red on the step it was stopped in.
+ * The failed steps of a check's run, or null when a job other than `job` and its `parts` is red (a red of the pull
+ * request's own). A job stopped by its time limit (`minutes`, timedOut) is red on the step it was stopped in.
  */
-export function failedStepsOf(jobs, job, minutes = null) {
+export function failedStepsOf(jobs, job, minutes = null, parts = []) {
   const red = jobs.filter((j) => !GREEN.includes(j.conclusion));
-  if (red.some((j) => j.name !== job)) return null;
+  if (red.some((j) => !isCheckJob(j.name, job, parts))) return null;
   return red.flatMap((j) =>
     (j.steps ?? []).filter((s) => s.conclusion === 'failure' || (s.conclusion === 'cancelled' && timedOut(j, minutes))).map((s) => s.name),
   );
@@ -552,7 +579,7 @@ export function failedTestFiles(jobs) {
 }
 
 /** What a check's run is red on (its failed steps, or for CI its failing test files), or null for a red of its own. */
-const redsOf = (check, jobs, minutes) => (check.reds ? check.reds(jobs) : failedStepsOf(jobs, check.job, minutes));
+const redsOf = (check, jobs, minutes) => (check.reds ? check.reds(jobs) : failedStepsOf(jobs, check.job, minutes, check.parts));
 
 /**
  * Main's last recovery of a check, from its runs on main (finished, not skipped, in the window; cancelled only when its job
@@ -574,7 +601,7 @@ export async function mainRecovery({ repo, now, runs, io, check, minutes = null 
   const verdict = async (r) =>
     r.conclusion !== 'cancelled'
       ? r.conclusion
-      : (await jobsOf(r)).some((j) => j.name === check.job && timedOut(j, minutes))
+      : (await jobsOf(r)).some((j) => isCheckJob(j.name, check.job, check.parts) && timedOut(j, minutes))
         ? 'failure'
         : null;
   const seen = [];

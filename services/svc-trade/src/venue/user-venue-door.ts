@@ -530,6 +530,10 @@ const approvalBase = (key: string) => key.replace(/:\d+$/, '');
 export const IDEMPOTENCY_KEY_MAX = 255;
 /** How long one request may hold a key's send before another request can take it over (a crashed request). */
 const SEND_CLAIM_MS = 30_000;
+
+/** An action withdrawn before it was signed (`UserVenueDoor.withdrawUnsent`): never signed, refused for good. */
+const withdrawnOutcome = (row: StoredVenueAction): VenueSubmitOutcome | null =>
+  row.signature === null && row.lastOutcome?.definite === true && !row.lastOutcome.accepted ? row.lastOutcome : null;
 /**
  * An agent approval sent while the venue still removes an agent ended moments before is refused `agent_removal_pending`
  * (Hyperliquid holds the removal a few seconds). The same signed approval is sent again after each pause, at most this
@@ -3035,6 +3039,44 @@ export class UserVenueDoor {
   }
 
   /**
+   * Withdraws an action prepared under `actionKey` and never signed, so it is never signed and sent later: a definite
+   * refusal is recorded on it under the send claim, which a send holds from its last checks until the venue answers, so
+   * no send of it is past its checks then. `withdrawn` (or `refused`, already refused for good) once it can
+   * never reach the venue; `absent` when nothing is stored under the key; `signed` when it was signed (it may be on the
+   * venue: read it by its key); `busy` while a send of it holds the claim.
+   */
+  async withdrawUnsent(principal: Principal, actionKey: string): Promise<'withdrawn' | 'refused' | 'absent' | 'signed' | 'busy'> {
+    // A claim is taken on a stored action only (the store's claim is a column of its row).
+    if (!(await this.deps.store.find(principal.userId, actionKey))) return 'absent';
+    const at = this.deps.now();
+    if (!(await this.deps.store.claimSend(principal.userId, actionKey, at, new Date(at.getTime() + SEND_CLAIM_MS)))) return 'busy';
+    try {
+      const row = await this.deps.store.find(principal.userId, actionKey);
+      if (!row) return 'absent';
+      if (row.signature !== null) return 'signed';
+      if (row.lastOutcome?.definite === true && !row.lastOutcome.accepted) return 'refused';
+      await this.deps.store.recordOutcome(
+        principal.userId,
+        actionKey,
+        {
+          definite: true,
+          accepted: false,
+          refusal: {
+            venueId: row.prepared.venueId,
+            code: 'order_final',
+            detail: 'withdrawn before it was signed and sent: nothing reached the venue',
+          },
+          asOf: at,
+        },
+        at,
+      );
+      return 'withdrawn';
+    } finally {
+      await this.deps.store.releaseSend(principal.userId, actionKey);
+    }
+  }
+
+  /**
    * The key a fixed agent's approval (one address per person, derived, never a new one) is prepared under now: `base` the
    * first time; the same key while its approval is unsent, unanswered or accepted, so an accepted approval is never sent
    * twice; and a new key, `base:<n>`, once the venue definitely refused the latest one, which approved nothing (a passing
@@ -3206,6 +3248,9 @@ export class UserVenueDoor {
     if (row.signature !== null && row.lastOutcome?.definite === true) {
       return { actionKey: key, outcome: row.lastOutcome, readBack: null, replayed: true };
     }
+    // One withdrawn before it was signed (`withdrawUnsent`) is never signed and sent: its refusal is the answer.
+    const withdrawn = withdrawnOutcome(row);
+    if (withdrawn) return { actionKey: key, outcome: withdrawn, readBack: null, replayed: true };
     // J-cex-spot-04 #7: an action never sent to the venue whose request deadline has passed is refused before storing
     // the signature or sending to the venue (replays and read-backs of bytes already sent are never refused here).
     if (!row.signature && deadlineAt !== null && deadlineAt <= this.deps.now().getTime()) {
@@ -3232,6 +3277,8 @@ export class UserVenueDoor {
       if (current.signature !== null && current.lastOutcome?.definite === true) {
         return { actionKey: key, outcome: current.lastOutcome, readBack: null, replayed: true };
       }
+      const withdrawnSince = withdrawnOutcome(current);
+      if (withdrawnSince) return { actionKey: key, outcome: withdrawnSince, readBack: null, replayed: true };
       return { ...(await this.send(principal, { key, row: current, signature, caller })), replayed: false };
     } finally {
       await this.deps.store.releaseSend(principal.userId, key);
@@ -3527,6 +3574,8 @@ export class UserVenueDoor {
       origin: orderOriginOf(row.businessKey),
     };
     const recorded = row.lastOutcome;
+    if (withdrawnOutcome(row) && recorded?.definite && !recorded.accepted)
+      return { ...base, state: 'refused', refusal: recorded.refusal, order: null, asOf: recorded.asOf };
     if (!row.signature) return { ...base, state: 'not_sent', order: null, asOf: null };
     if (recorded?.definite && !recorded.accepted)
       return { ...base, state: 'refused', refusal: recorded.refusal, order: null, asOf: recorded.asOf };

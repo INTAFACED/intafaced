@@ -13,6 +13,7 @@ import {
   MONEY_WORKFLOW_FILE,
   browserCheckSteps,
   failingBrowserChecks,
+  MONEY_ROLLUP_STEP,
   moneyBisectDispatch,
   breakingCommitLines,
   checkRedShas,
@@ -653,6 +654,15 @@ test("a money check break is bisected on its failed steps' configs, read from th
     'a build red probes every config (the probe builds first)',
   );
   assert.deepEqual(failingBrowserChecks(job(), steps), [...new Set(steps.values())], 'no step marked failed (a time limit): every config');
+  // #14094: the desk runs in its own job; the roll-up job's step, red whenever a part is, names no config of its own.
+  const desk = steps.get('Perp desk frame on the demo world');
+  assert.equal(desk, 'apps/customer/src/screens/trade/perps/perps-fit.playwright.config.mjs');
+  assert.ok(readFileSync(MONEY_WORKFLOW_FILE, 'utf8').includes(`- name: ${MONEY_ROLLUP_STEP}\n`), 'the roll-up step is named so');
+  const split = [
+    { name: 'Perp desk frame (2/2)', steps: [{ name: 'Perp desk frame on the demo world', conclusion: 'failure' }] },
+    { name: 'Money browser checks', steps: [{ name: MONEY_ROLLUP_STEP, conclusion: 'failure' }] },
+  ];
+  assert.deepEqual(failingBrowserChecks(split, steps), [desk], 'a red desk part probes the desk config alone');
   assert.deepEqual(
     moneyBisectDispatch({ good: 'a'.repeat(40), bad: 'b'.repeat(40), configs: [coin], runId: 47 }),
     { ref: 'main', inputs: { good: 'a'.repeat(40), bad: 'b'.repeat(40), tests: coin, red_run: '47' } },
