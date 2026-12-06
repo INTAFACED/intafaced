@@ -6,6 +6,17 @@
     {
       "path": "/info",
       "request": {
+        "type": "userNonFundingLedgerUpdates",
+        "user": "<trader>",
+        "startTime": 0
+      },
+      "status": 200,
+      "answer": [],
+      "source": "documented-shape"
+    },
+    {
+      "path": "/info",
+      "request": {
         "type": "meta"
       },
       "status": 200,
