@@ -8,7 +8,7 @@
 import http from 'node:http';
 import { installTestWallet } from '../real-app/test-wallet.mjs';
 import { demoChain } from './chain.mjs';
-import { DEMO_NOW, demoAnswer } from './index.mjs';
+import { DEMO_NOW, accountRecords, demoAnswer } from './index.mjs';
 import { demoWalletKey } from './seed.mjs';
 
 /**
@@ -76,9 +76,10 @@ export function startDemoNode() {
  */
 export async function prepareDemoPage(page, { signedIn, node, refusal, onUnanswered = () => {} }) {
   await page.clock.setFixedTime(new Date(DEMO_NOW));
+  const records = accountRecords();
   await page.route('**/api/**', (route) => {
     const r = route.request();
-    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn, now: DEMO_NOW });
+    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn, now: DEMO_NOW, records });
     if (answer) return route.fulfill({ status: answer.status, contentType: 'application/json', body: JSON.stringify(answer.json) });
     if (!signedIn && r.url().includes('/api/identity/trpc/auth.refresh'))
       return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify(NO_SESSION) });

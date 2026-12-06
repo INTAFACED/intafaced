@@ -23,7 +23,7 @@ import { tradingSessionStatusSchema } from '@intafaced/contracts/protocol-tradin
 import { DESK_SETTINGS_NAMESPACE, deskSettingsPreferenceSchema } from '@intafaced/contracts/desk-settings-preferences';
 import { privateKeyToAccount } from 'viem/accounts';
 import { demoChain } from './chain.mjs';
-import { DEMO_NOW, RECORDING, callKey, demoAnswer, recordedAnswer } from './index.mjs';
+import { DEMO_NOW, RECORDING, accountRecords, callKey, demoAnswer, recordedAnswer } from './index.mjs';
 import { demoWalletKey } from './seed.mjs';
 import { verificationStatus } from '../../src/features/account/verification-guards';
 import { owner } from '../../src/features/account/screen/account.fixtures.mjs';
@@ -124,6 +124,26 @@ describe('the demo world', () => {
     // A read naming no record is refused.
     expect(read('/api/identity/trpc/preferences.get?input=%7B%7D')).toBeNull();
     expect(read('/api/identity/trpc/preferences.get?input=not-json')).toBeNull();
+  });
+
+  it("keeps what one page saves to an account record and reads it back; another page starts from the record's answer", () => {
+    const records = accountRecords();
+    const at = { signedIn: true, now: DEMO_NOW, records };
+    const get = `/api/identity/trpc/preferences.get?input=${encodeURIComponent(JSON.stringify({ namespace: DESK_SETTINGS_NAMESPACE }))}`;
+    const value = { orders: { perpetual: { sizeUnit: 'quote' } } };
+    const body = JSON.stringify({ namespace: DESK_SETTINGS_NAMESPACE, value, ifVersion: 0, clientRequestId: 'desk:1' });
+    const saved = demoAnswer('http://x/api/identity/trpc/preferences.set', 'POST', body, at);
+    expect(saved.json.result.data).toEqual({ namespace: DESK_SETTINGS_NAMESPACE, version: 1, value, outcome: 'stored' });
+    expect(deskSettingsPreferenceSchema.parse(demoAnswer(`http://x${get}`, 'GET', null, at).json.result.data)).toEqual({
+      namespace: DESK_SETTINGS_NAMESPACE,
+      version: 1,
+      value,
+    });
+    expect(read(get).json.result.data).toEqual({ namespace: DESK_SETTINGS_NAMESPACE, version: 0, value: null });
+    // A write is kept only for a page that keeps records; signed out, or with no namespace, it is refused.
+    expect(demoAnswer('http://x/api/identity/trpc/preferences.set', 'POST', body, { signedIn: true, now: DEMO_NOW })).toBeNull();
+    expect(demoAnswer('http://x/api/identity/trpc/preferences.set', 'POST', '{}', at)).toBeNull();
+    expect(demoAnswer('http://x/api/identity/trpc/preferences.set', 'POST', body, { ...at, signedIn: false })).toBeNull();
   });
 
   it('keeps nothing about the tester the recording was made with', () => {

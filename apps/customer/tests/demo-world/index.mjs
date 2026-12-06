@@ -72,9 +72,16 @@ export function recordedAnswer(href, method, { signedIn }) {
 const VENUE_ID = RECORDING.calls.signedIn['GET /api/v1/venue/status']?.json?.venue?.id ?? 'test-venue';
 const SEEDED = seededAccount(RECORDING.calls.signedIn, { now: DEMO_NOW, venueId: VENUE_ID });
 
-/** What the demo world answers for one service call: `{ status, json }`, or null (the caller refuses it). */
-export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW }) {
+/**
+ * What the demo world answers for one service call: `{ status, json }`, or null (the caller refuses it). Given `records`
+ * (one page's, from `accountRecords()`), the person's account records are kept there: what the page saves, it reads back.
+ */
+export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, records }) {
   const url = new URL(href, 'http://x');
+  if (signedIn && records) {
+    const kept = records.answer(url, method, body);
+    if (kept) return kept;
+  }
   if (signedIn && method === 'GET' && Object.hasOwn(SEEDED, url.pathname)) {
     const seeded = SEEDED[url.pathname];
     return typeof seeded === 'function' ? seeded(url) : seeded;
@@ -118,4 +125,39 @@ function neverSaved(href) {
   }
   if (typeof namespace !== 'string' || !namespace) return null;
   return { status: 200, json: { result: { data: { namespace, version: 0, value: null } } } };
+}
+
+/**
+ * One page's account records (identity's `preferences.get` / `preferences.set`), kept in memory: a record saved is read
+ * back at the version it was stored at, as identity keeps it; one never saved is answered by the layers below.
+ */
+export function accountRecords() {
+  const kept = new Map();
+  const reply = (namespace, extra = {}) => ({ status: 200, json: { result: { data: { namespace, ...kept.get(namespace), ...extra } } } });
+  return {
+    answer(url, method, body) {
+      if (url.pathname === '/api/identity/trpc/preferences.get' && method === 'GET') {
+        let namespace;
+        try {
+          namespace = JSON.parse(url.searchParams.get('input') ?? 'null')?.namespace;
+        } catch {
+          return null;
+        }
+        return kept.has(namespace) ? reply(namespace) : null;
+      }
+      if (url.pathname === '/api/identity/trpc/preferences.set' && method === 'POST') {
+        let input;
+        try {
+          input = JSON.parse(body ?? 'null');
+        } catch {
+          return null;
+        }
+        if (typeof input?.namespace !== 'string' || !input.namespace) return null;
+        const version = (kept.get(input.namespace)?.version ?? 0) + 1;
+        kept.set(input.namespace, { version, value: input.value ?? null });
+        return reply(input.namespace, { outcome: 'stored' });
+      }
+      return null;
+    },
+  };
 }
