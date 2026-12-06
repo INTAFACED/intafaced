@@ -260,6 +260,25 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
       },
     };
     expect(matchesOwnerActionTypedData(valid, { kind: 'approve_agent', agentAddress: AGENT }, TEST_CTX)).toBe(true);
+    // A second device's key is approved under its own session key name.
+    for (const agentName of ['trading-session-2 valid_until 1762675200000', 'trading-session-3 valid_until 1762675200000']) {
+      expect(
+        matchesOwnerActionTypedData(
+          { ...valid, message: { ...valid.message, agentName } },
+          { kind: 'approve_agent', agentAddress: AGENT },
+          TEST_CTX,
+        ),
+      ).toBe(true);
+    }
+    for (const agentName of ['trading-session-4 valid_until 1762675200000', 'trading-session-1', 'trading-session-2x']) {
+      expect(
+        matchesOwnerActionTypedData(
+          { ...valid, message: { ...valid.message, agentName } },
+          { kind: 'approve_agent', agentAddress: AGENT },
+          TEST_CTX,
+        ),
+      ).toBe(false);
+    }
     expect(
       matchesOwnerActionTypedData(
         { ...valid, message: { ...valid.message, agentName: 'trading-session', nonce: 1762646400000n } },
@@ -323,30 +342,50 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
         nonce,
       },
     };
-    expect(matchesOwnerActionTypedData(valid, { kind: 'revoke_agent', agentAddress: AGENT }, TEST_CTX)).toBe(true);
+    expect(matchesOwnerActionTypedData(valid, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trading-session' }, TEST_CTX)).toBe(
+      true,
+    );
     // Approving an attacker key or the session key itself under End is refused.
     expect(
       matchesOwnerActionTypedData(
         { ...valid, message: { ...valid.message, agentAddress: OTHER } },
-        { kind: 'revoke_agent', agentAddress: AGENT },
+        { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trading-session' },
         TEST_CTX,
       ),
     ).toBe(false);
     expect(
       matchesOwnerActionTypedData(
         { ...valid, message: { ...valid.message, agentAddress: AGENT } },
-        { kind: 'revoke_agent', agentAddress: AGENT },
+        { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trading-session' },
         TEST_CTX,
       ),
     ).toBe(false);
-    expect(matchesOwnerActionTypedData(valid, { kind: 'revoke_agent', agentAddress: OTHER }, TEST_CTX)).toBe(false);
+    expect(matchesOwnerActionTypedData(valid, { kind: 'revoke_agent', agentAddress: OTHER, agentName: 'trading-session' }, TEST_CTX)).toBe(
+      false,
+    );
     expect(
       matchesOwnerActionTypedData(
         { ...valid, message: { ...valid.message, agentName: 'trading-session' } },
-        { kind: 'revoke_agent', agentAddress: AGENT },
+        { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trading-session' },
         TEST_CTX,
       ),
     ).toBe(false);
+    // Each device's key has its own name, and the stand-in takes the revoked key's own name: never another
+    // device's, which would end that device's session, and never a name that is no session key's.
+    const second = { ...valid, message: { ...valid.message, agentName: `trading-session-2 valid_until ${Number(nonce) + 86_400_000}` } };
+    expect(
+      matchesOwnerActionTypedData(second, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trading-session-2' }, TEST_CTX),
+    ).toBe(true);
+    expect(matchesOwnerActionTypedData(second, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trading-session' }, TEST_CTX)).toBe(
+      false,
+    );
+    expect(
+      matchesOwnerActionTypedData(valid, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trading-session-2' }, TEST_CTX),
+    ).toBe(false);
+    const assistant = { ...valid, message: { ...valid.message, agentName: `assistant valid_until ${Number(nonce) + 86_400_000}` } };
+    expect(matchesOwnerActionTypedData(assistant, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'assistant' }, TEST_CTX)).toBe(
+      false,
+    );
   });
 
   it('accepts Hyperliquid ApproveBuilderFee only for our exact builder and fee rate', () => {
@@ -391,13 +430,17 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
     const fee = simAction('approve_builder_fee', { builder: BUILDER, kind: 'approve_builder_fee', maxFeeBps: '1' });
 
     expect(matchesOwnerActionTypedData(approve, { kind: 'approve_agent', agentAddress: AGENT }, TEST_CTX)).toBe(true);
-    expect(matchesOwnerActionTypedData(revoke, { kind: 'revoke_agent', agentAddress: AGENT }, TEST_CTX)).toBe(true);
+    expect(matchesOwnerActionTypedData(revoke, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trading-session' }, TEST_CTX)).toBe(
+      true,
+    );
     expect(matchesOwnerActionTypedData(fee, { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: '1' }, TEST_CTX)).toBe(true);
 
     // Refused on non-TEST venues, on wrong owner/venue/subAccount, or on mismatched intent/payload.
     expect(matchesOwnerActionTypedData(approve, { kind: 'approve_agent', agentAddress: AGENT }, LIVE_CTX)).toBe(false);
     expect(matchesOwnerActionTypedData(approve, { kind: 'approve_agent', agentAddress: OTHER }, TEST_CTX)).toBe(false);
-    expect(matchesOwnerActionTypedData(revoke, { kind: 'revoke_agent', agentAddress: OTHER }, TEST_CTX)).toBe(false);
+    expect(matchesOwnerActionTypedData(revoke, { kind: 'revoke_agent', agentAddress: OTHER, agentName: 'trading-session' }, TEST_CTX)).toBe(
+      false,
+    );
     expect(matchesOwnerActionTypedData(fee, { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: '2' }, TEST_CTX)).toBe(false);
     expect(
       matchesOwnerActionTypedData(
@@ -416,6 +459,43 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
         { kind: 'approve_agent', agentAddress: AGENT },
         TEST_CTX,
       ),
+    ).toBe(false);
+  });
+
+  // J-wallet-27 #3: the wallet signs a send only to the person's own post-quantum account, for the amount they typed.
+  it('accepts a send only to the expected account, of the expected amount, on the venue and chain in force', () => {
+    const PQ = '0x3333333333333333333333333333333333333333';
+    const expected = { kind: 'usd_send', destination: PQ, amount: '100' } as const;
+    const sim = (payload: Record<string, unknown>) =>
+      simAction('usd_send', { amount: '100', asset: 'USDC', destination: PQ, kind: 'usd_send', sendKey: `pq-send:${OWNER}:1`, ...payload });
+    expect(matchesOwnerActionTypedData(sim({}), expected, TEST_CTX)).toBe(true);
+    expect(matchesOwnerActionTypedData(sim({ amount: '100.000' }), expected, TEST_CTX)).toBe(true);
+    expect(matchesOwnerActionTypedData(sim({ destination: OTHER }), expected, TEST_CTX)).toBe(false);
+    expect(matchesOwnerActionTypedData(sim({ amount: '1000' }), expected, TEST_CTX)).toBe(false);
+    expect(matchesOwnerActionTypedData(sim({ asset: 'BTC' }), expected, TEST_CTX)).toBe(false);
+    expect(matchesOwnerActionTypedData(sim({ extra: 'x' }), expected, TEST_CTX)).toBe(false);
+    expect(matchesOwnerActionTypedData(sim({}), expected, LIVE_CTX)).toBe(false);
+
+    const hl = (message: Record<string, unknown>) => ({
+      domain: HL_DOMAIN,
+      types: {
+        'HyperliquidTransaction:UsdSend': [
+          { name: 'hyperliquidChain', type: 'string' },
+          { name: 'destination', type: 'string' },
+          { name: 'amount', type: 'string' },
+          { name: 'time', type: 'uint64' },
+        ],
+      },
+      primaryType: 'HyperliquidTransaction:UsdSend',
+      message: { hyperliquidChain: 'Testnet', destination: PQ, amount: '100', time: '1762646400000', ...message },
+    });
+    expect(matchesOwnerActionTypedData(hl({}), expected, TEST_CTX)).toBe(true);
+    expect(matchesOwnerActionTypedData(hl({ destination: OTHER }), expected, TEST_CTX)).toBe(false);
+    expect(matchesOwnerActionTypedData(hl({ amount: '99' }), expected, TEST_CTX)).toBe(false);
+    expect(matchesOwnerActionTypedData(hl({ hyperliquidChain: 'Mainnet' }), expected, TEST_CTX)).toBe(false);
+    // A withdrawal is never taken for a send, whatever its fields.
+    expect(
+      matchesOwnerActionTypedData(simAction('withdraw', { kind: 'withdraw', destination: PQ, amount: '100' }), expected, TEST_CTX),
     ).toBe(false);
   });
 });

@@ -51,7 +51,12 @@ export const SEND_UNANSWERED = 'campaigns.reward_send_unanswered';
  * reward. It goes once the earlier one is found on the chain.
  */
 const WAITS_ON_UNKNOWN_PAYMENT = 'campaigns.reward_waits_on_unknown_payment';
-export const FROZEN = 'ledger.frozen';
+/**
+ * Reasons a waiting reward is stored with that are the ledger's own words, read by the app (`RewardsHub.tsx`): the posting
+ * freeze, read from the switch before anything is sent, never from a failed post.
+ */
+const LEDGER_WORDS = { postingFrozen: 'ledger.frozen' } as const;
+export const FROZEN = LEDGER_WORDS.postingFrozen;
 
 /** How long a send with no answer is looked for on the chain before its reward says so (the TEST chain mines at once). */
 export const LOST_PAYMENT_AFTER_MS = 60_000;

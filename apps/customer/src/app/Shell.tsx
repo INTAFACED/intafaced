@@ -27,7 +27,8 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
   return (
     <HideBalancesProvider hidden={hideBalances}>
       <TooltipProvider>
-        {/* The app's one toast host: screens call useToast(); a room that keeps its toasts apart nests its own (Pay; the trading desk's stack, PerpsFrame). */}
+        {/* The app's toast host: useToast() raises here unless a room mounts its own nearer host for its own notices:
+            Pay for its confirmations (features/pay/screen/index.tsx) and the trading desk for its stacked order notices (PerpsFrame). */}
         <ToastProvider closeLabel={t('Dismiss')}>
           <AlertPopups />
           <div className={isMerchantArea(path) ? 'if-app pfo-app' : 'if-app'}>

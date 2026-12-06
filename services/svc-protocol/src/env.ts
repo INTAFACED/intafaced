@@ -198,6 +198,20 @@ const schema = serviceEnvSchema
       PROTOCOL_FEE_RELAY_URL: blankIsUnset(z.string().url().optional()),
       PROTOCOL_FEE_RELAY_GAS_LIMIT: z.string().default('').transform(parseRelayGasLimit),
       /**
+       * The post-quantum account (J-wallet-27): the PqAccountFactory on PROTOCOL_CHAIN_ID, and the relayer a person's signed
+       * turn-on is handed to (it sends it and pays the gas; this service holds no key). NO DEFAULTS: either one blank, or a
+       * mainnet chain, and turning it on refuses `protocol.pq_account_unset`. Set them only where the signing page is served
+       * on the app's `sign.` host.
+       */
+      PROTOCOL_PQ_FACTORY_ADDRESS: evmAddressDefaultZero,
+      PROTOCOL_PQ_RELAY_URL: blankIsUnset(z.string().url().optional()),
+      /**
+       * The post-quantum account relayer's cap on sends in one UTC day, the platform's whole; one person may take a tenth of
+       * it (src/pq-account/relay-cap.ts). The owner's setting, NO DEFAULT: blank and the account is not set up
+       * (`protocol.pq_account_unset`); past the cap a send refuses `protocol.pq_relay_spent` and the relayer is not asked.
+       */
+      PROTOCOL_PQ_RELAY_SENDS_PER_DAY: blankIsUnset(z.string().max(16).optional()),
+      /**
        * Claim links (D-swap-12): the ClaimLinkEscrow contract on PROTOCOL_CHAIN_ID. Its expiry bounds are its own immutable
        * values, read from it. NO DEFAULT: zero refuses `protocol.claim_escrow_unset` and no link can be sent.
        */

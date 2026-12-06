@@ -1,6 +1,7 @@
 import { VENUE_SPOT_OTHER_ORDER_TYPES } from '@intafaced/contracts/spot-order-types';
 import { venueBound } from '@intafaced/contracts/venue-price';
 import { formatAmount, parseAmount } from '../../../shared/money';
+import { priceStepOf } from '../perps/price-step';
 import {
   canonicalDecimal,
   draftId,
@@ -144,6 +145,22 @@ export function ownClientIdProblem(id: string): boolean {
   return id.trim() !== '' && !OWN_CLIENT_ID_PATTERN.test(id.trim());
 }
 
+/**
+ * Why no new order is taken on this market, whatever is typed (J-cex-spot-02 #8, J-cex-spot-14 #4), or null: the venue
+ * reports it delisted or halted, or our listing delisted it or stopped routing to it, or routes only closing orders (a
+ * spot order never closes). Our listing is read first, as svc-trade admits an order; cancel-only and a closed session
+ * keep their own words on the ticket.
+ */
+export type NewOrdersStopped = 'delisted_here' | 'routing_stopped' | 'close_only' | 'delisted' | 'halted';
+export function newOrdersStopped(market: Pick<VenueMarket, 'status' | 'listing'>): NewOrdersStopped | null {
+  if (market.listing?.routing === 'stop') return 'routing_stopped';
+  if (market.listing?.delisted) return 'delisted_here';
+  if (market.listing?.routing === 'close_only') return 'close_only';
+  if (market.status === 'delisted') return 'delisted';
+  if (market.status === 'halted') return 'halted';
+  return null;
+}
+
 /** Why the ticket is not an order yet, or null when it is one the venue can be asked about. */
 export type TicketProblem = 'amount' | 'price' | 'amount_step' | 'price_step' | 'below_min' | 'no_book' | 'no_cap';
 
@@ -190,7 +207,7 @@ export function ticketProblem(
     return null;
   }
   if (!fields.price.trim() || !isDecimal(fields.price)) return 'price';
-  if (!onStep(fields.price, market.tickSize)) return 'price_step';
+  if (!onStep(fields.price, priceStepOf(market, fields.price))) return 'price_step';
   if (market.kind === 'spot' && market.minOrderNotional != null) {
     const notional = valueOf(fields.amount, valuedAt(fields.side, fields.price, ask) ?? fields.price);
     if (notional !== null && parseAmount(notional) < parseAmount(market.minOrderNotional)) return 'below_min';

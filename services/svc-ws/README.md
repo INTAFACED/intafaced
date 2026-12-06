@@ -398,6 +398,13 @@ bench measured the old 250 ms read of `/api/v1/venue/public-book` at 110 to 210 
 subscriber's frame. A stream that breaks names the book unavailable and opens again; svc-trade's `404
 trade.user_venue_off` or `422 not_offered` means the book is our own engine's, read as below.
 
+A **venue** market's trades are pushed the same way (#12930): `trade/venue-push.ts` keeps one stream per market somebody
+watches on the `trades` channel open to svc-trade's `GET /api/v1/venue/public-trades/stream`, and the trade hub sends
+each new print to its watchers with the venue's own `tradeId`. The hub tells a venue market's watchers
+`{ type: 'status', code: 'trades.live' }` once the push is open (a quiet market is then live, not missing) and
+`trades.unavailable` while it is broken or the venue sends its trades only when read; the desk reads the tape again then.
+Our own engine's prints still come from `orderFilled` on the bus.
+
 **Our own engine's** book is still read on the tick. §5.1 gives the engine no outbound depth feed, and the events it does publish cannot rebuild a book (see "Why it is
 its own service"). Adding one is a change to svc-matching — the `SnapshotSink` port in its README is where it would
 land — and a change to `packages/events`.

@@ -224,6 +224,61 @@ describe('UserVenueDoor: our builder fee at the winning discount (J-campaigns-09
     expect(replay).toMatchObject({ reused: true, signed: true, prepared: { builderFee: { feeBps: a('0.2') } } });
   });
 
+  it('#13295: a retry of the same signed order while the rank read fails returns the first order', async () => {
+    let rank: number | null = 6000;
+    const d = door({ rankBps: async () => rank, coupons: null });
+    const intent = sell();
+    const first = await d.prepare(principal, { owner, signer, intent });
+    expect(first.prepared.builderFee?.feeBps).toBe(a('0.2'));
+    const sent = await d.submit(principal, first.actionKey, await sign(first.prepared));
+    expect(sent.outcome).toMatchObject({ accepted: true });
+    rank = null; // the rank read is briefly unavailable
+    const again = await d.prepare(principal, { owner, signer, intent });
+    expect(again).toMatchObject({ reused: true, signed: true, prepared: { digest: first.prepared.digest } });
+  });
+
+  it('#13295: a retry after the rank changed returns the stored order, signed or not, at the fee it was prepared with', async () => {
+    let rank = 6000;
+    const d = door({ rankBps: async () => rank, coupons: null });
+    const unsigned = sell();
+    const first = await d.prepare(principal, { owner, signer, intent: unsigned });
+    rank = 25;
+    const again = await d.prepare(principal, { owner, signer, intent: unsigned });
+    expect(again).toMatchObject({
+      reused: true,
+      signed: false,
+      prepared: { digest: first.prepared.digest, builderFee: { feeBps: a('0.2') } },
+    });
+    // Another change to the order under the same key is still "key reused", never a quiet reprice.
+    await expect(d.prepare(principal, { owner, signer, intent: { ...unsigned, price: a('91000') } })).rejects.toMatchObject({
+      code: 'idempotency.conflict',
+    });
+  });
+
+  it('#13295: our builder fee itself changed between two prepares of one key: still trade.venue_builder_fee_changed', async () => {
+    const store = new InMemoryPreparedActionStore();
+    const intent = sell();
+    const first = await door({ rankBps: async () => 6000, coupons: null }, store).prepare(principal, { owner, signer, intent });
+    await door({ rankBps: async () => 6000, coupons: null }, store).submit(principal, first.actionKey, await sign(first.prepared));
+    const after = new UserVenueDoor({
+      connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }),
+      appEnv: 'test',
+      store,
+      stepUp: allowAll,
+      builder: { address: BUILDER.address, feeBps: a('0.4') },
+      slippageCapBps: null,
+      closeSlippageBps: 1000,
+      now: () => new Date(),
+      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
+      feeDiscounts: { rankBps: async () => 5000, coupons: null },
+    });
+    // 0.4 less half is 0.2, the stored fee: the discount alone never hides that our fee changed.
+    await expect(after.prepare(principal, { owner, signer, intent })).rejects.toMatchObject({
+      code: 'trade.venue_builder_fee_changed',
+      status: 409,
+    });
+  });
+
   it('the venue charges the discounted builder fee on the fill, and its own fee unchanged', async () => {
     const coupons = new FixedFeeSaver(COUPON, 1);
     const d = door({ rankBps: async () => 25, coupons });

@@ -33,10 +33,25 @@ interface FakeSeries {
   options(): Record<string, unknown>;
 }
 
-/** A chart host with the parts the studies use: it records what is added, and which pane it went to. */
-function fakeHost(): { host: ChartHost; made: FakeSeries[]; move: (time: number | undefined) => void } {
+/** The bar index a point's time falls on: the TEST bars below are 15 minutes apart from time 0. */
+const indexOf = (time: number) => time / 900;
+
+/**
+ * A chart host with the parts the studies use: it records what is added, and which pane it went to. Its time scale keeps
+ * the view as the library does when a series is removed: at the same distance from the newest point, so a removed series
+ * that drew ahead of the last bar (Ichimoku's leading spans) moves the view back by those bars.
+ */
+function fakeHost(): {
+  host: ChartHost;
+  made: FakeSeries[];
+  move: (time: number | undefined) => void;
+  view: { range: { from: number; to: number } | null };
+} {
   const made: FakeSeries[] = [];
   const crosshair: Array<(param: { time?: number }) => void> = [];
+  const view: { range: { from: number; to: number } | null } = { range: null };
+  // The candles are a series of the chart's own: the newest point is never before the last of the 240 TEST bars.
+  const newest = () => Math.max(239, ...made.filter((s) => !s.removed).flatMap((s) => s.data.map((point) => indexOf(point.time))));
   const chart = {
     addSeries(def: unknown, opts: Record<string, unknown>, pane = 0) {
       const s: FakeSeries = {
@@ -55,8 +70,17 @@ function fakeHost(): { host: ChartHost; made: FakeSeries[]; move: (time: number 
       return s;
     },
     removeSeries(s: FakeSeries) {
+      const before = newest();
       s.removed = true;
+      const moved = newest() - before;
+      if (view.range) view.range = { from: view.range.from + moved, to: view.range.to + moved };
     },
+    timeScale: () => ({
+      getVisibleLogicalRange: () => view.range,
+      setVisibleLogicalRange: (range: { from: number; to: number }) => {
+        view.range = range;
+      },
+    }),
     panes: () => [],
     removePane: () => undefined,
     subscribeCrosshairMove: (handler: (param: { time?: number }) => void) => crosshair.push(handler),
@@ -70,7 +94,7 @@ function fakeHost(): { host: ChartHost; made: FakeSeries[]; move: (time: number 
     tickSize: '0.01',
     symbol: 'BTC/USDT',
   } as unknown as ChartHost;
-  return { host, made, move: (time) => crosshair.forEach((handler) => handler({ time })) };
+  return { host, made, move: (time) => crosshair.forEach((handler) => handler({ time })), view };
 }
 
 const STEP = 900_000; // 15 minutes, in ms
@@ -146,8 +170,8 @@ const buttonNamed = (label: string, scope: ParentNode = document) =>
   [...scope.querySelectorAll('button')].find((node) => node.getAttribute('aria-label') === label || node.textContent?.trim() === label);
 /** A field in a settings dialog, found by the words of its label. */
 const field = (label: string) =>
-  [...document.querySelectorAll('label.st-field')]
-    .find((node) => node.querySelector('span')?.textContent === label)
+  [...document.querySelectorAll('.st-field')]
+    .find((node) => node.querySelector(':scope > span, :scope > label')?.textContent === label)
     ?.querySelector('input, select') ?? null;
 const legend = () => host.querySelector('[data-testid="study-legend"]')?.textContent ?? '';
 const chips = () => [...host.querySelectorAll('.st-chip')].map((node) => node.textContent);
@@ -156,7 +180,7 @@ const store = (workbench = 'main') => JSON.parse(localStorage.getItem(`charts-st
 /** Adds a study by searching the dialog for its name and pressing its Add. */
 async function addStudy(search: string, name: string) {
   await click(buttonNamed('Indicators', host));
-  await typeInto(document.querySelector('input[type="search"]'), search);
+  await typeInto(document.querySelector('.st-search input[role="searchbox"]'), search);
   await click(buttonNamed(`Add ${name}`));
 }
 
@@ -196,7 +220,7 @@ describe('the indicator dialog', () => {
   it('finds RSI under Oscillators and Add puts it in a sub-pane', async () => {
     await render();
     await click(buttonNamed('Indicators', host));
-    await typeInto(document.querySelector('input[type="search"]'), 'rsi');
+    await typeInto(document.querySelector('.st-search input[role="searchbox"]'), 'rsi');
     const group = document.querySelector('section[aria-label="Oscillators"]');
     expect(group?.textContent).toContain('Relative Strength Index');
     expect(document.querySelector('section[aria-label="Trend"]')).toBeNull();
@@ -211,7 +235,7 @@ describe('the indicator dialog', () => {
   it('says a search with no match in words', async () => {
     await render();
     await click(buttonNamed('Indicators', host));
-    await typeInto(document.querySelector('input[type="search"]'), 'zzz');
+    await typeInto(document.querySelector('.st-search input[role="searchbox"]'), 'zzz');
     expect(document.body.textContent).toContain('No indicator matches zzz.');
   });
 });
@@ -485,6 +509,35 @@ describe('the chart as drawn', () => {
     expect(legend()).toContain('Public trades read: 1');
     await render({ bars: bars(100), replaying: false });
     expect(legend()).toContain('Public trades read: 2');
+  });
+
+  it('adding, changing or removing a study leaves the same candles in view, with Ichimoku drawing ahead or not (#13506)', async () => {
+    await render();
+    await addStudy('sma', 'Simple moving average');
+    await addStudy('ema', 'Exponential moving average');
+    await addStudy('ichimoku', 'Ichimoku Cloud');
+    // Ichimoku's leading spans draw 26 bars past the last of the 240 bars.
+    expect(Math.max(...fake.made.filter((s) => !s.removed).flatMap((s) => s.data.map((p) => indexOf(p.time))))).toBe(239 + 26);
+    const inView = { from: 150, to: 230 };
+    fake.view.range = inView;
+    await addStudy('bollinger', 'Bollinger Bands');
+    expect(fake.view.range).toEqual(inView);
+    const remove = async (name: string, chip: string) => {
+      const settings = [...host.querySelectorAll('button.st-chip')].find((node) =>
+        node.getAttribute('aria-label')?.startsWith(`Settings for ${name} `),
+      );
+      expect(settings, name).toBeDefined();
+      await click(settings);
+      await click(buttonNamed('Remove study'));
+      expect(chips(), name).not.toContain(chip);
+      expect(fake.view.range, name).toEqual(inView);
+    };
+    await remove('Simple moving average', 'SMA 20');
+    await remove('Exponential moving average', 'EMA 20');
+    await remove('Ichimoku Cloud', 'Ichimoku 9 26 52');
+    expect(chips()).toEqual(['BB 20 2']);
+    await remove('Bollinger Bands', 'BB 20 2');
+    expect(chips()).toEqual([]);
   });
 
   it('a new poll updates the drawn values in place and removes no pane, so a dragged pane keeps its height', async () => {

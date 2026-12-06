@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { z } from 'zod';
 import { localeDate } from '@intafaced/i18n/display';
+import { formatDateTime } from '@intafaced/i18n';
 import { Button, EmptyState, Select, StateBlock, formatAsOf } from '@intafaced/ui/lit';
 import { direction, fmtPct, fmtPrice, useVenueTickers, venuePrices } from '../../../data';
 import { compareDecimal } from '../../../data/decimal';
@@ -10,7 +11,7 @@ import { isComplete, isOpen } from '../options/ChainTab';
 import { useCheckStatus } from '../options/check';
 import { optionsCopy } from '../options/copy';
 import { useOptionMarkets, useOptionOrders, useOptionQuotes, useOptionsPolicy } from '../options/data';
-import { analyse, policyGaps, timeLeft, type Right, type Side } from '../options/model';
+import { analyse, utcCalendarDaysUntil, policyGaps, timeLeft, type Right, type Side } from '../options/model';
 import { OrdersTab } from '../options/OrdersTab';
 import { PayoffResult } from '../options/PayoffResult';
 import { RefusedRegion, useFigure } from '../options/shared';
@@ -24,6 +25,7 @@ import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
 import { keptSettings, useDeskSettingsRecord } from './desk-settings';
 import { OptionTicket, switchSide, useContractName } from './OptionTicket';
+import { useLeaving } from './leaving';
 import { deskOptionsCopy } from './options-copy';
 import './redesign-panels.css';
 import './options.css';
@@ -129,7 +131,7 @@ export function OptionChain({
       ) : null}
     </>
   );
-  const open = options.ticket && market !== null;
+  const ticket = useLeaving(options.ticket ? market : null);
   return (
     <div className="rd pd-own pdo">
       {bar
@@ -161,7 +163,7 @@ export function OptionChain({
             bar,
           )
         : null}
-      {open ? null : notice}
+      {ticket.shown ? null : notice}
       {view === 'Returns' ? (
         <div className="pdo-page">
           <OptionPayoff options={options} />
@@ -183,10 +185,11 @@ export function OptionChain({
           keep={keepChain}
         />
       )}
-      {open ? (
+      {ticket.shown ? (
         <OptionTicket
-          market={market}
-          quote={quotes.get(market.symbol)}
+          market={ticket.shown}
+          leave={ticket}
+          quote={quotes.get(ticket.shown.symbol)}
           policy={paperOnly(policy)}
           writer={writer}
           entry={options.entry}
@@ -231,6 +234,13 @@ function Chain({
   const [day, setDay] = useState<string | null>(kept.day ?? null);
   const [falling, setFalling] = useState(kept.falling ?? true);
   const [shown, setShown] = useState<string | null>(null);
+  // As the redesign's options picture (S02) names it, "Exp Dec 4 (5D)": the year only when it isn't this one's.
+  const expiryLabel = (one: string) => {
+    const date = formatListDay(one, now);
+    const left = utcCalendarDaysUntil(one, now);
+    if (left === null || left < 0) return t('Expiry list', { date });
+    return left === 0 ? t('Expiry list today', { date }) : t('Expiry list days left', { date, days: String(left) });
+  };
   if (markets.status === 'refused') return <RefusedRegion code={markets.code} />;
   if (markets.status === 'loading' || markets.status === 'empty') return <StateBlock kind="loading" rows={3} />;
   if (markets.status === 'error')
@@ -312,7 +322,7 @@ function Chain({
           <Select
             label={o('Expiry')}
             value={expiry ?? ''}
-            options={days.map((one) => ({ value: one, label: formatDay(one) }))}
+            options={days.map((one) => ({ value: one, label: expiryLabel(one) }))}
             onChange={(next) => {
               setDay(next);
               keep({ day: next });
@@ -355,13 +365,42 @@ function Chain({
           </div>
         )}
         {rows.slice(at).map(line)}
-        <p className="pds-note pdo-note">{t(rows.some((m) => quotes.get(m.symbol)?.test) ? 'Test quotes' : 'No quotes')}</p>
+        <QuoteNote quoted={rows.map((m) => quotes.get(m.symbol))} />
       </div>
     </>
   );
 }
 
-const formatDay = (day: string) => localeDate(new Date(day), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+/**
+ * Where the chain's figures come from: an outside market's quotes, named with the time of the latest read, and what any
+ * row it doesn't quote shows instead; TEST figures; or no feed at all.
+ */
+function QuoteNote({ quoted }: { quoted: readonly (OptionQuote | undefined)[] }) {
+  const { t } = deskOptionsCopy.useCopy();
+  const outside = quoted.flatMap((q) => (q?.quoteSource ? [q.quoteSource] : []));
+  const first = outside[0];
+  if (first) {
+    const latest = outside.reduce((at, s) => (s.at > at ? s.at : at), first.at);
+    const missing = quoted.some((q) => q && !q.quoteSource);
+    return (
+      <p className="pds-note pdo-note" data-testid="perps-options-quote-source">
+        {t('Outside quotes', { source: first.name, time: formatDateTime(latest) })}
+        {missing ? ` ${t(quoted.some((q) => q?.test) ? 'Some test quotes' : 'Some unquoted', { source: first.name })}` : ''}
+        {outside.some((s) => s.stale) ? ` ${t('Some stale', { source: first.name })}` : ''}
+      </p>
+    );
+  }
+  return <p className="pds-note pdo-note">{t(quoted.some((q) => q?.test) ? 'Test quotes' : 'No quotes')}</p>;
+}
+
+/** An expiry in the chain's list: month and day, with the year only when it isn't the year now (UTC). */
+const formatListDay = (day: string, now: number) =>
+  localeDate(new Date(day), {
+    day: 'numeric',
+    month: 'short',
+    ...(new Date(day).getUTCFullYear() === new Date(now).getUTCFullYear() ? {} : { year: 'numeric' }),
+    timeZone: 'UTC',
+  });
 
 function Pair<V extends string>({
   label,
@@ -419,6 +458,9 @@ function ChainRow({
   const left = timeLeft(m.expiryDatetime, now);
   const price = side === 'buy' ? quote?.ask : quote?.bid;
   const priced = price ? figure(fmtAmount(price), quote?.test) : null;
+  // A price from the last good read, its latest read having failed, says how old it is.
+  const stale = priced && quote?.quoteSource?.stale ? quote.quoteSource : null;
+  const asOf = stale ? formatAsOf(Date.parse(stale.at), { now }) : null;
   const columns = [
     ['Vol', fmtAmount(quote?.volume)],
     ['OI', fmtAmount(quote?.openInterest)],
@@ -466,10 +508,21 @@ function ChainRow({
           <Button
             tone="bare"
             className="chain-ask"
-            aria-label={priced ? t('Open ticket at', { contract: name, price: priced }) : t('Open ticket', { contract: name })}
+            aria-label={
+              stale && asOf && priced
+                ? t('Open ticket stale', { contract: name, price: priced, source: stale.name, time: asOf })
+                : priced
+                  ? t('Open ticket at', { contract: name, price: priced })
+                  : t('Open ticket', { contract: name })
+            }
             onClick={() => pick(m.symbol)}
           >
             {priced ?? t('Trade')}
+            {stale && asOf ? (
+              <time className="pdo-asof" dateTime={stale.at} data-testid="perps-option-row-as-of">
+                {t('As of', { time: asOf })}
+              </time>
+            ) : null}
           </Button>
         </span>
       </div>

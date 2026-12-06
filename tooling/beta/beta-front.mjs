@@ -123,7 +123,7 @@ const IDENTITY_TRPC = '/api/identity/trpc/';
  * someone else (a payee search), not the viewer's own account, and are not here.
  */
 export const ADDRESS_CALLS = Object.freeze({
-  'auth.signUpStart': 'sign-up',
+  'auth.signUpFinish': 'sign-up',
   'auth.register': 'sign-up',
   'auth.registerFounder': 'sign-up',
   'auth.loginCodeRequest': 'code',
@@ -140,7 +140,7 @@ export const ADDRESS_CALLS = Object.freeze({
 });
 /**
  * Calls the front refuses outright, whoever asks (#12398): `auth.register` is the stack's code-less sign-up door, open on
- * a dev stack (svc-identity `directRegister`), which the beta runs. A tester signs up through `auth.signUpStart` and the
+ * a dev stack (svc-identity `directRegister`), which the beta runs. A tester signs up through `auth.loginCodeRequest` and the
  * mailed code; the beta's own tools reach the stack on its loopback port, never through this front.
  */
 export const REFUSED_CALLS = Object.freeze(['auth.register']);
@@ -228,7 +228,7 @@ const REFUSAL_COPY = {
   'sign-up': (token) =>
     `On the beta, sign up with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), not your own email: its code arrives only in your TEST mailbox, ${MAILBOX_URL}`,
   code: (token) =>
-    `On the beta, sign in with the TEST address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}), not your own email: its code arrives only in your TEST mailbox, ${MAILBOX_URL}`,
+    `On the beta, sign in or sign up with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), not your own email: its code arrives only in your TEST mailbox, ${MAILBOX_URL}`,
   'sign-in': (token) =>
     `On the beta, sign in with the TEST address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}) or your handle, not your own email. Your codes arrive only in your TEST mailbox, ${MAILBOX_URL}`,
   other: (token) =>

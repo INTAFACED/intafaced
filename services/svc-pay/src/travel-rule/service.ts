@@ -173,8 +173,6 @@ export class TravelRuleService {
     };
   }
 
-  // ── owner rules ────────────────────────────────────────────────────────────
-
   async setRule(actor: string, input: SetRuleInput): Promise<RuleView> {
     const [row] = await this.deps.sql<RuleRow[]>`
       INSERT INTO pay.travel_rule_rule_events (region, entity, asset_id, applies, threshold, fields, reason, set_by)
@@ -207,8 +205,6 @@ export class TravelRuleService {
     return this.waitLimits();
   }
 
-  // ── assessment ─────────────────────────────────────────────────────────────
-
   private async ruleFor(q: Sql, region: string, entity: Entity, assetId: string): Promise<RuleRow> {
     const rows = await q<RuleRow[]>`
       SELECT DISTINCT ON (region) seq::text, region, entity, asset_id, applies, threshold::text, fields, reason, set_by, set_at
@@ -239,8 +235,6 @@ export class TravelRuleService {
     const rule = await this.ruleFor(this.deps.sql, input.region, input.entity, input.assetId);
     return this.evaluate(rule, input.amount, input.collected ?? []);
   }
-
-  // ── transfers ──────────────────────────────────────────────────────────────
 
   private async loadTransfer(q: Queryable, where: 'id' | 'withdrawal', value: string, lock = false): Promise<TransferRow | undefined> {
     const col = where === 'id' ? 't.id' : 't.withdrawal_id';
@@ -390,8 +384,6 @@ export class TravelRuleService {
     return expired;
   }
 
-  // ── message ────────────────────────────────────────────────────────────────
-
   private presentFields(m: MessageInput, destinationRef: string | null): Set<TravelRuleField> {
     const have = new Set<TravelRuleField>();
     const add = (f: TravelRuleField, v: string | undefined | null) => {
@@ -471,8 +463,6 @@ export class TravelRuleService {
     return JSON.parse(plain.toString('utf8')) as Record<string, unknown>;
   }
 
-  // ── send ───────────────────────────────────────────────────────────────────
-
   /**
    * Send the newest complete message to the counterparty. With no provider connected the transfer becomes
    * `provider_unavailable` and the call refuses `vendor.travelrule`; nothing is approved.
@@ -513,8 +503,6 @@ export class TravelRuleService {
     const reply = await provider.send({ transferId, message: await this.readMessage(transferId) });
     return this.recordReply(transferId, reply, 'counterparty');
   }
-
-  // ── reads ──────────────────────────────────────────────────────────────────
 
   async get(transferId: string): Promise<TransferDetail> {
     const t = await this.loadTransfer(this.deps.sql, 'id', transferId);

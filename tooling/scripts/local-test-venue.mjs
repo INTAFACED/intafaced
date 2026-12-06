@@ -230,6 +230,9 @@ export async function serveTestVenue({
   const log = (line) => process.stdout.write(`${JSON.stringify(line)}\n`);
   if (deposit) started.sim.switches.depositExplorerTxUrl = TEST_VENUE_DEPOSIT_EXPLORER;
   if (deposit) await sim.startChainDeposits({ sim: started.sim, route: deposit, rpcUrl, log });
+  // A HyperEVM contract's own venue account acts through CoreWriter (J-wallet-27 #4): the first venue reads its logs on
+  // the same TEST chain, as HyperCore does (packages/venue-sim src/core-writer.ts).
+  if (deposit) sim.startCoreWriter({ sim: started.sim, rpcUrl, log });
   log({
     msg: 'test-venue.listening',
     label: 'TEST',

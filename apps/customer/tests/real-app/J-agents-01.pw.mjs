@@ -807,9 +807,10 @@ test(`${J} #7 opens session history: the run with exact usage, refusal codes as 
     cost: await item.getByRole('definition').nth(2).innerText(),
   });
   expect(await usage(engine)).toEqual({ input: String(inputTokens), output: String(outputTokens), cost });
-  // The refusal #6 caused, in words and with its code.
+  // The refusal #6 caused, in words, with its code only as the labelled support reference.
   const refusal = history.getByRole('listitem').filter({ hasText: 'Refused' });
-  await expect(refusal).toContainText('This agent may not run that task agents.task_not_allowed');
+  await expect(refusal).toContainText('This agent may not run that task');
+  await expect(refusal.getByTestId('refusal-reference')).toHaveText('Reference · agents.task_not_allowed');
   await expect(selected).not.toContainText(agents.run.read().question);
 
   await page.reload();

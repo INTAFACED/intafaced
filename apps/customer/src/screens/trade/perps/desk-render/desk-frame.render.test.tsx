@@ -4,7 +4,7 @@ import {
   host,
   root,
   render,
-  today,
+  unframed,
   perps,
   type Entry,
   textOf,
@@ -33,9 +33,10 @@ describe('/trade/perps, the new perp desk', () => {
     expect(keys()).not.toContain('Make a wallet to trade');
   });
 
-  it('shows on its default preset every name of the selector contract that today’s venue desk shows, none in a hidden tab', () => {
-    render(today());
-    const shownToday = entries.filter((e) => found(host, e));
+  // The widgets laid out flat show every name they draw; the frame must not leave one in a hidden tab or out of reach.
+  it('shows on its default preset every name of the selector contract that its widgets draw unframed, none in a hidden tab', () => {
+    render(unframed());
+    const drawn = entries.filter((e) => found(host, e));
     act(() => root!.unmount());
     setRoot(null);
     // A window wide enough for the book beside the chart.
@@ -43,23 +44,23 @@ describe('/trade/perps, the new perp desk', () => {
       (media) => ({ matches: true, media, addEventListener() {}, removeEventListener() {} }) as never,
     );
     render(perps());
-    // The desk's ticket opens on Limit, as the redesign does; today's opens on Market, so its worst price is one press away.
-    const shownOnLimit = shownToday.filter((e) => found(host, e));
+    // The desk's ticket opens on Limit, as the redesign does, so a Market name such as the worst price is one press away.
+    const shownOnLimit = drawn.filter((e) => found(host, e));
     press(host.querySelector('[data-testid="venue-order-types"] [role="combobox"]'));
     press([...host.querySelectorAll('[data-testid="venue-order-types"] [role="option"]')].find((o) => o.textContent === 'Market'));
     // The fields the desk keeps behind its one More order options key are one press away.
     press([...host.querySelectorAll('[data-testid="venue-ticket"] button')].find((b) => b.textContent === 'More order options'));
-    // Today's resting types not offered are buttons; the desk lists them, refused, in its one Order type list.
+    // Resting types not offered are listed, refused, in the desk's one Order type list.
     press(host.querySelector('[data-testid="venue-order-types"] [role="combobox"]'));
     const listed = [...host.querySelectorAll('[data-testid="venue-order-types"] [role="option"][aria-disabled="true"]')].map(
       (o) => o.textContent ?? '',
     );
-    const missing = shownToday
+    const missing = drawn
       .filter((e) => !found(host, e) && !shownOnLimit.includes(e) && !listed.some((o) => e.name && o.startsWith(`${e.name}:`)))
       .map((e) => `${e.kind} ${e.role ?? ''} ${e.name ?? ''}`.trim());
     expect(missing).toEqual([]);
     // Not vacuous: the desk's own widgets carry a good share of the contract's names.
-    expect(shownToday.length).toBeGreaterThan(40);
+    expect(drawn.length).toBeGreaterThan(40);
   });
 
   it('docks the account over the markets, the chart over the positions and the ticket over the recent orders, with resizable borders', () => {
@@ -109,7 +110,7 @@ describe('/trade/perps, the new perp desk', () => {
       expect(field?.value).toBe('BTC-PERP');
       expect(labelOf(field!)).toBe('Search markets');
       expect(head.querySelector('[data-part="before"] svg')).not.toBeNull();
-      const more = head.querySelector('button[aria-haspopup="menu"]');
+      const more = head.querySelector('button[aria-haspopup="menu"]:not(.pd-link-key)');
       expect(more?.getAttribute('aria-label')).toBe('Panel menu');
       expect(more?.querySelector('svg')).not.toBeNull();
     }
@@ -137,11 +138,30 @@ describe('/trade/perps, the new perp desk', () => {
     const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
     act(() => border.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
     expect(frame.style.gridTemplateColumns).not.toBe(start);
-    act(() => heads()[0]!.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click());
+    act(() => heads()[0]!.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]:not(.pd-link-key)')!.click());
     const reset = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === 'Reset layout');
     expect(reset?.closest('[data-palette="lime-a"]')).not.toBeNull();
     act(() => reset!.click());
     expect(frame.style.gridTemplateColumns).toBe(start);
+  });
+
+  it('makes the link square of a panel that can change its group a key opening the groups to join (#13829)', () => {
+    render(perps());
+    const ticket = () => host.querySelector('[data-testid="perps-ticket"]')!;
+    const key = ticket().querySelector<HTMLButtonElement>('.pd-panel-head button.pd-link-key');
+    expect(key).not.toBeNull();
+    expect(key!.getAttribute('aria-haspopup')).toBe('menu');
+    const group = ticket().querySelector('.pd-panel-head .color-chip')!.getAttribute('data-group');
+    expect(key!.getAttribute('aria-label')).toBe(`Link group ${group}, on BTC-PERP`);
+    act(() => key!.click());
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    expect(items.map((el) => el.textContent)).toContain(`Link group ${group} (in use)`);
+    const join = items.find((el) => /^Link to group \d$/.test(el.textContent ?? ''))!;
+    const to = join.textContent!.slice(-1);
+    act(() => join.click());
+    expect(ticket().querySelector('.pd-panel-head .color-chip')!.getAttribute('data-group')).toBe(to);
+    // The account panel follows no market, so it has no square at all.
+    expect(host.querySelector('[data-testid="perps-account"] .pd-link-key')).toBeNull();
   });
 
   it('puts the preset back from the menu after a panel was removed and a border moved, not greyed out for good (#13358)', () => {
@@ -151,7 +171,7 @@ describe('/trade/perps, the new perp desk', () => {
     const panels = () => [...frame.querySelectorAll('section.pd-panel')].map((el) => el.getAttribute('data-testid')).sort();
     const preset = panels();
     const menuOf = (testId: string) => {
-      act(() => host.querySelector<HTMLButtonElement>(`[data-testid="${testId}"] button[aria-haspopup="menu"]`)!.click());
+      act(() => host.querySelector<HTMLButtonElement>(`[data-testid="${testId}"] button[aria-haspopup="menu"]:not(.pd-link-key)`)!.click());
       return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
     };
     // A border moved, then the recent orders removed from their own menu.

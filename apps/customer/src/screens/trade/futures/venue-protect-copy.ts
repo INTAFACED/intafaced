@@ -5,6 +5,8 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Protect button': 'Exit orders {symbol}',
   'Reverse button': 'Reverse {symbol}',
   'Protect key': 'Exit orders',
+  'Lost stop': 'No stop: your stop loss at {price} was cancelled while this position stayed open.',
+  'Lost stop no price': 'No stop: your stop loss was cancelled while this position stayed open.',
   'Reverse key': 'Reverse',
   'Protect title': 'Exit orders for {symbol}',
   'Reverse title': 'Reverse {symbol}',
@@ -33,6 +35,11 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Arm protection': 'Arm exit order',
   'Armed on venue': 'Armed on the venue.',
   'Armed on engine': 'Armed on our engine.',
+  'Arm waiting': {
+    one: 'Waiting {count} second for the venue’s request limit. The exit order is armed by itself once it passes.',
+    other: 'Waiting {count} seconds for the venue’s request limit. The exit order is armed by itself once it passes.',
+  },
+  'Arm still waiting': 'The venue’s request limit still holds its reads. Nothing was armed; press Arm exit order to ask again.',
   'Arm refused': 'Not armed: {detail}',
   'Size invalid': 'Enter a size to close above 0.',
   'Field invalid': 'Enter the {field} above 0.',
@@ -80,7 +87,9 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
     'The mark price could not be read to check the new trigger: {detail}. Nothing was cancelled: your {kind} at {from} still rests.',
   'Move unjudged':
     "The venue reports no {source} for this market, so the new trigger can't be checked. Nothing was cancelled: your {kind} at {from} still rests; cancel it and arm a new one to change it.",
-  'Move unprotected': 'The old stop was cancelled, and the new one was not placed: {detail}. The position has no stop until you arm one.',
+  'Move not placed': 'The new {kind} at {to} was not placed: {detail}. Nothing was cancelled: your {kind} at {from} still rests.',
+  'Move old kept':
+    'The new {kind} at {to} rests, and the old one at {from} was not cancelled: {detail}. Both rest on the venue until you cancel the one at {from}.',
   side_long: 'long',
   side_short: 'short',
   // The ticket's protections attached to its entry order.

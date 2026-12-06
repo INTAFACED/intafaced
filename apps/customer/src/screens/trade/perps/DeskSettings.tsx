@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useWhenSet } from '../../../shared/outside';
 import { Button, Menu } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
@@ -23,6 +24,7 @@ import {
 } from './desk-settings';
 import { perpsSettingsCopy } from './settings-copy';
 import { ChartSettingsPage, type ChartPage } from './DeskChartSettings';
+import { withDeskReset } from './desk-reset';
 import { ShortcutsDialog } from './DeskShortcuts';
 import { CheckRow, OverlayIcon, OverlaySelect, ResetKey, SwitchRow } from './overlay-parts';
 import { useSettingsKey, useShortcutsKey } from './trading-keys';
@@ -33,7 +35,7 @@ import { DailyLossRule } from '../../../features/trade/risk/DailyLossParts';
 import { dailyLossCopy } from '../../../features/trade/risk/daily-loss-copy';
 import './desk-settings.css';
 
-type Page = 'display' | 'orders' | 'daily-loss' | ChartPage;
+type Page = 'display' | 'orders' | 'daily-loss' | ChartPage | 'reset';
 
 /**
  * The top bar's settings key: a small menu (Settings, Privacy mode, Keyboard shortcuts, Help) and the settings dialog
@@ -44,8 +46,19 @@ type Page = 'display' | 'orders' | 'daily-loss' | ChartPage;
  * connected, so the desk's own Connect stays in reach until then; closed there, the address becomes the desk's own, so
  * a reload doesn't open it again.
  */
-/** `container`: the desk's own layer, so the menu keeps the desk's palette. `owner`: the connected wallet, or null. */
-export function DeskSettingsKey({ container, owner = null }: { container?: React.RefObject<HTMLElement | null>; owner?: string | null }) {
+/**
+ * `container`: the desk's own layer, so the menu keeps the desk's palette. `owner`: the connected wallet, or null.
+ * `keyMarket`: the market the trading keys act on now, which the shortcuts sheet names.
+ */
+export function DeskSettingsKey({
+  container,
+  owner = null,
+  keyMarket,
+}: {
+  container?: React.RefObject<HTMLElement | null>;
+  owner?: string | null;
+  keyMarket: string;
+}) {
   const record = useDeskSettingsRecord();
   const { t } = perpsSettingsCopy.useCopy();
   const { hideBalances } = usePreferences();
@@ -62,6 +75,11 @@ export function DeskSettingsKey({ container, owner = null }: { container?: React
   useShortcutsKey(shortcuts, setShortcuts);
   const key = useRef<HTMLButtonElement | null>(null);
   const keyBack = useCallback(() => key.current, []);
+  /**
+   * The dialogs are drawn in the desk's layer, not beside the key: on a phone the key sits in the top bar's folded menu,
+   * which is hidden while folded, so the comma and Ctrl or ⌘ with / opened a dialog nobody could see.
+   */
+  const inLayer = (dialog: ReactNode) => (container?.current ? createPortal(dialog, container.current) : dialog);
   return (
     <>
       <Menu
@@ -105,15 +123,24 @@ export function DeskSettingsKey({ container, owner = null }: { container?: React
           },
         ]}
       />
-      {open ? <SettingsDialog page={open} setPage={setOpen} onClose={close} record={record} owner={owner} returnTo={keyBack} /> : null}
-      {shortcuts ? <ShortcutsDialog onClose={() => setShortcuts(false)} returnTo={keyBack} /> : null}
+      {open
+        ? inLayer(<SettingsDialog page={open} setPage={setOpen} onClose={close} record={record} owner={owner} returnTo={keyBack} />)
+        : null}
+      {shortcuts ? inLayer(<ShortcutsDialog keyMarket={keyMarket} onClose={() => setShortcuts(false)} returnTo={keyBack} />) : null}
     </>
   );
 }
 
 type PageLabel =
-  'Page display' | 'Page orders' | 'Page daily loss' | 'Page chart display' | 'Page chart price' | 'Page chart data' | 'Page chart trading';
-const PAGES: readonly { group: 'Group app' | 'Group chart'; items: readonly { id: Page; label: PageLabel }[] }[] = [
+  | 'Page display'
+  | 'Page orders'
+  | 'Page daily loss'
+  | 'Page chart display'
+  | 'Page chart price'
+  | 'Page chart data'
+  | 'Page chart trading'
+  | 'Page reset';
+const PAGES: readonly { group: 'Group app' | 'Group chart' | 'Group all'; items: readonly { id: Page; label: PageLabel }[] }[] = [
   {
     group: 'Group app',
     items: [
@@ -131,6 +158,7 @@ const PAGES: readonly { group: 'Group app' | 'Group chart'; items: readonly { id
       { id: 'chart-trading', label: 'Page chart trading' },
     ],
   },
+  { group: 'Group all', items: [{ id: 'reset', label: 'Page reset' }] },
 ];
 const labelOf = (page: Page): PageLabel => PAGES.flatMap((group) => group.items).find((item) => item.id === page)!.label;
 
@@ -150,10 +178,17 @@ function SettingsDialog({
   returnTo: () => HTMLElement | null;
 }) {
   const { t } = perpsSettingsCopy.useCopy();
+  // The page Reset settings was opened from, where its Cancel goes back to.
+  const [before, setBefore] = useState<Page>(page === 'reset' ? 'display' : page);
+  const choose = (next: Page) => {
+    if (next === 'reset' && page !== 'reset') setBefore(page);
+    setPage(next);
+  };
   return (
     <Dialog
       title={t('Dialog title')}
       closeLabel={t('Close')}
+      moveHint={t('Move hint')}
       onClose={onClose}
       pressOutside
       returnTo={returnTo}
@@ -171,7 +206,7 @@ function SettingsDialog({
                   className={item.id === page ? 'lo-nav-btn is-active' : 'lo-nav-btn'}
                   aria-current={item.id === page ? 'page' : undefined}
                   data-testid={`perps-settings-tab-${item.id}`}
-                  onClick={() => setPage(item.id)}
+                  onClick={() => choose(item.id)}
                 >
                   {t(item.label)}
                 </Button>
@@ -186,6 +221,8 @@ function SettingsDialog({
             <OrdersPage record={record} />
           ) : page === 'daily-loss' ? (
             <DailyLossPage owner={owner} />
+          ) : page === 'reset' ? (
+            <ResetPage record={record} back={() => setPage(before)} />
           ) : (
             <ChartSettingsPage page={page} />
           )}
@@ -216,7 +253,7 @@ function DailyLossPage({ owner }: { owner: string | null }) {
   );
 }
 
-/** Display: the theme (dark only in the beta), accessible colours, the sounds and privacy mode, all in the account's view record. */
+/** Display: the theme (dark only in the beta), accessible colours, privacy mode, the desk's single keys and the sounds, all in the account's view record. */
 function DisplayPage() {
   const { t } = perpsSettingsCopy.useCopy();
   const view = usePreferences();
@@ -248,6 +285,13 @@ function DisplayPage() {
         onChange={(next) => savePreferences({ hideBalances: next })}
         testId="perps-settings-privacy"
       />
+      <SwitchRow
+        label={t('Single keys')}
+        help={t('Single keys note')}
+        checked={view.deskKeys}
+        onChange={(next) => savePreferences({ deskKeys: next })}
+        testId="perps-settings-desk-keys"
+      />
       <div className="lo-stack-gap" />
       <div role="group" aria-label={t('Sounds')}>
         <div className="lo-section-title">{t('Sounds')}</div>
@@ -268,12 +312,66 @@ function DisplayPage() {
           {t('Sound trading')}
         </CheckRow>
       </div>
-      <ResetKey
-        testId="perps-settings-display-reset"
-        onClick={() => savePreferences({ accessibleColours: false, hideBalances: false, soundLoading: false, soundTrading: false })}
-      >
+      <ResetKey testId="perps-settings-display-reset" onClick={() => savePreferences(DISPLAY_DEFAULTS)}>
         {t('Reset')}
       </ResetKey>
+    </div>
+  );
+}
+
+/** Every App Display choice as shipped: Display's own Reset and Reset settings put these back. */
+const DISPLAY_DEFAULTS = { accessibleColours: false, hideBalances: false, soundLoading: false, soundTrading: false, deskKeys: true };
+
+/**
+ * Reset settings, for the whole desk: what it puts back and what it keeps, then a confirm. Confirmed, the desk settings go back first
+ * (`withDeskReset`: the order defaults, the chart's settings, each chart's indicators and comparisons, the favourite
+ * intervals and the keys), then Display; a refused first write stops there, changes nothing and says why. Cancel changes
+ * nothing. Either way the dialog goes back to the page Reset was opened from. Kept: the layouts (with each chart's
+ * interval) and the drawings, the person's own work, and the daily loss limit, the venue account's own rule.
+ */
+function ResetPage({ record, back }: { record: DeskSettingsRecord; back: () => void }) {
+  const { t } = perpsSettingsCopy.useCopy();
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const loading = record.record.status === 'loading';
+  const confirm = async () => {
+    setProblem(null);
+    setBusy(true);
+    const done = await record.change(withDeskReset);
+    setBusy(false);
+    if (done.ok) {
+      savePreferences(DISPLAY_DEFAULTS);
+      back();
+    } else setProblem(t('Not saved', { code: done.code }));
+  };
+  return (
+    <div data-testid="perps-settings-reset" role="group" aria-label={t('Reset title')}>
+      <div className="lo-section-title">{t('Reset title')}</div>
+      <p className="lo-disclosure">{t('Reset what')}</p>
+      <p className="lo-disclosure">{t('Reset kept')}</p>
+      {loading ? <p role="status">{t('Loading')}</p> : null}
+      {problem ? (
+        <p role="alert" className="lo-disclosure" data-testid="perps-settings-reset-problem">
+          {problem}
+        </p>
+      ) : null}
+      <div className="lo-reset-block">
+        <div className="lo-divider" />
+        <div className="lo-reset-row">
+          <Button
+            tone="bare"
+            className="lo-reset"
+            disabled={busy || loading}
+            onClick={() => void confirm()}
+            data-testid="perps-settings-reset-confirm"
+          >
+            {t('Reset confirm')}
+          </Button>
+          <Button tone="bare" className="lo-reset" onClick={back} data-testid="perps-settings-reset-cancel">
+            {t('Reset cancel')}
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }

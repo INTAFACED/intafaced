@@ -78,6 +78,7 @@ export interface DeskRow extends MarketRow {
   market: VenueMarket | null;
   /** A perpetual this desk trades: a pick opens it here. A spot pair opens its own desk; an unlisted one, nothing. */
   kind: 'perpetual' | 'spot' | 'unlisted';
+  /** The venue's mark, or its last price where it publishes no mark (a spot pair). */
   mark: string | null;
   /** The price's move over the last 24 hours, signed, in money and as a ratio; null where the venue publishes none. */
   dayChange: string | null;
@@ -94,10 +95,10 @@ export type Tickers = Readonly<Record<string, TickerRow>>;
 
 export function rowOf(symbol: string, listing: readonly VenueMarket[], tickers: Tickers = {}): DeskRow {
   const market = listing.find((m) => m.symbol === symbol) ?? null;
-  const mark = market?.mark.known ? market.mark.value : null;
   const fundingPct = market?.funding.known ? percentOf(market.funding.value.rate) : null;
   const openInterest = market ? openInterestValue(market) : null;
   const ticker = market ? tickers[symbol] : undefined;
+  const mark = market?.mark.known ? market.mark.value : (ticker?.last ?? null);
   return {
     id: symbol,
     symbol: market?.baseAsset ?? symbol,
@@ -185,7 +186,7 @@ export interface SearchHit {
 export interface SearchGroups {
   recent: SearchHit[];
   popular: SearchHit[];
-  /** In the venue's order: with a query, every listed market it matches; with none, every market when none is Popular. */
+  /** With a query, every listed market it matches, the closest first; with none, every market when none is Popular. */
   matches: SearchHit[];
 }
 
@@ -195,23 +196,23 @@ const POPULAR = 8;
 /**
  * What the search panel shows. With no query: the markets picked here lately (Recent), then the venue's markets with the
  * most open interest by value (Popular, the venue's own size times its own mark; a market missing either is left out,
- * never ranked as zero), or, where none has any (spot pairs), every market in the venue's order. With a query: every listed market whose symbol or base contains it, any case. The filter keeps
- * perpetuals or spot pairs only.
+ * never ranked as zero), or, where none has any (spot pairs), every market in the venue's order.
+ * With a query: every listed market whose symbol, coin or coin's plain name (`nameOf`) contains it, any case: the ones it
+ * names whole first, then the ones it starts, each in the venue's order. The filter keeps perpetuals or spot pairs only.
  */
 export function searchGroups(
   listing: readonly VenueMarket[],
   query: string,
   filter: SearchFilter,
   recent: readonly string[],
+  nameOf: (base: string) => string | null = () => null,
 ): SearchGroups {
   const kept = listing.filter((m) => filter === 'all' || m.kind === filter);
   const needle = query.trim().toLowerCase();
-  if (needle !== '')
-    return {
-      recent: [],
-      popular: [],
-      matches: kept.filter((m) => m.symbol.toLowerCase().includes(needle) || m.baseAsset.toLowerCase().includes(needle)).map(hitOf),
-    };
+  if (needle !== '') {
+    const ranked = kept.map((m) => ({ m, rank: rankOf(m, needle, nameOf(m.baseAsset)) })).filter((r) => r.rank < NO_MATCH);
+    return { recent: [], popular: [], matches: ranked.sort((a, b) => a.rank - b.rank).map((r) => hitOf(r.m)) };
+  }
   const bySymbol = new Map(kept.map((m) => [m.symbol, m]));
   const recentHits = recent.flatMap((symbol) => {
     const m = bySymbol.get(symbol);
@@ -227,6 +228,18 @@ export function searchGroups(
     popular: valued.slice(0, POPULAR).map((v) => hitOf(v.m)),
     matches: valued.length === 0 ? kept.map(hitOf) : [],
   };
+}
+
+const NO_MATCH = 3;
+/** How closely typed words (lower case) name a market: 0 whole, 1 its start, 2 inside it. A deployer's prefix (`xyz:GOLD`) may be left out. */
+function rankOf(m: VenueMarket, needle: string, name: string | null): number {
+  const names = [m.symbol, m.baseAsset, name ?? ''].flatMap((text) => {
+    const whole = text.toLowerCase();
+    return [whole, whole.slice(whole.indexOf(':') + 1)];
+  });
+  if (names.includes(needle)) return 0;
+  if (names.some((text) => text.startsWith(needle))) return 1;
+  return names.some((text) => text.includes(needle)) ? 2 : NO_MATCH;
 }
 
 /** Open interest by value: the venue's own size at its own mark; null where either is unknown. */

@@ -8,6 +8,7 @@ import { ROOT, STACK_PORTS, fromUnits, journeyState, restartService, toUnits } f
 import { confirm, deskPath, openDesk, openHow, reviewSheet, signIn, signUp, verify } from './desk.mjs';
 import { addAuthenticator } from './identity-factors.mjs';
 import { ADMIN } from './admin.mjs';
+import { answerAfterNavigation } from './navigation.mjs';
 import { bankOn, nextRunCode, numberShown, personApi, walletPerson } from './own-wallet-person.mjs';
 import { CHAIN_ID, TOKEN_USD, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
@@ -467,20 +468,29 @@ test(`${J} #1 signs up as a fresh customer: a new signed-in account; INTAFACED h
 }) => {
   const who = await signUp(page, 'jm');
   run.reset({ who, walletKey: testWalletKey() });
-  await expect(page.getByRole('main').getByText('Verify your identity first', { exact: true }).first()).toBeVisible();
+  // The trading checks cleared it while it signed up, so no order waits for #2: Trade already reads verified at basic.
+  await page.goto('/trade');
+  await page.mouse.move(0, 600);
+  await expect(page.getByTestId('trade-access')).toHaveAttribute('data-state', 'verified');
+  await expect(page.getByTestId('trade-access')).toHaveAttribute('data-level', 'basic');
+  // The bank, the partner account of #6, is what still asks for the full verification: Assets' partner account card, on the beta.
+  await page.goto('/money');
+  const ask = page.getByRole('main').getByTestId('partner-verify-first');
+  await expect(ask.getByText('Verify your identity first', { exact: true })).toBeVisible();
+  await expect(ask.getByRole('link', { name: 'Verify now', exact: true })).toHaveAttribute('href', '/verification');
   const asked = new URL(page.url());
   run.write({ askedAt: `${asked.pathname}${asked.search}` });
   const me = await door();
   expect(me.userId).toMatch(/^[0-9a-f-]{36}$/);
   run.write({ userId: me.userId });
-  // Signed in in this browser: the account menu names this new account, not yet verified.
+  // Signed in in this browser: the account menu names this new account, verified for trading only.
   const menu = page.getByRole('button', { name: 'Account menu', exact: true });
   await menu.click();
   const summary = page.getByTestId('account-summary');
   await expect(summary).toHaveAttribute('aria-busy', 'false');
   await expect(summary).toContainText(`@${who.handle}`);
   await expect(summary).toContainText(`Account ID ${me.userId.slice(0, 8)}…`);
-  await expect(summary).toContainText('Verification: Not verified');
+  await expect(summary).toContainText(/Verification: .*trading/i);
   await stepPicture();
   await page.keyboard.press('Escape');
   // INTAFACED holds nothing for it: the ledger lists no balance for the customer, or only zeros.
@@ -510,10 +520,20 @@ test(`${J} #2 passes TEST verification: the account reads as fully verified, and
   expect(kyc.body.result.data.tier).toBe('full');
   // Signed in again: fully verified in the account menu; the page that asked in #1 asks no more; Trade reads verified.
   await signIn(page, who);
-  await page.goto(askedAt);
+  // The bank now answers the partner read that asked in #1.
+  const partnerRead = await answerAfterNavigation(
+    page,
+    (r) => new URL(r.url()).pathname.endsWith('/spaces.list'),
+    () => page.goto(askedAt),
+    {
+      timeout: 30_000,
+    },
+  );
+  expect(partnerRead.status(), 'the bank answers the partner read once fully verified').toBe(200);
   await page.getByRole('button', { name: 'Account menu', exact: true }).click();
   await expect(page.getByTestId('account-summary')).toContainText('Verification: Full');
   await page.keyboard.press('Escape');
+  await expect(page.getByTestId('partner-verify-first')).toHaveCount(0);
   await expect(page.getByRole('main').getByText('Verify your identity first', { exact: true })).toHaveCount(0);
   await page.goto('/trade');
   await page.mouse.move(0, 600);

@@ -12,6 +12,7 @@ import { MerchantAccessProvider, useMerchantAccess } from './portal/access/Merch
 import { authorityFromAccess } from './portal/access/authority';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
+import { landingOf } from '../../app/location';
 import './pay.css';
 import { PAY_MERCHANT_STARTER_FEE } from '@intafaced/contracts/pay-merchant-procedures';
 
@@ -49,6 +50,9 @@ function PayRooms({ path }: { path: string }) {
   )
     return <P2P key={path} path={path} />;
   const redirect = portalRedirect(path);
+  // The beta may show an old address but keep its new one off (`/pay/developer` shown, `/pay/developer/keys` not): sending
+  // the browser there lands back here and the room stays blank. Then this address draws the room it now lives at.
+  if (redirect && landingOf(redirect) !== redirect) return <PortalEntry key={path} path={redirect} authority={authority} />;
   if (redirect) return <Redirect to={redirect} />;
   if (parsePortalRoute(path)) return <PortalEntry key={path} path={path} authority={authority} />;
   // The older sandbox tools stay reachable by address only (`?view=tools`).

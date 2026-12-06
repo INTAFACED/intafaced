@@ -29,6 +29,7 @@ import {
   BRIDGE_ATTESTER_URL,
   BRIDGE_TOKEN,
   chainRecordPath,
+  PQ_RELAY_URL,
   RELAY_URL,
   SECOND_CHAIN_ID,
   SECOND_GATE_URL,
@@ -116,7 +117,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
         ? {}
         : { PROTOCOL_WALLET_SANCTIONS: 'TEST:0xe6d1aB28c0f3477FdBdAC2df19743CEae59e8A83' }),
       // LOCAL TEST only (same profile): the embedded self-custody wallet's provider (J-wallet-22) is the labelled TEST
-      // provider this stack runs (local-test-wallet-provider.mjs), on loopback. Production stays blank and Create my wallet
+      // provider this stack runs (local-test-wallet-provider.mjs), on loopback. Production stays blank and Create with a passkey
       // refuses wallet.embedded_provider_unset. `LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=off` on a restart leaves it blank, so
       // that refusal can be seen too (J-wallet-22 #1); `=no-export` sets TEST:test-no-export, the same TEST provider
       // standing in for one whose plan offers no key export (J-wallet-22 #5); `=turnkey` names the owner's provider, reached
@@ -197,6 +198,12 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
       // LOCAL TEST only: the TEST chain's P2P escrow (seed-test-chain.ts ensureP2pEscrow), so a contract-escrow P2P order
       // (J-p2p-21) opens a real SovereignEscrow deal. Production stays blank and refuses protocol.escrow_not_deployed.
       ...(chain?.p2pEscrow ? { PROTOCOL_P2P_ESCROW_ADDRESS: chain.p2pEscrow } : {}),
+      // LOCAL TEST only, labelled in the same file: the post-quantum account (J-wallet-27), its factory on the TEST chain and
+      // the TEST relayer and its TEST daily cap on sends. Blank in production and on a stack opened on a public name, whose
+      // `sign.` host serves no page yet.
+      ...(chain?.pqFactory && !PUBLIC_ORIGIN
+        ? { PROTOCOL_PQ_FACTORY_ADDRESS: chain.pqFactory, PROTOCOL_PQ_RELAY_URL: PQ_RELAY_URL, PROTOCOL_PQ_RELAY_SENDS_PER_DAY: '1000' }
+        : {}),
       // LOCAL TEST only: the TEST chain's lending market (seed-test-chain.ts ensureLendingParts), so a wallet's lending
       // position is read from a real IsolatedLendingMarket. Production stays blank and refuses protocol.lending_market_unset.
       ...(() => {

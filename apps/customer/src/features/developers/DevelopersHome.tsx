@@ -6,6 +6,7 @@ import { betaDropsLink } from '../../app/beta-links';
 import { developersCopy } from './developers-copy';
 import { createDocsSearch } from './developers-search';
 import { AUDIENCES, SECTIONS, type Section } from './developers-model';
+import './developers-home.css';
 
 const key = (id: string) => id.replace(/-/g, '_');
 type PortalCopy = ReturnType<typeof developersCopy.useCopy>['t'];
@@ -52,12 +53,13 @@ export function DevelopersHome() {
                   <small>{t(`audience_${audience}_note` as const)}</small>
                 </p>
                 <p data-testid="developers-access">{t(`access_${audience}` as const)}</p>
-                <ul>
+                <ul className="lt-list lt-list-rule dev-sections">
                   {SECTIONS.filter((section) => section.audience === audience).map((section) => {
                     const state = sectionState(section, t);
                     return (
                       <li
                         key={section.id}
+                        className="lt-row lt-row-between"
                         data-section-state={section.page ? 'page' : section.published ? 'published' : 'waiting'}
                         data-waits-for={section.waitsFor}
                       >
@@ -67,9 +69,11 @@ export function DevelopersHome() {
                         {state ? (
                           <>
                             {' '}
-                            <small>{state}</small>
+                            <small className="lt-hint">{state}</small>
                           </>
-                        ) : null}
+                        ) : (
+                          <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
+                        )}
                       </li>
                     );
                   })}
