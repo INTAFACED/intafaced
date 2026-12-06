@@ -3751,6 +3751,98 @@ test('#13585: the wait ends at its hour by the clock, even when a spent budget h
   assert.equal(t - start, (WAIT_POLLS - 1) * WAIT_POLL_MS, 'twelve polls, eleven sleeps');
 });
 
+test('#13221: the seal lets go a deferred journeys run older than the release window, once, when main is not waiting', async () => {
+  const { waitInputs, releaser, WAIT_POLL_MS } = await import('./journey-seal.mjs');
+  const { DEFER_MARK, TOUCH_JOB, RELEASE_WINDOW_MS } = await import('./main-first.mjs');
+  // The replay: #13221 (head d81c1ff1) had journeys run 47382776475, created 2026-12-04T17:03:16Z and deferred on attempt 2
+  // at 17:15; main's release (it reads runs created in the last 6 h) never let it go, and on 6 Dec seal job 146157283921
+  // failed closed waiting for it.
+  const SHA = 'd81c1ff1'.padEnd(40, '0');
+  const RUN = 47382776475;
+  const run = (over = {}) => ({
+    id: RUN,
+    head_sha: SHA,
+    event: 'pull_request',
+    status: 'completed',
+    created_at: '2026-12-04T17:03:16Z',
+    ...over,
+  });
+  const scene = ({ mainRuns = [], mainJobs = {}, created = run().created_at } = {}) => {
+    let rerun = false;
+    const posts = [];
+    const get = async (path) => {
+      if (path === '/repos/o/r/pulls/13221') return { number: 13221, state: 'open', title: 'fix: J-a-01 #1', head: { sha: SHA } };
+      if (path.includes('/workflows/real-app-journeys.yml/runs?branch=main'))
+        return { workflow_runs: path.includes('status=queued') ? [] : mainRuns };
+      if (path.includes('/workflows/ci.yml/runs')) return { workflow_runs: [{ ...run({ id: 1 }) }] };
+      if (path.includes('/workflows/ci-review.yml/runs')) return { workflow_runs: [run({ id: 2, event: 'pull_request_target' })] };
+      if (path.includes('/workflows/customer-money-browser.yml/runs')) return { workflow_runs: [] };
+      if (path.includes('/workflows/model-check.yml/runs')) return { workflow_runs: [] };
+      if (path.includes('/workflows/real-app-journeys.yml/runs'))
+        return { workflow_runs: [rerun ? run({ status: 'in_progress', created_at: created }) : run({ created_at: created })] };
+      if (path.includes('/runs/2/jobs')) return { jobs: [{ name: 'CI review', status: 'completed', conclusion: 'success' }] };
+      if (path.includes(`/runs/${RUN}/jobs`))
+        return { jobs: [{ name: TOUCH_JOB, status: 'completed', steps: [{ name: DEFER_MARK, conclusion: 'success' }] }] };
+      const m = /\/runs\/(\d+)\/jobs/.exec(path);
+      if (m && mainJobs[m[1]]) return { jobs: mainJobs[m[1]] };
+      if (path.includes('/files')) return [{ filename: 'services/svc-a/src/a.ts' }];
+      throw new Error(path);
+    };
+    const post = async (path) => {
+      posts.push(path);
+      rerun = true;
+      return { status: 201, message: '' };
+    };
+    return { get, post, posts };
+  };
+  const { runJobs } = await import('./run-jobs.mjs');
+  const sealWait = async (sc, t0) => {
+    let t = t0;
+    const lines = [];
+    const error = await waitInputs({
+      get: sc.get,
+      repo: 'o/r',
+      sha: SHA,
+      number: '13221',
+      sleep: async (ms) => void (t += ms),
+      log: (l) => lines.push(l),
+      now: () => t,
+      release: releaser({
+        repo: 'o/r',
+        get: sc.get,
+        post: sc.post,
+        jobsOf: (id) => runJobs(`/repos/o/r/actions/runs/${id}/jobs?filter=latest`, sc.get),
+        now: () => t,
+      }),
+    }).then(
+      () => null,
+      (e) => e,
+    );
+    return { error, lines };
+  };
+  const sixDec = Date.parse('2026-12-06T16:09:00Z');
+
+  // The fault: 47 h old, main not waiting. The seal re-runs it once and keeps waiting on the run it started.
+  const fixed = scene();
+  const out = await sealWait(fixed, sixDec);
+  assert.deepEqual(fixed.posts, [`/repos/o/r/actions/runs/${RUN}/rerun`]);
+  assert.ok(
+    out.lines.some((l) => /Deferred journeys run::deferred run 47382776475 was created 47 h ago.*re-ran it \(HTTP 201\)/.test(l)),
+    out.lines.join('\n'),
+  );
+  assert.match(out.error.message, /run 47382776475 \(in_progress\)/, 'it then waits on the re-run, never judges it');
+
+  // Planted: main still waiting for runners. The seal leaves it to main, as main-first does.
+  const mainBusy = scene({ mainRuns: [{ id: 9, head_branch: 'main', event: 'push', status: 'queued' }] });
+  await sealWait(mainBusy, sixDec);
+  assert.deepEqual(mainBusy.posts, [], 'main first: never jumps a main run waiting for runners');
+
+  // Planted: inside the window, main's own release still reads it, so the seal leaves it alone.
+  const young = scene({ created: new Date(sixDec - RELEASE_WINDOW_MS + WAIT_POLL_MS * 13).toISOString() });
+  await sealWait(young, sixDec);
+  assert.deepEqual(young.posts, [], "a run main's release still reads is not the seal's");
+});
+
 // ---- The lead's decision of 12 Nov 2026 (OWNER 296/297): a step already red on main, tracked there, is main's ----
 
 const NEW_MAIN = 'e'.repeat(40);

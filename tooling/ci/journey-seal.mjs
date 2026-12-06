@@ -108,7 +108,7 @@ import {
 import { carriedHeads } from './journey-carry.mjs';
 import { subscribesVia, builtMap, headWanted, loadMap, newerMap, readHead, runsBehind } from './journey-reach-map.mjs';
 import { REVIEW_JOB, VERDICT_STEPS, isJudgeDown, mergedNothingToSeal, requiredChecks, reviewRan } from './review-marker.mjs';
-import { DEFER_MARK, TOUCH_JOB } from './main-first.mjs';
+import { DEFER_MARK, TOUCH_JOB, readMainWaiting, strandedWhy } from './main-first.mjs';
 import { httpMessage, titleFor } from './api-budget.mjs';
 import { redRunOf, spentWhy } from './journeys-revert.mjs';
 
@@ -2934,7 +2934,16 @@ const pureIo = (get, repo) => ({
  * passes its own). Each early answer is one the whole read would give too: inputsGoing counts the same inputs, and only
  * its lines name fewer of them.
  */
-export async function readGoing({ get, repo, sha, pulls, settle = true, unstarted = true, filesOf = (n) => pullFiles(get, repo, n) }) {
+export async function readGoing({
+  get,
+  repo,
+  sha,
+  pulls,
+  settle = true,
+  unstarted = true,
+  filesOf = (n) => pullFiles(get, repo, n),
+  onDeferred = null,
+}) {
   const runsOf = {};
   const whole = new Map();
   const jobsOf = (id) => {
@@ -3002,6 +3011,8 @@ export async function readGoing({ get, repo, sha, pulls, settle = true, unstarte
     if (newest?.status === 'completed') {
       const touch = (await jobsOf(newest.id)).find((j) => j?.name === TOUCH_JOB);
       newest.deferred = (touch?.steps ?? []).some((st) => st?.name === DEFER_MARK && st?.conclusion === 'success');
+      // The seal's wait lets a deferred run main's release no longer reads go itself (waitInputs, strandedWhy).
+      if (newest.deferred) onDeferred?.(newest);
     }
     const going = inputsGoing({ sha, runsOf, needJourneys, unstarted });
     if (going.length) return going;
@@ -3253,8 +3264,24 @@ export const WAIT_POLL_MS = 300_000;
 async function waitInputsStep({ repo, token }) {
   const { HEAD_SHA, PR_NUMBER } = process.env;
   if (!SHA40.test(HEAD_SHA ?? '') || !/^\d+$/.test(PR_NUMBER ?? '')) throw new Error('--wait-inputs needs HEAD_SHA and PR_NUMBER');
-  return waitInputs({ get: (path) => api(path, token), repo, sha: HEAD_SHA, number: PR_NUMBER });
+  const get = (path) => api(path, token);
+  const post = poster(token);
+  const jobsOf = (id) => runJobs(`/repos/${repo}/actions/runs/${id}/jobs?filter=latest`, get);
+  return waitInputs({ get, repo, sha: HEAD_SHA, number: PR_NUMBER, release: releaser({ repo, get, post, jobsOf }) });
 }
+
+/**
+ * waitInputs' `release`: re-runs deferred journeys run `run` when strandedWhy says main's release never will, and says
+ * what it did, or null when it left the run alone. `post(path)` answers { status, message } (poster).
+ */
+export const releaser =
+  ({ repo, get, post, jobsOf, now = Date.now }) =>
+  async (run) => {
+    const why = await strandedWhy(run, () => readMainWaiting((p) => get(`/repos/${repo}${p}`), jobsOf), now());
+    if (!why) return null;
+    const { status, message } = await post(`/repos/${repo}/actions/runs/${run.id}/rerun`);
+    return `${why}: re-ran it (HTTP ${status}${status === 201 ? '' : `, ${message}`})`;
+  };
 
 /**
  * WAIT_STEP's loop: up to WAIT_POLLS polls, WAIT_POLL_MS apart, then judging (returns) or failing closed (throws). A poll
@@ -3275,8 +3302,12 @@ export async function waitInputs({
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   log = console.log,
   now = Date.now,
+  release = null,
 }) {
   let said = '';
+  // A deferred journeys run main's release no longer reads is let go here, at most once per wait (strandedWhy).
+  let deferred = null;
+  let released = false;
   const start = now();
   const bound = WAIT_POLLS * WAIT_POLL_MS;
   const last = (poll) => poll >= WAIT_POLLS || now() - start >= bound;
@@ -3285,7 +3316,17 @@ export async function waitInputs({
     let step;
     try {
       const pull = await get(`/repos/${repo}/pulls/${number}`);
-      step = waitStep({ pull, sha, going: await readGoing({ get, repo, sha, pulls: [pull], settle: false }) });
+      deferred = null;
+      const going = await readGoing({ get, repo, sha, pulls: [pull], settle: false, onDeferred: (r) => (deferred = r) });
+      step = waitStep({ pull, sha, going });
+      if (step.act === 'wait' && deferred && release && !released && pull?.head?.sha === sha) {
+        // A read or re-run GitHub refused is not tried again in this wait: the log names it.
+        const did = await release(deferred).catch((e) => `deferred run ${deferred.id} was not let go (${e.message})`);
+        if (did) {
+          released = true;
+          log(`::notice title=Deferred journeys run::${did}`);
+        }
+      }
     } catch (e) {
       if (!unanswered(e)) throw e;
       if (last(poll))
