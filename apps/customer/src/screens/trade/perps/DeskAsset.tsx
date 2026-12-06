@@ -109,7 +109,7 @@ export function DeskAsset({ test, market, toTicket }: { test: boolean; market: V
             {t('Short')}
           </Button>
         </div>
-        <div className="scan-tabs" role="group" aria-label={t('Asset detail', { symbol })}>
+        <div className="scan-tabs lt-scroll-row" role="group" aria-label={t('Asset detail', { symbol })}>
           {TABS.map((one) => (
             <Button
               key={one}
