@@ -136,7 +136,8 @@ test(`${J} #3 pauses a running run: no further step starts and a new request get
   await expect(tableIn(runPage(page), 'Steps').getByRole('row')).toHaveCount(steps);
   await runPage(page).getByRole('textbox', { name: 'Ask the run more' }).fill('TEST: and the next market');
   await runPage(page).getByRole('button', { name: 'Ask more' }).click();
-  await expect(runPage(page).getByRole('alert')).toContainText('agents.run.paused');
+  await expect(runPage(page).getByRole('alert')).toContainText('The run is paused; resume it first');
+  await expect(runPage(page).getByRole('alert').getByTestId('refusal-reference')).toHaveText('Reference · agents.run.paused');
 });
 
 test(`${J} #4 resumes it: it continues from the stored state`, async ({ page }) => {
