@@ -12,9 +12,12 @@ import { CHAIN_ID, TOKEN_USD, fundOnTestChain, testChain } from './dex.mjs';
 import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
 import { TEST_VENUE_DEPOSIT_ADDRESS } from '../../../../tooling/scripts/local-test-venue.mjs';
 import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueRecord } from './venue.mjs';
+import { claimCoverUnits } from './claim-cover.mjs';
 
 const ASSET = 'USDC';
 const SELL_SIZE = 0.5;
+/** The most TEST fundings of the trader one claim's cover may take (100 TEST USD each). */
+const MAX_FUNDINGS = 20;
 const TRANSFER_FN = 'function transfer(address to, uint256 value) returns (bool)';
 const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 
@@ -218,15 +221,15 @@ export function rewardFunds({ J, RUN, operators }) {
   }
 
   /**
-   * Pays INTAFACED's TEST rewards wallet from our own TEST builder fees: the file's TEST trader sends 10 TEST USD to the
-   * TEST venue's deposit address on the chain (so the venue holds tokens to pay a withdrawal from), then the TEST venue
-   * records a claim of our unclaimed builder fees (its TEST claim control). svc-trade books the claim collected and
-   * sweeps what our builder account holds above the TEST float to the rewards wallet.
+   * Pays INTAFACED's TEST rewards wallet from our own TEST builder fees: the file's TEST trader sends the TEST venue's
+   * deposit address on the chain as much TEST USD as our unclaimed builder fees (so the venue holds tokens to pay the
+   * sweep's withdrawal of them, a retry's claim of an earlier attempt's fees included: claim-cover.mjs), then the TEST
+   * venue records a claim of those fees (its TEST claim control). svc-trade books the claim collected and sweeps what
+   * our builder account holds above the TEST float to the rewards wallet.
    */
   async function claimOurBuilderFees() {
     expect(testChain().chain, 'this journey needs the stack TEST chain').toBe('running');
     expect(builder, 'earnBuilderFees ran first').toBeTruthy();
-    fundOnTestChain(traderOwner, 'venue');
     const { createWalletClient, encodeFunctionData, http, parseAbiItem } = await import('viem');
     const chain = {
       id: CHAIN_ID,
@@ -234,6 +237,18 @@ export function rewardFunds({ J, RUN, operators }) {
       nativeCurrency: { name: 'TEST ETH', symbol: 'ETH', decimals: 18 },
       rpcUrls: { default: { http: [GATE_URL] } },
     };
+    const totals = await venueRecord(traderOwner, '/builder-totals', { builder });
+    expect(totals.value, 'the TEST venue reports its builder totals').toMatchObject({ known: true });
+    const unclaimed = totals.value.value.assets.find((a) => a.asset === ASSET)?.unclaimed ?? '0';
+    const cover = claimCoverUnits(unclaimed);
+    expect(cover, `our ${ASSET} builder fees unclaimed at the TEST venue: ${unclaimed}`).toBeGreaterThan(0n);
+    // Each TEST funding gives the trader 100 TEST USD (and its gas): as many as the cover needs, at most MAX_FUNDINGS.
+    for (let i = 0; i === 0 || (await chainUsd(traderOwner)) < cover; i += 1) {
+      expect(i, `the TEST trader holds less than the ${cover} TEST USD units to cover after ${MAX_FUNDINGS} fundings`).toBeLessThan(
+        MAX_FUNDINGS,
+      );
+      fundOnTestChain(traderOwner, 'venue');
+    }
     const before = await chainUsd(TEST_VENUE_DEPOSIT_ADDRESS);
     const wallet = createWalletClient({ account: traderKey, chain, transport: http(GATE_URL) });
     await wallet.sendTransaction({
@@ -241,11 +256,11 @@ export function rewardFunds({ J, RUN, operators }) {
       data: encodeFunctionData({
         abi: [parseAbiItem(TRANSFER_FN)],
         functionName: 'transfer',
-        args: [TEST_VENUE_DEPOSIT_ADDRESS, 10_000_000n],
+        args: [TEST_VENUE_DEPOSIT_ADDRESS, cover],
       }),
     });
     await mineBlocks(4);
-    expect(await chainUsd(TEST_VENUE_DEPOSIT_ADDRESS)).toBe(before + 10_000_000n);
+    expect(await chainUsd(TEST_VENUE_DEPOSIT_ADDRESS)).toBe(before + cover);
     const claimed = await testVenue('/test/builder-claim', { builder });
     expect(claimed.status, JSON.stringify(claimed.body)).toBe(200);
   }
