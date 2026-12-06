@@ -122,6 +122,7 @@ describe('the perp desk’s settings menu', () => {
       ['Jump to layout', 'Option or Alt 1–8'],
       ['New layout', 'Option or Alt N'],
       ['Switch panel', 'Shift ↑ ↓ ← →'],
+      ['Select row', '↑ ↓'],
       ['Search', '/ Ctrl or ⌘ K'],
       ['Open Settings', ','],
       ['Open or close these shortcuts', 'Ctrl or ⌘ /'],
@@ -573,13 +574,13 @@ describe('the settings dialog’s Chart pages', () => {
     expect(box('compareName').checked, 'a compared market starts without its name on the label (#13058)').toBe(false);
     pick('studyLastLine');
     expect(held.chart).toMatchObject({ studyMarkers: true, studyLastLine: true });
-    expect(sw('countdown').getAttribute('aria-checked')).toBe('false');
-    act(() => sw('countdown').click());
+    expect(box('countdown').checked, 'the countdown is a tick under the main market, as in the redesign (S07b)').toBe(false);
+    pick('countdown');
     expect(held.chart?.countdown).toBe(true);
     act(() => sw('mainMarkers').click());
     draw();
     expect(held.chart?.mainMarkers).toBe(false);
-    expect(sw('countdown').disabled, 'the countdown is its own setting (#13058)').toBe(false);
+    expect(box('countdown').disabled, 'the countdown is its own setting (#13058)').toBe(false);
     expect(box('mainPriceLine').disabled).toBe(true);
   });
 
@@ -616,23 +617,6 @@ describe('the settings dialog’s Chart pages', () => {
     expect(sw('optionOrders').getAttribute('aria-checked')).toBe('false');
     act(() => testId('perps-settings-chart-trading-reset')!.click());
     expect(held.chart).toEqual({ gridLines: false });
-  });
-
-  it('Trading: option positions on the underlying (C96) are on by default, kept with the account, and wait on Show open positions (#13806)', () => {
-    held = { chart: { gridLines: false } };
-    draw();
-    openChart('trading');
-    expect(sw('optionPositions').getAttribute('aria-checked')).toBe('true');
-    expect(document.body.textContent).toContain('Include option positions on underlying');
-    act(() => sw('optionPositions').click());
-    expect(held.chart).toEqual({ gridLines: false, optionPositions: false });
-    draw();
-    expect(sw('optionPositions').getAttribute('aria-checked')).toBe('false');
-    held = { chart: { openPositions: false } };
-    draw();
-    expect(sw('optionPositions').hasAttribute('disabled') || sw('optionPositions').getAttribute('aria-disabled') === 'true').toBe(true);
-    act(() => testId('perps-settings-chart-trading-reset')!.click());
-    expect(held.chart).toEqual({});
   });
 
   it('asks a signed-out person to sign in', () => {

@@ -417,9 +417,9 @@ test(`${J} #3 turns on Countdown to the next candle: the price label shows the t
   await expect(countdown).toHaveCount(0);
   await settingsAt('chart-price');
   const toggle = page.getByTestId('perps-settings-chart-countdown');
-  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await expect(toggle).not.toBeChecked();
   await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await expect(toggle).toBeChecked();
   await closeSettings();
   await expect(countdown).toBeVisible({ timeout: 20_000 });
 
