@@ -55,6 +55,7 @@ import { perpsChartCopy } from './chart-copy';
 import { perpsCopy } from './copy';
 import { dayPnl, perpUnit, useAccountHistory } from './DeskAccount';
 import { usePanelItems, type PanelHead } from './Panel';
+import { DeskIcon } from './desk-icons';
 import { ChartSearch } from './ChartSearch';
 import { RdIcon, RdTriangle } from './redesign/icons';
 import { under } from './redesign/place';
@@ -312,7 +313,7 @@ export function PerpsChart({
     `protections:${owner ?? ''}`,
     VENUE_POLL_MS,
   );
-  const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? [], look, ft);
+  const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? [], layers.position, look, ft);
   const { hideBalances } = useDeskView();
   const optionLines = useOptionOrderLines(market.baseAsset, look.optionOrders);
   const ownLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
@@ -733,8 +734,10 @@ export function BookColumn({
   const smallestAt = (price: string | null) => smallestSize(price, market.lotSize, market.minOrderNotional ?? null);
   const size = ownSize ?? smallestAt(book.data?.value.bids[0]?.price ?? (market.mark.known ? market.mark.value : null));
   const lot = parseAmount(market.lotSize);
+  const typed = /^\d+(\.\d+)?$/.test(size.trim()) ? parseAmount(size.trim()) : null;
+  const atSmallest = typed !== null && typed <= lot;
   const stepSize = (direction: 1 | -1) => {
-    const now = /^\d+(\.\d+)?$/.test(size.trim()) ? parseAmount(size.trim()) : 0n;
+    const now = typed ?? 0n;
     const next = now + BigInt(direction) * lot;
     setSize(formatAmount(next < lot ? lot : next));
   };
@@ -852,7 +855,13 @@ export function BookColumn({
               {t('Long')}
             </Button>
             <span className="pdc-size" data-testid="perps-book-size" data-lit-keys={only ? 'track' : 'stepper'}>
-              <Button tone="quiet" size="sm" aria-label={t('Less size', { base: market.baseAsset })} onClick={() => stepSize(-1)}>
+              <Button
+                tone="quiet"
+                size="sm"
+                aria-label={t('Less size', { base: market.baseAsset })}
+                disabled={atSmallest}
+                onClick={() => stepSize(-1)}
+              >
                 <Minus aria-hidden="true" />
               </Button>
               <DecimalInput
@@ -927,6 +936,7 @@ export function BookColumn({
           <span className="lt-note" data-testid="perps-book-as-of">
             {bookAt ? t('As of', { time: asOf(bookAt) }) : null}
           </span>
+          {layers.flatten ? <LadderFlatten market={market} layers={layers} flatten={layers.flatten} /> : null}
           <span className="pdc-zoom" data-lit-keys="joined">
             <Button
               tone="quiet"
@@ -968,6 +978,7 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: ChartLayers 
   const { hideBalances } = useDeskView();
   const owner = layers.owner;
   const history = useAccountHistory(owner, 'day');
+  const [hidePnl, setHidePnl] = useState(false);
   if (useUnverified()) return null;
   if (!owner)
     return (
@@ -977,9 +988,9 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: ChartLayers 
     );
   const day = dayPnl(history.data?.value.pnl ?? null);
   const quote = perpUnit(history.data?.value?.asset ?? market.quoteAsset);
-  const money = (v: string) =>
-    hideBalances ? HIDDEN_MASK : `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''), 2)} ${quote}`;
-  const direction = (v: string) => (hideBalances ? undefined : v.startsWith('-') ? 'down' : /[1-9]/.test(v) ? 'up' : 'flat');
+  const masked = hideBalances || hidePnl;
+  const money = (v: string) => (masked ? HIDDEN_MASK : `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''), 2)} ${quote}`);
+  const direction = (v: string) => (masked ? undefined : v.startsWith('-') ? 'down' : /[1-9]/.test(v) ? 'up' : 'flat');
   const open = layers.position?.unrealisedPnl ?? null;
   return (
     <div className="pdc-pnl" data-testid="perps-book-pnl">
@@ -1009,6 +1020,79 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: ChartLayers 
         )}
         <span>{t('Open orders', { count: String(layers.openOrders) })}</span>
       </p>
+      <Button
+        tone="bare"
+        size="sm"
+        className="pdc-pnl-hide"
+        data-testid="perps-book-hide-pnl"
+        aria-pressed={hidePnl}
+        aria-label={hidePnl ? t('Show pnl') : t('Hide pnl')}
+        title={hidePnl ? t('Show pnl') : t('Hide pnl')}
+        onClick={() => setHidePnl((on) => !on)}
+      >
+        <DeskIcon name={hidePnl ? 'eye-off' : 'eye'} />
+      </Button>
     </div>
+  );
+}
+
+/**
+ * The ladder's Flatten: held 0.65 s, its market's position is closed and its open orders cancelled, the F key's hold on
+ * this market alone (FlattenHold, whose lines and verdict show with the account's totals); letting go earlier sends
+ * nothing. Off with nothing on this market to flatten, or while its position is not read.
+ */
+function LadderFlatten({
+  market,
+  layers,
+  flatten,
+}: {
+  market: VenueMarket;
+  layers: ChartLayers;
+  flatten: NonNullable<ChartLayers['flatten']>;
+}) {
+  const { t } = perpsChartCopy.useCopy();
+  const [holding, setHolding] = useState(false);
+  const symbol = market.symbol;
+  const nothing = layers.positionUnread || (!layers.position && layers.openOrders === 0);
+  const hold = () => {
+    setHolding(true);
+    flatten.hold();
+  };
+  const letGo = () => {
+    if (!holding) return;
+    setHolding(false);
+    flatten.letGo();
+  };
+  return (
+    <Button
+      tone="secondary"
+      size="sm"
+      className="xd-hold pdc-flatten"
+      data-testid="perps-book-flatten"
+      data-holding={holding || undefined}
+      disabled={!layers.owner || nothing}
+      aria-label={t('Flatten market', { symbol })}
+      title={
+        layers.positionUnread
+          ? t('Flatten unread', { symbol })
+          : nothing
+            ? t('Nothing to flatten', { symbol })
+            : t('Flatten market', { symbol })
+      }
+      onPointerDown={hold}
+      onPointerUp={letGo}
+      onPointerLeave={letGo}
+      onPointerCancel={letGo}
+      onKeyDown={(e) => {
+        if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+          e.preventDefault();
+          hold();
+        }
+      }}
+      onKeyUp={letGo}
+      onBlur={letGo}
+    >
+      {t('Flatten')}
+    </Button>
   );
 }

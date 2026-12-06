@@ -27,7 +27,8 @@ test.afterAll(() => venueOff());
 
 /**
  * Identity restarted on one blocked-countries list (`LOCAL_STACK_IDENTITY_SCREENING`, tooling/scripts/local-stack-services/
- * identity.mjs): `unset` (no list), `rows` (the TEST copy of Hyperliquid's list), or `null` for the stack's own list. With
+ * identity.mjs): `unset` (no list), `rows` (the TEST copy of Hyperliquid's list), `only` (the given list alone, without
+ * the rows a dev stack adds to it), or `null` for the stack's own list. With
  * `list`, identity takes that TEST list from this caller's environment for the restart, as the stack passes any caller's
  * list through. This process's environment is put back as it was.
  */
@@ -150,7 +151,7 @@ test(`${J} #2 with the TEST list back, a person whose account was made before th
   test.setTimeout(480_000);
   // A Cuba resident signs up while identity's list does not yet list Cuba.
   const cuban = testPerson('jc');
-  identityList(null, BEFORE_CUBA);
+  identityList('only', BEFORE_CUBA);
   try {
     await signUpInBrowser(page, cuban, { country: 'CU' });
     await signOutBrowser(page.context());

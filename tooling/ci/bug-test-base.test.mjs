@@ -152,6 +152,7 @@ test('test paths stay at the head; everything else goes back to the base', () =>
     'services/svc-protocol/test/forge/X.t.sol',
     'services/svc-fix/src/test/java/io/intafaced/fix/FixAcceptorSessionTest.java',
     'packages/a/src/__snapshots__/x.test.ts.snap',
+    'apps/customer/render-record/login.html',
     'tooling/ci/fixtures/case.json',
     // Shared helpers only tests import (#13448's fix renamed an export in one): kept at the head, never run.
     'apps/customer/src/screens/trade/perps/testing/desk-render.test-util.tsx',
