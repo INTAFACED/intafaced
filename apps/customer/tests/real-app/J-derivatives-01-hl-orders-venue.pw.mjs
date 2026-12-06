@@ -560,8 +560,8 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   // The picture is of the full close's result and the two closes' own results that sum to it: the closed position's row at
   // the top of the panel (under its headings where the panel is tall enough for them too), its closing fills under it,
   // each whole inside the panel.
-  const whole = async (row) =>
-    row.evaluate((el) => {
+  const whole = async (line) =>
+    line.evaluate((el) => {
       let box = el.parentElement;
       while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
       const r = el.getBoundingClientRect();
@@ -571,10 +571,10 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   const closingRows = closing.map((f) => page.getByTestId('venue-fills').locator(`tr[data-fill="${f.fillId}"]`));
   await page.getByTestId('venue-history').evaluate((history) => history.scrollIntoView({ block: 'start' }));
   const all = async () => (await Promise.all([closed, ...closingRows].map(whole))).every(Boolean);
-  if (!(await all())) await closed.evaluate((row) => row.scrollIntoView({ block: 'start' }));
+  if (!(await all())) await closed.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await expect.poll(() => whole(closed), { message: 'the closed position whole in the panel' }).toBe(true);
-  for (const [i, row] of closingRows.entries())
-    await expect.poll(() => whole(row), { message: `closing fill ${closing[i].fillId} whole in the panel` }).toBe(true);
+  for (const [i, line] of closingRows.entries())
+    await expect.poll(() => whole(line), { message: `closing fill ${closing[i].fillId} whole in the panel` }).toBe(true);
   await stepPicture();
 });
 
