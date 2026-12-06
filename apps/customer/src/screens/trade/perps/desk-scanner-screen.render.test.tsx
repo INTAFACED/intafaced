@@ -72,13 +72,6 @@ const SPOT_TICKERS = {
   'SOL/USDT': tick('SOL/USDT', '20', '0.09', '9000', '21', '18'),
   'BTC/EUR': tick('BTC/EUR', '101', '0.07', '3', '103', '98'),
 };
-vi.mock('../../../features/trade/screener/reads', async (original) => ({
-  ...(await original<typeof import('../../../features/trade/screener/reads')>()),
-  useScreenMarkets: () => {
-    state.spotReads += 1;
-    return { markets: { status: 'ready', data: SPOT }, tickers: { status: 'ready', data: SPOT_TICKERS }, funding: undefined };
-  },
-}));
 const venueTicker = (symbol: string, changePct: string, quoteVolume: string) => ({
   symbol,
   last: null,
@@ -103,6 +96,18 @@ vi.mock('../../../data', async (original) => ({
     data: Object.fromEntries(symbols.filter((s) => s !== 'ETH/USDT').map((s) => [s, ['1', '2', '3']])),
   }),
   useVenueDays: () => ({ status: 'ready', data: {} }),
+  // The one market catalogue, here our own book's spot markets (the venue door off); counted, so a perpetual scan is
+  // shown to read none of it.
+  useMarketCatalogue: () => {
+    state.spotReads += 1;
+    return {
+      markets: { status: 'ready', data: SPOT, asOf: 0 },
+      tickers: { status: 'ready', data: SPOT_TICKERS, asOf: 0 },
+      perpetuals: { status: 'empty' },
+      source: 'own',
+    };
+  },
+  useVenueMarketStates: () => ({ status: 'refused', code: 'trade.user_venue_off' }),
 }));
 
 const perp = (base: string) =>
@@ -167,8 +172,8 @@ const button = (name: string) =>
   [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name || b.getAttribute('aria-label') === name);
 const press = async (name: string) => {
   const key = button(name);
-  if (!key) throw new Error(`no ${name} button`);
-  await act(async () => key.click());
+  expect(key, `a ${name} key`).toBeDefined();
+  await act(async () => key!.click());
 };
 const fill = (name: string, value: string) => {
   const input = document.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
@@ -181,8 +186,8 @@ const select = (label: string) => {
   const found = [...document.querySelectorAll('select')].find((el) =>
     [el.getAttribute('aria-label'), el.labels?.[0]?.textContent, el.closest('label')?.textContent].some((text) => text?.includes(label)),
   );
-  if (!found) throw new Error(`no ${label} select`);
-  return found;
+  expect(found, `a ${label} select`).toBeDefined();
+  return found!;
 };
 const pickOption = (label: string, value: string) =>
   act(() => {
@@ -190,12 +195,14 @@ const pickOption = (label: string, value: string) =>
     el.value = value;
     el.dispatchEvent(new Event('change', { bubbles: true }));
   });
-const box = (name: string) => {
-  const found = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
+const findBox = (name: string) =>
+  [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
     (el) => el.closest('label')?.textContent?.trim() === name,
   );
-  if (!found) throw new Error(`no ${name} checkbox`);
-  return found;
+const box = (name: string) => {
+  const found = findBox(name);
+  expect(found, `a ${name} checkbox`).toBeDefined();
+  return found!;
 };
 const toggle = (name: string) => act(() => box(name).click());
 
@@ -262,7 +269,7 @@ it('a perpetual scan offers no timeframe but 24 hours, and no high or low', asyn
   await press('Top volume');
   await press('Columns');
   expect([...select('Change timeframe').options].map((o) => o.value)).toEqual(['24h']);
-  expect(() => box('High 24h')).toThrow();
+  expect(findBox('High 24h')).toBeUndefined();
   await toggle('Funding 1h');
   expect(headers()).toEqual(['Market', 'Mark', '24h', 'Volume']);
 });
