@@ -1,11 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
-import { BookLadder, StateBlock, TradeTape } from '@intafaced/ui/lit';
+import { BookLadder, Button, StateBlock, TradeTape } from '@intafaced/ui/lit';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { fractionDigits } from '../../../data/decimal';
 import { usePreferences } from '../../../shared/preferences';
 import { useFreshAsOf, useFreshStep, useVenueRead } from '../../../features/trade/venue/shared-read';
+import { liveCandles, useVenueBook, useVenueTape } from '../../../features/trade/venue/live-reads';
 import type { VenueCandle, VenueMarket, VenuePrint } from '../../../features/trade/venue-api';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { forwardFill, type OhlcvRow } from '../../../data/derive';
@@ -121,12 +122,13 @@ export function VenueMarketPanel({
   const [tab, setTab] = useState<'book' | 'tape'>('book');
   const [interval, setChartInterval] = useState<ChartInterval>('15m');
   const [host, setHost] = useState<ChartOrderHost | null>(null);
-  const book = useVenueRead((signal) => venue.book(market.symbol, BOOK_DEPTH, signal), `venue-book:${market.symbol}`, VENUE_POLL_MS);
-  const tape = useVenueRead((signal) => venue.trades(market.symbol, TAPE_ROWS, signal), `venue-tape:${market.symbol}`, VENUE_POLL_MS);
+  const book = useVenueBook(market.symbol, BOOK_DEPTH);
+  const tape = useVenueTape(market.symbol, TAPE_ROWS);
   const candles = useVenueRead(
     (signal) => venue.candles(market.symbol, interval, CANDLE_LIMIT, signal),
     `venue-candles:${market.symbol}:${interval}`,
     VENUE_POLL_MS,
+    liveCandles(market.symbol, interval, CANDLE_LIMIT),
   );
   const candleNow = useFreshStep(candles.data, TIMEFRAME_MS[interval]);
   const chart = useMemo(
@@ -205,9 +207,9 @@ export function VenueMarketPanel({
             <div className="lt-row lt-row-between">
               <div className="lt-chips" role="group" aria-label={d('Chart intervals')}>
                 {CHART_INTERVALS.map((id) => (
-                  <button key={id} type="button" aria-pressed={interval === id} onClick={() => setChartInterval(id)}>
+                  <Button tone="bare" key={id} type="button" aria-pressed={interval === id} onClick={() => setChartInterval(id)}>
                     {intervalLabel(id)}
-                  </button>
+                  </Button>
                 ))}
               </div>
               {chartTools}

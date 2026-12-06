@@ -20,7 +20,7 @@ export {
 /**
  * OPTIONS LISTING — refuse-closed until D26-P0-05 (settlement asset law).
  *
- * ── SOCKET §13 · `socket.options-settlement-asset-law` ──────────────────────
+ * ── SOCKET §13 · `socket.options-settlement-asset-law`
  * Full-collateral European options need no IV surface: payoff is mechanical once
  * a settlement price and settlement *asset* are known. P0-05 owns the ADR for
  * live instrument set, settlement asset, and refuse matrix. Agents do not invent
@@ -119,7 +119,6 @@ export function resolveOptionsListing(input: ResolveOptionsListingInput): Option
     return null;
   }
 
-  // ── SOCKET §13 · `socket.options-settlement-asset-law` (D26-P0-05) ────────
   // Paper drills skip the live law stamp — they never settle an asset.
   // Live: law stamp first. Fixing env / terms must not short-circuit this refuse.
   const paper = input.paper === true;

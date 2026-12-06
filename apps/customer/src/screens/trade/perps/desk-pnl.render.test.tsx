@@ -191,7 +191,8 @@ describe("the account's value and P&L", () => {
     expect(byId('perps-pnl-value')?.textContent).toBe('1,769.417 USDC');
     expect(byId('perps-pnl-change')?.textContent).toBe('+69.417 USDC');
     expect(byId('perps-pnl-change')?.dataset.direction).toBe('up');
-    expect(byId('perps-account-today')?.textContent).toBe(`${byId('perps-pnl-change')?.textContent} Today`);
+    // The same amount as the P&L panel's, with the account panel's day % (69.417 / 1700) beside it.
+    expect(byId('perps-account-today')?.textContent).toBe(`${byId('perps-pnl-change')?.textContent} (+4.08%) Today`);
     await press('One week');
     expect(byId('perps-pnl-change')?.textContent).toBe('-130.583 USDC');
     expect(byId('perps-pnl-change')?.dataset.direction).toBe('down');

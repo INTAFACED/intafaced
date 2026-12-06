@@ -25,7 +25,7 @@ import {
   type Amount,
 } from '@intafaced/ledger-client/money';
 import type { JournalTradeFigures, ReplayBar, TradeJournal } from '@intafaced/contracts/trade-journal-procedures';
-import type { JournalBook, KeptReplay, TradeJournalStore } from './trade-journal-store.js';
+import { journalTradeComplete, sameFills, type JournalBook, type KeptReplay, type TradeJournalStore } from './trade-journal-store.js';
 import { REPLAY_BARS_BEFORE_ENTRY, TRADE_JOURNAL_MAX_DAYS, TRADE_JOURNAL_MAX_TRADES } from '@intafaced/contracts/trade-journal-procedures';
 import {
   isTestVenue,
@@ -93,6 +93,44 @@ const signed = (side: 'buy' | 'sell', amount: Amount): Amount => (side === 'buy'
 const sign = (a: Amount): -1 | 0 | 1 => compare(a, ZERO);
 
 /**
+ * `fills` oldest first, in the order the venue executed them. Fills in one millisecond on one market (one order's
+ * pieces) carry no order of their own: the venue's trade ids are not in execution order. Where each names the position
+ * before it, they are chained by it: each starts where the one before left the position. Where they can't be chained (a
+ * position missing, or two the same), they stay in the order given.
+ */
+function executionOrder(fills: readonly UserVenueFill[]): UserVenueFill[] {
+  const tied = new Map<string, UserVenueFill[]>();
+  for (const f of [...fills].sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime())) {
+    const key = `${f.filledAt.getTime()}|${f.symbol}`;
+    const group = tied.get(key);
+    if (group) group.push(f);
+    else tied.set(key, [f]);
+  }
+  return [...tied.values()].flatMap(chained);
+}
+
+/** One market's fills of one millisecond, each starting where the one before left the position; else as given. */
+function chained(group: readonly UserVenueFill[]): readonly UserVenueFill[] {
+  const links = group.flatMap((fill) =>
+    fill.positionBefore === undefined
+      ? []
+      : [{ fill, before: fill.positionBefore, after: add(fill.positionBefore, signed(fill.side, fill.amount)) }],
+  );
+  if (group.length < 2 || links.length !== group.length || new Set(links.map((l) => l.before)).size !== links.length) return group;
+  // The first is the one no other fill in the group leads into.
+  let at = links.find((l) => !links.some((o) => o !== l && compare(o.after, l.before) === 0));
+  const out: UserVenueFill[] = [];
+  const left = new Set(links);
+  while (at) {
+    out.push(at.fill);
+    left.delete(at);
+    const from = at.after;
+    at = [...left].find((l) => compare(l.before, from) === 0);
+  }
+  return left.size === 0 ? out : group;
+}
+
+/**
  * The closed trades in `fills` (one market's or many), oldest first. `startPosition` is each market's signed position
  * before the first fill: a trade already open then, and one still open after the last fill, is not closed here and is
  * left out. A fill that crosses zero closes one trade and opens the next; its amount and fees split by size, and the
@@ -104,7 +142,7 @@ const sign = (a: Amount): -1 | 0 | 1 => compare(a, ZERO);
  * rather than paired across the gap; it is recorded again from the next time the market is flat .
  */
 export function roundTrips(fills: readonly UserVenueFill[], startPosition: ReadonlyMap<string, Amount>): RoundTrip[] {
-  const ordered = [...fills].sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime());
+  const ordered = executionOrder(fills);
   const state = new Map<string, { position: Amount; largest: Amount; parts: TripPart[] | null }>();
   const done: RoundTrip[] = [];
   for (const f of ordered) {
@@ -653,10 +691,18 @@ export async function workTradeJournal(
     .sort((a, b) => b.closedAt.getTime() - a.closedAt.getTime())
     .slice(0, input.limit);
 
+  const book = { venueId: account.venueId, owner: account.owner, subAccount: account.subAccount };
+  const keptComplete = new Map(
+    (await deps.store.list(book, since, TRADE_JOURNAL_MAX_TRADES))
+      .filter((r) => journalTradeComplete(r.trade))
+      .map((r) => [r.trade.tradeId, r.trade] as const),
+  );
   const candleReads = new Map<string, Promise<readonly VenueCandle[]>>();
   const replays: KeptReplay[] = [];
   const worked = await Promise.all(
     trips.map(async (trip) => {
+      const kept = keptComplete.get(trip.tradeId);
+      if (kept && sameFills(kept.fillIds, [...new Set(trip.parts.map((p) => p.fillId))])) return kept;
       // From 10 bars before the entry bar, so the trade's replay keeps the bars it starts on; the figures read from the
       // entry bar on.
       const from = new Date(bucketOf(trip.openedAt) - REPLAY_BARS_BEFORE_ENTRY * MINUTE_MS);
@@ -683,7 +729,6 @@ export async function workTradeJournal(
       return trade;
     }),
   );
-  const book = { venueId: account.venueId, owner: account.owner, subAccount: account.subAccount };
   await deps.store.keep(book, worked, now);
   await deps.store.keepReplays(book, replays, now);
   const onVenue = new Set(worked.map((t) => t.tradeId));

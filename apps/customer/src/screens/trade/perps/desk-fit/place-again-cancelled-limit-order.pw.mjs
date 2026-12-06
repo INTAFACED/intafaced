@@ -42,7 +42,7 @@ test('desk at 1440x900: Place again on a cancelled limit order fills the ticket 
     if (/\/api\/v1\/venue\/preview(\?|$)/.test(r.url())) previews.push(r.postDataJSON().intent);
     else sent.push(`${r.method()} ${new URL(r.url()).pathname}`);
   });
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
@@ -135,7 +135,7 @@ test('desk at 390x844: a Recent orders card with no Place again draws no empty l
     );
     return route.fulfill({ status: answer.status, json: { ...answer.json, orders } });
   });
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 

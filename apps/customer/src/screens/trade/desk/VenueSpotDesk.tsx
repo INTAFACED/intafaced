@@ -4,18 +4,16 @@ import './exchange-desk.css';
 import './venue-widgets.css';
 import { usePreferences } from '../../../shared/preferences';
 import { maintenanceOf } from '../../../shared/market-maintenance';
-import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { useVenueBest } from '../../../features/trade/venue/live-reads';
 import { draftId, keys, type OrderIntent, type VenueMarket, type VenueOrder, type VenueUp } from '../../../features/trade/venue-api';
 import {
   ReadProblem,
-  VENUE_POLL_MS,
   VenueHeader,
   heldKeys,
   heldTags,
   useOwner,
   useVenueAccount,
   useVenueActions,
-  useVenueApi,
   word,
   type ActionResult,
 } from '../../../features/trade/venue/VenueKit';
@@ -23,8 +21,7 @@ import { SubAccountsPanel } from '../../../features/trade/venue/SubAccounts';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { deskCopy } from './copy';
 import { Button, DateInput } from '@intafaced/ui/lit';
-import { DeskTemplate, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
-import { navigate } from '../../../app/location';
+import { DeskTemplate, SelectField, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { useDeviceSetting } from '../../../features/trade/hooks';
 import { ChartTrade, clickAmountOk, type ChartPick, type RefusedChartType } from './ChartTrade';
 import { OneClickBar, cancelOutcome, type CancelOutcome } from './OneClick';
@@ -33,10 +30,11 @@ import { DEFAULT_DOM, isDomSetting, type DomSetting } from './order-flow';
 import { flowCopy } from './order-flow-copy';
 import { useInstantPlacement } from './instant';
 import { VenueOrderFlow } from './VenueOrderFlow';
-import { flowMarketOf } from './venue-flow';
+import { flowMarketOf, shownMarketAt } from './venue-flow';
 import { spotVenueCopy } from './venue-copy';
 import { VenueMarketPanel } from './VenueMarketData';
 import { VenueChartOrders } from './VenueChartOrders';
+import type { ChartOrderHost } from '../../charts/chart-host';
 import { WorkbenchLink } from './ChartPanel';
 import { NotOfferedTypes, TicketSideSwitch, VenueSelfTradeSelect, VenueTifSelect } from './VenueOrderOptions';
 import { VenueConditionalOrders } from './VenueConditionalOrders';
@@ -59,9 +57,10 @@ import { VenueSideForm, type TicketHandle } from './VenueSideForm';
 import { useTicketRates } from './use-ticket-rates';
 import { VenueDeskTicker, venueMaintenanceLine } from './VenueDeskTicker';
 import { PendingCheck } from './VenuePending';
-import { useCancelledOrders, useFilledOrders } from './venue-order-reads';
+import { finishedSpotOrders, useCancelledOrders, useFilledOrders } from './venue-order-reads';
 import type { DeskFrame } from '../futures/VenueFuturesDesk';
 import { SpotDeskFrame, SpotTables } from './VenueSpotParts';
+import { navigate } from '../../../app/location';
 
 export function VenueSpotDesk({
   status,
@@ -80,7 +79,6 @@ export function VenueSpotDesk({
   const v = venueCopy.useCopy().t;
   const d = deskCopy.useCopy().t;
   const owner = useOwner();
-  const venue = useVenueApi();
   const account = useVenueAccount(owner);
   const { run, resend, keptSignature } = useVenueActions(owner);
   const access = useTradeAccess();
@@ -119,13 +117,13 @@ export function VenueSpotDesk({
   const [settledKeys, setSettledKeys] = useState<string[]>([]);
   const tags = useMemo(() => (owner ? heldTags(owner) : null), [owner]);
   const tagOf = (clientOrderId: string) => tags?.get(clientOrderId);
-  const best = useVenueRead((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
+  const best = useVenueBest(market.symbol);
   const cancelled = useCancelledOrders(owner, [
     ...cancelledKeys,
     ...cancelledElsewhere.map((clientOrderId) => ({ key: '', clientOrderId })),
   ]);
   // The orders behind the venue's own fills on this market (newest last), and any this page placed: the filled ones
-  // stay listed, Filled, read from the venue by client id.
+  // are listed under Trade history, Filled, read from the venue by client id.
   const filledIds = [
     ...new Set([
       ...(account.fills.data?.value ?? [])
@@ -136,12 +134,12 @@ export function VenueSpotDesk({
     ]),
   ];
   const filled = useFilledOrders(owner, filledIds, account.openOrders.data?.value ?? null, cancelledKeys);
+  const finished = finishedSpotOrders([...cancelled, ...filled], markets);
   // The owner's market price protection, as svc-trade answers it with the venue's best prices; blank refuses a market order.
   const cap = best.data?.slippageCapBps ?? null;
   // A market order needs both owner values: the price protection and the spread limit. Either blank: "protection not set".
   const spreadSet = best.data?.spreadLimitBps?.known === true;
   const capSet = cap?.known === true && spreadSet;
-
   const openingWindowEndsMs = market.openingWindowEndsAt ? Date.parse(market.openingWindowEndsAt) : Number.NaN;
   const openingWindowActive = !Number.isNaN(openingWindowEndsMs) && openingWindowEndsMs > Date.now();
   const higherRisk = market.zone === 'higher_risk';
@@ -159,7 +157,6 @@ export function VenueSpotDesk({
   );
   const activeType: VenueOrderType = offeredTypes.includes(type) ? type : 'limit';
   const { rates, feeLine } = useTicketRates(market, status);
-
   async function cancel(order: VenueOrder): Promise<CancelOutcome> {
     if (!order.venueClientOrderId) return 'refused';
     const key = placedKeys?.get(order.venueClientOrderId) ?? cancelledKeys.find((c) => c.clientOrderId === order.venueClientOrderId)?.key;
@@ -184,7 +181,6 @@ export function VenueSpotDesk({
     account.reload();
     return cancelOutcome(answer);
   }
-
   // The DOM (J-charts-desk-14), bound to this desk's market: open or not and its ladder and tape settings are kept per
   // device, as on today's desk; the symbol is never kept, so another market re-binds it with the same settings.
   const { timeZone, quickSizes } = usePreferences();
@@ -195,15 +191,16 @@ export function VenueSpotDesk({
   const instant = useInstantPlacement();
   // The amount a ladder click or a chart Buy or Sell puts on the ticket.
   const [clickAmount, setClickAmount] = useState('');
-  const flowMarket = useMemo(() => flowMarketOf(market), [market]);
   const bestBid = best.data?.value.bid ?? null;
   const bestAsk = best.data?.value.ask ?? null;
+  // Prices on the chart, its Buy and Sell keys and the DOM at the step the venue takes at today's price.
+  const shownStep = shownMarketAt(market, bestBid ?? bestAsk).tickSize;
+  const shown = useMemo(() => ({ ...market, tickSize: shownStep }), [market, shownStep]);
+  const flowMarket = useMemo(() => flowMarketOf(shown), [shown]);
   const reference = useMemo(() => (best.data ? { bestBid, bestAsk } : null), [best.data !== null, bestBid, bestAsk]); // eslint-disable-line react-hooks/exhaustive-deps -- a new read with the same prices keeps the same reference, so the chart group does not redraw
-  /**
-   * A draft from the DOM or the chart on one side's ticket: a limit at its price or a market order at the protection's
-   * worst price. It opens the venue review unless instant placement is on and it is a limit; a market order always reviews.
-   */
-  const pick = (side: VenueSide, kind: VenueOrderType, price: string, amount: string) => {
+  /** A draft from the DOM or the chart on one side's ticket: a limit at its price or a market order at the protection's
+   * worst price. It opens the venue review unless it is a limit, instant placement is on and `instantOk`. */
+  const pick = (side: VenueSide, kind: VenueOrderType, price: string, amount: string, instantOk = true) => {
     if (!offeredTypes.includes(kind)) return;
     setType(kind);
     setTicketSide(side);
@@ -213,7 +210,7 @@ export function VenueSpotDesk({
       price: kind === 'limit' ? price : '',
       amount,
       worst: worstNow,
-      instant: instant.on && kind === 'limit',
+      instant: instantOk && instant.on && kind === 'limit',
     });
   };
   const onLadderPick = (p: LadderPick) =>
@@ -238,8 +235,6 @@ export function VenueSpotDesk({
     code: 'trade.venue.not_offered',
   }));
   const f = flowCopy.useCopy().t;
-  const spotMarkets = markets.filter((m) => m.kind === 'spot');
-
   const placed = (intent: OrderIntent, answer: ActionResult, tag: string) => {
     if ((answer.kind === 'outcome' || answer.kind === 'unknown') && answer.clientOrderId) {
       placedKeys?.set(answer.clientOrderId, intent.clientOrderKey);
@@ -267,7 +262,6 @@ export function VenueSpotDesk({
     account.reload();
     if (answer.kind === 'outcome' && answer.outcome.accepted) setTab('open');
   };
-
   const onFound = (entry: PendingOrder, order: VenueOrder) => {
     pendingStore?.remove(entry.clientOrderId);
     setPending(pendingStore?.list() ?? []);
@@ -282,87 +276,91 @@ export function VenueSpotDesk({
       await resend(entry.intent, entry.signature ? { signature: entry.signature } : {}),
       tagOf(entry.clientOrderId) ?? '',
     );
-
   const route: DepositRoute | null = status.deposit ?? null;
+  const spotMarkets = markets.filter((m) => m.kind === 'spot');
+  const chartMarket =
+    spotMarkets.length > 1 ? (
+      <SelectField
+        label={f('Chart market')}
+        value={market.symbol}
+        onChange={(symbol) => navigate(`/trade/spot/${symbol}`)}
+        options={spotMarkets.map((m) => m.symbol)}
+      />
+    ) : null;
+  const domKey = (
+    <Button size="sm" aria-pressed={dom.open} data-testid="dk-open-dom" onClick={toggleDom}>
+      {dom.open ? f('Close DOM') : f('Open DOM')}
+    </Button>
+  );
+  const chartTrade = (
+    <ChartTrade
+      market={flowMarket}
+      reference={reference}
+      amount={clickAmount}
+      onAmount={setClickAmount}
+      onTrade={onChartTrade}
+      refused={notOffered}
+    />
+  );
+  const chartOrders = (host: ChartOrderHost | null) => (
+    <VenueChartOrders
+      host={host}
+      market={market}
+      venueName={status.venue.displayName}
+      owner={owner}
+      openOrders={account.openOrders.data?.value ?? null}
+      run={run}
+      resend={(intent) => resend(intent)}
+      onPlaced={chartPlaced}
+      onChanged={account.reload}
+    />
+  );
+  const domPanel = dom.open ? (
+    <VenueOrderFlow
+      market={shown}
+      test={status.test}
+      openOrders={account.openOrders.data?.value ?? null}
+      zone={timeZone}
+      setting={dom}
+      onSetting={setDom}
+      onPick={onLadderPick}
+      onClose={closeDom}
+      instant={instant.on}
+      oneClick={
+        <OneClickBar
+          market={flowMarket}
+          instant={instant}
+          zone={timeZone}
+          presets={quickSizes}
+          clickAmount={clickAmount}
+          onAmount={setClickAmount}
+          free={owner ? closable : null}
+          bestBid={bestBid}
+          onCloseAll={(amount, price) => pick('sell', 'limit', price, amount)}
+        />
+      }
+      cancelOne={cancel}
+      onCancelled={account.reload}
+    />
+  ) : null;
   const chartColumn = (
     <div data-testid="venue-centre" className="lt-stack">
       <VenueMarketPanel
-        market={market}
+        market={shown}
         onPickPrice={onPickPrice}
         test={status.test}
         venueName={status.venue.displayName}
         chartTools={
           <div className="lt-row lt-row-end">
-            {spotMarkets.length > 1 ? (
-              <label className="lt-field">
-                <span>{f('Chart market')}</span>
-                <select value={market.symbol} onChange={(event) => navigate(`/trade/spot/${event.target.value}`)}>
-                  {spotMarkets.map((m) => (
-                    <option key={m.symbol} value={m.symbol}>
-                      {m.symbol}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
+            {chartMarket}
             <WorkbenchLink symbol={market.symbol} />
-            <Button size="sm" aria-pressed={dom.open} data-testid="dk-open-dom" onClick={toggleDom}>
-              {dom.open ? f('Close DOM') : f('Open DOM')}
-            </Button>
+            {domKey}
           </div>
         }
-        chartTrade={
-          <ChartTrade
-            market={flowMarket}
-            reference={reference}
-            amount={clickAmount}
-            onAmount={setClickAmount}
-            onTrade={onChartTrade}
-            refused={notOffered}
-          />
-        }
-        chartOrders={(host) => (
-          <VenueChartOrders
-            host={host}
-            market={market}
-            venueName={status.venue.displayName}
-            owner={owner}
-            openOrders={account.openOrders.data?.value ?? null}
-            run={run}
-            resend={(intent) => resend(intent)}
-            onPlaced={chartPlaced}
-            onChanged={account.reload}
-          />
-        )}
+        chartTrade={chartTrade}
+        chartOrders={chartOrders}
       />
-      {dom.open ? (
-        <VenueOrderFlow
-          market={market}
-          test={status.test}
-          openOrders={account.openOrders.data?.value ?? null}
-          zone={timeZone}
-          setting={dom}
-          onSetting={setDom}
-          onPick={onLadderPick}
-          onClose={closeDom}
-          instant={instant.on}
-          oneClick={
-            <OneClickBar
-              market={flowMarket}
-              instant={instant}
-              zone={timeZone}
-              presets={quickSizes}
-              clickAmount={clickAmount}
-              onAmount={setClickAmount}
-              free={owner ? closable : null}
-              bestBid={bestBid}
-              onCloseAll={(amount, price) => pick('sell', 'limit', price, amount)}
-            />
-          }
-          cancelOne={cancel}
-          onCancelled={account.reload}
-        />
-      ) : null}
+      {domPanel}
     </div>
   );
   const maintenanceLine = venueMaintenanceLine(maintenance, t);
@@ -454,12 +452,13 @@ export function VenueSpotDesk({
         balances={account.balances.data}
         onDeposit={() => setDialog('deposit')}
         onWithdraw={() => setDialog('withdraw')}
-        onFlatten={(amount) => {
+        onFlatten={(amount, left) => {
           setType('market');
           setTicketSide('sell');
           flattenHandle.current?.flatten(
             amount,
             cap?.known ? slippageLimit('sell', best.data?.value ?? null, cap.value, market.tickSize) : null,
+            left,
           );
         }}
         withdrawal={owner && withdrawalNonce ? <WithdrawalTracker owner={owner} nonce={withdrawalNonce} /> : null}
@@ -491,7 +490,7 @@ export function VenueSpotDesk({
       {rules}
     </div>
   );
-  const orderReads = { status, market, markets, owner, account, run, cancel, cancelled, filled, tagOf };
+  const orderReads = { status, market, markets, owner, account, run, cancel, finished, tagOf };
   const bottom = (
     <SpotTables
       orders={orderReads}
@@ -503,6 +502,23 @@ export function VenueSpotDesk({
       selected={selected}
       setSelected={setSelected}
     />
+  );
+  const dialogs = (
+    <>
+      {dialog === 'deposit' && owner ? <DepositDialog route={route} test={status.test} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'withdraw' && owner ? (
+        <WithdrawDialog
+          owner={owner}
+          asset={market.quoteAsset}
+          test={status.test}
+          onClose={() => setDialog(null)}
+          onSigned={(nonce) => {
+            setWithdrawalNonce(nonce);
+            account.reload();
+          }}
+        />
+      ) : null}
+    </>
   );
   if (frame)
     return (
@@ -519,32 +535,35 @@ export function VenueSpotDesk({
           bestAsk,
           worstOf: (side) => (cap?.known ? slippageLimit(side, best.data?.value ?? null, cap.value, market.tickSize) : null),
           handles: { buy: buyHandle, sell: sellHandle },
+          fill: (side, fill) =>
+            fill.price
+              ? pick(side, 'limit', fill.price, fill.size, false)
+              : (side === 'buy' ? buyHandle : sellHandle).current?.amount(fill.size),
         }}
         feeLine={feeLine}
         timeZone={timeZone}
         pending={pendingPart}
         account={accountPanel}
-        chart={chartColumn}
+        chart={{
+          tools: (
+            <>
+              {chartMarket}
+              {domKey}
+            </>
+          ),
+          below: (
+            <div className="lt-stack">
+              {chartTrade}
+              {domPanel}
+            </div>
+          ),
+          onPickPrice,
+        }}
+        chartOrders={chartOrders}
         ticket={ticket}
         tables={bottom}
         rules={rules}
-        dialogs={
-          <>
-            {dialog === 'deposit' && owner ? <DepositDialog route={route} test={status.test} onClose={() => setDialog(null)} /> : null}
-            {dialog === 'withdraw' && owner ? (
-              <WithdrawDialog
-                owner={owner}
-                asset={market.quoteAsset}
-                test={status.test}
-                onClose={() => setDialog(null)}
-                onSigned={(nonce) => {
-                  setWithdrawalNonce(nonce);
-                  account.reload();
-                }}
-              />
-            ) : null}
-          </>
-        }
+        dialogs={dialogs}
       />
     );
   // No market list or book column: the market panel holds ticker, chart, book and tape; the ticket and account beside it.
@@ -570,19 +589,7 @@ export function VenueSpotDesk({
           </div>
         }
       />
-      {dialog === 'deposit' && owner ? <DepositDialog route={route} test={status.test} onClose={() => setDialog(null)} /> : null}
-      {dialog === 'withdraw' && owner ? (
-        <WithdrawDialog
-          owner={owner}
-          asset={market.quoteAsset}
-          test={status.test}
-          onClose={() => setDialog(null)}
-          onSigned={(nonce) => {
-            setWithdrawalNonce(nonce);
-            account.reload();
-          }}
-        />
-      ) : null}
+      {dialogs}
     </div>
   );
 }

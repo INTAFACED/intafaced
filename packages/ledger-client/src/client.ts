@@ -61,8 +61,6 @@ export function readOnly(client: LedgerClient): ReadOnlyLedgerClient {
   };
 }
 
-// ── Invariants ───────────────────────────────────────────────────────────────
-
 export function accountKey(ref: AccountRef): string {
   // `purpose` is part of account IDENTITY, not metadata (P0-3). Omitting it here
   // would collapse `order:a` and `withdraw:b` back into one balance in every

@@ -6,7 +6,7 @@
  * written before anything else is told about the skip, so a crash after it loses no reason. The reason is an id, never
  * the service's sentence and never a raw refusal code; the screen turns it into words.
  */
-import { InsufficientFundsError } from '@intafaced/ledger-client';
+import { LedgerError, refusedWith } from '@intafaced/ledger-client';
 import { VenueRefusalError } from '@intafaced/venue-contracts';
 import { TradingControlError } from '../controls/trading-controls.js';
 import { TradeError } from '../spot/types.js';
@@ -77,15 +77,21 @@ const BY_ACCOUNT_CODE: Partial<Record<string, CopySkipReason>> = {
   'agents.order_cap_exceeded': 'max_copy_total',
   'agents.account_cap_exceeded': 'max_copy_total',
   'agents.daily_loss_cap_reached': 'risk_control',
+  'agents.daily_loss_uncounted': 'risk_control',
   'trade.daily_loss_limit_reached': 'risk_control',
   'trade.daily_loss_unreadable': 'risk_control',
   'trade.account_restricted': 'risk_control',
   'trade.account_frozen_self': 'risk_control',
 };
 
+/** A ledger refusal by its code; any other code is `refused`. */
+const BY_LEDGER_CODE: Partial<Record<string, CopySkipReason>> = {
+  'ledger.insufficient_funds': 'insufficient_funds',
+};
+
 /** The reason id for a refusal that kept a leader fill from being copied. */
 export function copySkipReasonFor(err: unknown): CopySkipReason {
-  if (err instanceof InsufficientFundsError) return 'insufficient_funds';
+  if (err instanceof LedgerError) return BY_LEDGER_CODE[err.code] ?? 'refused';
   if (err instanceof TradingControlError) return 'risk_control';
   if (err instanceof CopyError || err instanceof CopyCloseError || err instanceof TradeError) {
     return BY_COPY_CODE[err.code] ?? 'refused';
@@ -108,7 +114,9 @@ export function isCopySkipRefusal(err: unknown): boolean {
     err instanceof CopyCloseError ||
     err instanceof TradingControlError ||
     err instanceof TradeError ||
-    err instanceof InsufficientFundsError ||
+    // A ledger refusal skips the fill only when it proves the post booked nothing: a retried post's earlier attempt may
+    // have booked the hold, so its refusal is an unknown outcome, and the fill is tried again next sweep.
+    refusedWith(err, ['ledger.insufficient_funds']) ||
     isFinalRefusal(err)
   );
 }

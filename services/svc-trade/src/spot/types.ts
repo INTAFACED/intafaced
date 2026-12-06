@@ -537,6 +537,18 @@ export type TradeErrorCode =
    * The zero hold stays unfunded. Not a live match and not a second book.
    */
   | 'trade.paper_fill_refused'
+  /** TRADE_PAPER_OPTIONS_START_BALANCE is blank: no paper options balance, so no paper option order or read. */
+  | 'trade.paper_options_balance_unset'
+  /** A paper option buy costs more than the paper buying power. */
+  | 'trade.paper_options_buying_power'
+  /** A paper option sell above the contracts held and not already offered: paper sells only close. */
+  | 'trade.paper_option_no_position'
+  /** A paper option contract without complete terms (strike, expiry, contract size) takes no paper order. */
+  | 'trade.paper_option_terms_incomplete'
+  | 'trade.paper_option_expired'
+  | 'trade.paper_option_not_marketable'
+  | 'trade.paper_option_post_only'
+  | 'trade.paper_option_asset_mismatch'
   | 'trade.hold_uncovered'
   /**
    * An engine cancel event says part of the order filled, and that fill is not

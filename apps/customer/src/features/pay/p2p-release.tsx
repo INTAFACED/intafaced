@@ -5,6 +5,7 @@ import { displayAmount } from '../../shared/money';
 import { formatDateTime } from './portal/ui/format';
 import { StepUpConfirm } from '../money';
 import { payCopy } from './copy';
+import { Checkbox } from '@intafaced/ui/lit';
 import { PayAmount, PayDetails, ReviewedAction } from './volt/parts';
 import { CounterpartyName } from './p2p-counterparty/CounterpartyRoom';
 import type { PersonalPayApi } from './pay-api';
@@ -156,22 +157,14 @@ function ReleaseChecklist({
     <fieldset className="lt-stack lt-stack-tight" data-testid="order-release-checklist">
       <legend>{t('checklist')}</legend>
       {CHECKS.map((key) => (
-        <label key={key}>
-          <input
-            type="checkbox"
-            checked={checks[key]}
-            onChange={(event) => {
-              // Read it now: React puts a controlled box back before a functional update runs.
-              const checked = event.target.checked;
-              onChange((current) => ({ ...current, [key]: checked }));
-            }}
-          />
-          <span>
-            {key === 'amountMatches'
-              ? t('amountMatches', { amount: displayAmount(trade.fiatAmount), currency: trade.fiatCurrency })
-              : t(key)}
-          </span>
-        </label>
+        <Checkbox
+          key={key}
+          checked={checks[key]}
+          // The kit reads the tick as the event fires, before React puts a controlled box back for the functional update.
+          onCheckedChange={(checked) => onChange((current) => ({ ...current, [key]: checked }))}
+        >
+          {key === 'amountMatches' ? t('amountMatches', { amount: displayAmount(trade.fiatAmount), currency: trade.fiatCurrency }) : t(key)}
+        </Checkbox>
       ))}
     </fieldset>
   );

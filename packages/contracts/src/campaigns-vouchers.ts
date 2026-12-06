@@ -2,8 +2,6 @@ import { z } from 'zod';
 import { asset, campaignDecimal, id, iso } from './campaigns-base.js';
 import { REWARD_STATES } from './campaigns-rewards.js';
 
-// ── Vouchers (CM-vouchers-coupons-01, CM-campaign-types-01 T-3) ────────────────────────────────────────────────────
-
 /** A voucher instance's states (ENGINE VC-1). Issuing publishes one; claim and use are J-campaigns-08. */
 export const VOUCHER_STATES = [
   'generated',
