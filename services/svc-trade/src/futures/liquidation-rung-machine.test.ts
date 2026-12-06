@@ -709,7 +709,7 @@ describe('probe L: the margin release comes up short (the position must never st
     await storedRung(h);
     h.hooks.beforePost = (req) => {
       if (req.idempotencyKey.includes('margin.release')) {
-        throw new InsufficientFundsError('user:available', 'USDT', '30', '0');
+        throw firstAttempt(new InsufficientFundsError('user:available', 'USDT', '30', '0'));
       }
     };
     const t = await runLiquidationTick(h.deps);
@@ -814,7 +814,7 @@ describe('probes M / N: the pot shrank after planning and the LOSS is refused', 
     const h = harness({ pot: amt('1000') });
     await store(h, { kind: 'closing', potLeg: '100', insLeg: '60' });
     h.hooks.beforePost = () => {
-      throw new InsufficientFundsError('user:other', 'USDT', '1', '0');
+      throw firstAttempt(new InsufficientFundsError('user:other', 'USDT', '1', '0'));
     };
     const t = await runLiquidationTick(h.deps);
     expect(t.items[0]).toMatchObject({ outcome: 'errored', reason: 'ledger.insufficient_funds' });
@@ -1057,7 +1057,7 @@ describe('refused insurance leg on replay (kind-specific): a PARTIAL rung re-ame
     h.hooks.beforePost = () => {
       if (once) {
         once = false;
-        throw new InsufficientFundsError('house:insurance-fund', 'USDT', '5', '4');
+        throw firstAttempt(new InsufficientFundsError('house:insurance-fund', 'USDT', '5', '4'));
       }
     };
     const t = await runLiquidationTick(h.deps); // the fund really holds 1_000_000
