@@ -63,13 +63,22 @@ const protectionKind = (kind: ProtectionView['kind']): OrderKind =>
 
 /**
  * The armed protections our engine holds on this market (a trailing stop, a stop on the index), each a line where it would
- * trigger now. One that rests on the venue is an open order there and drawn from it, so it is left out here.
+ * trigger now. One that rests on the venue is an open order there and drawn from it, so it is left out here. An exit
+ * is drawn only beside the position it closes (a sell beside a long, a buy beside a short): with none, there is no
+ * exit to draw.
  */
-export function engineProtectionLines(symbol: string, protections: readonly ProtectionView[], look: ChartLook, t: T): ChartOrderLine[] {
+export function engineProtectionLines(
+  symbol: string,
+  protections: readonly ProtectionView[],
+  position: Pick<VenuePosition, 'symbol' | 'side'> | null,
+  look: ChartLook,
+  t: T,
+): ChartOrderLine[] {
   return protections.flatMap((one) => {
     const price = one.currentTrigger ?? one.triggerPrice;
     const kind = protectionKind(one.kind);
     if (one.symbol !== symbol || one.restsOn !== 'engine' || one.status !== 'armed' || price === null) return [];
+    if (position?.symbol !== symbol || position.side !== (one.side === 'sell' ? 'long' : 'short')) return [];
     if (!drawsOrderKind(look, kind) || parseAmount(price) <= 0n) return [];
     return [
       {

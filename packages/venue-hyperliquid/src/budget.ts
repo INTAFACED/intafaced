@@ -6,8 +6,11 @@
  *
  * The budget holds the sum, whoever reads, by two lanes:
  * - `person`: a read a person is waiting for (a request to the door). It goes first, up to `limit` a minute for the
- *   whole box and `perAccount` a minute for any one account, so one tester can never spend the others' share. A read
- *   past either waits for room (at most `waitMs`), then is refused without a send.
+ *   whole box and an account's share for any one account, so one tester can never spend the others' share. An account's
+ *   share is the persons' room split evenly between the accounts reading (in the last 60 s, or waiting now), and never
+ *   less than `perAccount`: one person alone on the box has all of the persons' room, since one trading desk with its
+ *   review, close and stops spends more than 300 a minute on its own, and once a second account reads or waits,
+ *   each is held to its half. A read past either waits for room (at most `waitMs`), then is refused without a send.
  * - `background`: a job's read nobody waits for (a watch, a poster, a recon). Background reads together spend at most
  *   `background` a minute, and are refused without a send past it or past `limit`; the job reads that account on its
  *   next round. A read that does not say which lane it is in is background, so a new job never takes a person's share.
@@ -27,7 +30,7 @@ export interface VenueWeightBudget {
   readonly background: number;
   /** What persons' reads leave for background reads in any 60 s, however many desks are open. */
   readonly backgroundFloor: number;
-  /** The most one account's person reads spend in any 60 s. */
+  /** The least one account's share of the persons' room ever is, however many accounts read: what it may always spend in 60 s. */
   readonly perAccount: number;
   /** How long a person's read waits for room before it is refused. */
   readonly waitMs: number;
@@ -71,6 +74,8 @@ export interface BudgetRefusal {
 
 export class WeightBudget {
   private readonly spent: Spent[] = [];
+  /** Accounts with a person read waiting for room now, by how many: each counts as reading when the shares are split. */
+  private readonly waiting = new Map<string, number>();
 
   constructor(
     readonly budget: VenueWeightBudget,
@@ -114,17 +119,43 @@ export class WeightBudget {
   ): Promise<{ ok: true; entry: Spent } | { ok: false; refusal: BudgetRefusal }> {
     const who = user === null ? null : user.toLowerCase();
     const startMs = this.clock().getTime();
-    for (;;) {
-      const refusal = this.check(lane, who, weight);
-      if (refusal === null) {
-        const entry: Spent = { atMs: this.clock().getTime(), weight, user: who, lane };
-        this.spent.push(entry);
-        return { ok: true, entry };
+    let waits = false;
+    try {
+      for (;;) {
+        const refusal = this.check(lane, who, weight);
+        if (refusal === null) {
+          const entry: Spent = { atMs: this.clock().getTime(), weight, user: who, lane };
+          this.spent.push(entry);
+          return { ok: true, entry };
+        }
+        const waited = this.clock().getTime() - startMs;
+        if (lane === 'background' || waited + refusal.retryInMs > this.budget.waitMs) return { ok: false, refusal };
+        if (who !== null && !waits) {
+          waits = true;
+          this.waiting.set(who, (this.waiting.get(who) ?? 0) + 1);
+        }
+        await this.sleep(Math.max(refusal.retryInMs, 50));
       }
-      const waited = this.clock().getTime() - startMs;
-      if (lane === 'background' || waited + refusal.retryInMs > this.budget.waitMs) return { ok: false, refusal };
-      await this.sleep(Math.max(refusal.retryInMs, 50));
+    } finally {
+      if (who !== null && waits) {
+        const left = (this.waiting.get(who) ?? 1) - 1;
+        if (left > 0) this.waiting.set(who, left);
+        else this.waiting.delete(who);
+      }
     }
+  }
+
+  /**
+   * What one account's person reads may spend in 60 s now: the persons' room (`limit` less what is kept for background's
+   * floor) split evenly between the accounts reading in the window or waiting, this one included, never under `perAccount`.
+   */
+  share(user: string): number {
+    this.prune();
+    const who = user.toLowerCase();
+    const reading = new Set<string>([who, ...this.waiting.keys()]);
+    for (const s of this.spent) if (s.lane === 'person' && s.user !== null) reading.add(s.user);
+    const kept = Math.max(0, this.budget.backgroundFloor - this.used({ lane: 'background' }));
+    return Math.max(this.budget.perAccount, Math.floor((this.budget.limit - kept) / reading.size));
   }
 
   /** The read's answer weighed more than its base (a list read's items): the extra counts too. */
@@ -159,8 +190,8 @@ export class WeightBudget {
     if (total + weight > this.budget.limit - kept) return { reason: 'box_limit', retryInMs: room(this.budget.limit - kept, this.spent) };
     if (user !== null) {
       const own = this.spent.filter((s) => s.user === user && s.lane === 'person');
-      if (own.reduce((a, s) => a + s.weight, 0) + weight > this.budget.perAccount)
-        return { reason: 'account_share_spent', retryInMs: room(this.budget.perAccount, own) };
+      const share = this.share(user);
+      if (own.reduce((a, s) => a + s.weight, 0) + weight > share) return { reason: 'account_share_spent', retryInMs: room(share, own) };
     }
     return null;
   }
