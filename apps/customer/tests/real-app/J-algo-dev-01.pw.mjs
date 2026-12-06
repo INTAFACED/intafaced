@@ -965,7 +965,8 @@ test(`${J} #9 opens run history, renames a run, compares two side by side and fi
   // At svc-quant's own door: the same two runs, in the same order, newest first, each finished ok at a version, unnamed.
   const stored = await runs();
   expect(stored.map((row) => row.runId)).toEqual(await rows.evaluateAll((list) => list.map((row) => row.dataset.runId)));
-  expect(stored.map((row) => row.started)).toEqual([...stored.map((row) => row.started)].sort().reverse());
+  const storedStarted = stored.map((row) => row.started);
+  expect(storedStarted).toEqual(storedStarted.toSorted().reverse());
   expect(stored.map((row) => row.runId)).toContain(backtest.runId);
   for (const row of stored) {
     expect(row).toMatchObject({ outcome: 'ok', label: null });
