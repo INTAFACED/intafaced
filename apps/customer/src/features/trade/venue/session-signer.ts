@@ -135,8 +135,8 @@ export async function whenConnected<T>(
  * Start (or finish starting) this sign-in's session, as the wallet room's trading session does: the key for an approval
  * still out is the same key, so a retry is the same approval and one prompt; an approval sent with no answer whose key
  * this tab does not hold is read back by sending the stored approval again, with no prompt; a session live under a key
- * another of the person's tabs holds is joined, since a new key would take that tab's away (the venue keeps one per
- * account); otherwise a fresh key. A key svc-trade refuses as used before is forgotten, so the next press makes a new one.
+ * another of the person's tabs holds is joined, since a new key would take that tab's away (one key per sign-in);
+ * otherwise a fresh key. A key svc-trade refuses as used before is forgotten, so the next press makes a new one.
  */
 export async function startSession(d: SessionStartDeps): Promise<SessionStartResult> {
   const joined = await joinLiveSession(d.userId, d.current, d.held, d.join);
