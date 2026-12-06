@@ -192,7 +192,48 @@ test(`${J} #1 "About you" makes the account, signs in and opens "Your wallet"; a
   await backOnDesk(page, desk);
   await page.goto('/home');
   await expect(page.getByRole('banner').getByRole('button', { name: 'Account menu', exact: true })).toBeVisible();
+
+  // An account the trading checks hold (a name, date of birth and country on the stack's TEST sanctions list) is made and
+  // signed in, but ends back on the desk, never on the wallet card.
+  await signOutBrowser(page.context());
+  const listed = person();
+  await reachAboutYou(page, listed);
+  expect(await finishedAs(page, listed, LISTED)).toEqual({ state: 'held' });
+  await endsOnDesk(page);
+
+  // With the owner's sanctions list blank the checks cannot clear the account: made, signed in, back on the desk.
+  await signOutBrowser(page.context());
+  await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: 'off' });
+  try {
+    const unchecked = person();
+    await reachAboutYou(page, unchecked);
+    expect(await finishedAs(page, unchecked)).toEqual({ state: 'not_run', code: 'kyc.screening_list_unset' });
+    await endsOnDesk(page);
+  } finally {
+    await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: undefined });
+  }
 });
+
+/** The stack's TEST sanctions list entry the trading checks hold (a TEST name only; never a real person). */
+const LISTED = { legalName: 'TEST Listed Person', dateOfBirth: '1970-01-01', country: 'DE' };
+
+/** "About you" sent with `fields` and accepted: the account is made; returns the trading checks' answer. */
+async function finishedAs(page, who, fields) {
+  const finished = page.waitForResponse((r) => r.url().includes('auth.signUpFinish'));
+  await aboutYou(page, who, fields);
+  const res = await finished;
+  expect(res.status()).toBe(200);
+  return (await res.json()).result.data.trading;
+}
+
+/** The sheet ends on the desk, signed in, with no wallet card. */
+async function endsOnDesk(page) {
+  await expect(sheet(page)).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByRole('dialog', { name: 'Your wallet', exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/trade\/futures/);
+  await expect(page.getByRole('button', { name: 'Account menu', exact: true })).toBeVisible();
+  expect((await page.context().cookies()).some((cookie) => cookie.name === 'ifc_rt')).toBe(true);
+}
 
 test.describe('a device in Germany', () => {
   test.use({ timezoneId: 'Europe/Berlin' });
@@ -291,7 +332,11 @@ test.describe('a passkey or a wallet', () => {
     await expect(sheetRefusal(page)).toContainText('That wallet does not sign in to any account.');
     await sheet(page).getByLabel('Email or phone number', { exact: true }).fill(nobody.email);
     await sheet(page).getByRole('button', { name: 'Use a passkey', exact: true }).click();
-    await expect(sheet(page).getByTestId('failure').or(sheetRefusal(page)).first()).toBeVisible();
+    // A passkey of no account: identity answers a name it does not know as it answers any other, so no key in this browser
+    // answers it, and the sheet says so in words.
+    await expect(sheet(page).getByTestId('failure')).toContainText(
+      /Passkey sign-in was cancelled or timed out\.|The browser could not complete passkey sign-in\./,
+    );
     await expect(page.getByRole('button', { name: 'Account menu', exact: true, includeHidden: true })).toHaveCount(0);
     await noAccount(nobody);
 
