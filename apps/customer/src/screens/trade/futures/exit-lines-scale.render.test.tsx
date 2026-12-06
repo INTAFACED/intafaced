@@ -87,6 +87,8 @@ const exit = (role: 'stop_loss' | 'take_profit', price: string) =>
     venueClientOrderId: `0x${role}`,
     trigger: { price, role, state: 'waiting' },
   }) as VenueOrder;
+const resting = (side: 'buy' | 'sell', price: string, status = 'open', symbol = 'BTC-PERP') =>
+  ({ symbol, side, type: 'limit', reduceOnly: false, status, price, venueClientOrderId: `0x${side}${price}` }) as VenueOrder;
 const basis = { ok: true, openingFees: 0n, closeFeeBps: 0n } as const;
 // The bars' own range on the TEST chart, as the library reads it before the lines take anything in.
 const bars = () => ({ priceRange: { minValue: 51500, maxValue: 57000 } });
@@ -140,6 +142,20 @@ describe('the perp desk chart’s price scale with a far liquidation price', () 
 
   it('takes in a stop and a target outside the bars, so each stays on the chart to drag; never the liquidation price', () => {
     expect(scaleWith([exit('stop_loss', '50000'), exit('take_profit', '60000')])).toEqual({ minValue: 50000, maxValue: 60000 });
+  });
+
+  it('takes in a resting order outside the bars, so its line stays on the chart once the liquidation price is left out', () => {
+    expect(scaleWith([resting('buy', '49000'), resting('sell', '58000', 'partially_filled')])).toEqual({
+      minValue: 49000,
+      maxValue: 58000,
+    });
+  });
+
+  it('leaves out an order no longer live, and one on another market', () => {
+    expect(scaleWith([resting('buy', '40000', 'cancelled'), resting('sell', '70000', 'open', 'ETH-PERP')])).toEqual({
+      minValue: 51500,
+      maxValue: 57000,
+    });
   });
 
   it('with Show open positions off, the bars’ range alone', () => {
