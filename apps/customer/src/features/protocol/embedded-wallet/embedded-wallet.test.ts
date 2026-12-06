@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProtocolEmbeddedWalletProvider } from '@intafaced/contracts/protocol-embedded-wallet';
-import { clientRefusal, embeddedRefusal } from './EmbeddedWalletRoom';
+import { clientRefusal, embeddedRefusal } from './use-embedded-wallet';
 import { embeddedWalletCopy } from './embedded-wallet-copy';
 import { embeddedWalletClient, ownerProviderClient, testProviderClient } from './provider-client';
 

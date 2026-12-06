@@ -1,8 +1,9 @@
 // World: restart, gates
 import { test, expect } from './journey.mjs';
 import { randomBytes } from 'node:crypto';
-import { EDGE, ORIGIN, api, journeyState, mailedCodes, nextMailedCode, restartWith, tool, signOutBrowser } from './stack.mjs';
+import { EDGE, ORIGIN, api, journeyState, restartWith, tool, signOutBrowser } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
+import { aboutYou, reachAboutYou, readHandle, sheet } from './way-in.mjs';
 
 // J-campaigns-05, in the running app (docs/roadmap/journeys.json): I get my referral link and bring a friend. One test
 // per step, titled "J-campaigns-05 #<n>", run in order. The referrer is a verified TEST account; the friend signs up from
@@ -46,26 +47,19 @@ async function identity(who, procedure, input = {}) {
   };
 }
 
-/** The friend signs up from the invitation's own "Create account" link (details, then the mailed code) and lands back
+/** The friend signs up from the invitation's own "Create account" link (the sheet: email, code, "About you") and lands back
  * on the invitation, as the sign-up page sends a person who came from one. */
 async function signUpFromInvitation(page, token) {
   const handle = `jc5f${Date.now().toString(36)}`;
   const who = { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
   await page.goto(`/invite?token=${token}`);
-  await page.getByRole('link', { name: 'Create account' }).click();
-  await expect(page).toHaveURL(`/register?invite=${token}`);
-  const seen = mailedCodes(who.email).length;
-  await page.getByLabel('Email address').fill(who.email);
-  await page.getByLabel('Handle').fill(who.handle);
-  await page.getByLabel('Password').fill(who.password);
-  await page.getByLabel('Country you live in').selectOption('DE');
-  await page.getByRole('radio', { name: 'No, I am not a US person' }).check();
-  await page.getByLabel('Date of birth').fill('1990-05-01');
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await page.getByRole('heading', { name: 'Check your email' }).waitFor();
-  await page.getByLabel('Code from the email').fill(await nextMailedCode(who.email, seen));
-  await page.getByRole('button', { name: 'Confirm and open my account' }).click();
+  await reachAboutYou(page, who, { open: () => page.getByRole('link', { name: 'Create account' }).click() });
+  await aboutYou(page, who);
+  await expect(page.getByRole('dialog', { name: 'Your wallet' })).toBeVisible();
+  await sheet(page).getByRole('button', { name: 'Close' }).first().click();
+  await expect(sheet(page)).toHaveCount(0);
   await expect(page).toHaveURL(`/invite?token=${token}`);
+  await readHandle(who);
   return who;
 }
 

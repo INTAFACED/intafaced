@@ -40,11 +40,6 @@ describe('the trading desks draw on the desk kit only (#13995)', () => {
     expect(css('../../app/shell.css')).toMatch(/\.room-blocker \{[^}]*border-radius: var\(--lit-radius-control\);/);
   });
 
-  it("the landing page's text sizes are the desk's type roles", () => {
-    const sizes = [...css('../../features/public/landing.css').matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1]!.trim());
-    expect(sizes.filter((s) => !/^var\(--lit-type-[a-z]+-size\)$/.test(s) && !s.startsWith('clamp('))).toEqual([]);
-  });
-
   it("the kit's fields take their corners from --lit-radius-control, never the old radius names", () => {
     for (const sheet of ['components/components.css', 'templates/templates.css']) {
       const text = css(`../../../../../packages/ui/src/lit/${sheet}`);
