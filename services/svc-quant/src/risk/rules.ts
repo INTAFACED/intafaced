@@ -73,7 +73,17 @@ export function checkAgentPermission(permission: { readonly subAccount: string }
 }
 
 /** The screen as the developer reads it. The switch is on only for the version it was turned on for. */
-export function riskScreenOf(strategyId: string, latestVersion: number, stored: StoredRisk | null, liveEnabled: boolean): QuantRiskScreen {
+export function riskScreenOf({
+  strategyId,
+  latestVersion,
+  stored,
+  liveEnabled,
+}: {
+  readonly strategyId: string;
+  readonly latestVersion: number;
+  readonly stored: StoredRisk | null;
+  readonly liveEnabled: boolean;
+}): QuantRiskScreen {
   const caps = stored?.caps ?? BLANK_CAPS;
   const version = stored?.tradingVersion ?? null;
   return {

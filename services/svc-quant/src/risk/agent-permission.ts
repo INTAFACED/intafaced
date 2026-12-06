@@ -37,8 +37,15 @@ export function forwardedPrincipal(headers: Readonly<Record<string, string | str
   return { [EDGE_PRINCIPAL_HEADER]: raw, [EDGE_SIGNATURE_HEADER]: sig, 'x-intafaced-region': one('x-intafaced-region') ?? 'XX' };
 }
 
+/** The person's own headers as index.ts put them on the tRPC context (`QuantContext.forwarded`); empty when absent. */
+export function forwardedOfContext(ctx: object): Record<string, string> {
+  const value: unknown = 'forwarded' in ctx ? ctx.forwarded : undefined;
+  if (!value || typeof value !== 'object') return {};
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+}
+
 /** The pick: an active permission for exactly this strategy and version. Revoked or still signing is not signed. */
-export function activePermission(runs: readonly LiveRunPermission[], strategyId: string, version: number): LiveRunPermission | null {
+function activePermission(runs: readonly LiveRunPermission[], strategyId: string, version: number): LiveRunPermission | null {
   return runs.find((r) => r.strategyId === strategyId && r.strategyVersion === version && r.permission === 'active') ?? null;
 }
 
