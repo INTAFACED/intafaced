@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { deviceApprovalMessage, WITHDRAW_TOKEN_APPROVAL, type WithdrawTokenApproval } from '@intafaced/contracts/device-signature';
 import { verifyHybrid } from './hybrid-signature.js';
-import { liveDeviceKeyOfSession } from './live-device-key.js';
+import { liveDeviceKeyOfSession, namesDeviceKey } from './live-device-key.js';
 import { z } from 'zod';
 import { transaction, type Queryable } from '@intafaced/db';
 import {
@@ -4124,7 +4124,11 @@ export class AuthService {
     if (!approval) throw new AuthError('This device must sign this confirmation', 'auth.device_signature_required');
     const held = await this.challenges.take(approval.challengeId, 'device-approval');
     const message = deviceApprovalMessage({ keyId: key.id, challengeId: approval.challengeId, ...WITHDRAW_TOKEN_APPROVAL });
-    if (held?.userId !== input.userId || approval.keyId !== key.id || !verifyHybrid(key.publicKey, message, approval.signature)) {
+    if (
+      held?.userId !== input.userId ||
+      !namesDeviceKey(key, approval.keyId) ||
+      !verifyHybrid(key.publicKey, message, approval.signature)
+    ) {
       throw new AuthError('This device’s signature did not verify', 'auth.device_signature_invalid');
     }
   }

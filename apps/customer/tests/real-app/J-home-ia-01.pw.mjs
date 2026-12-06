@@ -255,6 +255,8 @@ test(`${J} #4 Needs you asks nobody to verify until they ask for the bank accoun
     await settled();
     await expect(rows).toHaveCount(0);
     await expect(work.locator('[data-kind="verification"]')).toHaveCount(0);
+    // The picture is of Home drawn, not of its loading placeholders.
+    await homeDrawn(page);
     await stepPicture(page);
   } finally {
     await restartService('trade', { LOCAL_STACK_USER_VENUE: 'off' });
@@ -387,6 +389,9 @@ test(`${J} #6 a brand-new account's Get started list has register done and the r
     expect(open.deposit.href).toBe('/uc/recharge');
     expect(open.trade.href).toBe('/trade/buy');
     expect(open.alert.href).toBe('/notifications?view=alerts');
+    // Identity verification is not among them: no step of the tile is it, and none leads to Verification.
+    expect(Object.keys(open)).not.toContain('verify');
+    await expect(page.locator('section[aria-labelledby="home-started-title"] a[href^="/verification"]')).toHaveCount(0);
     await expect(page.getByTestId('home-started__count')).toHaveText('1 of 5 done');
 
     // Nothing is kept in the browser: with its storage cleared, the same steps come back from the account.

@@ -36114,7 +36114,7 @@
                           },
                           "mode": {
                             "type": "string",
-                            "enum": ["candles", "bars", "line", "area"]
+                            "enum": ["candles", "bars", "line", "area", "columns", "heikin-ashi"]
                           },
                           "lineColour": {
                             "type": "string",
@@ -39619,7 +39619,7 @@
                           },
                           "mode": {
                             "type": "string",
-                            "enum": ["candles", "bars", "line", "area"]
+                            "enum": ["candles", "bars", "line", "area", "columns", "heikin-ashi"]
                           },
                           "lineColour": {
                             "type": "string",

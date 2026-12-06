@@ -18,6 +18,7 @@ import { Deposit } from './Deposit';
 import { SupportedAssets } from './SupportedAssets';
 import { pendingKey, pendingOutcomes, restorePendingOutcomes } from './pending-outcomes';
 import './money.css';
+import './bank-room.css';
 
 export function MoneyRoutes({ path }: { path: string }) {
   const { requestedLocale } = copy.useCopy();
