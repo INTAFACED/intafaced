@@ -44,6 +44,8 @@ export const assetCopy = defineCopy('trade.perps.asset', {
   'Volume week': '7D avg',
   'Volume month': '30D avg',
   'Open interest': 'Open interest',
+  'Options today': 'Options today',
+  'Options none': 'No options listed',
   'Daily swing': 'Average daily swing',
   Week: '7D',
   Month: '30D',

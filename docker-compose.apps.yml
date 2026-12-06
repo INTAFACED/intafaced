@@ -893,6 +893,8 @@ services:
       TRADE_COIN_FACTS_SOURCE: ${TRADE_COIN_FACTS_SOURCE:-}
       # The asset panel's Recent headlines: blank refuses by name; `rss` reads public news feeds (no key).
       TRADE_HEADLINES_SOURCE: ${TRADE_HEADLINES_SOURCE:-}
+      # The options chain's outside quotes: blank shows none; `deribit` reads its public market data (no key).
+      TRADE_OPTIONS_QUOTE_SOURCE: ${TRADE_OPTIONS_QUOTE_SOURCE:-}
       # Options listing gate (trade.options / D7). Empty = refuse kind=options
       # listing. Opaque stamp only — never invent fixing source/window/payor.
       TRADE_OPTIONS_SETTLEMENT_FIXING: ${TRADE_OPTIONS_SETTLEMENT_FIXING:-}

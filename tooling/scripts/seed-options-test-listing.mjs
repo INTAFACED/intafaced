@@ -48,10 +48,22 @@ export const TEST_OPTION_LISTINGS = Object.freeze([
 /** svc-trade's `TRADE_OPTIONS_TEST_QUOTES`: each contract's TEST figures by symbol. */
 export const testOptionQuotes = () => JSON.stringify(Object.fromEntries(TEST_OPTION_LISTINGS.map((l) => [l.symbol, l.quote])));
 
-/** 08:00 UTC, the hour option venues expire at, `days` after `now`. */
-function testOptionExpiry(days, now = new Date()) {
-  const at = new Date(now.getTime() + days * DAY_MS);
-  at.setUTCHours(8, 0, 0, 0);
+/**
+ * The first month-end expiry at least `days` after `now`: the last Friday of its month at 08:00 UTC, the day and hour the
+ * outside options market lists its monthly contracts on, so a paper contract's quote is that market's own contract on
+ * the same terms (svc-trade `TRADE_OPTIONS_QUOTE_SOURCE`).
+ */
+export function testOptionExpiry(days, now = new Date()) {
+  const earliest = new Date(now.getTime() + days * DAY_MS);
+  for (let month = 0; ; month += 1) {
+    const at = lastFridayAt8(earliest.getUTCFullYear(), earliest.getUTCMonth() + month);
+    if (at.getTime() >= earliest.getTime()) return at;
+  }
+}
+
+function lastFridayAt8(year, month) {
+  const at = new Date(Date.UTC(year, month + 1, 0, 8));
+  at.setUTCDate(at.getUTCDate() - ((at.getUTCDay() + 2) % 7));
   return at;
 }
 

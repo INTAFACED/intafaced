@@ -1,5 +1,7 @@
 import { TRADE_COIN_FACTS } from '@intafaced/contracts/trade-coin-facts-procedures';
 import { TRADE_HEADLINES } from '@intafaced/contracts/trade-headlines-procedures';
+import { TRADE_OPTIONS_DAY_VOLUME } from '@intafaced/contracts/trade-options-volume-procedures';
+import { unsetOptionsVolume, type OptionsVolumeReader } from './spot/options-outside-quotes.js';
 import { unsetHeadlines, type HeadlinesReader } from './market-facts/headlines.js';
 import { unsetCoinFacts, type CoinFactsReader } from './market-facts/coin-facts.js';
 import { asFactsTrpc } from './market-facts/outside-json.js';
@@ -803,6 +805,7 @@ async function placeAttributedOrder(
 export interface DeskFacts {
   readonly coins: CoinFactsReader;
   readonly headlines: HeadlinesReader;
+  readonly optionsVolume: OptionsVolumeReader;
 }
 
 export function createTradeRouter(
@@ -1590,6 +1593,11 @@ export function createTradeRouter(
       headlines: mountRecord(
         TRADE_HEADLINES,
         ({ input }) => asFactsTrpc(() => (facts?.headlines ?? unsetHeadlines).headlines(input)),
+        tradeRefusal,
+      ),
+      optionsVolume: mountRecord(
+        TRADE_OPTIONS_DAY_VOLUME,
+        ({ input }) => asFactsTrpc(() => (facts?.optionsVolume ?? unsetOptionsVolume).dayVolume(input.asset)),
         tradeRefusal,
       ),
     }),
