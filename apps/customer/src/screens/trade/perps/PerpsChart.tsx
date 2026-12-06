@@ -226,7 +226,8 @@ export function PerpsChart({
   const [readout, setReadout] = useState<HTMLDivElement | null>(null);
   const panelItems = usePanelItems(head);
   const menus = useRef<HTMLDivElement>(null);
-  const { switches } = useDeskChartSwitches();
+  const { switches, favourites, setFavourite } = useDeskChartSwitches();
+  const [favouriteRefused, setFavouriteRefused] = useState<string | null>(null);
   const menuKeys = useRef<Partial<Record<DeskChartMenu, HTMLButtonElement | null>>>({});
   const closeMenu = (refocus = true) => {
     const key = menu ? menuKeys.current[menu.id] : null;
@@ -250,6 +251,7 @@ export function PerpsChart({
   const source = chartMarkets.status === 'ready' ? chartMarkets.data : venueFallbackSource;
   const compareMarkets = chartMarkets.status === 'ready' ? chartMarkets.data.deskMarkets : NO_MARKETS;
   const symbol = market.symbol;
+  const servedIntervals = menuIntervals(source.kind === 'venue' ? source.intervals : CHART_INTERVALS);
   const { interval, limit } = range ? rangeRead(range, Date.now()) : { interval: picked, limit: CANDLE_LIMIT };
   const candleKey = `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
   const unverified = useUnverified();
@@ -633,12 +635,56 @@ export function PerpsChart({
                   className="interval-btn"
                   look={{ list: 'cc-interval-menu', item: 'cc-interval-option' }}
                   container={menus}
-                  items={menuIntervals(source.kind === 'venue' ? source.intervals : CHART_INTERVALS).map((id) => ({
+                  items={servedIntervals.map((id) => ({
                     key: id,
                     label: t(`Interval ${id}`),
                     chosen: id === interval,
                     testId: `perps-chart-interval-${id}`,
                     onSelect: () => setView({ range: null, picked: id, volume }),
+                  }))}
+                />
+              </div>
+              <div className="interval-favourites">
+                {servedFavourites(favourites, servedIntervals).length > 0 ? (
+                  <div
+                    className="timeframe-row"
+                    role="group"
+                    aria-label={t('Favourite intervals')}
+                    data-testid="perps-chart-favourites"
+                    onKeyDown={moveFocusByArrow}
+                  >
+                    {servedFavourites(favourites, servedIntervals).map((id) => (
+                      <Button
+                        key={id}
+                        tone="bare"
+                        className={!range && id === interval ? 'tf is-active' : 'tf'}
+                        aria-label={t(`Interval ${id}`)}
+                        aria-pressed={!range && id === interval}
+                        data-testid={`perps-chart-favourite-${id}`}
+                        onClick={() => setView({ range: null, picked: id, volume })}
+                      >
+                        {intervalLabel(id)}
+                      </Button>
+                    ))}
+                  </div>
+                ) : null}
+                <Menu
+                  align="start"
+                  label={<RdIcon name="star" size={12} />}
+                  triggerLabel={t('Favourites menu')}
+                  testId="perps-chart-favourites-edit"
+                  tone="bare"
+                  className="interval-btn"
+                  look={{ list: 'cc-interval-menu', item: 'cc-interval-option' }}
+                  container={menus}
+                  note={favouriteRefused ? t('Favourites not saved', { code: favouriteRefused }) : t('Favourites note')}
+                  items={servedIntervals.map((id) => ({
+                    key: id,
+                    label: t(`Interval ${id}`),
+                    checked: favourites.includes(id),
+                    testId: `perps-chart-favourite-edit-${id}`,
+                    onSelect: (on) =>
+                      void setFavourite(id, on ?? !favourites.includes(id)).then((done) => setFavouriteRefused(done.ok ? null : done.code)),
                   }))}
                 />
               </div>
@@ -694,6 +740,10 @@ function useAutoScale(host: ChartHost | null): [boolean, (on: boolean) => void] 
 function menuIntervals(served: readonly string[]): ChartInterval[] {
   return [...CHART_INTERVALS, ...MORE_INTERVALS].filter((id) => served.includes(id)).sort((a, b) => TIMEFRAME_MS[a] - TIMEFRAME_MS[b]);
 }
+
+/** The favourite intervals this chart's venue serves, in the order the person chose them. */
+const servedFavourites = (favourites: readonly string[], served: readonly ChartInterval[]): ChartInterval[] =>
+  favourites.filter((id): id is ChartInterval => (served as readonly string[]).includes(id));
 
 const decimalsOf = (step: string) => step.split('.')[1]?.length ?? 0;
 

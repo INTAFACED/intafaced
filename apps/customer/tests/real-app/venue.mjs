@@ -152,11 +152,19 @@ export async function testVenueInfoAt(base) {
  */
 const JOURNEY_READS = new Set(['/best-prices']);
 
+/**
+ * The journey's own calls name the test runner as their caller (packages/venue-sim `WEIGHT_CALLER_HEADER`), so the TEST
+ * venue charges their weight to the runner's budget, as Hyperliquid limits another caller on its own: a record read
+ * never meets the minute the app's services spent.
+ */
+const JOURNEY_CALLER = { 'x-test-venue-caller': 'journey' };
+
 /** One call to either TEST venue by its base URL. */
 export async function testVenueAt(base, path, body) {
   const res = await venueFetch(`${base}${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: {
+      ...JOURNEY_CALLER,
       ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       ...(JOURNEY_READS.has(path) ? { 'x-hl-journey-read': '1' } : {}),
     },

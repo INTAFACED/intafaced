@@ -21,7 +21,7 @@ import { SubAccountsPanel } from '../../../features/trade/venue/SubAccounts';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { deskCopy } from './copy';
 import { Button, DateInput } from '@intafaced/ui/lit';
-import { DeskTemplate, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
+import { DeskTemplate, SelectField, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { useDeviceSetting } from '../../../features/trade/hooks';
 import { ChartTrade, clickAmountOk, type ChartPick, type RefusedChartType } from './ChartTrade';
@@ -295,16 +295,12 @@ export function VenueSpotDesk({
         chartTools={
           <div className="lt-row lt-row-end">
             {spotMarkets.length > 1 ? (
-              <label className="lt-field">
-                <span>{f('Chart market')}</span>
-                <select value={market.symbol} onChange={(event) => navigate(`/trade/spot/${event.target.value}`)}>
-                  {spotMarkets.map((m) => (
-                    <option key={m.symbol} value={m.symbol}>
-                      {m.symbol}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <SelectField
+                label={f('Chart market')}
+                value={market.symbol}
+                onChange={(symbol) => navigate(`/trade/spot/${symbol}`)}
+                options={spotMarkets.map((m) => m.symbol)}
+              />
             ) : null}
             <WorkbenchLink symbol={market.symbol} />
             <Button size="sm" aria-pressed={dom.open} data-testid="dk-open-dom" onClick={toggleDom}>
