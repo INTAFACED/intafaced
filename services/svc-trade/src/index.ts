@@ -18,6 +18,7 @@ import { busCopyNotices } from './copy/copy-notices.js';
 import { assertNoLocalTestFixtures, edgeTrustFromEnv } from '@intafaced/config';
 import { env } from './env.js';
 import { parseOptionTestQuotes } from './spot/options-test-quotes.js';
+import { parsePaperOptionTestMarks, parsePaperOptionsStartBalance } from './spot/paper-options.js';
 import { MARKETS_LIMIT_MAX, TradeService } from './spot/trade-service.js';
 import { bookHaltFromBoard, createMatchingClient, MatchingUnavailableError } from './spot/matching-client.js';
 import { createMatchingRulebookReader } from './spot/matching-rulebook.js';
@@ -443,6 +444,7 @@ const botVerification = loadBotVerificationPolicy({
   TRADE_BOTS_VERIFICATION: env.TRADE_BOTS_VERIFICATION,
   TRADE_BOTS_VERIFICATION_LEVEL: env.TRADE_BOTS_VERIFICATION_LEVEL,
 });
+const optionsTestQuotes = parseOptionTestQuotes(env.TRADE_OPTIONS_TEST_QUOTES, process.env.APP_ENV);
 const trade = new LayeredTradeService(sql, ledger, matching, perks, bus, {
   trailingMarkSource: trailingPlacementMarkSource,
   accountAdmission: tradingControls,
@@ -451,7 +453,11 @@ const trade = new LayeredTradeService(sql, ledger, matching, perks, bus, {
   futuresEnabled: env.TRADE_FUTURES_ENABLED,
   futuresTestSeed: env.TRADE_FUTURES_TEST_SEED,
   optionsSettlementAssetLaw: env.TRADE_OPTIONS_SETTLEMENT_ASSET_LAW,
-  optionsTestQuotes: parseOptionTestQuotes(env.TRADE_OPTIONS_TEST_QUOTES, process.env.APP_ENV),
+  optionsTestQuotes,
+  // The paper options book: paper balances, holds, fills and positions, never posted. Its starting amount is the owner's;
+  // blank refuses every paper option order and read by name.
+  paperOptionsStartBalance: parsePaperOptionsStartBalance(env.TRADE_PAPER_OPTIONS_START_BALANCE),
+  paperOptionMarks: parsePaperOptionTestMarks(env.TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS, process.env.APP_ENV),
   optionsSettlementFixing: env.TRADE_OPTIONS_SETTLEMENT_FIXING,
   futuresSettlementFixing: env.TRADE_FUTURES_SETTLEMENT_FIXING,
   futuresSettleAssets: parseConfiguredSettleAssets(env.TRADE_FUTURES_SETTLE_ASSETS),
@@ -2050,6 +2056,14 @@ registerTierPassGrant(app, {
   s2s: doorS2s,
   scheduleAt: (at) => feeScheduleAt(sql, feeSchedule, at),
 });
+// Paper option contracts past expiry: open paper orders expire and positions settle at intrinsic value.
+setInterval(() => {
+  trade
+    .settlePaperOptions(new Date())
+    .catch((err: unknown) =>
+      process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.paper_options.settle_failed', message: String(err) })}\n`),
+    );
+}, 60_000).unref();
 setInterval(() => {
   endExpiredPasses(sql, new Date()).catch((err: unknown) =>
     process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.tier_passes.end_failed', message: String(err) })}\n`),

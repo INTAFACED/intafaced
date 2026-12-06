@@ -857,6 +857,35 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     }
   });
 
+  // A stop dragged 2900 -> 2850 -> back to 2900 is a new move each time: never the first drag's stored, answered action
+  // replayed while the venue holds 2850, so "Stop moved" is said only of a stop the venue moved.
+  it('J-derivatives-32: a stop dragged back to a trigger it was moved to before is moved there on the venue', async () => {
+    await flat();
+    await long('1');
+    const account = await door.account(owner);
+    const sl = await p.create(person, base({ kind: 'stop_loss', triggerPrice: '2800' }), REGION);
+    if (sl.restsOn !== 'venue') throw new Error('expected the venue');
+    expect((await send(sl)).outcome).toMatchObject({ accepted: true });
+    const slId = sl.prepared.venueClientOrderId!;
+    const restsAt = async () =>
+      (await sim.openOrders(account)).value.find((o) => o.venueClientOrderId?.toLowerCase() === slId.toLowerCase())!.trigger!.price;
+    try {
+      const first = await p.move(person, { owner, symbol: ETH, venueClientOrderId: slId, triggerPrice: '2900' });
+      expect((await send(first)).outcome).toMatchObject({ definite: true, accepted: true });
+      expect(await restsAt()).toBe(a('2900'));
+      const second = await p.move(person, { owner, symbol: ETH, venueClientOrderId: slId, triggerPrice: '2850' });
+      expect((await send(second)).outcome).toMatchObject({ definite: true, accepted: true });
+      expect(await restsAt()).toBe(a('2850'));
+      // Dragged back to 2900: a new move, as the person sees it.
+      const back = await p.move(person, { owner, symbol: ETH, venueClientOrderId: slId, triggerPrice: '2900' });
+      const sent = await send(back);
+      // What the person is told (accepted) must be what the venue holds.
+      expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
+      expect(await restsAt()).toBe(a('2900'));
+    } finally {
+      await flat();
+    }
+  });
   it('#11070: refused in words with no position, or with a fee the venue does not report', async () => {
     await flat();
     expect((await refused(p.breakeven(person, { owner, symbol: ETH, clientOrderId: id('be') }))).code).toBe('trade.breakeven_no_position');

@@ -489,7 +489,8 @@ test(`${J} #6 closes part of the position, moves its stop and cancels a resting 
   await continueInWallet(page);
   await continueInWallet(page);
   await expect.poll(async () => (await stopAt('2950')).length, { timeout: 20_000 }).toBe(1);
-  expect(await stopAt(STOP)).toHaveLength(0);
+  // The new stop rests before the old one is cancelled (a move never leaves the position without one): the old one goes next.
+  await expect.poll(async () => (await stopAt(STOP)).length, { timeout: 20_000 }).toBe(0);
   await expect(dialog.getByTestId('protection-refusal')).toHaveCount(0);
   await expect(page.getByTestId('pre-trade-checklist')).toHaveCount(0);
   expect(signatures(wallet) - mark.signed).toBe(2);
