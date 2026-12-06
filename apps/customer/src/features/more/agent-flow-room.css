@@ -1,0 +1,80 @@
+/*
+ * The agent flow rooms (/agents/connect, /agents/new) draw on the desk's kit and render outside the old wrapper
+ * (#13984). Their own element defaults, on the kit's roles, keep their headings, links, controls and table cells as the
+ * wrapper drew them; the kit's own parts and the global focus ring (components.css) do the rest. Each rule is wrapped
+ * in :where() as the old wrapper's were, so a kit part's own class still wins.
+ */
+.agent-flow-room {
+  min-inline-size: 0;
+}
+:where(.agent-flow-room),
+:where(.agent-flow-room) * {
+  box-sizing: border-box;
+}
+:where(.agent-flow-room) :is(h1, h2, h3, p) {
+  margin: 0;
+}
+:where(.agent-flow-room) h1 {
+  font-size: var(--lit-type-title-size);
+  line-height: var(--lit-type-title-line);
+  font-weight: 600;
+}
+:where(.agent-flow-room) h2 {
+  font-size: var(--lit-type-heading-size);
+  line-height: var(--lit-type-heading-line);
+  font-weight: 600;
+}
+:where(.agent-flow-room) h3 {
+  font-size: var(--lit-type-body-size);
+  line-height: var(--lit-type-body-line);
+  font-weight: 600;
+}
+:where(.agent-flow-room) small {
+  font-size: var(--lit-type-label-size);
+}
+:where(.agent-flow-room) a {
+  color: inherit;
+  text-decoration: none;
+}
+:where(.agent-flow-room) :is(button, input, select, textarea) {
+  font: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+:where(.agent-flow-room) :is(button, select) {
+  cursor: pointer;
+}
+:where(.agent-flow-room) button {
+  color: inherit;
+}
+:where(.agent-flow-room) button:disabled {
+  cursor: not-allowed;
+}
+:where(.agent-flow-room) table {
+  border-collapse: collapse;
+  inline-size: 100%;
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+}
+:where(.agent-flow-room) th {
+  font-size: var(--lit-type-micro-size);
+  font-weight: 400;
+  color: var(--lit-text-2);
+  block-size: var(--lit-table-head-h);
+  padding-block: 0;
+  padding-inline: var(--lit-gap-item);
+  white-space: nowrap;
+}
+:where(.agent-flow-room) td {
+  block-size: var(--lit-row-h);
+  padding-inline: var(--lit-gap-item);
+  font-size: var(--lit-type-label-size);
+  border-block-start: 1px solid var(--lit-line);
+  vertical-align: middle;
+}
+:where(.agent-flow-room) :is(th, td):first-child {
+  padding-inline-start: 0;
+}
+:where(.agent-flow-room) :is(th, td):last-child {
+  padding-inline-end: 0;
+  text-align: end;
+}

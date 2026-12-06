@@ -60,7 +60,6 @@
     "apps/customer/src/features/more/AcademyVideoPlayer.tsx": 6,
     "apps/customer/src/features/more/AgentAccess.tsx": 2,
     "apps/customer/src/features/more/AgentAutomation.tsx": 2,
-    "apps/customer/src/features/more/AgentConnect.tsx": 3,
     "apps/customer/src/features/more/AgentMemory.tsx": 2,
     "apps/customer/src/features/more/AgentReviewer.tsx": 1,
     "apps/customer/src/features/more/Agents.tsx": 1,
