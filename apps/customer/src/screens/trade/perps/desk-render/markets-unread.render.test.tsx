@@ -2,7 +2,7 @@
 // When the venue's list of markets can't be read at load, the desk degrades instead of vanishing: its frame, the
 // positions and open orders with their Close and Cancel keys stay, with a plain line and Try again, and no new order is
 // offered until the list reads.
-import { mockState, host, render, perps, press, blotter, tabTo } from '../testing/desk-render.test-util';
+import { mockState, host, render, perps, press, key, blotter, tabTo } from '../testing/desk-render.test-util';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 
@@ -82,6 +82,31 @@ describe('/trade/perps when the list of markets cannot be read at load', () => {
 
     press(host.querySelector('[data-testid="venue-markets-retry"]'));
     expect(tries.count).toBe(1);
+  });
+
+  it('#13801: each key that brings the ticket up says why it waits, in the ticket’s own words, and none fills a ticket', () => {
+    marketsFail();
+    mockState.publicStates = publicList() as typeof mockState.publicStates;
+    render(perps());
+    const waits = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket-waits"] p');
+    expect(waits()?.textContent).toBe('New orders wait for the list of markets. Try again above.');
+    const said = (what: string) => {
+      expect(document.activeElement, what).toBe(waits());
+      act(() => (document.activeElement as HTMLElement).blur());
+    };
+    press(host.querySelector('[data-testid="perps-chart-long"]'));
+    said('the chart’s Long');
+    press(host.querySelector('[data-testid="perps-chart-short"]'));
+    said('the chart’s Short');
+    press(host.querySelector('[data-testid="perps-book-long"]'));
+    said('the book’s Long');
+    key({ key: 'b', code: 'KeyB' });
+    said('the B key');
+    key({ key: 's', code: 'KeyS' });
+    said('the S key');
+    expect(host.querySelector('[data-testid="venue-ticket"], [data-testid="perps-ticket"] form')).toBeNull();
+    // Place again would put a past order in a ticket that takes none: it is not offered.
+    expect(host.querySelector('button[aria-label^="Place again"]')).toBeNull();
   });
 
   it('with the public list unreadable too, still says so with Try again and the gated list', () => {
