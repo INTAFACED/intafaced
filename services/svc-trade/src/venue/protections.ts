@@ -120,6 +120,12 @@ export interface ProtectionRequest {
   /** The entry order's own client order key (`clientOrderKey`), for a protection attached to it. */
   readonly attachTo?: unknown;
   /**
+   * A stop move: the venue's client id of the resting reduce-only stop or take profit of the same role, symbol and side
+   * this one replaces. The one-whole-close rule (J-derivatives-04 #6) judges the new one without it, so the new one rests
+   * before the old one is cancelled.
+   */
+  readonly replaces?: unknown;
+  /**
    * Who signs a trigger order that rests on the venue: the owner's wallet (the default), or the person's trading session
    * key on a venue whose trades only a session key signs (status `tradesSignedBy: session_key`: Hyperliquid's orders name
    * chain 1337, which a wallet refuses). The door checks an agent is this sign-in's live session key.
@@ -592,6 +598,10 @@ export class VenueProtections {
     const trailingDistance = FIELDS[kind].includes('trailingDistance') ? positive(req.trailingDistance, 'trailingDistance') : null;
     const attachTo = typeof req.attachTo === 'string' && req.attachTo !== '' ? req.attachTo : null;
     if (attachTo && kind !== 'take_profit' && kind !== 'stop_loss') bad('only a take profit or a stop loss is attached to an entry order');
+    const replaces = req.replaces === undefined || req.replaces === null || req.replaces === '' ? null : req.replaces;
+    if (replaces !== null && (typeof replaces !== 'string' || !/^\S{1,128}$/.test(replaces)))
+      bad("replaces must be the venue's client id of the resting stop or take profit this one replaces");
+    if (replaces !== null && attachTo) bad('an exit attached to an entry replaces nothing');
     const agentSigner = agentSignerOf(req.signer, bad);
 
     const account = await this.deps.door.account(typeof req.owner === 'string' ? req.owner : '');
@@ -696,7 +706,28 @@ export class VenueProtections {
     if (triggerPrice !== null && price !== null && !unfilledEntry)
       requireRightSide({ kind, side, triggerPrice, against: price, words: sourceWords(source), now: true });
 
+    if (replaces !== null && !venueTakes) bad('only an exit that rests on the venue replaces a resting one');
     if (venueTakes) {
+      const role = kind === 'take_profit' ? 'take_profit' : 'stop_loss';
+      const replaced =
+        replaces === null
+          ? null
+          : ((await venue.openOrders(account)).value.find(
+              (o) =>
+                o.symbol === symbol &&
+                o.venueClientOrderId?.toLowerCase() === replaces.toLowerCase() &&
+                o.reduceOnly &&
+                o.side === side &&
+                o.trigger?.state === 'waiting' &&
+                o.trigger.role === role,
+            ) ?? null);
+      if (replaces !== null && !replaced?.venueClientOrderId) {
+        throw new ProtectionError(
+          'trade.trigger_not_resting',
+          `no ${role.replace('_', ' ')} ${replaces} waits on ${symbol} on ${venue.venue.displayName}: nothing was prepared`,
+          409,
+        );
+      }
       const intent: PlaceUserOrderIntent = {
         kind: 'place_order',
         symbol,
@@ -709,17 +740,17 @@ export class VenueProtections {
         trigger: {
           price: triggerPrice as Amount,
           source: source as 'mark' | 'last',
-          role: kind === 'take_profit' ? 'take_profit' : 'stop_loss',
+          role,
         },
         parentClientOrderKey: parentKey,
         clientOrderKey: `protection:${account.owner}:${kind}:${clientOrderId}`,
         builderFee: null,
       };
-      const answer = await this.deps.door.prepare(principal, {
-        owner: account.owner,
-        signer: orderSigner(agentSigner, account.owner),
-        intent,
-      });
+      const answer = await this.deps.door.prepare(
+        principal,
+        { owner: account.owner, signer: orderSigner(agentSigner, account.owner), intent },
+        replaced?.venueClientOrderId ? { replacesClose: replaced.venueClientOrderId } : {},
+      );
       return { restsOn: 'venue', actionKey: answer.actionKey, prepared: answer.prepared, reused: answer.reused };
     }
 
