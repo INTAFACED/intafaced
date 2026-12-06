@@ -31,7 +31,10 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Replay position': 'Replay: bar {bar} of {bars}',
   'Replay note':
     'Replay only changes what is drawn; the venue’s bars are not changed. Order entry and alerts on the chart are off during a replay, because it shows past bars, not the market now.',
-  'Replay too deep': 'Only {bars} bars are loaded, so replay can start at most {most} bars back. Drag the chart back to load more.',
+  'Replay too deep': {
+    one: 'Only {bars} bars are loaded, so replay can start at most {count} bar back. Drag the chart back to load more.',
+    other: 'Only {bars} bars are loaded, so replay can start at most {count} bars back. Drag the chart back to load more.',
+  },
   'Replay few': 'Only {bars} bar is loaded, so there is no earlier bar to replay from. Drag the chart back to load more.',
   'Replay least': 'Start at least 1 bar back.',
   'Replay whole': 'Bars back must be a whole number.',

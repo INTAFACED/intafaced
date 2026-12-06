@@ -23,7 +23,8 @@ function replayRefusalText(reason: ReplayRefusal, most: number, bars: number, t:
   if (reason === 'whole') return t('Replay whole');
   if (reason === 'least') return t('Replay least');
   if (reason === 'few') return t('Replay few', { bars: String(bars) });
-  return t('Replay too deep', { most: String(most), bars: String(bars) });
+  // Too deep needs at least two bars held, so `bars` is always plural; the count is the deepest start.
+  return t('Replay too deep', { count: String(most), bars: String(bars) });
 }
 
 export type DeskReplay = ReturnType<typeof useDeskReplay>;
