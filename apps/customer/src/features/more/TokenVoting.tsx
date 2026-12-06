@@ -14,7 +14,7 @@ import { useResource, type Resource } from '../../shared/resource';
 import { decimalSchema, displayAmount } from '../../shared/money';
 import type { ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Checkbox, Field, Radio } from '@intafaced/ui/lit';
 import { Details, Limit } from './catalogue-parts';
 import { EmptyNote, KitRead, ScrollTable } from './volt-parts';
 import { tokenVotingCopy } from './token-voting-copy';
@@ -298,36 +298,38 @@ export function ChoiceBallot({
       <fieldset className="lt-group lt-stack" disabled={!open || busy}>
         <legend>{t(votingType)}</legend>
         {choices.map((choice, index) =>
-          votingType === 'single_choice' || votingType === 'approval' ? (
-            <label key={index} className="lt-field">
-              <input
-                type={votingType === 'single_choice' ? 'radio' : 'checkbox'}
-                name={`ballot-${proposalId}`}
-                checked={picked.has(index)}
-                onChange={(e) =>
-                  setPicked((before) => {
-                    const next = votingType === 'single_choice' ? new Set<number>() : new Set(before);
-                    if (e.target.checked) next.add(index);
-                    else next.delete(index);
-                    return next;
-                  })
-                }
-              />
+          votingType === 'single_choice' ? (
+            <Radio key={index} name={`ballot-${proposalId}`} checked={picked.has(index)} onSelect={() => setPicked(new Set([index]))}>
               <span lang="und">{choice}</span>
-            </label>
+            </Radio>
+          ) : votingType === 'approval' ? (
+            <Checkbox
+              key={index}
+              name={`ballot-${proposalId}`}
+              checked={picked.has(index)}
+              onCheckedChange={(checked) =>
+                setPicked((before) => {
+                  const next = new Set(before);
+                  if (checked) next.add(index);
+                  else next.delete(index);
+                  return next;
+                })
+              }
+            >
+              <span lang="und">{choice}</span>
+            </Checkbox>
           ) : (
-            <label key={index} className="lt-field">
-              <span>{split ? t('weightOf', { choice }) : t('rankOf', { choice })}</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                min={split ? 0 : 1}
-                max={split ? 100 : choices.length}
-                step={split ? 0.01 : 1}
-                value={inputs[index] ?? ''}
-                onChange={(e) => setInputs((before) => before.map((value, at) => (at === index ? e.target.value : value)))}
-              />
-            </label>
+            <Field
+              key={index}
+              label={split ? t('weightOf', { choice }) : t('rankOf', { choice })}
+              type="number"
+              inputMode="decimal"
+              min={split ? 0 : 1}
+              max={split ? 100 : choices.length}
+              step={split ? 0.01 : 1}
+              value={inputs[index] ?? ''}
+              onChange={(e) => setInputs((before) => before.map((value, at) => (at === index ? e.target.value : value)))}
+            />
           ),
         )}
       </fieldset>

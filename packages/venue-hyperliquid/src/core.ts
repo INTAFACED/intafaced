@@ -1,5 +1,6 @@
 import { parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  VenueReadsHeldError,
   VenueRefusalError,
   refuseTestVenueOutsideTest,
   type AsOf,
@@ -443,6 +444,9 @@ export abstract class HyperliquidCore {
       // An order, cancel or leverage change is an L1 action whose EIP-712 domain names chain 1337 (signing.ts L1_DOMAIN),
       // which no wallet signs on: it is signed by the trading session's agent key, approved once by the owner's wallet.
       tradesSignedBy: 'session_key',
+      // Hyperliquid's "Nonces and API wallets": a master account keeps one unnamed agent and up to three named ones; a fourth
+      // name is refused. The trading session's key, the protections, grid and auto top-up keys are each named.
+      namedAgentsOnMain: 3,
       // `cancel_orders`: Hyperliquid's `cancelByCloid` names any resting order by its client id, so an order this page
       // or this stack did not place (another browser's, or a run's that was cut short) is still cancelled from the desk.
       // Hyperliquid publishes no cap on cancels in one action, only their weight (1, plus 1 per 40); this adapter declares
@@ -697,13 +701,11 @@ export abstract class HyperliquidCore {
       // The read a 429 refused is the one sent when its hold ends (`held`), whatever the clock says by then.
       const heldMs = held ? 0 : this.readsHeldUntilMs - this.clock().getTime();
       if (heldMs > 0) {
-        const retryAfterSeconds = Math.ceil(heldMs / 1000);
-        throw new VenueRefusalError({
-          venueId: this.venue.id,
-          code: 'venue_down',
-          detail: `info ${String(body.type)} not sent: the venue's rate limit holds reads for ${retryAfterSeconds} s more`,
-          retryAfterSeconds,
-        });
+        throw new VenueReadsHeldError(
+          this.venue.id,
+          `info ${String(body.type)} not sent: the venue's rate limit holds reads for ${Math.ceil(heldMs / 1000)} s more`,
+          heldMs,
+        );
       }
       const res = await this.fetchImpl(`${this.baseUrl}/info`, {
         method: 'POST',
@@ -730,12 +732,11 @@ export abstract class HyperliquidCore {
           await new Promise((r) => setTimeout(r, holdMs));
           return await this.readOnce(body, false, true);
         }
-        throw new VenueRefusalError({
-          venueId: this.venue.id,
-          code: 'venue_down',
-          detail: `info ${String(body.type)} answered HTTP 429`,
-          retryAfterSeconds: Math.ceil((this.readsHeldUntilMs - this.clock().getTime()) / 1000),
-        });
+        throw new VenueReadsHeldError(
+          this.venue.id,
+          `info ${String(body.type)} answered HTTP 429`,
+          this.readsHeldUntilMs - this.clock().getTime(),
+        );
       }
       if (!res.ok) throw refusal(this.venue.id, 'venue_down', `info ${String(body.type)} answered HTTP ${res.status}`);
       if (answer === undefined) throw new Error('the answer is not JSON');

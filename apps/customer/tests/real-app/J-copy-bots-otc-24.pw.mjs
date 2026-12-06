@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { approverSessions, makeContext, setFeeDiscountSchedule } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { api, fromUnits, fund, journeyState, signOutBrowser, toUnits, tool } from './stack.mjs';
-import { fundedTrader, signIn, signUp } from './desk.mjs';
+import { fundedTrader, signIn, signUp, verifyBasic } from './desk.mjs';
 import { agePast } from './test-age.mjs';
 
 // J-copy-bots-otc-24, in the running app (docs/roadmap/journeys.json): ask the quote desk at /otc for a firm price on a
@@ -387,15 +387,9 @@ test(`${J} #3 account below the desk level: refused trade.otc_level_insufficient
   expect(/(?:^| )minTier=(\S+)/.exec(status.statusLine)?.[1]).toBe(status.minTier);
 
   // A fresh account verified at Basic only: trade opens at Basic, so the request reaches the desk, which wants Full.
-  // (An account with no verification at all is refused earlier by the trade product's own gate, denied.kyc_required.)
+  // (An account cleared for trading only is refused earlier by the trade product's own gate, denied.kyc_required.)
   const below = await signUp(page, 'ob');
-  await page.goto('/verification');
-  await page.getByLabel('Level to request').selectOption({ label: 'Basic' });
-  await page.getByLabel('Country code').fill('DE');
-  await page.getByRole('button', { name: 'Review request' }).click();
-  await page.getByRole('button', { name: 'Submit this request' }).click();
-  await expect(page.getByText('Your reviewed request')).toBeVisible();
-  tool('local-test-gates.mjs', 'verify');
+  await verifyBasic(below);
   const gates = tool('local-test-gates.mjs', 'status');
   const tiers = JSON.parse(gates.slice(gates.indexOf('{'))).accounts.find((a) => a.handle === below.handle)?.tiers;
   expect(tiers).toContain('basic');

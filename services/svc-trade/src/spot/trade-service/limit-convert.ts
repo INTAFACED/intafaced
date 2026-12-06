@@ -30,6 +30,7 @@ import {
   parseAmount,
   POST_IN_FLIGHT_BOUND_SECONDS,
   provesPostNotCommitted,
+  refusedWith,
   SCALE,
   type Amount,
 } from '@intafaced/ledger-client';
@@ -162,10 +163,13 @@ function holdOf(row: Row) {
   return { orderId: row.id, userId: row.user_id, assetId: row.from_asset, amount: formatAmount(amountOf(row.amount)) };
 }
 
-/** A refusal that leaves nothing in flight: the row may end and the source is free. Anything else is retried. */
+/**
+ * A refusal that leaves nothing in flight: the row may end and the source is free. Anything else is retried, a ledger
+ * shortfall of a retried call too: its earlier attempt may still book the hold.
+ */
 function definite(err: unknown): string | null {
   if (err instanceof TradeError) return err.code;
-  if (err instanceof LedgerError && err.code === 'ledger.insufficient_funds') return err.code;
+  if (refusedWith(err, ['ledger.insufficient_funds'])) return 'ledger.insufficient_funds';
   if (err instanceof TradingControlError && err.code !== 'authority.unavailable') return err.code;
   return null;
 }
