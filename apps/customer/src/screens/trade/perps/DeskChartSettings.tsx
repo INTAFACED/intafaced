@@ -72,7 +72,10 @@ const PAGE_KEYS: Record<ChartPage, { switches: readonly ChartSwitch[]; look: rea
     ],
   },
   'chart-data': { switches: ['showTime', 'showChange', 'timeScale'], look: [] },
-  'chart-trading': { switches: [], look: ['openOrders', 'orderKinds', 'openPositions', 'pnlUnit', 'stackLabels', 'optionOrders'] },
+  'chart-trading': {
+    switches: [],
+    look: ['openOrders', 'orderKinds', 'openPositions', 'pnlUnit', 'stackLabels', 'optionOrders', 'optionPositions'],
+  },
 };
 
 const MODE_LABELS = { candles: 'Type candles', bars: 'Type bars', line: 'Type line', area: 'Type area' } as const;
@@ -576,6 +579,13 @@ function TradingPage(parts: Parts) {
       </div>
       <div className="lo-settings-part">
         <LookSwitchRow {...parts} id="optionOrders" label="Option orders" note="Option orders note" />
+        <LookSwitchRow
+          {...parts}
+          id="optionPositions"
+          label="Option positions"
+          note="Option positions note"
+          off={!chart.look.openPositions}
+        />
       </div>
       <div className="lo-settings-part">
         <SwitchRow {...parts} id="orderButton" label="Order button" note="Order button note" drawn={false} />

@@ -132,6 +132,7 @@ export const deskChartLookSchema = z
       .optional(),
     openPositions: z.boolean().optional(),
     optionOrders: z.boolean().optional(),
+    optionPositions: z.boolean().optional(),
     pnlUnit: z.enum(DESK_CHART_PNL_UNITS).optional(),
     stackLabels: z.boolean().optional(),
     candleBody: z.boolean().optional(),

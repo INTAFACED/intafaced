@@ -33,6 +33,11 @@ const PUBLIC_FEEDS: readonly Feed[] = [
 const FEEDS_TTL_MS = 5 * 60_000;
 /** A feed that fails keeps its last read for up to an hour, still dated when read. */
 const FEEDS_STALE_MS = 60 * 60_000;
+/**
+ * The most of one feed's body read before it is given up as unread: both feeds measured under 60 KB on
+ * 6 Dec 2026, so half a megabyte is well above either, and a huge or endless body costs no more memory than this.
+ */
+const FEED_BYTES_MAX = 512 * 1024;
 
 interface Item {
   title: string;
@@ -76,7 +81,7 @@ export function rssHeadlines({
     try {
       const response = await fetch(feed.url, { method: 'GET', signal: AbortSignal.timeout(OUTSIDE_FETCH_MS) });
       if (!response.ok) throw new Error(`answered ${response.status}`);
-      const items = parseRss(await response.text(), feed.name);
+      const items = parseRss(await cappedText(response, FEED_BYTES_MAX), feed.name);
       if (items.length === 0) throw new Error('answered no items');
       kept.set(feed.url, { at: now(), items });
     } catch {
@@ -144,6 +149,36 @@ function matcher(asset: string, name: string | undefined): (item: Item) => boole
   if (word && word.length >= 3) tests.push(new RegExp(`(^|[^\\p{L}\\p{N}])${escape(word)}($|[^\\p{L}\\p{N}])`, 'iu'));
   if (tests.length === 0) return () => false;
   return (item) => [item.title, ...item.categories].some((text) => tests.some((test) => test.test(text)));
+}
+
+/** The body as text, refused once it is over `max` bytes, by its declared length or as it streams in. */
+async function cappedText(response: Response, max: number): Promise<string> {
+  const declared = Number(response.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > max) {
+    await response.body?.cancel();
+    throw new Error(`declared ${declared} bytes, over ${max}`);
+  }
+  if (!response.body) return '';
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      throw new Error(`over ${max} bytes`);
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return new TextDecoder().decode(body);
 }
 
 function escape(text: string): string {
