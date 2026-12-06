@@ -241,7 +241,8 @@ export function Field({ label, hint, error, before, after, id, className, ...res
   );
 }
 
-export type SelectOption = string | { value: string; label: string; lang?: string; dir?: 'ltr' | 'rtl' };
+/** `disabled`: a choice shown but not takeable (a saved address still cooling off). */
+export type SelectOption = string | { value: string; label: string; lang?: string; dir?: 'ltr' | 'rtl'; disabled?: boolean };
 
 export type SelectProps = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'children'> & {
   /** The words over the select (or, in a row, at its start); words a room marks with their language stay marked. */
@@ -272,7 +273,7 @@ export function Select({ label, options, onChange, hint, layout, className, ...r
               {o}
             </option>
           ) : (
-            <option key={value} value={value} lang={o.lang} dir={o.dir}>
+            <option key={value} value={value} lang={o.lang} dir={o.dir} disabled={o.disabled}>
               {o.label}
             </option>
           );

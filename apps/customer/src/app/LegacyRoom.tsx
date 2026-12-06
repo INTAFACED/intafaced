@@ -13,6 +13,22 @@ const MoreRoutes = lazyRoom(() => import('../features/more/MoreRoutes').then((mo
 export type LegacyArea = 'money' | 'trade' | 'pay' | 'more' | 'person';
 
 /**
+ * Money in and out (ramps, deposit and withdraw): rooms that draw with the desk's kit parts, outside the old
+ * element sheet. `.money-room` (features/money/money.css) gives their plain headings, words and tables the kit's roles.
+ */
+const MONEY_DESK_PATHS: ReadonlySet<string> = new Set([
+  '/bank/ramps',
+  '/bank/ramps/accounts',
+  '/bank/ramps/cash-out',
+  '/bank/ramps/new',
+  '/uc/recharge',
+  '/uc/withdraw',
+  '/uc/withdraw/address',
+  '/uc/withdraw/allowlist',
+  '/uc/withdraw/approvals',
+]);
+
+/**
  * Renders an old view inside the new shell. Its element selectors (`button`, `a`, `h1`, `table`, …)
  * are scoped to `.legacy-room` in `shared/styles.css`, so they cannot reach new screens.
  * `path` is the OLD route path plus query (for example `/exchange/BTC-USDT`), because the old views read it.
@@ -31,8 +47,9 @@ export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
     ) : (
       <AccountRoutes path={path} />
     );
+  const moneyDesk = MONEY_DESK_PATHS.has((path.split('?')[0] ?? path).replace(/(.)\/$/, '$1'));
   return (
-    <div className={area === 'pay' ? 'if-business' : 'legacy-room'}>
+    <div className={moneyDesk ? 'money-room' : area === 'pay' ? 'if-business' : 'legacy-room'}>
       <Suspense fallback={<RoomLoading label={t('Opening room')} />}>{view}</Suspense>
     </div>
   );

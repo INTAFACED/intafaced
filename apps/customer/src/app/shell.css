@@ -372,8 +372,9 @@
     color: var(--lit-text-2);
   }
 
-  /* Old screens inside the new shell */
-  .legacy-room {
+  /* Old screens inside the new shell, and money in and out, which left the old element sheet */
+  .legacy-room,
+  .money-room {
     min-inline-size: 0;
   }
 
@@ -399,7 +400,7 @@
     padding: var(--if-space-1-5) var(--if-space-3);
     overflow-wrap: anywhere;
     border: 1px solid var(--lit-line-strong);
-    border-radius: var(--if-space-1);
+    border-radius: var(--lit-radius-control);
     color: var(--lit-text-2);
     font-size: var(--lit-type-label-size);
   }

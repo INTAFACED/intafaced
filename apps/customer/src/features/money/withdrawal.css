@@ -7,25 +7,25 @@
   margin: 0;
 }
 .withdrawal-page .money-section + .money-section {
-  border-top: 1px solid var(--color-divider);
+  border-top: 1px solid var(--lit-line-strong);
 }
 .withdrawal-page .accent {
-  color: var(--if-accent-text);
+  color: var(--lit-accent-text);
 }
 .withdrawal-page .button--secondary {
-  background: var(--color-background);
+  background: var(--lit-page);
   font-weight: 500;
 }
 .withdrawal-page .money-section > header {
   gap: var(--if-space-4);
 }
 .withdrawal-page h2 {
-  font-size: var(--if-text-lg);
+  font-size: var(--lit-type-heading-size);
   font-weight: 600;
-  line-height: var(--if-leading-lg);
+  line-height: var(--lit-type-heading-line);
 }
 .withdrawal-page p {
-  line-height: var(--if-leading-md);
+  line-height: var(--lit-type-body-line);
 }
 .withdrawal-list {
   margin: 0;
@@ -33,18 +33,18 @@
   list-style: none;
 }
 .withdrawal-list-labels {
-  color: var(--color-muted);
-  font-size: var(--if-text-base);
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-body-size);
   line-height: 22px;
   padding-bottom: var(--if-space-3);
-  border-bottom: 1px solid var(--color-divider);
+  border-bottom: 1px solid var(--lit-line-strong);
 }
 .withdrawal-row {
   display: flex;
   gap: var(--if-space-3);
   align-items: center;
   padding-block: var(--if-space-4);
-  border-bottom: 1px solid var(--color-divider);
+  border-bottom: 1px solid var(--lit-line-strong);
 }
 .withdrawal-row-main {
   display: flex;
@@ -55,26 +55,26 @@
   overflow-wrap: anywhere;
 }
 .withdrawal-row-main strong {
-  font-size: var(--if-text-md);
+  font-size: var(--lit-type-body-size);
   font-weight: 500;
-  line-height: var(--if-leading-md);
+  line-height: var(--lit-type-body-line);
 }
 .withdrawal-row-main > span,
 .withdrawal-row-main time {
-  font-size: var(--if-text-base);
+  font-size: var(--lit-type-body-size);
   line-height: 22px;
 }
 .withdrawal-row-main time,
 .withdrawal-original,
 .withdrawal-window {
-  color: var(--color-muted);
+  color: var(--lit-text-2);
 }
 .withdrawal-open {
   flex-shrink: 0;
   width: 44px;
   min-height: 44px;
   padding: 0;
-  color: var(--if-accent-text);
+  color: var(--lit-accent-text);
 }
 .withdrawal-window {
   display: flex;
@@ -82,7 +82,7 @@
   flex-direction: column;
   gap: var(--if-space-3);
   padding-top: var(--if-space-4);
-  font-size: var(--if-text-base);
+  font-size: var(--lit-type-body-size);
 }
 .withdrawal-lookup {
   display: flex;
@@ -107,7 +107,7 @@
   flex-shrink: 0;
 }
 .withdrawal-original {
-  font-size: var(--if-text-base);
+  font-size: var(--lit-type-body-size);
   overflow-wrap: anywhere;
   margin-bottom: var(--if-space-5);
 }
@@ -122,9 +122,9 @@
   gap: var(--if-space-2);
 }
 .withdrawal-detail-value strong {
-  font-size: var(--if-text-lg);
+  font-size: var(--lit-type-heading-size);
   font-weight: 600;
-  line-height: var(--if-leading-lg);
+  line-height: var(--lit-type-heading-line);
   overflow-wrap: anywhere;
 }
 .withdrawal-facts {
@@ -134,8 +134,8 @@
   margin: 0;
 }
 .withdrawal-facts dt {
-  color: var(--color-muted);
-  font-size: var(--if-text-base);
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-body-size);
   line-height: 22px;
   margin-bottom: var(--if-space-1);
 }

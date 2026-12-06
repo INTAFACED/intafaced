@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { Button, EmptyState, Failure, Loading, Page } from '../../shared/ui';
+import { Checkbox, Select, TextArea } from '@intafaced/ui/lit';
+import { Button, EmptyState, Failure, Field, Loading, Page } from '../../shared/ui';
 import { useResource, type Resource } from '../../shared/resource';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { useSession } from '../session';
@@ -498,11 +499,15 @@ function ProveOwnership({
       {!offer && !problem && <p role="status">{t('aProveStarting')}</p>}
       {offer && !provedUntil && !lapsed && (
         <form className="lt-stack" onSubmit={verify} noValidate>
-          <label data-testid="field" className="lt-field">
-            <span>{t('aProveMessage')}</span>
-            <textarea readOnly value={offer.message} rows={6} lang="und" data-testid="wallet-proof-message" />
-            <small>{t('aProveUntil', { time: date(offer.expiresAt) })}</small>
-          </label>
+          <TextArea
+            label={t('aProveMessage')}
+            readOnly
+            value={offer.message}
+            rows={6}
+            lang="und"
+            data-testid="wallet-proof-message"
+            hint={t('aProveUntil', { time: date(offer.expiresAt) })}
+          />
           <p>
             <Button
               variant="ghost"
@@ -517,22 +522,20 @@ function ProveOwnership({
             </Button>
             {copied && <small role="status"> {t('aProveCopied')}</small>}
           </p>
-          <label data-testid="field" className="lt-field">
-            <span>{t('aProveSignature')}</span>
-            <textarea
-              value={signature}
-              onChange={(event) => {
-                setSignature(event.target.value);
-                setProblem(null);
-              }}
-              rows={3}
-              lang="und"
-              autoComplete="off"
-              spellCheck={false}
-              aria-describedby="wallet-proof-signature-hint"
-            />
-            <small id="wallet-proof-signature-hint">{t('aProveSignatureHint')}</small>
-          </label>
+          <TextArea
+            label={t('aProveSignature')}
+            value={signature}
+            onChange={(value) => {
+              setSignature(value);
+              setProblem(null);
+            }}
+            rows={3}
+            lang="und"
+            autoComplete="off"
+            spellCheck={false}
+            id="wallet-proof-signature"
+            hint={t('aProveSignatureHint')}
+          />
           <Button type="submit" variant="primary" disabled={busy || !signature.trim()}>
             {t('aProveSubmit')}
           </Button>
@@ -675,84 +678,74 @@ function AddForm({ onSaved }: { onSaved: () => void }) {
   return (
     <>
       <form className="lt-stack" onSubmit={submit} noValidate aria-label={t('aAddTitle')}>
-        <label data-testid="field" className="lt-field">
-          <span>{t('aLabel')}</span>
-          <input
-            value={draft.label}
-            onChange={(event) => set({ label: event.target.value })}
-            autoComplete="off"
-            aria-invalid={shown('label') ? true : undefined}
-            aria-describedby="address-label-hint"
-          />
-          <small id="address-label-hint" role={shown('label') ? 'alert' : undefined}>
-            {t(shown('label') ?? 'aLabelHint')}
-          </small>
-        </label>
-        <label data-testid="field" className="lt-field">
-          <span>{t('aAsset')}</span>
-          <select
-            value={draft.assetId}
-            onChange={(event) => {
-              const next = assets.find((a) => a.assetId === event.target.value);
-              set({ assetId: event.target.value, network: next?.defaultNetworkId ?? next?.networks[0]?.networkId ?? '' });
-            }}
-            aria-invalid={shown('asset') ? true : undefined}
-          >
-            <option value="">{t('aAssetAny')}</option>
-            {assets.map((a) => (
-              <option key={a.assetId} value={a.assetId}>
-                {a.assetId}
-              </option>
-            ))}
-          </select>
-          {shown('asset') && <small role="alert">{t('aAssetPick')}</small>}
-        </label>
-        <label data-testid="field" className="lt-field">
-          <span>{t('aNetwork')}</span>
-          <select
-            value={draft.network}
-            onChange={(event) => set({ network: event.target.value })}
-            disabled={!asset}
-            aria-invalid={shown('network') ? true : undefined}
-            aria-describedby="address-network-hint"
-          >
-            {!asset && <option value="">{t('aNetworkFirst')}</option>}
-            {asset?.networks.map((n) => (
-              <option key={n.networkId} value={n.networkId}>
-                {n.label}
-              </option>
-            ))}
-          </select>
-          <small id="address-network-hint">{t('aNetworkHint')}</small>
-        </label>
-        <label data-testid="field" className="lt-field">
-          <span>{t('aAddress')}</span>
-          <input
-            value={draft.address}
-            onChange={(event) => set({ address: event.target.value })}
-            autoComplete="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            aria-invalid={shown('address') ? true : undefined}
-            aria-describedby="address-hint"
-          />
-          <small id="address-hint" role={shown('address') ? 'alert' : undefined}>
-            {t(shown('address') ?? 'aAddressHint')}
-          </small>
-        </label>
-        <label data-testid="field" className="lt-field">
-          <span>{t('aTag')}</span>
-          <input
-            value={draft.tag}
-            onChange={(event) => set({ tag: event.target.value })}
-            autoComplete="off"
-            aria-invalid={shown('tag') ? true : undefined}
-            aria-describedby="address-tag-hint"
-          />
-          <small id="address-tag-hint" role={shown('tag') ? 'alert' : undefined}>
-            {t(shown('tag') ?? 'aTagHint')}
-          </small>
-        </label>
+        <Field
+          label={t('aLabel')}
+          value={draft.label}
+          onChange={(event) => set({ label: event.target.value })}
+          autoComplete="off"
+          hint={<span id="address-label-hint">{t('aLabelHint')}</span>}
+          error={
+            shown('label') ? (
+              <span id="address-label-hint" role="alert">
+                {t(shown('label')!)}
+              </span>
+            ) : undefined
+          }
+        />
+        <Select
+          label={t('aAsset')}
+          value={draft.assetId}
+          onChange={(value) => {
+            const next = assets.find((a) => a.assetId === value);
+            set({ assetId: value, network: next?.defaultNetworkId ?? next?.networks[0]?.networkId ?? '' });
+          }}
+          aria-invalid={shown('asset') ? true : undefined}
+          options={[{ value: '', label: t('aAssetAny') }, ...assets.map((a) => a.assetId)]}
+          hint={shown('asset') ? <span role="alert">{t('aAssetPick')}</span> : undefined}
+        />
+        <Select
+          label={t('aNetwork')}
+          value={draft.network}
+          onChange={(value) => set({ network: value })}
+          disabled={!asset}
+          aria-invalid={shown('network') ? true : undefined}
+          aria-describedby="address-network-hint"
+          options={[
+            ...(asset ? [] : [{ value: '', label: t('aNetworkFirst') }]),
+            ...(asset?.networks.map((n) => ({ value: n.networkId, label: n.label })) ?? []),
+          ]}
+          hint={<span id="address-network-hint">{t('aNetworkHint')}</span>}
+        />
+        <Field
+          label={t('aAddress')}
+          value={draft.address}
+          onChange={(event) => set({ address: event.target.value })}
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          hint={<span id="address-hint">{t('aAddressHint')}</span>}
+          error={
+            shown('address') ? (
+              <span id="address-hint" role="alert">
+                {t(shown('address')!)}
+              </span>
+            ) : undefined
+          }
+        />
+        <Field
+          label={t('aTag')}
+          value={draft.tag}
+          onChange={(event) => set({ tag: event.target.value })}
+          autoComplete="off"
+          hint={<span id="address-tag-hint">{t('aTagHint')}</span>}
+          error={
+            shown('tag') ? (
+              <span id="address-tag-hint" role="alert">
+                {t(shown('tag')!)}
+              </span>
+            ) : undefined
+          }
+        />
         {lookalike && (
           <div className="lt-stack" role="alert" data-testid="address-lookalike">
             <strong>{t('aLookalikeTitle')}</strong>
@@ -761,17 +754,16 @@ function AddForm({ onSaved }: { onSaved: () => void }) {
                 ? t('aLookalikeBody', { saved: lookalike.label, address: lookalike.refMasked })
                 : t('aLookalikeBodyUnnamed', { address: lookalike.refMasked })}
             </p>
-            <label className="money-check">
-              <input
-                type="checkbox"
-                checked={checked}
-                onChange={(event) => {
-                  setChecked(event.target.checked);
-                  setUntickedShown(false);
-                }}
-              />
-              <span>{t('aLookalikeConfirm')}</span>
-            </label>
+            <Checkbox
+              className="money-check"
+              checked={checked}
+              onCheckedChange={(next) => {
+                setChecked(next);
+                setUntickedShown(false);
+              }}
+            >
+              {t('aLookalikeConfirm')}
+            </Checkbox>
             {untickedShown && !checked && <small role="alert">{t('aLookalikeUnticked')}</small>}
           </div>
         )}
