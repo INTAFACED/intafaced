@@ -14,6 +14,7 @@ import {
 export { HOOK_PORTS, STACK_PORTS, stackUrl } from '../../../../tooling/scripts/local-test-facts.mjs';
 import { noteStackTool } from './partner-start.mjs';
 import { untilQuoted } from './book-wait.mjs';
+import { untilEdgeAnswers } from './edge-retry.mjs';
 
 // The parts of a real-app journey that are not the customer's browser: the stack's own tools (the TEST operators,
 // TEST funding, the other TEST trader) and the customer's own API through Edge, to read what the ledger holds.
@@ -623,12 +624,16 @@ export async function api(who, { totpCode } = {}) {
   });
   const token = login.body?.result?.data?.accessToken;
   if (!token) throw new Error(`sign-in for ${who.email} refused: ${login.status} ${JSON.stringify(login.body).slice(0, 300)}`);
+  // Edge's 503 edge.authority_unavailable forwarded nothing; the same request is sent again after the wait it names
+  // (edge-retry.mjs).
   const send = (method, route, body) =>
-    fetch(`${EDGE}${route}`, {
-      method,
-      headers: { origin: ORIGIN, authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-    }).then(json);
+    untilEdgeAnswers(() =>
+      fetch(`${EDGE}${route}`, {
+        method,
+        headers: { origin: ORIGIN, authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      }).then(async (res) => ({ ...(await json(res)), retryAfter: res.headers.get('retry-after') })),
+    );
   // A kept-alive socket that Edge closed while the test waited (a lane restart takes longer than Edge's idle timeout)
   // fails before any answer. A read is sent once more on a fresh socket; a write never is.
   const call = (method, route, body) =>
