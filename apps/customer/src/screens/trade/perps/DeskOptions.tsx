@@ -234,6 +234,9 @@ function Chain({
   const [day, setDay] = useState<string | null>(kept.day ?? null);
   const [falling, setFalling] = useState(kept.falling ?? true);
   const [shown, setShown] = useState<string | null>(null);
+  // Whether the expiry list was last reached by the pointer: Chromium rings a native list on a click as if by keyboard,
+  // where the redesign's list, a key, rings only from the keyboard (issue 13829). A key pressed in it brings the ring back.
+  const [byPointer, setByPointer] = useState(false);
   // As the redesign's options picture (S02) names it, "Exp Dec 4 (5D)": the year only when it isn't this one's.
   const expiryLabel = (one: string) => {
     const date = formatListDay(one, now);
@@ -318,7 +321,13 @@ function Chain({
             keep({ right: next });
           }}
         />
-        <span className="lo-select-wrap">
+        <span
+          className="lo-select-wrap"
+          data-pointer={byPointer || undefined}
+          onPointerDown={() => setByPointer(true)}
+          onKeyDown={() => setByPointer(false)}
+          onBlur={() => setByPointer(false)}
+        >
           <Select
             label={o('Expiry')}
             value={expiry ?? ''}
