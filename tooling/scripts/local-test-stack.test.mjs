@@ -2846,8 +2846,8 @@ console.log('local-test-stack: customer folder override checks passed');
       return [entry];
     }
     const at = (...rels) => rels.map((rel) => join(custSrc, rel));
-    if (routePath === '/') return at('features/public/HomePage.tsx');
-    if (routePath === '/register') return at('features/public/SignUp.tsx');
+    if (routePath === '/') return at('screens/trade/futures/index.tsx');
+    if (routePath === '/register') return at('features/public/way-in/WayInSheet.tsx');
     if (routePath === '/confirm-email') return at('features/public/ConfirmEmail.tsx');
     if (routePath === '/login') return at('features/public/AuthForm.tsx');
     if (routePath === '/findPwd' || routePath === '/completePasswordReset') return at('features/public/PasswordRecovery.tsx');

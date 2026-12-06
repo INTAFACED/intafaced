@@ -66,7 +66,7 @@ test(`${J} #1 opens Security, then Post-quantum account: what it does in plain w
   const device = await virtualAuthenticator(page);
   const who = await signUp(page, 'jwallet27');
   await openRoom(page, who);
-  await page.getByRole('button', { name: 'Create my wallet', exact: true }).click();
+  await page.getByRole('button', { name: 'Create with a passkey', exact: true }).click();
   await expect(page.locator('[data-embedded-address]')).toHaveText(/^0x[0-9a-fA-F]{40}$/, { timeout: 20_000 });
   const { wallet } = await recorded(who);
   const { credentials } = await device.cdp.send('WebAuthn.getCredentials', { authenticatorId: device.authenticatorId });

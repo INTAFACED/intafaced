@@ -6,6 +6,7 @@ import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { useDiscoveredWallets } from '../../../shared/wallet-discovery';
 import { useWalletEvents } from '../../../shared/wallet-events';
+import { EMBEDDED_WALLET_RDNS } from '../embedded-wallet/embedded-provider';
 import { walletCopy } from './copy';
 import {
   APP_CHAIN_ID,
@@ -386,6 +387,8 @@ export function WalletProvider({
       setProblem(t('switchFailed'));
     }
   }, [connected, configured, t]);
+  // The person's own INTAFACED wallet signs on any network and asks nothing to switch, so it follows the room.
+  useWhenSet(connected?.info.rdns === EMBEDDED_WALLET_RDNS ? configured : null, () => void switchNetwork());
 
   const sign = useCallback(
     (request: SignRequest): Promise<SignResult> => {
@@ -640,6 +643,7 @@ function SignSheet({
   return (
     <Dialog title={t('sheetTitle')} onClose={onCancel}>
       <div data-sheet="sign">
+        {request.kind === 'typedData' && request.purpose ? <h3>{request.purpose}</h3> : null}
         <p>{t(request.kind === 'transaction' ? 'sheetSends' : request.kind === 'message' ? 'sheetSignsMessage' : 'sheetSignsData')}</p>
         <dl className="lt-kv">
           <div>

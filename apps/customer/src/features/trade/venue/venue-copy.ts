@@ -132,6 +132,8 @@ export const venueCopy = defineCopy('trade.venue', {
   'Builder discount rank': 'Your rank: {pct}% off our builder fee, never the venue’s',
   'Builder not approved': 'Not signed: your wallet signs an approval of up to {bps} bps before the order',
   'Approve in wallet': 'Approve our builder fee in your wallet',
+  'Approve our fee': 'Approve our fee',
+  'Order placed': 'Order placed.',
   'Confirm and sign': 'Confirm and sign',
   'Close review': 'Back',
   'Waiting wallet': 'Waiting for your wallet…',
@@ -204,6 +206,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Choose sub-account': 'Choose a sub-account.',
 
   // The trading session, on a venue whose orders a session key signs (session-signer.ts)
+  'Session ask': 'Let the desk place your orders',
   'Session title': 'Trading session',
   'Session why':
     'On {venue}, your wallet cannot sign orders on its network. A trading session key made on this device signs your orders, cancels and closes, with no wallet prompt. Your wallet signs one approval for it; the key can trade and can never withdraw or approve.',
