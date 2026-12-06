@@ -305,6 +305,7 @@ test(`${J} #2 moves TEST 600 USDC from spending into trading, with step-up: the 
 
 test(`${J} #3 tries to move more than the partner reports free: refused naming the partner's free figure; nothing sent; both groups unchanged`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
   const { owner, userId, ledger } = state();
@@ -315,21 +316,24 @@ test(`${J} #3 tries to move more than the partner reports free: refused naming t
   const listedBefore = await bankGet('ownMoves.list', { limit: 10 });
   const over = fromUnits(toUnits(free) + toUnits('0.01'));
 
+  // The spending group has read the partner's figure the move is checked against.
+  await expect
+    .poll(async () => sameDecimal(await cellAmount(mainRow(page).locator('[data-cell="balance"]')), free), { timeout: 30_000 })
+    .toBe(true);
   const move = page.getByTestId('move-in');
   await move.getByLabel('Amount (USDC)', { exact: true }).fill(over);
+  const askedBefore = wallet.requests.length;
   await move.getByRole('button', { name: 'Review move', exact: true }).click();
-  const confirm = page.getByTestId('step-up-confirm');
-  await expect(confirm.getByLabel('Authenticator code', { exact: true })).toBeEnabled({ timeout: 15_000 });
-  await confirm.getByLabel('Authenticator code', { exact: true }).fill(await codeFor());
-  await confirm.getByRole('button', { name: 'Confirm', exact: true }).click();
-  // The wallet proves it is the person's (the message), then the bank refuses before the partner is asked.
-  await continueInWallet(page);
+  // Refused at Review with the partner's own figure: no second factor and no wallet signature is asked first.
   const refusal = move.getByTestId('move-refusal');
   await expect(refusal.locator('[data-refusal-body]')).toHaveText(
     `${PARTNER_BANK} reports ${free} USDC free in your account, so ${over} USDC cannot move. Nothing was sent.`,
     { timeout: 30_000 },
   );
   await expect(refusal.locator('code')).toHaveText('bank.own_move_above_free');
+  await expect(move.getByTestId('move-review')).toHaveCount(0);
+  await expect(page.getByTestId('step-up-confirm')).toHaveCount(0);
+  expect(wallet.requests.length, 'the wallet is not asked').toBe(askedBefore);
   // Nothing sent: no partner move, no move kept, no deposit asked of the wallet; both groups as their sources still say.
   expect(wallet.sends, 'the wallet sends nothing').toHaveLength(0);
   expect((await partnerMoves(userId)).length).toBe(movesBefore);
@@ -340,6 +344,10 @@ test(`${J} #3 tries to move more than the partner reports free: refused naming t
     .poll(async () => sameDecimal(await cellAmount(mainRow(page).locator('[data-cell="balance"]')), free), { timeout: 20_000 })
     .toBe(true);
   await tradingEqualsVenue(page, owner);
+  // The picture shows the refusal under the amount: the sheet scrolls inside itself, so the refusal is brought to its middle.
+  await refusal.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await expect(refusal).toBeInViewport();
+  await stepPicture();
   expect(await ledgerOf()).toEqual(ledger);
 });
 

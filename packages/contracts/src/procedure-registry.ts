@@ -1288,6 +1288,8 @@ import {
 
 import { IDENTITY_DEVELOPER_SUPPORT_KEYS, IDENTITY_DEVELOPER_SUPPORT_CALLS } from './identity-developer-support-procedures.js';
 
+import { IDENTITY_DEVICE_KEY_VIEW, IDENTITY_DEVICE_KEY_CHALLENGE, IDENTITY_DEVICE_KEY_ADD } from './identity-device-key-procedures.js';
+
 import { IDENTITY_EMBEDDED_WALLET_PROVISION, IDENTITY_EMBEDDED_WALLET_ROUTE } from './identity-embedded-wallet-procedures.js';
 
 import { IDENTITY_FACTOR_STATUS } from './identity-factor-status-procedures.js';
@@ -4225,6 +4227,12 @@ const part_identity_developer_support_procedures: readonly ProcedureRecord[] = [
   IDENTITY_DEVELOPER_SUPPORT_CALLS,
 ];
 
+const part_identity_device_key_procedures: readonly ProcedureRecord[] = [
+  IDENTITY_DEVICE_KEY_VIEW,
+  IDENTITY_DEVICE_KEY_CHALLENGE,
+  IDENTITY_DEVICE_KEY_ADD,
+];
+
 const part_identity_embedded_wallet_procedures: readonly ProcedureRecord[] = [
   IDENTITY_EMBEDDED_WALLET_PROVISION,
   IDENTITY_EMBEDDED_WALLET_ROUTE,
@@ -6067,6 +6075,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_developer_keys_records,
   ...part_identity_developer_sandboxes_procedures,
   ...part_identity_developer_support_procedures,
+  ...part_identity_device_key_procedures,
   ...part_identity_embedded_wallet_procedures,
   ...part_identity_factor_status_procedures,
   ...part_identity_freeze_link_procedures,

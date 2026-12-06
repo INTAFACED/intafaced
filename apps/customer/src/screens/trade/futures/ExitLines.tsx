@@ -17,7 +17,7 @@
 import { useContext, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
-import { displayAmount } from '../../../shared/money';
+import { displayAmount, parseAmount } from '../../../shared/money';
 import { useChartOverlay, useChartPricesInView } from '../../../shared/chart-overlay';
 import { chartValue } from '../../../shared/chart-value';
 import { useMediaQuery } from '../../../shared/outside';
@@ -134,17 +134,19 @@ export function ExitLines({
     return { net, r: rAt(net, riskNet) };
   };
 
-  // The entry, stop, target and liquidation price stay on the chart however far they sit from the bars, so each line can
-  // be read and dragged, and a new stop can be dragged out anywhere between the entry and liquidation.
   const liquidation = position?.liquidationPrice.known ? position.liquidationPrice.value : null;
+  const orderPrices = openOrders
+    .filter((o) => o.symbol === market.symbol && (o.status === 'open' || o.status === 'partially_filled' || o.trigger?.state === 'waiting'))
+    .filter((o) => drawsOrderKind(look, orderKindOf(o)))
+    .map((o) => o.trigger?.price ?? o.price);
   const inView: string[] = [];
   for (const price of [
     look.openPositions ? position?.entryPrice : null,
     shownStop?.trigger?.price,
     shownTarget?.trigger?.price,
-    liquidation,
+    ...orderPrices,
   ]) {
-    if (price && !hideBalances) inView.push(price);
+    if (price && parseAmount(price) > 0n && !hideBalances) inView.push(price);
   }
   useChartPricesInView(host, inView.map(chartValue), inView.join(','));
 
