@@ -44,7 +44,9 @@ function rest(path: string): Promise<unknown> {
     return Promise.resolve({ ok: true, data: { venueId: 'test-hl', owner: OWNER, current: null, asOf: '2026-11-27T10:00:00.000Z' } });
   return Promise.resolve({ ok: false, reason: 'refused', code: 'test.not_answered', message: 'TEST: not answered here' });
 }
-vi.mock('../../../features/session/session', () => ({ useSession: () => ({ userId: USER, api: { rest } }) }));
+// A recorded call (the desk's saved layouts, which the new desk's shell reads) is not answered here either.
+const call = () => Promise.resolve({ ok: false, reason: 'refused', code: 'test.not_answered', message: 'TEST: not answered here' });
+vi.mock('../../../features/session/session', () => ({ useSession: () => ({ userId: USER, api: { rest, call } }) }));
 // The desk itself is not under test: it shows the session panel where the account panel places it.
 vi.mock('./VenueSpotDesk', async () => {
   const { DeskSessionLine } = await import('../../../features/trade/venue/VenueSession');

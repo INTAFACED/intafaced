@@ -53,6 +53,8 @@ export const tradingSessionStatusSchema = z.object({
   current: tradingSessionViewSchema.nullable(),
   /** What a new start in this sign-in would do; absent from an older svc-trade. */
   next: z.object({ replaces: tradingSessionReplacedSchema.nullable() }).optional(),
+  // The named-agent places a new session key would need: `full` means Start is refused, naming `heldBy`.
+  places: z.object({ limit: z.number().int().nullable(), heldBy: z.array(z.string()), full: z.boolean() }).optional(),
   asOf: z.string(),
 });
 export type TradingSessionStatus = z.infer<typeof tradingSessionStatusSchema>;

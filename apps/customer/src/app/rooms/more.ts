@@ -634,5 +634,12 @@ export const moreRooms = areaRooms('more', moreCopy, [
     area: 'more' as const,
     hidden: true,
   })),
-  { path: '/uc/innovation/myorders', title: 'Launch orders', description: 'Your asset launch orders', door: 'More', area: 'more' },
+  {
+    path: '/uc/innovation/myorders',
+    title: 'Launch orders',
+    description: 'Your asset launch orders',
+    door: 'More',
+    area: 'more',
+    kit: true,
+  },
 ]);

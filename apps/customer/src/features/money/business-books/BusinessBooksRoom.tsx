@@ -1,8 +1,8 @@
 // volt-room: /bank/business/books
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { z, ZodType } from 'zod';
-import { Button } from '@intafaced/ui/lit';
-import { FlowTemplate, type RoomState } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox } from '@intafaced/ui/lit';
+import { FlowTemplate, TextField, type RoomState } from '@intafaced/ui/lit/templates';
 import {
   BUSINESS_BOOK_FORMATS,
   businessBookLinesSchema,
@@ -244,19 +244,17 @@ function Books({ overview: o, reloadTop, t }: { overview: z.infer<typeof busines
           {t('refusedTitle')}: {failed.message}
         </p>
       ) : null}
-      <label className="lt-field">
-        <span>{t('month')}</span>
-        <input
-          type="month"
-          value={month}
-          onChange={(e) => {
-            if (/^\d{4}-\d{2}$/.test(e.target.value)) {
-              setMonth(e.target.value);
-              setSelected([]);
-            }
-          }}
-        />
-      </label>
+      <TextField
+        label={t('month')}
+        type="month"
+        value={month}
+        onChange={(value) => {
+          if (/^\d{4}-\d{2}$/.test(value)) {
+            setMonth(value);
+            setSelected([]);
+          }
+        }}
+      />
 
       <Section id="accounting" title={t('accountingTitle')}>
         {o.connection ? (
@@ -389,10 +387,9 @@ function Line({
       data-coded-by={l.codedBy ?? ''}
     >
       {selectable ? (
-        <label className="money-check">
-          <input type="checkbox" aria-label={t('select', { id: l.id })} checked={checked} onChange={(e) => onToggle(e.target.checked)} />
-          <span>{t('pick')}</span>
-        </label>
+        <Checkbox className="money-check" aria-label={t('select', { id: l.id })} checked={checked} onCheckedChange={onToggle}>
+          {t('pick')}
+        </Checkbox>
       ) : null}{' '}
       <span>{l.bookedAt.slice(0, 10)}</span> <span>{l.payee}</span> <span>{`${l.amount} ${asset}`}</span>{' '}
       <span>
@@ -471,18 +468,9 @@ function RuleForm({
         );
       }}
     >
-      <label className="lt-field">
-        <span>{t('payeeContains')}</span>
-        <input value={text} onChange={(e) => (setText(e.target.value), setTested(null))} required maxLength={80} />
-      </label>
-      <label className="lt-field">
-        <span>{t('category')}</span>
-        <input value={category} onChange={(e) => setCategory(e.target.value)} required maxLength={60} />
-      </label>
-      <label className="lt-field">
-        <span>{t('glCode')}</span>
-        <input value={gl} onChange={(e) => setGl(e.target.value)} maxLength={32} />
-      </label>
+      <TextField label={t('payeeContains')} value={text} onChange={(value) => (setText(value), setTested(null))} required maxLength={80} />
+      <TextField label={t('category')} value={category} onChange={setCategory} required maxLength={60} />
+      <TextField label={t('glCode')} value={gl} onChange={setGl} maxLength={32} />
       <Button
         tone="primary"
         type="button"
@@ -557,14 +545,8 @@ function BulkForm({
       }}
     >
       <h3>{t('bulkTitle')}</h3>
-      <label className="lt-field">
-        <span>{t('category')}</span>
-        <input value={category} onChange={(e) => setCategory(e.target.value)} maxLength={60} />
-      </label>
-      <label className="lt-field">
-        <span>{t('glCode')}</span>
-        <input value={gl} onChange={(e) => setGl(e.target.value)} maxLength={32} />
-      </label>
+      <TextField label={t('category')} value={category} onChange={setCategory} maxLength={60} />
+      <TextField label={t('glCode')} value={gl} onChange={setGl} maxLength={32} />
       <Button tone="primary" type="submit" disabled={busy || selected.length === 0 || (!category.trim() && !gl.trim())}>
         {t('bulk', { count: String(selected.length) })}
       </Button>
