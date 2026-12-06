@@ -149,6 +149,7 @@ test(`${J} #2 each room's start address mounts that room under its own title`, a
 
 test(`${J} #3 /predict/positions is the positions room, and every reserved section opens its own page, never a record`, async ({
   page,
+  stepPicture,
 }) => {
   await signIn(page, who());
   for (const [path, title] of SECTIONS) {
@@ -156,6 +157,9 @@ test(`${J} #3 /predict/positions is the positions room, and every reserved secti
     await expect(heading(page), path).toHaveText(title);
     await expect(page.getByText('No details are shown for this record'), path).toHaveCount(0);
     await expect(page.getByText('That address is not valid'), path).toHaveCount(0);
+    // The step's picture: its own address, /predict/positions (the first section), as the positions room and not a
+    // market with the id "positions", before the test goes on to the other sections. Only the first call takes one.
+    await stepPicture();
   }
   // The same holds for every reserved segment of every room: it is never taken for a record id, so it never opens the
   // room's record page (titled as a record, or refusing the segment as a bad record id). /token's reserved segments are
@@ -186,11 +190,16 @@ test(`${J} #3 /predict/positions is the positions room, and every reserved secti
   }
 });
 
-test(`${J} #4 an unknown address under a room shows the "no customer route" panel with a link to /more`, async ({ page }) => {
+test(`${J} #4 an unknown address under a room shows the "no customer route" panel with a link to /more`, async ({ page, stepPicture }) => {
   await signIn(page, who());
   for (const path of ['/market/a/b/c', '/mining/workers/w-1/extra', '/blueprint/elsewhere']) {
     await page.goto(path);
+    // Never a blank page: the room-set's own page, titled More, holding the panel and its link to /more.
+    await expect(heading(page), path).toHaveText('More');
     await expect(page.getByText('This destination has no customer route'), path).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open More', exact: true }), path).toHaveAttribute('href', '/more');
+    // The step's picture: the first unknown address's panel (/market/a/b/c), before its link is followed.
+    await stepPicture();
     await page.getByRole('link', { name: 'Open More' }).click();
     await expect(page).toHaveURL('/more');
   }
@@ -280,11 +289,14 @@ async function expectSignInPanel(scope, returnTo, label) {
 
 test(`${J} #6 signed out, every room shows the sign-in panel the other More rooms use; /launch is the public catalogue with it on its gated parts`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(180_000);
   for (const room of ROOMS.filter((r) => r.tile !== 'launch')) {
     await page.goto(room.path);
     await expectSignInPanel(page.locator('main'), room.path, room.path);
+    // The step's picture: the first room's sign-in panel (/predict), signed out.
+    await stepPicture();
   }
 
   // /launch signed out: the public catalogue, with an open TEST launch listed, and the panel on its sign-in-gated
