@@ -290,9 +290,9 @@ async function loseNextReply(page, procedure) {
   });
 }
 
-// Steps #4 to #7 are proven where they can fail: svc-quant's own doors through Edge, signed in as the developer with a
-// session of its own (stack.mjs api), with no screen (project-state#4354). What the screens draw of them is #8's and
-// #9's. A tRPC reply's data, as the doors answer it.
+// Steps #4 to #7 are proven first where they can fail: svc-quant's own doors through Edge, signed in as the developer
+// with a session of its own (stack.mjs api). Each then ends on the screen its "They see" names, which shows the same
+// stored rows, and takes the step's picture there. A tRPC reply's data, as the doors answer it.
 const dataOf = (body) => body?.result?.data?.json ?? body?.result?.data;
 const refusalOf = (body) => body?.error?.json?.message ?? body?.error?.message ?? '';
 
@@ -329,7 +329,10 @@ const FIRST = {
 // started from, so the same press sent twice is one write.
 const CLIENT_ID = `${J}:first`;
 
-test(`${J} #4 saves the strategy at version 1; Save again after a lost reply makes no duplicate, and a change makes one version 2`, async () => {
+test(`${J} #4 saves the strategy at version 1; Save again after a lost reply makes no duplicate, and a change makes one version 2`, async ({
+  page,
+  stepPicture,
+}) => {
   expect(await library()).toEqual([]);
 
   // The first reply is lost: the service saved it, the caller never heard. The same save sent again answers the same row.
@@ -362,6 +365,15 @@ test(`${J} #4 saves the strategy at version 1; Save again after a lost reply mak
   expect(detail.versions.map((v) => v.version)).toEqual([1, 2]);
   expect(detail.versions.map((v) => v.blocks[0].qty)).toEqual(['0.01', '0.02']);
   run.write({ strategy: FIRST.name, strategyId: first.id });
+
+  // The screen: the library lists the one strategy at version 2.
+  await signIn(page, developer());
+  await page.goto('/quant/studio');
+  const shelf = page.getByRole('region', { name: 'Your strategy library' }).getByRole('table');
+  await expect(shelf.getByRole('row')).toHaveCount(2); // the header and one strategy
+  await expect(shelf).toContainText(FIRST.name);
+  await expect(shelf).toContainText('Version 2');
+  await stepPicture();
 });
 
 // The window both backtest steps run on: the last hour of the TEST tape, fixed once so #6 repeats #5's inputs exactly.
@@ -390,7 +402,10 @@ const strategyOf = () => {
   return { id: strategyId, version };
 };
 
-test(`${J} #5 sets cash, a window, the fee, slippage and delay, and runs with slippage blank: a refusal names slippage and nothing runs; the published fee rates show`, async () => {
+test(`${J} #5 sets cash, a window, the fee, slippage and delay, and runs with slippage blank: a refusal names slippage and nothing runs; the published fee rates show`, async ({
+  page,
+  stepPicture,
+}) => {
   test.setTimeout(15 * 60_000);
   // The TEST market maker trades about once a minute: fix the window once the last hour holds a closed round trip of the
   // strategy, so #6's run has a sale to close its purchase and #7 its trade statistics.
@@ -423,9 +438,34 @@ test(`${J} #5 sets cash, a window, the fee, slippage and delay, and runs with sl
   expect(refused.status, JSON.stringify(refused.body).slice(0, 400)).toBe(400);
   expect(refusalOf(refused.body)).toBe('quant.cost_unset — slippage — fill in slippage in basis points; it is never assumed to be 0');
   expect(await runs()).toEqual(before);
+
+  // The screen: the form with the published rates, slippage left blank and refused by name; nothing ran.
+  await signIn(page, developer());
+  await page.goto('/quant/backtest');
+  const room = page.getByTestId('quant-bar-backtest');
+  await room.getByRole('combobox', { name: /^Strategy/ }).selectOption({ label: FIRST.name });
+  await expect(room.getByTestId('quant-backtest-rules')).toHaveText('Version 3: BTC/USDT, 1m bars.');
+  await expect(room.getByTestId('quant-fee-ledger')).toContainText(
+    `Published fee schedule ${schedule.version} for BTC/USDT: taker ${rates.takerBps} basis points, maker ${rates.makerBps} basis points.`,
+  );
+  await expect(room.getByLabel('Starting cash')).toHaveValue('1000');
+  await room.getByLabel('From (UTC)').fill(window.from);
+  await room.getByLabel('To (UTC)').fill(window.to);
+  await room.getByRole('combobox', { name: /^Fill a signal at/ }).selectOption('next_open');
+  await room.getByRole('combobox', { name: /^Fee rate/ }).selectOption('taker');
+  await room.getByLabel('Delay (bars)').fill('0');
+  await room.getByTestId('quant-backtest-run').click();
+  await expect(room.getByTestId('quant-backtest-refusal')).toHaveText('Fill in Slippage (basis points) first. Nothing ran.');
+  await expect(room.getByLabel('Slippage (basis points)')).toHaveAttribute('aria-invalid', 'true');
+  await expect(room.getByTestId('quant-bar-result')).toHaveCount(0);
+  await stepPicture();
+  expect(await runs()).toEqual(before);
 });
 
-test(`${J} #6 runs on the TEST tape: sided trades, equity moving with them, fees subtracted from gross, no fill inside a gap; the same inputs again read back the same stored run`, async () => {
+test(`${J} #6 runs on the TEST tape: sided trades, equity moving with them, fees subtracted from gross, no fill inside a gap; the same inputs again read back the same stored run`, async ({
+  page,
+  stepPicture,
+}) => {
   test.setTimeout(15 * 60_000);
   const { window } = run.read();
   if (!window) throw new Error(`${J} #5 fixed no window, so this step has nothing to repeat`);
@@ -526,9 +566,22 @@ test(`${J} #6 runs on the TEST tape: sided trades, equity moving with them, fees
   expect(await runs()).toEqual(before);
   expect(before.filter((row) => row.runId === stored.runId)).toHaveLength(1);
   run.write({ backtest: { runId: stored.runId, net, trades: trades.length } });
+
+  // The screen: the same inputs show the same stored run, with its sided trades.
+  await signIn(page, developer());
+  const result = await runBacktest(page, window);
+  await expect(result).toHaveAttribute('data-run-id', stored.runId);
+  await result.getByRole('button', { name: 'Orders and trades', exact: true }).click();
+  const shown = await result.getByTestId('quant-bar-trade').evaluateAll((rows) => rows.map((row) => [row.dataset.ts, row.dataset.side]));
+  expect(shown).toEqual(trades.map((trade) => [trade.ts, trade.side]));
+  await stepPicture();
+  expect(await runs()).toEqual(before);
 });
 
-test(`${J} #7 opens the Metrics tab: net, drawdown, run-up, profit factor and trade statistics from the run's own trades; win rate reads "no trades" on an empty run and Sharpe is not set while the risk-free rate is blank`, async () => {
+test(`${J} #7 opens the Metrics tab: net, drawdown, run-up, profit factor and trade statistics from the run's own trades; win rate reads "no trades" on an empty run and Sharpe is not set while the risk-free rate is blank`, async ({
+  page,
+  stepPicture,
+}) => {
   const { window, backtest } = run.read();
   if (!window || !backtest) throw new Error(`${J} #6 stored no run, so this step has no metrics to read`);
 
@@ -598,6 +651,22 @@ test(`${J} #7 opens the Metrics tab: net, drawdown, run-up, profit factor and tr
   expect(empty.trades).toEqual([]);
   expect(empty.metrics.trades.roundTrips).toBe(0);
   expect(empty.metrics.trades.winRate).toEqual({ value: null, reason: 'no_trades' });
+
+  // The screen: #6's run's Metrics tab shows the engine's figures, Sharpe not set while the risk-free rate is blank.
+  await signIn(page, developer());
+  const result = await runBacktest(page, window);
+  await expect(result).toHaveAttribute('data-run-id', backtest.runId);
+  await result.getByRole('button', { name: 'Metrics' }).click();
+  const figure = (key) => result.getByTestId('quant-bar-metrics').getByTestId(`quant-metric-${key}`);
+  await expect(figure('net')).toHaveAttribute('data-value', backtest.net);
+  await expect(figure('roundTrips')).toHaveAttribute('data-value', String(stats.roundTrips));
+  for (const key of ['maxDrawdown', 'maxRunUp'])
+    expect(toUnits(await figure(key).getAttribute('data-value')), key).toBe(toUnits(risk[key].value));
+  for (const key of ['sharpe', 'sortino']) {
+    await expect(figure(key)).toHaveAttribute('data-reason', 'quant.risk_free_unset');
+    await expect(figure(key)).toContainText('Not set: the risk-free rate is not published');
+  }
+  await stepPicture();
 });
 
 /** Fills the backtest form with the inputs #6 ran, for a window, and presses Run. */
