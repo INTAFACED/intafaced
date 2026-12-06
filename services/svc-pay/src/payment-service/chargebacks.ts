@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { testAcquirerSwitchesAllowed } from '../rails/posture.js';
 import {
   formatAmount,
-  InvalidEntryError,
+  refusedWith,
   LedgerError,
   insuranceFund,
   parseAmount,
@@ -43,16 +43,7 @@ import {
 import { recordDisputeOutcomeConflict } from '../fraud/dispute-outcome-conflict.js';
 import type { ChargebackPlan, ChargebackSplit, PayServiceInternal, PaymentCustody, PaymentView } from '../payment-service.js';
 import { settlementIdempotencyKey } from '../settlement-book.js';
-import {
-  PayError,
-  appendEvent,
-  isInsufficientFunds,
-  lockPayment,
-  openingTxIdFromDetail,
-  postgresErrorCode,
-  readLivePlan,
-  totalsFor,
-} from './internal.js';
+import { PayError, appendEvent, lockPayment, openingTxIdFromDetail, postgresErrorCode, readLivePlan, totalsFor } from './internal.js';
 
 const CustodyRow = z.object({ custody: z.enum(['platform', 'merchant_wallet', 'partner']).nullish() });
 const ClearingEventRow = z.object({
@@ -538,12 +529,13 @@ export async function openChargeback(
       }
       return { txId, openingTxId, shortfallTxId };
     } catch (e) {
-      // Insufficient funds proves the refused post did not commit under its key: both ledger engines resolve the
-      // idempotency key before they validate the body, so a key that had committed would have returned its transaction.
-      // An opening that did commit, with the shortfall still refused, is recorded above. Any other failure (a 5xx,
-      // a timeout, an unknown outcome) may have committed: keep the plan and replay it.
+      // Insufficient funds on a first, single attempt proves the refused post did not commit under its key: both ledger
+      // engines resolve the idempotency key before they validate the body, so a key that had committed would have returned
+      // its transaction. A refusal of a retried post proves nothing (an earlier attempt may still commit), and neither does
+      // any other failure (a 5xx, a timeout): keep the plan and replay it. An opening that did commit, with the shortfall
+      // still refused, is recorded above.
       if (e instanceof PayError) throw e;
-      if (!isInsufficientFunds(e)) throw e;
+      if (!refusedWith(e, ['ledger.insufficient_funds'])) throw e;
       const openingKey = covered > 0n ? disputeOpeningKey(request) : chargebackKeys(input.disputeId).open;
       const openingBooked = covered > 0n ? await svc.chargebackBookedTx(openingKey) : null;
       if (openingBooked && plan.shortfall > 0n) {
@@ -1088,7 +1080,10 @@ export async function postChargebackOpenOrRefuse(
     if (e instanceof PayError && e.code === 'pay.payment_not_in_our_custody') {
       return { ledgerRefuse: refuseChargebackNotInOurCustody({ disputeId: input.disputeId, paymentId: input.paymentId }) };
     }
-    if ((e instanceof PayError && e.code === 'pay.invalid_amount') || e instanceof InvalidEntryError || isInsufficientFunds(e)) {
+    if (
+      (e instanceof PayError && e.code === 'pay.invalid_amount') ||
+      refusedWith(e, ['ledger.invalid_entry', 'ledger.insufficient_funds'])
+    ) {
       return { ledgerRefuse: refuseChargebackUncovered({ disputeId: input.disputeId, paymentId: input.paymentId }) };
     }
     // A redelivery that names another amount cannot be fixed by redelivering: record the case and name the conflict.

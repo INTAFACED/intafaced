@@ -203,6 +203,14 @@ import { TEST_VENUE_CHAIN_ID, buildTypedData, digestOf, recoverSigner, testVenue
 
 export const MAX_NAMED_AGENTS_MAIN = 3;
 export const MAX_NAMED_AGENTS_SUB = 2;
+/** One CoreWriter action the TEST venue takes (core-writer.ts): action 9, add API wallet. */
+export interface CoreWriterAction {
+  readonly kind: 'add_api_wallet';
+  readonly agent: string;
+  /** As signed: `<name> valid_until <ms>` when it carries an expiry. */
+  readonly name: string;
+}
+
 export const MAX_AGENT_VALIDITY_MS = 180 * 24 * 60 * 60 * 1000;
 
 const BPS = parseAmount('10000');
@@ -877,6 +885,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   /** Monotonic book sequence per market, bumped on every resting-book change (J-cex-spot-14 #8). */
   private readonly bookSequence = new Map<string, number>();
   private readonly accounts = new Map<string, AccountState>();
+  /** The CoreWriter logs already taken (core-writer.ts), by their id, so a log read twice does nothing more. */
+  private readonly coreActionsTaken = new Set<string>();
   /** The venue's published fee tiers and how it counts volume (J-cex-spot-10 #2 #6). */
   private feeSchedule: VenueFeeTiers = { tiers: null, volumeAsset: 'USDC', volumeDays: 14 };
   private readonly submitted = new Map<string, Map<string, SubmittedRecord>>(); // account → nonce → record
@@ -1307,6 +1317,36 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     balance.free = add(balance.free, amount);
     state.arrivals.push({ arrivalId: depositRef, kind: 'deposit', asset, amount, arrivedAt: this.clock() });
     return true;
+  }
+
+  /**
+   * A HyperEVM contract's action on its own account, as HyperCore takes it from CoreWriter (core-writer.ts; J-wallet-27
+   * #4): `user` is the contract, and its main account is the one acted on. Only action 9, add API wallet, is taken here;
+   * its name carries its expiry (`<name> valid_until <ms>`), as Hyperliquid's does. Once per `actionRef` (the log's id), so
+   * a log read twice does nothing more. A refused action changes nothing and only says why, as HyperCore fails one
+   * silently: the account's own list of agents is what tells whether it took.
+   */
+  coreWriterAction(user: string, action: CoreWriterAction, actionRef: string): { taken: boolean; refused: string | null } {
+    const account: UserVenueAccount = { venueId: this.venue.id, owner: user.toLowerCase(), subAccount: null };
+    const state = this.account(account);
+    if (this.coreActionsTaken.has(actionRef)) return { taken: false, refused: null };
+    this.coreActionsTaken.add(actionRef);
+    const [, name = action.name, until] = /^(.*) valid_until (\d+)$/.exec(action.name) ?? [];
+    const validUntil = until === undefined ? null : new Date(Number(until));
+    try {
+      this.checkAgentApproval(account, state, action.agent, name, validUntil);
+    } catch (err) {
+      return { taken: false, refused: err instanceof Error ? err.message : String(err) };
+    }
+    const address = action.agent.toLowerCase();
+    for (const existing of state.agents.values()) {
+      if (existing.address !== address && existing.name.trim() === name.trim()) {
+        state.agents.delete(existing.address);
+        state.retiredAgents.add(existing.address);
+      }
+    }
+    state.agents.set(address, { address, name, validUntil });
+    return { taken: true, refused: null };
   }
 
   /**

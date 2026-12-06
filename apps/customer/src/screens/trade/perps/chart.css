@@ -128,7 +128,7 @@
   padding-block: 0;
   padding-inline: 0.571428571rem 0.857142857rem;
   border: 0;
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
   background: none;
   font-family: inherit;
 }
@@ -209,17 +209,17 @@
 .order-bar > :is(.buy-btn, .short-btn) {
   block-size: 1.714285714rem;
   padding-inline: 0.571428571rem;
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
   font-size: 0.928571429rem;
   font-weight: 700;
 }
 .pdc :is(.order-bar, .chart-footer) > .position-pill {
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
 }
 .chart-footer :is(.tf, .interval-btn) {
   block-size: 2.285714286rem;
   padding-inline: 0.285714286rem;
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
 }
 .chart-footer .interval .interval-btn {
   justify-content: center;
@@ -231,7 +231,7 @@
 .chart-footer > .autoscale {
   justify-content: center;
   inline-size: 2.571428571rem;
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
 }
 
 /* The range buttons, or on a chart too narrow for their row (a phone) one Range menu in their place (S13): exactly one
@@ -318,7 +318,7 @@
   place-items: center;
   inline-size: 1.571428571rem;
   block-size: 1.571428571rem;
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
   background: var(--lit-solid-bg-raised);
   color: var(--muted);
   pointer-events: auto;
@@ -561,14 +561,16 @@
   margin-inline-start: 0.5rem;
   font-variant-numeric: tabular-nums;
 }
-/* The ladder's order size between Long and Short, on their row: minus, the size, plus; the size 68 wide and 32 tall, as
-   the redesign's code draws it (issue 13770; 4.8571rem and 2.2857rem at the desk's 14px root). */
-.pdc-size {
+/* The book column's order size between Long and Short, on their row: minus, the size, plus; the size 68 wide and 32 tall,
+   as the redesign's code draws it (issue 13770; 4.8571rem and 2.2857rem at the desk's 14px root). A ladder panel's size
+   (data-lit-keys track) takes the kit's track instead, its value shrinking to its third of the row, so its + never
+   slides under Short (issue 13869). */
+.pdc-size[data-lit-keys='stepper'] {
   display: grid;
   grid-template-columns: auto 4.8571rem auto;
   align-items: center;
 }
-.pdc-size input {
+.pdc-size[data-lit-keys='stepper'] input {
   inline-size: 100%;
   min-inline-size: 0;
   block-size: 2.2857rem;
@@ -754,4 +756,18 @@
     max-block-size: 16rem;
     margin: 0.25rem;
   }
+}
+
+/* The favourite intervals: the chosen ones as keys beside the interval, in the ranges' look, and the star key that
+   picks them. The row may wrap on a narrow chart rather than run past its end. */
+.chart-footer > .interval-favourites {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.285714286rem;
+  min-inline-size: 0;
+}
+.chart-footer > .interval-favourites > .interval-btn {
+  justify-content: center;
+  inline-size: 2.285714286rem;
 }

@@ -180,7 +180,7 @@
   flex: 1;
   min-width: 0;
   max-height: calc(100vh - 14.2857rem);
-  padding: 1.2857rem 1.7143rem 1.4286rem;
+  padding: 1.7143rem 1.7143rem 1.4286rem;
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -215,7 +215,7 @@
   margin: 1rem 0 0.5714rem;
   color: var(--lo-text);
   font-size: 0.9286rem;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.3;
 }
 :where(.pd) .lo-divider {
@@ -228,7 +228,7 @@
   padding-block-end: 0.2857rem;
 }
 :where(.pd) .lo-reset-block > .lo-divider {
-  margin-block: 0.8571rem 1.7143rem;
+  margin-block: 1.7143rem;
 }
 :where(.pd) .lo-reset {
   height: 2.2857rem;
@@ -239,8 +239,13 @@
   color: var(--lo-text);
   font: inherit;
   font-size: 0.9286rem;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
+}
+:where(.pd) .lo-reset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5714rem;
 }
 :where(.pd) .lo-select-wrap {
   position: relative;
@@ -284,7 +289,7 @@
   align-items: center;
   gap: 0.5714rem;
   min-height: 1.7143rem;
-  color: var(--lo-soft);
+  color: var(--lo-text);
   font-size: 0.9286rem;
   cursor: pointer;
 }
@@ -310,15 +315,15 @@
 :where(.pd) .lo-check-row {
   display: flex;
   align-items: center;
-  gap: 0.5714rem;
+  gap: 0.6429rem;
   min-height: 1.8571rem;
   margin: 0;
-  color: var(--lo-soft);
+  color: var(--lo-text);
   font-size: 0.9286rem;
   cursor: pointer;
 }
 :where(.pd) .lo-check-row--standalone {
-  margin: 0.4286rem 0;
+  margin: 0;
 }
 :where(.pd) .lo-subchecks {
   padding-inline-start: 1.5714rem;
@@ -1113,6 +1118,10 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+/* One chevron, the desk's own at the list's end as the redesign draws it: the kit's in-flow mark gave each list a second (issue 13828). */
+.pd .lo-select-wrap .lt-select-mark {
+  display: none;
 }
 .pd .lo-select-wrap::after {
   content: '';

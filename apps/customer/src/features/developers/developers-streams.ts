@@ -106,5 +106,4 @@ export function policyView(
 export const PROTOCOL_GUIDE = [
   { protocol: 'rest', module: 'svc-trade' },
   { protocol: 'websocket', module: 'svc-ws' },
-  { protocol: 'fix', module: 'svc-fix' },
 ] as const;

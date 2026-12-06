@@ -35,6 +35,15 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Privacy mode note':
     'Balances, margin, profit or loss, sizes, and entry and order prices on the desk are hidden, and your lines leave the chart.',
   Reset: 'Reset',
+  'Group all': 'All settings',
+  'Page reset': 'Reset settings',
+  'Reset title': 'Reset settings?',
+  'Reset what':
+    'Back to their defaults: Display (accessible colours, privacy mode and sounds off, single-key shortcuts on), each order default, table sorting, every Chart page, each chart’s indicators and comparisons, your favourite intervals and the keys you changed.',
+  'Reset kept':
+    'Kept: your layouts, with each chart’s interval, and your drawings on every chart, which can’t be brought back once gone. Your daily loss limit stays too.',
+  'Reset confirm': 'Reset settings',
+  'Reset cancel': 'Cancel',
   'Kind perpetual': 'Perpetuals',
   'Kind spot': 'Spot',
   'Kind option': 'Options',
