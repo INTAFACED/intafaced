@@ -1850,6 +1850,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@noble/post-quantum':
+        specifier: 0.7.1
+        version: 0.7.1
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.5
