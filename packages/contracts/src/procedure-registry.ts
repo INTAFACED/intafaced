@@ -2825,6 +2825,8 @@ import { ENTRY_EXITS_LIST } from './trade-entry-exits-procedures.js';
 
 import { GRID_SUBMIT_PERMISSION, GRID_SET_EXITS, GRID_SET_IDLE_YIELD } from './trade-grid-procedures.js';
 
+import { TRADE_HEADLINES } from './trade-headlines-procedures.js';
+
 import { TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY } from './trade-journal-procedures.js';
 
 import { TRADE_OPTIONS_POLICY, TRADE_OPTIONS_CATALOGUE } from './trade-options-procedures.js';
@@ -5810,6 +5812,8 @@ const part_trade_entry_exits_procedures: readonly ProcedureRecord[] = [ENTRY_EXI
 
 const part_trade_grid_procedures: readonly ProcedureRecord[] = [GRID_SUBMIT_PERMISSION, GRID_SET_EXITS, GRID_SET_IDLE_YIELD];
 
+const part_trade_headlines_procedures: readonly ProcedureRecord[] = [TRADE_HEADLINES];
+
 const part_trade_journal_procedures: readonly ProcedureRecord[] = [TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY];
 
 const part_trade_options_procedures: readonly ProcedureRecord[] = [TRADE_OPTIONS_POLICY, TRADE_OPTIONS_CATALOGUE];
@@ -6246,6 +6250,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_desk_snapshot,
   ...part_trade_entry_exits_procedures,
   ...part_trade_grid_procedures,
+  ...part_trade_headlines_procedures,
   ...part_trade_journal_procedures,
   ...part_trade_options_procedures,
   ...part_trade_otc_procedures,

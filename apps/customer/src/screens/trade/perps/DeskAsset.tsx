@@ -26,6 +26,7 @@ import { stepAt } from './price-step';
 import { useDeskPlace } from './places';
 import { WhosTrading } from './WhosTrading';
 import { TRADE_COIN_FACTS } from '@intafaced/contracts/trade-coin-facts-procedures';
+import { TRADE_HEADLINES } from '@intafaced/contracts/trade-headlines-procedures';
 import { formatDateTime } from '@intafaced/i18n';
 import { useApi } from '../../../features/session';
 import { useResource } from '../../../shared/resource';
@@ -138,6 +139,8 @@ export function DeskAsset({ test, market, toTicket }: { test: boolean; market: V
                 [t('Open interest'), inBaseAsset(market.openInterest?.known ? market.openInterest.value.size : null)],
               ]}
             />
+            <div className="scan-divider" />
+            <RecentHeadlines asset={market.baseAsset} name={assetName(market.baseAsset, names)} />
           </>
         ) : tab === 'Volatility' ? (
           <>
@@ -222,6 +225,65 @@ function Range({
       )}
     </section>
   );
+}
+
+/**
+ * The latest headlines naming the coin, newest first (the redesign's Recent headlines): each its age, its words linking
+ * to the article on its own site, and the site. No headline naming it, or no feed read, says so; nothing else fills in.
+ */
+function RecentHeadlines({ asset, name }: { asset: string; name: string | null }) {
+  const { t } = assetCopy.useCopy();
+  const api = useApi();
+  const { resource } = useResource(
+    (signal) => api.call(TRADE_HEADLINES, name ? { asset, name } : { asset }, { signal }),
+    `headlines:${asset}:${name ?? ''}`,
+  );
+  const sites = resource.status === 'ready' ? resource.data.sources.map((s) => s.name).join(', ') : '';
+  return (
+    <section className="scan-volume scan-news" data-testid="perps-asset-headlines">
+      <h3 className="scan-section-head">{t('Recent headlines')}</h3>
+      {resource.status === 'loading' ? (
+        <p className="pds-note">{t('Headlines reading')}</p>
+      ) : resource.status === 'failed' ? (
+        <p className="pds-note">
+          {resource.failure.code === 'trade.headlines_source_unset' ? t('Headlines unset') : t('Headlines unavailable')}
+        </p>
+      ) : resource.data.headlines.length === 0 ? (
+        <p className="pds-note">{t('Headlines none', { name: name ?? asset, sites })}</p>
+      ) : (
+        <ul className="news-list">
+          {resource.data.headlines.map((headline) => (
+            <li key={headline.url} className="news-row">
+              <span className="news-age lt-num">{ageOf(headline.publishedAt, resource.data.readAt)}</span>
+              <a className="news-link" href={headline.url} target="_blank" rel="noreferrer noopener">
+                <span className="news-title">{headline.title}</span>
+                <span className="news-source">{headline.source}</span>
+              </a>
+              <DeskIcon name="external" />
+            </li>
+          ))}
+        </ul>
+      )}
+      {resource.status === 'ready' && resource.data.sources.some((s) => s.unread) ? (
+        <p className="pds-note">
+          {t('Headlines unread', {
+            sites: resource.data.sources
+              .filter((s) => s.unread)
+              .map((s) => s.name)
+              .join(', '),
+          })}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/** A headline's age as the redesign's badge shows it: "48m", "3h", "2d". */
+export function ageOf(publishedAt: string, now: string): string {
+  const minutes = Math.max(0, Math.floor((Date.parse(now) - Date.parse(publishedAt)) / 60_000));
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
 }
 
 /**

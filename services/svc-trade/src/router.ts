@@ -1,4 +1,6 @@
 import { TRADE_COIN_FACTS } from '@intafaced/contracts/trade-coin-facts-procedures';
+import { TRADE_HEADLINES } from '@intafaced/contracts/trade-headlines-procedures';
+import { unsetHeadlines, type HeadlinesReader } from './market-facts/headlines.js';
 import { unsetCoinFacts, type CoinFactsReader } from './market-facts/coin-facts.js';
 import { asFactsTrpc } from './market-facts/outside-json.js';
 import type { VenueGrid } from './grid/venue-grid.js';
@@ -800,6 +802,7 @@ async function placeAttributedOrder(
 /** The outside facts the desk shows; built once at start-up in index.ts. */
 export interface DeskFacts {
   readonly coins: CoinFactsReader;
+  readonly headlines: HeadlinesReader;
 }
 
 export function createTradeRouter(
@@ -1575,13 +1578,18 @@ export function createTradeRouter(
      * Settlement asset law stamp required before listing — no invented live set.
      */
     /**
-     * Public facts the desk shows beside a market (the asset panel's Fundamentals), read from an outside source that
+     * Public facts the desk shows beside a market (the asset panel's Fundamentals and Recent headlines), read from an outside source that
      * the answer names. No source set: each refuses by name.
      */
     facts: router({
       coin: mountRecord(
         TRADE_COIN_FACTS,
         ({ input }) => asFactsTrpc(() => (facts?.coins ?? unsetCoinFacts).coin(input.asset)),
+        tradeRefusal,
+      ),
+      headlines: mountRecord(
+        TRADE_HEADLINES,
+        ({ input }) => asFactsTrpc(() => (facts?.headlines ?? unsetHeadlines).headlines(input)),
         tradeRefusal,
       ),
     }),

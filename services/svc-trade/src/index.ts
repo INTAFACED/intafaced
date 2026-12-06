@@ -1,4 +1,5 @@
 import { coinFactsReader } from './market-facts/coin-facts.js';
+import { headlinesReader } from './market-facts/headlines.js';
 import Fastify from 'fastify';
 import { createRiskStopService } from './futures/risk-stop.js';
 import { registerRiskStopRest } from './futures/risk-stop-rest.js';
@@ -1244,7 +1245,7 @@ export const appRouter = createTradeRouter(
   marginUseWatch,
   venueEntryExits,
   // Public facts the desk shows beside a market, each read from an outside source and named on the wire.
-  { coins: coinFactsReader(env.TRADE_COIN_FACTS_SOURCE) },
+  { coins: coinFactsReader(env.TRADE_COIN_FACTS_SOURCE), headlines: headlinesReader(env.TRADE_HEADLINES_SOURCE) },
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({

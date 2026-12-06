@@ -3,6 +3,7 @@ import { edgeEnvSchema, internalServiceEnvSchema, loadEnv, s2sEnvSchema, service
 import { parseCustodyLayer, resolveOwnOrderBook } from '@intafaced/ledger-client';
 import { parseOwnerIntegerEnv } from './owner-int-env.js';
 import { COIN_FACTS_SOURCES } from './market-facts/coin-facts.js';
+import { HEADLINES_SOURCES } from './market-facts/headlines.js';
 
 // Both, and they are not alternatives. `edgeEnvSchema` authenticates the USER a
 // request claims to carry; `internalServiceEnvSchema` authenticates the SERVICE
@@ -503,6 +504,13 @@ const schema = serviceEnvSchema
        * CoinGecko's public API, which takes no key and no sign-up.
        */
       TRADE_COIN_FACTS_SOURCE: z.enum(COIN_FACTS_SOURCES).default(''),
+
+      /**
+       * Where the desk's asset panel reads its Recent headlines (`facts.headlines`, market-facts/headlines.ts). Blank
+       * refuses every read by name (`trade.headlines_source_unset`); `rss` reads two news sites' public RSS feeds, which
+       * take no key and no sign-up.
+       */
+      TRADE_HEADLINES_SOURCE: z.enum(HEADLINES_SOURCES).default(''),
 
       /**
        * OPTIONS SETTLEMENT FIXING CONFIG (trade.options / D7).
