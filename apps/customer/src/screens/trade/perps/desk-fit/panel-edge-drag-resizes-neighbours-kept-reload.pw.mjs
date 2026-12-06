@@ -19,13 +19,10 @@ const panelsOf = (frame) =>
 
 /**
  * The panels tile the room their layout spans: no two share a pixel, and every point of the room is inside a panel or on
- * the 1px border between two (a step of 4px, 1.5px of give for the border and rounding). The room is the window's: a panel
- * below the window (Trade's order ticket, issue 13830) is the last column's own second window, outside it.
+ * the 1px border between two (a step of 4px, 1.5px of give for the border and rounding).
  */
-function tiled(panels, windowHeight) {
-  const boxes = Object.entries(panels)
-    .map(([id, [x, y, width, height]]) => ({ id, x, y, width, height }))
-    .filter((b) => b.y < windowHeight);
+function tiled(panels) {
+  const boxes = Object.entries(panels).map(([id, [x, y, width, height]]) => ({ id, x, y, width, height }));
   const overlaps = [];
   for (const a of boxes)
     for (const b of boxes) {
@@ -59,7 +56,7 @@ test('desk at 1440x900: dragging the order column’s edge resizes the panels ei
     process.env.PERPS_FIT_SHOTS ? page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${name}-1440.png` }) : undefined;
   await expect.poll(async () => Object.keys(await panels()).length).toBeGreaterThan(1);
   const before = await panels();
-  expect(tiled(before, 900)).toEqual({ overlaps: [], gaps: [] });
+  expect(tiled(before)).toEqual({ overlaps: [], gaps: [] });
 
   // The order column's edge, dragged 120px towards the start with the pointer.
   const border = frame.getByRole('separator', { name: 'Resize the order column' });
@@ -92,7 +89,7 @@ test('desk at 1440x900: dragging the order column’s edge resizes the panels ei
   for (const grew of changed.after) expect(grew).toBeGreaterThan(0);
   expect(Math.abs(changed.before[0] + changed.after[0])).toBeLessThanOrEqual(2);
   expect(Math.abs(changed.after[0])).toBeGreaterThan(40);
-  expect(tiled(after, 900)).toEqual({ overlaps: [], gaps: [] });
+  expect(tiled(after)).toEqual({ overlaps: [], gaps: [] });
 
   // Kept: after a reload every panel has the size the drag left.
   await page.reload();

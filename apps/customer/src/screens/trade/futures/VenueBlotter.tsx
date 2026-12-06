@@ -117,6 +117,10 @@ function VenueCalculatorWithFees({
       venueName={venueName}
       builderFeeBps={builderFeeBps}
       crossAvailable={cross?.known ? cross.value : null}
+      reading={
+        (needRates && published.data === null && published.failure === null) ||
+        (account !== null && summary.data === null && summary.failure === null)
+      }
       test={test}
     />
   );

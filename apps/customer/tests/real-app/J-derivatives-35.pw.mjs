@@ -17,6 +17,7 @@ import {
 } from './venue.mjs';
 import { ledgerUntouched, ledgerView } from './venue-door.mjs';
 import { connectWhenAsked } from './dex.mjs';
+import { clearOfDayTurn, dayTurnWait, MINUTE } from './clock.mjs';
 
 // J-derivatives-35, "I set a daily loss limit that warns me or stops new trades, can't be loosened for 24 hours, and never
 // stops an exit", in the running app against the stack's TEST venue simulator. One test per step, titled
@@ -224,7 +225,11 @@ test(`${J} #2 sets a TEST limit of 100 USDC with "Warn me" and closes TEST trade
   page,
   stepPicture,
 }) => {
-  test.setTimeout(480_000);
+  // #2's losing trades and every read of today's loss through #6 (about 2 minutes on CI) must fall in one UTC day, as
+  // svc-trade counts it: start only when the day has this long left, or today's loss resets to zero under #3 to #6.
+  const sameDay = 15 * MINUTE;
+  test.setTimeout(480_000 + dayTurnWait(Date.now(), sameDay));
+  await clearOfDayTurn(page, sameDay);
   const { owner } = state();
   await openRules(page);
   await rules(page).getByRole('button', { name: 'Turn on', exact: true }).click();
