@@ -84,6 +84,23 @@
   color: var(--lit-text-3);
   font-size: 0.75rem;
 }
+/* Activity: a heading for each day, newest first, over that day's rows. */
+.pda-day-head {
+  position: sticky;
+  inset-block-start: 0;
+  margin: 0;
+  padding-block: 0.5rem 0.25rem;
+  padding-inline: 0.875rem;
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.pda-day-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .pda-tag {
   margin-inline-start: 0.5rem;
   padding-inline: 0.375rem;
@@ -117,6 +134,34 @@
   grid-column: 1;
   grid-row: 1;
   color: var(--lit-text-1);
+}
+
+/* The market: its words in the field's column, then a key with a search icon and the market, which opens the desk's
+   market search. */
+.pda-market {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.75rem;
+  font-size: 0.875rem;
+}
+.pda-market-words {
+  color: var(--lit-text-1);
+}
+.pda-market-key {
+  justify-content: flex-start;
+  gap: 0.5rem;
+  min-block-size: 2.2857rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--lit-line);
+  border-radius: 0.5rem;
+  font-weight: 400;
+}
+.pda-market-key svg {
+  flex: 0 0 auto;
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: var(--lit-text-2);
 }
 
 /* The trigger: its select in the control column, a small chevron at its end, over its box and clear of its words. */
@@ -171,9 +216,6 @@
   text-underline-offset: 0.2em;
   cursor: pointer;
 }
-.pda-mark:hover {
-  color: var(--lit-text-1);
-}
 
 /* The foot: a rule across the dialog, then its keys, 32 tall, lined up with the fields. */
 .pda-form .lo-alert-foot {
@@ -198,6 +240,10 @@
   /* Each field stacks, its words above its control, so the select takes the dialog's whole width. */
   .pda-form .lt-field {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .pda-market {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.125rem;
   }
   .pda-form .lt-field > select,
   .pda-form .lt-field::after {

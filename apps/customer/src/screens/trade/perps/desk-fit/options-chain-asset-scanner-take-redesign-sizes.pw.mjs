@@ -1,6 +1,6 @@
-import { node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { node, showPart, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
+import { LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 import { testChain } from '../../options/fixtures.ts';
 
 useDemoNode();
@@ -82,8 +82,8 @@ for (const { width, height } of [
     await page.route(/\/options\.policy(\?|$)/, (route) => route.fulfill({ json: { result: { data: OPTIONS_POLICY } } }));
     await page.route(/\/options\.catalogue(\?|$)/, (route) => route.fulfill({ json: { result: { data: OPTIONS_CATALOGUE } } }));
     await page.route(/\/api\/v1\/ohlcv\/TEST-BTC-/, (route) => route.fulfill({ json: [] }));
-    await page.goto('/trade/perps');
-    await connectDemoWallet(page, { signedIn: true });
+    await page.goto('/trade/futures');
+    await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     const shot = (name) =>
       process.env.PERPS_FIT_SHOTS ? page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${name}-${width}.png` }) : undefined;
@@ -117,6 +117,7 @@ for (const { width, height } of [
             background: s.backgroundColor,
             radius: s.borderTopLeftRadius,
             pad: s.paddingTop,
+            across: [s.paddingInlineStart, s.paddingInlineEnd],
             align: s.textAlign,
             cut: el.scrollWidth > el.clientWidth + 0.5,
             text1: colour('--lit-text-1'),
@@ -128,6 +129,7 @@ for (const { width, height } of [
     const look = async (where) => (await looks(where.first()))[0];
 
     await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
+    if (width < 1024) await showPart(page, 'Options');
     const chain = page.getByTestId('perps-option-chain');
     const contract = chain.locator('[data-symbol="TEST-BTC-25DEC26-60000-C"]');
     await expect(contract.getByRole('button', { name: /at 1,890 TEST$/ })).toBeVisible();
@@ -206,6 +208,7 @@ for (const { width, height } of [
     inPanel(await look(chain.getByLabel('Expiry')), 'expiry');
 
     await page.getByTestId('perps-layouts').getByRole('button', { name: 'Scanner', exact: true }).click();
+    if (width < 1024) await showPart(page, 'Markets');
     const asset = page.getByTestId('perps-asset');
     const scanner = page.getByTestId('perps-scanner');
     await expect(asset.locator('.scan-name')).toBeVisible();
@@ -225,6 +228,8 @@ for (const { width, height } of [
       ['400', false, true, false],
       ['400', false, true, false],
     ]);
+    // Each tab keeps the redesign's 16 on either side of its words (its spacing.04), a phone's too.
+    for (const one of assetTabs) expect(one.across, one.text).toEqual(['16px', '16px']);
     // The scan's title 21/400, its empty words 15, its chips 24 tall at 13/700: each whole inside the panel, a phone's too.
     await scanner.scrollIntoViewIfNeeded();
     await shot('redesign-scanner');

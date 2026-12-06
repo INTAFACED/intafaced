@@ -51,8 +51,9 @@ jobs:
       (github.event.action != 'edited' || github.event.changes.base)
     runs-on: ubuntu-24.04
     # Healthy run: a few minutes, under 10 with the test part; a shared-harness change sends up to 1.5 MB. A change that
-    # draws a Customer room also waits for CI's look gate on its head (up to 25 minutes, look-pictures.mjs).
-    timeout-minutes: 55
+    # draws a Customer room also waits for CI's look gate on its head (up to 25 minutes, look-pictures.mjs). A spent hourly
+    # API budget waits for its reset in the index and diff steps (up to 61 minutes, api-budget.mjs; intafaced #13395).
+    timeout-minutes: 116
     environment: ci-review
     env:
       APP_KEY_SET: ${{ secrets.INTAFACED_APP_KEY != '' }} # true or false only; the key itself is read by one step
@@ -101,6 +102,7 @@ jobs:
       - name: Index this head's tree
         id: index
         env:
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node tooling/ci/ci-review.mjs index "$RUNNER_TEMP/index"
       - name: Upload the tree index
@@ -129,6 +131,7 @@ jobs:
       # after picture (look-pictures.mjs, #9325), within the image caps; `actions: read` reads that run's jobs and artifacts.
       - name: Read the diff
         env:
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PROJECT_STATE_READ_TOKEN: ${{ steps.ps-token.outputs.token }}
         run: node tooling/ci/ci-review.mjs diff "$RUNNER_TEMP/review"
@@ -392,8 +395,9 @@ jobs:
     needs: review
     if: ${{ !cancelled() && needs.review.result != 'skipped' }}
     runs-on: ubuntu-24.04
-    # Up to 50 minutes waiting for the journeys run's pictures (step-pictures.mjs), then the read itself.
-    timeout-minutes: 75
+    # Up to 50 minutes waiting for the journeys run's pictures (step-pictures.mjs), held up to 61 more for a spent API
+    # budget's reset (project-state#4453), then the read itself.
+    timeout-minutes: 135
     environment: ci-review
     # The proof reader's model (project-state OWNER 282: proof readers run on Opus) at medium; switching it is this one line.
     env:

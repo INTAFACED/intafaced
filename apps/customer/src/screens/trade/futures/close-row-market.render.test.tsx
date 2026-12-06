@@ -7,16 +7,18 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
+import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import { flatFrame } from './flat-frame.test-util';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { ASOF, mockState, run, bestPrices, preview } = vi.hoisted(() => ({
+const { ASOF, mockState, run, bestPrices, preview, createProtection } = vi.hoisted(() => ({
   ASOF: '2026-12-01T00:00:00Z',
   mockState: { markets: [], positions: [] } as { markets: unknown[]; positions: unknown[] },
   run: vi.fn(),
   bestPrices: vi.fn(),
   preview: vi.fn(),
+  createProtection: vi.fn(),
 }));
 
 vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
@@ -52,12 +54,28 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
       reload: vi.fn(),
     }),
     useVenueActions: () => ({ run, resend: vi.fn() }),
-    useVenueApi: () => ({ preview, bestPrices }),
+    useVenueApi: () => ({ preview, bestPrices, createProtection }),
+    useWhenConnected: () => (call: () => unknown) => call(),
+    useExitSignerChoice: () => () => ({ signer: { role: 'owner', address: '0x1111111111111111111111111111111111111111' } }),
   };
 });
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
 vi.mock('../../../features/session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
-vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
+// A read the desk makes for itself stays loading; the Reverse dialog's own price and fee read (keyed by its reverse key) runs.
+vi.mock('../../../shared/resource', async (original) => {
+  const real = await original<typeof import('../../../shared/resource')>();
+  return {
+    ...real,
+    useResource: ((...args: Parameters<typeof real.useResource>) =>
+      args[1].includes(':reverse:')
+        ? real.useResource(...args)
+        : { resource: { status: 'loading' }, reload: vi.fn() }) as typeof real.useResource,
+  };
+});
+vi.mock('../../../data/venue-market-states', async (original) => ({
+  ...(await original<typeof import('../../../data/venue-market-states')>()),
+  useVenueTickers: () => ({ status: 'empty' }),
+}));
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
 vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
@@ -234,6 +252,9 @@ describe('a position close is sent only after its review is confirmed', () => {
     expect(line('worst-price').textContent).toContain('USDC');
     expect(line('venue-fee').textContent).toContain('0.018837 USDC');
     expect(line('builder-fee').textContent).toContain('0.006279 USDC');
+    // The review about closing a position holds no key named just "Close": Cancel shuts it, Confirm close sends.
+    const keys = [...(review.closest('dialog') ?? review).querySelectorAll('button')].map((b) => b.textContent?.trim());
+    expect(keys).toEqual(['Cancel', 'Confirm close']);
 
     // Confirm close pressed twice in the same moment: the reviewed order, sent once.
     run.mockResolvedValue({ kind: 'outcome', outcome: { definite: true, accepted: true }, reused: false, clientOrderId: null, nonce: 1 });
@@ -278,5 +299,114 @@ describe('a position close is sent only after its review is confirmed', () => {
       'The close was not sent: TEST close tolerance is blank',
     );
     expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Close key is off, with the reason beside it, unless the percent is a whole number from 1 to 100', () => {
+  const RANGE = 'Enter a whole number from 1 to 100.';
+  async function typed(value: string) {
+    root = createRoot(host);
+    const mounted = root;
+    act(() =>
+      mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />),
+    );
+    const close = host.querySelector<HTMLElement>(
+      '[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"] [data-testid="venue-close"]',
+    )!;
+    const box = close.querySelector('input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, value);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    return { close, box };
+  }
+
+  it.each(['0', '150', 'abc', '', '1.5', '-5', '1e1'])('"%s": the key is off and the box says why', async (value) => {
+    const { close, box } = await typed(value);
+    const key = close.querySelector('button')!;
+    expect(key.disabled).toBe(true);
+    expect(key.textContent?.trim()).toBe('Close');
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(box.getAttribute('aria-describedby')!)?.textContent).toBe(RANGE);
+  });
+
+  it.each(['1', '100'])('"%s": the key is on and opens the review', async (value) => {
+    const { close } = await typed(value);
+    const key = closeButton(close.parentElement!, `Close ${value}%`);
+    expect(key.disabled).toBe(false);
+    expect(close.textContent).not.toContain(RANGE);
+    await act(async () => {
+      key.click();
+    });
+    expect(preview).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('every open position offers Exit orders and Reverse, whichever contract the desk shows', () => {
+  const button = (scope: ParentNode, name: string) =>
+    [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name);
+  const type = (label: string, value: string) => {
+    const input = document.querySelector<HTMLInputElement>(`[data-testid="protect-dialog"] input[aria-label="${label}"]`)!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
+  beforeEach(async () => {
+    const venue = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
+    const long = venue.positions.find((p) => p.side === 'long');
+    if (!long) throw new Error('the recording holds no long after its fifth action');
+    mockState.markets = [BTC, { ...ETH, triggerSources: ['mark'] }];
+    mockState.positions = [
+      { ...long, symbol: 'BTC-PERP', side: 'short' },
+      { ...long, symbol: 'ETH-PERP', size: '0.053', markPrice: '3000' },
+    ];
+    createProtection.mockReset();
+    createProtection.mockResolvedValue({
+      ok: true,
+      data: {
+        restsOn: 'venue',
+        actionKey: 'protection:eth',
+        prepared: { venueClientOrderId: '0x01', nonce: 1 },
+        signed: true,
+        lastOutcome: { definite: true, accepted: true, order: { status: 'open' } },
+      },
+    });
+    root = createRoot(host);
+    const mounted = root;
+    act(() =>
+      mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />),
+    );
+  });
+
+  it('with the desk on BTC-PERP, a stop armed on the ETH-PERP row is for the ETH-PERP position', async () => {
+    for (const symbol of ['BTC-PERP', 'ETH-PERP']) {
+      const row = host.querySelector(`[data-testid="venue-positions"] tr[data-symbol="${symbol}"]`)!;
+      expect(button(row, `Exit orders ${symbol}`)?.disabled).toBe(false);
+      expect(button(row, `Reverse ${symbol}`)?.disabled).toBe(false);
+    }
+    await act(async () => button(host, 'Exit orders ETH-PERP')!.click());
+    const dialog = document.querySelector('[data-testid="protect-dialog"]')!;
+    await act(async () => button(dialog, 'Stop loss')!.click());
+    await act(async () => type('Trigger price', '2800'));
+    await act(async () => button(dialog, 'Arm exit order')!.click());
+    expect(createProtection).toHaveBeenCalledTimes(1);
+    expect(createProtection.mock.calls[0]![0]).toMatchObject({
+      symbol: 'ETH-PERP',
+      kind: 'stop_loss',
+      side: 'sell',
+      quantity: '0.053',
+      triggerPrice: '2800',
+    });
+    expect(dialog.querySelector('[data-testid="protection-outcome"]')).not.toBeNull();
+  });
+
+  it('Reverse on the ETH-PERP row closes the ETH-PERP position at a price on its own tick', async () => {
+    expect(button(host, 'Reverse ETH-PERP')?.disabled).toBe(false);
+    await act(async () => button(host, 'Reverse ETH-PERP')!.click());
+    // The dialog prices both orders before it can be signed: 0.5% under the 3000 mark, on ETH-PERP's own tick.
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="reverse-cost"]')?.textContent).toContain('2,985'));
+    const confirm = button(document, 'Sign the reverse')!;
+    await act(async () => confirm.click());
+    expect(run.mock.calls[0]![0]).toMatchObject({ symbol: 'ETH-PERP', side: 'sell', amount: '0.053', price: '2985', reduceOnly: true });
   });
 });

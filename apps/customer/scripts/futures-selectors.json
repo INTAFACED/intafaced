@@ -324,7 +324,14 @@
       ]
     },
     { "kind": "role", "role": "button", "name": "Breakeven XEXA-PERP", "from": ["apps/customer/tests/real-app/J-derivatives-32.pw.mjs"] },
+    { "kind": "role", "role": "button", "name": "Buy", "from": ["apps/customer/tests/real-app/J-derivatives-01-hl-orders-venue.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "Buy ${market().base}", "from": ["apps/customer/tests/real-app/J-derivatives-29.pw.mjs"] },
+    {
+      "kind": "role",
+      "role": "button",
+      "name": "Buy ${spot.baseAsset}",
+      "from": ["apps/customer/tests/real-app/J-derivatives-01-hl-orders-venue.pw.mjs"]
+    },
     { "kind": "role", "role": "button", "name": "Buy BTC", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
     {
       "kind": "role",
@@ -360,7 +367,7 @@
       "name": "Cancel ${named.length} orders",
       "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"]
     },
-    { "kind": "role", "role": "button", "name": "Cancel 1 orders", "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"] },
+    { "kind": "role", "role": "button", "name": "Cancel 1 order", "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "Cancel 2 orders", "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"] },
     {
       "kind": "role",
@@ -1188,6 +1195,12 @@
       "from": ["apps/customer/tests/real-app/J-derivatives-06-custodial.pw.mjs"]
     },
     { "kind": "role", "role": "gridcell", "from": ["apps/customer/tests/real-app/J-derivatives-06-custodial.pw.mjs"] },
+    {
+      "kind": "role",
+      "role": "group",
+      "name": "Buy or sell",
+      "from": ["apps/customer/tests/real-app/J-derivatives-01-hl-orders-venue.pw.mjs"]
+    },
     { "kind": "role", "role": "group", "name": "Margin mode", "from": ["apps/customer/tests/real-app/J-derivatives-01-custodial.pw.mjs"] },
     {
       "kind": "role",
@@ -1254,7 +1267,12 @@
     { "kind": "role", "role": "heading", "name": "Can’t read the venue", "from": ["apps/customer/tests/real-app/J-wallet-26.pw.mjs"] },
     { "kind": "role", "role": "heading", "name": "Collateral", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "role", "role": "heading", "name": "Connected", "from": ["apps/customer/tests/real-app/venue-wallet-room.mjs"] },
-    { "kind": "role", "role": "heading", "name": "Connection expired", "from": ["apps/customer/tests/real-app/venue-wallet-room.mjs"] },
+    {
+      "kind": "role",
+      "role": "heading",
+      "name": "Connection expired",
+      "from": ["apps/customer/tests/real-app/J-wallet-26.pw.mjs", "apps/customer/tests/real-app/venue-wallet-room.mjs"]
+    },
     {
       "kind": "role",
       "role": "heading",
@@ -1379,6 +1397,7 @@
       "role": "option",
       "name": "Limit",
       "from": [
+        "apps/customer/tests/real-app/J-derivatives-01-hl-orders-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-01-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs",
@@ -1548,7 +1567,11 @@
     {
       "kind": "role",
       "role": "tab",
-      "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs", "apps/customer/tests/real-app/J-derivatives-29.pw.mjs"]
+      "from": [
+        "apps/customer/tests/real-app/J-charts-desk-14.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-01-hl-orders-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-29.pw.mjs"
+      ]
     },
     { "kind": "role", "role": "tab", "name": "${tab}", "from": ["apps/customer/tests/real-app/J-derivatives-01-custodial.pw.mjs"] },
     { "kind": "role", "role": "tab", "name": "Calculator", "from": ["apps/customer/tests/real-app/J-derivatives-02-custodial.pw.mjs"] },
@@ -1605,6 +1628,7 @@
       "name": "Amount",
       "from": [
         "apps/customer/tests/real-app/J-charts-desk-14.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-01-hl-orders-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-29.pw.mjs",
         "project-state:tooling/beta/tester.mjs"
       ]
@@ -1731,6 +1755,7 @@
       "name": "Price",
       "from": [
         "apps/customer/tests/real-app/J-charts-desk-14.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-01-hl-orders-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
@@ -1933,8 +1958,13 @@
     {
       "kind": "testid",
       "name": "dk-form",
-      "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs", "apps/customer/tests/real-app/J-derivatives-29.pw.mjs"]
+      "from": [
+        "apps/customer/tests/real-app/J-charts-desk-14.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-01-hl-orders-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-29.pw.mjs"
+      ]
     },
+    { "kind": "testid", "name": "dk-order", "from": ["apps/customer/tests/real-app/J-derivatives-01-hl-orders-venue.pw.mjs"] },
     { "kind": "testid", "name": "entry-exits", "from": ["apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs"] },
     { "kind": "testid", "name": "equity-chart", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
     { "kind": "testid", "name": "equity-end-made", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
@@ -2093,6 +2123,7 @@
       "name": "pc-host",
       "from": ["apps/customer/tests/real-app/J-charts-desk-15.pw.mjs", "apps/customer/tests/real-app/J-derivatives-32.pw.mjs"]
     },
+    { "kind": "testid", "name": "perps-blotter-venues", "from": ["apps/customer/tests/real-app/J-derivatives-05.pw.mjs"] },
     { "kind": "testid", "name": "pm-figures", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "testid", "name": "pm-rule", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "testid", "name": "pm-verdict", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
@@ -2494,6 +2525,7 @@
       ]
     },
     { "kind": "testid", "name": "venue-home-market", "from": ["apps/customer/tests/real-app/J-derivatives-27.pw.mjs"] },
+    { "kind": "testid", "name": "venue-leverage-cap", "from": ["apps/customer/tests/real-app/J-derivatives-27.pw.mjs"] },
     {
       "kind": "testid",
       "name": "venue-leverage-current",

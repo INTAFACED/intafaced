@@ -27,7 +27,7 @@ export const JOURNEY_DIR = 'apps/customer/tests/real-app';
 
 // What a `// World:` line means is the harness's (world-line.mjs); this scan reads it from there, and the journeys never
 // import this scan.
-export { WORLD, declaredWorld, worldLine };
+export { WORLD, declaredWorld };
 
 // Subcommands that act on one named account only, so they change nothing another journey can see.
 const PER_ACCOUNT = {
@@ -107,7 +107,7 @@ export function directWorld(src) {
  * Top-level functions of a helper module and their bodies: `function f(`, `async function f(`, `const f = (...) =>`,
  * each exported or not, up to the next top-level declaration.
  */
-export function topLevelFunctions(src) {
+function topLevelFunctions(src) {
   const lines = src.split('\n');
   const starts = [];
   lines.forEach((line, i) => {

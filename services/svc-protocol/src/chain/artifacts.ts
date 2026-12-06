@@ -11,7 +11,7 @@ import type { Abi, Hex } from 'viem';
  * and the tests that check the TypeScript in this service against the Solidity
  * it claims to mirror.
  *
- * ── One caller IS on a request path now, and has to be ─────────────────────
+ * ── One caller IS on a request path now, and has to be
  *
  * This used to say "not on any request path": the service read chain state
  * through the hand-written ABI in `abi.ts`, nothing here was imported at boot,
@@ -63,6 +63,7 @@ export type ArtifactName =
   | 'LendingSameTxRoundTrip'
   | 'ReenteringBorrowToken'
   | 'PasskeyOwner'
+  | 'PqAccountFactory'
   | 'P256'
   | 'EntryPointGetUserOpHash'
   | 'SovereignNft'
@@ -134,9 +135,7 @@ export function loadArtifact(name: ArtifactName): ContractArtifact {
  * IS THE CODE AT THIS ADDRESS THIS ARTEFACT? — the check that is wrong if you
  * write the obvious version.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * `runtime === artifact.deployedBytecode` IS FALSE FOR A CORRECT DEPLOYMENT
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * Solidity `immutable` variables are not storage. The compiler emits ZERO
  * placeholders for them inside the runtime code and the constructor splices the

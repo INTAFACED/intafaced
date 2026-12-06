@@ -1,6 +1,8 @@
 import { Skeleton } from '@intafaced/ui/lit/templates';
 import { useMemo, useState, type ReactNode } from 'react';
 import { usePreferences } from '../../../shared/preferences';
+import type { VenueMode } from '../../../features/trade/use-venue-mode';
+import { VenueReconnecting } from '../../../features/trade/venue-loading';
 import { ChartLookContext, chartLookOf } from '../../charts/chart-look';
 import { DeskViewProvider } from '../futures/desk-view';
 import { DeskSettingsProvider, keptSettings, useDeskSettings } from './desk-settings';
@@ -13,6 +15,7 @@ import './perps.css';
 import './blotter.css';
 import './ticket.css';
 import './pnl.css';
+import './touch.css';
 
 /**
  * The new desk's outer shell, one for Futures (/trade/futures, /trade/perps) and Spot (/trade/spot/:pair with the venue
@@ -20,15 +23,17 @@ import './pnl.css';
  * they set; the desk's view (privacy mode masks balances; the perpetual order defaults and the
  * desk's sounds reach Futures alone); and the person's layouts for `list`, each desk naming only its own list, so opening Spot never writes Futures'
  * layouts. While `checking` or while the account's layouts are read, a skeleton that takes no order; `off`, when given, is
- * drawn at once in their place; else `children`, given the market the layouts open on.
+ * drawn at once in their place; while the venue status read retries, the skeleton says it is reconnecting; else `children`, given the market the layouts open on.
  */
 export function DeskShell({
   list,
+  venue,
   checking = false,
   off,
   children,
 }: {
   list: LayoutsList;
+  venue: VenueMode;
   checking?: boolean;
   off?: ReactNode;
   children: (opening: string | null) => ReactNode;
@@ -41,12 +46,13 @@ export function DeskShell({
   const orders = keptSettings(settings.record).orders?.perpetual ?? {};
   const [events] = useState(() => deskSounds());
   const look = useMemo(() => chartLookOf(kept ?? {}), [kept]);
-  const view = list === 'perps' ? { hideBalances, orders, perpDeskTicketBeforeCutover: true, events } : { hideBalances };
+  const view = list === 'perps' ? { hideBalances, orders, events } : { hideBalances };
   return (
     <div
       data-screen={list}
       data-palette="lime-a"
       data-lit-segmented="fold"
+      data-lit-react="layer"
       data-lit-down="dark"
       className="pd"
       data-accessible-colours={accessibleColours ? 'on' : undefined}
@@ -55,9 +61,12 @@ export function DeskShell({
         <ChartLookContext.Provider value={look}>
           <DeskViewProvider value={view}>
             {checking || (off === undefined && layouts.waiting) ? (
-              <div role="status" aria-busy="true">
-                <Skeleton shape="chart" />
-              </div>
+              <>
+                <div role="status" aria-busy="true">
+                  <Skeleton shape="chart" />
+                </div>
+                <VenueReconnecting mode={venue} />
+              </>
             ) : off !== undefined ? (
               off
             ) : (

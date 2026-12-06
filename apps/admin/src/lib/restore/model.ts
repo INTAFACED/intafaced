@@ -33,7 +33,7 @@ export const DISAGREE_WORDS: Readonly<Record<string, string>> = {
 };
 
 /** What each typed refusal means to an operator. No raw code is shown without a sentence. */
-export const REFUSAL_WORDS: Readonly<Record<string, string>> = {
+const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   'ops.restore_archive_unconfigured': 'No joint-restore archive is configured, so nothing can be started or recorded.',
   'ops.restore_archive_unprobed':
     'An archive is configured but it could not be read, or did not answer with a backup list, so no backup is listed.',

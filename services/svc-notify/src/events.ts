@@ -60,15 +60,10 @@ import type { Severity } from './store.js';
 
 /** A paper strategy fill under a fill alert (AL-alerts-01). */
 export const QUANT_FILL_KIND = 'quant.fill';
-import {
-  NOTIFY_EVENT_CONSUMERS,
-  SKIPPED_NOTIFY_SUBJECTS,
-  notifyEventConsumerCount,
-  notifyEventDurableNames,
-} from './event-wiring-matrix.js';
+import { notifyEventConsumerCount } from './event-wiring-matrix.js';
 
 /** Class B matrix — re-exported so production graph reaches the pin (reachability gate). */
-export { NOTIFY_EVENT_CONSUMERS, SKIPPED_NOTIFY_SUBJECTS, notifyEventConsumerCount, notifyEventDurableNames };
+export { notifyEventConsumerCount };
 
 /**
  * EVENT WIRING — fan-out.

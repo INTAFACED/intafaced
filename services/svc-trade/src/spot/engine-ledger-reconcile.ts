@@ -6,7 +6,7 @@
  * (destructive cancel probe, no schedule). Stranded money stayed silent
  * unless a human POSTed.
  *
- * ── What this does ──────────────────────────────────────────────────────────
+ * ── What this does
  *
  * 1. Load open/pending rows from `trade.orders`.
  * 2. Read each order's real ledger hold (`holdAccountOf`) — never the
@@ -24,7 +24,7 @@
  *    engine `GET /markets`. Symmetric diff is log/alert only — never invents
  *    a listing, never deletes a market, never moves value.
  *
- * ── What this deliberately does NOT do ──────────────────────────────────────
+ * ── What this deliberately does NOT do
  *
  * - Call `reconcileOrder` (operator single-order tool: engine-miss refunds
  *   only when `trade.fills` prove empty; unknown is fail-closed, hold stays).
@@ -40,6 +40,7 @@ import { formatAmount, parseAmount, type Amount, type LedgerClient, POST_IN_FLIG
 import { holdAccountOf } from './buyback-order.js';
 import type { CounterpartOrder, EngineMarketList, ReconcileFinding, ReconcileReport } from './matching-client.js';
 import type { OrderStatus } from './types.js';
+import { spotOrderMove } from './order-status.js';
 
 /** Wire state for matching — three values, not trade's six-status enum. */
 export function mapOrderStatusToCounterpartState(status: OrderStatus): CounterpartOrder['state'] {
@@ -306,7 +307,7 @@ export async function runEngineLedgerReconcileTick(deps: EngineLedgerReconcileTi
       ? []
       : await deps.sql<{ id: string }[]>`
     UPDATE trade.orders
-       SET status = 'recovery_required',
+       SET status = ${spotOrderMove('recovery_needed', ['pending', 'open'])},
            recovery_reason = 'RECONCILIATION_REQUIRED',
            reconciliation_key = 'trade.order.reconcile:' || id::text || ':RECONCILIATION_REQUIRED',
            updated_at = now()

@@ -7,7 +7,7 @@ import {
   venueTickerRow,
   type VenueMarketState,
 } from './venue-market-states';
-import { everyMarket, listedCount, pickSource, venueSpotMarkets } from './market-catalogue';
+import { everyMarket, listedCount, openSpot, pickSource, venueSpotMarkets } from './market-catalogue';
 import { modesFrom, type MarketMode } from '../features/public/status';
 import type { Loadable, MarketRow } from './types';
 
@@ -73,6 +73,9 @@ describe('venueMarketRow', () => {
   it('trades only an open market with no delisting set, keyed by the venue symbol', () => {
     const row = venueMarketRow(market());
     expect(row).toMatchObject({ symbol: 'BTC-USDC', base: 'BTC', quote: 'USDC', orderable: true, listing: 'open', delistsAt: null });
+  });
+  it("marks the row as the venue's, so it opens its spot desk and never the coin page (intafaced issue 13380)", () => {
+    expect(venueMarketRow(market()).venue).toBe(true);
   });
   it('names an upcoming listing and a dated delisting, and neither trades', () => {
     expect(venueMarketRow(market({}, { open: false }))).toMatchObject({ orderable: false, listing: 'upcoming' });
@@ -306,6 +309,36 @@ describe('one count and one list of what can be bought', () => {
     // Where the venue door is off, our own book's markets stand and nothing is offered from the venue.
     const own = pickSource({ status: 'refused', code: 'trade.user_venue_off' }, empty, { status: 'empty' }, { status: 'empty' });
     expect(venueSpotMarkets(own)).toEqual([]);
+  });
+});
+
+describe('openSpot: what the Screener’s Spot view screens (intafaced issue 13383)', () => {
+  const read = (rows: VenueMarketState[]) => ({
+    status: 'ready' as const,
+    asOf: Date.parse(OPENS),
+    data: { venueId: 'v', asOf: OPENS, value: { venue: { id: 'v', displayName: 'TEST venue' }, markets: rows, test: true } },
+  });
+  const ownRow: MarketRow = venueMarketRow(market({ symbol: 'BTC-USDT', quoteAsset: 'USDT' }));
+  const own: Loadable<MarketRow[]> = { status: 'ready', data: [ownRow], asOf: 1 };
+  const prices = { status: 'empty' as const };
+
+  it('lists every open venue spot market while the venue door is on, never our own book’s, and no perpetual', () => {
+    const venue = read([
+      market({ symbol: 'PURR-USDC', baseAsset: 'PURR' }),
+      market({ symbol: 'SOON-USDC', baseAsset: 'SOON' }, { open: false }),
+      market({ symbol: 'BTC-PERP', kind: 'perpetual', quoteAsset: 'USDC' }),
+    ]);
+    const spot = openSpot(pickSource(venue, own, { status: 'empty' }, prices));
+    expect(spot.markets.status === 'ready' ? spot.markets.data.map((m) => m.symbol) : spot.markets).toEqual(['PURR-USDC']);
+  });
+  it('is empty where the venue lists no open spot market', () => {
+    const venue = read([market({ symbol: 'SOON-USDC', baseAsset: 'SOON' }, { open: false })]);
+    expect(openSpot(pickSource(venue, own, { status: 'empty' }, prices)).markets).toEqual({ status: 'empty' });
+  });
+  it('keeps our own book’s markets and prices where the door is off', () => {
+    const tickers = { status: 'ready' as const, asOf: 1, data: {} };
+    const spot = openSpot(pickSource({ status: 'refused', code: 'trade.user_venue_off' }, own, tickers, prices));
+    expect(spot).toEqual({ markets: own, tickers });
   });
 });
 

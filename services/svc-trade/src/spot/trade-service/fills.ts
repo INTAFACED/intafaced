@@ -29,6 +29,7 @@ import {
   type AuthAttribution,
 } from '../auth-attribution.js';
 import { TradeError, type Market, type OrderRecord } from '../types.js';
+import { startSpotOrder } from '../order-status.js';
 import { BUYBACK_HOUSE_MAKER, BUYBACK_INVALID, buybackAttribution, isBuybackUser } from '../buyback-order.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 import { isCloseWait, keepEngineLeft, stampBooked } from './fill-booking.js';
@@ -36,7 +37,6 @@ import { isCloseWait, keepEngineLeft, stampBooked } from './fill-booking.js';
 /** `TradeService` as the functions here that publish see it: they publish on its `@intafaced/events` bus. */
 type PublishingService = TradeServiceInternal & { readonly bus: EventBus };
 
-// ── Applying what the engine said ─────────────────────────────────────────
 export async function applySubmitResult(
   svc: TradeServiceInternal,
   market: Market,
@@ -269,7 +269,7 @@ export async function ocoExecutionSettled(
 /**
  * Write one leg of a fill, and decide what a collision MEANS before absorbing it.
  *
- * ── The gap this closes ──────────────────────────────────────────────────
+ * ── The gap this closes
  *
  * `trade.fills` carries TWO unique keys: `fills_pkey` on `id`, and
  * `fills_market_sequence_role_idx` on `(market_id, sequence, liquidity)`. The
@@ -279,7 +279,7 @@ export async function ocoExecutionSettled(
  * caller as a 500 with a Postgres string in it, and to CI as an intermittent
  * CX-8 failure that a re-run makes disappear.
  *
- * ── Why this is not just a wider ON CONFLICT ─────────────────────────────
+ * ── Why this is not just a wider ON CONFLICT
  *
  * Widening to `ON CONFLICT DO NOTHING` would make the symptom vanish, and
  * that is exactly why it is wrong. The two ways to reach this collision want
@@ -500,7 +500,6 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
       'trade.order_not_found',
     );
   }
-  // ── Token buyback taker path (J-dex-protocol-17) ────────────────────────
   // Routed by the order row's identity, before the house MM path: a buyback that crossed a house MM ask must be
   // refused, never settled as a customer taker against the MM pots.
   if (isBuybackUser(taker.userId) || (maker != null && isBuybackUser(maker.userId))) {
@@ -514,7 +513,6 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
     );
   }
 
-  // ── House MM maker path (trade.mm-bot) ──────────────────────────────────
   // Route by identity, not "order row missing". A prior partial fill inserts a
   // stub trade.orders row; the next match must still use marketMakerMakerFill
   // (MM pot holds), never user tradeFill against HOUSE_MM_USER_UUID.
@@ -553,7 +551,7 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
         hold_asset, hold_amount, fee_discount_bps, seeded, session_id, api_key_id
       ) VALUES (
         ${fill.makerOrderId}, ${HOUSE_MM_USER_UUID}, ${market.id}, ${makerSide}, ${'limit'},
-        ${formatAmount(price)}::numeric, ${formatAmount(qty)}::numeric, ${'open'}, ${'PO'},
+        ${formatAmount(price)}::numeric, ${formatAmount(qty)}::numeric, ${startSpotOrder('house_maker')}, ${'PO'},
         ${makerHoldAsset}, ${formatAmount(makerHoldAmount)}::numeric, ${0}, ${true},
         ${mmAttribution.sessionId}, ${mmAttribution.apiKeyId}
       )
@@ -822,8 +820,6 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
     attribution: leg.role === 'maker' ? makerAttribution : takerAttribution,
   });
 
-  // ── 4b · A FEE PAID IN THE TOKEN ──────────────────────────────────────────
-  //
   // Before the fill rows and `tradeFill` (fee-ifc.ts): a leg whose order chose the token is charged it and written, or
   // written with why it stays in the received asset. A taker whose fee pays this fill's maker rebate keeps it there.
   const decided: IfcLegDecision[] = [];
@@ -877,8 +873,6 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
     await svc.notePartialIfOpen(leg.order.id, formatAmount(qty), formatAmount(price), `fill:${fill.sequence}:${leg.role}`);
   }
 
-  // ── 5 · THE FILL ────────────────────────────────────────────────────────
-  //
   // The six-entry atomic fill. Both sides' holds are drawn down and both
   // sides' fees land in `houseFees('trade', …)` in one transaction, so there
   // is no interleaving in which one side has paid and the other has not.
@@ -886,8 +880,6 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
   await svc.ledger.postRecipe(withFillCallAttribution({ recipe: 'tradeFill', input: fillCall }, makerAttribution, takerAttribution));
   await stampBooked(svc.sql, market.id, fill.sequence);
 
-  // ── 5b · THE MAKER REBATE ───────────────────────────────────────────────
-  //
   // Its own post, right after the fill whose taker fee pays it; the ledger checks it against that posted fill. A crash
   // between the two leaves the rebate unpaid and nothing held: a redelivery re-runs this method, the fill key returns
   // the first post and this key pays the rebate once.

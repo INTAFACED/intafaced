@@ -23,8 +23,13 @@ const BLOCKS = [
   // the markets panel's head: its title is for screen readers only, so the view switch is what it draws
   ['markets view', '.bf-markets-view', '.hm-markets > .lt-panel-head .lit-segmented'],
   // the rail's sections, each one's visible title and its loading bars (the frame draws no words, so a title is a bar)
+  // the centre's sections under the markets (open positions and orders, recent activity), drawn as the rail's are
+  ['centre section', '.bf-centre > .hm-rail-sec', '[data-testid="home-centre"] > .hm-rail-sec', true],
+  ['centre bar', '.bf-centre .lt-ghost-item', '[data-testid="home-centre"] .lt-ghost-item', true],
   ['side section', '.bf-side > .hm-rail-sec', '[data-testid="home-side"] > .hm-rail-sec', true],
-  ['side head', '.bf-side-head', '[data-testid="home-side"] > .hm-rail-sec h2:not([data-sr-only])', true],
+  ['side head', '.bf-side .bf-side-head', '[data-testid="home-side"] > .hm-rail-sec h2:not([data-sr-only])', true],
+  ['centre head', '.bf-centre .bf-side-head', '[data-testid="home-centre"] > .hm-rail-sec h2:not([data-sr-only])', true],
+  ['markets', '.hm-markets', '.hm-markets'],
   ['side bar', '.bf-side .lt-ghost-item', '[data-testid="home-side"] .lt-ghost-item', true],
 ];
 

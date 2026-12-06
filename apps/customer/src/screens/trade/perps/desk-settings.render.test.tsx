@@ -35,7 +35,7 @@ function draw(status: 'ready' | 'signed-out' = 'ready') {
     root.render(
       <div data-palette="lime-a" className="pd" ref={layer}>
         <DeskSettingsProvider value={record(status)}>
-          <DeskSettingsKey container={layer} />
+          <DeskSettingsKey container={layer} keyMarket="BTC-PERP" />
         </DeskSettingsProvider>
       </div>,
     ),
@@ -121,7 +121,7 @@ describe('the perp desk’s settings menu', () => {
       ['Jump to layout', 'Option or Alt 1–8'],
       ['New layout', 'Option or Alt N'],
       ['Switch panel', 'Shift ↑ ↓ ← →'],
-      ['Search', '/'],
+      ['Search', '/ Ctrl or ⌘ K'],
       ['Open Settings', ','],
       ['Open or close these shortcuts', 'Ctrl or ⌘ /'],
       ['Close a menu or dialog', 'Esc'],
@@ -139,7 +139,7 @@ describe('the perp desk’s settings menu', () => {
       'Buy limit at the ask: ShiftB',
       'Sell limit at the bid: ShiftS',
       'Edit the size: ShiftQ',
-      'Hold to flatten everything, as the Flatten button: F',
+      'Hold to close and cancel open on BTC-PERP: the chart, ladder or asset panel in use, else the desk’s market: F',
     ]);
     act(() => testId('perps-shortcuts-tab-chart')!.click());
     expect(titles()).toEqual(['Drawings', 'Full chart']);
@@ -154,6 +154,42 @@ describe('the perp desk’s settings menu', () => {
     ]);
     act(() => q<HTMLButtonElement>('[aria-label="Close keyboard shortcuts"]')!.click());
     expect(testId('perps-shortcuts')).toBeNull();
+  });
+
+  it('Up, Down, Home and End move between the shortcuts’ groups, and only the chosen group is a Tab stop', () => {
+    draw();
+    openMenu();
+    act(() => testId('perps-menu-shortcuts')!.click());
+    const tabs = () => [...testId('perps-shortcuts')!.querySelectorAll<HTMLElement>('[role="tab"]')];
+    const press = (key: string, held: KeyboardEventInit = {}) =>
+      act(
+        () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...held })),
+      );
+    /** The group's place in the list, once it is the one selected, focused and in the Tab order. */
+    const chosen = () => {
+      const at = tabs().findIndex((tab) => tab === document.activeElement);
+      expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(tabs().map((_, i) => String(i === at)));
+      expect(tabs().map((tab) => tab.tabIndex)).toEqual(tabs().map((_, i) => (i === at ? 0 : -1)));
+      return tabs()[at]?.textContent;
+    };
+    act(() => tabs()[0]!.focus());
+    expect(chosen()).toBe('General');
+    press('ArrowDown');
+    expect(chosen()).toBe('Trading');
+    press('ArrowUp');
+    expect(chosen()).toBe('General');
+    press('End');
+    expect(chosen()).toBe('Chart');
+    press('ArrowDown');
+    expect(chosen()).toBe('General');
+    press('ArrowUp');
+    expect(chosen()).toBe('Chart');
+    press('Home');
+    expect(chosen()).toBe('General');
+    // With Shift or Alt the arrows are the desk's own keys.
+    press('ArrowDown', { shiftKey: true });
+    press('ArrowRight', { altKey: true });
+    expect(chosen()).toBe('General');
   });
 
   it('Ctrl or ⌘ with / opens the shortcuts and closes them again', () => {
@@ -204,7 +240,7 @@ describe('the settings dialog', () => {
     expect(dialog.querySelector('h2')!.textContent).toBe('Settings');
     const nav = dialog.querySelector('nav')!;
     expect(nav.getAttribute('aria-label')).toBe('Settings pages');
-    expect(nav.textContent).toBe('AppDisplayOrdersDaily loss limitChartDisplayPriceDataTrading');
+    expect(nav.textContent).toBe('AppDisplayOrdersDaily loss limitChartDisplayPriceDataTradingAll settingsReset settings');
     expect(testId('perps-settings-tab-display')!.getAttribute('aria-current')).toBe('page');
     expect(testId('perps-settings-display')).not.toBeNull();
     act(() => testId('perps-settings-tab-orders')!.click());
@@ -251,6 +287,13 @@ describe('the settings dialog', () => {
     await act(async () => undefined);
     expect(held.orders).toEqual({ perpetual: { timeInForce: 'IOC' }, spot: { timeInForce: 'ALO' } });
     draw();
+    const spotUnit = testId('perps-settings-unit-spot')!;
+    expect(listed(spotUnit)).toEqual(['Base asset', 'Dollars (quote currency)']);
+    choose(spotUnit, 'quote');
+    await act(async () => undefined);
+    expect(held.orders?.spot).toEqual({ timeInForce: 'ALO', sizeUnit: 'quote' });
+    draw();
+    expect(testId('perps-settings-unit-spot')!.dataset.value).toBe('quote');
     act(() => testId('perps-settings-orders-reset')!.click());
     await act(async () => undefined);
     expect(held).toEqual({ chart: { mode: 'line' } });
@@ -304,11 +347,11 @@ describe('the settings dialog’s Chart pages', () => {
 
   afterEach(() => localStorage.clear());
 
-  it('lists App and Chart, the chart’s four pages under it', () => {
+  it('lists App and Chart, the chart’s four pages under it, then Reset settings', () => {
     draw();
     openSettings();
     const nav = q('nav')!;
-    expect([...nav.querySelectorAll('.lo-nav-head')].map((h) => h.textContent)).toEqual(['App', 'Chart']);
+    expect([...nav.querySelectorAll('.lo-nav-head')].map((h) => h.textContent)).toEqual(['App', 'Chart', 'All settings']);
     expect([...nav.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
       'Display',
       'Orders',
@@ -317,6 +360,7 @@ describe('the settings dialog’s Chart pages', () => {
       'Price',
       'Data',
       'Trading',
+      'Reset settings',
     ]);
   });
 
@@ -504,7 +548,7 @@ describe('the settings dialog’s Chart pages', () => {
     pick('candleBody');
     pick('candleBorder');
     pick('candleWick');
-    expect(held.chart).toMatchObject({ candleBody: false, candleBorder: true, candleWick: false });
+    expect(held.chart).toMatchObject({ candleBody: false, candleBorder: false, candleWick: false });
     held = { chart: { ...held.chart, gridLines: false } };
     draw();
     expect(testId<HTMLFieldSetElement>('perps-settings-chart-gridMode')!.disabled).toBe(true);
@@ -521,7 +565,8 @@ describe('the settings dialog’s Chart pages', () => {
     expect(box('studyLastLine').disabled).toBe(true);
     act(() => sw('studyMarkers').click());
     draw();
-    expect(box('studyLastLabel').checked, 'the switch alone draws the label').toBe(true);
+    expect(box('studyLastLabel').checked, 'the switch alone draws no label: it starts off, as in the redesign (#13058)').toBe(false);
+    expect(box('compareName').checked, 'a compared market starts without its name on the label (#13058)').toBe(false);
     pick('studyLastLine');
     expect(held.chart).toMatchObject({ studyMarkers: true, studyLastLine: true });
     expect(sw('countdown').getAttribute('aria-checked')).toBe('false');
@@ -530,7 +575,7 @@ describe('the settings dialog’s Chart pages', () => {
     act(() => sw('mainMarkers').click());
     draw();
     expect(held.chart?.mainMarkers).toBe(false);
-    expect(sw('countdown').disabled).toBe(true);
+    expect(sw('countdown').disabled, 'the countdown is its own setting (#13058)').toBe(false);
     expect(box('mainPriceLine').disabled).toBe(true);
   });
 
@@ -549,7 +594,22 @@ describe('the settings dialog’s Chart pages', () => {
     expect(held.chart).toMatchObject({ stackLabels: false, openPositions: false, openOrders: false });
     draw();
     expect(box('orderKinds-market').disabled).toBe(true);
-    expect(testId<HTMLFieldSetElement>('perps-settings-chart-pnlUnit')!.disabled).toBe(true);
+    expect(testId<HTMLFieldSetElement>('perps-settings-chart-pnlUnit')!.disabled, 'always selectable (#13058)').toBe(false);
+    act(() => testId('perps-settings-chart-trading-reset')!.click());
+    expect(held.chart).toEqual({ gridLines: false });
+  });
+
+  it('Trading: option orders on the underlying are on by default; off is written to the account, Reset turns them back on', () => {
+    held = { chart: { gridLines: false } };
+    draw();
+    openChart('trading');
+    expect(sw('optionOrders').getAttribute('aria-checked')).toBe('true');
+    expect(document.body.textContent).toContain('Include option orders on underlying');
+    expect(document.body.textContent).not.toContain('There are no options here');
+    act(() => sw('optionOrders').click());
+    expect(held.chart).toEqual({ gridLines: false, optionOrders: false });
+    draw();
+    expect(sw('optionOrders').getAttribute('aria-checked')).toBe('false');
     act(() => testId('perps-settings-chart-trading-reset')!.click());
     expect(held.chart).toEqual({ gridLines: false });
   });
@@ -558,5 +618,68 @@ describe('the settings dialog’s Chart pages', () => {
     draw('signed-out');
     openChart('display');
     expect(testId('perps-settings-chart-signed-out')!.textContent).toBe('Sign in to keep chart settings with your account.');
+  });
+});
+
+describe('Reset settings (#13832)', () => {
+  const changed: DeskSettingsValue = {
+    orders: { perpetual: { timeInForce: 'ALO', sizeUnit: 'quote' }, option: { timeInForce: 'IOC' } },
+    chart: { gridLines: false, mode: 'line', compare: { 'BTC-PERP': ['ETH-PERP'] } },
+  };
+  const changeView = () =>
+    savePreferences({ hideBalances: true, accessibleColours: true, soundLoading: true, soundTrading: true, deskKeys: false });
+  const view = () => {
+    const { hideBalances, accessibleColours, soundLoading, soundTrading, deskKeys } = currentPreferences();
+    return { hideBalances, accessibleColours, soundLoading, soundTrading, deskKeys };
+  };
+
+  it('is a page of the settings that asks first: Cancel goes back to the page it was opened from and changes nothing', () => {
+    held = structuredClone(changed);
+    changeView();
+    draw();
+    openSettings();
+    act(() => testId('perps-settings-tab-orders')!.click());
+    const tab = testId<HTMLButtonElement>('perps-settings-tab-reset');
+    expect(tab?.textContent).toBe('Reset settings');
+    act(() => tab!.click());
+    const page = testId('perps-settings-reset')!;
+    expect(page.textContent).toContain('Reset settings?');
+    expect(page.textContent).toContain('daily loss limit');
+    act(() => testId<HTMLButtonElement>('perps-settings-reset-cancel')!.click());
+    expect(testId('perps-settings-reset')).toBeNull();
+    expect(testId('perps-settings-orders')).not.toBeNull();
+    expect(change).not.toHaveBeenCalled();
+    expect(held).toEqual(changed);
+    expect(view()).toEqual({ hideBalances: true, accessibleColours: true, soundLoading: true, soundTrading: true, deskKeys: false });
+  });
+
+  it('confirmed, puts Display, Orders and the chart’s settings back to their defaults in one write, keeping the chart’s comparisons', async () => {
+    held = structuredClone(changed);
+    changeView();
+    draw();
+    openSettings();
+    act(() => testId<HTMLButtonElement>('perps-settings-tab-reset')!.click());
+    await act(async () => testId<HTMLButtonElement>('perps-settings-reset-confirm')!.click());
+    expect(change).toHaveBeenCalledTimes(1);
+    expect(held.orders).toBeUndefined();
+    expect(held.chart?.gridLines).toBe(true);
+    expect(held.chart?.mode).toBeUndefined();
+    expect(held.chart?.compare).toEqual({ 'BTC-PERP': ['ETH-PERP'] });
+    expect(view()).toEqual({ hideBalances: false, accessibleColours: false, soundLoading: false, soundTrading: false, deskKeys: true });
+    expect(testId('perps-settings-reset')).toBeNull();
+    expect(testId('perps-settings-display')).not.toBeNull();
+  });
+
+  it('says so when the write is refused, and stays on its page', async () => {
+    held = structuredClone(changed);
+    change.mockResolvedValueOnce({ ok: false, code: 'preferences.conflict' });
+    changeView();
+    draw();
+    openSettings();
+    act(() => testId<HTMLButtonElement>('perps-settings-tab-reset')!.click());
+    await act(async () => testId<HTMLButtonElement>('perps-settings-reset-confirm')!.click());
+    expect(testId('perps-settings-reset-problem')?.textContent).toBe('Not saved: preferences.conflict. Your last saved choice stands.');
+    expect(testId('perps-settings-reset')).not.toBeNull();
+    expect(view()).toEqual({ hideBalances: true, accessibleColours: true, soundLoading: true, soundTrading: true, deskKeys: false });
   });
 });

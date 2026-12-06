@@ -29,9 +29,16 @@
   inline-size: 1rem;
   block-size: 1rem;
 }
-/* The panel's body already keeps the side gutters. */
+/* The panel's body already keeps the side gutters; the title switch is 28px high. */
 .pdm .watchlist-title {
+  block-size: 2rem;
   margin-inline: 0;
+}
+
+/* The tabs under the head: All, Favourites, Gainers and Losers, one line, the shown one pressed. */
+.pdm-tabs {
+  align-self: flex-start;
+  margin-block-end: 0.25rem;
 }
 
 /* The switcher's list, under the head, in place. */
@@ -82,9 +89,6 @@
 .pdm-table .lt-table tbody tr {
   block-size: 2.8571rem;
   cursor: pointer;
-}
-.pdm-table .lt-table tbody tr:hover {
-  background: var(--lit-header-tint);
 }
 .pdm-table .lt-table tbody tr[data-selected] {
   background: var(--lit-solid-bg-raised);
@@ -259,13 +263,13 @@
   }
 }
 
-/* "+ Add" at the foot, a 41px row. */
+/* "+ Add" at the foot, a 40px row. */
 .pdm > .pdm-add {
   display: flex;
   align-self: flex-start;
   align-items: center;
   gap: 0.5rem;
-  min-block-size: 2.93rem;
+  min-block-size: 2.8571rem;
 }
 
 /* The market search: a 320px panel on the kit's popover (its surface, hairline and shadow), under the head and over the

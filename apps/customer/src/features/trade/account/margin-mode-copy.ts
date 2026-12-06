@@ -21,7 +21,7 @@ export const marginModeCopy = defineCopy('trade.margin-mode', {
   tierLine: 'From {from} USDC: maintenance rate {rate} of notional, up to {leverage}× leverage',
   reading: 'Reading from {venue} which markets the switch sets…',
   readFailed: 'Refused: {venue} didn’t answer which markets the switch sets ({detail}). Nothing was signed. The account stays {mode}.',
-  readTimedOut: 'no answer within {seconds} seconds',
+  readTimedOut: { one: 'no answer within {count} second', other: 'no answer within {count} seconds' },
   noCrossMarket: 'Refused: {venue} offers cross on none of its markets. Nothing was signed. The account stays {mode}.',
   setsLine: 'Your wallet signs one {venue} action for each market it offers in cross, at your own leverage there (1× where you have none):',
   targetLine: '{symbol} to cross at {leverage}× leverage',

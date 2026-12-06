@@ -31,7 +31,7 @@
  * The key rooms are shot a second time with the venue on, as the beta runs it (`venue /trade`, `venue signed-out /`;
  * venueTargets): answered by the demo world `pnpm shots` draws on (apps/customer/tests/demo-world/page.mjs), at the
  * recording's time, with the seeded trader's TEST wallet; their shots are `shots/venue-<room>/`. The perp desk is shot
- * once more as a new tester opens it, signed in with no wallet (`venue new-tester /trade/perps`, NEW_TESTER_ROOMS).
+ * once more as a new tester opens it, signed in with no wallet (`venue new-tester /trade/futures`, NEW_TESTER_ROOMS).
  *
  * The founder console (apps/admin) is shot too, signed in as a TEST founder against a stand-in Edge (admin.mjs), at a
  * phone and a computer with no variants. Rooms whose calls have no
@@ -62,6 +62,9 @@ import { crop, decodePng, encodePng } from './png.mjs';
 import * as policy from './policy.mjs';
 import { revertParent } from './revert.mjs';
 import * as gpu from './gpu-budget.mjs';
+import { KIT_CONFIG, judgeKit, measureKit, offKitSection } from './kit-set.mjs';
+
+export { KIT_CONFIG, judgeKit, measureKit, offKit, offKitSection } from './kit-set.mjs';
 import { sweepRoutes } from '../../../apps/customer/tests/real-app/routes.mjs';
 import * as world from '../../../apps/customer/tests/real-app/look-fixtures.mjs';
 import { fixtureAnswer as answerAt } from './fixture-answer.mjs';
@@ -149,7 +152,7 @@ export const roomName = policy.roomName;
  * tester sees there (the account panel's next step, and on a phone the order of the stack around it), so a change to it
  * (#13111) reached no picture and the CI review never saw it.
  */
-export const NEW_TESTER_ROOMS = ['/trade/perps'];
+export const NEW_TESTER_ROOMS = ['/trade/futures'];
 
 /**
  * The key rooms again on the demo world (apps/customer/tests/demo-world), with the venue on as the beta runs it: the
@@ -726,7 +729,7 @@ async function check(context, origin, target, vpName, opts) {
     ),
   );
   await prepare(page, target);
-  const row = { target: target.name, viewport: vpName, findings: {}, notes: [] };
+  const row = { target: target.name, viewport: vpName, findings: {}, notes: [], ...(target.customer ? { customer: true } : {}) };
   const add = (kind, items) => items.length && (row.findings[kind] = items);
   try {
     await page.goto(origin + target.path, { waitUntil: 'domcontentloaded', timeout: 30_000 });
@@ -735,7 +738,7 @@ async function check(context, origin, target, vpName, opts) {
     if (target.admin && target.path !== '/login' && new URL(page.url()).pathname === '/login')
       add('signin', ['landed on /login: the console refused the TEST founder session (admin.mjs seals it as founder-session.ts)']);
     row.lit = await page.evaluate(() => !!document.querySelector('[data-look="lit"], [data-moment][data-jurisdiction]'));
-    await page.addStyleTag({ content: FREEZE_CSS });
+    const freeze = await page.addStyleTag({ content: FREEZE_CSS });
     // A lazy room shows its loader first; measure what it settles on, or keep the shot of the loader and judge nothing.
     if (!(await roomLoaded(page, row))) {
       const shotPath = join(opts.out, 'shots', target.room, `${vpName}.png`);
@@ -798,6 +801,16 @@ async function check(context, origin, target, vpName, opts) {
     add('targets', m.small.slice(0, 20));
 
     add('font', await fontFindings(page, m));
+
+    // One design system (kit-set.mjs, #13834): a Customer page drawn off the desk's kit, kind by kind. Its durations are
+    // read with the freeze off for that one measurement.
+    if (target.customer) {
+      await freeze.evaluate((el) => (el.disabled = true));
+      const kit = judgeKit(await page.evaluate(measureKit, KIT_CONFIG));
+      await freeze.evaluate((el) => (el.disabled = false));
+      Object.assign(row.findings, kit.findings);
+      if (kit.note) row.notes.push(kit.note);
+    }
 
     // focus not obscured
     const focus = [];
@@ -1173,6 +1186,7 @@ function report(rows, opts) {
     `Not checked yet: rooms with no fixture in apps/customer/tests/real-app/look-fixtures.mjs show their refuse state.`,
     '',
     ...focusDebt(rows, litTargets),
+    ...offKitSection(rows),
     '## Every page',
     '',
     '| Page | Viewport | Findings | Notes |',
@@ -1844,10 +1858,10 @@ async function selfTest() {
     'the key rooms run again venue-on, each named and placed as its own room',
   );
   eq(
-    venueTargets(['/trade/perps'], 'http://127.0.0.1:1/demo-node').map((t) => [t.name, t.room, t.venue.node !== null, t.venue.wallet]),
+    venueTargets(['/trade/futures'], 'http://127.0.0.1:1/demo-node').map((t) => [t.name, t.room, t.venue.node !== null, t.venue.wallet]),
     [
-      ['venue /trade/perps', 'venue-trade-perps', true, true],
-      ['venue new-tester /trade/perps', 'venue-new-tester-trade-perps', false, false],
+      ['venue /trade/futures', 'venue-trade-futures', true, true],
+      ['venue new-tester /trade/futures', 'venue-new-tester-trade-futures', false, false],
     ],
     'the signed-in desk is drawn as the seeded trader and as a new tester with no wallet',
   );

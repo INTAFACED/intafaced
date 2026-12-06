@@ -5,7 +5,7 @@
  * "Not logged on" and no FIX order reaches matching. The founder console reads the adapter's own status through
  * svc-edge, signed with the dedicated read key both sides get from this stack's secrets.
  */
-export const FIX_TEST_SESSIONS = Object.freeze({
+const FIX_TEST_SESSIONS = Object.freeze({
   orderEntry: { sender: 'INTAFACED-TEST', target: 'TEST-CLIENT' },
   dropCopy: { sender: 'INTAFACED-TEST-DC', target: 'TEST-CLIENT-DC' },
   // LOCAL TEST: the TEST counterparty's orders would submit as this labelled account. No account by this id holds funds.
