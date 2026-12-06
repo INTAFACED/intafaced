@@ -36,7 +36,17 @@ export interface OutsideOptionQuote {
   readonly volume: string | null;
   /** The market's own delta, signed. */
   readonly delta: string | null;
-  readonly source: { readonly name: string; readonly instrument: string; readonly url: string; readonly at: string };
+  /**
+   * Who quoted it, the instrument, and `at`, the market's own time for the snapshot. `stale` is true when the latest read
+   * failed and this is the last good quote standing in: the chain and the ticket then say how old it is.
+   */
+  readonly source: {
+    readonly name: string;
+    readonly instrument: string;
+    readonly url: string;
+    readonly at: string;
+    readonly stale: boolean;
+  };
 }
 
 export type OutsideQuoteRead =
@@ -164,7 +174,7 @@ export function deribitQuotes({
         openInterest: unsigned(t.open_interest),
         volume: unsigned(t.stats?.volume),
         delta: t.greeks?.delta ? clampDecimals(t.greeks.delta, 5) : null,
-        source: { name: 'Deribit', instrument, url: 'https://www.deribit.com/', at },
+        source: { name: 'Deribit', instrument, url: 'https://www.deribit.com/', at, stale: false },
       },
     };
   };
@@ -181,7 +191,7 @@ export function deribitQuotes({
         .then((read) => {
           // An unread answer is not kept: the next reader asks again.
           if (read.kind !== 'unread') kept.set(instrument, { at: now(), read });
-          else if (held && now() - held.at < QUOTE_STALE_MS) return held.read;
+          else if (held && now() - held.at < QUOTE_STALE_MS) return standIn(held.read);
           return read;
         })
         .finally(() => reading.delete(instrument));
@@ -189,6 +199,11 @@ export function deribitQuotes({
       return next;
     },
   };
+}
+
+/** The last good read, standing in for one that failed: a quote says it is stale, so its age is shown with it. */
+function standIn(read: OutsideQuoteRead): OutsideQuoteRead {
+  return read.kind === 'quoted' ? { kind: 'quoted', quote: { ...read.quote, source: { ...read.quote.source, stale: true } } } : read;
 }
 
 /** A scaled amount as dollars and cents, half up. */
