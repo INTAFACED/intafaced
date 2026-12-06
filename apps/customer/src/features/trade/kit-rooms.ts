@@ -1,5 +1,5 @@
 /**
- * The trade rooms drawn wholly on the desk's kit (#13988): `app/LegacyRoom.tsx` renders them straight into the app's
+ * The trade rooms drawn wholly on the desk's kit: `app/LegacyRoom.tsx` renders them straight into the app's
  * `main`, with no older wrapper (`.legacy-room`) around them. Every other trade address `TradeRoutes` answers keeps the
  * wrapper until its own room is moved onto the kit; a room moved there is added here, beside its branch in TradeRoutes.
  * `path` is the old route path, with or without its query.

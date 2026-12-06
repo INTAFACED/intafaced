@@ -170,7 +170,7 @@ export function OrderHistoryRoom({ path }: { path: string }) {
             <SelectField
               label={t('filterSize')}
               value={String(params.size)}
-              onChange={(size) => setParams({ ...params, size: Number(size) })}
+              onChange={(picked) => setParams({ ...params, size: PAGE_SIZES.find((size) => String(size) === picked) ?? params.size })}
               options={PAGE_SIZES.map(String)}
             />
             {filtering ? <Button onClick={() => setParams({ ...NO_PARAMS, size: params.size })}>{t('filterClear')}</Button> : null}
