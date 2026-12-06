@@ -139,6 +139,10 @@ describe('a settings row (issue 13335)', () => {
     expect(block).toMatch(/> input\[type='checkbox'\]:checked::before/);
     // A row's select is never capped below its chosen words (the CI review's clipped "Green for up, red for dow").
     expect(block).not.toMatch(/> select \{[^}]*max-inline-size: \d/);
+    // The rule putting a select at the row's end must not outweigh the phone rule (a class inside one :is() did).
+    expect(block).toMatch(/\.lt-field\[data-layout='row'\] > :is\(select, input\),\n/);
+    expect(block).not.toMatch(/:is\([^)]*select[^)]*\.[a-z]/);
+    expect(block).toMatch(/\.lt-field\[data-layout='row'\] ~ \.lt-field\[data-layout='row'\] \{/);
     expect(block).toMatch(/@container room \(max-width: 599px\) \{\s*\.lt-field\[data-layout='row'\] > select \{[^}]*inline-size: 100%/);
     expect(block).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|\bpx\b/i);
     expect(block).not.toMatch(/\b(left|right|top|bottom)\s*:/);

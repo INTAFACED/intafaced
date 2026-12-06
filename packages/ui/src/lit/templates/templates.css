@@ -2910,7 +2910,10 @@ button.lt-tab:focus-visible {
 .lt-field[data-layout='row'] > small {
   margin-block-start: var(--if-space-1);
 }
-.lt-field[data-layout='row'] > :is(select, input, .lit-segmented) {
+/* Kept apart so the select's rule weighs no more than the phone rule below: in one :is() with a class, the class lifts
+   the select's weight above that rule and it never applies (issue 13335's second review). */
+.lt-field[data-layout='row'] > :is(select, input),
+.lt-field[data-layout='row'] > .lit-segmented {
   grid-column: 2;
   grid-row: 1 / span 2;
   justify-self: end;
@@ -2930,7 +2933,8 @@ button.lt-tab:focus-visible {
     margin-block-start: var(--if-space-1);
   }
 }
-.lt-field[data-layout='row'] + .lt-field[data-layout='row'] {
+/* Any later row, not only the next sibling: a status line between two rows (the language save's) keeps the hairline. */
+.lt-field[data-layout='row'] ~ .lt-field[data-layout='row'] {
   border-block-start: 1px solid var(--lit-line);
 }
 
