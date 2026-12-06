@@ -31,6 +31,8 @@ export interface Feature {
   status: FeatureStatus;
   /** Shown in the dev ribbon, so it names the cause in plain words. */
   reason: string;
+  /** What a blocked room waits for, in a customer's words, shown above the room; a row without it shows nothing there. */
+  waitsFor?: string;
   unlock: string;
   /** The tab the feature belongs to (`tabHome` gives that tab's landing page). */
   tab: FeatureTab;
@@ -134,6 +136,7 @@ export const features: readonly Feature[] = [
     status: 'blocked',
     reason: 'Custody withdrawal is not connected',
     unlock: 'custody contract',
+    waitsFor: 'custody withdrawals to be connected',
     tab: 'money',
   },
   {
@@ -164,6 +167,7 @@ export const features: readonly Feature[] = [
     status: 'blocked',
     reason: 'Contracts or flags not live',
     unlock: 'per contract',
+    waitsFor: 'published settlement rules for live option orders',
     tab: 'trade',
   },
   {
@@ -174,6 +178,7 @@ export const features: readonly Feature[] = [
     reason:
       'The leader fee share and the list of countries where copy trading is allowed are not approved, so the service refuses every new follow',
     unlock: 'Approval of the leader fee share and of the country list',
+    waitsFor: 'approval of the leader fee share and of the countries where copy trading is allowed',
     tab: 'trade',
   },
   {
@@ -194,6 +199,7 @@ export const features: readonly Feature[] = [
     status: 'blocked',
     reason: 'Not a first-release customer path',
     unlock: 'per contract',
+    waitsFor: 'a later release: scheduled execution and the quote desk are not part of the first one',
     tab: 'trade',
   },
   {
@@ -478,22 +484,9 @@ export const features: readonly Feature[] = [
       '2026-11-24, Real-app journeys run 11600 (J-agents-08 #1 to #7) and run 11739 (J-agents-21 #1 to #19 passed on the real stack with proof v2 FAITHFUL and SHOWN pictures).',
   },
   {
-    id: 'more-rooms',
-    label: 'Academy, Agents extras, Quant, Launch, Market, Prediction, Token, Blueprint, Campaigns',
+    id: 'quant',
+    label: 'Algo dev',
     paths: [
-      '/academy',
-      '/academy/learning',
-      '/academy/certificates',
-      '/academy/rooms',
-      '/academy/videos',
-      '/academy/programmes',
-      '/academy/progress',
-      '/academy/learning/course/:slug',
-      '/academy/learning/course/:slug/assignment/:itemId',
-      '/academy/:slug',
-      '/agents/team',
-      '/agents/approvals',
-      '/agents/runs/:runId',
       '/quant',
       '/quant/sandbox',
       '/quant/strategies',
@@ -511,6 +504,30 @@ export const features: readonly Feature[] = [
       '/quant/editor',
       '/quant/tester',
       '/quant/optimise',
+    ],
+    status: 'blocked',
+    reason: 'Not a first-release customer path, or service/data not ready',
+    unlock: 'per feature',
+    waitsFor: 'a later release: algo trading is not part of the first one',
+    tab: 'more',
+  },
+  {
+    id: 'more-rooms',
+    label: 'Academy, Agents extras, Launch, Market, Prediction, Token, Blueprint, Campaigns',
+    paths: [
+      '/academy',
+      '/academy/learning',
+      '/academy/certificates',
+      '/academy/rooms',
+      '/academy/videos',
+      '/academy/programmes',
+      '/academy/progress',
+      '/academy/learning/course/:slug',
+      '/academy/learning/course/:slug/assignment/:itemId',
+      '/academy/:slug',
+      '/agents/team',
+      '/agents/approvals',
+      '/agents/runs/:runId',
       '/launch',
       '/market',
       '/market/mine',
@@ -760,6 +777,10 @@ export function betaOffFeatureFor(path: string, access = betaAccess()): Feature 
       (feature.status === 'blocked' || (feature.needs !== undefined && !access[feature.needs])) &&
       feature.paths.some((pattern) => patternMatches(pattern, path)),
   );
+}
+export function blockedFeatureFor(path: string): Feature | undefined {
+  if (features.some((feature) => feature.status === 'live' && feature.paths.includes(path))) return undefined;
+  return features.find((feature) => feature.status === 'blocked' && feature.paths.some((pattern) => patternMatches(pattern, path)));
 }
 /**
  * In the beta's build only, whether the beta leaves `path` out: a room not yet in Volt, switched off, or not the account's.

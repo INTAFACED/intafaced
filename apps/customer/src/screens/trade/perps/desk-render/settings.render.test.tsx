@@ -30,7 +30,10 @@ describe('/trade/perps, its settings on the desk', () => {
     expect(cell('size')).toBe(HIDDEN_MASK);
     expect(cell('entry')).toBe(HIDDEN_MASK);
     expect(cell('liquidation')).toBe(HIDDEN_MASK);
-    expect(cell('mark')).toBe('60000');
+    // Nor is the exact figure on hover while they are masked.
+    expect(host.querySelector('[data-testid="venue-positions"] td[data-cell="entry"] [title]')).toBeNull();
+    expect(host.querySelector('[data-testid="venue-positions"] td[data-cell="liquidation"] [title]')).toBeNull();
+    expect(cell('mark')).toBe('60,000.0');
   });
 
   // The Order column's venue balances and the ladder's account day P&L are balances and profit or loss too.

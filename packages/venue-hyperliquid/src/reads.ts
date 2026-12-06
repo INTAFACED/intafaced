@@ -37,6 +37,7 @@ import {
   type VenueCandle,
   type VenueCandleInterval,
   type VenuePrint,
+  type VenuePriceSample,
   type VenueFundingRow,
   type VenueFeeStatus,
   type VenueFeeTier,
@@ -93,6 +94,15 @@ const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
  * its next block after the time, and its history follows its own answer by a moment.
  */
 const SCHEDULED_CANCEL_SETTLE_MS = 5_000;
+
+/**
+ * The venue publishes a perpetual's mark (`markPx`) and oracle (`oraclePx`) only as they are now, in its asset contexts,
+ * and no history of either. The adapter keeps what it read, one sample a coin in each `PRICE_SAMPLE_GAP_MS` (the newest
+ * read in it), the newest `PRICE_SAMPLES_KEPT` of them (4 hours: the chart's 240 one-minute bars), so a mark chart reaches back to when this adapter first read the
+ * market, never further and never filled in.
+ */
+const PRICE_SAMPLE_GAP_MS = 60_000;
+const PRICE_SAMPLES_KEPT = 240;
 
 /** The venue's `userAbstraction` answers, as our account modes. */
 /** The `portfolio` read's perp-account series for each range. */
@@ -162,6 +172,9 @@ const NO_ACCOUNT = '0x0000000000000000000000000000000000000000';
  * A new `UserVenue` read goes here, never in `venue.ts`.
  */
 export abstract class HyperliquidReads extends HyperliquidCore {
+  /** Each perpetual coin's mark and oracle as this adapter read them from the venue (`keepPrices`). */
+  private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
+
   protected constructor(options: HyperliquidTestnetOptions) {
     super(options);
   }
@@ -260,7 +273,12 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         if (!u || typeof u !== 'object' || Array.isArray(u) || typeof u.name !== 'string') return;
         if (!ctx || typeof ctx !== 'object' || Array.isArray(ctx) || typeof ctx.markPx !== 'string') return;
         const mark = this.figure(() => amt(ctx.markPx, 'markPx'), `mark for ${u.name}`);
-        if (mark !== undefined) marks.set(u.name, mark);
+        if (mark !== undefined) {
+          marks.set(u.name, mark);
+          const oracle =
+            typeof ctx.oraclePx === 'string' ? this.figure(() => amt(ctx.oraclePx, 'oraclePx'), `oracle for ${u.name}`) : undefined;
+          this.keepPrices(u.name, mark, oracle);
+        }
         if (dexIndex !== 0 || typeof ctx.openInterest !== 'string') return;
         const open = this.figure(() => amt(ctx.openInterest, 'openInterest'), `open interest for ${u.name}`);
         if (open !== undefined) openInterests.set(u.name, open);
@@ -521,11 +539,56 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         };
         const price: VenuePerpetualPrice = { symbol: m.symbol, markPrice: amt(ctx.markPx, 'markPx') };
         for (const [key, value] of Object.entries(published)) if (value !== undefined) Object.assign(price, { [key]: value });
+        this.keepPrices(coin, price.markPrice, published.indexPrice);
         list.push(price);
       });
     }
     list.sort((a, b) => a.symbol.localeCompare(b.symbol));
     return this.asOf(list);
+  }
+
+  /**
+   * `UserVenue.priceHistory`: the perpetual's mark (`markPx`) or index (the venue's oracle, `oraclePx`) as the venue
+   * published them since `since`, oldest first. The venue publishes no history of either, so the series is what this
+   * adapter read from its asset contexts while running (`keepPrices`), read once more now; an oracle the venue does not
+   * publish for the market answers `known: false` with that reason. `not_offered` for a spot market, `unknown_market`
+   * for a symbol it does not list.
+   */
+  async priceHistory(
+    symbol: string,
+    kind: 'mark' | 'index',
+    since: Date,
+  ): Promise<AsOf<{ known: true; value: readonly VenuePriceSample[] } | { known: false; reason: string }>> {
+    const m = await this.market(symbol);
+    if (m.kind !== 'perpetual') throw refusal(this.venue.id, 'not_offered', `${symbol} is cash spot: it has no ${kind} price`);
+    const now = (await this.perpetualPrices()).value.find((p) => p.symbol === m.symbol);
+    const samples = this.priceSamples.get(m.coin)?.[kind] ?? [];
+    if (kind === 'index' && now?.indexPrice === undefined && samples.length === 0)
+      return this.asOf({ known: false, reason: `${this.venue.displayName} publishes no index for ${m.symbol}` });
+    return this.asOf({ known: true, value: samples.filter((x) => x.sampledAt.getTime() >= since.getTime()) });
+  }
+
+  /** Keeps a perpetual's mark and oracle as read now: one sample a `PRICE_SAMPLE_GAP_MS`, the newest `PRICE_SAMPLES_KEPT`. */
+  private keepPrices(coin: string, mark: Amount, index: Amount | undefined): void {
+    let kept = this.priceSamples.get(coin);
+    if (!kept) {
+      kept = { mark: [], index: [] };
+      this.priceSamples.set(coin, kept);
+    }
+    const at = this.clock();
+    const keep = (list: VenuePriceSample[], price: Amount | undefined) => {
+      if (price === undefined) return;
+      const last = list.at(-1);
+      // One sample a minute, the newest read in it: the chart's last bar closes on the mark the desk shows now.
+      if (last && Math.floor(last.sampledAt.getTime() / PRICE_SAMPLE_GAP_MS) === Math.floor(at.getTime() / PRICE_SAMPLE_GAP_MS)) {
+        list[list.length - 1] = { sampledAt: at, price };
+        return;
+      }
+      list.push({ sampledAt: at, price });
+      if (list.length > PRICE_SAMPLES_KEPT) list.shift();
+    };
+    keep(kept.mark, mark);
+    keep(kept.index, index);
   }
 
   /**

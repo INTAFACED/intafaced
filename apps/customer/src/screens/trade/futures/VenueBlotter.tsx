@@ -41,6 +41,7 @@ import {
   keepsDraft,
   ReadBack,
   useVenueApi,
+  partialEnd,
   word,
   type ActionResult,
   type RunAction,
@@ -206,6 +207,7 @@ export function Blotter({
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const narrowed = usePanelMarket();
   const positions = onMarket(account.positions.data, narrowed?.symbol);
+  const shownOrders = onMarket(account.openOrders.data, narrowed?.symbol);
   const v = venueCopy.useCopy().t;
   const headKeys = usePanelKeys();
   const venuesKey = desk.allVenues ? (
@@ -274,7 +276,7 @@ export function Blotter({
       ) : tab === 'orders' ? (
         <>
           <OrdersTable
-            orders={onMarket(account.openOrders.data, narrowed?.symbol)}
+            orders={shownOrders}
             test={status.test}
             hidden={hideBalances}
             tagOf={tagOf}
@@ -318,7 +320,7 @@ export function Blotter({
             run={run}
             spotOnly={false}
             labelOf={tagOf}
-            selected={open.filter((o) => o.venueClientOrderId && selected.has(o.venueClientOrderId))}
+            selected={(shownOrders?.value ?? []).filter((o) => o.venueClientOrderId && selected.has(o.venueClientOrderId))}
             onDone={() => {
               setSelected(new Set());
               account.reload();
@@ -478,14 +480,14 @@ function PositionsTable({
       key: 'mark',
       label: t('Mark'),
       align: 'end',
-      cell: (row) => row.markPrice,
+      cell: (row) => <MarketPrice value={row.markPrice} tick={tickOf(row.symbol)} />,
       cellMarks: () => ({ 'data-cell': 'mark' }),
     },
     {
       key: 'entry',
       label: t('Average price'),
       align: 'end',
-      cell: (row) => shown(row.entryPrice),
+      cell: (row) => <MarketPrice value={row.entryPrice} tick={tickOf(row.symbol)} hide={shown} />,
       cellMarks: () => ({ 'data-cell': 'entry' }),
     },
     {
@@ -521,7 +523,9 @@ function PositionsTable({
       key: 'liquidation',
       label: t('Liquidation price'),
       align: 'end',
-      cell: (row) => <Known value={row.liquidationPrice} render={shown} />,
+      cell: (row) => (
+        <Known value={row.liquidationPrice} render={(value) => <MarketPrice value={value} tick={tickOf(row.symbol)} hide={shown} />} />
+      ),
       cellMarks: () => ({ 'data-cell': 'liquidation' }),
     },
     { key: 'keys', label: '', cell: keysOf, cellMarks: () => ({ 'data-cell': 'keys' }) },
@@ -578,6 +582,16 @@ function PositionsTable({
       ) : null}
     </div>
   );
+}
+
+/**
+ * A price on a position's row at its market's own digits, the venue's exact figure on hover (J-derivatives-01 #9). `hide`
+ * is privacy mode's mask: while it masks, the exact figure is not on hover either.
+ */
+function MarketPrice({ value, tick, hide }: { value: string; tick: string | null; hide?: (text: string) => string }) {
+  const text = fmtPrice(value, tick);
+  const seen = hide ? hide(text) : text;
+  return <span title={seen === text ? value : undefined}>{seen}</span>;
 }
 
 /** The last trade the venue publishes for a contract; a dash where it publishes none (a perpetual's ticker has no last print). */
@@ -980,7 +994,10 @@ export function RecentOrders({
           {
             key: 'status',
             label: v('Status'),
-            cell: (r) => word(v, 'status', r.order.status),
+            cell: (r) => {
+              const part = partialEnd(r.order);
+              return part ? v('Status part filled', { unfilled: shown(displayAmount(part.unfilled)) }) : word(v, 'status', r.order.status);
+            },
             cellMarks: (r) => ({ 'data-cell': 'status', 'data-status': r.order.status }),
           },
           {
