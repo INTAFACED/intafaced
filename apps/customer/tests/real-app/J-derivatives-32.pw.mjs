@@ -580,6 +580,24 @@ async function onVenueThatMovesNone(s) {
   await old.context().close();
   wallet = await openVenueDesk(page, s.account, DESK, s.walletKey);
   await expect(page.getByTestId('venue-contract-strip').getByRole('heading')).toContainText(LONG, { timeout: 20_000 });
+  // The lines as the venue holds them since #5 and #2: the stop at breakeven, the target where #3 let it go.
+  await scaleHolds([s.breakeven, s.dragged]);
+}
+
+/** Waits until the chart's price scale takes in every price in `prices`: a fresh page draws its lines as it settles. */
+async function scaleHolds(prices) {
+  await expect
+    .poll(
+      async () => {
+        const o = overlay();
+        if ((await o.count()) === 0) return false;
+        const hi = Number(await o.getAttribute('data-price-top'));
+        const lo = Number(await o.getAttribute('data-price-bottom'));
+        return prices.every((p) => Number(p) >= lo && Number(p) <= hi);
+      },
+      { message: `the chart's price scale takes in ${prices.join(', ')}`, timeout: 20_000 },
+    )
+    .toBe(true);
 }
 
 test(`${J} #3 lets go of the target line on a venue that moves no stop or target in place: the venue holds one take-profit at the new price, never two and never none, and the line and the top strip show the new figures`, async ({
@@ -596,7 +614,7 @@ test(`${J} #3 lets go of the target line on a venue that moves no stop or target
   await expect(line('target')).toBeEnabled({ timeout: 20_000 });
   const writes = doorWrites();
   const asked = signatures();
-  const letGo = await holdAt('target', '115.5');
+  const letGo = await holdAt('target', '108.5');
   const to = await line('target').getAttribute('data-price');
   await letGo();
   // The new take profit placed first, then the old one cancelled: each signed by the person.
