@@ -115,6 +115,17 @@ export function useAccountRecord<T extends JsonValue>(options: AccountRecordKind
     [api, userId, namespace, schema, stored, adopt, empty, requestId],
   );
 
-  // `reload` reads the record again: a second view of it in the same page (another chart's menu) sees what the first wrote.
-  return { record, change, reload };
+  // `refresh` reads the record again in the background: a second view of it in the same page (another chart's menu) sees
+  // what the first wrote. What is shown and held stays until a newer version arrives, so a write meanwhile still works.
+  const person = useRef(userId);
+  person.current = userId;
+  const refresh = useCallback(async () => {
+    const asked = userId;
+    if (!asked || !held.current) return;
+    const result = await read();
+    if (person.current !== asked || !result.ok || !result.data) return;
+    if (!held.current || result.data.version > held.current.version) adopt(result.data.version, result.data.value);
+  }, [userId, read, adopt]);
+
+  return { record, change, refresh };
 }

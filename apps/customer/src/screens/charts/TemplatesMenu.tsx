@@ -20,7 +20,7 @@ export function TemplatesMenu({
   onApply: (template: ChartTemplate) => void;
 }) {
   const { t } = templatesCopy.useCopy();
-  const { record, change, reload } = useChartTemplates();
+  const { record, change, refresh } = useChartTemplates();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<SaveForm | null>(null);
   const [busy, setBusy] = useState(false);
@@ -59,7 +59,7 @@ export function TemplatesMenu({
         onOpenChange={(next) => {
           setOpen(next);
           // Read again on opening: another chart on the page may have saved a template since this one read them.
-          if (next) reload();
+          if (next) void refresh();
           if (next) setSavedName(null);
           if (!next) setForm(null);
         }}
