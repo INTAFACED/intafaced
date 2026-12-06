@@ -62,6 +62,8 @@ const METHOD_KEYS = {
   card: 'method_card',
   wallet_pay: 'method_wallet_pay',
 } as const;
+/** The rail's name in words: the person never reads the id `rail.card` or `rail.bank`. */
+const RAIL_KEYS = { 'rail.bank': 'rail_bank', 'rail.card': 'rail_card' } as const;
 
 /**
  * The exact text the person signs with their wallet to have a purchase delivered to it: svc-bank's
@@ -80,7 +82,7 @@ function amountOk(value: string) {
   return decimalSchema.safeParse(value.trim()).success && parseAmount(value.trim()) > 0n;
 }
 
-function Method({ row, chosen, onChoose }: { row: AddMoneyOption; chosen: boolean; onChoose: () => void }) {
+export function Method({ row, chosen, onChoose }: { row: AddMoneyOption; chosen: boolean; onChoose: () => void }) {
   const { t } = addMoneyCopy.useCopy();
   const quote = row.quote;
   // The partner's ramp gave no fee: the fee and the pay amount are "not known", never 0, and the way to pay is not offered.
@@ -121,7 +123,9 @@ function Method({ row, chosen, onChoose }: { row: AddMoneyOption; chosen: boolea
       )}
       {row.blocker && (
         <small className="lt-muted" data-code={row.blocker}>
-          {withCode(feeUnknown ? t('feeNotKnown') : t('railOff', { rail: row.rail }), row.blocker, (code) => t('reference', { code }))}
+          {withCode(feeUnknown ? t('feeNotKnown') : t('railOff', { rail: t(RAIL_KEYS[row.rail]) }), row.blocker, (code) =>
+            t('reference', { code }),
+          )}
         </small>
       )}
     </div>
@@ -153,16 +157,20 @@ function Answer({ outcome }: { outcome: AddMoneyRequest | Refusal }) {
   );
 }
 
-function Outcome({ request }: { request: AddMoneyRequest }) {
+export function Outcome({ request }: { request: AddMoneyRequest }) {
   const { t } = addMoneyCopy.useCopy();
   if (request.status === 'refused') {
     const expired = request.refusalCode === EXPIRED;
     return (
       <Refused
         title={expired ? t('expiredTitle') : t('refusedTitle')}
-        body={expired ? t('expiredBody') : t('refusedBody', { rail: request.rail })}
+        body={expired ? t('expiredBody') : t('refusedBody', { rail: t(RAIL_KEYS[request.rail]) })}
         code={request.refusalCode}
-        reference={shownCode(request.refusalCode) ? `${request.rail} · ${t('reference', { code: request.refusalCode! })}` : request.rail}
+        reference={
+          shownCode(request.refusalCode)
+            ? `${t(METHOD_KEYS[request.method])} · ${t('reference', { code: request.refusalCode! })}`
+            : t(METHOD_KEYS[request.method])
+        }
       />
     );
   }
@@ -350,7 +358,7 @@ function StatusWord({ request }: { request: AddMoneyRequest }) {
   if (request.status === 'pending') return <>{t('status_pending')}</>;
   if (request.status === 'opened') return <>{t('status_opened')}</>;
   if (request.status === 'opening') return <>{t('status_opening')}</>;
-  return <>{request.refusalCode === EXPIRED ? t('status_expired') : t('status_refused', { rail: request.rail })}</>;
+  return <>{request.refusalCode === EXPIRED ? t('status_expired') : t('status_refused', { rail: t(RAIL_KEYS[request.rail]) })}</>;
 }
 
 function Requests() {
