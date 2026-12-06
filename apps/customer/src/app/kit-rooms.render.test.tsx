@@ -90,7 +90,7 @@ describe('Business banking renders outside the older wrapper', () => {
   });
 
   it('a room not yet on the kit keeps the older wrapper', async () => {
-    const room = await open('/bank/statements');
+    const room = await open('/bank/ramps');
     expect(room.closest('.legacy-room')).not.toBeNull();
   });
 });
