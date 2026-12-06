@@ -242,6 +242,11 @@
   font-weight: 600;
   cursor: pointer;
 }
+:where(.pd) .lo-reset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5714rem;
+}
 :where(.pd) .lo-select-wrap {
   position: relative;
   display: inline-flex;

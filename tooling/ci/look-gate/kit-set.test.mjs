@@ -107,6 +107,27 @@ test('a font, type size, radius, row height, duration or easing outside the desk
   assert.deepEqual((await kitOn('<span class="lt-tag" style="font-size: 9px; border-radius: 3px">Kit</span>')).findings, {});
 });
 
+test('a scope that maps an old name, an empty spacer row and text at size 0 are no findings (#13834 first run)', { skip }, async () => {
+  const kit = await kitOn(
+    '<div class="scope"><p>Mapped</p><p class="uses">Uses</p></div><table><tr style="height: 1px"><td></td></tr></table><p style="font-size: 0">x</p><p style="--alias: var(--if-fg)">Inline alias</p>',
+    '.scope { --ink: var(--if-fg); --edge: var(--color-ink) } .uses { color: var(--if-fg-2) }',
+  );
+  assert.deepEqual(kit.findings, { 'kit-token': ['reads --if-fg-2'] });
+});
+
+test(
+  'an old name read through a shorthand is a finding, in a rule and in a style attribute; an icon-only row is judged',
+  { skip },
+  async () => {
+    const kit = await kitOn(
+      '<p class="edge">Edge</p><p style="background: var(--if-panel) no-repeat">Panel</p><table><tr style="height: 52px"><td><svg width="10" height="10"></svg></td></tr></table>',
+      '.edge { border: 1px solid var(--if-line) }',
+    );
+    assert.deepEqual(kit.findings['kit-token'], ['reads --if-line', 'reads --if-panel']);
+    assert.deepEqual(kit.findings['kit-scale'], ['row height 52px']);
+  },
+);
+
 test('a finding keeps its identity when its value moves, so only a kind a route newly fails is new', () => {
   const row = (findings) => [{ target: '/money', viewport: 'phone', customer: true, findings }];
   assert.deepEqual(newFindings(row({ 'kit-scale': ['type size 13px'] }), row({ 'kit-scale': ['type size 15px'] })), []);

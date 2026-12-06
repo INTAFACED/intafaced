@@ -112,6 +112,7 @@ export function Ticket({
   side,
   setSide,
   disabled,
+  toSession,
   feeWait = null,
   handle,
 }: {
@@ -123,7 +124,10 @@ export function Ticket({
   resend: (intent: OrderIntent, opts: { venueId?: string }) => Promise<ActionResult>;
   side: 'buy' | 'sell';
   setSide: (s: 'buy' | 'sell') => void;
+  /** Review waits for the desk's trading session; the ticket says so beside it, never a silent grey button. */
   disabled: boolean;
+  /** Brings the desk's session panel into view, where the person starts it. */
+  toSession?: () => void;
   feeWait?: FeeWait | null;
   handle?: Ref<TicketHandle>;
 }) {
@@ -479,8 +483,11 @@ export function Ticket({
     setAttached(null);
     setTicked(new Set());
     setChecklistWait(null);
-    // A size from risk that is refused names its rule, and nothing is asked of the venue (J-derivatives-34 #2).
-    if (sized && !sized.ok) {
+    // A size from risk that is refused names its rule, and nothing is asked of the venue (J-derivatives-34 #2). A Market
+    // worst price that follows the book is sized again at the fresh bound below, so a refusal that hangs on the entry
+    // price is judged only there, never on the last poll's bound.
+    const sizedAtSend = sized !== null && type === 'market' && follows;
+    if (sized && !sized.ok && !(sizedAtSend && hangsOnEntry(sized))) {
       setProblemCode(`trade.risk_size.${sized.reason}`);
       return setProblem(riskRefusal(sized, side));
     }
@@ -504,7 +511,7 @@ export function Ticket({
         ['take_profit', takeProfit],
       ] as const
     ).filter(([, value]) => value.trim() !== '');
-    if (!(value ?? size).trim()) return setProblem(v('Enter amount'));
+    if (!sizedAtSend && !(value ?? size).trim()) return setProblem(v('Enter amount'));
     // A blank worst price goes at the bound, from this fresh read when the poll has not answered; the review names it.
     // A market order's worst price on the wrong side of the best price it meets cannot fill: refused before it is sent.
     const now = type === 'market' ? await venue.bestPrices(market.symbol) : null;
@@ -517,7 +524,7 @@ export function Ticket({
       setPrice(typed);
     }
     if (!typed.trim()) return setProblem(v('Enter price'));
-    if (sized && type === 'market' && follows) {
+    if (sized && sizedAtSend) {
       sized = riskSized(side, typed);
       size = sizeOf(sized);
       if (!sized.ok) {
@@ -1219,6 +1226,16 @@ export function Ticket({
             {side === 'buy' ? t('Review long') : t('Review short')}
           </Button>
         </div>
+        {disabled ? (
+          <p className="lt-note" role="status" data-testid="venue-ticket-waits-session">
+            {t('Review waits session')}{' '}
+            {toSession ? (
+              <Button tone="quiet" size="sm" onClick={toSession}>
+                {t('Go to session')}
+              </Button>
+            ) : null}
+          </p>
+        ) : null}
       </div>
       {priceCorrected ? (
         <p className="lt-note" role="status" data-testid="venue-price-moved">
@@ -1584,6 +1601,15 @@ function belowMinimumText(
     minValue: displayAmount(bought.minValue),
     quote: market.quoteAsset,
   });
+}
+
+/** A size-from-risk refusal that a different entry price could lift: the rest hang on the risk, the stop, the mark or the fees. */
+function hangsOnEntry(refused: Extract<RiskSize, { ok: false }>): boolean {
+  return (
+    refused.reason === 'below_minimum' ||
+    refused.reason === 'no_entry' ||
+    (refused.reason === 'stop_wrong_side' && refused.against === 'entry')
+  );
 }
 
 /** Why a size from risk was refused, naming its rule (J-derivatives-34 #2). */

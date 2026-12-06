@@ -107,7 +107,7 @@ export function b64urlDecode(input: string): Buffer {
   return Buffer.from(padded + pad, 'base64');
 }
 
-export type ChallengeKind = 'registration' | 'authentication' | 'step-up' | 'second-step' | 'owner-proof';
+export type ChallengeKind = 'registration' | 'authentication' | 'step-up' | 'second-step' | 'owner-proof' | 'device-approval';
 
 export interface ChallengeEntry {
   challenge: string;

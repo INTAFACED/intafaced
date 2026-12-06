@@ -3,7 +3,7 @@ import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { partial } from '@intafaced/service-kit/testing';
 import { INTERACTIVE_ONLY_SCOPES, SESSION_SCOPES, assertKeyScopesAllowed, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
-import { formatAmount, InsufficientFundsError, parseAmount as amt } from '@intafaced/ledger-client';
+import { formatAmount, InsufficientFundsError, parseAmount as amt, stampPostAttempts } from '@intafaced/ledger-client';
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 import { createPayRouter } from './router.js';
 import { fenceSandboxKeyCalls } from './sandbox-key-routing.js';
@@ -18,6 +18,12 @@ import type { DepositRecord, UserMoneyService, WithdrawalRecord } from './user-m
 import { RailRegistry } from './rails/registry.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { PublicCheckoutUnavailable } from './rails/posture.js';
+
+/** A refusal from the ledger on a first, single attempt, stamped as the HTTP client and the memory ledger stamp it. */
+function firstAttempt<E extends Error>(err: E): E {
+  stampPostAttempts(err, 1);
+  return err;
+}
 
 /**
  * The tRPC boundary.
@@ -1569,7 +1575,7 @@ describe('leftover treasury mutates consume identity approval', () => {
   it('openDispute answers a named precondition error, not a 500 and not a recorded case, when the ledger refuses the opening for funds', async () => {
     const service = stub.service as { openChargeback: unknown };
     service.openChargeback = async () => {
-      throw new InsufficientFundsError('acct', 'USDT', '40.5', '0');
+      throw firstAttempt(new InsufficientFundsError('acct', 'USDT', '40.5', '0'));
     };
     const api = await caller(['admin:treasury']);
     const disputeId = `dsp-uncovered-${Date.now()}`;
@@ -1594,6 +1600,31 @@ describe('leftover treasury mutates consume identity approval', () => {
     expect(retried).toMatchObject({ disputeId, ledgerWire: 'posted', ledgerTxId: 'tx-after-topup' });
   });
 
+  it('openDispute never says nothing was booked when the refused post was a retry: an earlier attempt may still book', async () => {
+    const service = stub.service as { openChargeback: unknown };
+    service.openChargeback = async () => {
+      const refusal = new InsufficientFundsError('acct', 'USDT', '40.5', '0');
+      stampPostAttempts(refusal, 2);
+      throw refusal;
+    };
+    const api = await caller(['admin:treasury']);
+    const disputeId = `dsp-retried-${Date.now()}`;
+    const err = await api.fraud
+      .openDispute({
+        disputeId,
+        paymentId: PAYMENT,
+        merchantId: MERCHANT,
+        amount: '40.50',
+        assetId: 'USDT',
+        confirmOperatorId: CONFIRM,
+        ...APPROVED,
+      })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).not.toContain('nothing was booked');
+    expect(err).not.toMatchObject({ code: 'PRECONDITION_FAILED' });
+    expect(defaultDisputeCaseStore.get(disputeId)).toBeNull();
+  });
   it('openDispute and contestDispute refuse missing approval ids without mutating', async () => {
     const api = await caller(['admin:treasury']);
     const disputeId = `dsp-dual-${Date.now()}`;

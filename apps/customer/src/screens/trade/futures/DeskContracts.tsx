@@ -135,12 +135,23 @@ export function Contracts({
   const needsSession = session.on && session.signing.live === null;
   const flattenKeys = useMemo(() => (owner ? heldKeys(owner) : null), [owner]);
   const breakeven = useBreakeven(owner ?? '', reloadAccount, session.signing);
-  const { side, setSide, ticketRef, openTicket, takeTicket, flattenHold, keys, toTicketOn, toTicketField } = useTicketKeys(market, choose);
+  const { side, setSide, ticketRef, openTicket, takeTicket, flattenHold, keys, toTicketOn, toTicketField, waitsWhy } = useTicketKeys(
+    market,
+    choose,
+    ordersWait,
+  );
   const placeAgain = (order: VenueOrder, fill: TicketFill) => {
+    if (ordersWait) return null;
     const listed = perps.find((m) => m.symbol === order.symbol);
     return listed ? () => toTicketOn(listed)(order.side, fill) : null;
   };
   const unlistedNotice = unlisted ? <UnlistedNotice owner={owner} unlisted={unlisted} shown={market.symbol} /> : null;
+  /** The session panel above the ticket, in view, with its Start focused when the session's state is read. */
+  const toSessionPanel = () => {
+    const panel = ticketRef.current?.querySelector<HTMLElement>('[data-testid="venue-session"]');
+    panel?.scrollIntoView?.({ block: 'nearest' });
+    panel?.querySelector<HTMLElement>('[data-testid="venue-session-start"]')?.focus({ preventScroll: true });
+  };
   const riskRow: AccountRowBase = {
     status,
     perps,
@@ -160,7 +171,9 @@ export function Contracts({
     </div>
   ) : ordersWait ? (
     <div className="lt-stack" ref={ticketRef} data-testid="venue-ticket-waits">
-      <p className="lt-quiet">{t('Ticket waits for markets')}</p>
+      <p className="lt-quiet" ref={waitsWhy} tabIndex={-1}>
+        {t('Ticket waits for markets')}
+      </p>
       <WalletBar />
       {owner ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
     </div>
@@ -185,6 +198,7 @@ export function Contracts({
           side={side}
           setSide={setSide}
           disabled={needsSession}
+          toSession={toSessionPanel}
           feeWait={feeWait}
           handle={takeTicket}
         />

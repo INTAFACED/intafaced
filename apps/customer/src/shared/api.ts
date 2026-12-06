@@ -5,6 +5,7 @@ import {
   type ProcedureRecord,
   type TrpcTransport,
 } from '@intafaced/contracts/procedure';
+import { rememberStepUpBegin, signStepUpComplete } from './step-up-device';
 import {
   deviceAuthorisationSchema,
   errorEnvelopeSchema,
@@ -303,7 +304,14 @@ export function createApiClient(
           rest,
         );
       const bearer = rest.bearer ?? scopedBearer?.(record.module, record.path);
-      return request(base, 'POST', schema, input ?? {}, false, bearer === undefined ? rest : { ...rest, bearer });
+      const send = (body: unknown) => request(base, 'POST', schema, body, false, bearer === undefined ? rest : { ...rest, bearer });
+      if (record.module === 'identity' && record.path === 'stepUp.begin')
+        return send(input ?? {}).then((result) => {
+          if (result.ok) rememberStepUpBegin(result.data);
+          return result;
+        });
+      if (record.module === 'identity' && record.path === 'stepUp.complete') return signStepUpComplete(input ?? {}).then(send);
+      return send(input ?? {});
     },
     rest<T>(path: string, schema: ZodType<T>, opts: RestOptions = {}) {
       const query = new URLSearchParams();
