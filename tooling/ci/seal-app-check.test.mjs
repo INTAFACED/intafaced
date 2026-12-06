@@ -302,11 +302,18 @@ test('#4332 merge-seal.yml: the seal-now step waits for a reset only when --prio
 // the App's seal and both green, armed PRs stayed blocked.
 const WAITED = [
   { id: 47569949681, event: 'pull_request_target', status: 'in_progress', run_started_at: '2026-12-05T21:13:35Z' },
-  { id: 47570076655, event: 'pull_request_target', status: 'completed', run_started_at: '2026-12-05T21:14:59Z' },
+  {
+    id: 47570076655,
+    event: 'pull_request_target',
+    status: 'completed',
+    conclusion: 'success',
+    run_attempt: 1,
+    run_started_at: '2026-12-05T21:14:59Z',
+  },
 ];
-const jobsOf = (publish) => ({
+const jobsOf = (publish, now = 'success') => ({
   jobs: [
-    { name: 'Does the seal wait for its inputs', conclusion: 'success' },
+    { name: 'Does the seal wait for its inputs', conclusion: now },
     { name: "The seal's verdict from its App", conclusion: publish },
   ],
 });
@@ -325,14 +332,26 @@ test('#13884: a newer run that finished without writing its verdict (it only wai
   const r = await close({ ...f, read, ...ctx, runId: '47569949681', jobStatus: 'success' });
   assert.deepEqual(r, { conclusion: 'success' });
   assert.equal(f.calls.at(-1).body.conclusion, 'success');
-  assert.ok(reads.includes('/repos/o/r/actions/runs/47570076655/jobs'), "the newer run's jobs are read");
+  assert.ok(reads.includes('/repos/o/r/actions/runs/47570076655/attempts/1/jobs'), "the newer run's attempt's jobs are read");
   // open alike: the waiting run never opens a check, so this run does.
   const g = fake();
-  assert.ok((await open({ ...g, read: waitedRead(null).read, ...ctx, runId: '47569949681' })).id);
+  assert.ok((await open({ ...g, read: waitedRead('skipped').read, ...ctx, runId: '47569949681' })).id);
 });
 
 test('#13884: a newer finished run that did write its verdict, or whose jobs are unread, still decides', async () => {
-  for (const read of [waitedRead('success').read, waitedRead('failure').read, async () => ({ workflow_runs: WAITED })]) {
+  const failedRun = [WAITED[0], { ...WAITED[1], conclusion: 'cancelled' }];
+  for (const read of [
+    waitedRead('success').read,
+    waitedRead('failure').read,
+    waitedRead(null).read, // a publisher queued: it will write
+    waitedRead('skipped', failedRun).read, // a run cancelled or failed is no wait
+    async (m, path) => (path.includes('/jobs') ? jobsOf('skipped', 'failure') : { workflow_runs: WAITED }), // its now job failed
+    async (m, path) => {
+      if (path.includes('/jobs')) throw new Error('GitHub 502');
+      return { workflow_runs: WAITED };
+    },
+    async () => ({ workflow_runs: WAITED }),
+  ]) {
     const f = fake({ listed: [check({ id: 42, external_id: '47569949681' })] });
     const r = await close({ ...f, read, ...ctx, runId: '47569949681', jobStatus: 'success' });
     assert.match(r.skipped, /run 47570076655 is newer/);

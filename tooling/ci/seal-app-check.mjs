@@ -116,14 +116,22 @@ export function caller(token, { fetchFn = fetch, wait = (ms) => new Promise((r) 
 
 export const PUBLISH = "The seal's verdict from its App";
 
-/** Whether a run's latest attempt ran its `publish` job, the one that writes the App's verdict (not skipped, not absent). */
-export function published(jobs) {
-  return (jobs ?? []).some((j) => j?.name === PUBLISH && j?.conclusion && j.conclusion !== 'skipped');
+export const NOW = 'Does the seal wait for its inputs';
+
+/**
+ * Whether a finished run only waited, so it wrote no verdict and never will unless re-run: the run succeeded, its `now`
+ * job succeeded, and its `publish` job was skipped. Anything else (a failed or cancelled run, a publisher queued or
+ * running, jobs missing) may write or should decide, so it still stops an older run (review of #13941).
+ */
+export function onlyWaited(run, jobs) {
+  if (run?.status !== 'completed' || run?.conclusion !== 'success' || !Array.isArray(jobs)) return false;
+  const job = (name) => jobs.find((j) => j?.name === name);
+  return job(NOW)?.conclusion === 'success' && job(PUBLISH)?.conclusion === 'skipped';
 }
 
 /**
- * The newer run that stops this one from writing, or null. A newer run that has finished without its `publish` job
- * running (a waiting run: its seal decided to wait, so everything after was skipped) wrote no verdict and never will
+ * The newer run that stops this one from writing, or null. A newer run that has only waited (onlyWaited: its seal decided
+ * to wait, so `seal` and `publish` were skipped) wrote no verdict and never will
  * unless re-run, and a re-run starts later than this one, so it decides then: it stops nothing (intafaced #13884 and
  * #13843, 5 Dec 2026: run 47569949681's verdict deferred to waiting run 47570076655, already finished, and the App's
  * seal never closed, so two green armed PRs stayed blocked).
@@ -134,9 +142,14 @@ async function superseded({ read, repo, sha, runId }) {
   if (!Array.isArray(runs)) throw new Error(`${WORKFLOW} runs on ${sha}: not a list`);
   for (;;) {
     const newer = newerRun(runs, runId);
-    if (!newer || newer.status !== 'completed') return newer;
-    const jobs = (await read('GET', `/repos/${repo}/actions/runs/${newer.id}/jobs?filter=latest&per_page=100`))?.jobs;
-    if (!Array.isArray(jobs) || published(jobs)) return newer;
+    if (!newer || newer.status !== 'completed' || newer.conclusion !== 'success') return newer;
+    // The attempt the run list names, so a re-run started since can't lend its jobs; an unread list decides as before.
+    const attempt = Number(newer.run_attempt) || 1;
+    const jobs = await read('GET', `/repos/${repo}/actions/runs/${newer.id}/attempts/${attempt}/jobs?per_page=100`).then(
+      (r) => r?.jobs,
+      () => null,
+    );
+    if (!onlyWaited(newer, jobs)) return newer;
     runs = runs.filter((r) => r !== newer);
   }
 }
