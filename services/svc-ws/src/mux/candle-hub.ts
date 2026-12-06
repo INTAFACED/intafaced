@@ -8,7 +8,7 @@ import { MUX_INTERVAL_MS, type MuxInterval } from './protocol.js';
 /**
  * CANDLE FAN-OUT — the current candle, per market and interval.
  *
- * ── Where candles come from (and why this does not build its own) ───────────
+ * ── Where candles come from (and why this does not build its own)
  *
  * svc-trade already aggregates candles in SQL from the real taker-fill tape
  * (`GET /api/v1/ohlcv/:symbol`, the same rows the chart's history uses, with
@@ -23,7 +23,7 @@ import { MUX_INTERVAL_MS, type MuxInterval } from './protocol.js';
  * Every price in a candle is a price something really traded at. A bucket with
  * no fills is ABSENT — there is no zero-filled candle and no carry-forward.
  *
- * ── What a frame says ───────────────────────────────────────────────────────
+ * ── What a frame says
  *
  * `t` is the bucket's OPEN time in ms (the CCXT / charting convention). `closed`
  * is true once the bucket's span has elapsed — the last frame for a bucket has

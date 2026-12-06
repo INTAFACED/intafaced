@@ -93,8 +93,6 @@ export const incidentDetailSchema = z.object({
 });
 export type IncidentDetail = z.infer<typeof incidentDetailSchema>;
 
-// ── Inputs ──────────────────────────────────────────────────────────────────
-
 /** Severity is optional: none given is `pending`. Any string is accepted here so an unknown one gets its own typed refusal. */
 export const incidentDeclareInputSchema = z.object({
   requestKey,
@@ -127,8 +125,6 @@ export const incidentTaskInputSchema = z.object({
   assigneeId: userId,
 });
 export const incidentResolveInputSchema = z.object({ incidentId: id, requestKey });
-
-// ── Metrics ─────────────────────────────────────────────────────────────────
 
 /**
  * Counts by state and severity over the incidents the reader may see (private ones only for their participants), and the mean

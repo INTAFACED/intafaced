@@ -84,6 +84,8 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Margin available unread': 'Margin available: the venue has not answered',
   'Margin short': 'Not enough margin for this order: it needs {short} more.',
   'Add money': 'Add money',
+  'Review waits session': 'Review opens once your trading session has started.',
+  'Go to session': 'Go to the trading session',
   'Best bid ask': 'Bid {bid} · Ask {ask}',
   'Best unread': 'Bid and ask: the venue has not answered',
   'Side empty': 'none',
@@ -147,6 +149,10 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   risk_size_no_entry: 'Enter a price first: the size needs an entry',
   risk_size_no_stop: 'Enter a stop loss below: the size is measured to it',
   risk_size_fee_unpublished: 'The size can’t be worked out: the venue’s fee or our builder fee is not published. Nothing was sent.',
+  risk_size_fee_unread:
+    'The size can’t be worked out: waiting for {venue} to answer with your fee. It is asked again on its own, and the size fills in then. Nothing was sent.',
+  risk_size_fee_held:
+    'The size can’t be worked out: {venue} did not answer with your fee ({detail}). It is asked again on its own, and the size fills in then. Nothing was sent.',
   risk_size_stop_buy_mark: 'Refused: a long’s stop must sit below the mark, {price} {asset}. Nothing was sent.',
   risk_size_stop_buy_entry: 'Refused: a long’s stop must sit below its entry, {price} {asset}. Nothing was sent.',
   risk_size_stop_sell_mark: 'Refused: a short’s stop must sit above the mark, {price} {asset}. Nothing was sent.',
@@ -185,6 +191,11 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'No stop on': 'no stop on {symbols}',
   'No target on': 'no target on {symbols}',
   'No contract': 'No futures contract is listed',
+  'Markets unread degraded':
+    'The list of markets didn’t load. Your positions and open orders are below, with Close and Cancel; new orders wait for the list.',
+  'Markets unread kept': 'The list of markets didn’t load just now. Prices wait for it; the contracts shown are from the last answer.',
+  'Markets try again': 'Try again',
+  'Ticket waits for markets': 'New orders wait for the list of markets. Try again above.',
   'No contract reason': '{venue} lists no perpetual contract for this account.',
   // J-derivatives-01 #2: each contract open or blocked for this account, with every reason (svc-trade's gated list).
   'Gated list': 'Which contracts you may open',
@@ -222,6 +233,15 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Leverage not set': 'None set on the venue: sign a setting before your first order.',
   'Sign leverage': 'Sign this leverage setting',
   'Leverage whole': 'Leverage is a whole number of times, 1 or more.',
+  'Leverage cap': 'Up to {times}x: the cap the venue publishes for {symbol}.',
+  'Leverage cap none': 'The venue publishes no leverage cap for {symbol}; it checks the setting when you sign.',
+  'Leverage above cap': '{times}x is above the venue’s cap: {symbol} allows at most {cap}x. Nothing was signed or sent.',
+  'Leverage margin now': 'Margin now',
+  'Leverage margin after': 'Margin at {times}x',
+  'Leverage margin posted': 'Posted from your free balance when you sign: {amount}',
+  'Leverage margin released': 'Released to your free balance when you sign: {amount}',
+  'Leverage margin same': 'No margin moves.',
+  'Leverage no difference': 'The venue states no margin difference for a leverage change on {symbol}.',
   // The margin account a market's deployer keeps for it, apart from the main account (J-derivatives-27 #7).
   'Market margin': 'This market’s own margin account',
   'Market margin note':
@@ -302,6 +322,8 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   Margin: 'Margin',
   Leverage: 'Leverage',
   'No positions': 'No open position on the venue.',
+  'No positions on market': 'You don’t have any {asset} positions.',
+  'No orders on market': 'You don’t have any {asset} orders.',
   'Positions loading': 'Reading your positions from {venue}…',
   'Positions show here': 'Your open positions show here.',
   'Close percent': 'Close percent of {symbol}',

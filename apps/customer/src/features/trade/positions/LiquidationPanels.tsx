@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { ScrollTable, Waiting } from '../../more';
 import { usePolled } from '../../protocol';
+import type { ApiResult } from '../../../shared/api';
 import { useFocusOn } from '../../../shared/focus-on';
 import type {
   AsOf,
@@ -12,8 +13,9 @@ import type {
   VenueLiquidationAlert,
   VenueLiquidationStatus,
 } from '../venue-api';
+import { isNotOffered } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { useAsOfText, useVenueApi } from '../venue/VenueKit';
+import { useEventTime, useVenueApi } from '../venue/VenueKit';
 import { AsOfLine } from '../venue/volt/VoltVenue';
 import { positionsCopy } from './positions-copy';
 
@@ -28,7 +30,13 @@ interface VenueRef {
   readonly name: string;
 }
 
-type Read<T> = { data: T; failure: null } | { data: null; failure: string };
+/** A read's answer: its data, what failed, or that the venue publishes none of it (never shown as a failure). */
+type Read<T> = { data: T; failure: null; notPublished: false } | { data: null; failure: string | null; notPublished: boolean };
+
+function readOf<T>(r: ApiResult<T>): Read<T> {
+  if (r.ok) return { data: r.data, failure: null, notPublished: false };
+  return isNotOffered(r) ? { data: null, failure: null, notPublished: true } : { data: null, failure: r.message, notPublished: false };
+}
 
 /**
  * One position's liquidation panel (#1): the venue's state for it (none, in progress, done) and its price and fee rules,
@@ -50,7 +58,7 @@ export function LiquidationPanel({
   const read = usePolled<Read<AsOf<VenueLiquidationStatus>>>(
     async (signal) => {
       const r = await api.liquidation(owner, { symbol, venueId: v.id }, signal);
-      return { ok: true, data: r.ok ? { data: r.data, failure: null } : { data: null, failure: r.message } };
+      return { ok: true, data: readOf(r) };
     },
     `liquidation:${owner}:${v.id}:${symbol}`,
     VENUE_POLL_MS,
@@ -67,6 +75,11 @@ export function LiquidationPanel({
       {read.data?.failure ? (
         <p className="lt-refusal" role="alert">
           {t('liquidationNotOffered', { venue: v.name, detail: read.data.failure })}
+        </p>
+      ) : null}
+      {read.data?.notPublished ? (
+        <p className="lt-hint" data-line="not-published">
+          {t('notPublished')}
         </p>
       ) : null}
       {now ? (
@@ -119,14 +132,14 @@ export function LiquidationAftermath({ owner, venues }: { owner: string; venues:
 function Liquidations({ owner, venues }: { owner: string; venues: readonly VenueRef[] }) {
   const { t } = positionsCopy.useCopy();
   const api = useVenueApi();
-  const time = useAsOfText();
+  const time = useEventTime();
   const ids = venues.map((v) => v.id).join(',');
   const reads = usePolled<{ venue: VenueRef; read: Read<AsOf<VenueLiquidation[]>> }[]>(
     async (signal) => {
       const data = await Promise.all(
         venues.map(async (v) => {
           const r = await api.liquidations(owner, signal, v.id);
-          return { venue: v, read: r.ok ? { data: r.data, failure: null } : { data: null, failure: r.message } };
+          return { venue: v, read: readOf(r) };
         }),
       );
       return { ok: true, data };
@@ -146,6 +159,11 @@ function Liquidations({ owner, venues }: { owner: string; venues: readonly Venue
           {read.failure ? (
             <p className="lt-refusal" role="alert">
               {t('liquidationsNotOffered', { venue: v.name, detail: read.failure })}
+            </p>
+          ) : null}
+          {read.notPublished ? (
+            <p className="lt-hint" data-line="not-published">
+              {t('notPublished')}
             </p>
           ) : null}
           {read.data && read.data.value.length === 0 ? <p className="lt-hint">{t('liquidationsNone', { venue: v.name })}</p> : null}
@@ -188,7 +206,7 @@ function InsuranceFund({ venue: v }: { venue: VenueRef }) {
   const read = usePolled<Read<VenueInsuranceFund>>(
     async (signal) => {
       const r = await api.insuranceFund(signal, v.id);
-      return { ok: true, data: r.ok ? { data: r.data, failure: null } : { data: null, failure: r.message } };
+      return { ok: true, data: readOf(r) };
     },
     `insurance-fund:${v.id}`,
     VENUE_POLL_MS,
@@ -204,7 +222,7 @@ function InsuranceFund({ venue: v }: { venue: VenueRef }) {
           {t('fundFailed', { venue: v.name, detail: read.data.failure })}
         </p>
       ) : null}
-      {fund && !fund.value.known ? <p data-line="fund-unpublished">{t('fundNotPublished')}</p> : null}
+      {read.data?.notPublished || (fund && !fund.value.known) ? <p data-line="fund-unpublished">{t('notPublished')}</p> : null}
       {fund && fund.value.known ? (
         <dl>
           <dt>{t('fundName')}</dt>
@@ -231,13 +249,13 @@ function InsuranceFund({ venue: v }: { venue: VenueRef }) {
 function Deleveraging({ owner, venue: v }: { owner: string; venue: VenueRef }) {
   const { t } = positionsCopy.useCopy();
   const api = useVenueApi();
-  const time = useAsOfText();
+  const time = useEventTime();
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const disclosure = usePolled<Read<VenueAdlDisclosure>>(
     async (signal) => {
       const r = await api.adlDisclosure(signal, v.id);
-      return { ok: true, data: r.ok ? { data: r.data, failure: null } : { data: null, failure: r.message } };
+      return { ok: true, data: readOf(r) };
     },
     `adl-disclosure:${v.id}`,
     VENUE_POLL_MS,
@@ -245,7 +263,7 @@ function Deleveraging({ owner, venue: v }: { owner: string; venue: VenueRef }) {
   const events = usePolled<Read<AsOf<VenueDeleverage[]>>>(
     async (signal) => {
       const r = await api.deleverages(owner, signal, v.id);
-      return { ok: true, data: r.ok ? { data: r.data, failure: null } : { data: null, failure: r.message } };
+      return { ok: true, data: readOf(r) };
     },
     `deleverages:${owner}:${v.id}`,
     VENUE_POLL_MS,
@@ -269,7 +287,7 @@ function Deleveraging({ owner, venue: v }: { owner: string; venue: VenueRef }) {
           {t('adlFailed', { venue: v.name, detail: disclosure.data.failure })}
         </p>
       ) : null}
-      {d && !d.rules ? <p data-line="adl-none">{t('adlNone', { venue: v.name })}</p> : null}
+      {disclosure.data?.notPublished || (d && !d.rules) ? <p data-line="adl-none">{t('adlNone', { venue: v.name })}</p> : null}
       {d && d.rules ? (
         <>
           <p data-line="adl-version">{t('adlVersion', { version: d.rules.version })}</p>
@@ -301,6 +319,11 @@ function Deleveraging({ owner, venue: v }: { owner: string; venue: VenueRef }) {
           {t('adlFailed', { venue: v.name, detail: events.data.failure })}
         </p>
       ) : null}
+      {events.data?.notPublished ? (
+        <p className="lt-hint" data-line="not-published">
+          {t('notPublished')}
+        </p>
+      ) : null}
       {events.data?.data && events.data.data.value.length === 0 ? <p className="lt-hint">{t('adlEventsNone', { venue: v.name })}</p> : null}
       {(events.data?.data?.value ?? []).map((e) => (
         <div key={e.adlId} data-adl={e.adlId}>
@@ -326,11 +349,11 @@ function Deleveraging({ owner, venue: v }: { owner: string; venue: VenueRef }) {
 function PublicAlerts({ venue: v }: { venue: VenueRef }) {
   const { t } = positionsCopy.useCopy();
   const api = useVenueApi();
-  const time = useAsOfText();
+  const time = useEventTime();
   const read = usePolled<Read<AsOf<VenueLiquidationAlert[]>>>(
     async (signal) => {
       const r = await api.liquidationAlerts({ limit: 50, venueId: v.id }, signal);
-      return { ok: true, data: r.ok ? { data: r.data, failure: null } : { data: null, failure: r.message } };
+      return { ok: true, data: readOf(r) };
     },
     `liquidation-alerts:${v.id}`,
     VENUE_POLL_MS,
@@ -344,6 +367,11 @@ function PublicAlerts({ venue: v }: { venue: VenueRef }) {
       {read.data?.failure ? (
         <p className="lt-refusal" role="alert">
           {t('alertsFailed', { venue: v.name, detail: read.data.failure })}
+        </p>
+      ) : null}
+      {read.data?.notPublished ? (
+        <p className="lt-hint" data-line="not-published">
+          {t('notPublished')}
         </p>
       ) : null}
       {alerts && alerts.value.length === 0 ? <p className="lt-hint">{t('alertsNone', { venue: v.name })}</p> : null}

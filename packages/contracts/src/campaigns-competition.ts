@@ -11,8 +11,6 @@ export const COMPETITION_REFUSAL_CODES = [
   'campaigns.fills_unread',
 ] as const;
 
-// ── Trading competitions (CM-promotions-events-01, J-campaigns-11) ─────────────────────────────────────────────────
-
 /**
  * What a competition ranks by. Only `volume` is built: ranking by returns waits for the owner and refuses
  * activation `owner.decision`.

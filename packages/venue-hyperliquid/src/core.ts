@@ -1,5 +1,6 @@
 import { parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  VenueReadsHeldError,
   VenueRefusalError,
   refuseTestVenueOutsideTest,
   type AsOf,
@@ -493,8 +494,6 @@ export abstract class HyperliquidCore {
     }
   }
 
-  // ── transport ──────────────────────────────────────────────────────────
-
   /**
    * A read. Any failure to get a readable answer is `venue_down`: nothing was changed by a read. `fresh` goes to the venue
    * past an answer kept for its seconds (a read-back after the venue's record lagged), and keeps what it brings.
@@ -699,13 +698,11 @@ export abstract class HyperliquidCore {
       // The read a 429 refused is the one sent when its hold ends (`held`), whatever the clock says by then.
       const heldMs = held ? 0 : this.readsHeldUntilMs - this.clock().getTime();
       if (heldMs > 0) {
-        const retryAfterSeconds = Math.ceil(heldMs / 1000);
-        throw new VenueRefusalError({
-          venueId: this.venue.id,
-          code: 'venue_down',
-          detail: `info ${String(body.type)} not sent: the venue's rate limit holds reads for ${retryAfterSeconds} s more`,
-          retryAfterSeconds,
-        });
+        throw new VenueReadsHeldError(
+          this.venue.id,
+          `info ${String(body.type)} not sent: the venue's rate limit holds reads for ${Math.ceil(heldMs / 1000)} s more`,
+          heldMs,
+        );
       }
       const res = await this.fetchImpl(`${this.baseUrl}/info`, {
         method: 'POST',
@@ -732,12 +729,11 @@ export abstract class HyperliquidCore {
           await new Promise((r) => setTimeout(r, holdMs));
           return await this.readOnce(body, false, true);
         }
-        throw new VenueRefusalError({
-          venueId: this.venue.id,
-          code: 'venue_down',
-          detail: `info ${String(body.type)} answered HTTP 429`,
-          retryAfterSeconds: Math.ceil((this.readsHeldUntilMs - this.clock().getTime()) / 1000),
-        });
+        throw new VenueReadsHeldError(
+          this.venue.id,
+          `info ${String(body.type)} answered HTTP 429`,
+          this.readsHeldUntilMs - this.clock().getTime(),
+        );
       }
       if (!res.ok) throw refusal(this.venue.id, 'venue_down', `info ${String(body.type)} answered HTTP ${res.status}`);
       if (answer === undefined) throw new Error('the answer is not JSON');
@@ -759,8 +755,6 @@ export abstract class HyperliquidCore {
   protected user(account: UserVenueAccount): string {
     return (account.subAccount ?? account.owner).toLowerCase();
   }
-
-  // ── markets ────────────────────────────────────────────────────────────
 
   /**
    * The venue's listing. Read again after `MARKETS_TTL_MS`, or sooner when a

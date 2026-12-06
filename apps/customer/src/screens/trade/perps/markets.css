@@ -29,8 +29,9 @@
   inline-size: 1rem;
   block-size: 1rem;
 }
-/* The panel's body already keeps the side gutters. */
+/* The panel's body already keeps the side gutters; the title switch is 28px high. */
 .pdm .watchlist-title {
+  block-size: 2rem;
   margin-inline: 0;
 }
 
@@ -194,7 +195,15 @@
   }
   .pdm-table .lt-market-full {
     color: var(--lit-text-1);
+    font-size: 0.9286rem;
     font-weight: 700;
+  }
+  /* In a narrow column (a 1440 window's quarter) the market keeps the table's smaller words, so Volume still lies whole
+     in view with nothing scrolled; wider, the redesign's 13px. */
+  @container markets (max-width: 26rem) {
+    .pdm-table .lt-market-full {
+      font-size: 0.8571rem;
+    }
   }
   .pdm-test {
     position: absolute;
@@ -262,13 +271,13 @@
   }
 }
 
-/* "+ Add" at the foot, a 41px row. */
+/* "+ Add" at the foot, a 40px row. */
 .pdm > .pdm-add {
   display: flex;
   align-self: flex-start;
   align-items: center;
   gap: 0.5rem;
-  min-block-size: 2.93rem;
+  min-block-size: 2.8571rem;
 }
 
 /* The market search: a 320px panel on the kit's popover (its surface, hairline and shadow), under the head and over the

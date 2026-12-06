@@ -2,6 +2,7 @@ import { DeskTemplate, Skeleton } from '@intafaced/ui/lit/templates';
 import type { ScreenProps } from '../../../app/screen-types';
 import { useSession } from '../../../features/session/session';
 import { useVenueMode, type VenueMode } from '../../../features/trade/use-venue-mode';
+import { VenueReconnecting } from '../../../features/trade/venue-loading';
 import { VenueFuturesDesk } from '../futures/VenueFuturesDesk';
 import { DeskViewProvider } from '../futures/desk-view';
 import { usePreferences } from '../../../shared/preferences';
@@ -18,6 +19,7 @@ import './perps.css';
 import './blotter.css';
 import './ticket.css';
 import './pnl.css';
+import './touch.css';
 
 /**
  * The perp desk /trade/futures opens with the venue on, built around the futures widgets in Desk 1's docked columns and
@@ -51,9 +53,12 @@ export default function PerpsScreen({ search, venue: readByOpener }: ScreenProps
         <ChartLookContext.Provider value={look}>
           <DeskViewProvider value={{ hideBalances, orders, events }}>
             {venue.mode === 'checking' || (venue.mode === 'on' && layouts.waiting) ? (
-              <div role="status" aria-busy="true">
-                <Skeleton shape="chart" />
-              </div>
+              <>
+                <div role="status" aria-busy="true">
+                  <Skeleton shape="chart" />
+                </div>
+                <VenueReconnecting mode={venue} />
+              </>
             ) : venue.mode === 'on' ? (
               <PerpLayoutsProvider value={layouts}>
                 <VenueFuturesDesk mode={venue} symbol={new URLSearchParams(search).get('symbol') ?? layouts.opening} frame={PerpsFrame} />

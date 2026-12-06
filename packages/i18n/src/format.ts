@@ -52,8 +52,6 @@ export class AmountFormatError extends Error {
   }
 }
 
-// ── Decimal-string primitives (no floats, ever) ─────────────────────────────
-
 interface DecimalParts {
   readonly negative: boolean;
   /** Integer digits, as a digit string. */
@@ -132,8 +130,6 @@ function shiftRight(value: DecimalParts, places: number): DecimalParts {
   return { negative: value.negative, whole, frac: rest };
 }
 
-// ── Intl plumbing (cached — the constructors are the expensive part) ─────────
-
 const numberFormatCache = new Map<string, Intl.NumberFormat>();
 const dateFormatCache = new Map<string, Intl.DateTimeFormat>();
 const relativeFormatCache = new Map<string, Intl.RelativeTimeFormat>();
@@ -181,8 +177,6 @@ function toLocaleDigits(digits: string, tag: string): string {
   }
   return out;
 }
-
-// ── Parts ───────────────────────────────────────────────────────────────────
 
 /**
  * One piece of a formatted figure, so a component can style the integer, the
@@ -337,8 +331,6 @@ function pluralStandIn(whole: string, frac: string): `${number}` {
   return (frac ? `${integer}.${frac}` : integer) as `${number}`;
 }
 
-// ── Money ───────────────────────────────────────────────────────────────────
-
 export type CurrencyDisplay = 'symbol' | 'narrowSymbol' | 'code' | 'name' | 'none';
 
 export interface MoneyFormatOptions {
@@ -424,8 +416,6 @@ export function formatMoney(amount: string, currency: string, locale: string = D
   return joinParts(formatMoneyToParts(amount, currency, locale, options));
 }
 
-// ── Numbers ─────────────────────────────────────────────────────────────────
-
 export interface NumberFormatOptions {
   readonly minFractionDigits?: number;
   /** Defaults to "everything the string carries" — precision is never dropped by accident. */
@@ -468,8 +458,6 @@ export function formatNumber(value: string | number | bigint, locale: string = D
   }
   return joinParts(formatNumberToParts(value, locale, options));
 }
-
-// ── Compact ─────────────────────────────────────────────────────────────────
 
 export interface CompactFormatOptions {
   /** An ISO 4217 code or an asset ticker. Omit for a bare number. */
@@ -524,8 +512,6 @@ export function formatCompactToParts(value: string, locale: string = DEFAULT_LOC
 export function formatCompact(value: string, locale: string = DEFAULT_LOCALE, options: CompactFormatOptions = {}): string {
   return joinParts(formatCompactToParts(value, locale, options));
 }
-
-// ── Percent ─────────────────────────────────────────────────────────────────
 
 export interface PercentFormatOptions {
   readonly minFractionDigits?: number;
@@ -608,8 +594,6 @@ export function formatPercent(ratio: string | number, locale: string = DEFAULT_L
   return joinParts(formatPercentToParts(ratio, locale, options));
 }
 
-// ── Direction ───────────────────────────────────────────────────────────────
-
 const ISOLATE_OPEN = { ltr: '\u2066', rtl: '\u2067', auto: '\u2068' } as const;
 const POP_ISOLATE = '\u2069';
 
@@ -647,8 +631,6 @@ export function shortenIdentifier(value: string, head = 6, tail = 4): string {
   if (value.length <= head + tail + 1) return value;
   return `${value.slice(0, head)}…${value.slice(value.length - tail)}`;
 }
-
-// ── Dates ───────────────────────────────────────────────────────────────────
 
 export type DateInput = Date | number | string;
 

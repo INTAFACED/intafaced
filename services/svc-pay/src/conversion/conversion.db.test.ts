@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import type { Principal } from '@intafaced/auth';
 import {
+  InsufficientFundsError,
   MemoryLedger,
   conversionInventory,
   houseFees,
@@ -12,11 +13,20 @@ import {
   merchantClearingHold,
   parseAmount,
   recipes,
+  stampPostAttempts,
   userAvailable,
   venueBoundary,
   type Amount,
   type MemoryLedgerBook,
+  type PostRequest,
 } from '@intafaced/ledger-client';
+
+/** A funds refusal of a post the client retried: an earlier attempt may still commit, so it proves nothing. */
+function retriedRefusal(): InsufficientFundsError {
+  const err = new InsufficientFundsError('merchant-clearing', 'USD', '100', '0');
+  stampPostAttempts(err, 2);
+  return err;
+}
 import { VenueUnavailableError, type PlaceOrderRequest, type VenueOrder } from '@intafaced/venue-contracts';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { composeGuards, FRESH } from '../seams/guards.js';
@@ -618,6 +628,36 @@ describe('W6 USD to USDT conversion', () => {
       code: 'pay.guard_treasury_exposure_exceeded',
     });
     expect(venue.placeCount()).toBe(1);
+  });
+
+  it('a funds refusal of a retried hold post does not fail an order whose earlier attempt booked the hold', async () => {
+    const who = await merchant();
+    const ledger = new MemoryLedger();
+    await fund(ledger, who.merchantId);
+    const realPost = ledger.post.bind(ledger);
+    let retried = false;
+    ledger.post = async (request: PostRequest) => {
+      if (!retried && request.reason === 'pay.conversion.held') {
+        retried = true;
+        await realPost(request); // the earlier attempt commits; its reply is lost
+        throw retriedRefusal();
+      }
+      return realPost(request);
+    };
+    const venue = memory(() => full);
+    const svc = service(venue, { ledger });
+    const quote = await svc.quote(who.caller, {
+      merchantId: who.merchantId,
+      settlementId: who.settlementId,
+      fromAsset: 'USD',
+      toAsset: 'USDT',
+      fromAmount: '100',
+    });
+    const order = await svc.execute(who.caller, { requestId: randomUUID(), quoteId: quote.quoteId });
+    expect(order.failureCode).not.toBe('pay.conversion_unfunded');
+    expect(order.status).not.toBe('failed');
+    expect(ledger.journal().filter((t) => t.reason === 'pay.conversion.held')).toHaveLength(1);
+    expect(ledger.reconcile()).toEqual({ ok: true });
   });
 
   it('does not place when clearing cannot cover the order', async () => {
@@ -2284,6 +2324,47 @@ describe('W6 USD to USDT conversion', () => {
     expect((await short.ledger.balance(conversionInventory('USDT'))).amount).toBe(HUNDRED);
     expect((await short.ledger.balance(userAvailable(short.who.userId, 'USDT'))).amount).toBe(0n);
     expect(short.ledger.reconcile()).toEqual({ ok: true });
+  });
+
+  it('a funds refusal of a retried merchant late-fill post switches nothing to inventory: the earlier attempt lands and is the booking', async () => {
+    const absent = await absentResolved();
+    absent.plant(plantedFill(absent.clientOrderId, absent.claimMs));
+    expect(await absent.svc.sweepLateFills('late-fill-sweep')).toMatchObject({ found: 1 });
+    const audit = await db.sql<Array<{ id: string }>>`
+      SELECT id FROM pay.conversion_audit WHERE conversion_id = ${absent.orderId} AND action = 'pay.conversion_late_fill'
+    `;
+    await db.sql`UPDATE pay.conversion_orders SET fee_amount = 2, spread_amount = 1, minimum_output = 90 WHERE id = ${absent.orderId}`;
+    const founderA = randomUUID();
+    const founderB = randomUUID();
+    const proposed = await absent.svc.proposeLateFillBook(founderA, {
+      requestId: randomUUID(),
+      auditId: audit[0]!.id,
+      reason: 'venue filled after the release',
+    });
+    const realPost = absent.ledger.post.bind(absent.ledger);
+    let inFlight: PostRequest | null = null;
+    absent.ledger.post = async (request: PostRequest) => {
+      if (!inFlight && request.idempotencyKey.startsWith('pay.conversion.late:')) {
+        inFlight = request; // the earlier attempt is still on its way to the ledger
+        throw retriedRefusal();
+      }
+      return realPost(request);
+    };
+    const confirm = () =>
+      absent.svc.confirmLateFillBook(founderB, {
+        requestId: proposed.requestId,
+        decision: 'confirm',
+        reason: 'second founder',
+        expectedChangeHash: proposed.changeHash!,
+      });
+    await expect(confirm()).rejects.toBeInstanceOf(InsufficientFundsError);
+    // The earlier attempt lands after the refusal: the merchant pays, as first decided.
+    await realPost(inFlight!);
+    expect(await confirm()).toMatchObject({ status: 'confirmed', funding: 'merchant' });
+    expect((await absent.ledger.balance(merchantClearing(absent.who.merchantId, 'USD'))).amount).toBe(0n);
+    expect((await absent.ledger.balance(conversionInventory('USD'))).amount).toBe(0n);
+    expect(absent.ledger.journal().filter((t) => t.idempotencyKey.startsWith('pay.conversion.late:'))).toHaveLength(1);
+    expect(absent.ledger.reconcile()).toEqual({ ok: true });
   });
 
   it('books a below-minimum late fill onto inventory and leaves the merchant USD', async () => {

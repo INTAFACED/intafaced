@@ -6,8 +6,9 @@
  *   whole position there nets after the venue's fee and ours in and out, and the R it makes against the stop the position
  *   opened with. Nothing is sent while dragging.
  * - Letting go asks our door for the one action that moves that venue order in place (`/protections/move`); the person
- *   signs it and it is sent under `trigger-move:<owner>:<client id>:<price>`, the same on every retry. The line moves
- *   only once the venue's open orders hold it there; a refusal is shown in the venue's words and the line stays put.
+ *   signs it and it is sent under `trigger-move:<owner>:<client id>:<price>`, the same on every retry until the venue
+ *   answers it (a later move to that price is a new try). The line moves only once the venue's open orders hold it there;
+ *   a refusal is shown in the venue's words and the line stays put.
  * - With no stop resting, the entry line drags out a new reduce-only stop for the whole position, on the venue's mark.
  * - Breakeven on the entry line moves the stop to the fee-adjusted breakeven (`useBreakeven`).
  *
@@ -19,6 +20,7 @@ import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../shared/money';
 import { useChartOverlay, useChartPricesInView } from '../../../shared/chart-overlay';
 import { chartValue } from '../../../shared/chart-value';
+import { useMediaQuery } from '../../../shared/outside';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import { outcomeText, useVenueApi, useWhenConnected } from '../../../features/trade/venue/VenueKit';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
@@ -42,6 +44,8 @@ type Note = { tone: 'good' | 'bad'; text: string; code?: string | null };
 
 /** A pointer that moves less than this many pixels between down and up is a press on the line, not a drag. */
 const DRAG_MIN_PX = 4;
+/** On a phone, Breakeven's row stands a finger's press from the entry label's, so neither takes the other's. */
+const TOUCH_APART_PX = 46;
 const NOTE_CLASS = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
 
 const deviceStore = (): Storage | null => {
@@ -91,6 +95,7 @@ export function ExitLines({
   const { t } = exitLinesCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const { hideBalances } = useDeskView();
+  const wide = useMediaQuery('(min-width: 1024px)');
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
   const connected = useWhenConnected(owner);
@@ -331,9 +336,10 @@ export function ExitLines({
   ]
     .map(yOf)
     .filter((y) => y !== null);
+  const touching = (sizes.entry?.h ?? 0) / 2 + actions.h / 2 + 2;
   const actionsAt = placeKey(
     [...placed.filter((p) => p.y !== entryY), ...chartLabelledRows.map((y) => chartOwnLabel(y, plotEnd))],
-    { row: entryY ?? 0, start: entryX, apart: (sizes.entry?.h ?? 0) / 2 + actions.h / 2 + 2 },
+    { row: entryY ?? 0, start: entryX, apart: wide ? touching : Math.max(touching, TOUCH_APART_PX) },
     actions,
     { top: pane.top, bottom: pane.top + pane.height, end: plotEnd },
   );

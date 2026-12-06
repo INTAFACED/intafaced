@@ -189,18 +189,18 @@ const layers = (patch: Partial<ChartLayers> = {}): ChartLayers => ({
   toTicket: vi.fn(),
   ...patch,
 });
-const draw = (l: ChartLayers, hideBalances = false) =>
+const draw = (l: ChartLayers, hideBalances = false, market: VenueMarket = BTC) =>
   act(() =>
     root.render(
       <div data-palette="lime-a">
         <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
           <DeskViewProvider value={{ hideBalances }}>
             <PerpsChart
-              market={BTC}
+              market={market}
               test
               venueName="TEST Venue"
               layers={l}
-              head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+              head={{ market, perps: [market], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
             />
           </DeskViewProvider>
         </DeskSettingsProvider>
@@ -308,6 +308,26 @@ describe('the perp chart panel', () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
+  it("the book's Long limit key fills a buy at the best ask it shows, with the ladder's size; nothing goes to the venue (#13287)", () => {
+    const l = layers();
+    draw(l);
+    expect(byId('perps-book-long-limit-price').textContent).toBe('60,031');
+    press(byId('perps-book-long-limit'));
+    expect(l.toTicket).toHaveBeenLastCalledWith('buy', { price: '60031', size: '0.01' });
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('with the book unread the Long limit key is disabled, says why, and fills nothing', () => {
+    delete reads['venue-book:BTC-PERP'];
+    const l = layers();
+    draw(l);
+    const key = byId('perps-book-long-limit') as HTMLButtonElement;
+    expect(key.disabled).toBe(true);
+    expect(key.title).toBe('No limit price: the book is not read from the venue');
+    press(key);
+    expect(l.toTicket).not.toHaveBeenCalled();
+  });
+
   it('the size stepper between Long and Short steps by the lot and never below one lot', () => {
     const l = layers();
     draw(l);
@@ -324,7 +344,7 @@ describe('the perp chart panel', () => {
     expect(size().value).toBe('0.02');
     // It sits between the two side keys, as the ladder's order row draws it.
     const row = [...byId('perps-book-sides').children].map((c) => c.getAttribute('data-testid'));
-    expect(row).toEqual(['perps-book-long', 'perps-book-size', 'perps-book-short']);
+    expect(row).toEqual(['perps-book-long', 'perps-book-size', 'perps-book-short', 'perps-book-long-limit']);
     press(host.querySelector<HTMLElement>('[data-testid="perps-book-price"] button')!);
     expect(l.toTicket).toHaveBeenLastCalledWith('buy', { price: '60040', size: '0.02' });
     // A half-typed size steps from nothing, to one lot, and never throws.
@@ -334,6 +354,77 @@ describe('the perp chart panel', () => {
     });
     press(step('More BTC'));
     expect(size().value).toBe('0.01');
+  });
+
+  it('the size stepper’s minus is off at one lot and on above it, as the redesign ladder draws it (#12900)', () => {
+    draw(layers());
+    const less = () =>
+      [...byId('perps-book-size').querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Less BTC') as HTMLButtonElement;
+    const more = [...byId('perps-book-size').querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'More BTC')!;
+    expect(less().disabled).toBe(true);
+    press(more);
+    expect(less().disabled).toBe(false);
+    press(less());
+    expect(less().disabled).toBe(true);
+  });
+
+  it('where the venue’s smallest order is above one lot, the minus stays on there, so a size under it can be tried and refused on the ticket', () => {
+    draw(layers(), false, { ...BTC, minOrderNotional: '1500' });
+    const less = () =>
+      [...byId('perps-book-size').querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Less BTC') as HTMLButtonElement;
+    const size = () => host.querySelector<HTMLInputElement>('[data-testid="perps-book-size"] input')!.value;
+    expect(Number(size())).toBeGreaterThan(0.01);
+    expect(less().disabled).toBe(false);
+    while (!less().disabled) press(less());
+    expect(size()).toBe('0.01');
+  });
+  it('the ladder’s Hide P&L key masks its open and day P&L and shows them again (#12900)', () => {
+    draw(layers({ position: { ...LONG, unrealisedPnl: '12.5' } }));
+    const key = byId('perps-book-hide-pnl');
+    expect(key.getAttribute('aria-label')).toBe('Hide P&L');
+    expect(key.getAttribute('aria-pressed')).toBe('false');
+    expect(byId('perps-book-open-pnl').textContent).toBe('+12.50 USDC');
+    press(key);
+    expect(byId('perps-book-hide-pnl').getAttribute('aria-pressed')).toBe('true');
+    expect(byId('perps-book-hide-pnl').getAttribute('aria-label')).toBe('Show P&L');
+    expect(byId('perps-book-open-pnl').textContent).toBe(HIDDEN_MASK);
+    expect(byId('perps-book-open-pnl').dataset.direction).toBeUndefined();
+    expect(byId('perps-book-day-pnl').textContent).toBe(HIDDEN_MASK);
+    press(byId('perps-book-hide-pnl'));
+    expect(byId('perps-book-open-pnl').textContent).toBe('+12.50 USDC');
+  });
+
+  it('the ladder’s Flatten holds the flatten on its market while pressed and lets go when released; off with nothing there (#12900)', () => {
+    const hold = vi.fn();
+    const letGo = vi.fn();
+    draw(layers({ flatten: { hold, letGo } }));
+    const key = byId('perps-book-flatten') as HTMLButtonElement;
+    expect(key.disabled).toBe(false);
+    expect(key.getAttribute('aria-label')).toBe('Hold to close and cancel open on BTC-PERP');
+    act(() => key.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+    expect(hold).toHaveBeenCalledTimes(1);
+    expect(byId('perps-book-flatten').hasAttribute('data-holding')).toBe(true);
+    act(() => key.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })));
+    expect(letGo).toHaveBeenCalledTimes(1);
+    expect(byId('perps-book-flatten').hasAttribute('data-holding')).toBe(false);
+    // From the keyboard: Space holds, letting go of it lets go.
+    act(() => key.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true })));
+    expect(hold).toHaveBeenCalledTimes(2);
+    act(() => key.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true })));
+    expect(letGo).toHaveBeenCalledTimes(2);
+    // No position and no open order on this market: off, and says why.
+    draw(layers({ flatten: { hold, letGo }, position: null, openOrders: 0 }));
+    expect((byId('perps-book-flatten') as HTMLButtonElement).disabled).toBe(true);
+    expect(byId('perps-book-flatten').title).toBe('No position or open order on BTC-PERP to flatten');
+    // An open order alone is something to flatten.
+    draw(layers({ flatten: { hold, letGo }, position: null, openOrders: 1 }));
+    expect((byId('perps-book-flatten') as HTMLButtonElement).disabled).toBe(false);
+    // The position not read yet: off, never a guess that nothing is held.
+    draw(layers({ flatten: { hold, letGo }, position: null, positionUnread: true, openOrders: 0 }));
+    expect((byId('perps-book-flatten') as HTMLButtonElement).disabled).toBe(true);
+    // A desk with no flatten (spot) draws no Flatten key.
+    draw(layers());
+    expect(host.querySelector('[data-testid="perps-book-flatten"]')).toBeNull();
   });
 
   it("the ladder's middle shows the venue's last trade, highlighted, between the best ask and the best bid", () => {
