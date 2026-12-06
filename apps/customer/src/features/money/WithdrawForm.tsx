@@ -751,14 +751,9 @@ export function WithdrawForm({ toWallet = false }: { toWallet?: boolean } = {}) 
             onChange={(event) => change(() => setAmount(event.target.value))}
             readOnly={locked}
             autoComplete="off"
-            hint={amountHelp ? <span id="withdraw-amount-help">{amountHelp}</span> : undefined}
-            error={
-              problem ? (
-                <span id="withdraw-amount-help" className="error-text">
-                  {problem}
-                </span>
-              ) : undefined
-            }
+            id="withdraw-amount"
+            hint={amountHelp}
+            error={problem ?? undefined}
           />
           {asset && <LockedRewards asset={asset} hidden={hideBalances} shown={shown} />}
           {available !== null && !hideBalances && !locked && (
