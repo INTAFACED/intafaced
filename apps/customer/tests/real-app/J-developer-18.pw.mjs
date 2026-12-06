@@ -159,6 +159,8 @@ test(`${J} #3 grants part of a customer's limit request: the owner value changes
     requestId: `limit-request:${c.name}`,
   });
   expect(made.status, JSON.stringify(made.body)).toBe(200);
+  const requestId = made.body?.result?.data?.id;
+  expect(requestId, JSON.stringify(made.body)).toMatch(/^[0-9a-f-]{36}$/);
 
   const ops = await founderOn(founders, '/identity-ops/limits');
   const row = () => bodyRows(tableIn(ops, 'Limit requests')).filter({ hasText: c.name });
@@ -182,9 +184,29 @@ test(`${J} #3 grants part of a customer's limit request: the owner value changes
   await expect(audit).toContainText(String(base.refillPerMinute));
   await expect(audit).toContainText(String(granted));
   await stepPicture(ops);
-  // Read again: still the one entry.
+  // Once: a second decision on the same request, sent through the console as a founder would, is refused and changes
+  // nothing.
+  const again = await ops.evaluate(
+    async ({ id, amount }) => {
+      const s = await fetch('/api/session', { cache: 'no-store' });
+      const csrf = s.ok ? (await s.json()).csrf : '';
+      const res = await fetch('/api/identity-ops/limits', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-intafaced-csrf': csrf ?? '' },
+        body: JSON.stringify({ decision: 'grant', id, grantedPerMinute: amount, reason: 'TEST a second decision' }),
+      });
+      return { status: res.status, body: await res.json().catch(() => null) };
+    },
+    { id: requestId, amount: asked },
+  );
+  expect(again.status, JSON.stringify(again.body)).toBe(409);
+  expect(again.body?.refusal?.code).toBe('identity.limit_request_decided');
+  // Read again: still the one entry, and still the amount first granted.
   await ops.reload();
-  await expect(bodyRows(tableIn(ops, 'Audit')).filter({ hasText: c.name })).toHaveCount(1);
+  const after = bodyRows(tableIn(ops, 'Audit')).filter({ hasText: c.name });
+  await expect(after).toHaveCount(1);
+  await expect(after).toContainText(String(granted));
+  await expect(bodyRows(tableIn(ops, 'Limit requests')).filter({ hasText: c.name })).toContainText(String(granted));
 
   // The owner value changed once: the key is now metered at the granted refill.
   // (#1's refused calls were never metered, so the key's bucket has tokens; a call answered 200 is counted on the grant.)
@@ -220,8 +242,8 @@ test(`${J} #4 publishes a breaking changelog entry with a release date: it shows
     await draft.getByLabel('Title', { exact: true }).fill(ENTRY.title);
     await draft.getByLabel('What changes', { exact: true }).fill(ENTRY.body);
     await draft.getByLabel('Area', { exact: true }).selectOption('trading');
-    await draft.getByLabel(/^Breaking/).check();
-    await draft.getByLabel(/^Release date/).fill(releaseOn);
+    await draft.getByRole('checkbox', { name: 'Breaking: callers must change their code', exact: true }).check();
+    await draft.getByLabel('Release date (UTC, blank: not set)', { exact: true }).fill(releaseOn);
     await draft.getByLabel('Migration note', { exact: true }).fill(ENTRY.migration);
     await draft.getByRole('button', { name: 'Save draft', exact: true }).click();
     await expect(outcome(a)).toContainText('Done: drafted');
