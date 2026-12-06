@@ -606,7 +606,7 @@ export function Dialog({
 }
 
 /** One arrow key's move of a dialog, in CSS pixels. */
-export const DIALOG_STEP = 16;
+const DIALOG_STEP = 16;
 
 /**
  * Where a dialog moved by `by` from `at` comes to rest: the same move, cut so the box `box` (where it is drawn now) stays

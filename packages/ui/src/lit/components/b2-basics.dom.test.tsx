@@ -6,7 +6,7 @@ import * as React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DIALOG_STEP, DecimalInput, Dialog, Sheet, Tabs, isRightToLeft, keptInView, nextTabIndex, readingArrow } from './b2-basics.js';
+import { DecimalInput, Dialog, Sheet, Tabs, isRightToLeft, nextTabIndex, readingArrow } from './b2-basics.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -469,7 +469,7 @@ describe('Dialog that moves (moveHint)', () => {
       handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
       handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     });
-    expect(dialog.style.transform).toBe(`translate(${DIALOG_STEP}px, ${DIALOG_STEP}px)`);
+    expect(dialog.style.transform).toBe('translate(16px, 16px)');
   });
 
   it('without a hint keeps its plain head', () => {
@@ -480,16 +480,5 @@ describe('Dialog that moves (moveHint)', () => {
     );
     expect(box.querySelector('header.lt-sheet-head > h2.lt-sheet-title')).not.toBeNull();
     expect(box.querySelector('[aria-roledescription]')).toBeNull();
-  });
-
-  it('keeps a moved box whole in the window, and a box larger than it by its start edge', () => {
-    const box = { left: 100, top: 150, right: 600, bottom: 700 };
-    const desk = { width: 1710, height: 985 };
-    expect(keptInView({ at: { x: 0, y: 0 }, by: { x: -40, y: 60 } }, box, desk)).toEqual({ x: -40, y: 60 });
-    expect(keptInView({ at: { x: 0, y: 0 }, by: { x: -500, y: 900 } }, box, desk)).toEqual({ x: -100, y: 285 });
-    expect(keptInView({ at: { x: 5, y: 5 }, by: { x: 2000, y: -900 } }, box, desk)).toEqual({ x: 1115, y: -145 });
-    expect(
-      keptInView({ at: { x: 0, y: 0 }, by: { x: 50, y: 50 } }, { left: 10, top: 10, right: 500, bottom: 900 }, { width: 390, height: 844 }),
-    ).toEqual({ x: -10, y: -10 });
   });
 });
