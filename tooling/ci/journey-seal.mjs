@@ -13,8 +13,7 @@
  *     same branch counts for nothing, however green);
  *   - any such run not finished yet (a first attempt or a re-run) when the seal runs holds it: it fails then and is re-run
  *     when the run finishes (its last job, START_JOB, starts the seal). A run dispatched after a green seal does not turn it red until it
- *     finishes, so a merge in between rests on the finished run that sealed it. On a merge queue's commit nothing waits:
- *     only finished runs are read;
+ *     finishes, so a merge in between rests on the finished run that sealed it;
  *   - cancelled and skipped runs say nothing and are passed over, and so does a finished run that started no job
  *     (startedNoJob, read from the run's jobs list), each named on one line;
  *   - per step, the newest finished run (by its current attempt's start) whose merged report lists the step decides:
@@ -39,8 +38,7 @@
  *
  * The title and body are read from the API at seal time, not from the event, so a re-run reads an edited title.
  * The last job of each seal input (START_JOB) re-runs the seal when its run on a pull request's head finishes, and
- * merge-seal.yml runs again on an edit. On a merge queue's commit every queued pull request is judged on its own head the
- * same way, without waiting.
+ * merge-seal.yml runs again on an edit.
  *
  * Every pull request is also held to the journeys its own run was given (journey-touch.mjs journeyTouch and pullPick,
  * from its changed paths), never to the full suite: its changed journey files, the journeys its title or branch names
@@ -65,7 +63,6 @@
  * research/factory-2026-11-08 R3 C1.) Fixing or reverting a main red within 2 hours stays the owners' job.
  *
  *   REPO=owner/name HEAD_SHA=... PR_NUMBER=... node tooling/ci/journey-seal.mjs
- *   REPO=... MERGE_GROUP_BASE_SHA=... MERGE_GROUP_HEAD_SHA=... MERGE_GROUP_HEAD_REF=... node tooling/ci/journey-seal.mjs
  *   REPO=... node tooling/ci/journey-seal.mjs --dry-run <pr> [<sha>] [--main <sha>]   (any pull request, closed too; read only)
  *   REPO=... SHA=... [PR_NUMBER=...] [OLD_TITLE=...] [OLD_BODY=...] node tooling/ci/journey-seal.mjs --recheck   (re-runs the seal)
  * CI sets GH_TOKEN; run by hand, it reads through the logged-in gh (github-fetch.mjs).
@@ -110,7 +107,7 @@ import {
 } from './journey-touch.mjs';
 import { carriedHeads } from './journey-carry.mjs';
 import { subscribesVia, builtMap, headWanted, loadMap, newerMap, readHead, runsBehind } from './journey-reach-map.mjs';
-import { REVIEW_JOB, VERDICT_STEPS, groupPulls, isJudgeDown, mergedNothingToSeal, requiredChecks, reviewRan } from './review-marker.mjs';
+import { REVIEW_JOB, VERDICT_STEPS, isJudgeDown, mergedNothingToSeal, requiredChecks, reviewRan } from './review-marker.mjs';
 import { DEFER_MARK, TOUCH_JOB } from './main-first.mjs';
 import { httpMessage, titleFor } from './api-budget.mjs';
 import { redRunOf, spentWhy } from './journeys-revert.mjs';
@@ -320,7 +317,7 @@ export const flakyWay = (key, sha, repo, runId) =>
  * changed journey test files no name covers (judgeTouched), judged as if the title named them. Pure but for reportOf.
  * Returns { ok, state: 'none'|'pass'|'wait'|'fail', lines: [...] }.
  */
-export async function judgeSteps({ sha, repo, title, body, runs, reportOf, waitOnRunning = true, derived = [], carried = [] }) {
+export async function judgeSteps({ sha, repo, title, body, runs, reportOf, derived = [], carried = [] }) {
   const named = [...new Set([...titleSteps(title), ...derived])];
   const unreadable = titleProblems(title);
   if (unreadable.length)
@@ -341,7 +338,7 @@ export async function judgeSteps({ sha, repo, title, body, runs, reportOf, waitO
   if (needed.length === 0) return { ok: true, state: 'pass', lines };
   const mine = onHead(runs, sha, repo, carried);
   const running = mine.filter((r) => r.status !== 'completed');
-  if (running.length && waitOnRunning) {
+  if (running.length) {
     const ids = running.map((r) => `${r.id} (attempt ${r.run_attempt ?? 1}, ${r.status})`).join(', ');
     return {
       ok: false,
@@ -529,7 +526,6 @@ export async function judgeTouchedRun({
   runs,
   reportOf,
   verdictOf,
-  waitOnRunning = true,
   inherited = null,
   reach = null,
   named = null,
@@ -546,7 +542,7 @@ export async function judgeTouchedRun({
   };
   const mine = onHead(runs, sha, repo, carried);
   const running = mine.filter((r) => r.status !== 'completed');
-  if (running.length && waitOnRunning) {
+  if (running.length) {
     const ids = running.map((r) => `${r.id} (attempt ${r.run_attempt ?? 1}, ${r.status})`).join(', ');
     return {
       ok: false,
@@ -2098,7 +2094,7 @@ export async function reachInputs({ io, paths, head, base, text }) {
 }
 
 /** One pull request's head, judged. */
-export async function sealPull({ repo, number, sha, io: given, requireOpen = true, waitOnRunning = true, mainAt }) {
+export async function sealPull({ repo, number, sha, io: given, requireOpen = true, mainAt }) {
   // Main's runs are read once: for the map's age (reachInputs) and for inherited reds (mainReference).
   let mainRuns;
   const headRuns = new Map();
@@ -2221,7 +2217,6 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
     body: pull.body,
     runs,
     reportOf: headReportOf,
-    waitOnRunning,
     derived,
     carried: carry.heads,
   });
@@ -2343,7 +2338,6 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
           runs,
           reportOf: headReportOf,
           verdictOf: ownVerdictOf,
-          waitOnRunning,
           inherited,
           reach: reach.bounded ? [reach.bounded] : reach.reach,
           named: reach.named,
@@ -2415,7 +2409,13 @@ export const SEAL_WORKFLOWS = [
  * (CI_JOBS_NAME). Once the ruleset takes it from the App alone (read 4 Dec 2026), such a change waits like any other: a
  * draft touching `.github/` sealed at once held a check in progress for up to an hour (WAIT_POLLS; intafaced#13011).
  */
-export const CI_JOBS_NAME = "${{ github.event_name == 'merge_group' && 'CI merge seal' || 'CI jobs' }}";
+export const CI_JOBS_NAME = 'CI jobs';
+
+/**
+ * Whether a head's ci.yml (its text) names its seal job CI_JOBS_NAME on a pull request: plainly, or, on a head from
+ * before 6 Dec 2026, by a name expression whose pull request branch is `CI jobs` (project-state#4480). Pure.
+ */
+export const namesCiJobs = (headCi) => /\n {4}name: (CI jobs|\$\{\{[^\n]* \|\| 'CI jobs' \}\})\n/.test(String(headCi ?? ''));
 
 /**
  * The seal's own GitHub App (seal-app-check.mjs APP_ID, which this must equal: journey-seal.test.mjs). Written here, not
@@ -2568,7 +2568,7 @@ export function sealNow({ files, headCi, going, red = [], verdict = false, green
       now: true,
       why: `the change touches ${gh[0]}${gh.length > 1 ? ` and ${gh.length - 1} more under .github/` : ''}, which could add its own seal`,
     };
-  if (!appOnly && !String(headCi ?? '').includes(`name: ${CI_JOBS_NAME}`))
+  if (!appOnly && !namesCiJobs(headCi))
     return { now: true, why: "the head's ci.yml still names its seal job `CI merge seal` on a pull request" };
   // A draft with no verdict on its head, while the ruleset takes the seal from its App alone: it can't merge, so nothing
   // is judged until `gh pr ready` starts the CI review, whose Start the seal starts this run (sealedOnReview). Sealed now,
@@ -2589,8 +2589,8 @@ export function sealNow({ files, headCi, going, red = [], verdict = false, green
 
 /**
  * ci.yml's seal steps that read what a re-check or the CI review changes (the named steps, the review). Since 9 Nov 2026
- * ci.yml runs them only on a merge queue's commit; on a pull request they are merge-seal.yml's alone, the default
- * branch's copy (INTAFACED/project-state#1574). A head whose own ci.yml predates that still runs them in ci.yml's seal.
+ * they are merge-seal.yml's alone, the default branch's copy (INTAFACED/project-state#1574), and ci.yml has none. A head
+ * whose own ci.yml predates that still runs them in ci.yml's seal.
  */
 export const PR_READ_STEPS = new Set(['Require the named journey steps on this exact head', 'Require the CI review on this exact head']);
 
@@ -3500,30 +3500,13 @@ async function main() {
   // The factory switch (factory-switch.mjs): this step runs the default branch's copy on every seal since 2026-11-06, so a
   // re-run of a seal whose own workflow predates the switch's step still reads it. Imported here, not at the top, to keep
   // the two files free of an import cycle.
-  if (process.env.MERGE_GROUP_HEAD_SHA || process.env.PR_NUMBER) {
+  if (process.env.PR_NUMBER) {
     const { switchProblem } = await import('./factory-switch.mjs');
     const problem = await switchProblem({ repo: REPO, token: GH_TOKEN });
     if (problem) {
       console.error(`::error title=${problem.title}::${problem.why}`);
       process.exit(1);
     }
-  }
-  if (process.env.MERGE_GROUP_HEAD_SHA) {
-    const { MERGE_GROUP_BASE_SHA: base, MERGE_GROUP_HEAD_SHA: head, MERGE_GROUP_HEAD_REF: headRef } = process.env;
-    const commits = (await io.compare(base, head))?.commits;
-    const numbers = groupPulls(commits, headRef);
-    if (!numbers) return report({ ok: false, lines: [`the merge group ${headRef} could not be read whole`] }, '');
-    const all = { ok: true, stepsOk: true, fullOk: true, lines: [], stepsKinds: [], fullKinds: [] };
-    for (const n of numbers) {
-      const v = await sealPull({ repo: REPO, number: n, io, waitOnRunning: false });
-      all.ok &&= v.ok;
-      all.stepsOk &&= v.stepsOk ?? v.ok;
-      all.fullOk &&= v.fullOk ?? true;
-      all.lines.push(...v.lines);
-      all.stepsKinds.push(...(v.stepsKinds ?? []));
-      all.fullKinds.push(...(v.fullKinds ?? []));
-    }
-    return report(all, 'every queued pull request that names steps has them green or left on its own head');
   }
   const { HEAD_SHA, PR_NUMBER } = process.env;
   if (!PR_NUMBER) return console.log('not a pull request: no journey steps to read');

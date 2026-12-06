@@ -28,7 +28,7 @@
  *     tests work not built yet and stays out until it first passes. No set-aside excuses one;
  *   - an input could not be read: this run's report, the named run's report, the pass history since it, or an issue.
  *     Every unreadable input is red (fail closed), never green.
- * Those rules judge a run on main. A run off main (a pull request's, a branch's, a merge queue's) reads none of main's
+ * Those rules judge a run on main. A run off main (a pull request's, a branch's) reads none of main's
  * runs: it is judged on its own report against the proven list, PROVEN_PATH (judgeOwn, project-state #4385).
  * Not red on a beta pull request's run: a red step outside the beta's own journeys, money and sign-in (the beta lane,
  * BETA_GATE and betaLane below); it is listed apart. Every other run, main's included, judges every step.
@@ -1378,7 +1378,7 @@ function main() {
     : null;
   const repo = process.env.GITHUB_REPOSITORY;
   const fetch = process.argv.includes('--fetch');
-  // A run off main (a pull request's, a branch's, a merge queue's) is judged on its own report against the proven list
+  // A run off main (a pull request's, a branch's) is judged on its own report against the proven list
   // (judgeOwn, project-state #4385); main's runs keep the baseline, its named run and main's pass history (judge).
   // Offline, --own asks for the same.
   const own = process.argv.includes('--own') || (fetch && process.env.GITHUB_REF !== MAIN_REF);

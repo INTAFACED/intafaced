@@ -260,15 +260,6 @@ test('a Left-or-replaced line passes its steps without a run; a malformed one ex
   assert.equal((await judge({ body: 'Left-or-replaced: #2\n', ...one })).ok, false, 'a bare #n');
 });
 
-test('on a merge queue commit nothing waits: an unfinished run is passed over and the finished ones decide', async () => {
-  const runs = [run(1), run(2, { status: 'in_progress', conclusion: null })];
-  assert.equal((await judge({ runs, reportOf: reports({ 1: green, 2: new Error('must not read') }), waitOnRunning: false })).ok, true);
-  assert.equal(
-    (await judge({ runs: [run(2, { status: 'in_progress', conclusion: null })], reportOf: reports({}), waitOnRunning: false })).ok,
-    false,
-  );
-});
-
 test('a run on this head not finished (first attempt or re-run) holds the seal', async () => {
   for (const r of [run(2, { status: 'in_progress', conclusion: null }), run(2, { status: 'queued', run_attempt: 2, conclusion: null })]) {
     const v = await judge({ runs: [run(1), r], reportOf: reports({ 1: green }) });
@@ -570,7 +561,7 @@ test('the recheck re-runs a finished seal whatever its colour, waits out a runni
   const ci = (over) => ({ id: 77, event: 'pull_request', status: 'completed', ...over });
   const J = (entries) => new Map(Object.entries(entries));
   assert.equal(recheckStep([]).act, 'done', 'no CI run yet');
-  assert.equal(recheckStep([ci({ event: 'merge_group' })]).act, 'done', 'only pull_request runs');
+  assert.equal(recheckStep([ci({ event: 'push' })]).act, 'done', 'only pull_request runs');
   assert.deepEqual(recheckStep([ci()]), { act: 'jobs', runId: '77', msg: "reading run 77's jobs" });
   assert.equal(recheckStep([ci({ status: 'in_progress' })], J({ 77: [] })).act, 'done', 'the seal job has not started');
   assert.equal(recheckStep([ci({ status: 'in_progress' })], J({ 77: [seal({ status: 'queued' })] })).act, 'done');
@@ -2388,8 +2379,7 @@ test("#1574: on a pull request ci.yml's seal reads only CI's own jobs and the sw
   const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
   const seal = ci.split('\n  merge-seal:\n')[1].split(/\n {2}[a-z][a-z0-9-]*:\n/)[0];
   const ifOf = (name) => new RegExp(`- name: ${name}\\n\\s+if: ([^\\n]+)`).exec(seal)?.[1] ?? '';
-  for (const name of PR_READ_STEPS_LIST)
-    assert.match(ifOf(name), /github\.event_name == 'merge_group'/, `${name} runs only on a merge queue's commit`);
+  for (const name of PR_READ_STEPS_LIST) assert.ok(!seal.includes(`- name: ${name}\n`), `${name} is merge-seal.yml's alone`);
   assert.match(ifOf('The factory switch says run'), /github\.event_name == 'pull_request'/);
   // merge-seal.yml, the default branch's copy, still runs both on every pull request, with no `if:` that skips them for one
   // but a change to the judges alone that judge-repair.mjs passed.
@@ -2444,6 +2434,9 @@ test('#1574 sealNow: a first attempt waits only when nothing could stand in for 
     'an old ci.yml',
   );
   assert.equal(sealNow({ files: ['services/a.ts'], headCi: null, going }).now, true, 'no ci.yml at the head');
+  // A head from before 6 Dec 2026 names its job by an expression that is `CI jobs` on a pull request: it waits as before.
+  const exprCi = "jobs:\n  merge-seal:\n    name: ${{ github.event_name == 'x' && 'CI merge seal' || 'CI jobs' }}\n";
+  assert.equal(sealNow({ files: ['services/a.ts'], headCi: exprCi, going }).now, false, 'an older ci.yml naming `CI jobs`');
   // Every input already finished (the first attempt got its runner late): seal now, since no re-check is coming.
   assert.equal(sealNow({ files: ['services/a.ts'], headCi: newCi, going: [] }).now, true);
   // The name sealNow looks for is the one main's ci.yml gives its job.
@@ -3102,7 +3095,7 @@ test('project-state#4480: `Does the seal wait for its inputs` and `CI jobs` neve
   assert.match(
     ci,
     /- name: Require needed jobs\n {8}id: needed\n(?: {8}#[^\n]*\n)+ {8}continue-on-error: \$\{\{ github\.event_name == 'pull_request' \}\}\n/,
-    "only on a pull request: a merge queue's commit is judged by this job alone",
+    'only on a pull request',
   );
 });
 
