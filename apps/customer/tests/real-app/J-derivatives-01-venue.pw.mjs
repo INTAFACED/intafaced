@@ -453,6 +453,9 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   expect(sameDecimal(shownTotal, fromUnits(total)) && settle === 'USDC').toBe(true);
   await expect(line(sheet, 'leverage')).toHaveText(`${LEVERAGE}x, Isolated`);
   await expect(sheet.getByTestId('venue-test').first()).toHaveText('TEST');
+  // The review scrolls inside its own sheet, its total to commit last; the least scroll that shows the total keeps the
+  // fees above it in view, so the picture holds every figure the step names.
+  await line(sheet, 'total').scrollIntoViewIfNeeded();
   await stepPicture();
 
   // Our builder fee is approved here, once, so the open in #8 asks for one signature.
