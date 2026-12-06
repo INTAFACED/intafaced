@@ -469,10 +469,10 @@ describe('Dialog that moves (moveHint)', () => {
   const placed = (dialog: HTMLElement, box: { left: number; top: number; right: number; bottom: number }) => {
     const shift = () => {
       const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(dialog.style.transform);
-      return m ? [Number(m[1]), Number(m[2])] : [0, 0];
+      return m ? { x: Number(m[1]), y: Number(m[2]) } : { x: 0, y: 0 };
     };
     dialog.getBoundingClientRect = () => {
-      const [x, y] = shift();
+      const { x, y } = shift();
       return { left: box.left + x, top: box.top + y, right: box.right + x, bottom: box.bottom + y } as DOMRect;
     };
   };
