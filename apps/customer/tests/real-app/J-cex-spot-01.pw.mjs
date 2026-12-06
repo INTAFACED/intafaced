@@ -102,9 +102,49 @@ test(`${J} #1 opens the app signed out: the live trading desk, with the venue's 
   // Live: the chart draws the venue's candles, and the book's best prices are the venue's own.
   const chart = page.getByTestId('venue-public-chart');
   await expect(chart.locator('canvas').first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole('region', { name: 'Order book', exact: true }).getByRole('row').nth(1)).toContainText(/\d/, {
-    timeout: 30_000,
-  });
+  const symbol = await chart.getAttribute('data-market');
+  expect(symbol, 'the desk names the venue market it charts').toBeTruthy();
+  // The chart's legend (no pointer over it: the newest candle) on its first interval, 15m, is the venue's newest 15m
+  // candle, open, high, low and close, read from the venue on loopback, never the door the desk uses.
+  await page.mouse.move(0, 0);
+  await expect(async () => {
+    const { status: code, body } = await testVenue('/candles', { symbol, interval: '15m', limit: 3 });
+    expect(code).toBe(200);
+    expect(body.value.length, JSON.stringify(body).slice(0, 200)).toBeGreaterThan(0);
+    const newest = body.value.at(-1);
+    const ohlc = chart.getByTestId('pc-legend').getByTestId('pc-ohlc');
+    const fields = ['openPrice', 'highPrice', 'lowPrice', 'closePrice'];
+    for (const [i, field] of fields.entries())
+      await expect
+        .poll(async () => shownUnits(await ohlc.nth(i).locator('b').innerText()), { message: field, timeout: 1_000 })
+        .toBe(wireUnits(newest[field]));
+  }).toPass({ timeout: 60_000 });
+  // The book: the best bid and best ask drawn are the venue's own best level, price and size, on each side it rests.
+  const book = page.getByTestId('venue-public-book');
+  await expect(book).toHaveAttribute('data-market', symbol);
+  await expect(async () => {
+    const { status: code, body } = await testVenue('/book', { symbol, depth: 10 });
+    expect(code).toBe(200);
+    const { bids, asks } = body.value;
+    expect(bids.length + asks.length, 'the venue rests orders on this market').toBeGreaterThan(0);
+    for (const [side, best, row] of [
+      ['bid', bids[0], (rows) => rows.first()],
+      ['ask', asks[0], (rows) => rows.last()],
+    ]) {
+      const rows = book.locator(`[data-testid=venue-public-book-row][data-side=${side}]`);
+      if (!best) {
+        await expect(rows).toHaveCount(0, { timeout: 1_000 });
+        continue;
+      }
+      const cells = row(rows).locator('td');
+      await expect
+        .poll(async () => shownUnits(await cells.nth(0).innerText()), { message: `best ${side} price`, timeout: 1_000 })
+        .toBe(wireUnits(best.price));
+      await expect
+        .poll(async () => shownUnits(await cells.nth(1).innerText()), { message: `best ${side} size`, timeout: 1_000 })
+        .toBe(wireUnits(best.amount));
+    }
+  }).toPass({ timeout: 30_000 });
   // Nothing is asked: no sheet, no form to fill in, until the ticket's own button is pressed.
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const ticket = page.getByRole('complementary', { name: 'Ticket', exact: true });
