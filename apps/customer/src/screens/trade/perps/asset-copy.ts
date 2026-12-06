@@ -1,6 +1,6 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/** English source only. The scanner's asset panel: one market's price, ranges, volume, swings and contract. */
+/** English source only. The scanner's asset panel: one market's price, ranges, volume, swings, fundamentals and contract. */
 export const assetCopy = defineCopy('trade.perps.asset', {
   Long: 'Long',
   Short: 'Short',
@@ -13,6 +13,19 @@ export const assetCopy = defineCopy('trade.perps.asset', {
   'Asset detail': '{symbol} detail',
   Summary: 'Summary',
   Volatility: 'Volatility',
+  Fundamentals: 'Fundamentals',
+  Market: 'Market',
+  'Market cap': 'Market cap',
+  Circulating: 'Circulating',
+  'Total supply': 'Total supply',
+  'Max supply': 'Max supply',
+  'About coin': 'About {name}',
+  'No description': '{source} publishes no description of this coin.',
+  'Facts source': 'Figures from {source}, read {time}',
+  'Facts reading': 'Reading the coin’s figures…',
+  'Facts unknown': '{source} has no figures for {asset}.',
+  'Facts unset': 'No coin-data source is set here, so no figures are shown.',
+  'Facts unavailable': 'The coin’s figures could not be read from the source just now.',
   Contract: 'Contract',
   'Whos trading': 'Who’s trading',
   'Whos reading': 'Reading the venue’s public trades…',

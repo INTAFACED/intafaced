@@ -174,7 +174,7 @@ function MoreRooms({ path }: { path: string }) {
   } else if (p === '/agents') {
     volt = <AgentsRoom paper={paper} />;
   } else if (p === '/agents/connect') {
-    // These two render outside the old wrapper (app/LegacyRoom.tsx onDeskKit); agent-flow-room.css holds their element defaults.
+    // These two render outside the old wrapper (app/LegacyRoom.tsx DESK_PATHS); agent-flow-room.css holds their element defaults.
     volt = (
       <div className="agent-flow-room">
         <AgentConnect />

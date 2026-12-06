@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { edgeEnvSchema, internalServiceEnvSchema, loadEnv, s2sEnvSchema, serviceEnvSchema } from '@intafaced/config';
 import { parseCustodyLayer, resolveOwnOrderBook } from '@intafaced/ledger-client';
 import { parseOwnerIntegerEnv } from './owner-int-env.js';
+import { COIN_FACTS_SOURCES } from './market-facts/coin-facts.js';
 
 // Both, and they are not alternatives. `edgeEnvSchema` authenticates the USER a
 // request claims to carry; `internalServiceEnvSchema` authenticates the SERVICE
@@ -249,12 +250,6 @@ const schema = serviceEnvSchema
 
       /** svc-matching — the book. This service never runs one of its own. */
       MATCHING_URL: z.string().url().default('http://localhost:4005'),
-
-      /**
-       * svc-fix drop-copy ingest base URL. Owner-set only.
-       * Blank → no POST (ingest dark). Never invent a host.
-       */
-      TRADE_FIX_DROPCOPY_INGEST_URL: z.string().default(''),
 
       /**
        * Kill-switch mirror of the `trade.spot` flag (§14 admin controls): our own order book's spot plane.
@@ -509,6 +504,13 @@ const schema = serviceEnvSchema
        * exactly dev or test. Set only by the local stack's launcher.
        */
       TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS: z.string().default(''),
+
+      /**
+       * Where the desk's asset panel reads a coin's market cap, supply and description (`facts.coin`,
+       * market-facts/coin-facts.ts). Blank refuses every read by name (`trade.coin_facts_source_unset`); `coingecko` reads
+       * CoinGecko's public API, which takes no key and no sign-up.
+       */
+      TRADE_COIN_FACTS_SOURCE: z.enum(COIN_FACTS_SOURCES).default(''),
 
       /**
        * OPTIONS SETTLEMENT FIXING CONFIG (trade.options / D7).
