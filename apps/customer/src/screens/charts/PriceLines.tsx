@@ -5,6 +5,7 @@
 import { useState, type FormEvent } from 'react';
 import { chartsCopy } from './copy';
 import { checkPriceLine, PRICE_LABEL_LIMIT, type PriceLine } from './price-lines';
+import { Button, Field } from './deps';
 
 export function PriceLines({
   lines,
@@ -49,15 +50,26 @@ export function PriceLines({
     <div className="cw-lines" data-testid="price-lines">
       {open && (
         <form className="cw-date" onSubmit={add} aria-label={t('Price line title')}>
-          <label className="cw-select cw-select--inline">
-            <span>{t('Price line price')}</span>
-            <input name="price" type="text" inputMode="decimal" autoComplete="off" aria-describedby="cw-price-line-tick" />
-          </label>
-          <label className="cw-select cw-select--inline">
-            <span>{t('Price line label')}</span>
-            <input name="label" type="text" maxLength={PRICE_LABEL_LIMIT} autoComplete="off" />
-          </label>
-          <button type="submit">{t('Price line add')}</button>
+          <Field
+            className="cw-select cw-select--inline"
+            label={t('Price line price')}
+            name="price"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            aria-describedby="cw-price-line-tick"
+          />
+          <Field
+            className="cw-select cw-select--inline"
+            label={t('Price line label')}
+            name="label"
+            type="text"
+            maxLength={PRICE_LABEL_LIMIT}
+            autoComplete="off"
+          />
+          <Button tone="bare" type="submit">
+            {t('Price line add')}
+          </Button>
           <span id="cw-price-line-tick" className="cw-lines-tick">
             {t('Price line off tick', { tick: tickSize })}
           </span>
@@ -75,13 +87,14 @@ export function PriceLines({
           {lines.map((line) => (
             <li key={line.id} data-price={line.price}>
               <span>{t('Price line item', { label: line.label, price: line.price })}</span>
-              <button
+              <Button
+                tone="bare"
                 type="button"
                 aria-label={t('Price line remove', { price: line.price })}
                 onClick={() => onChange(lines.filter((row) => row.id !== line.id))}
               >
                 ×
-              </button>
+              </Button>
             </li>
           ))}
         </ul>

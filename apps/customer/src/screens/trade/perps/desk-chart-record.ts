@@ -4,6 +4,7 @@
  * the record once (`useDeskSettingsRecord`); these give and set one part of it, every other field kept as read.
  */
 import {
+  DESK_CHART_INTERVALS,
   DESK_CHART_PANELS_MAX,
   type DeskChartPanel,
   type DeskDrawingDoc,
@@ -148,4 +149,21 @@ export function withChartSwitches(value: DeskSettingsValue, switches: ChartSetti
   const picked: Partial<ChartSettings> = {};
   for (const key of CHART_SETTING_KEYS) picked[key] = switches[key];
   return { ...value, chart: { ...value.chart, ...picked } };
+}
+
+/** One of the desk chart's intervals, as the record keeps them. */
+export type DeskChartInterval = (typeof DESK_CHART_INTERVALS)[number];
+
+/** The intervals kept as buttons under the desk's charts, in the order the person chose them (none until they choose). */
+export const intervalFavouritesOf = (value: DeskSettingsValue): DeskChartInterval[] => [...(value.chart?.intervalFavourites ?? [])];
+
+/**
+ * The record with one interval made a favourite (added at the end) or no longer one; the others keep their order. With
+ * none left the field is dropped, as a person who never chose any.
+ */
+export function withIntervalFavourite(value: DeskSettingsValue, interval: DeskChartInterval, on: boolean): DeskSettingsValue {
+  const others = intervalFavouritesOf(value).filter((one) => one !== interval);
+  const intervalFavourites = on ? [...others, interval] : others;
+  const { intervalFavourites: _old, ...chart } = value.chart ?? {};
+  return { ...value, chart: intervalFavourites.length > 0 ? { ...chart, intervalFavourites } : chart };
 }
