@@ -85,203 +85,208 @@ export function OptionTicket({
   const field = useId();
   if (!layer.current) return null;
   const premium = ticket.premium ? ticket.figure(`${fmtAmount(ticket.premium.amount)} ${ticket.premium.asset}`) : UNKNOWN;
+  // The confirm dialog goes beside the layer, never in it: the layer takes no pointer (`pointer-events: none`, so the desk
+  // under it stays usable), and a modal dialog inherits that from its parent, top layer or not, so none of its keys could
+  // be pressed.
   return createPortal(
-    <div className="rd pdo-layer">
-      <div className="lo-root">
-        <div
-          id={id}
-          className="lo-panel lo-menu lo-ticket lo-option-ticket"
-          role="dialog"
-          aria-label={o('Order ticket')}
-          tabIndex={-1}
-          data-side={side}
-          data-testid="perps-option-ticket"
-          ref={leave.leaving ? leave.ref : focusOnOpen}
-          {...leave.marks}
-          style={{ translate: `${moved.x}px ${moved.y}px` }}
-        >
+    <>
+      <div className="rd pdo-layer">
+        <div className="lo-root">
           <div
-            className="lo-ticket-top"
-            title={t('Move ticket')}
-            onPointerDown={(e) => {
-              if (e.button !== 0 || (e.target as Element).closest('button')) return;
-              e.currentTarget.setPointerCapture?.(e.pointerId);
-              setHeld({ x: e.clientX - moved.x, y: e.clientY - moved.y });
-            }}
-            onPointerMove={(e) => held && setMoved({ x: e.clientX - held.x, y: e.clientY - held.y })}
-            onPointerUp={() => setHeld(null)}
-            onPointerCancel={() => setHeld(null)}
+            id={id}
+            className="lo-panel lo-menu lo-ticket lo-option-ticket"
+            role="dialog"
+            aria-label={o('Order ticket')}
+            tabIndex={-1}
+            data-side={side}
+            data-testid="perps-option-ticket"
+            ref={leave.leaving ? leave.ref : focusOnOpen}
+            {...leave.marks}
+            style={{ translate: `${moved.x}px ${moved.y}px` }}
           >
-            <span className="lo-ico lo-drag" aria-hidden="true">
-              <DeskIcon name="drag" />
-            </span>
-            <Button tone="bare" className="lo-close" aria-label={t('Close ticket')} onClick={close}>
-              <DeskIcon name="close" />
-            </Button>
-          </div>
-          <h2 className="lo-ticket-title lo-option-title">{t(side === 'buy' ? 'Buy to open' : 'Sell to open')}</h2>
-          <div className="lo-option-contract">
-            <span className="lo-option-contract-name" title={market.symbol}>
-              {contractName(market)}
-            </span>
-            <span className="lo-option-contract-last">{market.paper ? ticket.figure(o('Paper')) : o('Live')}</span>
-          </div>
-          <div className="lo-seg" role="group" aria-label={o('Buy or sell')}>
-            {(['buy', 'sell'] as const).map((one) => (
-              <Button
-                key={one}
-                tone="bare"
-                className={one === side ? 'lo-seg-btn is-active' : 'lo-seg-btn'}
-                aria-pressed={one === side}
-                onClick={() => {
-                  const next = switchSide(ticket.entry, one, quote);
-                  ticket.setSide(next.side);
-                  ticket.setPrice(next.price);
-                }}
-              >
-                {one === 'buy' ? o('Buy') : o('Sell')}
-              </Button>
-            ))}
-          </div>
-          <div className="lo-ticket-fields">
-            <div className="lo-row">
-              <span className="lo-row-label">{t('Order type')}</span>
-              <span className="lo-select-wrap">
-                <Select label={t('Order type')} title={o('Limit only')} options={[o('Limit')]} value={o('Limit')} />
-                <span className="lo-select-chev">
-                  <DeskIcon name="chevron" />
-                </span>
-              </span>
-            </div>
-            <div className="lo-row lo-ticket-qty">
-              <label className="lo-row-label" htmlFor={`${field}-size`}>
-                {o('Size in contracts')}
-              </label>
-              <span className="lo-stepper">
-                <DecimalInput
-                  id={`${field}-size`}
-                  className="lo-input lo-qty-input"
-                  precision={placesOf(lot)}
-                  tick={lot}
-                  value={size}
-                  onValueChange={ticket.setSize}
-                />
-                <Steps
-                  up={t('More contracts', { step: ticket.figure(lot) })}
-                  down={t('Fewer contracts', { step: ticket.figure(lot) })}
-                  step={(dir) => ticket.setSize(stepFrom(size, lot, dir))}
-                />
-              </span>
-            </div>
-            {ticket.block ? (
-              <p className="lo-option-notice" role="status">
-                {ticket.block}
-              </p>
-            ) : null}
-            <div className="lo-row lo-ticket-price">
-              <label className="lo-row-label" htmlFor={`${field}-price`}>
-                {o('Limit price')}
-              </label>
-              <span className="lo-stepper">
-                <DecimalInput
-                  id={`${field}-price`}
-                  className="lo-input lo-price-input"
-                  precision={placesOf(tick)}
-                  tick={tick}
-                  value={price}
-                  onValueChange={ticket.setPrice}
-                />
-                <Steps
-                  up={t('Higher price', { step: ticket.figure(tick) })}
-                  down={t('Lower price', { step: ticket.figure(tick) })}
-                  step={(dir) => ticket.setPrice(stepFrom(price, tick, dir))}
-                />
-              </span>
-            </div>
-            <div className="lo-quote" data-testid="perps-option-quote">
-              {t(side === 'buy' ? 'Mark and ask' : 'Mark and bid', {
-                mark: quoted(fmtAmount(mark), quote?.test),
-                price: quoted(fmtAmount(sideQuote), quote?.test),
-              })}
-            </div>
-            <div className="lo-row">
-              <span className="lo-row-label">{o('Time in force')}</span>
-              <span className="lo-select-wrap">
-                <Select
-                  label={o('Time in force')}
-                  value={ticket.tif}
-                  options={[
-                    { value: 'GTC', label: o('Good till cancelled') },
-                    { value: 'IOC', label: o('Fill now or cancel') },
-                    { value: 'FOK', label: o('Fill all or cancel') },
-                  ]}
-                  onChange={(next) => ticket.setTif(next as typeof ticket.tif)}
-                />
-                <span className="lo-select-chev">
-                  <DeskIcon name="chevron" />
-                </span>
-              </span>
-            </div>
-            <Checkbox
-              checked={ticket.postOnly}
-              onCheckedChange={ticket.setPostOnly}
-              disabled={ticket.tif !== 'GTC'}
-              title={o('Post only hint')}
+            <div
+              className="lo-ticket-top"
+              title={t('Move ticket')}
+              onPointerDown={(e) => {
+                if (e.button !== 0 || (e.target as Element).closest('button')) return;
+                e.currentTarget.setPointerCapture?.(e.pointerId);
+                setHeld({ x: e.clientX - moved.x, y: e.clientY - moved.y });
+              }}
+              onPointerMove={(e) => held && setMoved({ x: e.clientX - held.x, y: e.clientY - held.y })}
+              onPointerUp={() => setHeld(null)}
+              onPointerCancel={() => setHeld(null)}
             >
-              {o('Post only')}
-            </Checkbox>
-            {ticket.failure ? <Refusal words={ticket.failure} size="inline" /> : null}
-            {notice}
-          </div>
-          <div className="lo-est">
-            <span className="lo-est-label">{t(ticket.direction === 'receive' ? 'You receive' : 'You pay')}</span>
-            <strong className="lo-est-value lt-num">{premium}</strong>
-          </div>
-          <div className="lo-option-est-meta">
-            {market.contractSize ? (
-              <span>{t('Per contract', { size: ticket.figure(`${fmtAmount(market.contractSize)} ${market.base}`) })}</span>
-            ) : null}
-            {ticket.review ? (
-              <>
-                <KeyValue rows={kvRows(ticket.rows)} />
-                <span>{o(ticket.paper ? 'Paper cost note' : 'Cost note')}</span>
-              </>
-            ) : ticket.paperRows.length > 0 ? (
-              <span data-testid="perps-option-buying-power">
-                <KeyValue rows={kvRows(ticket.paperRows)} />
+              <span className="lo-ico lo-drag" aria-hidden="true">
+                <DeskIcon name="drag" />
               </span>
-            ) : null}
-          </div>
-          <div className="lo-ticket-actions">
-            <Button tone="bare" className="lo-btn" onClick={close}>
-              {o('Cancel')}
-            </Button>
-            {ticket.review ? (
-              <Button
-                tone="bare"
-                className="lo-btn lo-btn-primary"
-                busy={order.writer.busy}
-                disabled={ticket.block !== null}
-                onClick={() => ticket.setOpen(true)}
-              >
-                {o('Place order')}
+              <Button tone="bare" className="lo-close" aria-label={t('Close ticket')} onClick={close}>
+                <DeskIcon name="close" />
               </Button>
-            ) : (
-              <Button
-                tone="bare"
-                className="lo-btn lo-btn-primary"
-                busy={ticket.reviewing}
-                disabled={ticket.block !== null}
-                onClick={() => void ticket.startReview()}
+            </div>
+            <h2 className="lo-ticket-title lo-option-title">{t(side === 'buy' ? 'Buy to open' : 'Sell to open')}</h2>
+            <div className="lo-option-contract">
+              <span className="lo-option-contract-name" title={market.symbol}>
+                {contractName(market)}
+              </span>
+              <span className="lo-option-contract-last">{market.paper ? ticket.figure(o('Paper')) : o('Live')}</span>
+            </div>
+            <div className="lo-seg" role="group" aria-label={o('Buy or sell')}>
+              {(['buy', 'sell'] as const).map((one) => (
+                <Button
+                  key={one}
+                  tone="bare"
+                  className={one === side ? 'lo-seg-btn is-active' : 'lo-seg-btn'}
+                  aria-pressed={one === side}
+                  onClick={() => {
+                    const next = switchSide(ticket.entry, one, quote);
+                    ticket.setSide(next.side);
+                    ticket.setPrice(next.price);
+                  }}
+                >
+                  {one === 'buy' ? o('Buy') : o('Sell')}
+                </Button>
+              ))}
+            </div>
+            <div className="lo-ticket-fields">
+              <div className="lo-row">
+                <span className="lo-row-label">{t('Order type')}</span>
+                <span className="lo-select-wrap">
+                  <Select label={t('Order type')} title={o('Limit only')} options={[o('Limit')]} value={o('Limit')} />
+                  <span className="lo-select-chev">
+                    <DeskIcon name="chevron" />
+                  </span>
+                </span>
+              </div>
+              <div className="lo-row lo-ticket-qty">
+                <label className="lo-row-label" htmlFor={`${field}-size`}>
+                  {o('Size in contracts')}
+                </label>
+                <span className="lo-stepper">
+                  <DecimalInput
+                    id={`${field}-size`}
+                    className="lo-input lo-qty-input"
+                    precision={placesOf(lot)}
+                    tick={lot}
+                    value={size}
+                    onValueChange={ticket.setSize}
+                  />
+                  <Steps
+                    up={t('More contracts', { step: ticket.figure(lot) })}
+                    down={t('Fewer contracts', { step: ticket.figure(lot) })}
+                    step={(dir) => ticket.setSize(stepFrom(size, lot, dir))}
+                  />
+                </span>
+              </div>
+              {ticket.block ? (
+                <p className="lo-option-notice" role="status">
+                  {ticket.block}
+                </p>
+              ) : null}
+              <div className="lo-row lo-ticket-price">
+                <label className="lo-row-label" htmlFor={`${field}-price`}>
+                  {o('Limit price')}
+                </label>
+                <span className="lo-stepper">
+                  <DecimalInput
+                    id={`${field}-price`}
+                    className="lo-input lo-price-input"
+                    precision={placesOf(tick)}
+                    tick={tick}
+                    value={price}
+                    onValueChange={ticket.setPrice}
+                  />
+                  <Steps
+                    up={t('Higher price', { step: ticket.figure(tick) })}
+                    down={t('Lower price', { step: ticket.figure(tick) })}
+                    step={(dir) => ticket.setPrice(stepFrom(price, tick, dir))}
+                  />
+                </span>
+              </div>
+              <div className="lo-quote" data-testid="perps-option-quote">
+                {t(side === 'buy' ? 'Mark and ask' : 'Mark and bid', {
+                  mark: quoted(fmtAmount(mark), quote?.test),
+                  price: quoted(fmtAmount(sideQuote), quote?.test),
+                })}
+              </div>
+              <div className="lo-row">
+                <span className="lo-row-label">{o('Time in force')}</span>
+                <span className="lo-select-wrap">
+                  <Select
+                    label={o('Time in force')}
+                    value={ticket.tif}
+                    options={[
+                      { value: 'GTC', label: o('Good till cancelled') },
+                      { value: 'IOC', label: o('Fill now or cancel') },
+                      { value: 'FOK', label: o('Fill all or cancel') },
+                    ]}
+                    onChange={(next) => ticket.setTif(next as typeof ticket.tif)}
+                  />
+                  <span className="lo-select-chev">
+                    <DeskIcon name="chevron" />
+                  </span>
+                </span>
+              </div>
+              <Checkbox
+                checked={ticket.postOnly}
+                onCheckedChange={ticket.setPostOnly}
+                disabled={ticket.tif !== 'GTC'}
+                title={o('Post only hint')}
               >
-                {o('Review order')}
+                {o('Post only')}
+              </Checkbox>
+              {ticket.failure ? <Refusal words={ticket.failure} size="inline" /> : null}
+              {notice}
+            </div>
+            <div className="lo-est">
+              <span className="lo-est-label">{t(ticket.direction === 'receive' ? 'You receive' : 'You pay')}</span>
+              <strong className="lo-est-value lt-num">{premium}</strong>
+            </div>
+            <div className="lo-option-est-meta">
+              {market.contractSize ? (
+                <span>{t('Per contract', { size: ticket.figure(`${fmtAmount(market.contractSize)} ${market.base}`) })}</span>
+              ) : null}
+              {ticket.review ? (
+                <>
+                  <KeyValue rows={kvRows(ticket.rows)} />
+                  <span>{o(ticket.paper ? 'Paper cost note' : 'Cost note')}</span>
+                </>
+              ) : ticket.paperRows.length > 0 ? (
+                <span data-testid="perps-option-buying-power">
+                  <KeyValue rows={kvRows(ticket.paperRows)} />
+                </span>
+              ) : null}
+            </div>
+            <div className="lo-ticket-actions">
+              <Button tone="bare" className="lo-btn" onClick={close}>
+                {o('Cancel')}
               </Button>
-            )}
+              {ticket.review ? (
+                <Button
+                  tone="bare"
+                  className="lo-btn lo-btn-primary"
+                  busy={order.writer.busy}
+                  disabled={ticket.block !== null}
+                  onClick={() => ticket.setOpen(true)}
+                >
+                  {o('Place order')}
+                </Button>
+              ) : (
+                <Button
+                  tone="bare"
+                  className="lo-btn lo-btn-primary"
+                  busy={ticket.reviewing}
+                  disabled={ticket.block !== null}
+                  onClick={() => void ticket.startReview()}
+                >
+                  {o('Review order')}
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </div>
       {ticket.confirm}
-    </div>,
+    </>,
     layer.current,
   );
 }
