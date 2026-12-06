@@ -3029,6 +3029,20 @@ export async function readGoing({ get, repo, sha, pulls, settle = true, unstarte
 
 /** A finished job's conclusions that are a red check on the head, the builder's own wake (T3 wakes on failure or cancelled). */
 export const RED_JOB = ['failure', 'cancelled', 'timed_out', 'startup_failure'];
+/** The money browser checks' workflow (#8708) and the paths it runs on, as its `pull_request` and `push` triggers list them
+ *  (here, so the journeys run reads no ci-jobs-seal.mjs; ci-jobs-seal.test.mjs keeps the three lists equal). A pattern ending in `/**` is a folder; any other is one file. */
+export const MONEY_WORKFLOW_PATH = '.github/workflows/customer-money-browser.yml';
+export const MONEY_PATHS = [
+  'apps/customer/**',
+  'packages/ui/**',
+  'packages/i18n/**',
+  'packages/exchange-contract/**',
+  'packages/contracts/**',
+  '.github/workflows/customer-money-browser.yml',
+];
+export const touchesMoney = (files) =>
+  (files ?? []).some((f) => MONEY_PATHS.some((p) => (p.endsWith('/**') ? f.startsWith(p.slice(0, -2)) : f === p)));
+
 /** ci.yml's jobs that are no verdict of CI's own: its seal job (either name) and START_JOB (ci-jobs-seal.mjs SEAL_JOBS). */
 const CI_SEAL_JOBS = [SEAL, 'CI jobs', START_JOB];
 /** ci.yml's Look jobs (ci-jobs-seal.mjs LOOK_JOB), advisory on a beta pull request. */
@@ -3082,7 +3096,6 @@ export async function readRed({ get, repo, sha, pulls, reportOf, files = null, l
   try {
     // The money browser checks hold the seal only for a change that touches their paths (moneyVerdict): a run on the head
     // from before a retarget may not (Sol on #14116). Files unread (null) count as touching, as there.
-    const { touchesMoney } = await import('./ci-jobs-seal.mjs');
     const newest = async (workflow, event) =>
       ((await get(`/repos/${repo}/actions/workflows/${workflow}/runs?head_sha=${sha}&event=${event}&per_page=100`))?.workflow_runs ?? [])
         .filter((r) => r?.head_sha === sha && r?.event === event)
