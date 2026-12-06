@@ -1087,7 +1087,14 @@ export class VenueSpotConditionals {
       return;
     // A cancel was asked while the exit was on its way: the exit is on the venue now, so the cancel is finished there.
     // The row stays live (`cancelling`) until the venue has answered that cancel, whichever pass sends it.
-    if (await this.deps.store.move(row.id, 'placing', 'cancelling', at)) await this.finishCancel({ ...row, status: 'cancelling' });
+    if (await this.deps.store.move(row.id, 'placing', 'cancelling', at)) {
+      await this.finishCancel({ ...row, status: 'cancelling' });
+      return;
+    }
+    // Whatever moved the row on meanwhile, an exit that rests under a row being or already cancelled is cancelled here too.
+    const now = await this.deps.store.get(row.userId, row.id);
+    if ((now?.status === 'cancelling' || now?.status === 'cancelled') && (result.order === null || !VENUE_ORDER_FINAL[result.order.status]))
+      await this.cancelOnVenue(row, this.exitKey(row));
   }
 
   /**
@@ -1097,12 +1104,11 @@ export class VenueSpotConditionals {
    */
   private async askCancelWhilePlacing(row: SpotConditional, reason: string): Promise<boolean> {
     if (!(await this.deps.store.move(row.id, 'placing', 'placing', this.deps.now(), { cancelReason: reason }))) return false;
-    // An exit the door already holds under its key is the only one that can land (the key sends once), so the cancel
-    // is finished now, while the agent key can still sign it (a revoke or freeze stops that key next).
-    if (
-      (await this.orderOf(row, this.exitKey(row))) !== null &&
-      (await this.deps.store.move(row.id, 'placing', 'cancelling', this.deps.now()))
-    )
+    // An exit already signed under its key is the only one that can land (the key sends once), so the cancel is
+    // finished now, while the agent key can still sign it (a revoke or freeze stops that key next). One only prepared
+    // (`not_sent`) may still be signed and sent by the pass holding it: that pass finishes the cancel after its answer.
+    const held = await this.orderOf(row, this.exitKey(row));
+    if (held !== null && held.state !== 'not_sent' && (await this.deps.store.move(row.id, 'placing', 'cancelling', this.deps.now())))
       await this.finishCancel({ ...row, status: 'cancelling', cancelReason: reason });
     return true;
   }

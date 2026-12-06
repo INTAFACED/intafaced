@@ -900,6 +900,31 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       expect((await order(spotKeys.leg(store.rows.get(rowId)!, 'close')))?.status).not.toBe('open');
     });
 
+    it('a cancel between the close being prepared and sent waits for its answer, then cancels it (#13978)', async () => {
+      await approveAgent();
+      await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('1'), price: a('100'), timeInForce: 'GTC' });
+      const made = await s.create(person, req({ kind: 'oto', side: 'buy', entryPrice: '100', entryTif: 'IOC', closePrice: '105' }), REGION);
+      if (made.restsOn !== 'engine' || !made.entry) throw new Error('expected an entry to sign');
+      await signAndSend(made.entry);
+      const rowId = made.conditional.id;
+      const realSubmit = door.submit.bind(door);
+      let cancelled: unknown = null;
+      door.submit = (async (...args: Parameters<typeof door.submit>) => {
+        if (cancelled === null && String(args[1]).endsWith(':close')) {
+          // The close is prepared under its key but not yet signed and sent: the person cancels now.
+          expect((await door.orderByKey(person, spotKeys.leg(store.rows.get(rowId)!, 'close'))).state).toBe('not_sent');
+          cancelled = await s.cancel(person, rowId);
+          expect(store.rows.get(rowId)!.status).not.toBe('cancelled');
+        }
+        return realSubmit(...args);
+      }) as typeof door.submit;
+      await s.tick();
+      door.submit = realSubmit;
+      expect(cancelled).toMatchObject({ status: 'cancelling' });
+      expect(store.rows.get(rowId)!.status).toBe('cancelled');
+      expect((await order(spotKeys.leg(store.rows.get(rowId)!, 'close')))?.status).not.toBe('open');
+    });
+
     it('a cancel the venue refuses while the close still rests keeps the row cancelling, never cancelled', async () => {
       const { rowId, realSend } = await placedUnheard();
       s.sendAsAgent = (async (row: never, intent: never) =>
