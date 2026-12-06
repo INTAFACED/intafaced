@@ -2770,6 +2770,8 @@ import {
 
 import { TRADE_BUILDER_ACCOUNT_MODE } from './trade-builder-mode-procedures.js';
 
+import { TRADE_COIN_FACTS } from './trade-coin-facts-procedures.js';
+
 import {
   TRADE_CONVERT_PAIRS,
   TRADE_CONVERT_LIMITS,
@@ -5764,6 +5766,8 @@ const part_trade_bots_procedures: readonly ProcedureRecord[] = [
 
 const part_trade_builder_mode_procedures: readonly ProcedureRecord[] = [TRADE_BUILDER_ACCOUNT_MODE];
 
+const part_trade_coin_facts_procedures: readonly ProcedureRecord[] = [TRADE_COIN_FACTS];
+
 const part_trade_convert_procedures: readonly ProcedureRecord[] = [
   TRADE_CONVERT_PAIRS,
   TRADE_CONVERT_LIMITS,
@@ -6253,6 +6257,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_auto_top_up_procedures,
   ...part_trade_bots_procedures,
   ...part_trade_builder_mode_procedures,
+  ...part_trade_coin_facts_procedures,
   ...part_trade_convert_procedures,
   ...part_trade_copy_procedures,
   ...part_trade_copy_records,

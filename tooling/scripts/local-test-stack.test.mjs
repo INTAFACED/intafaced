@@ -706,6 +706,30 @@ const script = resolve(here, 'local-test-stack.mjs');
   console.log('local-test-stack: the copy country list blank switch blanks only TRADE_COPY_JURISDICTION_LAW');
 }
 
+// The desk's outside sources (coin facts, headlines, option quotes) are read on the beta's stack alone, the one with the
+// live switch on: a journeys' or builder's stack leaves each blank, so its read refuses by name and reaches no outside site.
+{
+  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
+  const before = process.env.LOCAL_STACK_LIVE_TEST_NETWORK;
+  const outside = (env) =>
+    Object.fromEntries(
+      ['TRADE_COIN_FACTS_SOURCE', 'TRADE_HEADLINES_SOURCE', 'TRADE_OPTIONS_QUOTE_SOURCE'].filter((k) => k in env).map((k) => [k, env[k]]),
+    );
+  try {
+    delete process.env.LOCAL_STACK_LIVE_TEST_NETWORK;
+    const journeys = localTestServiceEnvs().find((service) => service.name === 'trade').env;
+    assert.ok(Object.keys(outside(journeys)).length > 0, 'the stack names the outside sources');
+    for (const [key, value] of Object.entries(outside(journeys))) assert.equal(value, '', `${key} must be blank off the beta`);
+    process.env.LOCAL_STACK_LIVE_TEST_NETWORK = 'on';
+    const beta = localTestServiceEnvs().find((service) => service.name === 'trade').env;
+    for (const [key, value] of Object.entries(outside(beta))) assert.notEqual(value, '', `${key} must be set on the beta`);
+  } finally {
+    if (before === undefined) delete process.env.LOCAL_STACK_LIVE_TEST_NETWORK;
+    else process.env.LOCAL_STACK_LIVE_TEST_NETWORK = before;
+  }
+  console.log('local-test-stack: the desk reads its outside sources on the beta stack alone');
+}
+
 // LOCAL_STACK_TEST_MARKETS=off (the beta's stack) keeps the journeys' TEST listings off svc-trade's board (#10599):
 // only TRADE_FUTURES_TEST_SEED turns false; unset, the journeys' stack lists them as before.
 {
