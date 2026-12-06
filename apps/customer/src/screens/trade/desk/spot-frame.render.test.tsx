@@ -47,7 +47,7 @@ const { held, run, preview, instant, settings, session, wallet, readBack } = vi.
       },
     },
   })),
-  instant: { on: true, status: 'ready', set: () => Promise.resolve() },
+  instant: { on: true, status: 'ready', state: { status: 'loading' }, set: () => Promise.resolve() },
 }));
 // TEST: the market's best prices and the owner's price protection, as svc-trade answers them.
 const BEST = { bid: '4.99', ask: '5.01' };
@@ -74,6 +74,21 @@ function answerOf(key: string) {
       reload: vi.fn(),
     };
   if (key.startsWith('venue-recent-orders:')) return { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
+  // TEST: the DOM's book, at the best prices above.
+  if (key.startsWith('venue-dom-book:'))
+    return {
+      data: {
+        venueId: 'test-venue',
+        asOf: ASOF,
+        value: {
+          symbol: key.slice('venue-dom-book:'.length),
+          bids: [{ price: BEST.bid, amount: '100' }],
+          asks: [{ price: BEST.ask, amount: '100' }],
+        },
+      },
+      failure: null,
+      reload: vi.fn(),
+    };
   return { data: null, failure: null, reload: vi.fn() };
 }
 vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
@@ -139,6 +154,11 @@ vi.mock('../perps/desk-settings', async (original) => ({
 vi.mock('./venue-order-reads', async (original) => ({
   ...(await original<typeof import('./venue-order-reads')>()),
   useFilledOrders: () => readBack.filled,
+}));
+// The DOM's queue reads the chart's owner values, not under test here.
+vi.mock('../../charts/owner-values', async (original) => ({
+  ...(await original<typeof import('../../charts/owner-values')>()),
+  useChartOwnerCounts: () => ({ status: 'loading' }),
 }));
 // The chart's own order lines read the chart's owner values, not under test here.
 vi.mock('./VenueChartOrders', () => ({ VenueChartOrders: () => null }));
@@ -413,6 +433,26 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     expect(count('dk-ticker')).toBe(1);
     expect(ticker.closest('[data-type="positions"]')).not.toBeNull();
     expect(document.querySelector('.pd-phone-ticker')).toBeNull();
+  });
+
+  it('the chart’s Sell and Buy keys, its spread and the DOM show prices at the venue’s step, never its 8-place tick (#13866)', async () => {
+    // The venue's spot tick is a hair-thin 0.00000001; with 5 significant figures, a price near 5 steps by 0.0001.
+    expect(market.tickSize).toBe('0.00000001');
+    expect(market.priceSignificantFigures).toBe(5);
+    root = createRoot(host);
+    const mounted = root;
+    await act(async () => mounted.render(<VenueSpotDesk status={STATUS} market={market} markets={markets} />));
+    expect(document.querySelector('[data-testid="of-chart-sell"]')?.textContent).toContain('4.9900');
+    expect(document.querySelector('[data-testid="of-chart-sell"]')?.textContent).not.toContain('4.99000000');
+    expect(document.querySelector('[data-testid="of-chart-buy"]')?.textContent).toContain('5.0100');
+    expect(document.querySelector('[data-testid="of-chart-buy"]')?.textContent).not.toContain('5.01000000');
+    expect(document.querySelector('[data-testid="of-chart-spread"]')?.textContent).toContain('0.0200');
+    expect(document.querySelector('[data-testid="of-chart-spread"]')?.textContent).not.toContain('0.02000000');
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="dk-open-dom"]')!.click());
+    const ladder = [...document.querySelectorAll('[data-testid="of-ladder-row"] [data-testid="of-price"]')].map((el) => el.textContent);
+    expect(ladder).toContain('4.9900');
+    expect(ladder).toContain('5.0100');
+    for (const price of ladder) expect(price).toMatch(/^\d+\.\d{4}$/);
   });
 
   it('with no frame, draws today’s desk: one DeskTemplate, no frame and the account side as it was', async () => {
