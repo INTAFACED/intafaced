@@ -16,7 +16,7 @@ const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as con
 /**
  * The trading checks' clear opens it, as it opens the venue door's own reads of the same account (user-venue-rest.ts):
  * the browser asks for these labels before every read of its own open orders, so a person cleared by the trading checks
- * alone whose labels were refused could not read their orders back (a flatten's "all clear", intafaced #12586).
+ * alone whose labels were refused could not read their orders back (a flatten's "all clear").
  */
 const READ = { caller: 'scope', scope: 'trade:read', module: 'trade', tradeClear: true } as const;
 

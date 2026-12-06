@@ -4,7 +4,7 @@ import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafa
 import { venueOrderLabelsRouter } from './order-labels-router.js';
 
 /**
- * intafaced #12586: the browser asks for the person's order labels before every read of their own open orders, so a
+ * The browser asks for the person's order labels before every read of their own open orders, so a
  * person cleared by the trading checks alone (`trd`) whose labels were refused `denied.kyc_required` could not read their
  * orders back, and a flatten never reached "all clear". The labels open to the trading clear, as the venue door's own
  * reads of the same account do; a person with neither the clear nor a verified level is still refused.
