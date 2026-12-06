@@ -43,6 +43,12 @@ test('desk at 1710x985: a column heading is a 40px drag area that moves its colu
     }),
   ).toEqual({ height: 40, fills: true, font: '13px 700', corners: '0px', motion: 'still' });
 
+  // The table's settings key in the header's start corner sits on the heading words' line.
+  const middle = (box) => box.y + box.height / 2;
+  const key = page.locator('[data-panel="orders"] .lt-table-tools[data-corner] .lt-table-key').first();
+  const market = table.locator('th[data-col-key="market"] .lt-sort');
+  expect(Math.abs(middle(await key.boundingBox()) - middle(await market.boundingBox()))).toBeLessThanOrEqual(2);
+
   // Under the pointer (on the heading's sort key, its middle) and while pressed, only the area's fill changes.
   await page.mouse.move(1, 1);
   const rest = await look(area);

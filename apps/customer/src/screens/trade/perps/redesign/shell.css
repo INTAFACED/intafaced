@@ -189,6 +189,10 @@
     vertical-align: middle;
     align-content: center;
   }
+  /* The table's settings key in the header's start corner sits on the words' line, the cell's lower 30px. */
+  .pd .rd .lt-table-tools[data-corner] {
+    inset-block-start: 0.7143rem;
+  }
 }
 .pd .rd .lt-table[data-view] th[data-col-free]:hover > .lt-col-drag {
   background-image: var(--pd-over);
