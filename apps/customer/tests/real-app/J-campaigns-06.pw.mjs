@@ -425,7 +425,9 @@ async function paidOnceTo(who, key, amount, wallet) {
   // On the chain: one transfer of exactly this reward to this side's wallet, in that transaction.
   const receipt = await chainReceipt(r.payout.chainTx);
   const toThem = receipt.transfers.filter((t) => t.to.toLowerCase() === wallet);
-  expect(toThem, JSON.stringify(receipt.transfers)).toHaveLength(1);
+  // The chain's values are bigints: named in the message as decimal strings.
+  const seen = JSON.stringify(receipt.transfers, (_, v) => (typeof v === 'bigint' ? v.toString() : v));
+  expect(toThem, seen).toHaveLength(1);
   expect(BigInt(toThem[0].value)).toBe(units(amount));
   return r;
 }
