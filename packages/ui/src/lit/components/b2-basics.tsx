@@ -996,6 +996,7 @@ function DecimalBox({
   return (
     <input
       {...rest}
+      data-slot="input"
       ref={ref}
       onKeyDown={(e) => {
         onKeyDown?.(e);
