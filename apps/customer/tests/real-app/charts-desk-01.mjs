@@ -1,6 +1,14 @@
 import { expect } from './journey.mjs';
 
-export const STEP_MS = { '1m': 60_000, '15m': 900_000, '30m': 1_800_000, '1h': 3_600_000 };
+export const STEP_MS = {
+  '1m': 60_000,
+  '5m': 300_000,
+  '15m': 900_000,
+  '30m': 1_800_000,
+  '1h': 3_600_000,
+  '4h': 14_400_000,
+  '1d': 86_400_000,
+};
 
 export const near = (a, b) => typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
 

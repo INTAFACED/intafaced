@@ -26,6 +26,8 @@ import { PriceBell } from '../../charts/PriceBell';
 import { useLatestLabel } from '../../charts/latest-label';
 import { useReadClock } from '../../charts/candle-countdown';
 import { useCrosshairSnap } from '../../../shared/crosshair-snap';
+import { useLocation } from '../../../app/location';
+import { unofferedChartInterval } from './places';
 import type { ChartOrderLine } from '../chart/PriceChart';
 import type { VenuePrint } from '../../../features/trade/venue-api';
 import { ChartSourceContext, type ChartSource } from '../chart/chart-source';
@@ -272,6 +274,9 @@ export function PerpsChart({
   const compareMarkets = chartMarkets.status === 'ready' ? chartMarkets.data.deskMarkets : NO_MARKETS;
   const symbol = market.symbol;
   const servedIntervals = menuIntervals(source.kind === 'venue' ? source.intervals : CHART_INTERVALS);
+  // A Chart focus address naming an interval this feed does not offer (`&interval=3d`) is refused by name, and the chart
+  // stays at its own interval (J-charts-desk-01 #8), as `/charts/:symbol?interval=` was.
+  const unoffered = unofferedChartInterval(useLocation(), servedIntervals);
   const { interval, limit } = range ? rangeRead(range, Date.now()) : { interval: picked, limit: CANDLE_LIMIT };
   const candleKey = `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
   const unverified = useUnverified();
@@ -579,6 +584,12 @@ export function PerpsChart({
             <ReadProblem failure={candles.failure ?? (unverified ? null : tape.failure)} venueName={venueName} />
             {/* A failed candle read is already named just above, with the venue's reason: the chip says Down, no second line. */}
             {candles.failure ? null : <StatusBanner status={data.status} format={statusTime} />}
+            {unoffered ? (
+              <p className="lt-note" role="status" data-testid="perps-chart-interval-note" data-code="trade.datafeed.interval_unsupported">
+                <b>{ct('Interval not offered title', { interval: unoffered })}</b>{' '}
+                {ct('Interval not offered body', { current: intervalLabel(interval) })}
+              </p>
+            ) : null}
             {priceSource.refusal ? (
               <p className="lt-note" role="status" data-testid="perps-chart-source-note" data-code={BASIS_UNPUBLISHED}>
                 {t(`Source refused ${priceSource.refusal.why}`, { source: t(`Source name ${priceSource.refusal.basis}`) })}

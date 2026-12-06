@@ -68,6 +68,19 @@ export function chartIntervalOf(path: string): ChartInterval | null {
 }
 
 /**
+ * The interval a Chart focus address names that this chart's feed does not offer (`?open=chart&interval=3d`), as the
+ * address spells it (at most 16 characters), so the chart can say so by name, as `/charts/:symbol?interval=` did;
+ * undefined when the address names none, or one the feed serves (`served`).
+ */
+export function unofferedChartInterval(path: string, served: readonly string[]): string | undefined {
+  const url = new URL(path, 'http://desk.invalid');
+  if (url.searchParams.get('open') !== 'chart') return undefined;
+  const value = url.searchParams.get('interval');
+  if (value === null || value === '') return undefined;
+  return isChartInterval(value) && served.includes(value) ? undefined : value.slice(0, 16);
+}
+
+/**
  * The layout the address names (`?layout=<id>`), each layout's own address: switching layouts is a move in the
  * app that changes the address, so Back and Forward step through the layouts shown, and a link or a reload opens one.
  */
