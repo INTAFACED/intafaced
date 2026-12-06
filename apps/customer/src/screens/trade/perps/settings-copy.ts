@@ -39,9 +39,9 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Page reset': 'Reset settings',
   'Reset title': 'Reset settings?',
   'Reset what':
-    'Display, Orders and every Chart page go back to their defaults: accessible colours, privacy mode and sounds off, single-key shortcuts on, each order default the market’s own, and the chart drawn as shipped.',
+    'Back to their defaults: Display (accessible colours, privacy mode and sounds off, single-key shortcuts on), each order default, table sorting, every Chart page, each chart’s indicators and comparisons, your favourite intervals and the keys you changed.',
   'Reset kept':
-    'Your daily loss limit, your layouts, the keys you chose in Keyboard shortcuts, and the chart’s interval, indicators, comparisons and drawings are kept.',
+    'Kept: your layouts, with each chart’s interval, and your drawings on every chart, which can’t be brought back once gone. Your daily loss limit stays too.',
   'Reset confirm': 'Reset settings',
   'Reset cancel': 'Cancel',
   'Kind perpetual': 'Perpetuals',

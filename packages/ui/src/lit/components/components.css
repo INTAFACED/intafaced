@@ -3725,15 +3725,16 @@ a.lit-button {
   color: var(--lit-text-2);
   background: color-mix(in srgb, var(--lit-text-1) 14%, var(--lit-solid-bg-raised));
 }
-/* Fields with their words beside the control: the words in a 5rem column (or --fields-words), the control filling the rest, the hint under
-   the words, an error across both. In a narrow room each field stacks, its words above its control. */
+/* Fields with their words beside the control: the words in a 5rem column (or --fields-words), the control filling the rest
+   (--fields-gap after the words, --fields-size for the type), the hint under the words, an error across both. In a narrow
+   room each field stacks, its words above its control. */
 [data-lit-fields='beside'] .lit-field-control {
   display: grid;
   grid-template-columns: var(--fields-words, 5rem) minmax(0, 1fr);
   align-items: center;
-  column-gap: 0.75rem;
+  column-gap: var(--fields-gap, 0.75rem);
   row-gap: 0.125rem;
-  font-size: 0.875rem;
+  font-size: var(--fields-size, 0.875rem);
 }
 [data-lit-fields='beside'] .lit-field-control > label {
   grid-column: 1;
