@@ -11,6 +11,7 @@ import { useKept } from '../../shared/kept';
 import { authoredRefusal, callAs, type ApiResult, type AppProcedure } from '../../shared/api';
 import type { ProcedureInput, ProcedureOutput } from '@intafaced/contracts/procedure';
 import { Button, Dialog, EmptyState, Failure, Field, Loading } from '../../shared/ui';
+import { SelectField } from '@intafaced/ui/lit/templates';
 import { decimalSchema, displayAmount, parseAmount } from '../../shared/money';
 import { sendWrite, writeName } from './write-flow';
 import { createMoneyClient, readSpaces, type Space, type TransferDraft } from './client';
@@ -702,34 +703,24 @@ export function MutationDialog({
             )}
             {spec.fields?.map((field) =>
               field.options ? (
-                <label className="lt-field" key={field.name}>
-                  <span>{field.label}</span>
-                  <select
-                    name={field.name}
-                    value={values[field.name] ?? ''}
-                    onChange={(event) => {
-                      if (admitted() && !sending.current) setValues({ ...values, [field.name]: event.target.value });
-                    }}
-                    required={!field.optional}
-                    aria-label={field.label}
-                    aria-invalid={Boolean(errors[field.name])}
-                    aria-describedby={field.hint || errors[field.name] ? `${field.name}-help` : undefined}
-                  >
-                    <option value="">
-                      <Text k="components.choose" />
-                    </option>
-                    {field.options.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                  {(field.hint || errors[field.name]) && (
-                    <small id={`${field.name}-help`} className={errors[field.name] ? 'error-text' : ''}>
-                      {errors[field.name] ?? field.hint}
-                    </small>
-                  )}
-                </label>
+                <SelectField
+                  key={field.name}
+                  label={field.label}
+                  name={field.name}
+                  value={values[field.name] ?? ''}
+                  onChange={(next) => {
+                    if (admitted() && !sending.current) setValues({ ...values, [field.name]: next });
+                  }}
+                  required={!field.optional}
+                  aria-label={field.label}
+                  aria-invalid={Boolean(errors[field.name])}
+                  hint={
+                    field.hint || errors[field.name] ? (
+                      <span className={errors[field.name] ? 'error-text' : undefined}>{errors[field.name] ?? field.hint}</span>
+                    ) : undefined
+                  }
+                  options={[{ value: '', label: copyText('components.choose') }, ...field.options]}
+                />
               ) : (
                 <Field
                   key={field.name}
