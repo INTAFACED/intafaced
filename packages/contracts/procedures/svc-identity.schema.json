@@ -35941,6 +35941,9 @@
                           "optionOrders": {
                             "type": "boolean"
                           },
+                          "optionPositions": {
+                            "type": "boolean"
+                          },
                           "pnlUnit": {
                             "type": "string",
                             "enum": ["amount", "percent"]
@@ -39444,6 +39447,9 @@
                             "type": "boolean"
                           },
                           "optionOrders": {
+                            "type": "boolean"
+                          },
+                          "optionPositions": {
                             "type": "boolean"
                           },
                           "pnlUnit": {
