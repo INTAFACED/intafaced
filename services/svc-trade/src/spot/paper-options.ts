@@ -3,6 +3,7 @@ import { add, div, formatAmount, mul, parseAmount, sub, type Amount } from '@int
 import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
 import { CLOSE_EVENT, spotOrderMove } from './order-status.js';
+import type { OptionContractTerms, OptionQuoteSource } from './options-outside-quotes.js';
 import type { OptionTestQuotes } from './options-test-quotes.js';
 import { TradeError, type Market, type TimeInForce } from './types.js';
 
@@ -72,7 +73,18 @@ export function parsePaperOptionsStartBalance(raw: string): Amount | null {
 export interface PaperOptionsConfig {
   readonly startBalance: Amount | null;
   readonly quotes: OptionTestQuotes;
+  /**
+   * The outside options market whose quote the chain shows in place of a TEST figure (`TRADE_OPTIONS_QUOTE_SOURCE`):
+   * a paper order fills against, and a position is marked at, the same quote the chain shows. Absent: the TEST figures.
+   */
+  readonly outside?: OptionQuoteSource | null;
   readonly marks: PaperOptionMarkSource;
+}
+
+/** The bid and ask a contract fills against: the ones the chain shows. */
+interface PaperQuote {
+  readonly bid: string | null;
+  readonly ask: string | null;
 }
 
 export interface PaperOptionsAccount {
@@ -187,17 +199,14 @@ export function intrinsicValue(type: 'call' | 'put', strike: Amount, mark: Amoun
 }
 
 /** Whether a paper order fills now, against the contract's own quote: a buy at or above the ask, a sell at or below the bid. */
-export function paperOptionMatch(
-  side: 'buy' | 'sell',
-  price: Amount,
-  quote: { readonly bid: string; readonly ask: string } | undefined,
-): PaperOptionOutcome {
-  if (!quote) return { kind: 'resting', reason: 'no_quote' };
+export function paperOptionMatch(side: 'buy' | 'sell', price: Amount, quote: PaperQuote | undefined): PaperOptionOutcome {
+  const facing = side === 'buy' ? quote?.ask : quote?.bid;
+  if (facing == null) return { kind: 'resting', reason: 'no_quote' };
   if (side === 'buy') {
-    const ask = parseAmount(quote.ask);
+    const ask = parseAmount(facing);
     return price >= ask ? { kind: 'filled', price: ask } : { kind: 'resting', reason: 'not_marketable' };
   }
-  const bid = parseAmount(quote.bid);
+  const bid = parseAmount(facing);
   return price <= bid ? { kind: 'filled', price: bid } : { kind: 'resting', reason: 'not_marketable' };
 }
 
@@ -214,6 +223,16 @@ export class PaperOptionsBook {
     private readonly sql: Sql,
     private readonly config: PaperOptionsConfig,
   ) {}
+
+  /**
+   * The contract's quote as the chain shows it: the outside market's own when it lists the contract (no TEST figure
+   * then, even where its bid or ask is blank), else the contract's TEST figure.
+   */
+  private async quoteOf(symbol: string, terms: OptionContractTerms): Promise<PaperQuote | undefined> {
+    const read = this.config.outside ? await this.config.outside.quote(terms) : null;
+    if (read?.kind === 'quoted') return { bid: read.quote.bid, ask: read.quote.ask };
+    return this.config.quotes.get(symbol);
+  }
 
   private requireStart(): Amount {
     if (this.config.startBalance === null) {
@@ -287,7 +306,13 @@ export class PaperOptionsBook {
     if (terms.asset !== PAPER_OPTIONS_ASSET) assertSameAsset(input.market.symbol, terms.asset, PAPER_OPTIONS_ASSET);
     await this.ensureAccount(this.sql, input.userId, PAPER_OPTIONS_ASSET);
     const cost = paperOptionCost(input.price, input.qty, terms.contractSize);
-    const match = paperOptionMatch(input.side, input.price, this.config.quotes.get(input.market.symbol));
+    const quote = await this.quoteOf(input.market.symbol, {
+      underlying: terms.underlying,
+      expiry: terms.expiryAt,
+      strike: formatAmount(terms.strike),
+      type: terms.type,
+    });
+    const match = paperOptionMatch(input.side, input.price, quote);
     return claimRow(this.sql, {
       lock: (tx) => tx`
         SELECT asset, start_balance::text AS start_balance, cash::text AS cash
@@ -428,12 +453,24 @@ export class PaperOptionsBook {
          ORDER BY m.option_expiry_at ASC, m.symbol ASC
       `,
     );
-    return rows.map((r) => {
+    const quotes = await Promise.all(
+      rows.map((r) =>
+        r.settled_at === null && parseAmount(r.qty) > 0n
+          ? this.quoteOf(r.symbol, {
+              underlying: r.base_asset,
+              expiry: r.option_expiry_at,
+              strike: formatAmount(parseAmount(r.option_strike)),
+              type: r.option_type,
+            })
+          : undefined,
+      ),
+    );
+    return rows.map((r, i) => {
       const qty = parseAmount(r.qty);
       const cost = parseAmount(r.cost);
       const size = parseAmount(r.contract_size);
-      const quote = r.settled_at === null && qty > 0n ? this.config.quotes.get(r.symbol) : undefined;
-      const mark = quote ? parseAmount(quote.bid) : null;
+      const bid = quotes[i]?.bid;
+      const mark = bid == null ? null : parseAmount(bid);
       return {
         marketId: r.market_id,
         symbol: r.symbol,
