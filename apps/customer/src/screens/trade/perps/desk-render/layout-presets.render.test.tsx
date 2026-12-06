@@ -23,7 +23,7 @@ describe("/trade/perps's layout presets", () => {
     render(perps());
     expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'P&L', 'Options']);
     expect(shownTab()).toBe('Trade');
-    expect(panels()).toEqual(['perps-account', 'perps-markets', 'perps-chart', 'perps-blotter', 'perps-ticket', 'perps-orders']);
+    expect(panels()).toEqual(['perps-account', 'perps-markets', 'perps-chart', 'perps-orders', 'perps-blotter', 'perps-ticket']);
   });
 
   it('the Chart focus tab draws its own panels', () => {

@@ -53,6 +53,11 @@ export interface MoveExtra {
   readonly firedAt?: Date;
   /** Set once, with the move out of `entry`. */
   readonly exitQuantity?: Amount;
+  /**
+   * Moves only while the stop still has this trigger and limit: a claim made on prices the person has since changed
+   * (`reprice`) does not win, so a stop is never fired on a trigger or limit it no longer has.
+   */
+  readonly whilePriced?: { readonly trigger: Amount | null; readonly limit: Amount | null };
 }
 
 export interface SpotConditionalStore {
@@ -95,6 +100,8 @@ export class InMemorySpotConditionalStore implements SpotConditionalStore {
   async move(id: string, from: SpotConditionalStatus, to: SpotConditionalStatus, _at: Date, extra: MoveExtra = {}) {
     const r = this.rows.get(id);
     if (!r || r.status !== from) return false;
+    const priced = extra.whilePriced;
+    if (priced && (r.triggerPrice !== priced.trigger || r.limitPrice !== priced.limit)) return false;
     this.rows.set(id, {
       ...r,
       status: to,
@@ -227,6 +234,9 @@ export class SqlSpotConditionalStore implements SpotConditionalStore {
           fired_at = COALESCE(${extra.firedAt ?? null}, fired_at),
           exit_quantity = COALESCE(exit_quantity, ${extra.exitQuantity === undefined ? null : formatAmount(extra.exitQuantity)})
       WHERE id = ${id} AND status = ${from}
+        AND (${extra.whilePriced === undefined}::boolean
+          OR (trigger_price IS NOT DISTINCT FROM ${fmt(extra.whilePriced?.trigger ?? null)}::numeric
+            AND limit_price IS NOT DISTINCT FROM ${fmt(extra.whilePriced?.limit ?? null)}::numeric))
       RETURNING id`;
     return rows.length === 1;
   }
