@@ -179,8 +179,10 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Key jump layout': 'Jump to layout',
   'Key new layout': 'New layout',
   'Section widgets': 'Widgets',
-  'Widgets note': 'Anywhere on the desk, outside a text field. Moving between panels only moves the focus: it presses nothing.',
+  'Widgets note':
+    'Anywhere on the desk, outside a text field. Moving between panels only moves the focus: it presses nothing. In a panel with a picked row, as the markets list, ↑ and ↓ pick the row before or after it, as a press on that row does.',
   'Key switch panel': 'Switch panel',
+  'Key select row': 'Select row',
   'Section menus': 'Menus and dialogs',
   'Key search': 'Search',
   'Key settings': 'Open Settings',

@@ -162,6 +162,44 @@ describe('the Academy renders outside the older wrapper', () => {
   });
 });
 
+// Issue 13991: the Token, mining, launch, marketplace and prediction sections draw only the kit's parts and templates;
+// the proposal form and the ballot that Token governance draws held raw selects and inputs.
+describe('the Token, mining, launch, marketplace and prediction sections render outside the older wrapper', () => {
+  it.each([
+    '/launch/check',
+    '/launch/mine',
+    '/launch/new',
+    '/launch/requirements',
+    '/market/purchases',
+    '/market/strategy',
+    '/mining/rewards',
+    '/mining/shares',
+    '/mining/status',
+    '/mining/workers',
+    '/predict/positions',
+    '/predict/settings',
+    '/token/burn',
+    '/token/economy',
+    '/token/governance',
+  ])('%s', async (path) => {
+    const room = await open(path);
+    expect(room.closest('.legacy-room, .if-business')).toBeNull();
+    expect(host.querySelector('main .legacy-room, main .if-business')).toBeNull();
+  });
+
+  it('a More record not yet on the kit keeps the older wrapper', async () => {
+    const room = await open('/mining/workers/w-1');
+    expect(room.closest('.legacy-room')).not.toBeNull();
+  });
+
+  it("Token governance's proposal form and ballot draw no raw control", () => {
+    for (const file of ['../features/more/GovernanceRoom.tsx', '../features/more/TokenVoting.tsx']) {
+      const source = readFileSync(join(import.meta.dirname, file), 'utf8');
+      expect(source.match(/<(?:select|input|textarea|button)\b/g) ?? [], file).toEqual([]);
+    }
+  });
+});
+
 // Issue 13989: person-to-person trading (the board, access, payment methods, offers, orders, the order conversation and
 // the counterparty record) draws only the kit's parts and templates, so the look gate's kit check must find none of its
 // rooms inside the older wrapper; Pay's own sheet reaches it through `.pay-p2p` instead.
@@ -189,9 +227,10 @@ describe('person-to-person trading renders outside the older wrapper', () => {
     expect(host.querySelector('main .legacy-room, main .if-business')).toBeNull();
   });
 
-  it("a Pay room not yet on the kit keeps Pay's wrapper", async () => {
+  it("a merchant portal room keeps Pay's own frame, not the desk's", async () => {
     const room = await open('/pay/merchant');
-    expect(room.closest('.if-business')).not.toBeNull();
+    expect(room.closest('.pay-room')).not.toBeNull();
+    expect(room.closest('.desk-room')).toBeNull();
   });
 });
 
@@ -200,6 +239,6 @@ describe("Pay's sheet reaches person-to-person outside the wrapper", () => {
     const css = readFileSync(join(import.meta.dirname, '../features/pay/pay.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const wrapper = css.match(/[^{}]*\.if-business[^{}]*\{/g) ?? [];
     expect(wrapper.length).toBeGreaterThan(0);
-    for (const selector of wrapper) expect(selector).toContain(':is(.if-business, .pay-p2p)');
+    for (const selector of wrapper) expect(selector).toContain(':is(.pay-room, .if-business, .pay-p2p)');
   });
 });

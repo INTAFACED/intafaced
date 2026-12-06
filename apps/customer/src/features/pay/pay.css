@@ -2,12 +2,10 @@
  * Pay's shared sheet, on the desk's kit (issue 13330): every colour, type size, line height, font and radius comes from
  * the kit's `--lit-*` roles (packages/ui/src/lit/contracts.ts); spacing keeps the `--if-space-*` steps the desk uses.
  * Sizes with no token are in rem (14px). Sides are logical. No kit part (.lit-*) is restyled here.
- * Person-to-person (.pay-p2p) is drawn on the desk's kit outside the older wrapper (issue 13989), so each rule names it
- * beside Pay's wrapper (.if-business) and reaches it there too.
  */
 @layer theme, base, components, utilities;
 @layer components {
-  :is(.if-business, .pay-p2p) {
+  :is(.pay-room, .if-business, .pay-p2p) {
     .pay-destination small,
     .pay-cell-note {
       display: block;
@@ -301,7 +299,7 @@
 }
 
 @layer components {
-  :is(.if-business, .pay-p2p) {
+  :is(.pay-room, .if-business, .pay-p2p) {
     color: var(--lit-text-1);
     font-family: var(--lit-font-ui);
     font-size: var(--lit-type-body-size);
@@ -309,41 +307,41 @@
     font-weight: var(--lit-type-body-weight);
     padding-block-end: var(--if-space-16);
   }
-  :is(.if-business, .pay-p2p) :where(h2) {
+  :is(.pay-room, .if-business, .pay-p2p) :where(h2) {
     font-size: var(--lit-type-heading-size);
     line-height: var(--lit-type-heading-line);
     font-weight: var(--lit-type-heading-weight);
   }
-  :is(.if-business, .pay-p2p) :where(h3) {
+  :is(.pay-room, .if-business, .pay-p2p) :where(h3) {
     font-size: var(--lit-type-body-size);
     line-height: var(--lit-type-body-line);
     font-weight: var(--lit-type-heading-weight);
   }
-  :is(.if-business, .pay-p2p) :where(small) {
+  :is(.pay-room, .if-business, .pay-p2p) :where(small) {
     font-size: var(--lit-type-micro-size);
     line-height: var(--lit-type-micro-line);
   }
-  :is(.if-business, .pay-p2p) .muted {
+  :is(.pay-room, .if-business, .pay-p2p) .muted {
     color: var(--lit-text-2);
   }
-  :is(.if-business, .pay-p2p) .text-link {
+  :is(.pay-room, .if-business, .pay-p2p) .text-link {
     color: var(--lit-accent-text);
     text-decoration: underline;
     text-underline-offset: 0.25rem;
   }
-  :is(.if-business, .pay-p2p) .error-text {
+  :is(.pay-room, .if-business, .pay-p2p) .error-text {
     color: var(--lit-error-text);
   }
-  :is(.if-business, .pay-p2p) .numeric {
+  :is(.pay-room, .if-business, .pay-p2p) .numeric {
     font-family: var(--lit-font-mono);
     font-variant-numeric: tabular-nums;
   }
-  :is(.if-business, .pay-p2p) .form-stack {
+  :is(.pay-room, .if-business, .pay-p2p) .form-stack {
     display: flex;
     flex-direction: column;
     gap: var(--if-space-4);
   }
-  :is(.if-business, .pay-p2p) .field {
+  :is(.pay-room, .if-business, .pay-p2p) .field {
     display: flex;
     flex-direction: column;
     gap: var(--if-space-2);
@@ -351,8 +349,8 @@
     font-size: var(--lit-type-label-size);
     color: var(--lit-text-2);
   }
-  :is(.if-business, .pay-p2p) .field select,
-  :is(.if-business, .pay-p2p) .field textarea {
+  :is(.pay-room, .if-business, .pay-p2p) .field select,
+  :is(.pay-room, .if-business, .pay-p2p) .field textarea {
     border: 1px solid var(--lit-control-rim);
     border-radius: var(--lit-radius-control);
     background: var(--lit-control-bg);
@@ -362,66 +360,66 @@
     color: var(--lit-text-1);
     font: inherit;
   }
-  :is(.if-business, .pay-p2p) .actions {
+  :is(.pay-room, .if-business, .pay-p2p) .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--if-space-2);
   }
-  :is(.if-business, .pay-p2p) .pay-business {
+  :is(.pay-room, .if-business, .pay-p2p) .pay-business {
     display: grid;
     grid-template-columns: 13rem minmax(0, 1fr);
     gap: var(--if-space-8);
   }
-  :is(.if-business, .pay-p2p) .pay-section {
+  :is(.pay-room, .if-business, .pay-p2p) .pay-section {
     padding: var(--lit-pad-panel);
     border: 0;
     border-radius: var(--lit-radius-panel);
     background: var(--lit-solid-bg);
   }
-  :is(.if-business, .pay-p2p) .pay-section:first-child {
+  :is(.pay-room, .if-business, .pay-p2p) .pay-section:first-child {
     padding-block-start: var(--lit-pad-panel);
   }
-  :is(.if-business, .pay-p2p) .pay-section > header {
+  :is(.pay-room, .if-business, .pay-p2p) .pay-section > header {
     margin-block-end: var(--lit-gap-section);
   }
-  :is(.if-business, .pay-p2p) .pay-section > header p {
+  :is(.pay-room, .if-business, .pay-p2p) .pay-section > header p {
     font-size: var(--lit-type-label-size);
     line-height: var(--lit-type-label-line);
     color: var(--lit-text-2);
   }
   /* A section inside a section is a block on a hairline, not a box inside a box. */
-  :is(.if-business, .pay-p2p) .pay-section .pay-section {
+  :is(.pay-room, .if-business, .pay-p2p) .pay-section .pay-section {
     padding-inline: 0;
     border-block-start: 1px solid var(--lit-line);
     border-radius: 0;
     background: none;
   }
-  :is(.if-business, .pay-p2p) .pay-section .pay-section:first-child {
+  :is(.pay-room, .if-business, .pay-p2p) .pay-section .pay-section:first-child {
     border-block-start: 0;
   }
   @media (max-width: 1000px) {
-    :is(.if-business, .pay-p2p) .pay-business {
+    :is(.pay-room, .if-business, .pay-p2p) .pay-business {
       grid-template-columns: minmax(0, 1fr);
       gap: var(--if-space-6);
     }
   }
   @media (max-width: 600px) {
-    :is(.if-business, .pay-p2p) .pay-section {
+    :is(.pay-room, .if-business, .pay-p2p) .pay-section {
       padding: var(--if-space-3);
     }
-    :is(.if-business, .pay-p2p) .pay-section:first-child {
+    :is(.pay-room, .if-business, .pay-p2p) .pay-section:first-child {
       padding-block-start: var(--if-space-3);
     }
-    :is(.if-business, .pay-p2p) .pay-section > header {
+    :is(.pay-room, .if-business, .pay-p2p) .pay-section > header {
       flex-wrap: wrap;
       gap: var(--if-space-3);
     }
   }
 }
 @layer components {
-  :is(.if-business, .pay-p2p) input[type='checkbox'],
-  :is(.if-business, .pay-p2p) input[type='radio'] {
+  :is(.pay-room, .if-business, .pay-p2p) input[type='checkbox'],
+  :is(.pay-room, .if-business, .pay-p2p) input[type='radio'] {
     appearance: auto;
     accent-color: var(--lit-accent-fill);
   }
