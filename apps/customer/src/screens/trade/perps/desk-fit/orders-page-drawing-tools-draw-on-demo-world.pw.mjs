@@ -25,6 +25,10 @@ for (const [width, height] of [
     await expect(settings.getByRole('button', { name: 'Close settings', exact: true })).toBeVisible();
     await expect(settings.getByRole('alert')).toHaveCount(0);
     await expect(tryAgain).toHaveCount(0);
+    // Each list shows one chevron, as the redesign's (S06): the kit's own mark is not drawn beside the desk's.
+    const list = settings.locator('.lo-select-wrap').first();
+    await expect(list.locator('.lt-select-mark')).toBeHidden();
+    expect(await list.evaluate((n) => getComputedStyle(n, '::after').content)).not.toBe('none');
     await closeSettings(page);
 
     const chart = page.getByTestId('perps-chart');
