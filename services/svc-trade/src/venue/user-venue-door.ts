@@ -530,6 +530,12 @@ const approvalBase = (key: string) => key.replace(/:\d+$/, '');
 export const IDEMPOTENCY_KEY_MAX = 255;
 /** How long one request may hold a key's send before another request can take it over (a crashed request). */
 const SEND_CLAIM_MS = 30_000;
+/**
+ * How far past a signed action's nonce window (`PreparedVenueAction.expiresAtMs`, on the venue's clock) our own clock
+ * must be before an action with no answer, which the venue has no record of, is read as refused: room for our clock
+ * running ahead of the venue's.
+ */
+const NONCE_WINDOW_MARGIN_MS = 10 * 60 * 1000;
 
 /** An action withdrawn before it was signed (`UserVenueDoor.withdrawUnsent`): never signed, refused for good. */
 const withdrawnOutcome = (row: StoredVenueAction): VenueSubmitOutcome | null =>
@@ -3611,7 +3617,46 @@ export class UserVenueDoor {
       return { ...base, state: 'accepted', order: read.value, asOf: read.asOf };
     }
     if (accepted) return { ...base, state: 'accepted', order: accepted.order, asOf: accepted.asOf };
+    const lapsed = await this.lapsedUnanswered(userId, row);
+    if (lapsed) return { ...base, state: 'refused', refusal: lapsed.refusal, order: null, asOf: lapsed.asOf };
     return { ...base, state: 'unknown', reason: 'not_on_venue_yet', order: null, asOf: read.asOf };
+  }
+
+  /**
+   * A signed order with no answer, read just now as not on the venue, whose nonce window closed (with our margin) before
+   * that read: the venue never applies those bytes now, so they never landed and never will (a pass that
+   * crashed after signing, then a cancel). Its refusal is recorded under the send claim, so the key is final and nothing
+   * sends it again. `null` while the window is open, where the venue declares none, or while a send of it holds the claim.
+   */
+  private async lapsedUnanswered(
+    userId: string,
+    row: StoredVenueAction,
+  ): Promise<(VenueSubmitOutcome & { definite: true; accepted: false }) | null> {
+    const expiresAtMs = row.prepared.expiresAtMs;
+    if (typeof expiresAtMs !== 'number' || !Number.isFinite(expiresAtMs)) return null;
+    const at = this.deps.now();
+    if (at.getTime() < expiresAtMs + NONCE_WINDOW_MARGIN_MS) return null;
+    if (!(await this.deps.store.claimSend(userId, row.businessKey, at, new Date(at.getTime() + SEND_CLAIM_MS)))) return null;
+    try {
+      const outcome = await this.deps.store.recordOutcome(
+        userId,
+        row.businessKey,
+        {
+          definite: true,
+          accepted: false,
+          refusal: {
+            venueId: row.prepared.venueId,
+            code: 'nonce_rejected',
+            detail: `signed and never answered, and the venue has no record of it; its nonce window closed at ${new Date(expiresAtMs).toISOString()}, so the venue can never apply it`,
+          },
+          asOf: at,
+        },
+        at,
+      );
+      return outcome.definite && !outcome.accepted ? outcome : null;
+    } finally {
+      await this.deps.store.releaseSend(userId, row.businessKey);
+    }
   }
 }
 

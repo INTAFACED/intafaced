@@ -168,7 +168,6 @@ export function LessonArticle({
                           </time>,
                         ],
                         [t('originalLesson'), <span lang="und">{lesson.title}</span>],
-                        [copyText('common.acting.as.account'), <code lang="zxx">{receipt.data.userId}</code>],
                       ]}
                     />
                     <p className="lt-hint">

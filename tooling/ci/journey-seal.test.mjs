@@ -3679,6 +3679,76 @@ test('#7996: a deferred journeys run counts as going, never as a finished run th
   await assert.rejects(readGoing({ get: at([done(30)], { 30: {} }), repo: 'o/r', sha: HEAD, pulls }), /not a list/);
 });
 
+test('#13585: the wait ends at its hour by the clock, even when a spent budget held one poll for most of it', async () => {
+  const { waitInputs, WAIT_POLLS, WAIT_POLL_MS } = await import('./journey-seal.mjs');
+  const { DEFER_MARK, TOUCH_JOB } = await import('./main-first.mjs');
+  // The replay: seal run 47390867755 (#13095, head 0fc2bb8c26, 4 Dec 2026) found journeys run 47381946555 deferred at
+  // 19:46 UTC; its next poll, at 19:51, waited for the spent budget's reset until 20:52, and again and again, so the step
+  // ran 180 minutes, to the job's timeout, while it was bound to 60.
+  const SHA = '0fc2bb8c261dce3f208291e34de85ed8957d860c';
+  const MIN = 60_000;
+  let t = Date.parse('2026-12-04T19:46:40Z');
+  let polls = 0;
+  const done = (id, over = {}) => ({ id, head_sha: SHA, event: 'pull_request', status: 'completed', ...over });
+  const get = async (path) => {
+    if (path === '/repos/o/r/pulls/13095') {
+      // Every poll after the first spends an hour waiting for the budget's reset (API_BUDGET_WAIT_MIN 61) before answering.
+      if (++polls > 1) t += 61 * MIN;
+      return { number: 13095, state: 'open', title: 'fix(customer): J-a-01 #1', head: { sha: SHA } };
+    }
+    if (path.includes('/workflows/ci.yml/runs')) return { workflow_runs: [done(1)] };
+    if (path.includes('/workflows/ci-review.yml/runs')) return { workflow_runs: [done(2, { event: 'pull_request_target' })] };
+    if (path.includes('/workflows/customer-money-browser.yml/runs')) return { workflow_runs: [] };
+    if (path.includes('/workflows/model-check.yml/runs')) return { workflow_runs: [] };
+    if (path.includes('/workflows/real-app-journeys.yml/runs')) return { workflow_runs: [done(47381946555)] };
+    if (path.includes('/runs/2/jobs')) return { jobs: [{ name: 'CI review', status: 'completed', conclusion: 'success' }] };
+    if (path.includes('/runs/47381946555/jobs'))
+      return { jobs: [{ name: TOUCH_JOB, status: 'completed', steps: [{ name: DEFER_MARK, conclusion: 'success' }] }] };
+    if (path.includes('/files')) return [{ filename: 'apps/customer/src/screens/charts/CandleCountdown.render.test.tsx' }];
+    throw new Error(path);
+  };
+  const start = t;
+  const lines = [];
+  const error = await waitInputs({
+    get,
+    repo: 'o/r',
+    sha: SHA,
+    number: '13095',
+    sleep: async (ms) => void (t += ms),
+    log: (l) => lines.push(l),
+    now: () => t,
+  }).then(
+    () => null,
+    (e) => e,
+  );
+  assert.ok(
+    lines.some((l) => /waiting for Real-app journeys run 47381946555 \(deferred/.test(l)),
+    lines.join('\n'),
+  );
+  assert.ok(error, 'a wait past its hour fails closed rather than waiting out the job');
+  assert.match(error.message, /run 47381946555 \(deferred.* after 66 min; the seal fails closed/);
+  assert.equal(polls, 2, 'the poll that ended past the hour is the last');
+  assert.ok(t - start <= WAIT_POLLS * WAIT_POLL_MS + 61 * MIN, 'at most one budget wait past the bound');
+
+  // Planted: with no budget wait, the bound is still WAIT_POLLS polls, as before.
+  t = start;
+  polls = -Infinity; // never past 1, so no poll waits for a reset
+  const healthy = await waitInputs({
+    get,
+    repo: 'o/r',
+    sha: SHA,
+    number: '13095',
+    sleep: async (ms) => void (t += ms),
+    log: () => {},
+    now: () => t,
+  }).then(
+    () => null,
+    (e) => e,
+  );
+  assert.match(healthy.message, /after 60 min; the seal fails closed/);
+  assert.equal(t - start, (WAIT_POLLS - 1) * WAIT_POLL_MS, 'twelve polls, eleven sleeps');
+});
+
 // ---- The lead's decision of 12 Nov 2026 (OWNER 296/297): a step already red on main, tracked there, is main's ----
 
 const NEW_MAIN = 'e'.repeat(40);
@@ -4509,7 +4579,7 @@ test('waitInputs: a poll GitHub could not answer counts as waiting; a refusal st
   });
   assert.equal(always.polls, WAIT_POLLS);
   assert.equal(always.sleeps, WAIT_POLLS - 1);
-  assert.match(always.error.message, /HTTP 502 on the last of 12 polls; the seal fails closed/);
+  assert.match(always.error.message, /HTTP 502 on the last poll, after 60 min; the seal fails closed/);
 
   // A refusal is no outage: it stops on the first poll, as before.
   for (const status of [403, 404, 429]) {
@@ -4819,7 +4889,13 @@ test("touched journeys: a step-less run file whose every red fails the same way 
   ]) {
     const held = await touched(headOf(), none);
     assert.equal(held.ok, false, held.lines.join('\n'));
-    assert.match(held.lines[0], /no finished Real-app journeys run on this exact head ran registry-blockers\.pw\.mjs/);
+    // It ran, so it is named failed with its error, never sent to a hand run (#14160).
+    assert.deepEqual(held.kinds, ['yours']);
+    assert.match(
+      held.lines[0],
+      /registry-blockers\.pw\.mjs: .*registry blocker: repeat-buy \(run 1 \(attempt 1\): Error: repeat-buy: .*not compared with main\)/,
+    );
+    assert.doesNotMatch(held.lines.join('\n'), /run them by hand|no finished Real-app journeys run on this exact head ran/);
   }
   // A look sweep run clean is covered as before, without reading main.
   const sweep = readReport({
@@ -4837,6 +4913,73 @@ test("touched journeys: a step-less run file whose every red fails the same way 
     mainRunTests: async () => assert.fail('main is read only for a red step-less file'),
   });
   assert.equal(swept.ok, true, swept.lines.join('\n'));
+  // #14160: a journey file whose tests carry no step title (J-wallet-01-custodial.pw.mjs) ran red on the head in run
+  // 47640052394 (e01cee8). The seal said no run on the head ran it and asked for a hand run. Cut from that report.
+  const W = 'J-wallet-01-custodial.pw.mjs';
+  const custodial = (status, message) =>
+    readReport({
+      suites: [
+        {
+          file: W,
+          specs: [
+            {
+              title: 'custodial Deposit and Withdraw pickers match the asset registry',
+              file: W,
+              tests: [
+                status === 'expected'
+                  ? { status, results: [{ status: 'passed' }] }
+                  : { status, results: [{ status: 'failed', error: { message } }] },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  const halted = 'Error: a halted network counted as open';
+  const wRed = custodial('unexpected', halted);
+  assert.deepEqual(wRed.ran, [], 'a red file is never "ran"');
+  assert.deepEqual(wRed.runTests[W], {
+    'custodial Deposit and Withdraw pickers match the asset registry': { status: 'unexpected', first: halted, diff: [] },
+  });
+  const wTouched = (head, mainRunTests) =>
+    judgeTouchedRun({
+      sha: HEAD,
+      repo: REPO,
+      files: [W],
+      runs: [run(1)],
+      reportOf: reports({ 1: head }),
+      verdictOf: async () => clean,
+      mainRunTests,
+    });
+  for (const main of [
+    async () => ({ at: '9 on dddddddddd', runTests: custodial('expected').runTests }),
+    async () => ({ at: '9 on dddddddddd', runTests: {} }),
+    null,
+  ]) {
+    const w = await wTouched(wRed, main);
+    assert.equal(w.ok, false, w.lines.join('\n'));
+    assert.deepEqual(w.kinds, ['yours']);
+    assert.match(
+      w.lines[0],
+      /J-wallet-01-custodial\.pw\.mjs: custodial Deposit and Withdraw pickers match the asset registry \(run 1 \(attempt 1\): Error: a halted network counted as open;/,
+    );
+    assert.doesNotMatch(w.lines.join('\n'), /run them by hand|no finished Real-app journeys run on this exact head ran/);
+  }
+  // The same red on main's run is never passed over for a journey file (only a look sweep's is, decision PR #3859); the
+  // file run clean is covered as before.
+  const wSame = await wTouched(wRed, async () => ({ at: '9 on dddddddddd', runTests: wRed.runTests }));
+  assert.equal(wSame.ok, false, wSame.lines.join('\n'));
+  assert.deepEqual(wSame.kinds, ['yours']);
+  assert.match(wSame.lines[0], /a journey file's test, never passed over as main's/);
+  const wClean = await wTouched(custodial('expected'), async () => assert.fail('main is read only for a red step-less file'));
+  assert.equal(wClean.ok, true, wClean.lines.join('\n'));
+  // A file no run on the head ran is still sent to a hand run.
+  const notRun = await wTouched(readReport({ suites: [] }), null);
+  assert.equal(notRun.ok, false);
+  assert.match(
+    notRun.lines[0],
+    /no finished Real-app journeys run on this exact head ran J-wallet-01-custodial\.pw\.mjs; run them by hand/,
+  );
   // sameFailure: status, first line and a diff no wider than main's.
   const f = (first, diff = [], status = 'unexpected') => ({ status, first, diff });
   assert.equal(sameFailure(f('x', ['+ a', '+ b']), f('x', ['+ a'])), true);

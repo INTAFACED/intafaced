@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Button } from '@intafaced/ui/lit';
-import { Dialog } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox, Radio, Select } from '@intafaced/ui/lit';
+import { Dialog, TextField } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
 import { uiCopy } from '../../../shared/ui-copy';
@@ -92,37 +92,34 @@ function PresenceForm({ pay, current, onSaved }: { pay: PersonalPayApi; current:
           <Copy k="presenceHint" />
         </legend>
         {(['online', 'offline', 'scheduled'] as const).map((value) => (
-          <label key={value}>
-            <input type="radio" name="presence-mode" value={value} checked={mode === value} onChange={() => setMode(value)} />{' '}
+          <Radio key={value} name="presence-mode" value={value} checked={mode === value} onSelect={() => setMode(value)}>
             <Copy k={value === 'online' ? 'presenceOnline' : value === 'offline' ? 'presenceOffline' : 'presenceScheduled'} />
-          </label>
+          </Radio>
         ))}
       </fieldset>
       {mode === 'scheduled' ? (
         <div className="lt-stack" data-testid="presence-schedule">
-          <label>
-            <Copy k="presenceZone" /> <input value={timezone} onChange={(event) => setTimezone(event.target.value)} />
-          </label>
+          <TextField label={<Copy k="presenceZone" />} value={timezone} onChange={setTimezone} />
           {windows.map((row, index) => (
             <div className="lt-actions" key={index} data-testid="presence-window">
-              <label>
-                <Copy k="presenceDay" />{' '}
-                <select value={row.day} onChange={(event) => change(index, { day: Number(event.target.value) })}>
-                  {DAYS.map((day) => (
-                    <option key={day} value={day}>
-                      {t(dayKey(day))}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <Copy k="presenceFrom" />{' '}
-                <input type="time" value={row.start} onChange={(event) => change(index, { start: event.target.value })} />
-              </label>
-              <label>
-                <Copy k="presenceTo" />{' '}
-                <input value={row.end} pattern="\d{2}:\d{2}" onChange={(event) => change(index, { end: event.target.value })} />
-              </label>
+              <Select
+                label={<Copy k="presenceDay" />}
+                value={String(row.day)}
+                onChange={(value) => change(index, { day: Number(value) })}
+                options={DAYS.map((day) => ({ value: String(day), label: t(dayKey(day)) }))}
+              />
+              <TextField
+                label={<Copy k="presenceFrom" />}
+                type="time"
+                value={row.start}
+                onChange={(value) => change(index, { start: value })}
+              />
+              <TextField
+                label={<Copy k="presenceTo" />}
+                value={row.end}
+                pattern="\d{2}:\d{2}"
+                onChange={(value) => change(index, { end: value })}
+              />
               <Button tone="quiet" disabled={windows.length === 1} onClick={() => setWindows((rows) => rows.filter((_, i) => i !== index))}>
                 <Copy k="presenceRemoveWindow" />
               </Button>
@@ -272,14 +269,14 @@ export function BulkAds({
                 <Copy k="bulkPick" />
               </legend>
               {ads.map((ad) => (
-                <label key={ad.id} data-testid="bulk-ad" data-offer-id={ad.id}>
-                  <input
-                    type="checkbox"
+                <div key={ad.id} data-testid="bulk-ad" data-offer-id={ad.id}>
+                  <Checkbox
                     checked={picked.includes(ad.id)}
-                    onChange={(event) => setPicked((ids) => (event.target.checked ? [...ids, ad.id] : ids.filter((id) => id !== ad.id)))}
-                  />{' '}
-                  {side(ad)} · {ad.status}
-                </label>
+                    onCheckedChange={(checked) => setPicked((ids) => (checked ? [...ids, ad.id] : ids.filter((id) => id !== ad.id)))}
+                  >
+                    {side(ad)} · {ad.status}
+                  </Checkbox>
+                </div>
               ))}
             </fieldset>
           )
