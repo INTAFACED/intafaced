@@ -1291,31 +1291,6 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
-  services/svc-fix:
-    dependencies:
-      '@intafaced/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts
-      '@intafaced/exchange-contract':
-        specifier: workspace:*
-        version: link:../../packages/exchange-contract
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
-    devDependencies:
-      '@types/node':
-        specifier: ^22.20.5
-        version: 22.20.5
-      rimraf:
-        specifier: ^6.1.4
-        version: 6.1.4
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
-      vitest:
-        specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-
   services/svc-identity:
     dependencies:
       '@intafaced/auth':
@@ -1342,6 +1317,9 @@ importers:
       '@intafaced/telemetry':
         specifier: workspace:*
         version: link:../../packages/telemetry
+      '@noble/post-quantum':
+        specifier: 0.7.1
+        version: 0.7.1
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0
