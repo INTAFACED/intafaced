@@ -222,6 +222,8 @@
   { "path": "options.catalogue", "type": "query", "caller": "scope" },
   { "path": "options.exercises", "type": "query", "caller": "scope" },
   { "path": "options.marginPreview", "type": "query", "caller": "scope" },
+  { "path": "options.paperAccount", "type": "query", "caller": "scope" },
+  { "path": "options.paperPositions", "type": "query", "caller": "scope" },
   { "path": "options.policy", "type": "query", "caller": "public" },
   { "path": "options.positions", "type": "query", "caller": "scope" },
   { "path": "orders.cancel", "type": "mutation", "caller": "scope" },

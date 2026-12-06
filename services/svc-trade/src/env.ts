@@ -499,6 +499,20 @@ const schema = serviceEnvSchema
       TRADE_OPTIONS_TEST_QUOTES: z.string().default(''),
 
       /**
+       * The paper options starting amount per account (spot/paper-options.ts), a decimal string in the paper contracts'
+       * quote asset. An owner value: blank refuses every paper option order and read with
+       * `trade.paper_options_balance_unset`. The local stack sets a labelled TEST amount. Paper only: never a real balance.
+       */
+      TRADE_PAPER_OPTIONS_START_BALANCE: z.string().default(''),
+
+      /**
+       * LOCAL TEST marks of the paper contracts' underlyings, as JSON by underlying, that paper positions settle against
+       * at expiry. Blank: no mark, so a paper position past expiry waits. Refused at boot unless the raw APP_ENV is
+       * exactly dev or test. Set only by the local stack's launcher.
+       */
+      TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS: z.string().default(''),
+
+      /**
        * Where the desk's asset panel reads a coin's market cap, supply and description (`facts.coin`,
        * market-facts/coin-facts.ts). Blank refuses every read by name (`trade.coin_facts_source_unset`); `coingecko` reads
        * CoinGecko's public API, which takes no key and no sign-up.

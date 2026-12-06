@@ -104,6 +104,16 @@ function ListingState({ market }: { market: MarketData }) {
         ) : null}
       </span>
     );
+  // Past its delisting date: still listed, so open orders can be cancelled, but it takes no new order (as /status says).
+  if (market.listing === 'delisted')
+    return (
+      <span data-testid="mkt-listing" data-listing="delisted" className="lt-lines">
+        <StateTag tone="down">{t('Delisting')}</StateTag>
+        <span className="lt-hint">
+          {market.delistsAt ? t('No new orders since {date}', { date: delistingDate(market.delistsAt, timeZone) }) : t('No new orders')}
+        </span>
+      </span>
+    );
   return null;
 }
 
@@ -434,6 +444,8 @@ export function MarketsList({
         if (isSessionShut(statuses, market.symbol))
           // A shut session is never a tradeable row: an order now is refused and not queued (J-cex-spot-14 #6).
           return refused(t('This market is closed. Orders are not queued while it is closed'));
+        // Past its delisting date: its desk stays open for cancels, but no new order is taken (J-cex-spot-14 #1).
+        if (market.listing === 'delisted') return refused(t('This market is being delisted'));
         if (isPaused(entry)) return refused(t('Orders are paused on this market'), pausedNote);
         const target = targetOf(entry);
         if (target === null) return wrap(null);
@@ -480,7 +492,7 @@ export function MarketsList({
   const { lines, days } = useDayLines(page);
   const shown = useMemo(() => page.map((entry) => withDayRange(entry, days)), [page, days]);
   const more = Math.min(PAGE_SIZE, sorted.length - shown.length);
-  const anyPausedShown = shown.some((entry) => isPaused(entry) && !isAnnounced(entry.market));
+  const anyPausedShown = shown.some((entry) => isPaused(entry) && !isAnnounced(entry.market) && entry.market.listing !== 'delisted');
 
   return (
     <SparkContext.Provider value={lines}>
