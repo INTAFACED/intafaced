@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react';
 import { usePreferences } from '../../shared/preferences';
 import { Button, Failure, Field } from '../../shared/ui';
-import { SelectField } from '@intafaced/ui/lit/templates';
+import { Select } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { RailForm, filled, type Key } from './rail-form';
 import { date } from './components';
@@ -196,7 +196,7 @@ export function RecipientBook({
           )}
         </div>
 
-        <SelectField
+        <Select
           id={countryField}
           label={t('country')}
           value={country}
@@ -213,7 +213,7 @@ export function RecipientBook({
           ]}
         />
         {country && (
-          <SelectField
+          <Select
             id={railField}
             label={t('howPaid')}
             value={rail?.rail ?? ''}

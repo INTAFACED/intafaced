@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { Field } from '../../shared/ui';
-import { SelectField } from '@intafaced/ui/lit/templates';
+import { Select } from '@intafaced/ui/lit';
 import type { RailRequirements } from './contracts';
 import { railSendCopy } from './rail-send-copy';
 
@@ -38,7 +38,7 @@ export function RailForm({
     <>
       {rail.fields.map((field) =>
         field.choices ? (
-          <SelectField
+          <Select
             key={field.name}
             id={`${id}-${field.name}`}
             label={t(`field_${field.name}` as Key)}

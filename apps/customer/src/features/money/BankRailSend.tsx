@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { decimalSchema, parseAmount } from '../../shared/money';
 import { Button, Failure, Field, Loading } from '../../shared/ui';
-import { SelectField } from '@intafaced/ui/lit/templates';
+import { Select } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { date, funds, useSpaces, useBankRecord } from './components';
 import { type RailPayee, type RailSend, type RegionNotice } from './contracts';
@@ -213,7 +213,7 @@ export function BankRailSend() {
           <Failure result={spaces.resource.failure} retry={spaces.reload} />
         ) : (
           <div className="lt-stack">
-            <SelectField
+            <Select
               id={toField}
               label={t('sendTo')}
               value={payee?.payeeId ?? ''}
@@ -231,7 +231,7 @@ export function BankRailSend() {
                 <ScamWarning payee={payee} onRead={payees.reload} />
               </>
             ) : (
-              <SelectField
+              <Select
                 id={railField}
                 label={t('rail')}
                 value={railId}
@@ -262,7 +262,7 @@ export function BankRailSend() {
                 {usable.length === 0 ? (
                   <p className="lt-muted">{t('noSpace')}</p>
                 ) : (
-                  <SelectField
+                  <Select
                     id={spaceField}
                     label={t('from')}
                     value={from?.id ?? ''}
