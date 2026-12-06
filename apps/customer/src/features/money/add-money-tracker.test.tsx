@@ -141,3 +141,14 @@ describe('the add-money tracker', () => {
     expect(addMoneyRequestSchema.safeParse({ ...request(), creditedAmount: 20 }).success).toBe(false);
   });
 });
+
+describe('a way to pay with no partner names it in words, never its rail id (#13311)', () => {
+  const card = { method: 'card', rail: 'rail.card', status: 'refused', refusalCode: 'bank.no_fiat_rail', onramp: null } as const;
+  const RAIL_ID = /rail\.(card|bank)/;
+
+  it('the tracker and "Your requests" say Refused: card payments are switched off', () => {
+    const html = renderToStaticMarkup(<TrackerSteps request={request(card)} />);
+    expect(html).toContain('Refused: card payments are switched off');
+    expect(html).not.toMatch(RAIL_ID);
+  });
+});
