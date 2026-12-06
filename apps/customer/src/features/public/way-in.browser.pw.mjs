@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-// The way in on the desk's kit (issue 13833): every screen of sign-in and create-account, at a phone's and a desk's
+// The way in on the desk's kit (issue 13833): the sign-in page and the way-in sheet (email, code, "About you"), at a phone's and a desk's
 // size, every control pressed and checked against what its label says, with no script error on the console. The API
 // is mocked: a call the walk does not answer gets a 503, and the browser's own "Failed to load resource" line for that
 // refusal is the only console error let through.
@@ -32,13 +32,13 @@ async function setup(page) {
   return { calls, errors, called: (name) => calls.filter((call) => call.path.endsWith(`/trpc/${name}`)) };
 }
 
-async function fillSignUp(page) {
-  await page.getByLabel('Email address', { exact: true }).fill('walk@example.invalid');
-  await page.getByLabel('Handle', { exact: true }).fill('walk_user');
-  await page.getByLabel('Password', { exact: true }).fill('test-password-123');
-  await page.getByLabel('Country you live in', { exact: true }).selectOption('GB');
-  await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
-  await page.getByRole('radio', { name: 'No, I am not a US person' }).check();
+async function fillAboutYou(sheet) {
+  await sheet.getByLabel('Legal name', { exact: true }).fill('TEST Person');
+  await sheet.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
+  await sheet.getByLabel('Country you live in', { exact: true }).selectOption('GB');
+  await sheet.getByLabel('Nationality', { exact: true }).selectOption('GB');
+  await sheet.getByRole('radio', { name: 'I am not a US person', exact: true }).check();
+  await sheet.getByLabel('Password', { exact: true }).fill('test-password-123');
 }
 
 for (const [size, viewport] of [
@@ -91,10 +91,13 @@ for (const [size, viewport] of [
       ]) {
         await expect(panel.getByRole('link', { name, exact: true })).toHaveAttribute('href', path);
       }
+      // "Create one" opens the way-in sheet over the sign-in page, and its Close puts the page back.
       await panel.getByRole('link', { name: 'Create one', exact: true }).click();
-      await expect(page).toHaveURL(/\/register$/);
-      await page.goBack();
+      const sheet = page.getByTestId('way-in');
+      await expect(sheet.getByRole('heading', { name: 'Sign in or create your account' })).toBeVisible();
       await expect(page).toHaveURL(/\/login$/);
+      await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(sheet).toHaveCount(0);
 
       // "Sign in" with a handle and password signs in and leaves the way in.
       await page.route('**/api/identity/trpc/auth.login', (route) => reply(route, session));
@@ -105,92 +108,88 @@ for (const [size, viewport] of [
       expect(errors).toEqual([]);
     });
 
-    test('create account: every control does what its label says, through the code screen', async ({ page }) => {
+    test('create account: every control of the sheet does what its label says, through the code and "About you"', async ({ page }) => {
       const { errors, called } = await setup(page);
+      // `/register` is the desk with the way-in sheet open over it.
       await page.goto('/register');
-      const panel = page.getByTestId('auth-form');
-      await expect(page.getByRole('heading', { name: 'Open your account' })).toBeVisible();
+      const sheet = page.getByTestId('way-in');
+      await expect(sheet.getByRole('heading', { name: 'Sign in or create your account' })).toBeVisible();
+      const name = sheet.getByLabel('Email or phone number', { exact: true });
+      const next = sheet.getByRole('button', { name: 'Continue', exact: true });
 
-      // "Create account" with an empty form sends nothing and puts the person on the first empty field.
-      await page.getByRole('button', { name: 'Create account', exact: true }).click();
-      await expect(page.getByLabel('Email address', { exact: true })).toBeFocused();
-      expect(called('auth.signUpStart')).toHaveLength(0);
+      // "Continue" with no address sends nothing and puts the person on the field.
+      await next.click();
+      await expect(name).toBeFocused();
+      expect(called('auth.loginCodeRequest')).toHaveLength(0);
 
-      // The choice tiles and radios each select what they name.
-      await page.getByRole('radio', { name: /^Business/ }).check();
-      await expect(page.getByRole('radio', { name: /^Business/ })).toBeChecked();
-      await page.getByRole('radio', { name: /^Personal/ }).check();
-      await expect(page.getByRole('radio', { name: /^Personal/ })).toBeChecked();
-      await page.getByRole('radio', { name: 'Phone', exact: true }).check();
-      await expect(page.getByLabel('Phone number, international format (+…)', { exact: true })).toBeVisible();
-      await page.getByRole('radio', { name: 'Email', exact: true }).check();
-      await expect(page.getByLabel('Email address', { exact: true })).toBeVisible();
+      // "Use a passkey" with no address asks for the address first.
+      await sheet.getByRole('button', { name: 'Use a passkey', exact: true }).click();
+      await expect(sheet).toContainText('Type your email first, then press Use a passkey.');
 
-      // "Add a nationality" adds the nationality field.
-      await page.getByRole('button', { name: 'Add a nationality' }).click();
-      await expect(page.getByLabel('Nationality (optional)', { exact: true })).toBeVisible();
-
-      // Social and wallet each start their own sign-up with the service.
-      await page.getByRole('button', { name: 'Continue with a social account' }).click();
-      await expect.poll(() => called('auth.oauthStart').length).toBe(1);
-      await page.getByRole('button', { name: 'Continue with a wallet' }).click();
-      await expect.poll(() => called('auth.oauthStart').length).toBe(2);
-
-      await expect(panel.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute('href', '/login');
-
-      // "Create account" sends what was typed and opens the code screen.
-      await page.route('**/api/identity/trpc/auth.signUpStart', (route) =>
-        reply(route, { accepted: true, next: 'confirm_email', flowId: FLOW, resendAfterSeconds: 1 }),
+      // "Continue" asks the service for a code to that address and opens the code screen.
+      await page.route('**/api/identity/trpc/auth.loginCodeRequest', (route) =>
+        reply(route, { accepted: true, flowId: FLOW, resendAfterSeconds: 1 }),
       );
-      await fillSignUp(page);
-      await page.getByRole('button', { name: 'Create account', exact: true }).click();
-      await expect.poll(() => called('auth.signUpStart').length).toBe(1);
-      expect(called('auth.signUpStart')[0].body).toMatchObject({
-        channel: 'email',
-        accountType: 'individual',
-        handle: 'walk_user',
-        email: 'walk@example.invalid',
-        country: 'GB',
-        usPerson: false,
-        dateOfBirth: '1990-01-01',
-      });
-      const code = page.getByLabel('Code from the email', { exact: true });
-      await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
-      await expect(code).toBeVisible();
-      const confirm = page.getByRole('button', { name: 'Confirm and open my account', exact: true });
+      await name.fill('walk@example.invalid');
+      await next.click();
+      await expect.poll(() => called('auth.loginCodeRequest').length).toBe(1);
+      expect(called('auth.loginCodeRequest')[0].body).toEqual({ identifier: 'walk@example.invalid' });
+      await expect(sheet.getByText('We sent 6 digits to walk@example.invalid', { exact: true })).toBeVisible();
+      const code = sheet.getByLabel('Code', { exact: true });
 
-      // "Confirm and open my account" with no code sends nothing and puts the person on the code field.
-      await confirm.click();
+      // "Continue" with no code sends nothing and puts the person on the code field.
+      await next.click();
       await expect(code).toBeFocused();
-      expect(called('auth.signUpConfirm')).toHaveLength(0);
+      expect(called('auth.loginWithCode')).toHaveLength(0);
 
-      // "Send a new code" waits out its timer, then asks for a new code for the same sign-up.
-      await page.route('**/api/identity/trpc/auth.signUpResend', (route) =>
-        reply(route, { accepted: true, next: 'confirm_email', flowId: FLOW, resendAfterSeconds: 30 }),
+      // "Send a new code" waits out its timer, then asks for a new code for the same flow.
+      await page.route('**/api/identity/trpc/auth.loginCodeResend', (route) =>
+        reply(route, { accepted: true, flowId: FLOW, resendAfterSeconds: 30 }),
       );
-      const resend = page.getByRole('button', { name: 'Send a new code', exact: true });
+      const resend = sheet.getByRole('button', { name: 'Send a new code', exact: true });
       await expect(resend).toBeEnabled({ timeout: 5000 });
       await resend.click();
-      await expect.poll(() => called('auth.signUpResend').length).toBe(1);
-      expect(called('auth.signUpResend')[0].body).toEqual({ flowId: FLOW });
-      await expect(panel).toContainText('A new code is on its way. Only the newest code works.');
+      await expect.poll(() => called('auth.loginCodeResend').length).toBe(1);
+      expect(called('auth.loginCodeResend')[0].body).toEqual({ flowId: FLOW });
+      await expect(sheet).toContainText('A new code is on its way. Only the newest code works.');
       await expect(resend).toBeDisabled();
 
-      // "Change email" goes back to the form (it starts empty again), and "Create account" opens the code screen again.
-      await page.getByRole('button', { name: 'Change email', exact: true }).click();
-      await expect(page.getByLabel('Email address', { exact: true })).toBeVisible();
-      await fillSignUp(page);
-      await page.getByRole('button', { name: 'Create account', exact: true }).click();
-      await expect.poll(() => called('auth.signUpStart').length).toBe(2);
+      // "Use a different email or handle" goes back to the address, and "Continue" opens the code screen again.
+      await sheet.getByRole('button', { name: 'Use a different email or handle', exact: true }).click();
+      await expect(name).toBeVisible();
+      await name.fill('walk@example.invalid');
+      await next.click();
+      await expect.poll(() => called('auth.loginCodeRequest').length).toBe(2);
       await expect(code).toBeVisible();
 
-      // The code opens the account.
-      await page.route('**/api/identity/trpc/auth.signUpConfirm', (route) => reply(route, { ...session, accountType: 'individual' }));
+      // The code of a new address opens "About you".
+      await page.route('**/api/identity/trpc/auth.loginWithCode', (route) =>
+        reply(route, { next: 'about_you', flowId: FLOW, ticket: 'way-in-walk-ticket' }),
+      );
       await code.fill('123456');
-      await confirm.click();
-      await expect.poll(() => called('auth.signUpConfirm').length).toBe(1);
-      expect(called('auth.signUpConfirm')[0].body).toEqual({ flowId: FLOW, code: '123456' });
-      await expect(page).not.toHaveURL(/\/register/);
+      await next.click();
+      await expect.poll(() => called('auth.loginWithCode').length).toBe(1);
+      expect(called('auth.loginWithCode')[0].body).toEqual({ flowId: FLOW, code: '123456' });
+      await expect(page.getByRole('dialog', { name: 'About you', exact: true })).toBeVisible();
+
+      // "Continue" on "About you" sends what was typed and opens the account; trading checks not yet run, the sheet closes.
+      await page.route('**/api/identity/trpc/auth.signUpFinish', (route) =>
+        reply(route, { ...session, accountType: 'individual', trading: { state: 'not_run' } }),
+      );
+      await fillAboutYou(sheet);
+      await next.click();
+      await expect.poll(() => called('auth.signUpFinish').length).toBe(1);
+      expect(called('auth.signUpFinish')[0].body).toMatchObject({
+        flowId: FLOW,
+        ticket: 'way-in-walk-ticket',
+        legalName: 'TEST Person',
+        country: 'GB',
+        nationality: 'GB',
+        usPerson: false,
+        dateOfBirth: '1990-01-01',
+        accountType: 'individual',
+      });
+      await expect(sheet).toHaveCount(0);
       expect(errors).toEqual([]);
     });
   });
