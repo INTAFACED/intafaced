@@ -679,9 +679,12 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     expect(other.sent.outcome).toMatchObject({ accepted: true });
     // Gone from the venue now, and replaced: never `approving`, which would re-send its approval over the newer key.
     expect((await w.sessions.status(p, owner)).current).toMatchObject({ state: 'replaced', replacedBy: 'another_sign_in' });
-    expect((await w.sim.agents(w.account)).value.filter((x) => x.name === SESSION_KEY_NAME).map((x) => x.address)).toEqual([
-      other.key.address.toLowerCase(),
+    // The venue lists one session key under any session name, the other device's, beside the two other agents untouched.
+    const listed = (await w.sim.agents(w.account)).value;
+    expect(listed.filter((x) => SESSION_KEY_NAMES.includes(x.name)).map((x) => [x.name, x.address])).toEqual([
+      [SESSION_KEY_NAME, other.key.address.toLowerCase()],
     ]);
+    expect(listed.filter((x) => !SESSION_KEY_NAMES.includes(x.name))).toHaveLength(2);
     expect(await refusal(w.sessions.start(p, owner, key.address))).toBe('trade.venue_session_key_reused');
   });
 
