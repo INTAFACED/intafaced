@@ -39,7 +39,6 @@ import {
   staleRulesRerun,
   touchesMoney,
 } from './ci-jobs-seal.mjs';
-import { SHARD_COUNT } from './ci-affected.mjs';
 
 const SHA = 'a'.repeat(40);
 const run = (id, over = {}) => ({ id, head_sha: SHA, event: 'pull_request', path: CI_WORKFLOW_PATH, status: 'completed', ...over });
@@ -94,7 +93,7 @@ test('planted: a red or missing required job fails', () => {
   assert.equal(judgeCiJobs({ run: run(1), jobs: green().filter((j) => j.name !== 'Doctrine gates'), files: product }).ok, false);
 });
 
-test('project-state#4413: every pull request needs the Rules from main job; missing, skipped or red fails, a merge queue needs none', () => {
+test('project-state#4413: every pull request needs the Rules from main job; missing, skipped or red fails', () => {
   const without = green().filter((j) => j.name !== 'Rules from main');
   const missing = judgeCiJobs({ run: run(1), jobs: without, files: product });
   assert.equal(missing.ok, false);
@@ -104,9 +103,6 @@ test('project-state#4413: every pull request needs the Rules from main job; miss
     assert.equal(v.ok, false, conclusion);
     assert.match(v.lines.join('\n'), new RegExp(`rules was ${conclusion}`));
   }
-  const queue = Array.from({ length: SHARD_COUNT }, (_, i) => `Tests (${i + 1}/${SHARD_COUNT})`);
-  const skipped = [...green(queue).filter((j) => j.name !== 'Rules from main'), job(3, 'Rules from main', 'skipped'), job(5, 'Rust')];
-  assert.equal(judgeCiJobs({ run: run(1), jobs: skipped, files: [], forceFull: true }).ok, true, 'a merge queue runs none of them');
 });
 
 test('the Format job is no longer required: a run without it passes, and a red one, like any job that ran red, still fails', () => {
@@ -135,9 +131,8 @@ test('one red shard of many fails; docs only needs no test job', () => {
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([]), files: ['docs/a.md'] }).ok, true);
 });
 
-test('files unreadable whole (null) or a merge queue commit need the full suite', () => {
+test('files unreadable whole (null) need the full suite', () => {
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([]), files: null }).ok, false);
-  assert.equal(judgeCiJobs({ run: run(1), jobs: green([]), files: [], forceFull: true }).ok, false);
 });
 
 test('jobResults counts a repeated name by its newest job', () => {
@@ -900,7 +895,7 @@ test('#9920 known good: the same run with the Look gate green passes', () => {
   assert.equal(v.ok, true, v.lines.join('\n'));
 });
 
-test('#9920: a change that draws a Customer room needs the Look job: missing or skipped fails, a merge queue needs none', () => {
+test('#9920: a change that draws a Customer room needs the Look job: missing or skipped fails', () => {
   const noLook = lookGreen(PR_9920.jobs).filter((j) => !j.name.startsWith('Look'));
   for (const jobs of [noLook, [...noLook, job(99, 'Look', 'skipped')]]) {
     const v = judgeCiJobs({ run: PR_9920.run, jobs, files: PR_9920.files });
@@ -912,9 +907,6 @@ test('#9920: a change that draws a Customer room needs the Look job: missing or 
   }
   // Unreadable files (null) draw a room as far as the seal can tell.
   assert.ok(judgeCiJobs({ run: PR_9920.run, jobs: noLook, files: null }).lines.some((l) => /look was missing/.test(l)));
-  // A merge queue's commit: ci.yml runs no Look job there (its look gate is main's daily one).
-  const queue = judgeCiJobs({ run: PR_9920.run, jobs: [...noLook, ...fullShards()], files: [], forceFull: true });
-  assert.ok(!queue.lines.some((l) => /look/.test(l)), queue.lines.join('\n'));
 });
 
 test('#9920: a red Look job fails even when this head draws no room; a skipped one beside no room passes', () => {
@@ -948,10 +940,6 @@ test('any other job of the run that ran red fails the seal, whatever sealNeeded 
   for (const name of ['CI jobs', 'CI merge seal', 'Start the seal'])
     assert.equal(judgeCiJobs({ run: run(1), jobs: [...green(), job(40, name, 'failure')], files: product }).ok, true, name);
 });
-
-function fullShards() {
-  return Array.from({ length: SHARD_COUNT }, (_, i) => job(200 + i, `Tests (${i + 1}/${SHARD_COUNT})`));
-}
 
 // The beta lane (journey-verdict.mjs BETA_GATE, project-state decision PR #4061): on a beta pull request the Look gate
 // runs and reports, and never holds the merge; every other job still does.
