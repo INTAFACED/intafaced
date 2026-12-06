@@ -46,7 +46,11 @@ async function callerAs(claims: Partial<Principal>) {
 describe('trade.venueOrderLabels.list and the trading clear (#12586)', () => {
   it("lists a person's labels when the trading checks alone cleared them", async () => {
     const caller = await callerAs({ tier: 'none', trd: true });
-    await expect(caller.list({ owner: OWNER })).resolves.toEqual({ labels: [{ venueClientOrderId: '0xabc', label: 'hedge' }] });
+    const read = await caller.list({ owner: OWNER }).then(
+      (value) => ({ refused: null, value }),
+      (err: { message?: string }) => ({ refused: err.message ?? 'refused', value: null }),
+    );
+    expect(read).toEqual({ refused: null, value: { labels: [{ venueClientOrderId: '0xabc', label: 'hedge' }] } });
   });
 
   it('still refuses a person with neither the trading clear nor a verified level', async () => {
