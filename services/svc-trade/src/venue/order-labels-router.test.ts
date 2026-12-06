@@ -43,10 +43,9 @@ const door = {
 describe('trade.venueOrderLabels.list: the trading clearance reads its own labels', () => {
   it('a person cleared for trading alone reads their labels', async () => {
     const caller = venueOrderLabelsRouter(door).createCaller(signed({ trd: true }));
-    await expect(caller.list({ owner: OWNER })).resolves.toEqual({
-      labels: [{ venueClientOrderId: '0xabc', label: 'TEST label' }],
-      types: [],
-    });
+    // A refusal is kept as its message, so the expect below names what the person was told instead of their labels.
+    const read = await caller.list({ owner: OWNER }).catch((err: unknown) => (err instanceof Error ? err.message : String(err)));
+    expect(read).toEqual({ labels: [{ venueClientOrderId: '0xabc', label: 'TEST label' }], types: [] });
   });
 
   it('a person with neither the trading clearance nor a level is still refused', async () => {
